@@ -52,19 +52,18 @@ extension OneAtATime {
             cell.layoutSubtreeIfNeeded()
             let row = try #require(cell.changes.superview as? NSStackView)
             let shown = row.arrangedSubviews.filter { !$0.isHidden && $0.superview != nil && $0.frame.width > 0 }
-            // The + stands over the row's end, not in the row.
-            let end = try #require(last == .plus ? cell.add : shown.last)
+            let end = try #require(shown.last)
             let expected: NSView =
                 switch last {
                 case .dot: cell.changes
                 case .pr: cell.pr
                 case .ci: cell.ci
                 case .count: cell.stack
-                case .plus: end
+                case .plus: try #require(cell.add)
                 }
             #expect(end === expected)
             let edge = cell.bounds.maxX
-            let lined = cell.convert(end.alignmentRect(forFrame: end.frame), from: end.superview)
+            let lined = cell.convert(end.alignmentRect(forFrame: end.frame), from: row)
             #expect(abs(lined.maxX - edge) < 0.01, "\(last): lined up at \(lined.maxX), the edge is \(edge)")
             // What it draws ends there too: the dot, the pill, the CI mark's place, the count's words, the "+".
             let button = try #require(
@@ -76,46 +75,31 @@ extension OneAtATime {
         }
     }
 
-    /// The + comes in under the pointer over the row's end, so no mark moves: each keeps its frame, and while it shows
-    /// the mark under it fades, and so does any mark that would end within `Metrics.gap` of its glyph, so the "+" never
-    /// touches the mark before it ("1+"). Its glyph ends on the row's edge. A row: the mark beside the row's last one.
-    @Test(arguments: [RowEnd.count, .pr])
-    func theRowsPlusComesInWithoutMovingItsMarks(_ beside: RowEnd) throws {
+    /// Under the pointer a project's marks step aside for its +: each one that showed still shows, whole, and the +
+    /// comes after the last of them, a row's spacing clear of it, so it neither hides them nor touches them ("1+").
+    @Test func aProjectsPlusStepsTheMarksAsideWithoutHidingThem() throws {
         let idle = Session(worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .idle, title: "A")
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: beside == .count ? [idle] : []) { vc, o in
-            if beside == .count { vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node)) }
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [idle]) { vc, o in
+            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             vc.view.frame.size.width = 280
             vc.view.layoutSubtreeIfNeeded()
             let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
             let add = try #require(cell.add as? PointerButton)
-            cell.pr.attributedTitle = NSAttributedString(
-                string: "#3", attributes: [.font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.labelColor])
-            cell.pr.restFill = .fillRest
-            cell.pr.padding = Metrics.gap
-            cell.hasBadge = (true, beside == .pr, false)
+            cell.hasBadge = (true, false, false)
             cell.fitBadges()
             cell.layoutSubtreeIfNeeded()
             let row = try #require(cell.changes.superview as? NSStackView)
-            let marks: [NSView] = [cell.stack, cell.changes, cell.pr]
-            let shown = marks.filter { !$0.isHidden && row.visibilityPriority(for: $0) != .notVisible }
-            #expect(shown.count == 2, "\(beside): the marks \(shown)")   // the count and the dot, or the dot and the PR
-            let frames = { row.arrangedSubviews.map { $0.isHidden ? NSRect.zero : $0.frame } }
-            let before = frames()
+            let marks = row.arrangedSubviews.filter { !$0.isHidden && $0 !== add && $0.frame.width > 0 }
+            #expect(marks.contains { $0 === cell.stack } && marks.contains { $0 === cell.changes })   // the count, the dot
             cell.showHoverControls(true)
             cell.layoutSubtreeIfNeeded()
-            #expect(frames() == before)
-            #expect(!add.isHidden && shown.last?.alphaValue == 0)
+            for mark in marks { #expect(!mark.isHidden && mark.alphaValue == 1 && mark.frame.width > 0) }
+            let last = try #require(marks.last)
+            let markEnd = cell.convert(last.alignmentRect(forFrame: last.frame), from: row).maxX
             let glyph = cell.convert(drawn(add), from: add)
+            #expect(
+                glyph.minX - markEnd >= row.spacing - 0.5, "the + starts \(glyph.minX - markEnd) after the last mark")
             #expect(abs(glyph.maxX - cell.bounds.maxX) <= 0.5, "the + ends at \(glyph.maxX)")
-            for mark in shown where mark.alphaValue > 0 {
-                let ink = cell.convert(mark.alignmentRect(forFrame: mark.frame), from: row)
-                #expect(
-                    glyph.minX - ink.maxX >= Metrics.gap,
-                    "\(beside): a mark ends at \(ink.maxX), the + at \(glyph.minX)")
-            }
-            cell.showHoverControls(false)
-            cell.layoutSubtreeIfNeeded()
-            #expect(frames() == before && add.isHidden && shown.allSatisfy { $0.alphaValue == 1 })
         }
     }
 
