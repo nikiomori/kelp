@@ -154,6 +154,10 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// The account profile the session started with (Settings › Accounts). nil means the agent's own default login. It
     /// is kept so that a woken or restarted session comes back on the same account.
     public var profile: String?
+    /// The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a
+    /// project moved to another profile keeps its running sessions on the old one until they end. nil means the
+    /// default profile.
+    public var kelpProfile: String?
     /// The tmux session on a remote project's host that the agent runs in (`RemoteHost.command(_:inTmux:)`), so the
     /// agent outlives a dropped connection and the daemon. It is kept so a wake or a restart attaches to it again. nil
     /// for local sessions, and once Kelp has ended that tmux session (Stop, or closing the tab).

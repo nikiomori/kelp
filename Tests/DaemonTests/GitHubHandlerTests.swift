@@ -13,6 +13,7 @@ private let fakeGh: (log: String, script: String) = {
         #!/bin/sh
         printf '%s\\t%s\\n' "$(pwd -P)" "$*" >> '\(log)'
         [ -n "$GH_REPO" ] && echo "GH_REPO=$GH_REPO in $(pwd -P): $*" >> '\(log)'
+        [ -n "$GH_CONFIG_DIR" ] && echo "GH_CONFIG_DIR=$GH_CONFIG_DIR in $(pwd -P): $*" >> '\(log)'
         case "$1 $2" in
           "pr list") case "$*" in *"--head gh/down"*) echo "error connecting to api.github.com" >&2; exit 1;; esac
                      echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","statusCheckRollup":[]}]';;
@@ -44,7 +45,7 @@ private let fakeGh: (log: String, script: String) = {
         "url":"https://github.com/o/r/issues/3","author":{"login":"amy"},\
         "comments":[{"author":{"login":"ada"},"body":"Seen it","createdAt":"2026-10-21T10:00:00Z"}]}';;
           "api --paginate") echo '[[{"path":"a.swift","line":3,"original_line":3,"body":"nit","user":{"login":"amy"},"html_url":"https://github.com/o/r/pull/7#r1"}]]';;
-          "api user") echo ada;;
+          "api user") case "$GH_CONFIG_DIR" in */profiles/*) echo work-ada;; *) echo ada;; esac;;
           *) echo "unexpected: $*" >&2; exit 1;;
         esac
         """
@@ -102,6 +103,24 @@ private func rig() async throws -> World {
     let glab = try await r.c.call(GitLabStatus())
     #expect(glab.installed && glab.user == "ada on gitlab.example.com")
     #expect(try await r.c.call("github.forge", .obj(["repoId": repo])).string == "github")
+}
+
+/// A project of a Kelp profile reaches GitHub with the profile's own gh login (GH_CONFIG_DIR), and Settings asks gh who
+/// is signed in there. A project of the default profile, and the default profile's login, are gh's own.
+@Test func aProfilesProjectUsesItsOwnGhLogin() async throws {
+    let r = try await rig()
+    defer { r.d.stop() }
+    let work = Profile(name: "Work")
+    _ = try await r.c.call(SettingsSet(key: SettingKeys.kelpProfiles.key, value: .array([try JSONValue.from(work)])))
+    let dir = try #require(Profile.ghConfigDir(work.id, home: r.root))
+    func asked() -> Bool { ghLog().contains { $0.hasPrefix("GH_CONFIG_DIR=\(dir) in ") && $0.contains("pr list") } }
+    _ = try await r.c.call(GitHubPRs(repoId: r.repo.id))
+    #expect(!asked())
+    _ = try await r.c.call(RepoSetProfile(id: r.repo.id, profile: work.id))
+    _ = try await r.c.call(GitHubPRs(repoId: r.repo.id))
+    #expect(asked())
+    #expect(try await r.c.call(ProfileGitHub(profile: work.id)).user == "work-ada")
+    #expect(try await r.c.call(ProfileGitHub(profile: Profile.defaultId)).user == "ada")
 }
 
 /// A PR's and an issue's own tab: what they say, what the PR changes, and the conversation.

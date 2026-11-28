@@ -134,6 +134,7 @@ import Testing
 @MainActor @Test func everyDeclaredSettingHasARow() throws {
     let noRow = [
         "accounts.profiles": "the accounts are a list of their own, under Settings › Agents",
+        "accounts.kelpProfiles": "the profiles are a page of their own, Settings › Profiles",
         "extensions.disabled": "Settings › Extensions' switches",
         "phone.via": "Settings › Phone's switch and its way to this Mac",
         "phone.address": "Settings › Phone's address, under Your Own Address",

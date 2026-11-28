@@ -139,7 +139,9 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
             "a transcript's context usage, keyed by its path, size and date",
         "Sources/AgentData/Usage.swift: rollouts": "a Codex rollout's limits, keyed by its path, size and date",
         "Sources/Core/Artifacts/ArtifactPages.swift: pageUses":
-            "what a page's copy uses beside it, keyed by its path, size and date"
+            "what a page's copy uses beside it, keyed by its path, size and date",
+        "Sources/Core/Values/Profile.swift: answers":
+            "each daemon's answer for the folders it keeps, keyed by the daemon and gone with it: one answers no other's"
     ]
     let locks = try found(
         #"(?:\bstatic |^(?:(?:private|fileprivate|public|package) )?)let (\w+)\s*[:=]\s*(?:OSAllocatedUnfairLock|Mutex|NSCache|NSLock|NSRecursiveLock|Atomic\w*|StatMemo)\b"#,

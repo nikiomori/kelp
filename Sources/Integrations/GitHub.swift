@@ -50,7 +50,8 @@ extension GitHub {
         }
         // For a remote project, gh works on the repository that its origin on the host names, run from a folder that is
         // in no repository.
-        var env = Git.toolEnv, dir = cwd
+        // A project of a Kelp profile reaches GitHub with the profile's login (GH_CONFIG_DIR), as its sessions do.
+        var env = Git.toolEnv.merging(ProjectEnv.of(cwd)) { $1 }, dir = cwd
         if let repo = HostRepo.github(cwd) {
             env["GH_REPO"] = repo
             dir = NSTemporaryDirectory()
@@ -61,11 +62,14 @@ extension GitHub {
     }
 
     /// For Settings: whether gh is installed, and who is signed in (nil when no one is, or with no network to ask).
-    public static func account() -> (installed: Bool, user: String?) {
+    /// `configDir` is a Kelp profile's own gh folder (GH_CONFIG_DIR), nil for gh's own.
+    public static func account(configDir: String? = nil) -> (installed: Bool, user: String?) {
         guard let exe = ghPath else { return (false, nil) }
+        var env = Git.toolEnv
+        env["GH_CONFIG_DIR"] = configDir
         let login =
             (try? Subprocess.output(
-                [exe, "api", "user", "--jq", ".login"], cwd: NSHomeDirectory(), env: Git.toolEnv))
+                [exe, "api", "user", "--jq", ".login"], cwd: NSHomeDirectory(), env: env))
             .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
         return (true, login?.isEmpty == false ? login : nil)
     }

@@ -109,7 +109,8 @@ extension Git {
             args = Self.noSignatures + args
             if remote == nil { off = RepoFilters.off(cwd) }
         }
-        var env = gitEnv.merging(extra) { $1 }
+        // Commits in a project of a Kelp profile are by the profile's identity, as its sessions' are.
+        var env = gitEnv.merging(ProjectEnv.of(cwd).filter { $0.key.hasPrefix("GIT_") }) { $1 }.merging(extra) { $1 }
         if let host = remote {   // for a remote project, the same git runs on its host
             args = host.sshArgs(tty: false) + [Self.onHost(args, env: env, path: host.path, hooks: hooks)]
             argv0 = host.ssh
