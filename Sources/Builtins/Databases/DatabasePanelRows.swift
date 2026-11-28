@@ -95,7 +95,7 @@ struct DatabasePanelRows {
         words.setHuggingPriority(.defaultLow - 1, for: .horizontal)
         top.widthAnchor.constraint(equalTo: words.widthAnchor).isActive = true
         var views: [NSView] = [DatabaseLook.mark(db.engine, health), words]
-        var hovered: [NSView] = []
+        var actions: HoverActions?
         if library, used {
             let icon = projectIcon(size: 14)
             icon.toolTip = String(localized: "Used in \(projectTitle)")
@@ -104,9 +104,9 @@ struct DatabasePanelRows {
             let use = IconButton(.symbol("plus"), tip: String(localized: "Use in \(projectTitle)")) {
                 [weak panel] in panel?.use(db)
             }
-            use.isHidden = true
-            hovered.append(use)
-            views.append(use)
+            let plus = HoverActions([use])
+            actions = plus
+            views.append(plus)
         } else {
             let access = IconButton(
                 .symbol(DatabaseLook.accessSymbol(db.agentAccess)),
@@ -120,7 +120,7 @@ struct DatabasePanelRows {
         }
         // Under the database it copies, a copy's badge sits where that database's name starts.
         let inset = Self.inCard + (under ? 19 + Metrics.gap : 0)
-        let row = line(views, inset: inset, trailing: Self.inCardTrailing, hovered: hovered)
+        let row = line(views, inset: inset, trailing: Self.inCardTrailing, actions: actions)
         row.toolTip = card(db, health: health)
         return row
     }
@@ -363,9 +363,9 @@ struct DatabasePanelRows {
         return column
     }
 
-    private func line(_ views: [NSView], inset: CGFloat, trailing: CGFloat, hovered: [NSView] = []) -> NSView {
+    private func line(_ views: [NSView], inset: CGFloat, trailing: CGFloat, actions: HoverActions? = nil) -> NSView {
         let stack = HoverRow(views: views)
-        stack.hovered = hovered
+        stack.actions = actions
         stack.spacing = Metrics.gap
         stack.edgeInsets = NSEdgeInsets(top: 0, left: inset, bottom: 0, right: trailing)
         return stack
@@ -377,12 +377,14 @@ extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-/// A row that shows its `hovered` views in place of its `resting` ones while the pointer is over it (`ListRowView`
-/// tells it when).
+/// A row that shows its `hovered` views in place of its `resting` ones, and its `actions`, while the pointer is over it
+/// (`ListRowView` tells it when).
 final class HoverRow: NSStackView, Hoverable {
     var hovered: [NSView] = [], resting: [NSView] = []
+    var actions: HoverActions?
     func setHover(_ on: Bool) {
-        if !hovered.isEmpty { crossfade() }   // the folder and the chevron, or Use in and +, fade into each other
+        actions?.shown = on
+        if !hovered.isEmpty { crossfade() }   // the folder and the chevron fade into each other
         for v in hovered { v.isHidden = !on }
         for v in resting { v.isHidden = on }
     }

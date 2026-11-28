@@ -6,7 +6,7 @@ import KelpKit
 /// One task in a list (the Tasks tab, the Issues panel's Tasks source): the box, which is the person's (done, or given
 /// up with ⌥), the words on two lines' worth of row with where the line is under them, and on the right what an agent
 /// does with it: its logo with the chat's mark, as the sidebar draws the chat, and a word. Under the pointer a line no
-/// agent works on offers ▶ (do it with the last agent) and ⋯ (its menu).
+/// agent works on offers ▶ (do it with the last agent) and ⋯ (its menu), which keep their room (`HoverActions`).
 @MainActor
 final class TaskCell: NSView {
     private let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -17,6 +17,7 @@ final class TaskCell: NSView {
     private let word = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let run = IconButton(.symbol("play.fill"), tip: "") {}
     private let more = IconButton(.symbol("ellipsis"), tip: String(localized: "More Actions")) {}
+    private lazy var actions = HoverActions([run, more])
     private let content = NSStackView()
     private var hovering = false { didSet { showButtons() } }
     private var offersRun = false
@@ -46,12 +47,13 @@ final class TaskCell: NSView {
         words.orientation = .vertical
         words.alignment = .leading
         words.spacing = Metrics.lineGap
-        let work = NSStackView(views: [face, mark, word, run, more])
+        actions.spacing = Metrics.gapTight
+        let work = NSStackView(views: [face, mark, word, actions])
         work.spacing = Metrics.gapTight
-        work.detachesHiddenViews = true
         for view in [box, words, NSView(), work] { content.addArrangedSubview(view) }
         content.spacing = Metrics.gap
-        content.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        // ⋯ ends at a bar's inset, as its last icon button does.
+        content.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.insetTrailing)
         content.setHuggingPriority(.defaultLow, for: .horizontal)
         pin(content)
         NSLayoutConstraint.activate([
@@ -115,10 +117,8 @@ final class TaskCell: NSView {
     }
 
     private func showButtons() {
-        run.isHidden = !(hovering && offersRun)
-        more.isHidden = !hovering
-        // A word ends at the inset, as a row's text does; ⋯ at a bar's, as its last icon button does.
-        content.edgeInsets.right = hovering ? Metrics.insetTrailing : Metrics.inset
+        run.isHidden = !offersRun
+        actions.shown = hovering
     }
 
     @objc private func boxed() {

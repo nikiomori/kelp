@@ -14,7 +14,7 @@ final class TabButton: NSControl, NSDraggingSource {
     var stripDimmed = false { didSet { if stripDimmed != oldValue { updateLook() } } }
     /// The row of the tab's parts, which fades in a dimmed strip; the fill and the glow stay as they are.
     private weak var content: NSView?
-    private let icon = NSImageView(), title = NSTextField(labelWithString: ""), close = PointerButton(frame: .zero),
+    private let icon = NSImageView(), title = TabTitle(labelWithString: ""), close = PointerButton(frame: .zero),
         editedDot = NSImageView()
     /// The close button's tooltip. The strip sets it, with Close Tab's key as it stands.
     var closeTip: String? {
@@ -223,7 +223,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : active ? .medium : .regular)
         titleMin.constant = Self.minTitle(
-            title.stringValue, font: title.font ?? .ui(TextSize.row), letters: compact ? 6 : 12)
+            title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
         icon.contentTintColor = active ? .labelColor : .secondaryLabelColor   // no accent: it is not a focus ring
         // The window has one plate, on the tab you're in; another pane's chosen tab stands out by its brighter title.
         let fill = active ? NSColor.fillSelected : hover ? .fillHover : nil
@@ -275,7 +275,7 @@ final class TabButton: NSControl, NSDraggingSource {
     /// fit.
     var regularMinimum: CGFloat {
         let others = [chip, meter, full].filter { !$0.isHidden }.reduce(0) { $0 + $1.fittingSize.width + 6 }
-        let text = Self.minTitle(title.stringValue, font: title.font ?? .ui(TextSize.row), letters: 12)
+        let text = Self.minTitle(title.stringValue, font: TabTitle.widest, letters: 12)
         return max(76, 8 + 16 + 6 + text + others + 10)
     }
 
@@ -353,4 +353,17 @@ final class TabButton: NSControl, NSDraggingSource {
     nonisolated func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
         -> NSDragOperation
     { .move }
+}
+
+/// A tab's title, as wide as its words in the heaviest weight a title takes (a finished agent's, unread), so the tab
+/// keeps its width, and the tabs after it their places, when its title turns medium or semibold.
+private final class TabTitle: NSTextField {
+    static var widest: NSFont { .ui(TextSize.row, weight: .semibold) }
+    override var intrinsicContentSize: NSSize {
+        var size = super.intrinsicContentSize
+        guard let heavy = cell?.copy() as? NSCell else { return size }
+        heavy.font = Self.widest
+        size.width = max(size.width, ceil(heavy.cellSize.width))
+        return size
+    }
 }
