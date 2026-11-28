@@ -60,7 +60,7 @@ extension Workbench {
         if !own { page = nil }
         workspaceId = id
         noteShown()
-        app.followProfile(workspace: id)   // a project of another profile brings its profile's list
+        app.arrangement.followProfile(workspace: id)   // a project of another profile brings its profile's list
         if remember { history.visit(id) }
         window?.showWorkspace(id)
         if let left, left != id, !isOnScreen(left) { WorkspaceActions(app).left(left) }
@@ -155,7 +155,7 @@ extension Workbench {
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
         if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }
-        app.followProfile(workspace: session.worktreeId, chat: session)
+        app.arrangement.followProfile(workspace: session.worktreeId, chat: session)
         window?.editors.current?.focus(session: id)
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
         // it).
@@ -272,9 +272,13 @@ extension Workbench {
         panel.message = String(localized: "Choose a project folder, or make a new one")
         panel.prompt = String(localized: "Add Project")
         // With profiles, which one the project goes to: the one the sidebar lists, unless another is picked.
-        let picker = app.showsProfiles ? Profile.picker(app.kelpProfiles, picked: app.shownProfile) : nil
+        let picker =
+            app.arrangement.showsProfiles
+            ? Profile.picker(app.arrangement.profiles, picked: app.arrangement.shownProfile) : nil
         if let picker {
-            let row = NSStackView(views: [NSTextField.label(String(localized: "Profile"), font: .ui(TextSize.body)), picker])
+            let row = NSStackView(views: [
+                NSTextField.label(String(localized: "Profile"), font: .ui(TextSize.body)), picker
+            ])
             row.edgeInsets = NSEdgeInsets(
                 top: Metrics.gapWide, left: Metrics.gapWide, bottom: Metrics.gapWide, right: Metrics.gapWide)
             panel.accessoryView = row
@@ -300,7 +304,7 @@ extension Workbench {
         await model.waitForConnection()   // in case Kelp was opened with the folder at launch
         let known = Set(model.repos.map(\.id))
         guard let rid = await repoAdd(path, model)?.id else { return nil }
-        if !known.contains(rid) { await model.place(new: rid, in: profile) }
+        if !known.contains(rid) { await model.arrangement.place(new: rid, in: profile) }
         let ws = model.repo(rid).map(model.workspaces(of:)) ?? []
         if let screen = ws.first(where: { $0.id == workspaceId }) ?? ws.first { show(workspace: screen.id) }
         return rid

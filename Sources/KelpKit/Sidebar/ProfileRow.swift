@@ -27,7 +27,7 @@ final class ProfileRow: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "Profiles"))
         track(owner: self) { [app] in
-            Values(app.kelpProfiles, app.shownProfile)
+            Values(app.arrangement.profiles, app.arrangement.shownProfile)
         } changed: { [weak self] _ in
             self?.show()
         }
@@ -38,14 +38,14 @@ final class ProfileRow: NSView {
     private(set) var avatars: [IconButton] = []
 
     private func show() {
-        isHidden = !app.showsProfiles
+        isHidden = !app.arrangement.showsProfiles
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         avatars = []
-        guard app.showsProfiles else { return }
-        let app = app, shown = app.shownProfile, all = app.kelpProfiles
+        guard app.arrangement.showsProfiles else { return }
+        let app = app, shown = app.arrangement.shownProfile, all = app.arrangement.profiles
         for profile in all.filter({ $0.id == shown }) + all.filter({ $0.id != shown }) {
             let avatar = IconButton(profile.avatar.resized(Metrics.appIcon), tip: profile.title) {
-                app.showProfile(profile.id)
+                app.arrangement.showProfile(profile.id)
             }
             avatar.setAccessibilityRole(.radioButton)
             avatar.setAccessibilityValue(profile.id == shown)
@@ -72,5 +72,27 @@ final class ProfileRow: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         show()   // the avatars' tints and the ring are drawn for the appearance
+    }
+}
+
+extension SidebarController {
+    /// Lists another profile's projects when the sidebar's profile changes (an avatar, a swipe, opening a project of
+    /// another profile), the list sliding in from the side it went to. A two-finger swipe across the list goes to the
+    /// next profile or the one before.
+    func followProfile() {
+        scroll.swiped = { [weak self] step in self?.app.arrangement.stepProfile(step) }
+        listsProfile = app.arrangement.shownProfile
+        track(owner: self, now: false) { [app] in
+            app.arrangement.shownProfile
+        } changed: { [weak self] now in
+            guard let self else { return }
+            let ids = app.arrangement.profiles.map(\.id)
+            // The profile read back as Kelp connects comes in place, with nothing to follow.
+            if app.connected {
+                scroll.slide(forward: (ids.firstIndex(of: now) ?? 0) > (ids.firstIndex(of: listsProfile) ?? 0))
+            }
+            listsProfile = now
+            refresh()
+        }
     }
 }

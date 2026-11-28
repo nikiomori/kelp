@@ -14,7 +14,7 @@ extension Profile {
     /// The icons a profile can show in place of its initials.
     static let symbols = ["briefcase", "house", "person", "building.2", "graduationcap", "star", "heart", "leaf"]
 
-    /// A pop-up of `profiles`, each with its avatar, `picked` chosen. An item's `representedObject` is its profile's id.
+    /// A pop-up of `profiles`, each with its avatar, `picked` chosen. Its items' `representedObject` are their ids.
     @MainActor static func picker(_ profiles: [Profile], picked: String) -> NSPopUpButton {
         let pop = PointerPopUpButton()
         for profile in profiles {

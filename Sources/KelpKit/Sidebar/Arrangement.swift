@@ -49,6 +49,9 @@ final class Arrangement {
         didSet { app.uiState[Self.profileKey] = profile == Profile.defaultId ? nil : .string(profile) }
     }
     static let profileKey = "sidebar.profile"
+    /// The Kelp profile of each project moved to one, as project id → profile id (`repo.profiles`). The rest belong to
+    /// the default profile (`profileId(ofProject:)`).
+    var projectProfiles: [String: String] = [:]
     /// The colour a project would get from the dot under the pointer in its menu. It is shown but not kept.
     var colorPreview: (project: String, color: ProjectColor?)?
 }

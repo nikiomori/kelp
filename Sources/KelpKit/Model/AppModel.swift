@@ -105,9 +105,6 @@ package final class AppModel {
     /// the main thread when the projects change and when Kelp comes to the front, not by each row on each update.
     private(set) var missingFolders: Set<String> = []
     package var worktrees: [Worktree] = [] { didSet { worktreeBy = nil } }
-    /// The Kelp profile of each project moved to one, as project id → profile id (`repo.profiles`). The rest belong to
-    /// the default profile (`profileId(ofProject:)`).
-    package var projectProfiles: [String: String] = [:]
     package var sessions: [Session] = [] {
         didSet {
             sessionAt = nil
@@ -339,7 +336,7 @@ package final class AppModel {
             for (now, was) in missed { notifier?.statusChanged(now, was) }
         }
         if let routines = await routineList { land(routines) }
-        if let bound = await profileList, bound != projectProfiles { projectProfiles = bound }
+        if let bound = await profileList, bound != arrangement.projectProfiles { arrangement.projectProfiles = bound }
         recordEvents = [:]
         sessionEvents = [:]
     }

@@ -11,10 +11,10 @@ extension SidebarController {
 
     private func build() -> [Node] {
         // With profiles, the projects of the one shown, and the chats outside every project started in it.
-        let projects = app.shownProjects
+        let projects = app.arrangement.shownProjects
         var tree = SidebarTree(
             projects: projects, workspaces: projects.flatMap { app.workspaces(of: $0) },
-            sessions: app.shownChats(app.workbench.shownSessions))
+            sessions: app.arrangement.shownChats(app.workbench.shownSessions))
         tree.activeFirst = app.settings[SettingKeys.sidebarOrder] == "active"
         tree.pinnedLast = app.repos.first(where: NoProject.holds)?.id
         tree.parked = app.arrangement.parkedIds

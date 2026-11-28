@@ -184,7 +184,7 @@ extension SidebarController {
             menu.addItem(.separator())
             menu.add(String(localized: "Rename Project")) { [weak self] in self?.startRename(id, project: true) }
             colorItem(menu, id)
-            if app.showsProfiles { menu.add(String(localized: "Profile"), submenu: profileMenu(repo)) }
+            if app.arrangement.showsProfiles { menu.add(String(localized: "Profile"), submenu: profileMenu(repo)) }
             muteItem(menu, node.muteIds)
             WorkspaceActions(app).addDevContainer(to: menu, repo)
             menu.addItem(.separator())
@@ -287,9 +287,9 @@ extension SidebarController {
 
     /// Profile ▸: the profiles, the project's checked. Picking another moves the project there (`AppModel.move`).
     func profileMenu(_ repo: Repo) -> NSMenu {
-        let app = self.app, now = app.profileId(ofProject: repo.id), menu = NSMenu()
-        for profile in app.kelpProfiles {
-            let item = menu.add(profile.title) { Task { await app.move(project: repo, to: profile.id) } }
+        let app = self.app, now = app.arrangement.profileId(ofProject: repo.id), menu = NSMenu()
+        for profile in app.arrangement.profiles {
+            let item = menu.add(profile.title) { Task { await app.arrangement.move(project: repo, to: profile.id) } }
             item.show(profile.avatar.resized(Metrics.appIcon))
             item.state = profile.id == now ? .on : .off
         }

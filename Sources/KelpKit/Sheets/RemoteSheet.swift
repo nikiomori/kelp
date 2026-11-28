@@ -213,7 +213,7 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
             }
             UserDefaults.standard.set(hostName, forKey: "remote.host")
             close()
-            if let rid = result.value?.id, !known.contains(rid) { await app.place(new: rid) }
+            if let rid = result.value?.id, !known.contains(rid) { await app.arrangement.place(new: rid) }
             if let rid = result.value?.id, let repo = app.repo(rid), let workspace = app.workspaces(of: repo).first {
                 app.workbench.show(workspace: workspace.id)
             }
