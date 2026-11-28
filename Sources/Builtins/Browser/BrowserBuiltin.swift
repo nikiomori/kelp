@@ -51,7 +51,8 @@ extension Builtins {
                         let path = TabURI.body(uri)
                         return ((path as NSString).lastPathComponent, .symbol("eye"), path)
                     },
-                    driven: { BrowserMarks.driven($0, app) })
+                    driven: { BrowserMarks.driven($0, app) },
+                    makeIn: { BrowserTab(uri: $0, app: app, workspace: $1) })
             ],
             // A page an agent drives puts a mark on the agent's row. A project's menu says whether new chats in the
             // project get the browser skill.

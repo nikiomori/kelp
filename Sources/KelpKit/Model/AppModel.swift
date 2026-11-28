@@ -319,6 +319,9 @@ package final class AppModel {
         async let repoList = quiet(RepoList()), worktreeList = quiet(WorktreeList())
         async let sessionList = quiet(SessionList()), routineList = quiet(RoutineList())
         async let profileList = quiet(RepoProfiles())
+        // The profiles before the workspaces, because a browser tab is built for a workspace with its project's
+        // profile's logins (`profile(ofWorkspace:)`), which it keeps.
+        if let bound = await profileList, bound != arrangement.projectProfiles { arrangement.projectProfiles = bound }
         if let listed = await repoList {
             let merged = Self.merge(list: listed, local: repos, newer: newer())
             if merged != repos { repos = merged }
@@ -336,7 +339,6 @@ package final class AppModel {
             for (now, was) in missed { notifier?.statusChanged(now, was) }
         }
         if let routines = await routineList { land(routines) }
-        if let bound = await profileList, bound != arrangement.projectProfiles { arrangement.projectProfiles = bound }
         recordEvents = [:]
         sessionEvents = [:]
     }
@@ -526,6 +528,12 @@ package final class AppModel {
     /// inside its project's folder.
     package func worktree(holding path: String) -> Worktree? {
         worktrees.filter { Paths.inside(path, $0.path) }.max { $0.path.count < $1.path.count }
+    }
+    /// The profile of workspace `id`'s project (No Project's: the default one), for what a built-in keeps apart per
+    /// profile: a browser tab's logins.
+    package func profile(ofWorkspace id: String?) -> Profile {
+        let bound = arrangement.profileId(ofProject: worktree(id)?.repoId)
+        return arrangement.profiles.first { $0.id == bound } ?? .personal
     }
     package func repo(_ id: String?) -> Repo? {
         let all = repos   // read through the observed property, as `session(_:)` does

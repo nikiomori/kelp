@@ -76,7 +76,8 @@ package enum Builtins {
             SettingsSection(
                 id: "profiles", title: "Profiles", icon: "person.2", specs: [],
                 custom: { AnyView(ProfilesSettings()) },
-                keywords: ["Accounts", "Commit identity", "GitHub", "Environment Variables"], order: 32),
+                keywords: ["Accounts", "Commit identity", "GitHub", "Own logins and cookies", "Environment Variables"],
+                order: 32),
             SettingsSection(
                 id: "keyboard", title: "Keyboard", icon: "command", specs: [],
                 custom: { AnyView(KeyboardSettings()) }, order: 95)

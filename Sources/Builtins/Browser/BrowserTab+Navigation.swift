@@ -117,4 +117,10 @@ extension BrowserTab {
         let safari = Bundle(path: "/Applications/Safari.app")?.infoDictionary?["CFBundleShortVersionString"] as? String
         return "Version/\(safari ?? "26.0") Safari/605.1.15"
     }()
+
+    /// Where the user's pages in `profile`'s projects keep their logins and cookies: its own store while its switch
+    /// is on, else the one every profile shares.
+    static func store(_ profile: Profile) -> WKWebsiteDataStore {
+        profile.ownBrowser ? WKWebsiteDataStore(forIdentifier: profile.browserStore) : .default()
+    }
 }

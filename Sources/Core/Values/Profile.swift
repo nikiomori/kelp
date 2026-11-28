@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import os
 
@@ -19,6 +20,9 @@ package struct Profile: Codable, Sendable, Equatable, Identifiable {
     package var gitName: String?, gitEmail: String?
     /// The names of the variables its agents and terminals get. Their values are in the keychain (`secretAccount`).
     package var env: [String]?
+    /// Whether its projects' browser tabs keep logins and cookies of their own (`ownBrowser`). nil until the switch is
+    /// first turned, and false once it's turned off, when its own store stays for later.
+    package var browserSeparate: Bool?
 
     package init(id: String = UUID().uuidString, name: String, color: String? = nil) {
         self.id = id
@@ -45,6 +49,15 @@ package struct Profile: Codable, Sendable, Equatable, Identifiable {
     /// has none: gh's own.
     package static func ghConfigDir(_ id: String, home: URL) -> String? {
         id == defaultId ? nil : home.appendingPathComponent("profiles/\(id)/gh").path
+    }
+
+    /// Whether its projects' browser tabs use its own WebKit store (`browserStore`). The default profile's always use
+    /// the store every profile shares.
+    package var ownBrowser: Bool { !isDefault && browserSeparate == true }
+    /// The id of its own WebKit store (`WKWebsiteDataStore(forIdentifier:)`), made from the profile's id, so it's the
+    /// same at every launch.
+    package var browserStore: UUID {
+        UUID(uuid: Insecure.MD5.hash(data: Data(id.utf8)).withUnsafeBytes { $0.load(as: uuid_t.self) })
     }
 
     /// The keychain account that holds the value of variable `name` of profile `id`.
