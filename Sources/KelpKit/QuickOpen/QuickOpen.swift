@@ -83,6 +83,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// on screen, and lets it come in (`appear`). It takes the keys at once, so typing never waits for the motion.
     func present() {
         let back = hiding != nil   // opened again while it was fading out
+        let shown = panel.isVisible && !back   // already up (⌘P again, ⇧⌘P): it stays as it is
         hiding = nil
         if let window = anchor?.window ?? NSApp.mainWindow {
             let size = panel.frame.size, windowFrame = window.frame
@@ -96,9 +97,9 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
                     NSPoint(x: windowFrame.midX - size.width / 2, y: windowFrame.maxY - size.height - 120))
             }
         }
+        if !shown { appear(back: back) }
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
-        appear(back: back)
     }
 
     /// Shows the palette's own list (not a setting's choices), with `query` typed.
