@@ -3,6 +3,8 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import WebKit
+import os
 
 /// Settings › Profiles: the Kelp profiles (`Profile`), each the accounts its projects' agents run under, a commit
 /// identity, a GitHub login and variables. With one profile it shows the default one and New Profile; nothing else in
@@ -77,6 +79,19 @@ struct ProfilesSettings: View {
                 }
             }
         }
+        if !profile.wrappedValue.isDefault {
+            TitledSection("Browser") {
+                Toggle(
+                    "Own logins and cookies",
+                    isOn: Binding(
+                        get: { profile.wrappedValue.browserSeparate == true },
+                        set: { profile.wrappedValue.browserSeparate = $0 }))
+                Text(
+                    "On, its projects’ browser tabs keep sign-ins of their own. Off, they share them with the other profiles, and its own are kept."
+                )
+                .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            }
+        }
         TitledSection("Environment Variables") {
             LabeledContent {
                 Button("Edit…") { Task { await editVariables(profile.wrappedValue) } }.disabled(!loaded)
@@ -94,6 +109,16 @@ struct ProfilesSettings: View {
             Section {
                 Button("Delete Profile…", role: .destructive) { Task { await delete(profile.wrappedValue) } }
             }
+        }
+    }
+
+    /// Deletes the profile's own browser store. Its data goes first, so a tab still open on it is signed out too.
+    /// Limit: WebKit keeps a store a tab still has open, so its emptied folder stays (and the failure is logged).
+    static func removeBrowser(_ profile: Profile) async {
+        await WKWebsiteDataStore(forIdentifier: profile.browserStore).removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        do { try await WKWebsiteDataStore.remove(forIdentifier: profile.browserStore) } catch {
+            Logger.kelp("profiles").error("removing the browser store of a profile: \(error)")
         }
     }
 
@@ -212,18 +237,24 @@ struct ProfilesSettings: View {
         return out
     }
 
-    /// Deletes the profile once asked: its projects belong to the default profile again, and its values leave the
-    /// keychain.
+    /// Deletes the profile once asked: its projects belong to the default profile again, its values leave the
+    /// keychain, and its browser store goes, if it ever had one.
     private func delete(_ profile: Profile) async {
         let home = profiles.first(where: \.isDefault)?.title ?? Profile.personal.name
+        let browser = profile.browserSeparate != nil
         guard
             await confirm(
                 String(localized: "Delete the profile “\(profile.title)”?"),
-                detail: String(
-                    localized: "Its projects move to \(home), and its variables’ values leave the keychain."),
+                detail: browser
+                    ? String(
+                        localized:
+                            "Its projects move to \(home), its variables’ values leave the keychain, and its browser logins and cookies are deleted."
+                    )
+                    : String(localized: "Its projects move to \(home), and its variables’ values leave the keychain."),
                 action: String(localized: "Delete"), destructive: true)
         else { return }
         for name in profile.env ?? [] { await app.call(ProfileSetSecret(profile: profile.id, name: name)) }
+        if browser { await Self.removeBrowser(profile) }
         selection = Profile.defaultId
         profiles.removeAll { $0.id == profile.id }
     }

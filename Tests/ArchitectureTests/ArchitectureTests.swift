@@ -222,7 +222,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // −35: what tasks are (`TaskRow`, `TaskSource`, `TaskViews`, `DaySections`) moved to Core beside `TaskLines`, and
     // what is done with them (`TaskActions`, `TaskCell`, the board) into the Tasks built-in. Other lists of tasks reach
     // those through `ListedTasks`, one built-in's contribution.
-    #expect(declared == 422, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: a browser tab keeps the logins of its project's profile (`profile(ofWorkspace:)`), and Usage heads its plans
+    // with each profile's avatar and name (`Profile.title`, `avatar`).
+    #expect(declared == 425, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

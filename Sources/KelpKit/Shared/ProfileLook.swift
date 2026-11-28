@@ -5,9 +5,9 @@ import DesignKit
 /// How a Kelp profile (`Profile`) shows: its name, and its avatar in its colour with its initials or its icon.
 extension Profile {
     /// The name. The default profile's, while it's the one Kelp gave it, in the user's language.
-    var title: String { isDefault && name == Profile.personal.name ? loc(name) : name }
+    package var title: String { isDefault && name == Profile.personal.name ? loc(name) : name }
 
-    @MainActor var avatar: NSImage {
+    @MainActor package var avatar: NSImage {
         IconTile.letter(title, hue: color.flatMap(ProjectColor.init)?.hue, symbol: symbol)
     }
 

@@ -119,14 +119,15 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    init(uri: String, app: AppModel) {
+    /// `workspace` is the one whose editor area holds the tab: a page there keeps the logins of its project's profile.
+    init(uri: String, app: AppModel, workspace: String? = nil) {
         agent = TabURI.scheme(uri) == TabURI.agentScheme
         ownerSession = TabURI.agentPageSession(uri)
         start = TabURI.pageURL(uri)
         self.app = app
         ports = PortsView(app: app)
         let cfg = WKWebViewConfiguration()
-        if agent { cfg.websiteDataStore = .nonPersistent() }
+        cfg.websiteDataStore = agent ? .nonPersistent() : Self.store(app.profile(ofWorkspace: workspace))
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.applicationNameForUserAgent = Self.safariName
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")   // "Inspect Element" in the page's context menu

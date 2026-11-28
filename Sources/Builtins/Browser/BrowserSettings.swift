@@ -69,7 +69,14 @@ struct BrowserSettings: View {
                     localized: "Its cookies and site data go, for you and for agents. Kelp’s own pages stay."),
                 action: String(localized: "Sign Out"), destructive: true)
         else { return }
-        let store = WKWebsiteDataStore.default()
-        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        await Self.signOutEverywhere()
+    }
+
+    /// Removes the cookies and site data of the store every profile shares and of each profile's own.
+    static func signOutEverywhere() async {
+        let own = await WKWebsiteDataStore.allDataStoreIdentifiers.map { WKWebsiteDataStore(forIdentifier: $0) }
+        for store in [WKWebsiteDataStore.default()] + own {
+            await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        }
     }
 }
