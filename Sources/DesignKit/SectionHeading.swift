@@ -10,6 +10,8 @@ public final class SectionHeading: NSView {
     public let chevron: NSImageView?
     /// The fold VoiceOver's press does, for a section that folds (a click is the list's own).
     public var onPress: (() -> Void)?
+    /// The chevron's width, folded or open, so the title after it doesn't move as the section folds.
+    public static let chevronWidth: CGFloat = 10
 
     /// `open` is nil for a section that doesn't fold.
     public init(_ title: String, count: Int? = nil, open: Bool? = nil, trailing: [NSView] = []) {
@@ -17,6 +19,7 @@ public final class SectionHeading: NSView {
             let view = NSImageView(image: .symbol(open ? "chevron.down" : "chevron.right"))
             view.symbolConfiguration = .chrome(Metrics.iconTiny)
             view.contentTintColor = .secondaryLabelColor
+            view.widthAnchor.constraint(equalToConstant: SectionHeading.chevronWidth).isActive = true
             return view
         }
         super.init(frame: .zero)

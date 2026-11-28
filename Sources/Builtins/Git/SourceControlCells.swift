@@ -5,13 +5,15 @@ import Core
 import DesignKit
 import KelpKit
 
-/// A row's inline actions, shown under the pointer. A reused row shows another file's actions, so the buttons run
-/// what the row shows now, and are made again only when the buttons themselves differ.
+/// A row's inline actions, shown under the pointer where they keep their room (`HoverActions`). A reused row shows
+/// another file's actions, so the buttons run what the row shows now, and are made again only when the buttons
+/// themselves differ.
 @MainActor
-private final class RowActions: NSStackView {
+private final class RowActions: HoverActions {
     private var actions: [RowAction] = []
     func show(_ new: [RowAction]) {
         defer { actions = new }
+        isHidden = new.isEmpty   // a row without actions keeps no room for them
         guard new.map(\.symbol) != actions.map(\.symbol) || new.map(\.title) != actions.map(\.title) else { return }
         arrangedSubviews.forEach { $0.removeFromSuperview() }
         for index in new.indices {
@@ -23,17 +25,11 @@ private final class RowActions: NSStackView {
             addArrangedSubview(button)
         }
     }
-    init() {
-        super.init(frame: .zero)
-        spacing = Metrics.iconGap
-        isHidden = true
-    }
-    required init?(coder: NSCoder) { fatalError() }
 }
 
 @MainActor @discardableResult
 private func pinRow(
-    _ cell: NSView, _ views: [NSView], leading: CGFloat, onBottom: Bool = false
+    _ cell: NSView, _ views: [NSView], leading: CGFloat, onBottom title: NSView? = nil
 ) -> NSLayoutConstraint {
     let row = NSStackView(views: views)
     row.spacing = Metrics.gap
@@ -44,10 +40,10 @@ private func pinRow(
     NSLayoutConstraint.activate([
         lead, row.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Metrics.inset)
     ])
-    // A section title stands 4 pt over its row's bottom, as `SectionHeading` sets it (decision 122); rows centre.
-    if onBottom {
-        row.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -4).isActive = true
-        row.topAnchor.constraint(greaterThanOrEqualTo: cell.topAnchor).isActive = true
+    // A section title stands 4 pt over its row's bottom, as `SectionHeading` sets it (decision 122), whatever the
+    // buttons beside it; rows centre.
+    if let title {
+        title.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -4).isActive = true
     } else {
         row.centerYAnchor.constraint(equalTo: cell.centerYAnchor).isActive = true
     }
@@ -95,13 +91,13 @@ final class SectionCell: NSTableCellView, Hoverable {
         identifier = Self.id
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         chevron.contentTintColor = .secondaryLabelColor
-        chevron.widthAnchor.constraint(equalToConstant: 10).isActive = true
+        chevron.widthAnchor.constraint(equalToConstant: SectionHeading.chevronWidth).isActive = true
         // In a narrow panel the line counts give way before the section's name.
         detailField.lineBreakMode = .byTruncatingTail
         detailField.setContentCompressionResistancePriority(.init(240), for: .horizontal)
         // The row starts at the panel's edge, as the header's branch does.
         let line: [NSView] = [chevron, titleField, capsule, NSView(), actions, detailField]
-        pinRow(self, line, leading: Metrics.inset, onBottom: true)
+        pinRow(self, line, leading: Metrics.inset, onBottom: titleField)
         showChevron()
     }
     convenience init(title: String, count: Int?, expanded: Bool, actions rowActions: [RowAction]) {
@@ -122,7 +118,7 @@ final class SectionCell: NSTableCellView, Hoverable {
         actions.show(rowActions)
         busy = false
         hovering = false
-        actions.isHidden = true
+        actions.shown = false
         open = expanded
         turnsIn = false
         toolTip = nil
@@ -131,8 +127,7 @@ final class SectionCell: NSTableCellView, Hoverable {
     func setHover(_ on: Bool) {
         hovering = on
         guard !busy else { return }
-        actions.superview?.crossfade()
-        actions.isHidden = !on
+        actions.shown = on
     }
     private var hovering = false
     /// True while the section's first action is at work (the graph's Refresh). A spinner takes its place, and stays
@@ -141,7 +136,7 @@ final class SectionCell: NSTableCellView, Hoverable {
         didSet {
             guard busy != oldValue else { return }
             (actions.arrangedSubviews.first as? IconButton)?.busy = busy
-            if !busy, !hovering { setHover(false) } else { actions.isHidden = false }
+            if !busy, !hovering { setHover(false) } else { actions.shown = true }
         }
     }
 }
@@ -194,7 +189,7 @@ final class FileCell: NSTableCellView, Hoverable {
         alphaValue = 1   // a discarded file's row was faded out (`fadeRows`)
         path = fileChange.path
         actions.show(rowActions)
-        actions.isHidden = true
+        actions.shown = false
         icon.image = image
         let fileName = (fileChange.path as NSString).lastPathComponent
         if letter.0 == "D" {
@@ -237,10 +232,7 @@ final class FileCell: NSTableCellView, Hoverable {
         graph.frame = NSRect(x: GraphView.leading, y: 0, width: through.width, height: max(bounds.height, 22))
         graph.needsDisplay = true
     }
-    func setHover(_ on: Bool) {
-        actions.superview?.crossfade()
-        actions.isHidden = !on
-    }
+    func setHover(_ on: Bool) { actions.shown = on }
 }
 
 final class NoteCell: NSTableCellView {
