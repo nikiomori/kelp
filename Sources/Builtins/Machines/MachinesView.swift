@@ -35,7 +35,9 @@ struct MachinesView: View {
                     heading(machines)
                     if !folded { ForEach(machines) { row($0) }.transition(.opacity) }
                 }
-                .padding(.horizontal, Metrics.gapWide).padding(.bottom, Metrics.gapWide)
+                // From where a sidebar row's pill starts, 8 pt in, to the column's right edge, where the pill ends. The
+                // heading sits 4 pt in from the hairlines above and below, so folded it's centred between them.
+                .padding(.leading, Metrics.gapWide).padding(.vertical, Metrics.gapTight)
             }
         }
         .fontDesign(app.themes.chromeDesign)
@@ -52,9 +54,10 @@ struct MachinesView: View {
     private func heading(_ machines: [VMInfo]) -> some View {
         HStack(spacing: Metrics.gap) {
             Button(action: fold) {
-                HStack(spacing: Metrics.gapTight) {
+                // The chevron in a 16-pt slot under the projects' icons, the title under their names.
+                HStack(spacing: Metrics.gap) {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(folded ? 0 : 90))
+                        .rotationEffect(.degrees(folded ? 0 : 90)).frame(width: Metrics.appIcon)
                     Text("Machines").sectionTitle()
                 }
             }
@@ -66,9 +69,10 @@ struct MachinesView: View {
             Spacer(minLength: Metrics.gap)
             add
         }
-        // As `SectionHeading` stands it: the line 4 pt over the row's bottom, the + centred on the title.
-        .padding(.bottom, 4)
-        .frame(height: TextSize.of(Metrics.rowSection), alignment: .bottom).padding(.leading, Metrics.gap)
+        // On the sidebar rows' columns: the slot 8 pt inside the pill, the + 8 pt inside the column's edge (with the
+        // 4 pt the menu keeps past its glyph).
+        .padding(.leading, Metrics.gapWide).padding(.trailing, Metrics.gapTight)
+        .frame(height: TextSize.of(Metrics.rowSection))
         .contextMenu { headingMenu }
     }
 
@@ -163,8 +167,9 @@ struct MachinesView: View {
 
     /// The row's mark, its name and state, and its line under them.
     private func line(_ vmInfo: VMInfo, word: String, wordColor: NSColor) -> some View {
-        HStack(spacing: Metrics.gapWide) {
-            mark(vmInfo, size: Metrics.iconButton, symbol: Metrics.iconSmall)
+        HStack(spacing: Metrics.gap) {
+            // In the 16-pt slot of a sidebar row's icon, centred on it, so the name starts where the projects' do.
+            mark(vmInfo, size: Metrics.iconButton, symbol: Metrics.iconSmall).frame(width: Metrics.appIcon)
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 HStack(spacing: Metrics.gap) {
                     Text(vmInfo.machine.name).font(.ui(TextSize.body)).lineLimit(1)   // as every name in the sidebar
@@ -183,8 +188,8 @@ struct MachinesView: View {
                     .truncationMode(.tail)
             }
         }
-        // The style pads by gapTight itself, so the mark stays a gap in from the fill's edge.
-        .padding(.horizontal, Metrics.gap - Metrics.gapTight).frame(height: TextSize.of(Metrics.rowTwoLine))
+        // With the style's own 4 pt, the slot and the last face stand 8 pt inside the fill, as in a sidebar row's pill.
+        .padding(.horizontal, Metrics.gapTight).frame(height: TextSize.of(Metrics.rowTwoLine))
     }
 
     /// The agents with a command running in the machine: their icons, overlapping.
