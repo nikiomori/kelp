@@ -26,7 +26,7 @@ extension AppDelegate {
         }
     }
 
-    private func showMain() { if main.window?.isVisible != true { main.showWindow(nil) } }
+    func showMain() { if main.window?.isVisible != true { main.showWindow(nil) } }
 
     /// Runs `work` on the next turn, once Core Animation has committed what's on screen now (Core Animation's own
     /// observer runs before this one).

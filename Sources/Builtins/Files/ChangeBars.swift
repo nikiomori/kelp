@@ -19,7 +19,7 @@ final class ChangeBars {
     private var card: NSPopover?
     private struct Seen: Equatable { let changes: [FileChange], branches: BranchInfo? }
 
-    /// `file` is the file's path inside `worktree`, as `project(of:in:)` returns it.
+    /// `file` is the file's path inside `worktree`, as `FileHome.project(of:in:)` returns it.
     init(app: AppModel, worktree: Worktree, file: String, editor: CodeEditor, isEdited: @escaping () -> Bool) {
         self.app = app
         self.editor = editor
@@ -39,21 +39,6 @@ final class ChangeBars {
             self?.refresh()
         }
         refresh()
-    }
-
-    /// Returns the innermost workspace holding `path`, and the path inside it. Real paths count too, so a file opened
-    /// through a symlink (/tmp is /private/tmp) still belongs to its project. Only the file's folder is resolved, not
-    /// the file itself, so a link to a file elsewhere stays in the project where it was opened.
-    static func project(of path: String, in worktrees: [Worktree]) -> (worktree: Worktree, file: String)? {
-        let url = URL(fileURLWithPath: path), folder = url.deletingLastPathComponent().path
-        let real = (Paths.real(folder) ?? folder) + "/" + url.lastPathComponent
-        let found = worktrees.compactMap { worktree -> (Worktree, String)? in
-            for (candidate, base) in [(path, worktree.path), (real, Paths.real(worktree.path) ?? worktree.path)] {
-                if let inside = Paths.relative(candidate, to: base) { return (worktree, inside) }
-            }
-            return nil
-        }
-        return found.max { $0.0.path.count < $1.0.path.count }.map { (worktree: $0.0, file: $0.1) }
     }
 
     /// Reads the bars again after a short pause. `read` skips this while the buffer has edits, because the file on disk

@@ -13,7 +13,7 @@ extension FileTab {
     /// Moves the change bars and the language server to the file's project. Called when the workspaces change, or when
     /// they weren't known yet as the tab opened.
     func followProject() {
-        guard let editor, let found = ChangeBars.project(of: path, in: app.worktrees),
+        guard let editor, let found = FileHome.project(of: path, in: app.worktrees),
             changeBars == nil || found.worktree.path != root
         else { return }
         changeBars = ChangeBars(app: app, worktree: found.worktree, file: found.file, editor: editor) { [weak self] in

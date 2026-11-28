@@ -222,7 +222,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // −35: what tasks are (`TaskRow`, `TaskSource`, `TaskViews`, `DaySections`) moved to Core beside `TaskLines`, and
     // what is done with them (`TaskActions`, `TaskCell`, the board) into the Tasks built-in. Other lists of tasks reach
     // those through `ListedTasks`, one built-in's contribution.
-    #expect(declared == 422, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: where a file belongs (`FileHome` and its `project`), read by the Files built-in's tab and by Mini Kelp.
+    #expect(declared == 424, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -445,9 +446,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "DesignKit/LoadingView.swift": (
             4, "when the loading note (and a SwiftUI page's `LoadingPage`) shows, how long it can stay, its least time"
         ),
-        "KelpKit/App/AppDelegate.swift": (
-            2, "a finished agent counts as read after a second on screen; a 30 ms wait for the window at launch"
-        ),
+        "KelpKit/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
+        "KelpKit/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
         "KelpKit/Sidebar/SidebarController.swift": (1, "relative times on the rows (\"now\" becomes \"1m\")"),
         "KelpKit/Model/AppModel.swift": (1, "things asked for at launch wait for the first connection, up to 5 s"),
         "KelpKit/Model/DaemonLink.swift": (
@@ -739,7 +739,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Extensions/ExtPages.swift": (1, "an extension's own page, served to its web view"),
         "KelpKit/Extensions/AgentSkills.swift": (6, "the skills Kelp gives agents, and which are there"),
         "KelpKit/Shell/Help.swift": (1, "the guide, written to Kelp's home"),
-        "KelpKit/Shell/WorkbenchActions.swift": (1, "a dropped path: a file, a folder, or nothing"),
+        "KelpKit/Shell/FileHome.swift": (
+            2,
+            "a path dropped or handed over by Finder: a file, a folder, or nothing; the repository a file is in (its .git)"
+        ),
         "KelpKit/Shell/KelpLinks.swift": (2, "a linked path: a file, a folder, or nothing"),
         "KelpKit/Shell/WorkspaceActions+OpenIn.swift": (1, "whether Open In was handed a file or a folder"),
         "KelpKit/Shell/ProjectIcon.swift": (1, "a project's icon, shown (a remote one's from the copy kelpd keeps)"),

@@ -282,6 +282,9 @@ extension AppDelegate {
         let win = menuBuilder.sub("Window")
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
         win.addItem(withTitle: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
+        // Mini windows only: Kelp's own windows have tabs of their own, so AppKit's window tabbing is off.
+        win.addItem(
+            withTitle: "Merge All Windows", action: #selector(MiniKelpWindow.mergeMiniWindows(_:)), keyEquivalent: "")
         menuBuilder.add(win, "workbench.ownWindow", "workbench.saveTemplate")
         win.addItem(.separator())
         menuBuilder.add(

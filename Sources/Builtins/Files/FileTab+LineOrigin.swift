@@ -9,7 +9,7 @@ import WorkbenchKit
 extension FileTab {
     /// The workspace of the project that holds the file, and the file's path in it; nil when no project holds it.
     var inProject: (worktree: String, file: String)? {
-        ChangeBars.project(of: path, in: app.worktrees).map { ($0.worktree.id, $0.file) }
+        FileHome.project(of: path, in: app.worktrees).map { ($0.worktree.id, $0.file) }
     }
 
     func showLineOrigin() {

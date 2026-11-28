@@ -25,7 +25,10 @@ package final class Workbench {
 
     // What an extension may ask of the window (it never gets the window itself).
     /// Brings the window of the workspace on screen to the front, as after a sheet or a settings change made elsewhere.
-    package func bringToFront() { activeWindow?.makeKeyAndOrderFront(nil) }
+    package func bringToFront() {
+        revealMain()
+        activeWindow?.makeKeyAndOrderFront(nil)
+    }
     /// The content view of that window, where a menu with no button to open under shows (near its top).
     package var windowContent: NSView? { activeWindow?.contentView }
     /// The window the workspace on screen is in: a group's own window, or else the main window. Sheets hang off it.
@@ -98,6 +101,10 @@ package final class Workbench {
     var inspectorPanel: String = UserDefaults.standard.string(forKey: "inspectorPanel") ?? "" {   // "": the first one
         didSet { UserDefaults.standard.set(inspectorPanel, forKey: "inspectorPanel") }
     }
+    /// Files opened from Finder, each in a small window of its own (`openMini`), oldest first.
+    @ObservationIgnored var miniWindows: [MiniKelpWindow] = []
+    /// Shows the main window, while Kelp started for a file from Finder shows only its Mini window (`revealMain`).
+    @ObservationIgnored var mainWaits: (@MainActor () -> Void)?
     /// Server and machine pages in windows of their own, by URI (`openInOwnWindow`).
     @ObservationIgnored var pageWindows: [String: OwnWindow] = [:]
     /// Every workspace's layout, loaded or not (`WorkspaceLayouts`).
