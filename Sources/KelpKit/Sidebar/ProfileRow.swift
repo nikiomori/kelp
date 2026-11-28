@@ -2,8 +2,9 @@ import AppKit
 import Core
 import DesignKit
 
-/// The profiles' avatars at the foot of the sidebar's list, as Arc has its spaces: the profile the list shows, ringed,
-/// then the others, then "+" for Settings › Profiles. A click lists that profile's projects. It's there only with two
+/// The profiles' avatars at the foot of the sidebar's list, as Arc has its spaces: in Settings › Profiles' order, the
+/// default first, then "+" for Settings › Profiles. The ring marks the profile the list shows, and moves alone on a
+/// switch, so nothing moves under the pointer. A click lists that profile's projects. It's there only with two
 /// profiles or more.
 @MainActor
 final class ProfileRow: NSView {
@@ -34,7 +35,7 @@ final class ProfileRow: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The avatar buttons, the shown profile's first.
+    /// The avatar buttons, in the profiles' order.
     private(set) var avatars: [IconButton] = []
 
     private func show() {
@@ -43,7 +44,7 @@ final class ProfileRow: NSView {
         avatars = []
         guard app.arrangement.showsProfiles else { return }
         let app = app, shown = app.arrangement.shownProfile, all = app.arrangement.profiles
-        for profile in all.filter({ $0.id == shown }) + all.filter({ $0.id != shown }) {
+        for profile in all {
             let avatar = IconButton(profile.avatar.resized(Metrics.appIcon), tip: profile.title) {
                 app.arrangement.showProfile(profile.id)
             }

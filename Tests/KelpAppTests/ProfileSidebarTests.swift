@@ -82,8 +82,9 @@ extension OneAtATime {
         }
     }
 
-    /// With two profiles the list shows one profile's projects. Its avatar leads the row at the foot, ringed; a click
-    /// on another lists that one's, and a swipe steps back, as far as the first. The title bar shows the avatar of the
+    /// With two profiles the list shows one profile's projects. The row at the foot has the avatars in the profiles'
+    /// order, the one shown ringed; a click on another lists that one's and moves only the ring, and a swipe steps
+    /// back, as far as the first. The title bar shows the avatar of the
     /// project on screen, and a project's Profile ▸ checks its own.
     @Test func withTwoProfilesTheSidebarListsOneProfilesProjects() async throws {
         let (repos, worktrees) = twoProjects()
@@ -94,14 +95,26 @@ extension OneAtATime {
         await turn()
         #expect(listed(vc) == ["p:r1"])
         #expect(!row.isHidden)
+        /// Where each avatar and the "+" stand in the row, laid out, and which avatars are ringed.
+        func places() -> [CGRect] {
+            vc.view.layoutSubtreeIfNeeded()
+            return row.subviews.flatMap(\.subviews).map { row.convert($0.bounds, from: $0) }
+        }
+        func ringed() -> [Bool] { row.avatars.map { ($0.layer?.borderWidth ?? 0) > 0 } }
         #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [true, false])
+        #expect(ringed() == [true, false])
+        let before = places()
+        #expect(before.count == 3)   // two avatars and "+"
         row.avatars[1].performClick(nil)
         await turn()
         #expect(app.arrangement.shownProfile == work.id)
         #expect(listed(vc) == ["p:r2"])
-        #expect(row.avatars.map(\.toolTip) == ["Work", "Personal"])
-        #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [true, false])
+        // The ring moves; the avatars stay where they were, in the profiles' order.
+        #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
+        #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [false, true])
+        #expect(ringed() == [false, true])
+        #expect(places() == before)
         let items = try menu(vc, o, row: 0)
         let profiles = try #require(items.item(withTitle: "Profile")?.submenu)
         #expect(profiles.items.map(\.title) == ["Personal", "Work"])
