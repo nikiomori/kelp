@@ -37,8 +37,8 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The items the empty field shows, made once per opening so rows don't move under the pointer.
     var recents: [Item] = []
     var showingRecents = false
-    /// True while the panel fades away (`hide`).
-    var hiding = false
+    /// The fade away under way (`hide`), so one cut short by opening the panel again doesn't put it away later.
+    var hiding: UUID?
     /// The task making a built-in's list for what's typed after its character (such as "#" for pull requests).
     var prefixedLoad: Task<Void, Never>?
     var filesLoad: Task<Void, Never>?
@@ -79,46 +79,26 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         present()
     }
 
-    /// Shows the panel out of the title bar's Search pill (`anchor`), as if the pill widened into the field and the
-    /// list dropped from it. Without the pill on screen, the panel shows under the top of the window.
+    /// Shows the panel under the title bar's Search pill (`anchor`), or under the top of the window without the pill
+    /// on screen, and lets it come in (`appear`). It takes the keys at once, so typing never waits for the motion.
     func present() {
-        if hiding {
-            hiding = false
-            NSAnimationContext.runAnimationGroup {
-                $0.duration = Motion.fast
-                panel.animator().alphaValue = 1
-            }   // turned back while it was fading out
-        } else {
-            panel.alphaValue = 1
+        let back = hiding != nil   // opened again while it was fading out
+        hiding = nil
+        if let window = anchor?.window ?? NSApp.mainWindow {
+            let size = panel.frame.size, windowFrame = window.frame
+            if let pill = anchor, pill.window === window, !pill.isHiddenOrHasHiddenAncestor {
+                let pillFrame = window.convertToScreen(pill.convert(pill.bounds, to: nil))
+                let left = min(
+                    max(pillFrame.midX - size.width / 2, windowFrame.minX + 8), windowFrame.maxX - size.width - 8)
+                panel.setFrameOrigin(NSPoint(x: left, y: pillFrame.maxY + 6 - size.height))
+            } else {
+                panel.setFrameOrigin(
+                    NSPoint(x: windowFrame.midX - size.width / 2, y: windowFrame.maxY - size.height - 120))
+            }
         }
-        guard let window = anchor?.window ?? NSApp.mainWindow else { return show() }
-        let size = panel.frame.size, windowFrame = window.frame
-        guard let pill = anchor, pill.window === window, !pill.isHiddenOrHasHiddenAncestor else {
-            panel.setFrameOrigin(NSPoint(x: windowFrame.midX - size.width / 2, y: windowFrame.maxY - size.height - 120))
-            return show()
-        }
-        let pillFrame = window.convertToScreen(pill.convert(pill.bounds, to: nil))
-        let left = min(max(pillFrame.midX - size.width / 2, windowFrame.minX + 8), windowFrame.maxX - size.width - 8)
-        let end = NSRect(x: left, y: pillFrame.maxY + 6 - size.height, width: size.width, height: size.height)
-        guard !Motion.reduced else {
-            panel.setFrame(end, display: false)
-            return show()
-        }
-        // Start at full size, faint and a little up towards the pill, then move down into place. Growing it from the
-        // pill's size laid it out and resized its glass for every frame.
-        panel.setFrame(end.offsetBy(dx: 0, dy: Metrics.gapWide), display: false)
-        panel.alphaValue = 0
-        show()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.base
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().setFrame(end, display: true)
-            panel.animator().alphaValue = 1
-        }
-        func show() {
-            panel.makeKeyAndOrderFront(nil)
-            panel.makeFirstResponder(field)
-        }
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(field)
+        appear(back: back)
     }
 
     /// Shows the palette's own list (not a setting's choices), with `query` typed.

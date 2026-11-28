@@ -125,24 +125,3 @@ extension QuickOpen {
         return cell
     }
 }
-
-extension QuickOpen {
-    /// Fades the panel away, a little quicker than it came. What was chosen happens at once, without waiting for this.
-    func hide() {
-        guard panel.isVisible, !hiding else { return }
-        guard !Motion.reduced else { return panel.orderOut(nil) }
-        hiding = true
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.fast
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {   // AppKit runs the completion handler on the main thread
-                guard let self, self.hiding else { return }   // unless it was opened again meanwhile
-                self.hiding = false
-                self.panel.orderOut(nil)
-                self.panel.alphaValue = 1
-            }
-        }
-    }
-}

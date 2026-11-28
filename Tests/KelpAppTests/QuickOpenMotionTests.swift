@@ -1,0 +1,94 @@
+import AppKit
+import DesignKit
+import TestSupport
+import Testing
+
+@testable import KelpKit
+
+/// Quick Open comes in growing a little about its top as it fades in, and goes quicker, shrinking a little as it fades
+/// out, and only then leaves the screen. Its field takes the keys at once, and opening it while it goes brings it back whole.
+
+/// A palette built and on screen (unseen, as every test's window is), with motion as `reduced` says until `done`.
+@MainActor private final class Palette {
+    let open = QuickOpen(app: AppModel(builtins: []))
+    init(reduced: Bool) {
+        _ = testHome
+        _ = NSApplication.shared
+        Motion.pinned = reduced
+        open.build()
+        open.present()
+    }
+    var layer: CALayer? { open.panel.contentView?.layer }
+    func animation(_ key: String) -> CAAnimationGroup? { layer?.animation(forKey: key) as? CAAnimationGroup }
+    func done() {
+        open.panel.orderOut(nil)
+        Motion.pinned = nil
+    }
+}
+
+extension OneAtATime {
+    /// What one of the panel's animations changes `keyPath` from and to.
+    private func change(_ group: CAAnimationGroup?, _ keyPath: String) -> (from: Any?, to: Any?) {
+        let change = group?.animations?.compactMap { $0 as? CABasicAnimation }.first { $0.keyPath == keyPath }
+        return (change?.fromValue, change?.toValue)
+    }
+    private func scale(_ value: Any?) -> CGFloat? { (value as? NSValue)?.caTransform3DValue.m11 }
+    private func points(_ curve: CAMediaTimingFunction?) -> [Float] {
+        (0..<4).flatMap { index in
+            var point: [Float] = [0, 0]
+            curve?.getControlPoint(at: index, values: &point)
+            return point
+        }
+    }
+
+    @Test func quickOpenComesInGrowingAndFadingAndTakesTheKeysAtOnce() throws {
+        let rig = Palette(reduced: false)
+        defer { rig.done() }
+        // The field has the keys as it shows. (The panel is made key too, but a test's app is never active, so
+        // AppKit doesn't say so.)
+        #expect(rig.open.panel.isVisible && rig.open.panel.firstResponder === rig.open.field.currentEditor())
+        let come = try #require(rig.animation(QuickOpen.coming))
+        #expect(come.duration == Motion.appear)
+        #expect(points(come.timingFunction) == points(Motion.soft))
+        #expect(change(come, "opacity").from as? Float == 0 && change(come, "opacity").to as? Float == 1)
+        #expect(scale(change(come, "transform").from) == Motion.comeScale)
+        #expect(scale(change(come, "transform").to) == 1)
+        #expect(rig.layer?.opacity == 1)   // the model is whole: only the animation shows it coming
+    }
+
+    @Test func quickOpenLeavesTheScreenOnlyOnceItHasFaded() async throws {
+        let rig = Palette(reduced: false)
+        defer { rig.done() }
+        rig.open.hide()
+        #expect(rig.open.panel.isVisible)
+        let away = try #require(rig.animation(QuickOpen.going))
+        #expect(away.duration == Motion.fast)
+        #expect(change(away, "opacity").to as? Float == 0)
+        #expect(scale(change(away, "transform").to) == Motion.goneScale)
+        #expect(rig.animation(QuickOpen.coming) == nil)
+        #expect(try await waitFor(5) { !rig.open.panel.isVisible })
+        #expect(rig.animation(QuickOpen.going) == nil)
+    }
+
+    @Test func openingQuickOpenWhileItFadesBringsItBackWhole() async throws {
+        let rig = Palette(reduced: false)
+        defer { rig.done() }
+        rig.open.hide()
+        rig.open.present()
+        #expect(rig.animation(QuickOpen.going) == nil && rig.layer?.opacity == 1)
+        #expect(change(rig.animation(QuickOpen.coming), "opacity").to as? Float == 1)
+        // Once it has come back in, longer than the fade would have taken to put it away.
+        #expect(try await waitFor(5) { rig.animation(QuickOpen.coming) == nil })
+        #expect(rig.open.panel.isVisible)
+        #expect(rig.animation(QuickOpen.going) == nil)
+    }
+
+    @Test func underReduceMotionQuickOpenShowsAndGoesAtOnce() {
+        let rig = Palette(reduced: true)
+        defer { rig.done() }
+        #expect(rig.open.panel.isVisible && rig.open.panel.firstResponder === rig.open.field.currentEditor())
+        #expect(rig.animation(QuickOpen.coming) == nil)
+        rig.open.hide()
+        #expect(!rig.open.panel.isVisible)
+    }
+}
