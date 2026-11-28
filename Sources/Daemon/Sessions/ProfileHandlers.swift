@@ -11,8 +11,6 @@ extension RepoProfiles: Handled {
 }
 
 extension RepoSetProfile: Handled {
-    static var quick: Bool { true }
-    static var inOrder: Bool { true }   // two moves of one project: the last one sent stays
     func handle(_ setup: SessionSetup) throws -> [String: String] { try setup.profiles.move(id, to: profile) }
 }
 
