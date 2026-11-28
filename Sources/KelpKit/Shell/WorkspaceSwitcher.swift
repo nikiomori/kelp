@@ -103,7 +103,7 @@ final class WorkspaceSwitcher {
         return first
     }
 
-    /// Brings the panel on screen the way Quick Open comes: faint and a little high, then down into place.
+    /// Brings the panel on screen faint and a little high, then down into place.
     private static func comeIn(_ floating: NSPanel, over window: NSWindow) {
         let end = floating.frame
         guard !Motion.reduced else { return window.addChildWindow(floating, ordered: .above) }
