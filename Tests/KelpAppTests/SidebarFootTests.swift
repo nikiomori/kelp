@@ -32,10 +32,16 @@ private struct Columns { var icon: CGFloat, name: CGFloat, end: CGFloat }
     let scale: CGFloat
     init(_ view: NSView) throws {
         view.layoutSubtreeIfNeeded()
-        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        // At 2x on any Mac: CI's runners draw at 1x, where a pixel is as wide as the half point that's checked.
+        scale = 2
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale),
+                pixelsHigh: Int(view.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: rep)
         self.rep = rep
-        scale = CGFloat(rep.pixelsWide) / view.bounds.width
     }
     private func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
 
@@ -56,14 +62,14 @@ private struct Columns { var icon: CGFloat, name: CGFloat, end: CGFloat }
     }
 
     /// The ink between `top` and `bottom` from left to right, as one rect for each run of columns with ink, split
-    /// where 2 pt of columns have none.
+    /// where more than 2.5 pt of columns have none (a word's letters stay one run).
     func runs(_ top: CGFloat, _ bottom: CGFloat) -> [CGRect] {
         let rows = Int((top * scale).rounded())..<min(rep.pixelsHigh, Int((bottom * scale).rounded()))
         var runs: [(from: Int, to: Int, top: Int, bottom: Int)] = []
         for x in 0..<rep.pixelsWide {
             let inked = rows.filter { alpha(x, $0) > 0.3 }
             guard let first = inked.first, let last = inked.last else { continue }
-            if let run = runs.last, CGFloat(x - run.to) <= 2 * scale {
+            if let run = runs.last, CGFloat(x - run.to) <= 3 * scale {
                 runs[runs.count - 1] = (run.from, x, min(run.top, first), max(run.bottom, last))
             } else {
                 runs.append((x, x, first, last))
