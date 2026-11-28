@@ -254,7 +254,8 @@ final class LinkRow: PointerControl {
 }
 
 /// A commit to push or pull: its subject and when it was made (or who made it). Under the pointer the hash takes that
-/// place, and the tooltip has both and the whole subject.
+/// place, in the same font and room (as wide as the wider of the two), so the subject doesn't move; the tooltip has
+/// both and the whole subject.
 @MainActor
 final class CommitRow: NSStackView {
     private let trailing: NSTextField, rest: String, commitHash: String
@@ -265,9 +266,17 @@ final class CommitRow: NSStackView {
         words.font = .ui(TextSize.row)
         words.lineBreakMode = .byTruncatingTail
         words.setContentCompressionResistancePriority(.init(250), for: .horizontal)
-        trailing = NSTextField(labelWithString: rest)
-        trailing.textColor = .secondaryLabelColor
-        trailing.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let field = NSTextField(labelWithString: rest)
+        field.textColor = .secondaryLabelColor
+        field.font = .uiDigits(TextSize.caption)
+        field.alignment = .right
+        field.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let room = [hash, rest].map { text in
+            field.stringValue = text
+            return field.fittingSize.width
+        }
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: room.max() ?? 0).isActive = true
+        trailing = field
         self.rest = rest
         commitHash = hash
         super.init(frame: .zero)
@@ -279,10 +288,7 @@ final class CommitRow: NSStackView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func show(hovering: Bool) {
-        trailing.stringValue = hovering ? commitHash : rest
-        trailing.font = hovering ? .uiMono(TextSize.caption) : .uiDigits(TextSize.caption)
-    }
+    func show(hovering: Bool) { trailing.stringValue = hovering ? commitHash : rest }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         area = retracked(area, .activeAlways)

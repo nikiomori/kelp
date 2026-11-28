@@ -376,8 +376,10 @@ final class EditorArea: NSViewController {
     /// The tab's content, made now if it isn't yet (or `made`, a tab's content that comes from elsewhere).
     func content(_ tab: TabRef, made: TabContent? = nil) -> TabContent? {
         if let content = contents[tab.id] { return content }
+        let provider = app.extensions.tabProvider(for: tab.uri)
         let content =
-            made ?? app.extensions.tabProvider(for: tab.uri)?.make(tab.uri) ?? UnavailableTab(uri: tab.uri, app: app)
+            made ?? provider.flatMap { $0.makeIn?(tab.uri, workspaceId) ?? $0.make(tab.uri) }
+            ?? UnavailableTab(uri: tab.uri, app: app)
         contents[tab.id] = content
         var saved = (content.uri, content.title)   // what the UI state keeps of it
         track(owner: content, now: false) { [weak content] in

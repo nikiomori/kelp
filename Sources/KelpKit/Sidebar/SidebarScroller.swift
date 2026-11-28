@@ -12,6 +12,30 @@ final class SidebarScrollView: NSScrollView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Told 1 (the next) or -1 (the one before) once a two-finger swipe went far enough sideways, as Arc's sidebar
+    /// goes to another space: the fingers going left bring the next. Up and down still scroll the list.
+    var swiped: ((Int) -> Void)?
+    /// How far the swipe under way went sideways, in the fingers' direction. nil once it was told, or while the
+    /// gesture scrolls up and down.
+    private var sideways: CGFloat?
+    /// How far sideways a swipe goes before it counts: about a two-line row, so a scroll that drifts doesn't.
+    private static let swipeTravel = Metrics.rowTwoLine
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let swiped, event.hasPreciseScrollingDeltas else { return super.scrollWheel(with: event) }
+        if event.phase == .began { sideways = 0 }
+        let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+        guard event.momentumPhase == [], abs(dx) > abs(dy) else {
+            if event.phase == .changed, abs(dy) > abs(dx) { sideways = nil }   // a scroll, not a swipe
+            return super.scrollWheel(with: event)
+        }
+        guard let before = sideways else { return }
+        // The content follows the fingers with natural scrolling, so its delta is theirs only then.
+        let travel = before + (event.isDirectionInvertedFromDevice ? dx : -dx)
+        sideways = abs(travel) < Self.swipeTravel ? travel : nil
+        if sideways == nil { swiped(travel < 0 ? 1 : -1) }
+    }
+
     /// Always overlay, because with "Always show scroll bars" a legacy scroller took 15 pt from the cards and drew an
     /// empty track.
     override var scrollerStyle: NSScroller.Style {

@@ -25,12 +25,15 @@ public protocol LaunchOptions {
 /// `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session
 /// that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of
 /// the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`).
+/// `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`);
+/// a session in a project starts under the project's, whatever is asked.
 public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public static let name = "session.create"
     public typealias Result = Session
     public var cwd: String?, worktreeId: String?, agent: String?, command: String?, tmux: String?, parent: String?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?, role: SessionRole?, env: [String: String]?, args: [String]?
+    public var kelpProfile: String?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
         tmux: String? = nil,

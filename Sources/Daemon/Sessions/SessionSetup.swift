@@ -23,6 +23,8 @@ final class SessionSetup: Sendable {
     let openCode2 = OpenCode2()
     /// `kelp browser` for agents on a host (HostBrowser.swift), with the ports brought from hosts it shares.
     let hostBrowser: HostBrowser
+    /// The Kelp profiles: which project is whose, and what their sessions get in their environment.
+    let profiles: Profiles
 
     init(
         root: URL, socketPath: String, store: Store, settings: SettingsStore, remotes: Remotes, agentUsage: AgentUsage
@@ -34,6 +36,7 @@ final class SessionSetup: Sendable {
         self.remotes = remotes
         self.agentUsage = agentUsage
         hostBrowser = HostBrowser(root: root, remotes: remotes, forwards: Forwards(store: store), store: store)
+        profiles = Profiles(root: root, store: store, settings: settings)
     }
 
     /// The command line that runs: `argv` itself, or for a remote project, ssh running it in the project's folder on
@@ -210,7 +213,9 @@ final class SessionSetup: Sendable {
     /// `secrets` are read from the keychain, which can wait for a locked login. They aren't read for a running program,
     /// whose environment is long set, because nobody is served while kelpd takes sessions over.
     func hookedEnv(_ manifest: AgentManifest, _ rec: Session, secrets: Bool = true) -> [String: String] {
-        var env = (secrets ? manifest.resolvedEnv : manifest.env).merging(rec.env ?? [:]) { $1 }
+        // Its Kelp profile's identity and variables come over the agent's own, and what it was started with over both.
+        var env = (secrets ? manifest.resolvedEnv : manifest.env)
+            .merging(profiles.env(rec.kelpProfile, secrets: secrets)) { $1 }.merging(rec.env ?? [:]) { $1 }
         if let name = rec.profile, let prof = profile(name, agent: manifest.id) { env[prof.key] = prof.dir }
         // Not set for tmux, because its server keeps the first client's environment for every pane, whichever tab
         // they're shown in.
@@ -250,6 +255,18 @@ final class SessionSetup: Sendable {
             URL(fileURLWithPath: $0.dir).appendingPathComponent("projects")
         }
             ?? agentUsage.conversations.homes.withLock { $0 }.claude
+    }
+
+    /// Puts `rec` under the Kelp profile of its workspace's project (outside every project, the one `launch` asks
+    /// for), and returns `launch` on the account that profile gives the session's agent when none was picked. An agent
+    /// on a host (not `local`) signs in there: none.
+    func profiled(_ launch: Sessions.Launch, _ rec: inout Session, local: Bool) -> Sessions.Launch {
+        rec.kelpProfile = profiles.of(worktree: rec.worktreeId, asked: launch.kelpProfile)
+        var launch = launch
+        if local, launch.profile == nil, let agent = rec.agent {
+            launch.profile = profiles.account(rec.kelpProfile, agent: agent)
+        }
+        return launch
     }
 
     /// Account profiles keep each agent login in its own config dir (`AgentHome`'s variable): switching needs no re-login.

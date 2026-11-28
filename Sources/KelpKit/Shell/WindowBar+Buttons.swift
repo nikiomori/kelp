@@ -6,6 +6,30 @@ import DesignKit
 extension WindowBar {
     /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
     /// sidebar, where the names roll up. Another project's icon then comes in.
+    /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.
+    var profile: Profile? {
+        guard app.arrangement.showsProfiles, let worktree else { return nil }
+        let chat = NoProject.holds(app.repo(worktree.repoId)) ? app.workbench.lastSession.flatMap(app.session) : nil
+        let id = chat.map(app.arrangement.profileId(of:)) ?? app.arrangement.profileId(ofProject: worktree.repoId)
+        return app.arrangement.profiles.first { $0.id == id }
+    }
+
+    /// Shows the profile's avatar before the project's icon, as big, while there are two profiles or more.
+    func placeProfile() {
+        context.setCustomSpacing(Metrics.gapTight, after: profileIcon)
+        NSLayoutConstraint.activate([
+            profileIcon.widthAnchor.constraint(equalTo: icon.widthAnchor),
+            profileIcon.heightAnchor.constraint(equalTo: icon.heightAnchor)
+        ])
+        track(owner: self) { [weak self] in
+            self?.profile
+        } changed: { [weak self] profile in
+            self?.profileIcon.isHidden = profile == nil
+            self?.profileIcon.image = profile?.avatar
+            self?.profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
+        }
+    }
+
     func showIcon(switchingTo worktree: Worktree) -> Bool? {
         let up = shown.flatMap {
             $0.id == worktree.id || window?.isVisible != true

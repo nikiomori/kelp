@@ -145,7 +145,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         var startedBy: String?   // the agent whose line shows this command
         var origin: String?   // the old session's origin on a restart; else the caller's session (`Sessions.asker`)
         var role: SessionRole?   // the job it's started for (a reviewer); a restart keeps the old one's
-        var env: [String: String]?   // on top of the agent's own (`Session.env`); a restart keeps the old one's
+        var env: [String: String]?, kelpProfile: String?   // `Session.env`, `.kelpProfile`; a restart keeps the old's
 
         init() {}
 
@@ -180,7 +180,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             title: launch.title ?? "", titleManual: launch.title != nil, argv: argv)
         // A remote project's sessions run on its host (see `launchArgv`). Kelp's hooks and skills are files on this Mac,
         // so they stay out: status comes from what the agent reports, and from the screen.
-        let remote = remotes.of(cwd), local = remote == nil
+        let remote = remotes.of(cwd), local = remote == nil, launch = setup.profiled(launch, &rec, local: local)
         // An account profile is a folder on this Mac, so an agent on a host signs in on the host instead.
         if !local, launch.profile != nil, let host = remote?.host {
             throw RPCError.invalidParams(

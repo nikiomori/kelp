@@ -163,21 +163,14 @@ extension AppOfItsOwn {
         #expect(edges(button, in: database).right - Metrics.insetTrailing == start - Metrics.inset)
     }
 
-    /// A task's word ends at the inset, as a row's text does; under the pointer its ⋯ ends where a bar's last button does.
-    @Test func aTasksTrailingWordAndButtonStandOnTheGrid() throws {
+    /// A task's ⋯ ends where a bar's last button does, and keeps that room while the pointer is away.
+    @Test func aTasksButtonStandsOnTheGrid() throws {
         let page = TaskPage(
             path: "/p/doc.md", slug: "tasks", title: "Tasks",
             tasks: [TaskLine(id: "a", text: "Squeeze", proposed: true)], isList: true)
         let row = try #require(TaskViews.rows([("kelp", [page])], session: { _ in nil }).first)
         let cell = TaskCell(BareApp().app, row, place: "Inbox")
         cell.frame = NSRect(x: 0, y: 0, width: 300, height: 40)
-        cell.layoutSubtreeIfNeeded()
-        #expect(edges(try field(cell, row.word(nil)), in: cell).right == Metrics.inset)
-        let enter = try #require(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, trackingNumber: 0, userData: nil))
-        cell.mouseEntered(with: enter)
         cell.layoutSubtreeIfNeeded()
         let more = try #require(all(cell).compactMap { $0 as? IconButton }.last { !$0.isHidden })
         #expect(edges(more, in: cell).right == Metrics.insetTrailing)

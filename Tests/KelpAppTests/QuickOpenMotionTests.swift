@@ -67,7 +67,21 @@ extension OneAtATime {
         #expect(scale(change(away, "transform").to) == Motion.goneScale)
         #expect(rig.animation(QuickOpen.coming) == nil)
         #expect(try await waitFor(5) { !rig.open.panel.isVisible })
+        // Away, it stays faded, so when it comes again it never shows whole before it comes in.
+        #expect(change(rig.animation(QuickOpen.going), "opacity").to as? Float == 0)
+        rig.open.present()
         #expect(rig.animation(QuickOpen.going) == nil)
+        #expect(change(rig.animation(QuickOpen.coming), "opacity").from as? Float == 0)
+    }
+
+    /// ⌘P (or ⇧⌘P) while it's up changes what it lists, and the panel stays as it is: it doesn't come in again.
+    @Test func openingQuickOpenWhileItsUpLeavesItAsItIs() async throws {
+        let rig = Palette(reduced: false)
+        defer { rig.done() }
+        #expect(try await waitFor(5) { rig.animation(QuickOpen.coming) == nil })   // it has come in
+        rig.open.present()
+        #expect(rig.open.panel.isVisible && rig.animation(QuickOpen.coming) == nil)
+        #expect(rig.open.panel.firstResponder === rig.open.field.currentEditor())
     }
 
     @Test func openingQuickOpenWhileItFadesBringsItBackWhole() async throws {

@@ -64,7 +64,8 @@ enum PlanOutlook: Equatable {
 }
 
 /// A card for each agent that reports plan limits, with the one that needs attention first. Under the cards, a line
-/// names the agents that report none.
+/// names the agents that report none. With two profiles or more the cards are grouped under the profile that uses each
+/// login (`byProfile`).
 struct PlanCards: View {
     let app: AppModel
     /// The agents used in the span that report no limits.
@@ -81,13 +82,20 @@ struct PlanCards: View {
                         (pace ? Text("now · the tick is where an even pace would be") : Text("now"))
                             .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                     }
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)], alignment: .leading,
-                        spacing: 12
-                    ) {
-                        ForEach(cards, id: \.row.id) { card in
-                            PlanCard(app: app, row: card.row, outlooks: card.outlooks, pace: pace, now: context.date)
+                    if let groups = Self.byProfile(cards, Profile.list(stored: app.settings[SettingKeys.kelpProfiles]))
+                    {
+                        ForEach(groups.indices, id: \.self) { index in
+                            let group = groups[index]
+                            HStack(spacing: Metrics.gap) {
+                                Image(nsImage: group.profile.avatar).resizable().frame(
+                                    width: Metrics.appIcon, height: Metrics.appIcon)
+                                Text(group.profile.title).font(.ui(TextSize.row, weight: .semibold))
+                            }
+                            .padding(.top, Metrics.gap)
+                            grid(group.cards, pace: pace, now: context.date)
                         }
+                    } else {
+                        grid(cards, pace: pace, now: context.date)
                     }
                     if !unplanned.isEmpty {
                         Text("\(unplanned.joined(separator: ", ")) report no plan limits.")
@@ -98,7 +106,30 @@ struct PlanCards: View {
         }
     }
 
+    private func grid(_ cards: [Card], pace: Bool, now: Date) -> some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12
+        ) {
+            ForEach(cards, id: \.row.id) { card in
+                PlanCard(app: app, row: card.row, outlooks: card.outlooks, pace: pace, now: now)
+            }
+        }
+    }
+
     typealias Card = (row: UsageView.Row, outlooks: [PlanOutlook])
+
+    /// The cards under each of `profiles` that uses their login, in Settings order, or nil with one profile, when the
+    /// cards stand together as before. The limits read are of each agent's own login, so a profile has the cards of
+    /// the agents it runs on their own login, and a login several profiles use is under each. A profile that runs
+    /// every agent on another account has none, and isn't listed.
+    /// Limit: an account profile's limits aren't read (the probes run each agent on its own login).
+    nonisolated static func byProfile(_ cards: [Card], _ profiles: [Profile]) -> [(profile: Profile, cards: [Card])]? {
+        guard profiles.count > 1 else { return nil }
+        return profiles.compactMap { profile -> (profile: Profile, cards: [Card])? in
+            let own = cards.filter { card in profile.accounts?[card.row.id] == nil }
+            return own.isEmpty ? nil : (profile: profile, cards: own)
+        }
+    }
 
     /// Returns each agent's limits, the fullest first, with their outlooks. The cards are in order of need, with old
     /// readings last.

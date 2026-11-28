@@ -18,10 +18,12 @@ package struct TabProvider {
                 _ menu: NSMenu, _ uri: String, _ workspace: String, _ openBeside: @escaping @MainActor (String) -> Void
             ) -> Void
         )? = nil,
-        driven: (@MainActor (_ workspace: String) -> [String: (session: String, glow: NSColor?, login: Bool)])? = nil
+        driven: (@MainActor (_ workspace: String) -> [String: (session: String, glow: NSColor?, login: Bool)])? = nil,
+        makeIn: (@MainActor (_ uri: String, _ workspace: String) -> TabContent?)? = nil
     ) {
         self.schemes = schemes
         self.make = make
+        self.makeIn = makeIn
         self.placeholder = placeholder
         self.badge = badge
         self.releasable = releasable
@@ -31,6 +33,9 @@ package struct TabProvider {
     }
     let schemes: [String]
     let make: @MainActor (String) -> TabContent?
+    /// Makes the tab in a workspace's editor area, for a tab that depends on where it is (a browser tab keeps the
+    /// logins of the project's profile). Without it, `make`.
+    let makeIn: (@MainActor (_ uri: String, _ workspace: String) -> TabContent?)?
     /// What the provider's tab shows before the tab is built (a tab left in the background since launch). It works from
     /// the URI alone and must not do work. Without it, the tab shows the URI and a puzzle piece.
     var placeholder: (@MainActor (_ uri: String) -> (title: String, icon: NSImage?, toolTip: String?))?

@@ -9,13 +9,14 @@ package enum CIRunLook {
     /// while it runs, their orange waiting ring while it waits for someone's approval (as the sidebar's CI mark), an
     /// empty circle while it waits its turn, and a grey – when skipped or cancelled, all in secondary grey, because the
     /// mark is the only copy of the state on the row and the shapes tell them apart. A pass is not green: colour is
-    /// kept for what broke or waits for you.
+    /// kept for what broke or waits for you. Every mark is `side` square, so a run's name stands in one place whatever
+    /// its state.
     package static func mark(_ status: String, _ conclusion: String?) -> NSView {
         let words = Self.words(status, conclusion)
         let ringStatus: AgentStatus? =
             status == "in_progress" ? .working : approval(status, conclusion) ? .waiting : nil
         if let ringStatus {
-            let ring = StatusMark(size: 12)   // as tall as the symbols beside it
+            let ring = StatusMark(size: side)   // as tall as the symbols beside it
             ring.status = ringStatus
             ring.toolTip = words
             return ring
@@ -32,8 +33,14 @@ package enum CIRunLook {
         view.contentTintColor = color
         view.toolTip = words
         view.symbolConfiguration = .chrome()
+        view.imageScaling = .scaleProportionallyDown
+        view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            view.widthAnchor.constraint(equalToConstant: side), view.heightAnchor.constraint(equalToConstant: side)
+        ])
         return view
     }
+    private static let side: CGFloat = 12
 
     package static func words(_ status: String, _ conclusion: String?) -> String {
         switch (status, conclusion) {

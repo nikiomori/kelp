@@ -222,8 +222,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // −35: what tasks are (`TaskRow`, `TaskSource`, `TaskViews`, `DaySections`) moved to Core beside `TaskLines`, and
     // what is done with them (`TaskActions`, `TaskCell`, the board) into the Tasks built-in. Other lists of tasks reach
     // those through `ListedTasks`, one built-in's contribution.
+    // +3: a browser tab keeps the logins of its project's profile (`profile(ofWorkspace:)`), and Usage heads its plans
+    // with each profile's avatar and name (`Profile.title`, `avatar`).
     // +2: where a file belongs (`FileHome` and its `project`), read by the Files built-in's tab and by Mini Kelp.
-    #expect(declared == 424, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 427, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -912,7 +914,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        243, "gaps and insets")
+        242, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

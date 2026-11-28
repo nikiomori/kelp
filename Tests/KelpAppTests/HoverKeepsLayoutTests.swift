@@ -1,0 +1,137 @@
+import AppKit
+import Core
+import DesignKit
+import Testing
+
+@testable import BuiltinDatabases
+@testable import BuiltinGit
+@testable import BuiltinTasks
+@testable import KelpApp
+@testable import KelpKit
+
+@MainActor private func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+
+/// A view that changes how it looks (hover on or off, folded or open, active or not), and the views that must stand
+/// where they stood either way.
+@MainActor private struct Change {
+    let name: String
+    let set: (Bool) -> Void
+    /// The view laid out, and the views in it that must stand still.
+    let still: () -> (root: NSView, views: [NSView])
+
+    /// Where each of the views stands in the root, after `set(on)`.
+    func frames(_ on: Bool) -> [NSRect] {
+        set(on)
+        let (root, views) = still()
+        root.layoutSubtreeIfNeeded()
+        return views.map { $0.convert($0.bounds, to: root) }
+    }
+}
+
+@MainActor private func sized(_ view: NSView, _ width: CGFloat = 300, _ height: CGFloat = Metrics.rowSection)
+    -> NSView
+{
+    view.frame = NSRect(x: 0, y: 0, width: width, height: height)
+    return view
+}
+
+/// The words and marks of a row, past its hover actions.
+@MainActor private func marks(_ root: NSView) -> (root: NSView, views: [NSView]) {
+    let actions = all(root).compactMap { $0 as? HoverActions }
+    let views = all(root).filter { view in
+        (view is NSTextField || view is NSImageView) && !actions.contains { view.isDescendant(of: $0) }
+    }
+    return (root, views)
+}
+@MainActor private func fields(_ root: NSView) -> (root: NSView, views: [NSView]) {
+    (root, all(root).filter { $0 is NSTextField })
+}
+
+@MainActor private func enter(_ view: NSView, _ on: Bool) {
+    let event = NSEvent.enterExitEvent(
+        with: on ? .mouseEntered : .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)
+    guard let event else { return }
+    if on { view.mouseEntered(with: event) } else { view.mouseExited(with: event) }
+}
+
+@MainActor private func changes() -> [Change] {
+    let section = SectionCell(
+        title: "Graph", count: 3, expanded: true, actions: [RowAction("arrow.clockwise", "Refresh") {}])
+    let task = TaskCell(
+        BareApp().app,
+        TaskViews.rows(
+            [
+                (
+                    "kelp",
+                    [
+                        TaskPage(
+                            path: "/p/doc.md", slug: "tasks", title: "Tasks",
+                            tasks: [TaskLine(id: "a", text: "Squeeze", proposed: true)], isList: true)
+                    ]
+                )
+            ], session: { _ in nil })[0], place: "Inbox")
+    // Tabs side by side at their own widths, as the strip sets them.
+    let titles = ["Refactor the login screen", "Two", "Three"]
+    let tabs = titles.map { title in
+        let tab = TabButton()
+        tab.set(TabStrip.Item(id: title, title: title, toolTip: nil), selected: title == titles[0], groupFocused: false)
+        return tab
+    }
+    let strip = sized(NSStackView(views: tabs), 900, 40)
+    let commit = CommitRow(
+        subject: "Teach the sync popover to keep its rows where they stand", hash: "4f9c2e1", trailing: "2h")
+    // In a narrow panel, where the name is cut short.
+    let database = DatabasePanelRows(panel: DatabasesPanel(app: AppModel(builtins: []))).database(
+        DatabaseInfo(name: "analytics_warehouse_replica", engine: .postgres), library: true, health: nil)
+    _ = [sized(section), sized(task, 300, 40), sized(commit), sized(database, 160, 40)]
+    var heading = NSView(), run = NSView()
+    return [
+        Change(name: "a section's heading under the pointer", set: section.setHover) { marks(section) },
+        Change(
+            name: "a section's heading folded",
+            set: {
+                section.show(
+                    title: "Graph", count: 3, expanded: !$0, actions: [RowAction("arrow.clockwise", "Refresh") {}])
+            }
+        ) { fields(section) },
+        Change(name: "a section list's heading folded", set: { heading = sized(SectionHeading("Changes", open: !$0)) })
+        {
+            fields(heading)
+        },
+        Change(name: "a task under the pointer", set: { enter(task, $0) }) { marks(task) },
+        Change(name: "the tabs after one that turns active", set: { tabs[0].groupFocused = $0 }) {
+            (strip, Array(tabs.dropFirst()))
+        },
+        Change(
+            name: "the tabs after one whose agent finished unseen",
+            set: { done in
+                let badge = done ? TabBadge(status: .done, unread: true) : nil
+                tabs[0].set(
+                    TabStrip.Item(id: "a", title: titles[0], toolTip: nil, badge: badge), selected: false,
+                    groupFocused: false)
+            }
+        ) { (strip, Array(tabs.dropFirst())) },
+        Change(name: "a database of the library under the pointer", set: { (database as? Hoverable)?.setHover($0) }) {
+            marks(database)
+        },
+        Change(name: "a commit to push under the pointer", set: commit.show(hovering:)) { fields(commit) },
+        Change(
+            name: "a CI run's name whatever the run's state",
+            set: { done in
+                let mark = done ? CIRunLook.mark("completed", "success") : CIRunLook.mark("in_progress", nil)
+                run = sized(NSStackView(views: [mark, NSTextField(labelWithString: "build")]))
+            }
+        ) { fields(run) }
+    ]
+}
+
+/// Showing or hiding hover controls, folding a section, a tab turning active, a CI run changing state: none of it moves
+/// anything else on the row or the strip.
+@MainActor @Test func nothingMovesWhenARowShowsMore() {
+    for change in changes() {
+        let off = change.frames(false), on = change.frames(true)
+        #expect(!off.isEmpty, "\(change.name)")
+        #expect(off == on, "\(change.name)")
+    }
+}

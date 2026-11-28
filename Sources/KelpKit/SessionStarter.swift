@@ -47,18 +47,18 @@ package struct SessionStarter {
         createSession(SessionCreate(worktreeId: workspaceId, tmux: name), split: split, focus: focus)
     }
     /// Runs a command in a tab here. `cwd` runs it in another folder (a remote project's command runs on its host).
-    /// `created` receives the new session.
+    /// `env` goes on top of what the tab gets anyway. `created` receives the new session.
     package func run(
-        command: String?, title: String? = nil, cwd: String? = nil, split: SplitDirection? = nil, focus: Bool = true,
-        created: ((Session) -> Void)? = nil
+        command: String?, title: String? = nil, cwd: String? = nil, env: [String: String]? = nil,
+        split: SplitDirection? = nil, focus: Bool = true, created: ((Session) -> Void)? = nil
     ) {
         guard let command, !command.isEmpty else {
             newTerminal(split: split, focus: focus)
             return
         }
-        createSession(
-            SessionCreate(cwd: cwd, worktreeId: workspaceId, command: command, title: title), split: split,
-            focus: focus, created: created)
+        var create = SessionCreate(cwd: cwd, worktreeId: workspaceId, command: command, title: title)
+        create.env = env
+        createSession(create, split: split, focus: focus, created: created)
     }
 
     /// Starts a new shell in the tab `old` left behind. When `old` was attached to tmux, the shell attaches again.
@@ -83,8 +83,9 @@ package struct SessionStarter {
         _ create: SessionCreate, split: SplitDirection?, focus: Bool = true, beside pane: String? = nil,
         created: ((Session) -> Void)? = nil
     ) {
-        let create = sized(create, split: split)
+        var create = sized(create, split: split)
         let app = app
+        if create.kelpProfile == nil { create.kelpProfile = app.arrangement.chatProfile(in: create.worktreeId) }
         Task {
             guard let session = await app.call(create) else { return }
             app.upsert(session)

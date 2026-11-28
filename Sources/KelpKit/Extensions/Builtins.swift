@@ -74,6 +74,11 @@ package enum Builtins {
                 specs: generalRows, custom: { AnyView(GeneralSettings()) },
                 keywords: ["Updates", "Background", "Login Items"], order: 5),
             SettingsSection(
+                id: "profiles", title: "Profiles", icon: "person.2", specs: [],
+                custom: { AnyView(ProfilesSettings()) },
+                keywords: ["Accounts", "Commit identity", "GitHub", "Own logins and cookies", "Environment Variables"],
+                order: 32),
+            SettingsSection(
                 id: "keyboard", title: "Keyboard", icon: "command", specs: [],
                 custom: { AnyView(KeyboardSettings()) }, order: 95)
         ]
