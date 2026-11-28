@@ -140,6 +140,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// True while a server's header is folding or opening. Its projects then animate, however many there are
     /// (`fewRows`).
     var foldingHost = false
+    /// The profiles' avatars at the foot of the list, and the profile it lists, for a switch to slide the way it goes.
+    lazy var profileRow = ProfileRow(app: app)
+    var listsProfile = Profile.defaultId
 
     override func loadView() {
         let col = NSTableColumn(identifier: .init("main"))
@@ -267,10 +270,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             Values(
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
-                Self.madeWithTabs(app))
+                Self.madeWithTabs(app), app.arrangement.projectProfiles, app.arrangement.profiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()
         }
+        followProfile()
         // A cell sets most of its fonts when it is made, so a new Text size makes the cells again.
         track(owner: self, now: false) { [app] in
             app.themes.chromeText

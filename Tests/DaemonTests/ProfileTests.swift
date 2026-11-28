@@ -149,3 +149,31 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
     _ = try await w.c.call(RepoSetProfile(id: w.repo.id, profile: work.id))
     #expect(try await commit("two\n") == "Ada <ada@work.example> Ada")
 }
+
+/// A chat outside every project (No Project) starts under the profile asked for while it is one, a restart keeps it,
+/// and an agent's own chat there is in that agent's; a project's session is under the project's, whatever is asked.
+@Test func aChatOutsideEveryProjectStartsUnderTheProfileAsked() async throws {
+    let w = try await world(agents: [fake])
+    defer { w.d.stop() }
+    let work = Profile(name: "Work")
+    try await setProfiles(w, [work])
+    let loose = try await w.c.call(ScratchEnsure()), own = try await firstWorkspace(w)
+    func start(in workspace: Worktree, asking: String?, parent: String? = nil) async throws -> Session {
+        var create = SessionCreate(worktreeId: workspace.id, agent: "claude", parent: parent)
+        create.kelpProfile = asking
+        return try await w.c.call(create)
+    }
+    let rows: [(in: Worktree, asked: String?, runs: String?, why: String)] = [
+        (loose, work.id, work.id, "No Project: the profile asked for"),
+        (loose, nil, nil, "No Project, none asked: the default"),
+        (loose, Profile.defaultId, nil, "the default asked: none kept"),
+        (loose, "no-such", nil, "a profile that isn't there: the default"),
+        (own, work.id, nil, "a project of the default profile: its own, not the one asked")
+    ]
+    for row in rows {
+        #expect(try await start(in: row.in, asking: row.asked).kelpProfile == row.runs, "\(row.why)")
+    }
+    let chat = try await start(in: loose, asking: work.id)
+    #expect(try await start(in: loose, asking: nil, parent: chat.id).kelpProfile == work.id)
+    #expect(try await w.c.call(SessionRestart(id: chat.id, resume: false)).kelpProfile == work.id)
+}

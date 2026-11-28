@@ -35,6 +35,19 @@ extension NSView {
         layer?.add(transition, forKey: "crossfade")
     }
 
+    /// Slides what the view shows next in over what it showed, from the right (`forward`) or the left, as a list of
+    /// another place comes in; under Reduce Motion it fades in instead. Call it right before swapping its content.
+    public func slide(forward: Bool, _ duration: TimeInterval = Motion.base) {
+        wantsLayer = true
+        let transition = CATransition()
+        transition.type = Motion.reduced ? .fade : .push
+        transition.subtype = forward ? .fromRight : .fromLeft
+        transition.duration = duration
+        transition.timingFunction = Motion.soft
+        layer?.masksToBounds = true   // what slides stays inside the view
+        layer?.add(transition, forKey: "slide")
+    }
+
     /// A click: the view dips about its centre by `Motion.pressDip` and springs back, a little past where it was.
     public func pressBounce() {
         guard !Motion.reduced, let layer, bounds.width > 0 else { return }

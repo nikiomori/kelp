@@ -55,10 +55,12 @@ final class Profiles: Sendable {
         return now
     }
 
-    /// The profile a session in workspace `worktree` starts under: its project's. nil is the default one.
-    func of(worktree: String?) -> String? {
+    /// The profile a session in workspace `worktree` starts under: its project's, or in No Project, where chats belong
+    /// to no project, `asked` while it's a profile. nil is the default one.
+    func of(worktree: String?, asked: String? = nil) -> String? {
         guard let worktree, let found = store.look("a workspace", { try $0.worktree(worktree) }) else { return nil }
-        return bound[found.repoId]
+        guard ScratchChats(root: root).holds(found.path) else { return bound[found.repoId] }
+        return asked.flatMap { profile($0)?.isDefault == false ? $0 : nil }
     }
 
     /// The account profile that profile `id` runs `agent` under, nil for the agent's own login.

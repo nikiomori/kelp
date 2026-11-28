@@ -145,7 +145,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         var startedBy: String?   // the agent whose line shows this command
         var origin: String?   // the old session's origin on a restart; else the caller's session (`Sessions.asker`)
         var role: SessionRole?   // the job it's started for (a reviewer); a restart keeps the old one's
-        var env: [String: String]?   // on top of the agent's own (`Session.env`); a restart keeps the old one's
+        var env: [String: String]?, kelpProfile: String?   // `Session.env`, `.kelpProfile`; a restart keeps the old's
 
         init() {}
 

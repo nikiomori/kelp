@@ -257,10 +257,11 @@ final class SessionSetup: Sendable {
             ?? agentUsage.conversations.homes.withLock { $0 }.claude
     }
 
-    /// Puts `rec` under the Kelp profile of its workspace's project, and returns `launch` on the account that profile
-    /// gives the session's agent when none was picked. An agent on a host (not `local`) signs in there: none.
+    /// Puts `rec` under the Kelp profile of its workspace's project (outside every project, the one `launch` asks
+    /// for), and returns `launch` on the account that profile gives the session's agent when none was picked. An agent
+    /// on a host (not `local`) signs in there: none.
     func profiled(_ launch: Sessions.Launch, _ rec: inout Session, local: Bool) -> Sessions.Launch {
-        rec.kelpProfile = profiles.of(worktree: rec.worktreeId)
+        rec.kelpProfile = profiles.of(worktree: rec.worktreeId, asked: launch.kelpProfile)
         var launch = launch
         if local, launch.profile == nil, let agent = rec.agent {
             launch.profile = profiles.account(rec.kelpProfile, agent: agent)

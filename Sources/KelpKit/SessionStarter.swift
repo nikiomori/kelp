@@ -83,8 +83,9 @@ package struct SessionStarter {
         _ create: SessionCreate, split: SplitDirection?, focus: Bool = true, beside pane: String? = nil,
         created: ((Session) -> Void)? = nil
     ) {
-        let create = sized(create, split: split)
+        var create = sized(create, split: split)
         let app = app
+        if create.kelpProfile == nil { create.kelpProfile = app.arrangement.chatProfile(in: create.worktreeId) }
         Task {
             guard let session = await app.call(create) else { return }
             app.upsert(session)

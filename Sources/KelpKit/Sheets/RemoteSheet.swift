@@ -204,6 +204,7 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
         busy(true)
         say(String(localized: "Opening…"))
         Task {
+            let known = Set(app.repos.map(\.id))
             let result = await app.tryCall(RepoAddRemote(host: hostName, path: folderPath, init: `init`))
             busy(false)
             if let error = result.error {
@@ -212,6 +213,7 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
             }
             UserDefaults.standard.set(hostName, forKey: "remote.host")
             close()
+            if let rid = result.value?.id, !known.contains(rid) { await app.arrangement.place(new: rid) }
             if let rid = result.value?.id, let repo = app.repo(rid), let workspace = app.workspaces(of: repo).first {
                 app.workbench.show(workspace: workspace.id)
             }

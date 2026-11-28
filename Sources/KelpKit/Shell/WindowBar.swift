@@ -15,7 +15,7 @@ final class WindowBar: NSView {
 
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
-    let icon = NSImageView()
+    let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's avatar (`placeProfile`)
     private let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
@@ -95,7 +95,7 @@ final class WindowBar: NSView {
             chip.menu = NSMenu()
             chip.menu?.delegate = self
         }
-        context.setViews([icon, name, folder, branch, pr], in: .leading)
+        context.setViews([profileIcon, icon, name, folder, branch, pr], in: .leading)
         context.spacing = Metrics.iconGap
         context.setCustomSpacing(Metrics.gap, after: icon)
         context.setCustomSpacing(Metrics.gap, after: name)
@@ -147,6 +147,7 @@ final class WindowBar: NSView {
             tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -48)   // clear of the inspector toggle
         ])
         followModel()
+        placeProfile()
     }
 
     /// Sets up what the bar follows: the workspace, its branch and CI, what runs, and the setting of each button.

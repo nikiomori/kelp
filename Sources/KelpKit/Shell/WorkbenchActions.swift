@@ -60,6 +60,7 @@ extension Workbench {
         if !own { page = nil }
         workspaceId = id
         noteShown()
+        app.arrangement.followProfile(workspace: id)   // a project of another profile brings its profile's list
         if remember { history.visit(id) }
         window?.showWorkspace(id)
         if let left, left != id, !isOnScreen(left) { WorkspaceActions(app).left(left) }
@@ -154,6 +155,7 @@ extension Workbench {
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
         if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }
+        app.arrangement.followProfile(workspace: session.worktreeId, chat: session)
         window?.editors.current?.focus(session: id)
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
         // it).
@@ -269,23 +271,43 @@ extension Workbench {
         panel.canCreateDirectories = true
         panel.message = String(localized: "Choose a project folder, or make a new one")
         panel.prompt = String(localized: "Add Project")
+        // With profiles, which one the project goes to: the one the sidebar lists, unless another is picked.
+        let picker =
+            app.arrangement.showsProfiles
+            ? Profile.picker(app.arrangement.profiles, picked: app.arrangement.shownProfile) : nil
+        if let picker {
+            let row = NSStackView(views: [
+                NSTextField.label(String(localized: "Profile"), font: .ui(TextSize.body)), picker
+            ])
+            row.edgeInsets = NSEdgeInsets(
+                top: Metrics.gapWide, left: Metrics.gapWide, bottom: Metrics.gapWide, right: Metrics.gapWide)
+            panel.accessoryView = row
+            panel.isAccessoryViewDisclosed = true
+        }
         // A sheet on the window, not an app-modal panel that stops everything else.
         Task {
             guard await runSheet(panel) == .OK, let url = panel.url else { return }
-            addProject(path: url.path)
+            addProject(path: url.path, profile: picker?.pickedProfile)
         }
     }
 
     /// Shows the project for a folder dropped on the Dock icon or the sidebar, opened with `open -a Kelp .`, or picked
     /// in Add Project. A new project is added first, and a folder inside a repository adds the repository.
-    func addProject(path: String) {
-        Task {
-            let model = app
-            await model.waitForConnection()   // in case Kelp was opened with the folder at launch
-            guard let rid = await repoAdd(path, model)?.id else { return }
-            let ws = model.repo(rid).map(model.workspaces(of:)) ?? []
-            if let screen = ws.first(where: { $0.id == workspaceId }) ?? ws.first { show(workspace: screen.id) }
-        }
+    func addProject(path: String, profile: String? = nil) {
+        Task { await add(path: path, profile: profile) }
+    }
+
+    /// `addProject(path:)`, done: a project new to Kelp goes to `profile`, by default the one the sidebar lists.
+    /// Returns the project's id.
+    @discardableResult func add(path: String, profile: String? = nil) async -> String? {
+        let model = app
+        await model.waitForConnection()   // in case Kelp was opened with the folder at launch
+        let known = Set(model.repos.map(\.id))
+        guard let rid = await repoAdd(path, model)?.id else { return nil }
+        if !known.contains(rid) { await model.arrangement.place(new: rid, in: profile) }
+        let ws = model.repo(rid).map(model.workspaces(of:)) ?? []
+        if let screen = ws.first(where: { $0.id == workspaceId }) ?? ws.first { show(workspace: screen.id) }
+        return rid
     }
 
     /// Adds the folder's project. For a folder outside any repository, Kelp first asks whether to make it one

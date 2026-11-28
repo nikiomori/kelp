@@ -10,15 +10,17 @@ extension SidebarController {
     // MARK: model → tree
 
     private func build() -> [Node] {
+        // With profiles, the projects of the one shown, and the chats outside every project started in it.
+        let projects = app.arrangement.shownProjects
         var tree = SidebarTree(
-            projects: app.projects, workspaces: app.projects.flatMap { app.workspaces(of: $0) },
-            sessions: app.workbench.shownSessions)
+            projects: projects, workspaces: projects.flatMap { app.workspaces(of: $0) },
+            sessions: app.arrangement.shownChats(app.workbench.shownSessions))
         tree.activeFirst = app.settings[SettingKeys.sidebarOrder] == "active"
         tree.pinnedLast = app.repos.first(where: NoProject.holds)?.id
         tree.parked = app.arrangement.parkedIds
         let servers = app.extensions.all.servers
         tree.hosts = Dictionary(
-            app.projects.compactMap { project in
+            projects.compactMap { project in
                 servers == nil ? nil : RemoteHost.of(project.path).map { (project.id, $0.host) }
             }
         ) { first, _ in
@@ -197,8 +199,9 @@ extension SidebarController {
         guard let sections else { return }
         sections.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let all = app.extensions.all.sidebarSections
-        for section in all.filter({ !$0.foot }) + all.filter(\.foot) {
-            let block = section.make()
+        // The profiles' avatars stand under the list and its blocks, over the foot (the plan limits).
+        let blocks = all.filter { !$0.foot }.map { $0.make() } + [profileRow] + all.filter(\.foot).map { $0.make() }
+        for block in blocks {
             sections.addArrangedSubview(block)
             block.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
         }
