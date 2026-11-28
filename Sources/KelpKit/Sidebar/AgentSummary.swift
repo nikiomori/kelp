@@ -12,23 +12,9 @@ import WorkbenchKit
 @MainActor
 final class AgentSummary: NSView {
     private let capsule = Pressable()
-    /// Liquid Glass where the system has it (macOS 26). It is the only custom glass in the sidebar, floating over the
-    /// list.
-    private let glass: NSView = {
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = Metrics.radiusXL
-            return glass
-        }
-        let effect = NSVisualEffectView()
-        effect.material = .popover
-        effect.blendingMode = .withinWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = Metrics.radiusXL
-        effect.layer?.masksToBounds = true
-        return effect
-    }()
+    /// Liquid Glass where the system has it (macOS 26), floating over the list, as the capsule that finds the row
+    /// you're on does (`EdgeLocator`).
+    private let glass = FloatingCard.capsuleGlass(radius: Metrics.radiusXL)
     /// The grey the pointer brings. It sits over the glass and under the words, because a fill behind the glass
     /// wouldn't show.
     private let sheen = NSView()

@@ -106,6 +106,10 @@ final class TabStrip: NSView {
     }
     private var compact = false
     private(set) var revealing = false
+    /// The capsule at the strip's end that brings back the chosen tab once it scrolled out of view (`locateChosen`).
+    let locator = EdgeLocator()
+    /// How far past the chosen tab the strip shows when it scrolls to it.
+    private static let room: CGFloat = 24
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -202,6 +206,8 @@ final class TabStrip: NSView {
         stack.setHuggingPriority(.init(200), for: .horizontal)
         stack.setClippingResistancePriority(.init(246), for: .horizontal)
         registerForDraggedTypes([.kelpTab])
+        locator.place(over: scroll)
+        locator.onClick = { [weak self] in self?.revealChosen() }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -324,6 +330,7 @@ final class TabStrip: NSView {
         }
         super.layout()
         fadeEdges()
+        locateChosen()
         // When the strip is squeezed (a narrower window, the inspector opening), the chosen tab is scrolled back into
         // view.
         if bounds.width != laidOutWidth {
@@ -367,7 +374,43 @@ final class TabStrip: NSView {
             return
         }
         layoutSubtreeIfNeeded()
-        buttons[index].scrollToVisible(buttons[index].bounds.insetBy(dx: -24, dy: 0))
+        buttons[index].scrollToVisible(buttons[index].bounds.insetBy(dx: -Self.room, dy: 0))
+    }
+
+    private var chosen: (button: TabButton, item: Item)? {
+        guard let index = items.firstIndex(where: { $0.id == selectedId }), buttons.indices.contains(index) else {
+            return nil
+        }
+        return (buttons[index], items[index])
+    }
+
+    /// Shows the capsule while the chosen tab is scrolled wholly out of the strip, at the end it went past.
+    private func locateChosen() {
+        guard let chosen,
+            let edge = EdgeLocator.edge(of: chosen.button.frame, in: scroll.documentVisibleRect, vertical: false)
+        else { return locator.point(to: nil, image: nil, label: "") }
+        locator.point(
+            to: edge, image: chosen.item.icon,
+            label: String(localized: "Show the current tab: \(chosen.item.title)"))
+    }
+
+    /// The capsule's click: the strip scrolls to the chosen tab, which lights up briefly. The keyboard stays put.
+    private func revealChosen() {
+        guard let button = chosen?.button else { return }
+        let clip = scroll.contentView, shown = clip.bounds, reach = button.frame.insetBy(dx: -Self.room, dy: 0)
+        let left =
+            reach.minX < shown.minX ? reach.minX : reach.maxX > shown.maxX ? reach.maxX - shown.width : shown.minX
+        let x = min(max(0, left), max(0, stack.frame.width - shown.width))
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Motion.duration(Motion.appear)
+            ctx.timingFunction = Motion.soft
+            clip.animator().setBoundsOrigin(NSPoint(x: x, y: shown.minY))
+        } completionHandler: { [weak button] in
+            MainActor.assumeIsolated {   // AppKit ends the group on the main thread
+                button?.lightUp(radius: button?.layer?.cornerRadius ?? Metrics.radiusSM)
+            }
+        }
+        scroll.reflectScrolledClipView(clip)
     }
 
     private func tip(_ title: String, _ id: String) -> String { hint?(title, id) ?? title }
@@ -379,7 +422,10 @@ final class TabStrip: NSView {
     }
 
     @objc private func unzoomTapped() { onUnzoom?() }
-    @objc private func stripScrolled() { fadeEdges() }
+    @objc private func stripScrolled() {
+        fadeEdges()
+        locateChosen()
+    }
     /// Sets the agent that the button beside "+" starts (nil when no agent CLI was found, and the button hides). Its
     /// icon is grey and faint at rest, no heavier than the "+" beside it, as a mark that isn't a state must be here;
     /// its colour comes under the pointer.

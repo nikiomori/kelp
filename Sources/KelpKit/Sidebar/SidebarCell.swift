@@ -329,7 +329,7 @@ final class SidebarCell: NSTableCellView {
             title.textColor = .labelColor
             // A branch splits the code and a group splits the screen, so the icon in the slot always tells them apart.
             let onBranch = worktree.path != app.repo(worktree.repoId)?.path
-            icon.image = .symbol(onBranch ? "arrow.triangle.branch" : own ? "macwindow" : "rectangle.stack")
+            icon.image = Self.groupIcon(onBranch: onBranch, own: own)
             showGroupLine(worktree, onBranch: onBranch)
             showFold()
             // When the workspace is expanded, its agents show their own state. When collapsed, its row sums them up.
@@ -388,6 +388,11 @@ final class SidebarCell: NSTableCellView {
     }
 
     /// True on the row of a project's own screen (once the project has other screens).
+    /// A group's icon: a branch, the project's own screen, or a group.
+    static func groupIcon(onBranch: Bool, own: Bool) -> NSImage {
+        .symbol(onBranch ? "arrow.triangle.branch" : own ? "macwindow" : "rectangle.stack")
+    }
+
     var isOwnScreen: Bool {
         guard case .workspace(let id) = node.kind else { return false }
         return (owner?.outline.parent(forItem: node) as? SidebarController.Node)?.workspace == id

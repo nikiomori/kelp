@@ -217,7 +217,9 @@ extension AppDelegate {
     private func viewMenu(_ menuBuilder: MenuBuilder) {
         let app = self.app
         let view = menuBuilder.sub("View")
-        menuBuilder.add(view, "workbench.toggleSidebar", "workbench.toggleInspector", "workbench.toggleFocusMode")
+        menuBuilder.add(
+            view, "workbench.toggleSidebar", "workbench.toggleInspector", "workbench.toggleFocusMode",
+            "view.revealCurrentGroup")
         // In the icon row's order, so the number is the icon's place in the row.
         for (index, panel) in InspectorController.shown(app).prefix(9).enumerated() {
             let menuItem = view.add("  " + panel.title, symbol: panel.icon, key: "\(index + 1)") {

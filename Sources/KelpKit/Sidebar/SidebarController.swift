@@ -59,7 +59,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     let outline = SidebarOutline()
-    private let scroll = SidebarScrollView()
+    let scroll = SidebarScrollView()
+    /// The capsule that brings back the row you're on once it scrolled out of the list (`locateCurrent`).
+    let locator = EdgeLocator()
     private var addTrailing = NSLayoutConstraint(), sectionsTrailing = NSLayoutConstraint()
     /// Watches the list's frame for changes (`keepOpenInView`). It is removed with the sidebar.
     private var frameWatch: NSObjectProtocol?
@@ -237,6 +239,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         ])
         view = root
         placeSummary(over: scroll, beside: add)
+        placeLocator()
         followModel()
     }
 

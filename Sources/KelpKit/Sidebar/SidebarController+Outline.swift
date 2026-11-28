@@ -207,6 +207,7 @@ extension SidebarController {
     func outlineViewSelectionDidChange(_ notification: Notification) {
         card.close()
         glidePill()
+        locateCurrent()
         // With several rows selected nothing opens, because they wait for the menu.
         guard !syncing, outline.selectedRowIndexes.count == 1,
             let node = outline.item(atRow: outline.selectedRow) as? Node

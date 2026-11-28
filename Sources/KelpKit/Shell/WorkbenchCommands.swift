@@ -24,6 +24,9 @@ extension Builtins {
                 app.workbench.window?.toggleInspectorPanel()
             },
             cmd("workbench.toggleFocusMode", "Focus Mode", "ctrl+cmd+z") { app.workbench.window?.toggleFocusMode() },
+            // Brings the row you're on back into the sidebar's view and lights it, as the capsule at the list's edge
+            // does once that row scrolled out. No key of its own.
+            cmd("view.revealCurrentGroup", "Reveal Current Group") { app.workbench.window?.sidebar.revealCurrent() },
             // Moves the screen you're on into a window of its own. The window's close button puts it back.
             CommandSpec(
                 id: "workbench.ownWindow", title: "Open in Own Window",

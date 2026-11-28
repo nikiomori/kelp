@@ -36,4 +36,22 @@ public final class FloatingCard: NSView {
         }
         return FloatingCard(content, radius: radius)
     }
+
+    /// The glass of a capsule that floats over a list (the sidebar's Needs You, `EdgeLocator`): Liquid Glass where
+    /// there is glass (macOS 26), and the popover material before. Glass is only for what floats.
+    public static func capsuleGlass(radius: CGFloat) -> NSView {
+        if #available(macOS 26, *) {
+            let glass = NSGlassEffectView()
+            glass.cornerRadius = radius
+            return glass
+        }
+        let effect = NSVisualEffectView()
+        effect.material = .popover
+        effect.blendingMode = .withinWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = radius
+        effect.layer?.masksToBounds = true
+        return effect
+    }
 }
