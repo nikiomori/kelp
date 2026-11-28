@@ -51,11 +51,13 @@ struct UsageView: View {
     let app: AppModel
     /// Whether to draw the divider above the view, against the sidebar's rows. The preview in Settings has none.
     private let ruled: Bool
-    init(app: AppModel, ruled: Bool = true) {
+    /// `rows` stand in for the daemon's readings until it has sent some (a test's).
+    init(app: AppModel, ruled: Bool = true, rows: [Row] = []) {
         self.app = app
         self.ruled = ruled
+        _rows = State(initialValue: rows)
     }
-    @State private var rows: [Row] = []
+    @State private var rows: [Row]
     /// The row under the pointer, whose background is grey.
     @State private var hovered: String?
     /// The row whose card is up, which opens and goes by the hover card's delays.
@@ -84,7 +86,11 @@ struct UsageView: View {
                     ViewThatFits(in: .horizontal) {
                         bars(resets: resets)
                         bars(resets: false)
-                    }.padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
+                    }
+                    // In the sidebar, on its rows' columns: a row's pill starts 8 pt in, its icon's slot 8 pt inside
+                    // that, and its last mark ends 8 pt inside the column's edge. In Settings, a card row's inset.
+                    .padding(.leading, ruled ? Metrics.gapWide : 0)
+                    .padding(.horizontal, ruled ? Metrics.gapWide : Metrics.inset).padding(.vertical, Metrics.gapWide)
                 }
             } else if !ruled {
                 // The preview in Settings is a row of the card, so it says why it's empty rather than leaving a blank
@@ -169,9 +175,11 @@ struct UsageView: View {
     /// An agent's row: its icon and name with each bar's percent, over its bars.
     private func agentRow(_ row: Row, resets: Bool, pace: Bool) -> some View {
         let bars = barred(row)
-        return HStack(alignment: .top, spacing: Metrics.gapWide) {
-            // The agent's icon beside the name, in colour, as in the sidebar's rows above.
-            if let icon = app.catalog.icon(row.id) { Image(nsImage: icon).frame(width: 16, height: 16) }
+        return HStack(alignment: .top, spacing: Metrics.gap) {
+            // The agent's icon beside the name, in colour, as in the sidebar's rows above, and spaced as there.
+            if let icon = app.catalog.icon(row.id) {
+                Image(nsImage: icon).frame(width: Metrics.appIcon, height: Metrics.appIcon)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: Metrics.gap) {
                     Text(row.name).lineLimit(1)
