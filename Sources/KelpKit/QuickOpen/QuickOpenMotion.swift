@@ -7,7 +7,7 @@ import DesignKit
 extension QuickOpen {
     static let coming = "coming", going = "going"
 
-    /// Lets the panel, just put on screen, come in. `back`: it was fading out, so it comes back from where it got to.
+    /// Lets the panel, about to go on screen, come in. `back`: it was fading out, so it comes back from there.
     func appear(back: Bool) {
         guard let content = panel.contentView else { return }
         content.wantsLayer = true
@@ -38,7 +38,9 @@ extension QuickOpen {
             to: Self.aboutTop(content, CATransform3DMakeScale(Motion.goneScale, Motion.goneScale, 1)))
         away.duration = Motion.fast
         away.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        away.fillMode = .forwards   // gone until it's ordered out
+        // Gone until it comes again: the panel's last picture stays faded while it's away, so ordering it in never
+        // shows it whole for a frame before it comes in (`appear` takes this away).
+        away.fillMode = .forwards
         away.isRemovedOnCompletion = false
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
@@ -46,7 +48,6 @@ extension QuickOpen {
                 guard let self, self.hiding == fade else { return }   // unless it was opened again meanwhile
                 self.hiding = nil
                 self.panel.orderOut(nil)
-                layer.removeAnimation(forKey: Self.going)
             }
         }
         layer.removeAnimation(forKey: Self.coming)
