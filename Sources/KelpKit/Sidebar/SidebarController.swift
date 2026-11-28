@@ -140,6 +140,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// True while a server's header is folding or opening. Its projects then animate, however many there are
     /// (`fewRows`).
     var foldingHost = false
+    /// The avatars of the profiles at the foot of the list, with two or more (`ProfileRow`).
+    lazy var profileRow = ProfileRow(app: app)
+    /// The profile whose projects the list shows, so a switch slides the way it goes (`followProfile`).
+    var listsProfile = Profile.defaultId
 
     override func loadView() {
         let col = NSTableColumn(identifier: .init("main"))
@@ -267,10 +271,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             Values(
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
-                Self.madeWithTabs(app))
+                Self.madeWithTabs(app), app.projectProfiles, app.kelpProfiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()
         }
+        followProfile()
         // A cell sets most of its fonts when it is made, so a new Text size makes the cells again.
         track(owner: self, now: false) { [app] in
             app.themes.chromeText
@@ -336,6 +341,26 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             app.workbench.timeUp
         } changed: { [weak self] _ in
             self?.updateVisibleCells()
+        }
+    }
+
+    /// Lists another profile's projects when the sidebar's profile changes (an avatar, a swipe, opening a project of
+    /// another profile), the list sliding in from the side it went to. A two-finger swipe across the list goes to the
+    /// next profile or the one before.
+    private func followProfile() {
+        scroll.swiped = { [weak self] step in self?.app.stepProfile(step) }
+        listsProfile = app.shownProfile
+        track(owner: self, now: false) { [app] in
+            app.shownProfile
+        } changed: { [weak self] now in
+            guard let self else { return }
+            let ids = app.kelpProfiles.map(\.id)
+            // The profile read back as Kelp connects comes in place, with nothing to follow.
+            if app.connected {
+                scroll.slide(forward: (ids.firstIndex(of: now) ?? 0) > (ids.firstIndex(of: listsProfile) ?? 0))
+            }
+            listsProfile = now
+            refresh()
         }
     }
 

@@ -44,6 +44,11 @@ final class Arrangement {
     var projectColors: [String: ProjectColor] = [:] {
         didSet { app.uiState[ProjectColor.key] = ProjectColor.value(projectColors) }
     }
+    /// The Kelp profile whose projects the sidebar lists while there are two or more (`AppModel.shownProfile`).
+    var profile = Profile.defaultId {
+        didSet { app.uiState[Self.profileKey] = profile == Profile.defaultId ? nil : .string(profile) }
+    }
+    static let profileKey = "sidebar.profile"
     /// The colour a project would get from the dot under the pointer in its menu. It is shown but not kept.
     var colorPreview: (project: String, color: ProjectColor?)?
 }

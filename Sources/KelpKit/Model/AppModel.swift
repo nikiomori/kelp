@@ -105,6 +105,9 @@ package final class AppModel {
     /// the main thread when the projects change and when Kelp comes to the front, not by each row on each update.
     private(set) var missingFolders: Set<String> = []
     package var worktrees: [Worktree] = [] { didSet { worktreeBy = nil } }
+    /// The Kelp profile of each project moved to one, as project id → profile id (`repo.profiles`). The rest belong to
+    /// the default profile (`profileId(ofProject:)`).
+    package var projectProfiles: [String: String] = [:]
     package var sessions: [Session] = [] {
         didSet {
             sessionAt = nil
@@ -269,6 +272,8 @@ package final class AppModel {
         if Mutes.read(uiState[Parking.key]) != arrangement.parked {
             arrangement.parked = Mutes.read(uiState[Parking.key])
         }
+        let profile = uiState[Arrangement.profileKey]?.string ?? Profile.defaultId
+        if profile != arrangement.profile { arrangement.profile = profile }
         let colors = ProjectColor.read(uiState[ProjectColor.key])
         if colors != arrangement.projectColors { arrangement.projectColors = colors }
         await refresh()
@@ -316,6 +321,7 @@ package final class AppModel {
         func newer() -> Set<String> { Set(recordEvents.keys.filter { recordEvents[$0] != records[$0] }) }
         async let repoList = quiet(RepoList()), worktreeList = quiet(WorktreeList())
         async let sessionList = quiet(SessionList()), routineList = quiet(RoutineList())
+        async let profileList = quiet(RepoProfiles())
         if let listed = await repoList {
             let merged = Self.merge(list: listed, local: repos, newer: newer())
             if merged != repos { repos = merged }
@@ -333,6 +339,7 @@ package final class AppModel {
             for (now, was) in missed { notifier?.statusChanged(now, was) }
         }
         if let routines = await routineList { land(routines) }
+        if let bound = await profileList, bound != projectProfiles { projectProfiles = bound }
         recordEvents = [:]
         sessionEvents = [:]
     }

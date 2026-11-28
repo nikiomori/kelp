@@ -112,7 +112,9 @@ extension Workbench {
     private func startChat(on id: String, cwd: String? = nil, agent: String? = nil, prompt: String? = nil) async {
         var chat: Session?
         if let kind = agent ?? app.catalog.startable {
-            chat = await app.call(sized(SessionCreate(cwd: cwd, worktreeId: id, agent: kind, prompt: prompt)))
+            var create = SessionCreate(cwd: cwd, worktreeId: id, agent: kind, prompt: prompt)
+            create.kelpProfile = app.chatProfile(in: id)   // a chat outside every project: the sidebar's profile
+            chat = await app.call(sized(create))
         }
         if let chat {
             app.upsert(chat)

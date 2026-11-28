@@ -16,6 +16,8 @@ final class WindowBar: NSView {
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
     let icon = NSImageView()
+    /// The avatar of the shown project's profile (`profile`), before its icon. It's there only with two profiles or more.
+    let profileIcon = NSImageView()
     private let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
@@ -50,6 +52,13 @@ final class WindowBar: NSView {
     /// The workspace on screen. It is nil over a page, because the project and branch would be those of the workspace
     /// behind the page.
     var worktree: Worktree? { app.workbench.page == nil ? app.worktree(app.workbench.mainWorkspaceId) : nil }
+    /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.
+    var profile: Profile? {
+        guard app.showsProfiles, let worktree else { return nil }
+        let chat = NoProject.holds(app.repo(worktree.repoId)) ? app.workbench.lastSession.flatMap(app.session) : nil
+        let id = chat.map(app.profileId(of:)) ?? app.profileId(ofProject: worktree.repoId)
+        return app.kelpProfiles.first { $0.id == id }
+    }
     /// The folder the sidebar keeps the pull request and CI for. A workspace shares its project's folder.
     private var badgeFolder: Worktree? { app.gitFolder(of: app.workbench.mainWorkspaceId) }
     /// The branch's CI (Settings › Appearance › CI) goes in place of the chip's glyph, after the counts, or nowhere.
@@ -95,8 +104,9 @@ final class WindowBar: NSView {
             chip.menu = NSMenu()
             chip.menu?.delegate = self
         }
-        context.setViews([icon, name, folder, branch, pr], in: .leading)
+        context.setViews([profileIcon, icon, name, folder, branch, pr], in: .leading)
         context.spacing = Metrics.iconGap
+        context.setCustomSpacing(Metrics.gapTight, after: profileIcon)
         context.setCustomSpacing(Metrics.gap, after: icon)
         context.setCustomSpacing(Metrics.gap, after: name)
         context.setCustomSpacing(Metrics.gapWide, after: folder)
@@ -131,6 +141,8 @@ final class WindowBar: NSView {
         center.priority = .init(200)
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            profileIcon.widthAnchor.constraint(equalTo: icon.widthAnchor),
+            profileIcon.heightAnchor.constraint(equalTo: icon.heightAnchor),
             context.centerYAnchor.constraint(equalTo: centerYAnchor),
             search.centerYAnchor.constraint(equalTo: centerYAnchor),
             wide, center,
@@ -193,7 +205,7 @@ final class WindowBar: NSView {
         track(owner: self) { [weak self] in
             Values(
                 app.workbench.page == nil ? app.worktree(app.workbench.mainWorkspaceId) : nil,
-                app.arrangement.projectLook, self?.info, self?.dirty ?? false, self?.syncing, self?.prMark?.tip,
+                app.arrangement.projectLook, self?.profile, self?.info, self?.dirty ?? false, self?.syncing, self?.prMark?.tip,
                 [self?.fetchTrouble?.said, self?.fetchTrouble?.mark],
                 self.map { ["\($0.ci?.state.rawValue ?? -1)", "\($0.ci?.atEnd ?? false)", $0.ciLine ?? ""] } ?? [])
         } changed: { [weak self] _ in
@@ -251,6 +263,10 @@ final class WindowBar: NSView {
             return
         }
         context.isHidden = false
+        let profile = profile
+        profileIcon.isHidden = profile == nil
+        profileIcon.image = profile?.avatar
+        profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
         let up = showIcon(switchingTo: worktree)   // after a switch the names roll in from the way it went
         let group = app.groupName(worktree) ?? ""   // a project's own screen has no name; the folder says it
         if let up, !name.isHidden, !group.isEmpty, group != name.stringValue { name.roll(up: up, switching: true) }

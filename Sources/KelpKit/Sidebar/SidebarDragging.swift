@@ -78,7 +78,7 @@ extension SidebarController {
             return true
         }
         let folders = Self.folders(info)
-        folders.forEach(app.workbench.addProject(path:))
+        for folder in folders { app.workbench.addProject(path: folder) }
         return !folders.isEmpty
     }
 }
