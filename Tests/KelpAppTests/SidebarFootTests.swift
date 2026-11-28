@@ -136,6 +136,16 @@ extension OneAtATime {
             near(left + heading[0].midX, column.icon, "the chevron's centre")
             near(left + heading[1].minX - title.rect.minX, column.name, "the title")
             near(left + heading[2].maxX + plus.size.width - plus.rect.maxX, column.end, "the +")
+            // Its menu drops down from the +'s own bounds: the AppKit view it pops up in is where the glyph is.
+            func plain(_ view: NSView) -> [NSView] {
+                view.subviews.flatMap { type(of: $0) == NSView.self ? [$0] : plain($0) }
+            }
+            let anchor = try #require(plain(block).first)
+            let under = vc.view.convert(anchor.bounds, from: anchor)
+            near(under.minX, left + heading[2].minX - plus.rect.minX, "the menu's anchor")
+            near(under.maxX, column.end, "the menu anchor's end")
+            let glyph = heading[2].midY - plus.rect.midY + plus.size.height / 2
+            near(under.midY, vc.view.convert(NSPoint(x: 0, y: glyph), from: block).y, "the menu anchor's middle")
             // The machine's row: its mark, its name over its line, and the agent's face at the end.
             let row = ink.runs(top + 40, top + 60)
             try #require(row.count >= 3, "\(row)")

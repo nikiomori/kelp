@@ -15,6 +15,8 @@ struct MachinesView: View {
     @State private var watched: Watched?
     /// What + offers, read once rather than at every redraw, because it looks for an Android SDK and Xcode on disk.
     @State private var choices: [(title: String, image: String, missing: String?)] = []
+    /// The AppKit view behind the +, which its menu drops down from.
+    @State private var plusAnchor = NSView()
     /// Whether the block is folded to its heading: a view preference of this Mac.
     @AppStorage("machines.folded") private var folded = false
 
@@ -116,11 +118,13 @@ struct MachinesView: View {
             Image(systemName: "plus").font(.symbol(Metrics.iconSmall))
         }
         .buttonStyle(PointerButtonStyle(flush: true))
+        .background(MenuAnchor(view: plusAnchor))
         .help(String(localized: "New Machine"))
         .accessibilityLabel(String(localized: "New Machine"))
     }
 
-    /// Opens the + menu at the click. A kind the Mac lacks something for is greyed out and says why.
+    /// Opens the + menu under the +, its leading edge on the +'s, as a pull-down menu drops. A kind the Mac lacks
+    /// something for is greyed out and says why.
     private func newMachineMenu() {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -132,8 +136,9 @@ struct MachinesView: View {
         menu.addItem(.separator())
         menu.add(String(localized: "From a File…")) { Machines.machineFromFile(app) }.toolTip = String(
             localized: "macOS from a restore image (.ipsw), Linux from a cloud image’s raw disk")
-        guard let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
-        menu.popUp(positioning: nil, at: view.convert(event.locationInWindow, from: nil), in: view)
+        let bounds = plusAnchor.bounds
+        menu.popUp(
+            positioning: nil, at: NSPoint(x: bounds.minX, y: plusAnchor.isFlipped ? bounds.maxY : 0), in: plusAnchor)
     }
 
     private func row(_ vmInfo: VMInfo) -> some View {
@@ -253,4 +258,11 @@ struct MachineControls: View {
         case .creating: EmptyView()
         }
     }
+}
+
+/// Puts `view` behind a SwiftUI control, at its size, so an AppKit menu can drop down from the control's bounds.
+private struct MenuAnchor: NSViewRepresentable {
+    let view: NSView
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
