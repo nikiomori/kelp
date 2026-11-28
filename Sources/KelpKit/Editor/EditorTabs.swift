@@ -89,6 +89,22 @@ extension EditorArea {
         return tab
     }
 
+    /// Opens a tab that is already made (a Mini window's file) in the focused group, as it is: its edits, cursor and
+    /// undo come along. Returns false when a tab here shows that file already; that tab is selected, and `content`
+    /// stays where it was.
+    func adopt(_ content: TabContent) -> Bool {
+        if let tab = layout.fileTab(sameFileAs: content.uri, real: Self.realPath) {
+            select(tab.id, focus: true)
+            return false
+        }
+        let tab = layout.add(content.uri, to: layout.focusedGroup?.id)
+        _ = self.content(tab, made: content)
+        arrange()
+        render()
+        select(tab.id, focus: true)
+        return true
+    }
+
     /// Shows what an agent or a script asks for (`kelp open` without `--focus`). The pane you're in stays yours, and so
     /// do the keys. Only a tab that lands on top of what you were looking at takes the keys, because nothing else is
     /// left to type in.

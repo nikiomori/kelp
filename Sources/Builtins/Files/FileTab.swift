@@ -100,7 +100,7 @@ final class FileTab: SavableTab {
         url = URL(fileURLWithPath: filePath)
         pendingLine = line
         root =
-            ChangeBars.project(of: filePath, in: app.worktrees)?.worktree.path ?? url.deletingLastPathComponent().path
+            FileHome.project(of: filePath, in: app.worktrees)?.worktree.path ?? url.deletingLastPathComponent().path
         let host = RemoteHost.containing(filePath)?.remote.host
         remote = host != nil
         if !remote, Preview.canPreview(url) {
@@ -112,7 +112,7 @@ final class FileTab: SavableTab {
         if !remote, url.pathExtension.lowercased() == "ipynb" {
             let nb = NotebookTab(
                 app: app, url: url, path: filePath,
-                worktreeId: ChangeBars.project(of: filePath, in: app.worktrees)?.worktree.id)
+                worktreeId: FileHome.project(of: filePath, in: app.worktrees)?.worktree.id)
             notebook = nb
             view = nb.view
             return
@@ -185,7 +185,7 @@ final class FileTab: SavableTab {
     /// starts the language server, and follows the file's version from then on.
     private func loaded(_ file: FilesRead.Result, in box: NSView) {
         let app = self.app
-        let found = ChangeBars.project(of: path, in: app.worktrees)
+        let found = FileHome.project(of: path, in: app.worktrees)
         root = found?.worktree.path ?? root   // the workspaces may have loaded since init
         let inside = found.map { $0.worktree.path + "/" + $0.file } ?? path   // as its project names it, not through a symlink
         let text = file.text

@@ -373,11 +373,12 @@ final class EditorArea: NSViewController {
     /// Files with unsaved changes in this workspace (asked about on quit; the workspace isn't dropped from memory).
     var editedFiles: [SavableTab] { contents.values.compactMap { $0 as? SavableTab }.filter(\.isEdited) }
 
-    func content(_ tab: TabRef) -> TabContent? {
+    /// The tab's content, made now if it isn't yet (or `made`, a tab's content that comes from elsewhere).
+    func content(_ tab: TabRef, made: TabContent? = nil) -> TabContent? {
         if let content = contents[tab.id] { return content }
         let provider = app.extensions.tabProvider(for: tab.uri)
         let content =
-            provider.flatMap { $0.makeIn?(tab.uri, workspaceId) ?? $0.make(tab.uri) }
+            made ?? provider.flatMap { $0.makeIn?(tab.uri, workspaceId) ?? $0.make(tab.uri) }
             ?? UnavailableTab(uri: tab.uri, app: app)
         contents[tab.id] = content
         var saved = (content.uri, content.title)   // what the UI state keeps of it

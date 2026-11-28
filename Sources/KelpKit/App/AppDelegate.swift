@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var notifier = Notifier(app: app)
     private lazy var dockIcon = DockIcon(app: app)
     /// Files and links opened while Kelp starts, or nil once it has started.
-    private var pendingOpens: [URL]? = []
+    var pendingOpens: [URL]? = []
     /// Sparkle's updater. Sparkle needs a feed URL in Info.plist, so a bare binary and `make dev`'s Kelp Dev (whose
     /// plist drops it) have none. It starts after the window's first frame (`showWhenSettingsArrive`), not before.
     lazy var updater: SPUStandardUpdaterController? = {
@@ -47,7 +47,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.extensions.reload()
         app.themes.follow()
         main = MainWindowController(app: app)
-        showWhenSettingsArrive()
+        // Started for a file from Finder, Kelp shows only that file's Mini window, and nothing else wakes until the
+        // main window is asked for (`revealMain`).
+        let miniOnly = (pendingOpens ?? []).contains(where: Self.isFile)
+        if miniOnly {
+            app.workbench.mainWaits = { [weak self] in self?.revealMain() }
+        } else {
+            showWhenSettingsArrive()
+        }
         app.noProject.hotKey.register()
         app.notifier = notifier
         notifier.start()
@@ -74,22 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await app.daemon.connect()
             await app.noProject.ensure()   // connecting reloaded extensions, so disabled and allowed ones are known
             app.availability.refresh(force: true)
-            #if DEBUG
-                let pick = ProcessInfo.processInfo.environment["KELP_SNAPSHOT_WORKTREE"].flatMap { name in
-                    app.worktrees.first { $0.id == name || $0.branch == name || $0.note == name }
-                }
-            #else
-                let pick: Worktree? = nil
-            #endif
-            let last = app.uiState["workbench.lastWorkspace"]?.string.flatMap { app.worktree($0) }
-            // Wait for the next turn of the run loop, so the sidebar lays out its new rows before it gets a selection.
-            try? await Task.sleep(for: .milliseconds(30))
-            // With nothing to go back to, the first run shows Welcome, not the No Project screen.
-            let first = app.worktrees.first { !$0.archived && !NoProject.holds(app.repo($0.repoId)) }
-            if let workspace = pick ?? last ?? first { app.workbench.show(workspace: workspace.id) }
-            app.workbench.reopenOwnWindows()
-            await UnsavedBackups.reopen(app, in: app.workbench.editors)
-            WorkspaceActions(app).closeIdle()   // after the unsaved tabs are back in their groups
+            if !miniOnly { await restoreWorkspaces() }
             app.updates.sayInstalled()
             let early = pendingOpens ?? []
             pendingOpens = nil
@@ -200,17 +192,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main?.leaveFocusMode()
         app.workbench.layouts.save()   // saves a tab moved in the last half second
         app.flush()
-    }
-
-    /// Folders dropped on the Dock icon or opened with `open -a Kelp <path>` become projects, and files open as tabs.
-    /// Whatever opens Kelp this way waits until the projects and the last workspace are on screen.
-    func application(_ sender: NSApplication, open urls: [URL]) {
-        if pendingOpens != nil {
-            pendingOpens? += urls
-            return
-        }
-        for u in urls where u.scheme == "kelp" { KelpLinks(app).handle(u) }
-        app.workbench.open(files: urls.filter(\.isFileURL))
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { dockIcon.menu() }

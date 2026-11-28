@@ -81,9 +81,10 @@ extension Builtins {
             cmd("editor.nextTab", "Next Tab", "shift+cmd+]") { editor(app)?.cycleTab(1) },
             cmd("editor.previousTab", "Previous Tab", "shift+cmd+[") { editor(app)?.cycleTab(-1) },
             // ⌘W closes the focused tab. In a workspace with nothing open, it closes the workspace itself. In a
-            // server's or machine's own window, it closes that window, as the window's close button does.
+            // server's or machine's own window, or in a Mini window, it closes that window, as its close button does.
             cmd("editor.closeTab", "Close Tab", "cmd+w") {
                 if let page = app.workbench.keyPageWindow { return page.closed() }
+                if let mini = app.workbench.keyMini { return mini.closeAsking() }
                 guard let area = editor(app) else { return }
                 if area.focusedContent == nil, let worktree = area.worktree {
                     WorkspaceActions(app).close(worktree)

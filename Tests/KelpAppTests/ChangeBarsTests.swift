@@ -95,12 +95,12 @@ extension OneAtATime {
     let inner = Worktree(id: "b", repoId: "r", branch: "x", path: real + "/sub")
     #expect(link != real)
     #expect(
-        ChangeBars.project(of: link + "/sub/src/a.swift", in: [outer, inner]).map { [$0.worktree.id, $0.file] } == [
+        FileHome.project(of: link + "/sub/src/a.swift", in: [outer, inner]).map { [$0.worktree.id, $0.file] } == [
             "b", "src/a.swift"
         ])
     #expect(
-        ChangeBars.project(of: link + "/top.swift", in: [inner, outer]).map { [$0.worktree.id, $0.file] } == [
+        FileHome.project(of: link + "/top.swift", in: [inner, outer]).map { [$0.worktree.id, $0.file] } == [
             "a", "top.swift"
         ])
-    #expect(ChangeBars.project(of: "/elsewhere/a.swift", in: [outer, inner]) == nil)
+    #expect(FileHome.project(of: "/elsewhere/a.swift", in: [outer, inner]) == nil)
 }

@@ -6,13 +6,16 @@ import WorkbenchKit
 /// Entry points everything uses to act on the window: open URIs, switch workspaces, focus agents.
 @MainActor
 extension Workbench {
-    /// Every unsaved file in the app, which means those in the main window's loaded workspaces.
-    package var editedFiles: [SavableTab] { window?.editors.editedFiles ?? [] }
+    /// Every unsaved file in the app: those in the main window's loaded workspaces, and those in Mini windows.
+    package var editedFiles: [SavableTab] {
+        (window?.editors.editedFiles ?? []) + miniWindows.compactMap { $0.content as? SavableTab }.filter(\.isEdited)
+    }
     /// The editor area that has the keyboard, which is the one of the workspace on screen. It is nil while a page is on
-    /// screen or a page's own window has the keyboard. Then whatever acts on tabs waits until a workspace is back,
-    /// instead of reaching into another window.
+    /// screen or a page's own window or a Mini window has the keyboard. Then whatever acts on tabs waits until a
+    /// workspace is back, instead of reaching into another window.
     var editor: EditorArea? {
-        keyPageWindow == nil && (page == nil || inOwnWindow(workspaceId)) ? window?.editors.current : nil
+        keyPageWindow == nil && keyMini == nil && (page == nil || inOwnWindow(workspaceId))
+            ? window?.editors.current : nil
     }
     /// What starts agents and terminals in the workspace on screen. It is nil when no workspace (or a page) is on
     /// screen.
@@ -32,8 +35,8 @@ extension Workbench {
     }
 
     // What a built-in may do to the tabs of the workspace on screen (it never gets the editor area itself).
-    /// The built content of the tab with focus there.
-    package var focusedContent: TabContent? { editor?.focusedContent }
+    /// The built content of the tab with focus there, or the file of the Mini window that has the keys.
+    package var focusedContent: TabContent? { keyMini?.content ?? editor?.focusedContent }
     /// The URIs of every tab open in the workspace on screen.
     package var tabURIs: [String] { editor?.layout.allTabs.map(\.uri) ?? [] }
     /// Shows `new` in the tab that shows `old` there (for an untitled file saved under a name).
@@ -54,6 +57,7 @@ extension Workbench {
     package func show(workspace id: String) { show(workspace: id, remember: true) }
 
     private func show(workspace id: String, remember: Bool) {
+        revealMain()
         let own = inOwnWindow(id)
         guard workspaceId != id || page != nil && !own || window?.editors.current?.workspaceId != id else { return }
         let left = workspaceId
@@ -108,7 +112,7 @@ extension Workbench {
     /// leads to its section (a page's "Your login" chip).
     package func open(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
-        if raiseOwnWindow(uri) { return }
+        if raiseOwnWindow(uri) || raiseMini(uri) { return }
         area(workspace)?.open(uri, split: split, focus: focus)
     }
 
@@ -312,7 +316,7 @@ extension Workbench {
 
     /// Adds the folder's project. For a folder outside any repository, Kelp first asks whether to make it one
     /// (`git init`) or add it as it is.
-    private func repoAdd(_ path: String, _ model: AppModel) async -> Repo? {
+    func repoAdd(_ path: String, _ model: AppModel) async -> Repo? {
         do { return try await model.get(RepoAdd(path: path)) } catch let error as RPCError
             where error.code == RepoAdd.notARepository.code
         {
@@ -334,13 +338,12 @@ extension Workbench {
         }
     }
 
-    /// Opens files and folders from Finder (dropped on the window or the Dock icon, or `open -a Kelp <path>`). A folder
-    /// becomes a project, and a file opens as a tab (with `open`, in that editor area, or else wherever ⌘O would).
+    /// Opens files and folders dropped on the window. A folder becomes a project, and a file opens as a tab (with
+    /// `open`, in that editor area, or else wherever ⌘O would). Finder's own opens go to `openFromFinder`.
     package func open(files urls: [URL], with open: (@MainActor (String) -> Void)? = nil) {
         for url in urls {
-            var dir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) else { continue }
-            if dir.boolValue {
+            guard let folder = FileHome.isFolder(url.path) else { continue }
+            if folder {
                 addProject(path: url.path)
             } else if let open {
                 open(TabURI.file(url.path))
