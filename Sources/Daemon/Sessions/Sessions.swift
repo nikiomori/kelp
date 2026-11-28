@@ -180,7 +180,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             title: launch.title ?? "", titleManual: launch.title != nil, argv: argv)
         // A remote project's sessions run on its host (see `launchArgv`). Kelp's hooks and skills are files on this Mac,
         // so they stay out: status comes from what the agent reports, and from the screen.
-        let remote = remotes.of(cwd), local = remote == nil
+        let remote = remotes.of(cwd), local = remote == nil, launch = setup.profiled(launch, &rec, local: local)
         // An account profile is a folder on this Mac, so an agent on a host signs in on the host instead.
         if !local, launch.profile != nil, let host = remote?.host {
             throw RPCError.invalidParams(

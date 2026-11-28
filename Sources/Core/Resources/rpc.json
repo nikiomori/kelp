@@ -5229,6 +5229,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "kelpProfile" : {
+            "description" : "The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a project moved to another profile keeps its running sessions on the old one until they end. nil means the default profile.",
+            "type" : "string"
+          },
           "limitHit" : {
             "$ref" : "#/components/schemas/LimitHit",
             "description" : "The plan limit that stopped the agent. It goes back to nil once the agent does anything else."
@@ -13014,6 +13018,62 @@
       "x-internal" : true
     },
     {
+      "description" : "Returns whether gh is installed and who is signed in to it for Kelp profile `profile`, in the profile's own gh folder (gh's own for the default profile), as `github.status` does for gh's own.",
+      "name" : "profile.github",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "profile",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/GitHubStatus.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stores the value of variable `name` of Kelp profile `profile` in the login keychain, where a session of the profile reads it as it starts. Without `value`, the value is deleted.",
+      "name" : "profile.setSecret",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "profile",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "value",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the prompt for action `name` in workspace `id`, in the project's own wording if it has one and is trusted.",
       "name" : "recipe.render",
       "paramStructure" : "by-name",
@@ -13351,6 +13411,24 @@
       }
     },
     {
+      "description" : "Returns the Kelp profile of each project, as project id → profile id. A project not listed belongs to the default profile, as does a project whose profile was deleted.",
+      "name" : "repo.profiles",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "additionalProperties" : {
+            "type" : "string"
+          },
+          "type" : "object"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Records that the project's folder moved, so the project and its workspaces point at `path`.",
       "name" : "repo.relocate",
       "paramStructure" : "by-name",
@@ -13454,6 +13532,37 @@
           "$ref" : "#/components/schemas/Repo"
         }
       }
+    },
+    {
+      "description" : "Moves project `id` to Kelp profile `profile` (nil: the default profile) and returns every project's profile, as `repo.profiles` does. Its new sessions start under that profile, and those running keep the one they started with.",
+      "name" : "repo.setProfile",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "profile",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "additionalProperties" : {
+            "type" : "string"
+          },
+          "type" : "object"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns the project's other git worktrees (agents' `.claude/worktrees/…`, older Kelp workspaces) and the disk space each takes, biggest first. They grow with every build, and nothing in the folder itself shows it.",

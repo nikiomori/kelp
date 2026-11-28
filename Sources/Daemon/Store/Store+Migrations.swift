@@ -314,6 +314,9 @@ extension Store {
         migrator.registerMigration("session.page") { db in   // the artifact page its turn works on (`Session.page`)
             try db.alter(table: "session") { t in t.add(column: "page", .text) }
         }
+        migrator.registerMigration("session.kelpProfile") { db in   // the Kelp profile it runs under
+            try db.alter(table: "session") { t in t.add(column: "kelpProfile", .text) }
+        }
         return migrator
     }
 }

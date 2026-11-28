@@ -38,8 +38,11 @@ enum IconTile {
     /// A tile for a name. With `color`, it shows the initial in white on that colour (an agent's brand). Otherwise it
     /// shows the initials ("AS" for AgroStorage) in a quiet hue on a tint of that hue, using `hue` or a hue picked from
     /// the name (the same name always gets the same hue). The hues leave out orange, red and green, because next to a
-    /// row's status marks those mean asking, failed and done.
-    static func letter(_ name: String, color: NSColor? = nil, hue chosen: Hue? = nil, size: CGFloat = side) -> NSImage {
+    /// row's status marks those mean asking, failed and done. With `symbol`, that SF Symbol stands in for the letters
+    /// (a Kelp profile's icon).
+    static func letter(
+        _ name: String, color: NSColor? = nil, hue chosen: Hue? = nil, symbol: String? = nil, size: CGFloat = side
+    ) -> NSImage {
         let text =
             color == nil
             ? initials(name) : name.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "?"
@@ -48,11 +51,20 @@ enum IconTile {
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             (color ?? hue.tint(dark)).setFill()
             NSBezierPath(roundedRect: rect, xRadius: rect.width * 7 / 32, yRadius: rect.height * 7 / 32).fill()
+            let ink = color == nil ? hue.ink(dark) : NSColor.white
+            if let symbol,
+                let glyph = NSImage.symbol(symbol).withSymbolConfiguration(
+                    .init(pointSize: rect.height * 0.5, weight: .bold).applying(.init(paletteColors: [ink])))
+            {
+                let at = NSPoint(x: rect.midX - glyph.size.width / 2, y: rect.midY - glyph.size.height / 2)
+                glyph.draw(in: NSRect(origin: at, size: glyph.size))
+                return true
+            }
             let label = NSAttributedString(
                 string: text,
                 attributes: [
                     .font: NSFont.systemFont(ofSize: rect.height * (text.count > 1 ? 0.5 : 0.62), weight: .bold),
-                    .foregroundColor: color == nil ? hue.ink(dark) : NSColor.white
+                    .foregroundColor: ink
                 ])
             let extent = label.size()
             label.draw(at: NSPoint(x: rect.midX - extent.width / 2, y: rect.midY - extent.height / 2))

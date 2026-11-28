@@ -15,6 +15,9 @@ public enum SettingKeys {
     public static let childReports = Setting("agents.childReports", true)
     public static let keepAwake = Setting("power.keepAwake", "agents")
     public static let accounts = Setting<[JSONValue]>("accounts.profiles", [])
+    /// The Kelp profiles (`Profile`, Settings › Profiles), each a set of the accounts above with a commit identity, a
+    /// GitHub login and variables. The default profile is there even when it isn't listed.
+    public static let kelpProfiles = Setting<[JSONValue]>("accounts.kelpProfiles", [])
 
     // Plan limits
     public static let readPlans = Setting("usage.readPlans", true)
