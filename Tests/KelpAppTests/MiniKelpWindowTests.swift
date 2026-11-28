@@ -191,8 +191,8 @@ extension OneAtATime {
         #expect(f.wb.editedFiles.map(\.uri) == [doc.uri])
     }
 
-    /// The button of a file in a project: the very same tab moves into the project's group (its edits, cursor and
-    /// undo with it), and the Mini window closes.
+    /// The button of a file in a project, in the window's toolbar: the very same tab moves into the project's group
+    /// (its edits, cursor and undo with it), and the Mini window closes.
     @Test func theButtonMovesTheFileIntoItsProject() async throws {
         let f = Finder()
         defer { f.done() }
@@ -201,7 +201,10 @@ extension OneAtATime {
         let mini = try #require(f.mini), doc = try #require(f.made.last)
         #expect(mini.home.workspace == "b")
         doc.isEdited = true
-        f.wb.moveToProject(mini)
+        let button = try #require(mini.window?.toolbar?.items.lazy.compactMap { $0.view as? NSButton }.first)
+        #expect(button.title == "Show in Kelp" && button.fittingSize.width > 0)
+        // performClick in a test ends the run, as performClose does.
+        button.sendAction(button.action, to: button.target)
         #expect(try await waitFor(3) { f.wb.miniWindows.isEmpty })
         #expect(f.wb.workspaceId == "b" && f.wb.focusedTab == doc.uri)
         #expect(f.wb.focusedContent === doc && f.made.count == 1)

@@ -7,7 +7,7 @@ import DesignKit
 /// its one button moves the file into the main window: into the project that holds it, or into the folder's project,
 /// added first.
 @MainActor
-final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
+final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarDelegate {
     let content: TabContent
     let path: String
     private let app: AppModel
@@ -33,10 +33,11 @@ final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemVali
         let root = NSView()
         root.pin(content.view)
         made.contentView = root
-        let bar = NSTitlebarAccessoryViewController()
-        bar.layoutAttribute = .trailing
-        bar.view = Self.accessory(button)
-        made.addTitlebarAccessoryViewController(bar)
+        // The button is the toolbar's one item. A toolbar also puts the subtitle under the title, not after it.
+        let toolbar = NSToolbar(identifier: "kelp.mini")
+        toolbar.delegate = self
+        made.toolbar = toolbar
+        made.toolbarStyle = .unifiedCompact
         button.onClick = { [weak self] in self.map { app.workbench.moveToProject($0) } }
         track(owner: self) { [weak content] in
             content.map(TabLook.init)
@@ -77,17 +78,15 @@ final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemVali
         button.imagePosition = .imageLeading
     }
 
-    /// The button in the title bar's trailing end, centred in the bar's height.
-    private static func accessory(_ button: NSButton) -> NSView {
-        let box = NSView()
-        button.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(button)
-        NSLayoutConstraint.activate([
-            button.leadingAnchor.constraint(equalTo: box.leadingAnchor),
-            button.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -Metrics.gap),
-            button.centerYAnchor.constraint(equalTo: box.centerYAnchor)
-        ])
-        return box
+    private static let items: [NSToolbarItem.Identifier] = [.flexibleSpace, .init("move")]
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.items }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.items }
+    func toolbar(
+        _ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar: Bool
+    ) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.view = button
+        return item
     }
 
     /// Opens the window: the first in the middle of the screen, a later one cascaded from `after` (or in its tabs,
