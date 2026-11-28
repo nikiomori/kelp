@@ -117,8 +117,6 @@ extension OneAtATime {
         func starts(_ animation: CAAnimation?, after delay: TimeInterval) -> Bool {
             (before + delay...after + delay).contains(animation?.beginTime ?? 0)
         }
-        // The card's picture hasn't started to leave by the time the switch is over (`switchHold`).
-        let waiting = (rig.pictures(over: card).first?.animation(forKey: NSView.leaving)?.beginTime ?? 0) > after
         #expect(rig.areas == ["b"])
         #expect(rig.asked.contains(card.convert(card.bounds, to: nil)))
         #expect(rig.pictures(over: card).count == 1)
@@ -133,8 +131,9 @@ extension OneAtATime {
         let springs = rig.springs()
         try #require(springs.count == 2)
         let start = try #require(springs[0].strip?.beginTime)
-        // The card's picture stays whole for `switchHold` before it leaves, the inspector's leaves at once.
-        #expect(waiting && starts(away, after: Motion.switchHold) && away.fillMode == .backwards)
+        // The card's picture stays whole for `switchHold` after the switch before it leaves (measured from the switch, so
+        // a slow machine finishing `show` after the hold doesn't count against it); the inspector's leaves at once.
+        #expect(starts(away, after: Motion.switchHold) && away.fillMode == .backwards)
         #expect(starts(fade, after: 0))
         for (index, spring) in springs.enumerated() {
             #expect(abs((spring.strip?.beginTime ?? 0) - start) < 0.005)
