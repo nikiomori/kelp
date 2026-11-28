@@ -103,6 +103,33 @@ extension OneAtATime {
         }
     }
 
+    /// The pointer on a folded project's row brings in its + and moves the marks aside, but never changes which of them
+    /// show: at any width the same logos, count and dot show at rest and under the pointer.
+    @Test func thePointerNeverChangesWhichMarksAFoldedProjectShows() throws {
+        let agro = Repo(id: "r1", name: "AgroStorage", path: "/tmp/kelp-edge-agro")
+        let main = Worktree(id: "w1", repoId: "r1", branch: "main", path: agro.path)
+        let chats = (1...5).map {
+            Session(worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "A\($0)")
+        }
+        try withSidebar(repos: [agro], worktrees: [main], sessions: chats) { vc, o in
+            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))   // folded: the chats as logos
+            let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
+            cell.hasBadge = (true, false, false)
+            @MainActor func shown() -> [Int] { [cell.stack.cap, cell.stack.isHidden ? 0 : 1, cell.changes.isHidden ? 0 : 1] }
+            for width in stride(from: 200, through: 320, by: 2) {
+                cell.showHoverControls(false)
+                vc.view.frame.size.width = CGFloat(width)
+                vc.view.layoutSubtreeIfNeeded()
+                cell.fitBadges()
+                cell.layoutSubtreeIfNeeded()
+                let rest = shown()
+                cell.showHoverControls(true)
+                cell.layoutSubtreeIfNeeded()
+                #expect(shown() == rest, "at \(width) pt: \(rest) at rest, \(shown()) under the pointer")
+            }
+        }
+    }
+
     /// A panel's bar ends its last icon's glyph at the bar's trailing inset, and two icons side by side keep their
     /// squares `iconGap` apart, so their hover greys don't meet.
     @Test func aPanelBarEndsItsLastGlyphAtItsInset() throws {

@@ -245,6 +245,9 @@ extension SidebarCell {
         // intrinsic width, so with the intrinsic size the name lost their room to the marks ("K…").
         var room = bounds.width - 2 - others.reduce(0) { $0 + $1.fittingSize.width + rowStack.spacing }
         let gap = rowStack.spacing
+        // A project's + counts at rest too, so the pointer changes only where the marks stand, not which of them show:
+        // counted only while it showed, a logo dropped out under the pointer.
+        if let add, add.isHidden { room -= add.fittingSize.width + gap }
         func take(_ badge: NSView, _ has: Bool, _ need: CGFloat) {
             let show = has && (room >= need + gap || badge === spelling)
             if show { room -= need + gap }
