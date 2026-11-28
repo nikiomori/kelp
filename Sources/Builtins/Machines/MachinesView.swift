@@ -69,10 +69,8 @@ struct MachinesView: View {
             Spacer(minLength: Metrics.gap)
             add
         }
-        // On the sidebar rows' columns: the slot 8 pt inside the pill, the + 8 pt inside the column's edge (with the
-        // 4 pt the menu keeps past its glyph).
-        .padding(.leading, Metrics.gapWide).padding(.trailing, Metrics.gapTight)
-        .frame(height: TextSize.of(Metrics.rowSection))
+        // On the sidebar rows' columns: the slot 8 pt inside the pill, the + 8 pt inside the column's edge.
+        .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.rowSection))
         .contextMenu { headingMenu }
     }
 
@@ -111,23 +109,31 @@ struct MachinesView: View {
         .accessibilityLabel("\(vmInfo.machine.name), \(word), \(Machines.machineLine(app, vmInfo))")
     }
 
-    /// The + menu: a new machine of each kind this Mac can run. A kind the Mac lacks something for is greyed out and
-    /// says why.
+    /// The +: its glyph's own bounds end on the trailing line, where a borderless menu's chrome kept it short by as
+    /// much as the system draws. A click opens the menu of a new machine of each kind this Mac can run.
     private var add: some View {
-        Menu {
-            ForEach(choices, id: \.image) { choice in
-                Button(choice.title) { Machines.newMachine(app, choice.image) }.disabled(choice.missing != nil).help(
-                    choice.missing ?? "")
-            }
-            Divider()
-            Button(String(localized: "From a File…")) { Machines.machineFromFile(app) }
-                .help(String(localized: "macOS from a restore image (.ipsw), Linux from a cloud image’s raw disk"))
-        } label: {
+        Button(action: newMachineMenu) {
             Image(systemName: "plus").font(.symbol(Metrics.iconSmall))
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
+        .buttonStyle(PointerButtonStyle(flush: true))
         .help(String(localized: "New Machine"))
         .accessibilityLabel(String(localized: "New Machine"))
+    }
+
+    /// Opens the + menu at the click. A kind the Mac lacks something for is greyed out and says why.
+    private func newMachineMenu() {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for choice in choices {
+            let item = menu.add(choice.title) { Machines.newMachine(app, choice.image) }
+            item.isEnabled = choice.missing == nil
+            item.toolTip = choice.missing
+        }
+        menu.addItem(.separator())
+        menu.add(String(localized: "From a File…")) { Machines.machineFromFile(app) }.toolTip = String(
+            localized: "macOS from a restore image (.ipsw), Linux from a cloud image’s raw disk")
+        guard let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
+        menu.popUp(positioning: nil, at: view.convert(event.locationInWindow, from: nil), in: view)
     }
 
     private func row(_ vmInfo: VMInfo) -> some View {
