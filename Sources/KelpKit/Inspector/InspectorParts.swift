@@ -170,7 +170,7 @@ final class PanelIcon: NSButton {
     override func mouseEntered(with event: NSEvent) {
         hover = true
         guard let rested else { return }
-        resting.after(Motion.base) { rested() }   // passing over doesn't open it
+        resting.after(Motion.hoverOpen) { rested() }   // as a hover card waits: passing over doesn't open it
     }
     override func mouseExited(with event: NSEvent) {
         hover = false

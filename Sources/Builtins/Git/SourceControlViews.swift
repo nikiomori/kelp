@@ -60,8 +60,9 @@ final class GraphBar: NSView {
             sectionCell.leadingAnchor.constraint(equalTo: leadingAnchor),
             sectionCell.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
+        // Not clipped: NSBox draws its line half a point over the frame it is given, so clipped at the bar's top the
+        // line over Graph showed half as thick as the others.
         cell = sectionCell
-        clipsToBounds = true
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))

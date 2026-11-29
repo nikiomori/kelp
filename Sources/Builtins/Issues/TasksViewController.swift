@@ -63,7 +63,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         for item in Source.menuOrder {
             source.addItem(withTitle: item.title)
             source.lastItem?.tag = item.rawValue
-            if item == .tasks { source.menu?.addItem(.separator()) }   // the project's own, then the forges'
+            if item == .tasks { addSourceSeparator() }   // the project's own, then the forges'
         }
         source.selectItem(withTag: Source.pulls.rawValue)
         source.target = self
@@ -211,7 +211,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
                 if let item = source.menu?.item(withTag: tracker.rawValue) { source.menu?.removeItem(item) }
             }
             guard !linear || !jira else { return }
-            source.menu?.addItem(.separator())
+            addSourceSeparator()
             source.addItem(withTitle: String(localized: "Connect Linear or Jira…"))
             source.lastItem?.tag = -1
         }

@@ -33,6 +33,10 @@ final class ActivityController: NSViewController, NSTableViewDataSource, NSTable
     private let loading = LoadingView(rows: true)
     /// Says a measure failed over the rows the last one read, which stay under it.
     private lazy var failureBar = FailureBar { [weak self] in self?.app.watchAgain(.activity) }
+    /// Measures again when the first measure failed and the error stands in the rows' place.
+    private lazy var tryAgain = ClosureButton(title: String(localized: "Try Again")) { [weak self] in
+        self?.app.watchAgain(.activity)
+    }
     private var rows: [Row] = []
 
     override func loadView() {
@@ -99,11 +103,12 @@ final class ActivityController: NSViewController, NSTableViewDataSource, NSTable
             rows.isEmpty
             ? "" : String(localized: "\(rows.count) sessions · CPU \(Self.percent(cpu)) · \(bytes(mem))")
         if let error = event.error, rows.isEmpty {
-            empty.showError(String(localized: "Couldn’t Measure the Sessions"), text: error)
+            empty.showError(String(localized: "Couldn’t Measure the Sessions"), text: error, buttons: [tryAgain])
         } else {
             empty.show(
                 rows.isEmpty ? String(localized: "No Sessions Running") : nil,
-                symbol: "gauge.with.dots.needle.33percent")
+                symbol: "gauge.with.dots.needle.33percent",
+                text: String(localized: "The CPU and memory each running agent and terminal uses show here."))
         }
         // When the sessions and their order are unchanged, only the rows whose figures moved are drawn again.
         // Otherwise a session that came or went fades, and the rest travel to their new lines.

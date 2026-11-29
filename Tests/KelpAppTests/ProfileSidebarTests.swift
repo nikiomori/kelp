@@ -151,6 +151,7 @@ extension OneAtATime {
         app.workbench.mainWorkspaceId = "w2"
         let bar = WindowBar(app: app)
         #expect(!bar.profileIcon.isHidden && bar.profileIcon.toolTip == "Profile: Work")
+        #expect(bar.profileIcon.accessibilityLabel() == "Profile: Work")   // VoiceOver reads it, not "image"
         for _ in 0..<2 { app.arrangement.stepProfile(-1) }
         await turn()
         #expect(listed(vc) == ["p:r1"])

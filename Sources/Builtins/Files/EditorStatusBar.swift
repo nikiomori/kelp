@@ -99,7 +99,9 @@ final class EditorStatusBar: NSView {
         row.spacing = Metrics.gapWide - Metrics.gap
         row.setCustomSpacing(Metrics.gapWide, after: kind)
         row.setCustomSpacing(Metrics.gap, after: problem)   // with the row's spacing round an empty problem: 8 pt
-        row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset - Metrics.gap)
+        // Centred in the room under the line over the bar.
+        row.edgeInsets = NSEdgeInsets(
+            top: Metrics.hairline, left: Metrics.inset, bottom: 0, right: Metrics.inset - Metrics.gap)
         let line = NSBox()
         line.boxType = .separator
         pin(row)

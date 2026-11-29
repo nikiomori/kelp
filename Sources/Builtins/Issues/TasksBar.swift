@@ -36,6 +36,14 @@ extension TasksViewController {
         return bar
     }
 
+    /// A separator's own tag is 0, Pull Requests' tag: one between the sources gets none of theirs, or picking Pull
+    /// Requests by its tag chose the separator, and the popup drew its title dimmed, as a disabled control's.
+    func addSourceSeparator() {
+        let line = NSMenuItem.separator()
+        line.tag = -1
+        source.menu?.addItem(line)
+    }
+
     func showMore() {
         let menu = NSMenu()
         menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }

@@ -1,4 +1,4 @@
-// The window bar's buttons: Keep Mac Awake, Back and Forward, Side by Side, the pull request's mark.
+// The window bar's buttons: the chips, Keep Mac Awake, Back and Forward, Side by Side, the pull request's mark.
 import AppKit
 import Core
 import DesignKit
@@ -9,6 +9,22 @@ extension WindowBar {
     // The search's widest and narrowest. The awake button keeps one width: its three cups differ, and the search
     // mustn't shift.
     static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120, awakeWidth: CGFloat = 28
+
+    /// Makes a capsule that greys in under the pointer and springs when clicked (`PointerButton`), instead of AppKit's
+    /// outline.
+    static func chip(_ symbol: String?) -> NSButton {
+        let button = PointerButton(frame: .zero)
+        button.radius = nil
+        button.padding = chipPadding
+        button.font = .ui(TextSize.row)
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        if let symbol {
+            button.image = .symbol(symbol, "", size: 10)   // a glyph 13 points tall
+            button.symbolConfiguration = .chrome(Metrics.iconSmall)
+        }
+        return button
+    }
     /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
     /// sidebar, where the names roll up. Another project's icon then comes in.
     /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.
@@ -32,6 +48,7 @@ extension WindowBar {
             self?.profileIcon.isHidden = profile == nil
             self?.profileIcon.image = profile?.avatar
             self?.profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
+            self?.profileIcon.setAccessibilityLabel(self?.profileIcon.toolTip)
         }
     }
 
