@@ -46,7 +46,16 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
     private var listAgent: String?
     /// The switches that were flipped and not answered yet, with the state asked for.
     private var pending: [String: Bool] = [:]
-    private let foot = NSStackView()
+    /// The bar under the list with Restart This Chat, when something waits for a restart.
+    private(set) lazy var foot: Bar = {
+        // A worded button in a bottom bar is the system's small one: words alone don't read as a button.
+        let restart = ClosureButton(title: String(localized: "Restart This Chat")) { [weak self] in self?.restart() }
+        restart.bezelStyle = .push
+        restart.controlSize = .small
+        let bar = Bar.foot([footNote], [restart])
+        bar.isHidden = true
+        return bar
+    }()
     private var laidOut: CGFloat = 0
     private let resized = Debounce()
     private let footNote = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
@@ -88,7 +97,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         filterBar.isHidden = true
         weight.sizingOptions = [.intrinsicContentSize]
         weight.isHidden = true
-        let column = NSStackView(views: [header, failureBar, filterBar, weight, scroll, makeFoot()])
+        let column = NSStackView(views: [header, failureBar, filterBar, weight, scroll, foot])
         column.orientation = .vertical
         column.spacing = 0
         for part in column.arrangedSubviews { part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
@@ -99,16 +108,20 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         view = root
     }
 
-    private func makeFoot() -> NSView {
-        // A worded button in a bottom bar is the system's small one: words alone don't read as a button.
-        let restart = ClosureButton(title: String(localized: "Restart This Chat")) { [weak self] in self?.restart() }
-        restart.bezelStyle = .push
-        restart.controlSize = .small
-        foot.setViews([footNote, NSView(), restart], in: .leading)
-        foot.spacing = Metrics.gap
-        foot.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
-        foot.isHidden = true
-        return foot
+    /// The foot comes in and goes as `FailureBar` does: the list over it gives way and takes the room back (in two
+    /// thirds of the time), instead of jumping a bar's height.
+    func showFoot(_ on: Bool) {
+        guard foot.isHidden == on else { return }
+        foot.crossfade()
+        let host = view.window?.contentView
+        host?.layoutSubtreeIfNeeded()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = host == nil ? 0 : Motion.duration(on ? Motion.base : Motion.fast)
+            ctx.timingFunction = CAMediaTimingFunction(name: on ? .easeOut : .easeIn)
+            ctx.allowsImplicitAnimation = true
+            foot.isHidden = !on
+            host?.layoutSubtreeIfNeeded()
+        }
     }
 
     override func viewDidLoad() {
@@ -228,9 +241,9 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         shownChat = known ? chat : nil
         let gone = value?.gone ?? []
         let behind = items.contains { AddonGroups.behind($0) != nil }
-        foot.isHidden = shownChat == nil || (gone.isEmpty && !behind && !items.contains(where: AddonGroups.waits))
         footNote.stringValue = AddonGroups.footNote(gone: gone)
         footNote.toolTip = gone.isEmpty ? nil : gone.joined(separator: "\n")
+        showFoot(shownChat != nil && (!gone.isEmpty || behind || items.contains(where: AddonGroups.waits)))
         relist(settling: places)
     }
 

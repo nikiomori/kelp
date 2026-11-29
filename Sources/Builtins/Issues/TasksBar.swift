@@ -23,11 +23,12 @@ extension TasksViewController {
         // details.
         let controls = Bar.panel([source, filter], [more])
         status.isHidden = true
-        let bar = NSStackView(views: [controls, status, failureBar])
+        // The failure line keeps its own room over it, as under every panel's header.
+        let top = failureBar.under(controls)
+        let bar = NSStackView(views: [top, status])
         bar.orientation = .vertical
         bar.spacing = 6
-        controls.widthAnchor.constraint(equalTo: bar.widthAnchor).isActive = true
-        failureBar.widthAnchor.constraint(equalTo: bar.widthAnchor).isActive = true
+        top.widthAnchor.constraint(equalTo: bar.widthAnchor).isActive = true
         // Without this width, the status wraps to no width.
         status.widthAnchor.constraint(equalTo: bar.widthAnchor, constant: -2 * Metrics.inset).isActive = true
         // As tall as its views, over the split's holding, or the list gets no height.

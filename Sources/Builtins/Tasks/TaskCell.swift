@@ -8,7 +8,7 @@ import KelpKit
 /// does with it: its logo with the chat's mark, as the sidebar draws the chat, and a word. Under the pointer a line no
 /// agent works on offers ▶ (do it with the last agent) and ⋯ (its menu), which keep their room (`HoverActions`).
 @MainActor
-final class TaskCell: NSView {
+final class TaskCell: NSView, Hoverable {
     private let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let name = NSTextField.label("", font: .ui(TextSize.row))
     private let line = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
@@ -128,9 +128,13 @@ final class TaskCell: NSView {
     @objc private func runClicked() { onRun() }
     @objc private func moreClicked() { onMenu(more) }
 
+    /// In a list the row tells the cell where the pointer is (`ListRowView`), and asks again as the list scrolls under
+    /// a still pointer. A board's card has no row, so there the cell follows the pointer itself.
+    func setHover(_ on: Bool) { hovering = on }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
+        guard !(superview is NSTableRowView) else { return }
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))

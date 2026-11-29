@@ -172,7 +172,7 @@ struct MachinesView: View {
         .background(
             RoundedRectangle(cornerRadius: small ? Metrics.radiusXS : Metrics.radiusSM).fill(Color(nsColor: mark.color))
         )
-        .saturation(asleep ? 0 : 1).opacity(asleep ? 0.6 : 1)
+        .saturation(asleep ? 0 : 1).opacity(asleep ? Metrics.unavailable : 1)
         .shadow(color: small && !asleep ? Color(nsColor: mark.color) : .clear, radius: Metrics.iconGlow / 2)
     }
 

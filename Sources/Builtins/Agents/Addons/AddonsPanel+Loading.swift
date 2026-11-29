@@ -48,7 +48,8 @@ extension AddonsPanel {
 
     /// Fades the list while it still shows another chat's items and this chat's list is being read.
     private func dim(_ on: Bool) {
-        let alpha: CGFloat = on ? 0.45 : 1   // still legible, though the list is there to be replaced, not read
+        // Still legible, though the list is there to be replaced, not read.
+        let alpha: CGFloat = on ? Metrics.unavailable : 1
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.duration(Motion.appear)
             for view in [table.enclosingScrollView, weight] as [NSView?] { view?.animator().alphaValue = alpha }
