@@ -17,7 +17,11 @@ final class ProfileRow: NSView {
         stack.laidOut = { [weak self] in self?.placeRing() }   // once the avatars stand where they go
         stack.orientation = .horizontal
         stack.spacing = Metrics.iconGap
-        stack.edgeInsets = NSEdgeInsets(top: Metrics.gapTight, left: Metrics.inset, bottom: Metrics.gapTight, right: 0)
+        // The avatars' art starts where the projects' icons do, past the margin an icon button keeps round its art,
+        // and the row ends as far over the window's edge as the editor area's card.
+        let art = SidebarOutline.lead + SidebarCell.lead - (Metrics.iconButton - Metrics.appIcon) / 2
+        stack.edgeInsets = NSEdgeInsets(top: Metrics.gapTight, left: art, bottom: Card.gap, right: 0)
+        stack.setHuggingPriority(.required, for: .vertical)   // the insets hold, rather than the avatars centring
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([

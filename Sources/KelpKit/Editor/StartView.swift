@@ -51,7 +51,7 @@ final class StartView: NSView {
         super.init(frame: .zero)
         let repo = app.repo(w.repoId)
         let icon = NSImageView(image: .symbol("folder"))
-        if let repo { ProjectIcon.show(repo.path, in: icon, app: app, initial: false) }
+        if let repo { ProjectIcon.show(repo.path, in: icon, app: app) }
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.symbolConfiguration = .chrome(Metrics.iconHero)
         icon.contentTintColor = .tertiaryLabelColor
@@ -78,13 +78,6 @@ final class StartView: NSView {
         folder.isHidden = folder.stringValue.isEmpty
 
         let agents = NewTabChoices.agents(app, in: w)
-        // The hint names Open Quickly's key as it stands, and is left out when the command has none.
-        let quick = app.extensions.keyText("files.quickOpen")
-        let hint = NSTextField(
-            labelWithString: quick.map { String(localized: "A file, an agent or a command: \($0)") } ?? "")
-        hint.isHidden = quick == nil
-        hint.font = .ui(TextSize.row)
-        hint.textColor = .secondaryLabelColor
 
         var views: [NSView] = [icon, title, folder]
         let code = codeChoice(w, repo)
@@ -109,20 +102,21 @@ final class StartView: NSView {
             }
         }
         let run = RunGroup(app: app, workspace: w.id)
-        views += [agentsHead, agentList, openHead, openCard, run, hint]
+        views += [agentsHead, agentList, openHead, openCard, run]
         for view in views { stack.addArrangedSubview(view) }
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = Metrics.gapTight
         stack.detachesHiddenViews = true
         stack.setCustomSpacing(Self.near, after: icon)
-        stack.setCustomSpacing(code == nil ? Self.apart : Metrics.inset, after: folder.isHidden ? title : folder)
-        if let code { stack.setCustomSpacing(Self.apart, after: code) }
-        if let field { stack.setCustomSpacing(Self.apart, after: field) }
+        // Every group's heading has one gap over it (Templates, Agents, Open, Run), also the first one, under the hero,
+        // when there's no field.
+        let overField = field == nil ? Metrics.blockGap : Self.apart
+        stack.setCustomSpacing(code == nil ? overField : Metrics.inset, after: folder.isHidden ? title : folder)
+        if let code { stack.setCustomSpacing(overField, after: code) }
+        if let field { stack.setCustomSpacing(Metrics.blockGap, after: field) }
         for head in [agentsHead, openHead] { stack.setCustomSpacing(Metrics.gap, after: head) }
-        stack.setCustomSpacing(Metrics.blockGap, after: agentList)
-        stack.setCustomSpacing(Metrics.blockGap, after: templates)
-        stack.setCustomSpacing(Self.near, after: run)
+        for part in [templates, agentList, openCard] { stack.setCustomSpacing(Metrics.blockGap, after: part) }
         // The page sits in a scroll view, so a low window scrolls the list rather than growing to hold it.
         let page = FlippedView()
         page.translatesAutoresizingMaskIntoConstraints = false
@@ -162,8 +156,8 @@ final class StartView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private let stack = NSStackView()
-    // The page's own measures, where no token is the one it has: its blocks stand 24 apart (and in from its edges),
-    // a line under the hero or over the hint 16, the hero's frame is 56 (its `iconHero` symbol and a project's icon
+    // The page's own measures, where no token is the one it has: the hero's blocks stand 24 apart (and in from the
+    // page's edges), a line under the hero 16, the hero's frame is 56 (its `iconHero` symbol and a project's icon
     // drawn up to it), and it sits 30 over the middle.
     private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero: CGFloat = 56
     private static let lift: CGFloat = 30
@@ -304,7 +298,7 @@ final class StartView: NSView {
     private func followPlans(in stack: NSStackView, after under: NSView?) {
         if under != nil {
             planBar.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            stack.setCustomSpacing(Self.apart, after: planBar)
+            stack.setCustomSpacing(Metrics.blockGap, after: planBar)
         }
         planBar.spacing = Metrics.gapWide
         planLine.font = .ui(TextSize.row)
@@ -332,7 +326,7 @@ final class StartView: NSView {
             planBar.hideInPage(warning == nil)   // first, so a warning that goes leaves its picture
             planLine.stringValue = warning?.text ?? ""
             planSwitch.isHidden = other == nil
-            if let under { stack.setCustomSpacing(planBar.isHidden ? Self.apart : Metrics.gapWide, after: under) }
+            if let under { stack.setCustomSpacing(planBar.isHidden ? Metrics.blockGap : Metrics.gapWide, after: under) }
         }
         if let other, let otherName = app.catalog.all.first(where: { $0.id == other })?.name {
             planSwitch.title = String(localized: "Start in \(otherName)")

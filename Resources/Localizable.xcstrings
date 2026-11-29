@@ -66329,40 +66329,6 @@
         }
       }
     },
-    "A file, an agent or a command: %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Файл, агент или команда: %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Datei, ein Agent oder ein Befehl: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un archivo, un agente o un comando: %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ファイル、エージェント、コマンド：%@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件、智能体或命令：%@"
-          }
-        }
-      }
-    },
     "Commit & Push, Amend…": {
       "localizations": {
         "ru": {
@@ -69990,40 +69956,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索"
-          }
-        }
-      }
-    },
-    "Search chats, tabs, files and commands": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чаты, вкладки, файлы и команды"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chats, Tabs, Dateien und Befehle durchsuchen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar chats, pestañas, archivos y comandos"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "チャット、タブ、ファイル、コマンドを検索"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索对话、标签页、文件和命令"
           }
         }
       }
@@ -123559,7 +123491,7 @@
         }
       }
     },
-    "In a New Group": {
+    "In a new group": {
       "localizations": {
         "ru": {
           "stringUnit": {

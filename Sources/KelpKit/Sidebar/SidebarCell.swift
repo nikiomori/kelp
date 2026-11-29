@@ -6,6 +6,8 @@ import WorkbenchKit
 /// One row of the sidebar. `update()` re-reads the model, so a status change doesn't rebuild the outline.
 @MainActor
 final class SidebarCell: NSTableCellView {
+    /// How far a row's content (a project's icon first) stands in from the cell's edge.
+    static let lead: CGFloat = 2
     let node: SidebarController.Node
     weak var owner: SidebarController?
     let app: AppModel
@@ -251,7 +253,7 @@ final class SidebarCell: NSTableCellView {
         let centerY = rowStack.centerYAnchor.constraint(equalTo: centerYAnchor)
         rowY = centerY
         NSLayoutConstraint.activate([
-            rowStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            rowStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.lead),
             rowStack.trailingAnchor.constraint(equalTo: trailingAnchor), centerY
         ])
     }

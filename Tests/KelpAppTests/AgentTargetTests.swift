@@ -68,6 +68,6 @@ import Testing
     app.availability.heard("box", ["codex"])
     await mainActorTurns()
     // codex alone, where it starts, the default here, and the catalog
-    #expect(tiles() == ["Codex", "In this folder", "⌥⌘T", "Agent Catalog…"])
+    #expect(tiles() == ["Codex", "⌥⌘T", "Agent Catalog…"])
     #expect(app.catalog.defaultAgent(in: app.worktree("w")) == "codex")
 }

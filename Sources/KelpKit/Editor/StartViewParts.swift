@@ -26,7 +26,8 @@ final class StartBox: NSView {
 }
 
 /// Choices in one grouped box, like a Settings list, with a line between rows. With `columns: 2`, there are two to a
-/// row.
+/// row. A line starts at its row's label and ends at the row's trailing inset, as in grouped lists on macOS, and only
+/// where another row comes under it.
 @MainActor
 final class StartCard: NSView {
     /// The distance from the card's edge to its rows' highlight.
@@ -35,23 +36,13 @@ final class StartCard: NSView {
     init(rows: [NSView], columns: Int = 1) {
         super.init(frame: .zero)
         let box = StartBox(radius: Metrics.radiusXL)   // the card
-        let lines: [NSView] =
-            columns == 1
-            ? rows
-            : stride(from: 0, to: rows.count, by: columns).map { first in
-                let pair = NSStackView(views: (first..<first + columns).map { $0 < rows.count ? rows[$0] : NSView() })
-                pair.distribution = .fillEqually
-                pair.spacing = Self.inset
-                return pair
-            }
+        let lines = stride(from: 0, to: rows.count, by: columns).map { first in
+            (first..<first + columns).map { $0 < rows.count ? rows[$0] : nil }
+        }
         var views: [NSView] = []
         for (index, line) in lines.enumerated() {
-            if index > 0 {
-                let sep = NSBox()
-                sep.boxType = .separator
-                views.append(sep)
-            }
-            views.append(line)
+            if index > 0 { views.append(Self.pair(line.map { $0 == nil ? NSView() : Self.separator() })) }
+            views.append(columns == 1 ? line[0] ?? NSView() : Self.pair(line.map { $0 ?? NSView() }))
         }
         let list = NSStackView(views: views)
         list.orientation = .vertical
@@ -60,15 +51,28 @@ final class StartCard: NSView {
         pin(box)
         pin(list)
         for view in views {
-            if view is NSBox {
-                view.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -2 * Metrics.blockGap).isActive = true
-            }   // inset like grouped lists
-            else {
-                view.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -2 * Self.inset).isActive = true
-            }
+            view.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -2 * Self.inset).isActive = true
         }
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// A line's columns, side by side as the rows' are.
+    private static func pair(_ views: [NSView]) -> NSView {
+        guard views.count > 1 else { return views[0] }
+        let pair = NSStackView(views: views)
+        pair.distribution = .fillEqually
+        pair.spacing = inset
+        return pair
+    }
+
+    /// The line under one row: from its label to its trailing inset.
+    private static func separator() -> NSView {
+        let line = NSBox()
+        line.boxType = .separator
+        let room = NSView()
+        room.pin(line, inset: NSEdgeInsets(top: 0, left: StartRow.labelInset, bottom: 0, right: StartRow.inset))
+        return room
+    }
 }
 
 /// What the run chip runs, and its list, under a heading of their own. The group is hidden while the project offers
@@ -82,7 +86,6 @@ final class RunGroup: NSStackView {
         orientation = .vertical
         alignment = .leading
         spacing = Metrics.gap
-        edgeInsets = NSEdgeInsets(top: Metrics.blockGap, left: 0, bottom: 0, right: 0)
         // Rebuild the rows when what they say changes.
         track(owner: self) {
             (app.extensions.all.runs?.choices(wid) ?? []).map { [$0.title, $0.help ?? "", $0.key?.description ?? ""] }
@@ -150,6 +153,8 @@ final class StartRow: PointerControl {
 
     /// The distance from the edge of the row's highlight to its icon, as a palette row's (`QuickOpenCell`).
     static let inset = Metrics.gapWide
+    /// The distance from the edge of the row's highlight to its label: past the icon's frame and the gap after it.
+    static let labelInset = inset + Metrics.iconButton + Metrics.gapWide
 
     convenience init(_ a: NewTabChoices.Action) {
         self.init(image: .symbol(a.symbol), title: a.title, shortcut: a.key.map(KeyBindings.display), action: a.run)
