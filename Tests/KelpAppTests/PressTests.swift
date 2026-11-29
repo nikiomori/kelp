@@ -208,3 +208,27 @@ extension OneAtATime {
         #expect(tab.designButton.accessibilityLabel() == String(localized: "Design Mode"))
     }
 }
+
+/// Whether the keyboard's focus ring `control` draws (`drawFocusRingMask`) covers the pixel at `x`, `y`.
+@MainActor private func ringCovers(_ control: NSView, _ x: Int, _ y: Int) throws -> Bool {
+    let rep = try #require(
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(control.bounds.width), pixelsHigh: Int(control.bounds.height),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    control.drawFocusRingMask()
+    NSGraphicsContext.restoreGraphicsState()
+    return (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5
+}
+
+/// The Needs You capsule's focus ring is its rounded glass, not a square around it.
+@MainActor @Test func theNeedsYouCapsulesFocusRingIsRound() throws {
+    let summary = AgentSummary(app: AppModel(builtins: []))
+    let capsule = try #require(
+        summary.allSubviews(of: PointerControl.self).first { !($0 is SummarySegment) })
+    capsule.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
+    #expect(try ringCovers(capsule, 40, 12))
+    #expect(try !ringCovers(capsule, 0, 0))
+}
