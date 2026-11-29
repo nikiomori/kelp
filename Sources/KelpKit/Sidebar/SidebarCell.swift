@@ -417,7 +417,7 @@ extension SidebarCell {
     fileprivate static func newChatButton(_ action: @escaping () -> Void) -> IconButton {
         let button = IconButton(.symbol("plus"), tip: String(localized: "New Chat"), action: action)
         button.isHidden = true
-        button.symbolConfiguration = .chrome(Metrics.iconSmall)
+        button.size = .row
         button.tints = (.tertiaryLabelColor, .secondaryLabelColor)
         button.linesUpDrawn = true
         // A fixed square, whatever room the row's stack had left when the button appeared on hover (without this it

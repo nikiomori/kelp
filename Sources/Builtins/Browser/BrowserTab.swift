@@ -146,7 +146,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         address.placeholderString = String(localized: "Search or enter address")
         address.lineBreakMode = .byTruncatingTail
         address.bezelStyle = .roundedBezel
-        designButton.setButtonType(.pushOnPushOff)
+        designButton.isOn = false
         designButton.toolTip = String(
             localized:
                 "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)"

@@ -21,7 +21,7 @@ private final class RowActions: HoverActions {
             let button = IconButton(.symbol(new[index].symbol), tip: new[index].title) { [weak self] in
                 self?.actions[index].run()
             }
-            button.symbolConfiguration = .chrome(Metrics.iconSmall)
+            button.size = .row
             addArrangedSubview(button)
         }
     }

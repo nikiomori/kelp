@@ -257,7 +257,7 @@ extension NSButton {
     /// under the pointer, with a 14 pt glyph in the label's colour.
     static func titlebar(_ symbol: String, _ label: String, tip: String) -> IconButton {
         let button = IconButton(.symbol(symbol, label, size: Metrics.segmentPoint), tip: tip, target: nil, action: nil)
-        button.symbolConfiguration = .chrome(Metrics.segmentPoint)
+        button.size = .window
         button.contentTintColor = nil   // the title bar's glyphs aren't the quieter grey of a panel's
         if tip.isEmpty { button.setAccessibilityLabel(label) }   // until the bar gives it its tooltip
         return button

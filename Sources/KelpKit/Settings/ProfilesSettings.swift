@@ -52,7 +52,7 @@ struct ProfilesSettings: View {
         TitledSection("Profile") {
             // Each field saves when editing ends, and is the selected profile's own, so a click on another tile
             // saves what was typed to the one it was typed for.
-            CommitField("Name", text: profile.name).id(profile.wrappedValue.id)
+            SettingField("Name", text: profile.name).id(profile.wrappedValue.id)
             Picker("Color", selection: profile.color) {
                 Text("Automatic").tag(String?.none)
                 ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
@@ -73,9 +73,9 @@ struct ProfilesSettings: View {
                 .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
         TitledSection("Git and GitHub") {
-            CommitField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
+            SettingField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
                 .id(profile.wrappedValue.id)
-            CommitField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
+            SettingField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
                 .id(profile.wrappedValue.id)
             LabeledContent("GitHub") {
                 let row = Self.gitHubRow(github)

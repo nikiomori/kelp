@@ -83,7 +83,7 @@ final class DeviceControls: NSStackView {
         self.stage = stage
         super.init(frame: .zero)
         spacing = Metrics.gap
-        picker.font = .ui(TextSize.row)
+        picker.isStandard = true
         picker.toolTip = String(localized: "The screen it is seen on")
         addArrangedSubview(picker)
         addArrangedSubview(turn)

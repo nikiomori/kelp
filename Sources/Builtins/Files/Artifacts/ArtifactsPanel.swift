@@ -22,7 +22,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
 
     let app: AppModel
     let table = KeyTable()
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Filter"))
     private lazy var filterBar = NSStackView(views: [search])
     private let empty = EmptyStateView()
     let loading = LoadingView(rows: true, rowHeight: Metrics.row)
@@ -58,9 +58,6 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         table.menu?.delegate = self
         table.onSpace = { [weak self] in self?.togglePreview() }
         table.registerForDraggedTypes([.fileURL])   // a file from Finder starts a page (`startFrom`)
-        search.placeholderString = String(localized: "Filter")
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         search.delegate = self
         filterBar.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         // There's no bar on top, because the inspector's title names the panel. The filter sits over the list it
@@ -242,7 +239,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
     /// with the line typed in, for the user to finish.
     private lazy var makeButton = NSButton(title: String(localized: "Make…"), target: self, action: #selector(showMake))
     @objc private func showMake() {
-        makeMenu(app).popUp(positioning: nil, at: NSPoint(x: 0, y: makeButton.bounds.height + 4), in: makeButton)
+        makeButton.popUpMenuBelow(makeMenu(app))
     }
 
     // MARK: Opened

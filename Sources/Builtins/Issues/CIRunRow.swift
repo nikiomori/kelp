@@ -202,13 +202,13 @@ private final class AttemptChip: PointerControl {
     init(_ attempt: Int) {
         self.attempt = attempt
         super.init(frame: .zero)
-        restFill = .fillHover
+        restFill = .fillRest
         layer?.cornerRadius = Metrics.radiusXS
         isEnabled = false
         toolTip = String(localized: "Attempt \(attempt) of this run")
         label.font = .ui(TextSize.micro, weight: .medium)   // a chip's words
         label.textColor = .secondaryLabelColor
-        pin(label, inset: NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4))
+        pin(label, inset: NSEdgeInsets(top: 0, left: Metrics.gapTight, bottom: 0, right: Metrics.gapTight))
         setContentCompressionResistancePriority(.required, for: .horizontal)
         show()
     }

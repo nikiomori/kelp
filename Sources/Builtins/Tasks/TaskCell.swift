@@ -16,7 +16,7 @@ final class TaskCell: NSView, Hoverable {
     private let mark = StatusMark(size: Metrics.iconSmall)
     private let word = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let run = IconButton(.symbol("play.fill"), tip: "") {}
-    private let more = IconButton(.symbol("ellipsis"), tip: String(localized: "More Actions")) {}
+    private let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
     private lazy var actions = HoverActions([run, more])
     private let content = NSStackView()
     private var hovering = false { didSet { showButtons() } }
@@ -84,7 +84,7 @@ final class TaskCell: NSView, Hoverable {
         onMenu = { view in
             let menu = NSMenu()
             if let fill { fill(menu) } else { TaskActions.fill(menu, app, row) }
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+            view.popUpMenuBelow(menu)
         }
     }
 

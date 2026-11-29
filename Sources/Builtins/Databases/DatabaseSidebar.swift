@@ -23,12 +23,12 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
     let part = CapsuleSegments(
         labels: [String(localized: "Items"), String(localized: "Queries"), String(localized: "History")],
         name: String(localized: "Show"))
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     let list = KeyTable()
     private let empty = EmptyStateView()
     /// The section a click just folded or opened, whose new chevron turns from where it pointed.
     private var turning: String?
-    private let schemaPicker = NSPopUpButton()
+    private let schemaPicker = PointerPopUpButton()
     private var rows: [Row] = []
     private var folded: Set<String> = [String(localized: "Functions")]
     private let app: AppModel
@@ -62,8 +62,6 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         part.controlSize = .small
         part.target = self
         part.action = #selector(partChanged)
-        search.placeholderString = String(localized: "Search")
-        search.controlSize = .small
         search.delegate = self
         let scroll = list.plainList("s")
         list.dataSource = self
@@ -83,7 +81,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             askToForget(query)
         }
         list.setDraggingSourceOperationMask(.copy, forLocal: false)
-        schemaPicker.controlSize = .small
+        schemaPicker.isStandard = true
         schemaPicker.target = self
         schemaPicker.action = #selector(schemaPicked)
         let add = IconButton(.symbol("square.and.pencil"), tip: String(localized: "New Query")) { [weak self] in

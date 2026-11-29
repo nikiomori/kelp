@@ -7,13 +7,11 @@ extension SidebarCell {
     /// Makes the button that a built-in's mark shows as: the mark's symbol in its tint, glowing in its glow colour. It
     /// is hidden when there is no mark. A click does what the mark says (brings the page up).
     static func markButton(_ cell: SidebarCell) -> PointerButton {
-        let button = PointerButton(image: .symbol("safari")) { [weak cell] in cell?.buttonMark?.open?() }
-        button.radius = nil
-        button.symbolConfiguration = .chrome(Metrics.iconSmall)
-        button.wantsLayer = true
+        let button = PointerButton.slot { [weak cell] in cell?.buttonMark?.open?() }
+        button.image = .symbol("safari")
+        button.symbolConfiguration = .chrome(Metrics.iconSmall)   // a mark's symbol, as the row's other marks
         button.layer?.shadowOffset = .zero
         button.layer?.shadowRadius = Metrics.iconGlow / 2
-        button.isHidden = true
         return button
     }
 

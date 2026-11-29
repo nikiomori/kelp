@@ -10,7 +10,7 @@ import TerminalKit
 @MainActor
 final class Header: PointerControl {
     let row = CommandRow(), chevron = NSImageView()
-    let stop = PointerButton(), toTab = PointerButton()
+    let stop = TextButton(String(localized: "Stop")), toTab = TextButton(String(localized: "Open in Tab"))
     var contextMenu: (() -> NSMenu?)?
     private var run: Session?, always = false
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }
@@ -19,11 +19,7 @@ final class Header: PointerControl {
         super.init(frame: .zero)
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         chevron.contentTintColor = .secondaryLabelColor
-        for (b, title) in [(stop, String(localized: "Stop")), (toTab, String(localized: "Open in Tab"))] {
-            b.title = title
-            b.font = .ui(TextSize.caption)
-            b.padding = Metrics.gap
-            b.restFill = .fillHover
+        for b in [stop, toTab] {
             b.isHidden = true
             b.alphaValue = 0
         }

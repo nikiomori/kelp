@@ -68,10 +68,10 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         source.selectItem(withTag: Source.pulls.rawValue)
         source.target = self
         source.action = #selector(sourceChanged)
+        for menu in [source, filter] { menu.isStandard = true }
         filter.target = self
         filter.action = #selector(filterChanged)
         let bar = makeBar()
-
         let ts = table.plainList("t")
         table.dataSource = self
         table.target = self

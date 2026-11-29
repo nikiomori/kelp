@@ -107,14 +107,9 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         outline.menu?.delegate = self
         outline.target = self
         outline.action = #selector(rowClicked)
-        setupButton.bezelStyle = .push
+        NSButton.primary(setupButton)
         setupButton.target = self
         setupButton.action = #selector(runSetup)
-        if #available(macOS 26, *) {
-            setupButton.tintProminence = .primary
-        } else {
-            setupButton.bezelColor = .controlAccentColor
-        }
 
         let bottom = jobPane.view
 
@@ -166,7 +161,7 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
 
     @objc private func showPages() {
         guard let pages else { return }
-        Forge.menu(pages).popUp(positioning: nil, at: NSPoint(x: 0, y: webButton.bounds.height + 4), in: webButton)
+        webButton.popUpMenuBelow(Forge.menu(pages))
     }
 
     private func showMore() {
@@ -174,7 +169,7 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Refresh"), action: #selector(refreshPressed), keyEquivalent: "")
             .target = self
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+        button.popUpMenuBelow(menu)
     }
 
     @objc private func refreshPressed() { reload() }

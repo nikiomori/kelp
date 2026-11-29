@@ -1,11 +1,13 @@
 import AppKit
 
-/// A choice of a few words in one capsule: the chosen word sits on a white raised capsule that slides to a new choice,
-/// as the sidebar's chosen row is drawn. The system's segmented control draws every style of it as a rounded rectangle
-/// now, where Kelp's controls taken whole are capsules. Each segment is as wide as its word; more room is shared in
-/// proportion. It answers the pointer, a press, the arrows (with Full Keyboard Access) and VoiceOver as a radio group,
-/// and grows with Text size. `SwiftUI` takes it through `Segments`. A segment can show a symbol in place of its word
-/// (`setImage`); the word stays its name to VoiceOver and its tooltip.
+/// A choice of a few words in one capsule: the chosen word sits on the chosen grey (`fillSelected`, on a `fillRest`
+/// track), which slides to a new choice on `Motion.soft`, as the inspector's chosen panel is drawn; a press dips the
+/// segment pressed.
+/// The system's segmented control draws every style of it as a rounded rectangle now, where Kelp's controls taken
+/// whole are capsules. Each segment is as wide as its word; more room is shared in proportion. It answers the pointer,
+/// a press, the arrows (with Full Keyboard Access) and VoiceOver as a radio group, and grows with Text size. `SwiftUI`
+/// takes it through `Segments`. A segment can show a symbol in place of its word (`setImage`); the word stays its name
+/// to VoiceOver and its tooltip.
 @MainActor
 public final class CapsuleSegments: NSControl {
     private var words: [String]
@@ -18,10 +20,9 @@ public final class CapsuleSegments: NSControl {
     private var countFields: [NSTextField] = []
     private var countPlates: [NSView] = []
     /// The grey under the pointer, and the one it left, still fading where it was.
-    private let thumb = NSView()
+    let thumb = NSView()
     private var hover = NSView(), leaving = NSView()
     private var hovered: Int?, pressed: Int?
-    private var watching: [NSObjectProtocol] = []
     /// The pointer's area: the only one taken down and put back, so the tool tips' own areas stay.
     private var tracking: NSTrackingArea?
     /// The segments as VoiceOver knows them, made once per set of words, so its cursor stays on the one chosen.
@@ -116,12 +117,14 @@ public final class CapsuleSegments: NSControl {
             let field = NSTextField(labelWithString: word)
             field.alignment = .center
             field.lineBreakMode = .byTruncatingTail
+            field.wantsLayer = true   // dips with its segment
             addSubview(field)
             return field
         }
         images.forEach { $0.removeFromSuperview() }
         images = words.map { _ in
             let image = NSImageView()
+            image.wantsLayer = true
             image.isHidden = true
             addSubview(image)
             return image
@@ -234,7 +237,7 @@ public final class CapsuleSegments: NSControl {
         guard animated, !Motion.reduced else { return thumb.frame = target }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.base
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.timingFunction = Motion.soft
             thumb.animator().frame = target
         }
     }
@@ -243,8 +246,8 @@ public final class CapsuleSegments: NSControl {
 
     private func restyle() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.fillHover.cgColor
-            thumb.layer?.paintRaisedPlate(in: self)
+            layer?.backgroundColor = NSColor.fillRest.cgColor
+            thumb.layer?.backgroundColor = NSColor.fillSelected.cgColor
         }
         for plate in countPlates { plate.layer?.backgroundColor = NSColor.systemOrange.cgColor }
         for count in countFields { count.textColor = .labelColor }
@@ -263,16 +266,6 @@ public final class CapsuleSegments: NSControl {
     }
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        watching.forEach(NotificationCenter.default.removeObserver)
-        watching = []
-        guard let window else { return }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            // Delivered on the main thread: the window posts it there.
-            watching.append(
-                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.restyle() }   // queue .main: the observer runs there
-                })
-        }
         restyle()
         placeThumb(animated: false)
     }
@@ -316,6 +309,8 @@ public final class CapsuleSegments: NSControl {
             hover.frame = segmentRects()[index]
             hover.fadeBackground(to: .fillSelected, held: true)
         }
+        dipped = (parts(of: index), segmentRects()[index])
+        for part in dipped?.views ?? [] { part.pressDown(part: part.convert(segmentRects()[index], from: self)) }
     }
     /// Dragged off the segment it pressed, the grey lightens; back on it, it darkens again.
     override public func mouseDragged(with event: NSEvent) {
@@ -329,11 +324,24 @@ public final class CapsuleSegments: NSControl {
         let index = segment(at: convert(event.locationInWindow, from: nil))
         light(nil)
         if index == pressed { choose(pressed) }
+        for part in dipped?.views ?? [] { part.pressUp(part: part.convert(dipped?.rect ?? .zero, from: self)) }
+        dipped = nil
     }
+    /// The views a press on segment `index` dips, about the segment's centre: its plate and what it shows. The rest
+    /// of the capsule stays still.
+    private func parts(of index: Int) -> [NSView] {
+        [index == selectedSegment ? thumb : hover, fields[index], images[index], countPlates[index]]
+    }
+    /// The parts a held press dipped, and the segment's place then.
+    private var dipped: (views: [NSView], rect: NSRect)?
     /// Picks `index` as a person did: the plate slides there and the action goes.
     func choose(_ index: Int) {
         guard index != selectedSegment, segmentOn.indices.contains(index), segmentOn[index], isEnabled else { return }
         selectedSegment = index
+        if dipped == nil, segmentRects().indices.contains(index) {   // a press with no hold: a key, VoiceOver
+            let rect = segmentRects()[index]
+            for part in parts(of: index) { part.pressBounce(part: part.convert(rect, from: self)) }
+        }
         sendAction(action, to: target)
     }
 

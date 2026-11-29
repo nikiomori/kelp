@@ -92,7 +92,7 @@ private final class PlanCard: FieldBox {
         let remove = IconButton(.symbol("xmark"), tip: String(localized: "Remove This Commit (its files stay)")) {
             [weak self] in self?.onRemove?()
         }
-        remove.symbolConfiguration = .chrome(Metrics.iconTiny)
+        remove.size = .row
         let files = NSTextField(labelWithString: Self.files(commit.files))
         files.font = .ui(TextSize.caption)
         files.textColor = .secondaryLabelColor

@@ -45,8 +45,8 @@ extension AgentsSettings {
             Button {
                 copyText(cmd)
             } label: {
-                Image(systemName: "doc.on.doc").font(.symbol())
-            }.buttonStyle(PointerButtonStyle()).help("Copy").accessibilityLabel("Copy")
+                Image(systemName: "doc.on.doc")
+            }.buttonStyle(IconButtonStyle(String(localized: "Copy")))
         }
         .padding(Metrics.gapWide)
         .background(Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
@@ -63,10 +63,16 @@ extension AgentsSettings {
                 Text("Checking…").foregroundStyle(.secondary)
             }
             Spacer()
-            if let cmd = agentManifest.update {
-                Button(newer(versionInfo) ? String(localized: "Update") : String(localized: "Check for Update")) {
-                    run(cmd, String(localized: "Update \(agentManifest.name)"))
-                }.help(cmd).disabled(versions.isEmpty)   // while "Checking…" shows beside it
+            // The page reads the versions as it opens: a button only when there's something newer to get.
+            switch Self.offer(versionInfo) {
+            case .update:
+                if let cmd = agentManifest.update {
+                    Button(String(localized: "Update")) {
+                        run(cmd, String(localized: "Update \(agentManifest.name)"))
+                    }.help(cmd)
+                }
+            case .upToDate: Text("Up to date").foregroundStyle(.secondary)
+            case .nothing: EmptyView()
             }
         }
         // The agents of SSH projects run on their hosts, so Update on Hosts runs the same command there, in one
@@ -86,8 +92,8 @@ extension AgentsSettings {
     }
 
     /// The Launch section: how Kelp starts the agent, with its binary, arguments and environment (and a provider's
-    /// variables). The fields are bordered and as wide as the card, like the text settings, because an agent's
-    /// environment lines are long.
+    /// variables). The fields are bordered and as wide as the text settings' fields; the environment's is as wide as
+    /// the card, because an agent's environment lines are long.
     func launch(_ agentManifest: AgentManifest) -> some View {
         Section {
             input("Command", $command, .command)
@@ -125,6 +131,8 @@ extension AgentsSettings {
                 "", text: text, prompt: prompt.map { Text($0) }, axis: lines.upperBound > 1 ? .vertical : .horizontal
             )
             .lineLimit(lines).textFieldStyle(.roundedBorder).multilineTextAlignment(.leading)
+            .frame(width: lines.upperBound > 1 ? nil : Metrics.settingField)   // a line: every page's field width
+            .padding(.trailing, -Metrics.gapTight)   // the border on the row's edge (`settingFieldWidth`)
             .focused($field, equals: which).onSubmit(persist)
             .alignmentGuide(.firstTextBaseline, computeValue: line)
         } label: {

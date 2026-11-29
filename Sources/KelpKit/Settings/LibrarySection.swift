@@ -77,9 +77,7 @@ struct LibrarySection: View {
     private func filters(_ entries: [ExtensionLibrary.Entry]) -> some View {
         let kinds = Self.categories.filter { c in entries.contains { Self.category($0) == c } }
         return HStack {
-            TextField("Search the library", text: $query, prompt: Text("Search the library")).textFieldStyle(
-                .roundedBorder
-            ).labelsHidden()
+            SearchField(String(localized: "Search the library"), text: $query)
             if kinds.count > 1 {
                 Picker("Category", selection: $category) {
                     Text("All").tag(String?.none)

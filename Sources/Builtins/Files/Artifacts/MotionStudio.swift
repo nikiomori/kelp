@@ -50,9 +50,11 @@ final class MotionStudio {
         zoomSlider.toolTip = String(localized: "How close the timeline looks (or pinch, or ⌘ and scroll)")
         for rate in Self.rates { speed.addItem(withTitle: Self.rate(rate)) }
         speed.selectItem(withTitle: Self.rate(1))
+        speed.isStandard = true
         speed.font = .uiDigits(TextSize.row)
         speed.target = self
         speed.action = #selector(speedChosen)
+        size.isStandard = true
         size.font = .uiDigits(TextSize.row)
         size.target = self
         size.action = #selector(formatChosen)
@@ -74,9 +76,13 @@ final class MotionStudio {
     private lazy var play = IconButton(.symbol("play.fill"), tip: String(localized: "Play (Space)")) {
         [weak self] in self?.act("window.kelpMotion?.toggle()")
     }
-    private lazy var loop = IconButton(.symbol("repeat"), tip: String(localized: "Play Again at the End")) {
-        [weak self] in self?.toggleLoop()
-    }
+    private lazy var loop: IconButton = {
+        let button = IconButton(.symbol("repeat"), tip: String(localized: "Play Again at the End")) {
+            [weak self] in self?.toggleLoop()
+        }
+        button.isOn = false
+        return button
+    }()
     /// The work area set with I and O; a click takes it away.
     private lazy var rangeChip: TextButton = {
         let chip = TextButton("") { [weak self] in self?.act("window.kelpMotion?.setRange(null)") }
@@ -197,11 +203,7 @@ final class MotionStudio {
 
     private func toggleLoop() {
         looping.toggle()
-        // On speaks through the accent, as Music's Repeat does.
-        loop.contentTintColor = looping ? .controlAccentColor : .secondaryLabelColor
-        loop.toolTip =
-            looping
-            ? String(localized: "Play Again at the End: On") : String(localized: "Play Again at the End")
+        loop.isOn = looping
         act("window.kelpMotion?.setLoop(\(looping))")
     }
 

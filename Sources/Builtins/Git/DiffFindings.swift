@@ -28,10 +28,7 @@ extension DiffViewController {
                 (String(localized: "Dismiss"), { [weak self] in self?.dismiss(diffComment.id) })
             ]
             for (title, run) in actions {
-                let button = ClosureButton(title: title, action: run)
-                button.bezelStyle = .inline
-                button.controlSize = .small
-                views.append(button)
+                views.append(TextButton(title) { run() })
             }
             views.insert(NSView(), at: 3)   // the room goes between the text and its buttons
             views[3].setContentHuggingPriority(.init(1), for: .horizontal)

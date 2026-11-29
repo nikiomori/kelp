@@ -157,7 +157,7 @@ extension StripCard {
             let goOn = QuickReply.goOn
             views.append(CardButton(goOn.title) { [weak self] in self?.say(goOn.text) })
             let send = CardButton(String(localized: "Send"), key: "\r") { [weak self] in self?.send() }
-            send.bezelColor = .controlAccentColor
+            NSButton.primary(send)
             views.append(send)
         case .choices, .look: break
         }
@@ -170,7 +170,7 @@ extension StripCard {
     /// allow a card that came up under it.
     private func allowButton() -> NSButton {
         let allow = CardButton(String(localized: "Allow"), key: "\r") { [weak self] in self?.answer("allow") }
-        allow.bezelColor = .controlAccentColor
+        NSButton.primary(allow)
         allow.isEnabled = false
         allow.alphaValue = Metrics.paneDim
         NSAnimationContext.runAnimationGroup { context in

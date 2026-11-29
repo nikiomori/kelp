@@ -8,8 +8,6 @@ import SwiftUI
 /// title is the control's own label, so macOS sets it, keeps it left of the control and reads it out with the control.
 /// The rest of the help is behind the row's ⓘ.
 struct SettingRow: View {
-    private static let numberField: CGFloat = 56   // a number's field, beside its stepper
-    private static let textField: CGFloat = 220   // a text setting's field
     let spec: SettingSpec
     /// In search results, goes back to the row's section.
     var reveal: (() -> Void)?
@@ -94,7 +92,7 @@ struct SettingRow: View {
                 HStack(spacing: Metrics.gap) {
                     TextField("", value: value, format: .number).textFieldStyle(.roundedBorder).multilineTextAlignment(
                         .trailing
-                    ).frame(width: Self.numberField)
+                    ).frame(width: Metrics.numberField)
                     Stepper("", value: value, in: spec.bounds ?? -.greatestFiniteMagnitude ... .greatestFiniteMagnitude)
                         .labelsHidden()
                 }
@@ -172,10 +170,9 @@ struct SettingRow: View {
         case .string, .unknown:
             // Centred on each other, as the number row is: by baseline, the title rode above the field's text.
             LabeledContent {
-                SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc)).frame(
-                    width: Self.textField
-                )
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
+                SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc))
+                    .settingFieldWidth()
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
                 title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }

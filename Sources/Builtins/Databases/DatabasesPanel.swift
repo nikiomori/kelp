@@ -30,7 +30,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
 
     let app: AppModel
     let table = DropTable()
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Filter"))
     private let empty = EmptyStateView()
     private let loading = LoadingView(rows: true)
     /// The last read that worked, which stays on show when the next one fails.
@@ -104,10 +104,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         // into a group, or is used here.
         table.registerForDraggedTypes([.fileURL, .kelpDatabase, .kelpDatabaseGroup])
         table.dragLeft = { [weak self] in self?.dropOnProject = false }
-        search.placeholderString = String(localized: "Filter")
         search.delegate = self
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         // The + is the one way to add a database (or import some), shown whether the project has any or not.
         let add = IconButton(.symbol("plus"), tip: String(localized: "Add Database…")) { [weak self] in
             self?.addDatabase()

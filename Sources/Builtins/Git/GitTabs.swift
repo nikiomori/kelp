@@ -158,18 +158,11 @@ final class CommitMessageTab: TabContent {
         let hint = NSTextField.label(
             String(localized: "Lines starting with # are left out. ⌘↩ commits."), font: .ui(TextSize.caption),
             color: .secondaryLabelColor)
-        let cancel = ClosureButton(title: String(localized: "Cancel")) { [weak self] in self?.dismiss() }
-        cancel.bezelStyle = .push
+        let cancel = TextButton(String(localized: "Cancel")) { [weak self] in self?.dismiss() }
         cancel.toolTip = String(localized: "Close without committing")
         commitButton.title =
             amend ? String(localized: "Amend") : push ? String(localized: "Commit & Push") : String(localized: "Commit")
-        commitButton.bezelStyle = .push
-        // The bar's one main action is in the accent colour (macOS 26's primary tint, and the bezel colour before it).
-        if #available(macOS 26, *) {
-            commitButton.tintProminence = .primary
-        } else {
-            commitButton.bezelColor = .controlAccentColor
-        }
+        NSButton.primary(commitButton)   // the bar's one main action
         commitButton.toolTip = String(localized: "Commit (⌘↩)")
         commitButton.target = self
         commitButton.action = #selector(commitPressed)

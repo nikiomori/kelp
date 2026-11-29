@@ -37,9 +37,13 @@ struct AgentsSettings: View {
     private var updates: [AgentManifest] { agents.filter { newer(versions[$0.id]) } }
     /// True when the latest version is newer than the installed one, compared as numbers, not text ("2.1.310" is newer
     /// than "2.1.304"). A build ahead of npm doesn't count as behind.
-    func newer(_ versionInfo: (version: String?, latest: String?)?) -> Bool {
-        guard let version = versionInfo?.version, let latest = versionInfo?.latest else { return false }
-        return version.compare(latest, options: .numeric) == .orderedAscending
+    func newer(_ versionInfo: (version: String?, latest: String?)?) -> Bool { Self.offer(versionInfo) == .update }
+    /// What an agent's version row offers: Update when a newer version is known, "Up to date" when both versions are
+    /// known and none is newer, else nothing (still reading, or no registry to ask).
+    enum Offer: Equatable { case update, upToDate, nothing }
+    static func offer(_ versionInfo: (version: String?, latest: String?)?) -> Offer {
+        guard let version = versionInfo?.version, let latest = versionInfo?.latest else { return .nothing }
+        return version.compare(latest, options: .numeric) == .orderedAscending ? .update : .upToDate
     }
     /// True when the agent is found on this Mac, which means New Agent offers it.
     private func installed(_ manifest: AgentManifest) -> Bool {

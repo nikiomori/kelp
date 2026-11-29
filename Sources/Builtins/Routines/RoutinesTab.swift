@@ -159,9 +159,9 @@ struct WeekGrid: View {
         return Button {
             run(routine)
         } label: {
-            Image(systemName: open ? "stop.fill" : "play.fill").font(.symbol())
+            Image(systemName: open ? "stop.fill" : "play.fill")
         }
-        .buttonStyle(PointerButtonStyle()).help(verb).accessibilityLabel(verb)
+        .buttonStyle(IconButtonStyle(verb))
         .frame(width: Metrics.iconButton + Metrics.inset)
     }
 

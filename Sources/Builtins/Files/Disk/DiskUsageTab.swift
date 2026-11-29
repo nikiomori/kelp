@@ -205,10 +205,9 @@ struct DiskRow: View {
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
             } label: {
-                Image(systemName: "folder").font(.symbol())   // magnifyingglass is Find in Kelp
+                Image(systemName: "folder")   // magnifyingglass is Find in Kelp
             }
-            .buttonStyle(PointerButtonStyle()).help(String(localized: "Reveal in Finder"))
-            .accessibilityLabel(String(localized: "Reveal in Finder"))
+            .buttonStyle(IconButtonStyle(String(localized: "Reveal in Finder")))
             .opacity(hovering && local ? 1 : 0).disabled(!local)
         }
         .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.rowTwoLine))

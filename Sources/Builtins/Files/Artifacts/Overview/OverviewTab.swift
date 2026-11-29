@@ -38,7 +38,7 @@ final class OverviewController: NSViewController {
     let list: OverviewTable
     private let quickLook = OverviewQuickLook()
     private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     private lazy var views = CapsuleSegments(
         labels: [String(localized: "Grid"), String(localized: "List")], name: String(localized: "View"), target: self,
         action: #selector(viewChosen))
@@ -63,9 +63,6 @@ final class OverviewController: NSViewController {
         let title = NSTextField.label(OverviewTab.title, font: .ui(TextSize.body, weight: .semibold))
         facts.lineBreakMode = .byTruncatingTail
         facts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        search.placeholderString = String(localized: "Search")
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searched)
         search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true

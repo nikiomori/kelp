@@ -104,23 +104,22 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     var running: String?
     /// Explain is a bar's worded button, the grey plate, beside Run, the one main action in the system's accent.
     lazy var explain = TextButton(String(localized: "Explain"), target: self, action: #selector(explainQuery))
-    lazy var saveQuery = NSButton(title: String(localized: "Save Query…"), target: self, action: #selector(keepQuery))
-    lazy var save = NSButton(title: String(localized: "Save"), target: self, action: #selector(saveEdits))
-    lazy var showSQL = NSButton(title: String(localized: "Show SQL"), target: self, action: #selector(showEdits))
-    lazy var discardButton = NSButton(
-        title: String(localized: "Discard…"), target: self, action: #selector(discardEdits))
-    lazy var ask = NSButton(title: "", target: self, action: #selector(askAgent))
+    lazy var saveQuery = TextButton(String(localized: "Save Query…"), target: self, action: #selector(keepQuery))
+    lazy var save = TextButton(String(localized: "Save"), target: self, action: #selector(saveEdits))
+    lazy var showSQL = TextButton(String(localized: "Show SQL"), target: self, action: #selector(showEdits))
+    lazy var discardButton = TextButton(String(localized: "Discard…"), target: self, action: #selector(discardEdits))
+    lazy var ask = TextButton("", target: self, action: #selector(askAgent))
     lazy var previous = IconButton(.symbol("chevron.left"), tip: String(localized: "Previous Rows")) { [weak self] in
         self?.turn(-1)
     }
     lazy var next = IconButton(.symbol("chevron.right"), tip: String(localized: "Next Rows")) { [weak self] in
         self?.turn(1)
     }
-    lazy var addRow = ClosureButton(title: String(localized: "Add Row")) { [weak self] in self?.grid.addRow() }
-    lazy var undoChange = ClosureButton(title: String(localized: "Undo This Change…")) { [weak self] in
+    lazy var addRow = TextButton(String(localized: "Add Row")) { [weak self] in self?.grid.addRow() }
+    lazy var undoChange = TextButton(String(localized: "Undo This Change…")) { [weak self] in
         self?.undoShownRun()
     }
-    lazy var columnsButton = ClosureButton(title: String(localized: "Columns")) { [weak self] in self?.columnsMenu() }
+    lazy var columnsButton = TextButton(String(localized: "Columns")) { [weak self] in self?.columnsMenu() }
     lazy var reload = IconButton(.symbol("arrow.clockwise"), tip: String(localized: "Refresh")) { [weak self] in
         self?.refresh()
     }
@@ -199,14 +198,7 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         let rows = buildEditor()   // the query's editor over the rows
         buildAskBar()
         let foot = footBar()
-        // One main action per bar is in the accent colour (macOS 26's primary tint, and the bezel colour before it).
-        for button in [run, save] {
-            if #available(macOS 26, *) {
-                button.tintProminence = .primary
-            } else {
-                button.bezelColor = .controlAccentColor
-            }
-        }
+        NSButton.primary(run)   // the tab's one main action
         let center = NSStackView(views: [askBar, top, failureBar, filters.view, sqlBox, rows, indexesBox, foot])
         center.orientation = .vertical
         center.spacing = 0
@@ -283,11 +275,6 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         part.target = self
         part.action = #selector(partChanged)
         part.setContentHuggingPriority(.required, for: .horizontal)
-        // Inside a page a worded button is the system's small bordered one, so it reads as a button before a hover.
-        for button in [addRow, columnsButton, discardButton, showSQL, ask, saveQuery, save, undoChange] {
-            button.bezelStyle = .push
-            button.controlSize = .small
-        }
         save.keyEquivalent = "s"
         save.keyEquivalentModifierMask = .command
         for label in [rowCount, status] {

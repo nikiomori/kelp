@@ -23,7 +23,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
     private let chatTitle = NSTextField(labelWithString: "")
     let weight = NSHostingView(rootView: AddonWeight(headline: "", shares: []))
     private(set) lazy var failureBar = FailureBar { [weak self] in self?.reload() }
-    private let filter = NSSearchField()
+    private let filter = NSSearchField.filter(placeholder: String(localized: "Filter"))
     /// The Filter row, as Databases has its field: a panel bar's height, the field at row size across it.
     private lazy var filterBar = Bar.panel([filter], stretching: filter)
     lazy var more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
@@ -49,10 +49,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
     private var pending: [String: Bool] = [:]
     /// The bar under the list with Restart This Chat, when something waits for a restart.
     private(set) lazy var foot: Bar = {
-        // A worded button in a bottom bar is the system's small one: words alone don't read as a button.
-        let restart = ClosureButton(title: String(localized: "Restart This Chat")) { [weak self] in self?.restart() }
-        restart.bezelStyle = .push
-        restart.controlSize = .small
+        let restart = TextButton(String(localized: "Restart This Chat")) { [weak self] in self?.restart() }
         let bar = Bar.foot([footNote], [restart])
         bar.isHidden = true
         return bar
@@ -88,9 +85,6 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         chatTitle.font = .ui(TextSize.row)   // as Source Control's bar names its branch
         chatTitle.lineBreakMode = .byTruncatingTail
         chatTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        filter.placeholderString = String(localized: "Filter")
-        filter.controlSize = .small
-        filter.sendsSearchStringImmediately = true
         filter.delegate = self
         // The filter and the summary sit in a stack view, so they take no room while they are hidden.
         filterBar.isHidden = true

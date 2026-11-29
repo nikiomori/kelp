@@ -164,8 +164,8 @@ extension OneAtATime {
         _ = window
     }
 
-    /// With the project's name hidden, the folder's words stand from the icon as far as the name's would: the chip's
-    /// own padding isn't added to the gap.
+    /// With the project's name hidden, the folder's chip, whose plate shows at rest, stands a gap from the icon, as
+    /// the name would; its words are its padding further in.
     @Test func theFolderStandsAGapFromTheIcon() async throws {
         _ = testHome
         let app = AppModel(builtins: [])
@@ -189,10 +189,9 @@ extension OneAtATime {
         let name = try #require(views(NSTextField.self, in: row).first)
         #expect(name.isHidden)
         let cell = try #require(folder.cell as? NSButtonCell)
-        // Where the words start in the chip, past the padding: the cell's own inset, as a label's words have one.
-        let words = folder.frame.minX + cell.titleRect(forBounds: folder.bounds).minX
-        let inset = cell.titleRect(forBounds: folder.bounds).minX - WindowBar.chipPadding
-        #expect(words - bar.icon.frame.maxX == Metrics.gap + inset, "\(folder.frame), \(bar.icon.frame)")
+        #expect(folder.restFill == .fillRest)
+        #expect(folder.frame.minX - bar.icon.frame.maxX == Metrics.gap, "\(folder.frame), \(bar.icon.frame)")
+        #expect(cell.titleRect(forBounds: folder.bounds).minX >= WindowBar.chipPadding)
         _ = window
     }
 }

@@ -268,7 +268,7 @@ final class StartView: NSView {
                 guard let self, let tile else { return }
                 let menu = NSMenu.moreAgents(
                     rest, icon: { app.catalog.icon($0) }, start: { [weak self] in self?.start($0) }, catalog: catalog)
-                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: tile)   // a tile isn't flipped: 4 pt below
+                tile.popUpMenuBelow(menu)
             }
             more.setAccessibilityLabel(String(localized: "More Agents…"))
             tile = more
@@ -355,11 +355,13 @@ final class StartView: NSView {
         row.alignment = .top
         icon.widthAnchor.constraint(equalToConstant: side).isActive = true
         icon.heightAnchor.constraint(equalToConstant: side).isActive = true
-        return Self.field(row, MakeChips { [weak self] k in self?.draftMake(k) })
+        let box = Self.field(row, MakeChips { [weak self] k in self?.draftMake(k) })
+        prompt.onFocus = { [weak box] in box?.focused = $0 }
+        return box
     }
 
     /// The field's box: `top` over a line, and Make's chips at its foot, all in from its edges as far as the text.
-    static func field(_ top: NSView, _ make: MakeChips) -> NSView {
+    static func field(_ top: NSView, _ make: MakeChips) -> GroupCard {
         let line = NSBox()
         line.boxType = .separator
         let column = NSStackView(views: [top, line, make])

@@ -8,9 +8,7 @@ import KelpKit
 extension DiffViewController {
     func gapRow(file: Int, from: Int, lines count: Int, context: String) -> NSView {
         let title = String(localized: "⋯  \(count) unchanged lines") + (context.isEmpty ? "" : "  ·  " + context)
-        let button = ClosureButton(title: title) { [weak self] in self?.openGap(file: file, from: from, lines: count) }
-        button.bezelStyle = .inline
-        button.controlSize = .small
+        let button = TextButton(title) { [weak self] in self?.openGap(file: file, from: from, lines: count) }
         button.lineBreakMode = .byTruncatingTail
         button.toolTip = String(localized: "Show These Lines")
         button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

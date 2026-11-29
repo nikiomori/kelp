@@ -11,7 +11,7 @@ final class WorkMapController: NSViewController {
     let model: WorkModel
     let tree = WorkMapView()
     private let scroll = NSScrollView()
-    private let turnPop = NSPopUpButton()
+    private let turnPop = PointerPopUpButton()
     private let agents = AgentPicker()
     private let now = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let empty = EmptyStateView()
@@ -38,6 +38,7 @@ final class WorkMapController: NSViewController {
         agents.trailing = false
         agents.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         agents.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        turnPop.isStandard = true
         turnPop.target = self
         turnPop.action = #selector(pickTurn)
         turnPop.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

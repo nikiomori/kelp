@@ -121,10 +121,11 @@ final class AgentStack: NSView {
         marks[session.id] = face.mark
         face.cut()
         let id = session.id
-        let button = PointerButton { [weak app] in
+        let button = PointerButton.slot { [weak app] in
             app?.workbench.focus(session: id)
             app?.arrangement.parkedBack[id] = nil   // once opened, its "Back:" line has been read
         }
+        button.isHidden = false
         // The button is round but not clipped to that circle, because clipping cut the state mark in the logo's
         // corner. AppKit turns clipping back on whenever the radius changes, so the radius is set for good first.
         button.radius = Self.hit / 2

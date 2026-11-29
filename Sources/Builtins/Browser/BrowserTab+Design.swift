@@ -24,9 +24,7 @@ extension BrowserTab {
 
     @objc func toggleDesign() {
         designOn.toggle()
-        designButton.state = designOn ? .on : .off
-        designButton.restFill = designOn ? .fillSelected : nil   // on, it stays pressed in, as a toggle in a bar does
-        designButton.contentTintColor = designOn ? .labelColor : .secondaryLabelColor
+        designButton.isOn = designOn
         // Watch the user's own clicks on the page as AppKit sees them, because a page can post a message without a
         // click but can't make a real click.
         if designOn, clickWatch == nil {

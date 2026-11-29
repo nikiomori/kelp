@@ -11,7 +11,7 @@ import KelpKit
 final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     private unowned let bar: ArtifactBar
     private let table = NSTableView()
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search Versions"))
     private let subtitle = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private lazy var chat = TextButton(String(localized: "Show Chat")) { [weak self] in self?.showChat() }
     private lazy var restore = NSButton(title: "", target: self, action: #selector(restoreChosen))
@@ -31,8 +31,7 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
         let head = Bar.panel([
             NSTextField.label(String(localized: "Versions"), font: .ui(TextSize.row, weight: .medium))
         ])
-        search.placeholderString = String(localized: "Search Versions")
-        search.controlSize = .small
+        search.sendsSearchStringImmediately = false   // each search reads the versions again
         search.target = self
         search.action = #selector(reload)
         let field = NSStackView(views: [search, subtitle])

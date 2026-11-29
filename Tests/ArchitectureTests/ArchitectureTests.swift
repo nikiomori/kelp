@@ -232,7 +232,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // sidebar does, cut ring and all.
     // −2 +4: `Keycaps` moved to DesignKit, public, and a check's mark (`CheckMark`, its `State`, `state` and `init`),
     // the one CI Runs, Issues, the Overview board and pull requests show, which needs the agents' ring (`StatusMark`).
-    #expect(declared == 439, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // −3: `CommitField` moved to DesignKit, public, beside the one width every Settings page gives it (`SettingField`).
+    #expect(declared == 436, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -922,7 +923,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        190, "gaps and insets")
+        189, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

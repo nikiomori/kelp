@@ -47,7 +47,7 @@ extension TasksViewController {
     func showMore() {
         let menu = NSMenu()
         menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + 4), in: more)
+        more.popUpMenuBelow(menu)
     }
 }
 
