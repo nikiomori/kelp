@@ -184,8 +184,12 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         quietSeconds = try container.decodeIfPresent(Double.self, forKey: .quietSeconds) ?? defaults.quietSeconds
         tracksStatus = try container.decodeIfPresent(Bool.self, forKey: .tracksStatus) ?? true
         hooks = try HookTransport(from: container)
-        modelFlag = try container.decodeIfPresent(String.self, forKey: .modelFlag)
-        models = try container.decodeIfPresent([String].self, forKey: .models) ?? []
+        // An old override for the same binary inherits newly supported flags. A replacement program might instead
+        // interpret those arguments as a prompt.
+        let modelPreset = preset?.command == (command as NSString).lastPathComponent ? preset : nil
+        modelFlag = try container.contains(.modelFlag)
+            ? container.decodeIfPresent(String.self, forKey: .modelFlag) : modelPreset?.modelFlag
+        models = try container.decodeIfPresent([String].self, forKey: .models) ?? modelPreset?.models ?? []
         effortArgs = try container.decodeIfPresent([String: [String]].self, forKey: .effortArgs) ?? [:]
         autoAnswers = try container.decodeIfPresent([AutoAnswer].self, forKey: .autoAnswers) ?? []
         resumeArgs = try container.decodeIfPresent([String].self, forKey: .resumeArgs) ?? []
@@ -223,6 +227,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        let preset = Self.presets.first { $0.id == id }
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)
         try container.encode(command, forKey: .command)
@@ -232,7 +237,9 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         try container.encode(quietSeconds, forKey: .quietSeconds)
         if !tracksStatus { try container.encode(tracksStatus, forKey: .tracksStatus) }
         try hooks?.encode(to: &container)
-        try container.encodeIfPresent(modelFlag, forKey: .modelFlag)
+        if modelFlag != nil || preset?.modelFlag != nil {
+            try container.encode(modelFlag, forKey: .modelFlag)   // an explicit null disables the preset's flag
+        }
         try container.encode(models, forKey: .models)
         try container.encode(effortArgs, forKey: .effortArgs)
         try container.encode(autoAnswers, forKey: .autoAnswers)
@@ -242,7 +249,6 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         try container.encodeIfPresent(pluginDirFlag, forKey: .pluginDirFlag)
         try container.encodeIfPresent(contextFlag, forKey: .contextFlag)
         // A preset's facts are written only where this manifest differs, so an override keeps following the preset.
-        let preset = Self.presets.first { $0.id == id }
         func fact<T: Encodable & Equatable>(_ value: T, _ base: T, _ key: CodingKeys) throws {
             if value != base { try container.encode(value, forKey: key) }
         }
@@ -295,7 +301,15 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     /// Full argv for a launch with the chosen options.
     public func argv(model: String? = nil, effort: String? = nil, resume: Bool = false) -> [String] {
         var launch = commandLine
-        if let model, !model.isEmpty, let flag = modelFlag { launch += [flag, model] }
+        if let model, !model.isEmpty, let flag = modelFlag {
+            // A bare invocation opens a chat too, but these CLIs take --model on its subcommand, not at the root.
+            // Settings may already have selected a subcommand explicitly.
+            if args.isEmpty {
+                if id == "goose" { launch.append("session") }
+                if id == "kiro" { launch.append("chat") }
+            }
+            launch += [flag, model]
+        }
         if let effort, let extra = effortArgs[effort] { launch += extra }
         if resume { launch += resumeArgs }
         return launch

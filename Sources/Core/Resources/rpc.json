@@ -7702,6 +7702,37 @@
       "x-internal" : true
     },
     {
+      "description" : "Discovers an installed agent's model choices using the same account as a local launch in the workspace.",
+      "name" : "agents.models",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Lists the agents on this Mac and their versions.",
       "name" : "agents.versions",
       "paramStructure" : "by-name",

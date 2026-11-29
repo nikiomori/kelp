@@ -78,7 +78,7 @@ enum Recipes {
             "Write a concise commit message for these staged changes and run `git commit` with it.\n\n{stagedPatch}",
         "commitPlan":
             "Plan commits for {scope}; `{command}` shows them. Don't commit, stage or change any file. "
-            + "Write the messages the way this repository's history does (`git log -20 --format=%B`). "
+            + "{messageInstructions} "
             + "Split only changes that are unrelated; one commit is fine. For each commit, oldest first, run "
             + "`kelp commit add <file>… -m \"<subject>\" -m \"<body>\"` with every file it takes, whole: it only "
             + "records the proposal, which the user edits and commits in Kelp. If it fails, say why in one line. "
@@ -103,7 +103,16 @@ enum Recipes {
         "tidyInstructions": tidyInstructions
     ]
     static func render(_ name: String, config: RepoConfig, vars: [String: String]) -> String {
-        fill(config.recipes[name] ?? defaults[name] ?? "", framed(vars))
+        var template = config.recipes[name] ?? defaults[name] ?? ""
+        var fields = framed(vars)
+        if name == "commitPlan" {
+            // Existing project recipes need no new placeholder. Keep their wording at the default; include personal
+            // instructions once, wherever the recipe asks for them or at the end.
+            let custom = vars["messageInstructions"]
+            if custom != nil, !template.contains("{messageInstructions}") { template += "\n\n{messageInstructions}" }
+            fields["messageInstructions"] = custom ?? RecipeRender.defaultCommitMessageInstructions
+        }
+        return fill(template, fields)
     }
 
     /// Placeholders whose text someone outside wrote (a CI log, a pull request's comments, an issue). Each value goes

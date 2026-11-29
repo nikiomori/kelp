@@ -1,7 +1,22 @@
 import Core
+import Foundation
 import Testing
 
 @testable import BuiltinGit
+
+@Test func savedCommitInstructionsCanBeEditedAndReset() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(CommitPromptPreference.custom(defaults) == nil)
+    CommitPromptPreference.save("Write in French.\nKeep it short.", in: defaults)
+    #expect(CommitPromptPreference.custom(defaults) == "Write in French.\nKeep it short.")
+    CommitPromptPreference.save(RecipeRender.defaultCommitMessageInstructions, in: defaults)
+    #expect(CommitPromptPreference.custom(defaults) == nil)
+    CommitPromptPreference.save("Use ticket numbers.", in: defaults)
+    CommitPromptPreference.save(nil, in: defaults)
+    #expect(CommitPromptPreference.custom(defaults) == nil)
+}
 
 /// What an agent proposed is held to the changed files, each in one commit; moving a file keeps every commit's place.
 @Test func commitPlanEdits() {
