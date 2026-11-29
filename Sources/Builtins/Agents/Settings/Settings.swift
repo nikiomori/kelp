@@ -32,6 +32,7 @@ struct AgentsSettings: View {
     @FocusState var field: LaunchField?
     @State var versions: [String: (version: String?, latest: String?)] = [:]
     @State var lacking: Set<String> = []   // the installer tools (npm, brew) that aren't on this Mac
+    @Environment(\.displayScale) private var pixels
 
     private var updates: [AgentManifest] { agents.filter { newer(versions[$0.id]) } }
     /// True when the latest version is newer than the installed one, compared as numbers, not text ("2.1.310" is newer
@@ -79,6 +80,11 @@ struct AgentsSettings: View {
         // The segments show every agent Kelp knows, on this Mac or not, and one click shows the ones there are to
         // install. They sit over the list rather than in a card of their own, which would be a box around one control.
         return VStack(alignment: .leading, spacing: 0) {
+            // The toolbar's line, which the card's form draws over its own column only on macOS 26, goes on over the
+            // list, so it crosses the whole page: one pixel, as that line is.
+            if #available(macOS 26, *) {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1 / pixels)
+            }
             Segments(
                 labels: [String(localized: "All"), String(localized: "Installed"), String(localized: "Available")],
                 name: String(localized: "Show"),

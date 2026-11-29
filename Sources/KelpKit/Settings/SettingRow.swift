@@ -110,15 +110,12 @@ struct SettingRow: View {
             let grid = PictureGrid(
                 key: spec.key, options: options,
                 selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) }),
-                label: { Self.label(spec.key, $0, app) }, inline: options.count <= PictureGrid.inRow)
-            if grid.inline {
-                // Two or three choices sit beside the title, as a menu would, with the title at their top edge.
-                LabeledContent {
-                    grid.alignmentGuide(.firstTextBaseline) { $0[.top] }
-                } label: {
-                    title.alignmentGuide(.firstTextBaseline) { $0[.top] }
-                }
-                .padding(.vertical, Metrics.gapWide)
+                label: { Self.label(spec.key, $0, app) },
+                beside: options.count <= PictureGrid.inRow ? AnyView(title) : nil)
+            if grid.beside != nil {
+                // Two or three choices sit beside the title, as a menu would, with the title at their top edge, in
+                // the columns of the theme grid above.
+                grid.padding(.vertical, Metrics.gapWide)
             } else {
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     title

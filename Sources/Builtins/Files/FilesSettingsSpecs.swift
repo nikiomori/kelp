@@ -51,7 +51,7 @@ extension Builtins {
             id: "editor", title: "Editor", icon: "doc.text",
             specs: [
                 s(SettingKeys.editorFontFamily, "Font", .font, "Default: SF Mono."),
-                s(SettingKeys.editorFontSize, "Font size", .number, range: [8, 40]),
+                s(SettingKeys.editorFontSize, "Font size", .number, "In points, from 8 to 40.", range: [8, 40]),
                 s(
                     SettingKeys.wordWrap, "Wrap long lines", .boolean,
                     "On: a long line continues on the next row instead of running past the edge.",
@@ -92,7 +92,9 @@ extension Builtins {
                     "Spaces to a level. A file’s own indentation and its .editorconfig come first.",
                     group: "Indentation", perLanguage: true),
                 s(
-                    SettingKeys.insertSpaces, "Indent with spaces", .boolean, group: "Indentation",
+                    SettingKeys.insertSpaces, "Indent with spaces", .boolean,
+                    "Tab types spaces. A file’s own indentation and its .editorconfig come first.",
+                    group: "Indentation",
                     perLanguage: true),
                 s(
                     SettingKeys.detectIndentation, "Detect indentation from the file", .boolean,
@@ -109,7 +111,7 @@ extension Builtins {
                     group: "Saving", perLanguage: true),
                 s(
                     SettingKeys.trimTrailingWhitespace, "Trim trailing whitespace on save", .boolean,
-                    group: "Saving"),
+                    "Spaces and tabs at the ends of lines go when the file saves.", group: "Saving"),
                 s(
                     SettingKeys.insertFinalNewline, "End files with a newline on save", .boolean,
                     group: "Saving"),

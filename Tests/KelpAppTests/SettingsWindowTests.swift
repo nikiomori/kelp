@@ -193,7 +193,7 @@ func aCardsTitlesStartInOneColumn(tile: Bool, tiled: Bool, shift: CGFloat) {
     func width(_ spec: SettingSpec, tiled: Bool) -> CGFloat {
         NSHostingView(rootView: SettingRow(spec: spec, tiled: tiled).environment(m)).fittingSize.width
     }
-    let plain = SettingSpec(key: "test.row", title: "Hold finished agents while I type", type: .boolean)
+    let plain = SettingSpec(key: "test.row", title: "Hold finished agents while you type", type: .boolean)
     var tiledRow = plain
     tiledRow.icon = ("bell", .systemBlue)
     #expect(width(tile ? tiledRow : plain, tiled: tiled) - width(tiledRow, tiled: true) == shift)
