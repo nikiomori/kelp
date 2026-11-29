@@ -27,18 +27,12 @@ struct ProcessTable: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         outline.backgroundColor = .clear
-        outline.style = .inset
-        outline.usesAlternatingRowBackgroundColors = true
-        outline.rowSizeStyle = .custom
-        outline.rowHeight = TextSize.of(Metrics.row)
         outline.indentationPerLevel = Metrics.indentStep
         outline.allowsColumnReordering = false   // the first column carries the triangles
         outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         for column in Column.allCases { outline.addTableColumn(column.made) }
         outline.outlineTableColumn = outline.tableColumns.first
-        // The widths someone dragged are theirs to keep: a view preference of this Mac.
-        outline.autosaveName = "ServerProcesses"
-        outline.autosaveTableColumns = true
+        outline.dataTable(autosave: "ServerProcesses")   // the widths someone dragged are theirs to keep
         outline.dataSource = rows
         outline.delegate = rows
         outline.target = rows
@@ -139,7 +133,7 @@ struct ProcessTable: NSViewRepresentable {
             }
             let chosen = (outline.item(atRow: outline.selectedRow) as? Node)?.id
             reloading = true
-            outline.reloadData()
+            outline.reloadRows()
             for root in roots where open.contains(root.id) { outline.expandItem(root) }
             reloading = false
             let row = chosen.flatMap { nodes[$0] }.map { outline.row(forItem: $0) } ?? -1
