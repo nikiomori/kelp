@@ -49,7 +49,7 @@ extension AgentsSettings {
             }.buttonStyle(IconButtonStyle(String(localized: "Copy")))
         }
         .padding(Metrics.gapWide)
-        .background(Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+        .groupCard()
     }
 
     @ViewBuilder func versionRow(_ agentManifest: AgentManifest) -> some View {

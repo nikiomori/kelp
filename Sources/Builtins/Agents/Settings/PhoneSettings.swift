@@ -107,7 +107,6 @@ struct PhoneSettings: View {
                                 if await app.call(PhoneUnpair(device: phone.id)) != nil { app.watchAgain(.phone) }
                             }
                         }
-                        .controlSize(.small)
                     }
                 }
             }
@@ -232,7 +231,6 @@ struct PhoneSettings: View {
                     Button("Copy Link") { copyText(link) }
                     Button("New Code") { Task { await pair() } }
                 }
-                .controlSize(.small)
             }
         }
     }
