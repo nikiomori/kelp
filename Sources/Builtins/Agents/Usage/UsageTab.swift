@@ -36,8 +36,9 @@ struct UsageReportView: View {
     @State var day: Date?
     @State var usage: UsageAgents.Result?
     @State private var loading = true
-    /// The read has gone on for a second: only then does the spinner show.
-    @State private var slow = false
+    /// The read has gone on for a second: only then does its wait show (the rows' grey figures, or a spinner beside
+    /// figures already shown).
+    @State var slow = false
     @State private var failed: String?
     /// The days of the last year, for the months view (read once per project, after the span's days).
     @State private var year: [UsageAgents.Day] = []
@@ -77,12 +78,6 @@ struct UsageReportView: View {
                 period
                 // A read that fails over figures already shown leaves them there, with one line saying so.
                 if let failed, usage != nil { FailureLine(failed) { Task { await load() } } }
-                // Until the first read is in, a spinner and a line saying what it waits for stand where the figures
-                // will, once the read has taken a second.
-                if usage == nil, slow, failed == nil {
-                    LoadingLine(String(localized: "Reading the agents’ logs…"))
-                        .frame(maxWidth: .infinity).padding(.vertical, Metrics.blockGap)
-                }
                 // The figures fill in as the logs are read, fading in while the table moves down to make room.
                 if usage != nil, !lines.isEmpty { kpis().transition(.opacity) }
                 if !lines.isEmpty { table(lines) }
@@ -299,9 +294,11 @@ struct UsageReportView: View {
 
     private func load() async {
         loading = true
-        let wait = whileSlow { slow = true }
-        let read = await app.tryCall(UsageAgents(days: range, project: project))
-        wait.cancel()
+        let read = await whileSlow {
+            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { slow = true }
+        } during: {
+            await app.tryCall(UsageAgents(days: range, project: project))
+        }
         slow = false
         failed = read.error
         if let fresh = read.value { usage = fresh }

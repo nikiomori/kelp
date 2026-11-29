@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import SwiftUI
 import Testing
 
@@ -179,4 +180,32 @@ import Testing
         previews: ["Picked": { AnyView(EmptyView()) }])
     #expect(shown.groups.map(\.0) == ["Picked"])   // its list stands for the rows; "Gone" has nothing to show
     #expect(shown.groups.first?.1.isEmpty == true)
+}
+
+/// In a card where a row has a tile, a row without one keeps the tile's room, so every title starts in one column
+/// (Notifications' first card); a card with no tiles stays as it was. Rows of one title, measured as drawn.
+@MainActor @Test(arguments: [(true, false, 0), (false, true, 0), (false, false, -(Metrics.iconMenu + Metrics.gap))])
+func aCardsTitlesStartInOneColumn(tile: Bool, tiled: Bool, shift: CGFloat) {
+    let (m, sections) = allSections()
+    let notifications = sections.first { $0.id == "notifications" }?.groups.first?.1 ?? []
+    #expect(SettingRow.tiled(notifications) && notifications.contains { $0.icon == nil })
+    #expect(!SettingRow.tiled([SettingSpec(key: "a", title: "A", type: .boolean)]))
+    func width(_ spec: SettingSpec, tiled: Bool) -> CGFloat {
+        NSHostingView(rootView: SettingRow(spec: spec, tiled: tiled).environment(m)).fittingSize.width
+    }
+    let plain = SettingSpec(key: "test.row", title: "Hold finished agents while I type", type: .boolean)
+    var tiledRow = plain
+    tiledRow.icon = ("bell", .systemBlue)
+    #expect(width(tile ? tiledRow : plain, tiled: tiled) - width(tiledRow, tiled: true) == shift)
+}
+
+/// A change fades only when rows wait for it: "When an agent needs you" brings "Remind if an agent still waits" and
+/// fades; a value no row waits for (the theme) changes at once, as it did.
+@MainActor
+@Test(arguments: [
+    (SettingKeys.onWaiting.key, true), (SettingKeys.dockStrip.key, true), (SettingKeys.theme.key, false),
+    (SettingKeys.remindAfter.key, false)
+])
+func onlyAChangeOtherRowsWaitForFades(key: String, fades: Bool) {
+    #expect(SettingRow.isParent(key, in: allSections().1) == fades)
 }

@@ -87,7 +87,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
                 let pillFrame = window.convertToScreen(pill.convert(pill.bounds, to: nil))
                 let left = min(
                     max(pillFrame.midX - size.width / 2, windowFrame.minX + 8), windowFrame.maxX - size.width - 8)
-                panel.setFrameOrigin(NSPoint(x: left, y: pillFrame.maxY + 6 - size.height))
+                panel.setFrameOrigin(NSPoint(x: left, y: pillFrame.maxY + Metrics.gap - size.height))
             } else {
                 panel.setFrameOrigin(
                     NSPoint(x: windowFrame.midX - size.width / 2, y: windowFrame.maxY - size.height - 120))
@@ -225,21 +225,22 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         // The field, the rows, the headings and the keys start at one edge, `Metrics.inset` in: the list stands
         // `gapTight` in and a row's content `gapWide` in from it (PaletteCell), 6 pt inside the row's pill.
         NSLayoutConstraint.activate([
-            field.topAnchor.constraint(equalTo: effect.topAnchor, constant: 16),
+            field.topAnchor.constraint(equalTo: effect.topAnchor, constant: Metrics.inset + Metrics.gapTight),
             field.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: Metrics.inset),
             field.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -Metrics.inset),
-            top.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 10),
+            top.topAnchor.constraint(equalTo: field.bottomAnchor, constant: Metrics.gapWide),
             top.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
             top.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
-            sv.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 6),
+            sv.topAnchor.constraint(equalTo: top.bottomAnchor, constant: Metrics.gap),
             sv.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: Metrics.gapTight),
             sv.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -Metrics.gapTight),
-            sv.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -4),
+            sv.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -Metrics.gapTight),
             line.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
-            line.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -28),
+            // The keys' strip under the line, as tall as a section's title.
+            line.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -Metrics.rowSection),
             keys.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: Metrics.inset),
-            keys.centerYAnchor.constraint(equalTo: effect.bottomAnchor, constant: -14)
+            keys.centerYAnchor.constraint(equalTo: effect.bottomAnchor, constant: -Metrics.rowSection / 2)
         ])
     }
 

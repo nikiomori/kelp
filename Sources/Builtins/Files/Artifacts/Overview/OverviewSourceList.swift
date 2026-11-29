@@ -60,8 +60,19 @@ final class OverviewSourceList: NSObject, NSTableViewDataSource, NSTableViewDele
         let tags = OverviewPages.tags(pages)
         if !tags.isEmpty { next += [.heading(String(localized: "Tags"))] + tags.map { .source(.tag($0)) } }
         counts = OverviewPages.counts(pages, next.compactMap(\.source), pinned: model.pinned, busy: busy)
+        let old = rows
         rows = next
-        table.reloadData()
+        let now = Row.source(.now)
+        // Now coming or going is the only change: it fades in or out, and the rows under it slide rather than jump.
+        if old != next, old.filter({ $0 != now }) == next.filter({ $0 != now }), table.window != nil {
+            table.beginUpdates()
+            if let at = old.firstIndex(of: now) { table.removeRows(at: [at], withAnimation: .effectFade) }
+            if let at = next.firstIndex(of: now) { table.insertRows(at: [at], withAnimation: .effectFade) }
+            table.endUpdates()
+            table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<rows.count), columnIndexes: [0])
+        } else {
+            table.reloadData()
+        }
         // The chosen source's row, or none (Show's pages, a tag or Now emptied): a stale highlight would be a row a
         // click can't choose.
         if let at = rows.firstIndex(of: .source(model.source)) {

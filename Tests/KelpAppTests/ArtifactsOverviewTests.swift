@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import TestSupport
 import Testing
@@ -288,4 +289,94 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
     #expect(ArtifactBar.isPage(copy))
     #expect(MarkdownTab.Page(URL(fileURLWithPath: copy)) == .html)
     #expect(!ArtifactBar.isPage("/p/.kelp/artifacts/plan/notes.html"))
+}
+
+/// The grid shows its cards again on any change: a card given the same page keeps its picture as it was, rather than
+/// fading it in from grey, and one given another page fades the new picture in. A card set aside under the pointer
+/// comes back unlit.
+@MainActor @Test func aCardShownAgainKeepsItsPicture() throws {
+    Motion.pinned = false
+    defer { Motion.pinned = nil }
+    let model = OverviewModel(app: AppModel(builtins: []))
+    func pictured(_ title: String) throws -> OverviewPage {
+        var shown = page(title)
+        shown.item.preview = "/tmp/\(title).html"
+        let key = try #require(ArtifactPictures.key(shown.item, dark: false))
+        model.pictures.images[key] = NSImage(size: NSSize(width: 4, height: 3))
+        return shown
+    }
+    let a = try pictured("a"), b = try pictured("b")
+    let card = OverviewCard()
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 240, height: 240), styleMask: [.titled], backing: .buffered, defer: true)
+    window.appearance = NSAppearance(named: .aqua)
+    window.contentView = card.view
+    let picture = try #require(card.view.subviews.first { $0 is PictureView })
+    func faded() -> Bool {
+        defer { picture.layer?.removeAllAnimations() }
+        return picture.layer?.animationKeys()?.isEmpty == false
+    }
+    card.show(a, model: model)
+    #expect(faded())
+    card.prepareForReuse()
+    card.show(a, model: model)
+    #expect(!faded())
+    card.prepareForReuse()
+    card.show(b, model: model)
+    #expect(faded())
+
+    func lit() -> Bool { (card.view.layer?.backgroundColor?.alpha ?? 0) > 0 }
+    let enter = try #require(
+        NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            eventNumber: 0, trackingNumber: 0, userData: nil))
+    card.view.mouseEntered(with: enter)
+    card.view.displayIfNeeded()
+    #expect(lit())
+    card.prepareForReuse()
+    card.view.displayIfNeeded()
+    #expect(!lit())
+    withExtendedLifetime(window) {}
+}
+
+/// Before the tab shows, the lists aren't asked for: it says nothing yet, rather than "No Artifacts Yet" for a moment.
+@MainActor @Test func theTabSaysNothingBeforeItReads() {
+    let controller = OverviewController(model: OverviewModel(app: AppModel(builtins: [])))
+    _ = controller.view
+    #expect(!controller.empty.showing)
+    controller.viewDidAppear()
+    #expect(controller.empty.showing)   // no workspace: nothing to wait for
+}
+
+/// Now comes into the sources while an agent works with a page and leaves after: it fades in and out and the rows
+/// under it slide, the same rows, rather than the whole column being drawn again.
+@MainActor @Test func nowComesAndGoesAsARow() throws {
+    let app = AppModel(builtins: [])
+    let model = OverviewModel(app: app)
+    let sources = OverviewSourceList(model: model)
+    let scroll = sources.table.plainList("s")
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 240, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView = scroll
+    let pages = [page("Review")]
+    func waitingRow() -> NSTableRowView? {
+        scroll.layoutSubtreeIfNeeded()
+        let at = sources.rows.firstIndex(of: .source(.waiting)) ?? -1
+        return sources.table.rowView(atRow: at, makeIfNecessary: false)
+    }
+    sources.show(pages)
+    let before = try #require(waitingRow())
+    var chat = Session(id: "c1", cwd: "/tmp", command: "claude")
+    chat.agent = Session.claudeAgent
+    chat.status = .working
+    chat.page = SessionPage(target: pages[0].id, doing: .editing, at: Date())
+    app.sessions.append(chat)
+    sources.show(pages)
+    #expect(sources.rows.contains(.source(.now)))
+    #expect(waitingRow() === before)
+    app.sessions.removeAll()
+    sources.show(pages)
+    #expect(!sources.rows.contains(.source(.now)))
+    #expect(waitingRow() === before)
+    withExtendedLifetime(window) {}
 }

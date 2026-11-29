@@ -82,7 +82,11 @@ extension SourceControlController {
     }
     private func changeKey(_ row: Int) -> String? { (outline.item(atRow: row) as? Node).map(Self.rowName) }
 
-    func rebuildGraph() {
+    /// With `settling` (a commit's files opened or closed by a click), the graph fades into its new rows, and when a
+    /// few come or go the commits under them travel, as a fold of the changes does.
+    func rebuildGraph(settling: Bool = false) {
+        let places = settling ? graphOutline.rowPlaces(graphKey) : [:]
+        if settling, view.window != nil { graphOutline.crossfade(Motion.base) }
         let before = Self.flat(graphRoots)
         var rows = Rows(graphNodes)
         let remote = !(info?.remote.isEmpty ?? true)
@@ -102,7 +106,12 @@ extension SourceControlController {
         }
         graphNodes = rows.kept
         graphRoots = out
-        if show(graphOutline, was: before, rows.redrawn) { card.close() }   // the card's row was drawn again
+        let was = Set(before.compactMap(graphName)), now = Set(Self.flat(out).compactMap(graphName))
+        var redrawn = false
+        graphOutline.reloadSettling(from: places, came: now.subtracting(was), gone: was.subtracting(now), graphKey) {
+            redrawn = show(graphOutline, was: before, rows.redrawn)
+        }
+        if redrawn { card.close() }   // the card's row was drawn again
         layoutGraph()
     }
 
@@ -254,11 +263,12 @@ extension SourceControlController {
     /// A changed file drags out as itself: into a terminal (an agent's prompt), an editor pane, Finder or another app.
     /// So does a file under a commit, unless that commit or a change not yet committed deleted it: then there's none.
     func outlineView(_ outline: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-        let file: FileChange? = switch (item as? Node)?.kind {
-        case .file(let change, _)?: change
-        case .commitFile(_, let c)? where c.index != "D": changes.first { $0.path == c.path } ?? c
-        default: nil
-        }
+        let file: FileChange? =
+            switch (item as? Node)?.kind {
+            case .file(let change, _)?: change
+            case .commitFile(_, let c)? where c.index != "D": changes.first { $0.path == c.path } ?? c
+            default: nil
+            }
         guard let file, let root = app.worktree(worktreeId)?.path else { return nil }
         let gone = file.worktree == "D" || (file.index == "D" && file.worktree == ".")
         return gone ? nil : URL(fileURLWithPath: root).appendingPathComponent(file.path) as NSURL
@@ -356,15 +366,15 @@ extension SourceControlController {
         }
     }
 
-    private func toggle(commit hash: String) {
+    func toggle(commit hash: String) {
         if openCommits.contains(hash) {
             openCommits.remove(hash)
-            rebuildGraph()
+            rebuildGraph(settling: true)
             return
         }
         openCommits.insert(hash)
         guard commitFiles[hash] == nil, let wid = worktreeId else {
-            rebuildGraph()
+            rebuildGraph(settling: true)
             return
         }
         Task {
@@ -377,7 +387,7 @@ extension SourceControlController {
             }
             guard wid == worktreeId else { return }
             commitFiles[hash] = files
-            rebuildGraph()
+            rebuildGraph(settling: true)
         }
     }
 }

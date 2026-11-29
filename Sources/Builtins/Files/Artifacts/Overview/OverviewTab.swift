@@ -44,7 +44,7 @@ final class OverviewController: NSViewController {
         action: #selector(viewChosen))
     private lazy var failureBar = FailureBar { [weak self] in self?.readAgain() }
     private lazy var changeBar = AgentChangeBar(model: model)
-    private let empty = EmptyStateView()
+    let empty = EmptyStateView()
     private let loading = LoadingView(rows: false, rowHeight: Metrics.row)
     private var shown = false
 
@@ -162,6 +162,7 @@ final class OverviewController: NSViewController {
         super.viewDidAppear()
         shown = true
         model.start()
+        reload()   // what was put up before the lists were asked for said nothing yet
         if model.waiting, model.pages.isEmpty { loading.wait(String(localized: "Reading the pages…")) }
     }
     override func viewDidDisappear() {
@@ -190,12 +191,20 @@ final class OverviewController: NSViewController {
         list.show(shown)
         failureBar.show(model.failures.isEmpty ? nil : model.failures.joined(separator: "; "))
         changeBar.show(model.agentChange)
-        if !pages.isEmpty || !model.waiting { loading.show(nil) }
-        empty.show(emptyTitle(pages: pages, shown: shown), symbol: "doc.richtext", text: emptyText(pages: pages))
+        // Until the tab shows, the lists aren't asked for: no list says it's empty yet.
+        let waiting = (model.waiting || !self.shown) && pages.isEmpty
+        if !waiting {
+            Task {
+                await loading.settled()
+                loading.show(nil)
+            }
+        }
+        let title = waiting ? nil : emptyTitle(pages: pages, shown: shown)
+        empty.show(title, symbol: "doc.richtext", text: emptyText(pages: pages))
     }
 
     private func emptyTitle(pages: [OverviewPage], shown: [OverviewPage]) -> String? {
-        guard shown.isEmpty, !(model.waiting && pages.isEmpty) else { return nil }
+        guard shown.isEmpty else { return nil }
         if pages.isEmpty { return String(localized: "No Artifacts Yet") }
         if !model.find.trimmingCharacters(in: .whitespaces).isEmpty { return String(localized: "No Pages Found") }
         return switch model.source {

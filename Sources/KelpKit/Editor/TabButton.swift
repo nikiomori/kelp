@@ -31,7 +31,7 @@ final class TabButton: NSControl, NSDraggingSource {
     /// The item's mark after the title (`TabStrip.Item.trailing`).
     private let trailing = NSImageView()
     private let edgeGlow = EdgeGlow(radius: Metrics.radiusSM, spread: 3, strength: 0.5)
-    private var hover = false {
+    private(set) var hover = false {
         didSet {
             if hover != oldValue { slot.crossfade() }   // the close button takes the icon's place in a fade, as a row's "+" comes in
             updateLook()
@@ -320,11 +320,13 @@ final class TabButton: NSControl, NSDraggingSource {
         guard let window else { return }
         hover = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
     }
+    // Held, a tab dips as every control does; let go, it springs back. A drag lifts it first (`mouseDragged`).
     override func mouseDown(with event: NSEvent) {
         strip?.hoverCard?.close()
+        pressDown()
         if let id = item?.id { strip?.onSelect?(id) }
     }
-    override func mouseUp(with event: NSEvent) { pressBounce() }   // a click springs as every control's does; a drag never comes here
+    override func mouseUp(with event: NSEvent) { pressUp() }
     override func accessibilityPerformPress() -> Bool {
         if let id = item?.id { strip?.onSelect?(id) }
         return true
@@ -343,6 +345,7 @@ final class TabButton: NSControl, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        pressUp()   // the session that follows takes the mouse-up
         guard let id = item?.id else { return }
         let pasteboardItem = NSPasteboardItem()
         pasteboardItem.setString(id, forType: .kelpTab)

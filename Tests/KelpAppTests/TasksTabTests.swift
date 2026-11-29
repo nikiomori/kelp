@@ -110,20 +110,7 @@ extension OneAtATime {
         ("", ["Dark diff #design", "Fix the inset", "Ru strings"]), ("nothing like it", [])
     ])
     func theBoardShowsOnlyWhatASearchFinds(find: String, titles: [String]) async throws {
-        _ = NSApplication.shared
-        let app = AppModel()
-        app.repos = [Repo(id: "r", name: "kelp", path: "/tmp/kelp-board-search")]
-        let list = TaskPage(
-            path: "/tmp/kelp-board-search/.kelp/artifacts/tasks/doc.md", slug: "tasks", title: "Tasks · kelp",
-            tasks: [
-                TaskLine(id: "a", text: "Dark diff #design", line: 4, section: "Inbox"),
-                TaskLine(id: "b", text: "Fix the inset", line: 7, section: "Now"),
-                TaskLine(
-                    id: "c", text: "Ru strings", state: .done, line: 9, section: "Now", at: Date().timeIntervalSince1970
-                )
-            ], isList: true, sections: ["Inbox", "Now"])
-        app.latest(TasksEvent.self).byKey["r"] = TasksEvent(repo: "r", pages: [list])
-        defer { app.latest(TasksEvent.self).byKey["r"] = nil }
+        let app = threeTasks()
         let controller = TasksController(model: TasksModel(app: app))
         let model = controller.model
         _ = controller.view
@@ -131,11 +118,11 @@ extension OneAtATime {
         model.source = .all
         model.board = true
         model.find = find
-        func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
         let cards = {
-            all(controller.board.scroll).compactMap { ($0 as? TaskCell)?.accessibilityLabel() }
+            cells(in: controller.board.scroll).compactMap { $0.accessibilityLabel() }
                 .compactMap { $0.split(separator: ",").first.map(String.init) }.sorted()
         }
+        func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
         let said = { all(controller.empty).compactMap { ($0 as? NSTextField)?.stringValue } }
         #expect(
             try await waitFor(5) {
@@ -143,6 +130,78 @@ extension OneAtATime {
                     && said().contains("No Tasks Found") == titles.isEmpty
             }, "\(cards()) \(controller.empty.showing) \(said())")
     }
+
+    /// A window with the Tasks tab keeps its width, in List and in Board view: the board's columns, too many for the
+    /// tab, scroll sideways instead of widening the window.
+    @Test(arguments: [false, true]) func aWindowWithTheTasksTabKeepsItsWidth(board: Bool) async throws {
+        let controller = TasksController(model: TasksModel(app: threeTasks()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable],
+            backing: .buffered, defer: true)
+        window.contentView = NSView()
+        window.contentView?.pin(controller.view)   // held by constraints, as the editor area holds a tab
+        let model = controller.model
+        model.start()
+        model.source = .all
+        model.board = board
+        #expect(try await waitFor(5) { !board || cells(in: controller.board.scroll).count == 3 })
+        window.layoutIfNeeded()
+        #expect(window.frame.width == 900, "the window grew to \(window.frame.width)")
+        let scroll = controller.board.scroll
+        if board {
+            #expect(try #require(scroll.documentView).frame.width > scroll.contentView.bounds.width)
+        }
+    }
+
+    /// A change that leaves a task on the board keeps its card (a search that still finds it, its chat's news): the
+    /// same view, so a card under the pointer or held down stays so. Only what comes or goes is added or taken away.
+    @Test func theBoardKeepsTheCardsOfTasksThatStay() async throws {
+        let controller = TasksController(model: TasksModel(app: threeTasks()))
+        let model = controller.model
+        _ = controller.view
+        model.start()
+        model.source = .all
+        model.board = true
+        let shown = { cells(in: controller.board.scroll).map(ObjectIdentifier.init) }
+        #expect(try await waitFor(5) { shown().count == 3 })
+        let before = Set(shown())
+        model.find = "i"   // all three have an "i"
+        await mainActorTurns()
+        #expect(Set(shown()) == before)
+        model.find = "inset"
+        #expect(try await waitFor(5) { shown().count == 1 })
+        #expect(before.isSuperset(of: shown()))
+        // Each column is as tall as what it holds now, its cards hanging inside it.
+        model.find = ""
+        #expect(try await waitFor(5) { shown().count == 3 })
+        controller.view.layoutSubtreeIfNeeded()
+        for cell in cells(in: controller.board.scroll) {
+            let card = try #require(cell.superview), column = try #require(card.superview)
+            #expect(column.bounds.insetBy(dx: -0.5, dy: -0.5).contains(card.frame), "\(card.frame) in \(column.bounds)")
+        }
+    }
+}
+
+/// An app with one project whose list has three tasks: two open, one done today.
+@MainActor private func threeTasks() -> AppModel {
+    _ = NSApplication.shared
+    let app = AppModel()
+    app.repos = [Repo(id: "r", name: "kelp", path: "/tmp/kelp-board-search")]
+    let list = TaskPage(
+        path: "/tmp/kelp-board-search/.kelp/artifacts/tasks/doc.md", slug: "tasks", title: "Tasks · kelp",
+        tasks: [
+            TaskLine(id: "a", text: "Dark diff #design", line: 4, section: "Inbox"),
+            TaskLine(id: "b", text: "Fix the inset", line: 7, section: "Now"),
+            TaskLine(
+                id: "c", text: "Ru strings", state: .done, line: 9, section: "Now", at: Date().timeIntervalSince1970)
+        ], isList: true, sections: ["Inbox", "Now"])
+    app.latest(TasksEvent.self).byKey["r"] = TasksEvent(repo: "r", pages: [list])
+    return app
+}
+
+/// The task cells under `view`, in its subviews' order.
+@MainActor private func cells(in view: NSView) -> [TaskCell] {
+    ((view as? TaskCell).map { [$0] } ?? []) + view.subviews.flatMap { cells(in: $0) }
 }
 
 /// Writes a picture of `view` once it is laid out.
@@ -229,4 +288,41 @@ extension OneAtATime {
         #expect(await removing.value == confirmed)
         #expect(try String(contentsOfFile: added.path, encoding: .utf8).contains("Dark diff theme") == !confirmed)
     }
+}
+
+/// Before the tab shows, the lines aren't asked for: it says nothing yet, rather than "No Tasks Yet" for a moment, and
+/// the board keeps its empty columns out of sight until the lines are in.
+@MainActor @Test func theTasksTabSaysNothingBeforeItReads() {
+    let controller = TasksController(model: TasksModel(app: AppModel(builtins: [])))
+    controller.model.board = true
+    _ = controller.view
+    #expect(!controller.empty.showing)
+    #expect(controller.board.scroll.isHidden)
+    controller.viewDidAppear()
+    #expect(controller.empty.showing)   // no project: nothing to wait for
+    #expect(!controller.board.scroll.isHidden)
+}
+
+/// A card on the board lights up under the pointer, and goes back to its rest fill when the pointer leaves.
+@MainActor @Test func aBoardCardLightsUnderThePointer() throws {
+    let app = AppModel(builtins: [])
+    let list = TaskPage(
+        path: "/tmp/kelp-board-hover/.kelp/artifacts/tasks/doc.md", slug: "tasks", title: "Tasks",
+        tasks: [TaskLine(id: "a", text: "Fix the inset", line: 4, section: "Inbox")], isList: true,
+        sections: ["Inbox"])
+    let board = TaskBoard(model: TasksModel(app: app))
+    board.show([(.ideas, TaskViews.rows([("r", [list])], session: app.session))])
+    func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+    let card = try #require(all(board.scroll).first { $0 is TaskCell }?.superview)
+    func event(_ type: NSEvent.EventType) throws -> NSEvent {
+        try #require(
+            NSEvent.enterExitEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil))
+    }
+    let rest = card.layer?.backgroundColor
+    card.mouseEntered(with: try event(.mouseEntered))
+    #expect(card.layer?.backgroundColor != rest)
+    card.mouseExited(with: try event(.mouseExited))
+    #expect(card.layer?.backgroundColor == rest)
 }

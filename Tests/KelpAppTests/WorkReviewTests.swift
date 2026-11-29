@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import Foundation
+import TestSupport
 import Testing
 
 @testable import BuiltinWork
@@ -412,4 +413,29 @@ private func sampleWork() -> AgentWork {
     #expect(items(model.diffURI(place, mark: mark))["turn"] == "m1")
     place.worktree = "gone"
     #expect(model.diffURI(place, mark: nil) == nil)
+}
+
+extension OneAtATime {
+    /// A session's first read in the Map tab and the panel: a quick answer shows no wait at all; a slow one shows it
+    /// past a second (a spinner for the Map's tree, not list rows), which then stays its moment before the work shows.
+    @Test(arguments: [false, true])
+    func aFirstReadOfWorkWaitsInViewOnlyWhenSlow(_ slow: Bool) async throws {
+        LoadingView.patience = 0.05
+        LoadingView.held = 0.3
+        defer {
+            LoadingView.patience = 1
+            LoadingView.held = 0.4
+        }
+        let rig = BareApp()
+        let map = WorkMapController(app: rig.app, session: "s1", choices: WorkChoices())
+        _ = map.view   // its first look, with no answer yet
+        map.viewDidAppear()   // out of a window: it reads nothing, and the test answers
+        #expect(!map.loading.showing)
+        if slow { #expect(try await waitFor(10) { map.loading.showing }) }
+        let answered = Date.now
+        map.model.received(sampleWork())
+        #expect(try await waitFor(10) { !map.tree.nodes.isEmpty })
+        #expect(!map.loading.showing)
+        if slow { #expect(Date.now.timeIntervalSince(answered) >= LoadingView.held / 2) }   // held from when it showed
+    }
 }

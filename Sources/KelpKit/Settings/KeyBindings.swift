@@ -288,6 +288,13 @@ struct KeyboardSettings: View {
                     ).monospacedDigit()
                 }
                 .buttonStyle(PointerButtonStyle())
+                // Named by its action, with the keys as its value: by the keys alone, VoiceOver didn't say what for.
+                .accessibilityLabel(entry.title)
+                .accessibilityValue(
+                    recording == entry.id
+                        ? String(localized: "Type shortcut…")
+                        : entry.key.map(KeyBindings.display) ?? String(localized: "None")
+                )
                 .overlay {
                     if recording == entry.id {
                         RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous).strokeBorder(
@@ -306,9 +313,12 @@ struct KeyboardSettings: View {
         }
     }
 
+    /// Starts recording `id`'s keys. The row fades to "Type shortcut…" and back, as it does once a key is set.
     private func record(_ id: String) {
-        stop()
-        recording = id
+        withAnimation(Self.fade) {
+            stop()
+            recording = id
+        }
         recorder = KeyRecorder(in: SettingsWindow.window, key: { ev in take(ev, for: id) }, ended: { stop() })
     }
 
@@ -335,13 +345,14 @@ struct KeyboardSettings: View {
     private func stop() {
         recorder?.stop()
         recorder = nil
-        recording = nil
+        withAnimation(Self.fade) { recording = nil }
     }
+    private static var fade: Animation? { Motion.reduced ? nil : .easeOut(duration: Motion.fast) }
 
     /// Sets a shortcut and shows the key it `shows` on its row at once, fading from "Type shortcut…" (the menu is
     /// rebuilt a moment later, and until then the entries held the old key, which flashed back).
     private func change(_ id: String, to key: KeySpec?, shows: KeySpec?, warning message: String? = nil) {
-        withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) {
+        withAnimation(Self.fade) {
             KeyBindings.set(id, key, in: app.settings)
             warning[id] = message
             stop()

@@ -58,8 +58,6 @@ struct UsageView: View {
         _rows = State(initialValue: rows)
     }
     @State private var rows: [Row]
-    /// The row under the pointer, whose background is grey.
-    @State private var hovered: String?
     /// The row whose card is up, which opens and goes by the hover card's delays.
     @State private var card = LimitCardHover()
 
@@ -121,52 +119,49 @@ struct UsageView: View {
         let pace = app.settings[SettingKeys.usagePace]
         return VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(shown) { row in
-                agentRow(row, resets: resets, pace: pace)
-                    .font(.ui(TextSize.caption))
-                    .opacity(row.stale ? 0.45 : 1)
-                    // Under the pointer the row's background fades to grey, as a list row's does. The grey reaches past
-                    // the row's edges, so nothing moves.
-                    .padding(.horizontal, 4).padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metrics.radiusSM).fill(
-                            hovered == row.id ? Color(nsColor: .fillHover) : .clear)
-                    )
-                    .padding(.horizontal, -4).padding(.vertical, -2)
-                    .animation(Motion.reduced ? nil : .easeOut(duration: Motion.fast), value: hovered)
-                    .contentShape(Rectangle())
-                    .onHover {
-                        hovered = $0 ? row.id : (hovered == row.id ? nil : hovered)
-                        card.hover(row.id, $0)
-                    }
-                    .onTapGesture { card.show(row.id) }   // trackpads, and anyone who'd rather click
-                    .popover(
-                        isPresented: Binding(
-                            get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } }),
-                        arrowEdge: .top
-                    ) {
-                        // With a row per agent, the card is about the agent under the pointer. With one row, the card
-                        // shows every agent, because it's the only way to see the others.
-                        let cards = all ? [row] : used
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(cards) { card in
-                                if card.id != cards.first?.id { Divider() }
-                                Details(
-                                    row: card, forecast: LimitWatch.of(app).forecast, pace: pace,
-                                    bars: barred(card).map(\.kind), others: used.count > 1
-                                ) { line in toggle(line, of: card) }
-                            }
+                // A click shows the card at once: trackpads, and anyone who'd rather click.
+                Button {
+                    card.show(row.id)
+                } label: {
+                    agentRow(row, resets: resets, pace: pace)
+                        .font(.ui(TextSize.caption))
+                        .opacity(row.stale ? Metrics.unavailable : 1)
+                        .padding(.vertical, 2)
+                }
+                // The grey fill under the pointer and the dip when pressed, as a machine's row has them. The grey
+                // reaches past the row's edges, so nothing moves.
+                .buttonStyle(PointerButtonStyle(flush: true))
+                .padding(.vertical, -2)
+                .onHover { card.hover(row.id, $0) }
+                .popover(
+                    isPresented: Binding(
+                        get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } }),
+                    arrowEdge: .top
+                ) {
+                    // With a row per agent, the card is about the agent under the pointer. With one row, the card
+                    // shows every agent, because it's the only way to see the others.
+                    let cards = all ? [row] : used
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(cards) { card in
+                            if card.id != cards.first?.id { Divider() }
+                            Details(
+                                row: card, forecast: LimitWatch.of(app).forecast, pace: pace,
+                                bars: barred(card).map(\.kind), others: used.count > 1
+                            ) { line in toggle(line, of: card) }
                         }
-                        .onHover { card.card($0) }   // the card stays while the pointer is on it
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(   // a row per agent reads its own; one row reads them all, as its card shows
-                        (all ? [row] : used).flatMap { usedRow in
-                            usedRow.lines.map {
-                                String(
-                                    localized:
-                                        "\(usedRow.fullName) \($0.label): \(Int(($0.used * 100).rounded()))% used")
-                            }
-                        }.joined(separator: ", "))
+                    .onHover { card.card($0) }   // the card stays while the pointer is on it
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)   // its press shows the card
+                .accessibilityLabel(   // a row per agent reads its own; one row reads them all, as its card shows
+                    (all ? [row] : used).flatMap { usedRow in
+                        usedRow.lines.map {
+                            String(
+                                localized:
+                                    "\(usedRow.fullName) \($0.label): \(Int(($0.used * 100).rounded()))% used")
+                        }
+                    }.joined(separator: ", "))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

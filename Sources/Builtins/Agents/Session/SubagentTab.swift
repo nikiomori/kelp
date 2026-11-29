@@ -93,9 +93,9 @@ struct SubagentJournalView: View {
 
     private func load() async {
         // Only the first read waits in view; later ones read again under the steps already shown.
-        let wait = model.loaded ? nil : whileSlow { slow = true }
-        let (value, error) = await app.tryCall(SessionSubagentJournal(id: model.session, subagent: model.id))
-        wait?.cancel()
+        let ask = SessionSubagentJournal(id: model.session, subagent: model.id)
+        let (value, error) =
+            model.loaded ? await app.tryCall(ask) : await whileSlow({ slow = true }, during: { await app.tryCall(ask) })
         slow = false
         // A failed read again keeps the steps it showed: the error block is only for a first read.
         if error == nil || model.journal == nil { model.journal = value ?? nil }

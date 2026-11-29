@@ -41854,6 +41854,40 @@
         }
       }
     },
+    "More Info": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробнее"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Infos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más información"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳細情報"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多信息"
+          }
+        }
+      }
+    },
     "Morning triage": {
       "extractionState": "manual",
       "localizations": {
@@ -146498,6 +146532,40 @@
         }
       }
     },
+    "No Chats in 7 Days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет чатов за 7 дней"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Chats in 7 Tagen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay chats en 7 días"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7日間のチャットはありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天内没有对话"
+          }
+        }
+      }
+    },
     "Open Chat": {
       "localizations": {
         "ru": {
@@ -148674,36 +148742,36 @@
         }
       }
     },
-    "↩ Save   ⌘↩ Save and Open": {
+    "↩ Save    ⌘↩ Save and Open": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ записать   ⌘↩ записать и открыть"
+            "value": "↩ записать    ⌘↩ записать и открыть"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ Sichern   ⌘↩ Sichern und öffnen"
+            "value": "↩ Sichern    ⌘↩ Sichern und öffnen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ Guardar   ⌘↩ Guardar y abrir"
+            "value": "↩ Guardar    ⌘↩ Guardar y abrir"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ 保存   ⌘↩ 保存して開く"
+            "value": "↩ 保存    ⌘↩ 保存して開く"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ 保存   ⌘↩ 保存并打开"
+            "value": "↩ 保存    ⌘↩ 保存并打开"
           }
         }
       }

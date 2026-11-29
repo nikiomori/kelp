@@ -61,7 +61,7 @@ final class StartCard: NSView {
         pin(list)
         for view in views {
             if view is NSBox {
-                view.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -40).isActive = true
+                view.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -2 * Metrics.blockGap).isActive = true
             }   // inset like grouped lists
             else {
                 view.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -2 * Self.inset).isActive = true
@@ -94,7 +94,7 @@ final class RunGroup: NSStackView {
 
     private func show(_ run: [NewTabChoices.Action]) {
         settleInPage {
-            isHidden = run.isEmpty
+            hideInPage(run.isEmpty)
             let card = StartCard(rows: run.map(StartRow.init), columns: 2)
             setViews([head, card], in: .top)
             head.leadingAnchor.constraint(equalTo: leadingAnchor, constant: StartView.headInset).isActive = true
@@ -108,6 +108,14 @@ extension NSView {
     func settleInPage(_ change: () -> Void) {
         guard let page = superview as? NSStackView else { return change() }
         page.settle(change)
+    }
+
+    /// Hides or shows this part of the start page in a `settle`. A part that hides leaves its picture fading where it
+    /// stood (`Motion.base`) while the parts after it slide up, so it doesn't vanish from under them. Call it before
+    /// the part's content changes, so the picture is of what it showed.
+    func hideInPage(_ hidden: Bool) {
+        if hidden, !isHidden, let page = superview { leaveGhost(in: page) }
+        isHidden = hidden
     }
 }
 
@@ -129,6 +137,7 @@ extension NSStackView {
             view.alphaValue = 0
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = Motion.appear
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)   // what comes in eases out
                 view.animator().alphaValue = 1
             }
         }
@@ -139,8 +148,8 @@ extension NSStackView {
 @MainActor
 final class StartRow: PointerControl {
 
-    /// The distance from the edge of the row's highlight to its icon.
-    static let inset: CGFloat = 10
+    /// The distance from the edge of the row's highlight to its icon, as a palette row's (`QuickOpenCell`).
+    static let inset = Metrics.gapWide
 
     convenience init(_ a: NewTabChoices.Action) {
         self.init(image: .symbol(a.symbol), title: a.title, shortcut: a.key.map(KeyBindings.display), action: a.run)
@@ -200,7 +209,7 @@ final class TemplateGroup: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        spacing = 6
+        spacing = Metrics.gap
         show(file: [])
         Task { [weak self] in
             let file = await LayoutTemplates(app: app).fromFile(worktree)
@@ -211,7 +220,7 @@ final class TemplateGroup: NSStackView {
 
     private func show(file: [LayoutTemplate]) {
         let store = store, w = workspace, saved = store.all(w.repoId)
-        isHidden = saved.isEmpty && file.isEmpty
+        hideInPage(saved.isEmpty && file.isEmpty)
         let rows = (saved.map { ($0, true) } + file.map { ($0, false) }).map { t, mine in
             let row = StartRow(
                 image: .symbol("rectangle.split.2x1"), title: t.name, detail: store.summary(t), shortcut: nil
@@ -228,7 +237,7 @@ final class TemplateGroup: NSStackView {
                         action: String(localized: "Delete"), destructive: true)
                     guard sure else { return }
                     store.delete(t.name, in: w.repoId)
-                    self?.show(file: file)
+                    self?.settleInPage { self?.show(file: file) }
                 }
             }
             return row

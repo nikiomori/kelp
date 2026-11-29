@@ -42,7 +42,8 @@ final class TasksController: NSViewController {
     private lazy var failureBar = FailureBar { [weak self] in self?.readAgain() }
     private lazy var proposals = TaskProposalBar(model: model)
     let empty = EmptyStateView()
-    private let loading = LoadingView(rows: true, rowHeight: Metrics.rowTwoLine)
+    /// The wait: the list's rows to come, or a spinner over the board, which has no rows.
+    private let loading = LoadingView(rows: true, rowHeight: Metrics.rowTwoLine), boardLoading = LoadingView()
     private var shown = false
     lazy var quickLook = QuickLookList { [weak self] in
         self?.list.chosen.map { URL(fileURLWithPath: $0.pageFile) }
@@ -84,6 +85,7 @@ final class TasksController: NSViewController {
         content.pin(board.scroll)
         empty.place(in: content)
         loading.place(in: content)
+        boardLoading.place(in: content)
         let root = NSView()
         // The bars over the rows are as tall as what they say, and take no room while hidden.
         let bars = NSStackView(views: [failureBar, proposals])
@@ -140,7 +142,10 @@ final class TasksController: NSViewController {
         super.viewDidAppear()
         shown = true
         model.start()
-        if model.waiting, model.rows.isEmpty { loading.wait(String(localized: "Reading the tasks…")) }
+        reload()   // what was put up before the lines were asked for said nothing yet
+        if model.waiting, model.rows.isEmpty {
+            (asBoard ? boardLoading : loading).wait(String(localized: "Reading the tasks…"))
+        }
     }
     override func viewDidDisappear() {
         super.viewDidDisappear()
@@ -164,12 +169,12 @@ final class TasksController: NSViewController {
             day: { day in
                 TaskRows.day(day)
             })
-        // The logbook is a list of days: it has no board.
-        let asBoard = model.board && model.source != .journal
+        // Until the tab shows, the lines aren't asked for: no list says it's empty yet.
+        let waiting = (model.waiting || !shown) && rows.isEmpty
         views.selectedSegment = model.board ? 1 : 0
         views.setEnabled(model.source != .journal, forSegment: 1)
         list.scroll.isHidden = asBoard
-        board.scroll.isHidden = !asBoard
+        board.scroll.isHidden = !asBoard || waiting   // its empty columns would say there are no tasks
         let columns =
             asBoard
             ? TaskViews.board(rows, model.source, find: model.find, projectName: model.projectName, inPR: model.inPR)
@@ -177,16 +182,25 @@ final class TasksController: NSViewController {
         if asBoard { board.show(columns) } else { list.show(sections) }
         failureBar.show(model.failures.isEmpty ? nil : model.failures.joined(separator: "; "))
         proposals.show(rows)
-        if !rows.isEmpty || !model.waiting { loading.show(nil) }
+        if !waiting {
+            for view in [loading, boardLoading] {
+                Task {
+                    await view.settled()
+                    view.show(nil)
+                }
+            }
+        }
         // A board keeps its empty columns, unless a search found nothing.
         let found = !searching || columns.contains { !$0.rows.isEmpty }
-        let none = (asBoard ? rows.isEmpty || !found : sections.isEmpty) && !(model.waiting && rows.isEmpty)
+        let none = (asBoard ? rows.isEmpty || !found : sections.isEmpty) && !waiting
         let record = NSButton(title: String(localized: "New Task…"), target: self, action: #selector(newTask))
         empty.show(
             none ? emptyTitle(rows) : nil, symbol: "checklist", text: none ? emptyText(rows) : nil,
             buttons: rows.isEmpty || model.source == .inbox ? [record] : [])
     }
 
+    /// The logbook is a list of days: it has no board.
+    private var asBoard: Bool { model.board && model.source != .journal }
     private var searching: Bool { !model.find.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private func emptyTitle(_ rows: [TaskRow]) -> String {

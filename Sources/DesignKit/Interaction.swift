@@ -36,11 +36,13 @@ extension NSView {
     }
 
     /// Slides what the view shows next in over what it showed, from the right (`forward`) or the left, as a list of
-    /// another place comes in; under Reduce Motion it fades in instead. Call it right before swapping its content.
+    /// another place comes in; under Reduce Motion the new content just shows. Call it right before swapping the
+    /// content.
     public func slide(forward: Bool, _ duration: TimeInterval = Motion.base) {
+        guard !Motion.reduced else { return }   // the new content just shows
         wantsLayer = true
         let transition = CATransition()
-        transition.type = Motion.reduced ? .fade : .push
+        transition.type = .push
         transition.subtype = forward ? .fromRight : .fromLeft
         transition.duration = duration
         transition.timingFunction = Motion.soft

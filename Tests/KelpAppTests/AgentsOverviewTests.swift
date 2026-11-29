@@ -2,6 +2,7 @@ import AppKit
 import Core
 import Foundation
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -274,4 +275,52 @@ private let dayChats = [
             using: .png, properties: [:])
         try png?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
     }
+}
+
+/// Under the pointer a card's actions take its figures' place: it is as tall as at rest, so nothing under it moves.
+@MainActor @Test func aCardKeepsItsHeightUnderThePointer() {
+    let (app, model) = madeUpDay()
+    let cards = model.cards, hours = model.hours(cards)
+    for card in cards {
+        func height(hovered: Bool) -> CGFloat {
+            NSHostingView(
+                rootView: OverviewCardView(card: card, hours: hours, app: app, hovered: hovered) { _ in }
+                    .frame(width: 300)
+            ).fittingSize.height
+        }
+        #expect(height(hovered: true) == height(hovered: false), "\(card.session.displayTitle)")
+    }
+}
+
+/// Today and 7 Days are read apart: switching drops what the other span read, so the page waits for its own history
+/// rather than showing today's figures under the week's labels. A read again of the same span keeps what is shown.
+@MainActor @Test func anotherSpanIsReadAnew() {
+    let (_, model) = madeUpDay()
+    let today = model.since
+    model.begin(since: today)
+    #expect(model.loaded && !model.history.isEmpty)
+    model.begin(since: today.addingTimeInterval(-6 * 86400))
+    #expect(!model.loaded && model.history.isEmpty)
+}
+
+/// A read cancelled by the next status change leaves the page as it was: no error, the turns and the loaded state
+/// kept. It used to show the cancellation as a failure and empty every card's last turn.
+@MainActor @Test func aCancelledReadChangesNothing() async throws {
+    let path = tmp().path + "/kelp-ov-\(getpid()).sock"
+    let server = try Unix.listen(path)   // never accepted: nothing ever answers
+    defer {
+        close(server)
+        unlink(path)
+    }
+    let (app, model) = madeUpDay()
+    let client = try RPCClient(socket: path)
+    defer { client.close() }
+    app.daemon.use(client)
+    model.loaded = false
+    let turns = model.turns.mapValues(\.seconds)
+    let read = Task { await model.load(since: model.since) }
+    read.cancel()
+    await read.value
+    #expect(model.failed == nil && !model.loaded)
+    #expect(model.turns.mapValues(\.seconds) == turns && !turns.isEmpty)
 }

@@ -132,7 +132,8 @@ final class AgentSummary: NSView {
     /// beside it. Everything stays a gap short of Add Project.
     override func layout() {
         super.layout()
-        let capsuleWidth = asking ? title.intrinsicContentSize.width + 12 + Metrics.gap + 22 + Metrics.gap : 0
+        let inRow = !capsule.isHidden   // also while it fades out
+        let capsuleWidth = inRow ? title.intrinsicContentSize.width + 12 + Metrics.gap + 22 + Metrics.gap : 0
         let room = bounds.width - Metrics.gap - row.edgeInsets.left - capsuleWidth
         let peek = segments.first { $0.peek != nil }
         func width(_ set: [SummarySegment], _ level: Int) -> CGFloat {
@@ -156,20 +157,43 @@ final class AgentSummary: NSView {
         }
     }
 
-    /// Hides the capsule once the last question is answered. It fades out before it gives its room to the counts.
+    /// Hides the capsule once the last question is answered: it fades out, then the counts slide into its room.
     private func dismissCapsule() {
-        guard window != nil, !Motion.reduced else { return capsule.isHidden = true }
+        guard window != nil, !Motion.reduced else {
+            capsule.isHidden = true
+            return placeRow()
+        }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Motion.fast
             capsule.animator().alphaValue = 0
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {   // AppKit ends the group on the main thread
                 guard let self, !self.asking else { return }
+                let places = self.rowPlaces()
                 self.capsule.isHidden = true
                 self.capsule.alphaValue = 1
-                self.needsLayout = true
+                self.placeRow(sliding: places)
             }
         }
+    }
+
+    /// Sets the heading and the row's inset for whether the capsule is in the row (also while it fades out). What
+    /// stood at `places` (`rowPlaces`) slides from there as the capsule comes or goes, not jumping by its width.
+    private func placeRow(sliding places: [(NSView, NSPoint)] = []) {
+        let any = SummaryKind.allCases.contains { !counts[$0].isEmpty }, inRow = !capsule.isHidden
+        heading.isHidden = inRow || any
+        // When the counts are alone in the row, their words line up with the icons' column (a count's mark has its
+        // own padding). Beside the capsule, they stand a step from it.
+        row.edgeInsets.left = inRow ? 0 : any ? Metrics.gapWide - Metrics.gap : Metrics.gapWide
+        needsLayout = true
+        guard !places.isEmpty, window != nil else { return }
+        layoutSubtreeIfNeeded()
+        for (view, place) in places where !view.isHidden { view.slide(from: place, duration: Motion.base) }
+    }
+
+    /// Where the heading and the counts on show stand now, for `placeRow` after the capsule comes or goes.
+    private func rowPlaces() -> [(NSView, NSPoint)] {
+        ([heading] + segments as [NSView]).filter { !$0.isHidden }.map { ($0, $0.placeInWindow) }
     }
 
     func update() {
@@ -184,6 +208,7 @@ final class AgentSummary: NSView {
         // but keeps its number.
         let counted = inbox.counted, wasShown = !capsule.isHidden
         asking = !counted.isEmpty
+        let places = asking && !wasShown ? rowPlaces() : []   // the capsule comes: what's in the row moves over
         if asking, capsule.isHidden || capsule.alphaValue < 1 {
             capsule.fadeIn(Motion.base)   // fades in, or comes back while it was fading out
         } else if !asking, wasShown {
@@ -211,15 +236,11 @@ final class AgentSummary: NSView {
 
         counts = SummaryCounts(chats: app.sessions, done: queue)
         notice()
-        let any = SummaryKind.allCases.contains { !counts[$0].isEmpty }
         for segment in segments {
             segment.say(counts.words(segment.kind))
             segment.peek = peekWords(segment.kind)
         }
-        heading.isHidden = asking || any
-        // When the counts are alone in the row, their words line up with the icons' column (a count's mark has its
-        // own padding). Beside the capsule, they stand a step from it.
-        row.edgeInsets.left = asking ? 0 : any ? Metrics.gapWide - Metrics.gap : Metrics.gapWide
+        placeRow(sliding: places)
         card.refresh(counts)
         relight()
         let timed = !counts[.working].isEmpty || !counts[.quiet].isEmpty

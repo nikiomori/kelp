@@ -45,7 +45,11 @@ final class CapsuleSegment: PointerButton {
     }
     private func follow(_ on: Bool) {
         pointed = on
-        if let images { image = on ? images.pointed : images.atRest }
+        guard let images else { return }
+        let next = on ? images.pointed : images.atRest
+        guard next !== image else { return }
+        crossfade()   // the logo's colour comes as the fill under it fades in, not in one frame
+        image = next
     }
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)

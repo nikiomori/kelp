@@ -27,19 +27,19 @@ private final class RowActions: HoverActions {
     }
 }
 
+/// Lays `views` out in a row across `cell`, and returns the row's leading and trailing constraints.
 @MainActor @discardableResult
 private func pinRow(
     _ cell: NSView, _ views: [NSView], leading: CGFloat, onBottom title: NSView? = nil
-) -> NSLayoutConstraint {
+) -> (lead: NSLayoutConstraint, trail: NSLayoutConstraint) {
     let row = NSStackView(views: views)
     row.spacing = Metrics.gap
     row.alignment = .centerY
     row.translatesAutoresizingMaskIntoConstraints = false
     cell.addSubview(row)
     let lead = row.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: leading)
-    NSLayoutConstraint.activate([
-        lead, row.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Metrics.inset)
-    ])
+    let trail = row.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Metrics.inset)
+    NSLayoutConstraint.activate([lead, trail])
     // A section title stands 4 pt over its row's bottom, as `SectionHeading` sets it (decision 122), whatever the
     // buttons beside it; rows centre.
     if let title {
@@ -47,7 +47,7 @@ private func pinRow(
     } else {
         row.centerYAnchor.constraint(equalTo: cell.centerYAnchor).isActive = true
     }
-    return lead
+    return (lead, trail)
 }
 
 /// A section's header row, drawn as `SectionHeading` draws one (the title on the row's bottom, its count after it),
@@ -64,6 +64,7 @@ final class SectionCell: NSTableCellView, Hoverable {
     private let capsule = CountCapsule()
     private let detailField = NSTextField(labelWithString: "")
     private var open = true
+    private var trail: NSLayoutConstraint?
     /// Whether the section is open. Setting it turns the chevron from what it showed.
     var expanded: Bool {
         get { open }
@@ -97,7 +98,7 @@ final class SectionCell: NSTableCellView, Hoverable {
         detailField.setContentCompressionResistancePriority(.init(240), for: .horizontal)
         // The row starts at the panel's edge, as the header's branch does.
         let line: [NSView] = [chevron, titleField, capsule, NSView(), actions, detailField]
-        pinRow(self, line, leading: Metrics.inset, onBottom: titleField)
+        trail = pinRow(self, line, leading: Metrics.inset, onBottom: titleField).trail
         showChevron()
     }
     convenience init(title: String, count: Int?, expanded: Bool, actions rowActions: [RowAction]) {
@@ -116,6 +117,8 @@ final class SectionCell: NSTableCellView, Hoverable {
         detailField.attributedStringValue = detail ?? NSAttributedString()
         detailField.isHidden = detail == nil
         actions.show(rowActions)
+        // Ending on its actions, the row ends them at a bar's inset, as a list row's do; words end at the panel's.
+        trail?.constant = -(detail == nil && !rowActions.isEmpty ? Metrics.insetTrailing : Metrics.inset)
         busy = false
         hovering = false
         actions.shown = false
@@ -174,7 +177,8 @@ final class FileCell: NSTableCellView, Hoverable {
         mark.contentTintColor = .secondaryLabelColor   // grey, so it isn't read as the orange M beside it
         number.font = .uiDigits(TextSize.micro, weight: .semibold)
         number.textColor = .secondaryLabelColor
-        leading = pinRow(self, [icon, name, dir, NSView(), actions, mark, number, letterField], leading: Metrics.inset)
+        let line: [NSView] = [icon, name, dir, NSView(), actions, mark, number, letterField]
+        leading = pinRow(self, line, leading: Metrics.inset).lead
     }
     required init?(coder: NSCoder) { fatalError() }
 

@@ -425,6 +425,8 @@ final class TabStrip: NSView {
     @objc private func stripScrolled() {
         fadeEdges()
         locateChosen()
+        // The tabs moved under a pointer that stayed still, and AppKit tells them only when it next moves.
+        for button in buttons { button.followPointer() }
     }
     /// Sets the agent that the button beside "+" starts (nil when no agent CLI was found, and the button hides). Its
     /// icon is grey and faint at rest, no heavier than the "+" beside it, as a mark that isn't a state must be here;

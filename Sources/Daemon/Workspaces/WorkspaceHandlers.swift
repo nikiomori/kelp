@@ -262,7 +262,7 @@ extension RepoWorktreeSizes: Handled {
         }.map { worktree in
             Item(
                 path: worktree.path, bytes: try Self.du(worktree.path),
-                removable: !worktree.locked && !ours.contains(Self.real(worktree.path))
+                removable: !worktree.locked && !ours.contains(Paths.realNearest(worktree.path))
                     && (try? Git.isDirty(worktree.path, remotes: workspaces.remotes)) == false
                     && (try? Git.commitsOnNoBranch(worktree.path, remotes: workspaces.remotes)) == 0)
         }.sorted { $0.bytes > $1.bytes }
@@ -271,9 +271,8 @@ extension RepoWorktreeSizes: Handled {
     /// Returns the real paths of Kelp's own worktree workspaces (made by older versions). git prints real paths, while
     /// the store keeps them as they were created.
     static func ours(_ store: Store, _ repo: Repo) throws -> Set<String> {
-        Set(try store.worktrees(repo: repo.id).map { real($0.path) })
+        Set(try store.worktrees(repo: repo.id).map { Paths.realNearest($0.path) })
     }
-    static func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
 
     /// Returns the bytes on disk as `du` counts them, which takes about a second for 16 GB of build products.
     /// Unreadable files leave out only themselves. A `du` that failed throws (`DiskUsage.du`), because a failure isn't

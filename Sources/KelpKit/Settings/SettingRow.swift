@@ -13,13 +13,20 @@ struct SettingRow: View {
     var reveal: (() -> Void)?
     /// The value for this language's files, kept in its block.
     var language: String?
+    /// Whether another row of its group has a tile: a row without one keeps the tile's room, so every title in the
+    /// group starts in one column.
+    var tiled: Bool
     @Environment(AppModel.self) var app
     var store: SettingsStore { app.settings }
-    init(spec: SettingSpec, language: String? = nil, reveal: (() -> Void)? = nil) {
+    init(spec: SettingSpec, language: String? = nil, tiled: Bool = false, reveal: (() -> Void)? = nil) {
         self.spec = spec
         self.language = language
+        self.tiled = tiled
         self.reveal = reveal
     }
+
+    /// Whether a group of `rows` lines its titles up after a tile's room (`tiled`).
+    static func tiled(_ rows: [SettingSpec]) -> Bool { rows.contains { $0.icon != nil } }
 
     var body: some View {
         marked
@@ -41,7 +48,11 @@ struct SettingRow: View {
 
     private var title: some View {
         HStack(spacing: Metrics.gap) {
-            if let icon = spec.icon { SettingsIcon(symbol: icon.symbol, tint: icon.tint) }
+            if let icon = spec.icon {
+                SettingsIcon(symbol: icon.symbol, tint: icon.tint)
+            } else if tiled {
+                Color.clear.frame(width: Metrics.iconMenu, height: Metrics.iconMenu).accessibilityHidden(true)
+            }
             Text(loc(spec.title))
             if let help = spec.help ?? spec.description { HelpMark(text: loc(help)) }
             if changed {
@@ -117,7 +128,8 @@ struct SettingRow: View {
             }
         case .enum where spec.look == .segments:
             // The segments sit beside the label, as a menu would, because a segmented picker of its own goes under a
-            // two-line label.
+            // two-line label. They and the title are centred on each other: the segments have no text baseline, so by
+            // baseline they hung under the title.
             let options = Self.shown(Self.options(spec), string() ?? "")
             LabeledContent {
                 Segments(
@@ -125,9 +137,11 @@ struct SettingRow: View {
                     name: loc(spec.title),
                     selection: Binding(
                         get: { options.firstIndex(of: string() ?? "") ?? -1 },
-                        set: { if options.indices.contains($0) { put(.string(options[$0])) } }))
+                        set: { if options.indices.contains($0) { put(.string(options[$0])) } })
+                )
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
-                title
+                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }
         case .enum:
             Picker(selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) })) {
@@ -159,11 +173,14 @@ struct SettingRow: View {
                 title
             }
         case .string, .unknown:
+            // Centred on each other, as the number row is: by baseline, the title rode above the field's text.
             LabeledContent {
                 SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc)).frame(
-                    width: 220)
+                    width: 220
+                )
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
-                title
+                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }
         }
     }

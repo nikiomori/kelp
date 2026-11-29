@@ -75,13 +75,14 @@ extension QuickOpen {
         let app = self.app, path = url.path
         let root = app.worktree(holding: path)?.path ?? url.deletingLastPathComponent().path
         symbolLoad?.cancel()
-        waitForSymbols()
+        let reading = readingSymbols()
         symbolLoad = Task { [weak self] in
-            var found = await app.quiet(LSPSymbols(root: root, path: path)) ?? []
-            if found.isEmpty, ["md", "markdown"].contains(url.pathExtension.lowercased()),
-                let text = await app.quiet(FilesRead(path: path))?.text
-            {
-                found = Self.headings(text)
+            let found = await whileSlow(reading) {
+                let found = await app.quiet(LSPSymbols(root: root, path: path)) ?? []
+                guard found.isEmpty, ["md", "markdown"].contains(url.pathExtension.lowercased()),
+                    let text = await app.quiet(FilesRead(path: path))?.text
+                else { return found }
+                return Self.headings(text)
             }
             guard let self, !Task.isCancelled else { return }
             let tab = app.workbench.editor?.focusedContent
@@ -110,9 +111,11 @@ extension QuickOpen {
         let app = self.app, path = url.path
         let root = app.worktree(holding: path)?.path ?? url.deletingLastPathComponent().path
         symbolLoad?.cancel()
-        waitForSymbols()
+        let reading = readingSymbols()
         symbolLoad = Task { [weak self] in
-            let found = await app.quiet(LSPWorkspaceSymbols(root: root, path: path, query: q)) ?? []
+            let found = await whileSlow(reading) {
+                await app.quiet(LSPWorkspaceSymbols(root: root, path: path, query: q)) ?? []
+            }
             guard let self, !Task.isCancelled, case .everywhere(let now)? = Prefix(field.stringValue), now == q else {
                 return
             }
@@ -129,16 +132,18 @@ extension QuickOpen {
         }
     }
 
-    /// Clears the rows while the language server answers, so ↩ can't open what was listed before, and names the wait
-    /// if it takes over a second (a cold server). The answer always brings rows or a heading, so no rows means waiting.
-    private func waitForSymbols() {
-        setRows([], grouped: false)
+    /// What says the symbols are being read, for `whileSlow` while the language server answers: once that has taken a
+    /// second (a cold server), a heading with a spinner takes the rows' place. Until then the rows stay, and ↩ waits
+    /// for the answer (`symbolLoad`) rather than open what was listed before.
+    func readingSymbols() -> @MainActor () -> Void {
         let asked = field.stringValue
-        whileSlow { [weak self] in
-            guard let self, field.stringValue == asked, rows.isEmpty else { return }
-            setRows([], grouped: false, heading: String(localized: "Reading the symbols…"))
+        return { [weak self] in
+            guard let self, field.stringValue == asked else { return }
+            setRows([], grouped: false, heading: Self.readingSymbols)
         }
     }
+    /// The heading a spinner stands beside (`QuickOpenTable`).
+    static let readingSymbols = String(localized: "Reading the symbols…")
 
     private func showSymbols(_ items: [Item], _ query: String) {
         let found = query.isEmpty ? items : items.filter { Self.wordScore($0.title, query) != nil }

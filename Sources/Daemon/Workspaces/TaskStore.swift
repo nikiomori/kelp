@@ -9,9 +9,10 @@ enum TaskStore {
     /// The folder of the project's list in `.kelp/artifacts`.
     static let listSlug = "tasks"
 
-    /// Whether `path` is a project's list (`tasks/doc.md`), not a page a task grew into.
+    /// Whether `path` is a project's list (`tasks/doc.md`), not a page a task grew into. As it really is, as `read`
+    /// takes it: a link to the list's folder is the list.
     static func isList(_ path: String) -> Bool {
-        URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent == listSlug
+        URL(fileURLWithPath: Paths.realNearest(path)).deletingLastPathComponent().lastPathComponent == listSlug
     }
 
     /// The project `repoId` names, or the one whose workspace holds `cwd`.
@@ -211,7 +212,7 @@ extension TaskChange: Handled {
             // refuses the move with the task still where it was.
             let source = try TaskLines.remove(text, task)
             let target = move == path ? source : try TaskStore.read(move)
-            let (moved, at) = TaskLines.add(line, under: under, to: target, newSection: under ?? "Inbox")
+            let (moved, at) = TaskLines.add(line, under: under, to: target, newSection: (names ?? .english).inbox)
             try moved.write(toFile: move, atomically: true, encoding: .utf8)
             if move != path { try source.write(toFile: path, atomically: true, encoding: .utf8) }
             line.line = at

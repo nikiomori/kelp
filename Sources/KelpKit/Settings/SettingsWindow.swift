@@ -206,7 +206,9 @@ struct SettingsIcon: View {
             .frame(width: Metrics.iconMenu, height: Metrics.iconMenu)
             .background(
                 Color(nsColor: tint).gradient,
-                in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+                in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
+            )
+            .accessibilityHidden(true)   // a picture beside the title, which VoiceOver reads
     }
 }
 
@@ -228,6 +230,8 @@ private struct SectionForm: View {
                     let rows = groups[index].1.filter {
                         (language.isEmpty || $0.perLanguage == true) && store.meets($0.requires)
                     }
+                    // Its titles keep one column whichever of its rows show.
+                    let tiled = SettingRow.tiled(groups[index].1)
                     // A group whose own view does the setting (a list that picks a model) shows with no rows.
                     let shown = groups[index].0.flatMap { language.isEmpty ? section.previews[$0] : nil }
                     if rows.isEmpty && shown == nil {
@@ -235,12 +239,12 @@ private struct SectionForm: View {
                     } else if let title = groups[index].0 {
                         TitledSection(verbatim: loc(title)) {
                             section.previews[title]?()
-                            ForEach(rows) { row($0) }
+                            ForEach(rows) { row($0, tiled: tiled) }
                         }.id(title)
                     } else {
                         Section {
                             section.previews[""]?()
-                            ForEach(rows) { row($0) }
+                            ForEach(rows) { row($0, tiled: tiled) }
                         }
                     }
                 }
@@ -252,8 +256,8 @@ private struct SectionForm: View {
         }
     }
 
-    private func row(_ spec: SettingSpec) -> SettingRow {
-        SettingRow(spec: spec, language: language.isEmpty ? nil : language)
+    private func row(_ spec: SettingSpec, tiled: Bool) -> SettingRow {
+        SettingRow(spec: spec, language: language.isEmpty ? nil : language, tiled: tiled)
     }
 
     private func go(_ scroller: ScrollViewProxy) {
@@ -277,7 +281,9 @@ private struct SearchResults: View {
             }
             ForEach(found) { result in
                 TitledSection(verbatim: result.title) {
-                    ForEach(result.specs) { spec in SettingRow(spec: spec) { open(result.section.id) } }
+                    ForEach(result.specs) { spec in
+                        SettingRow(spec: spec, tiled: SettingRow.tiled(result.specs)) { open(result.section.id) }
+                    }
                     ForEach(result.screens, id: \.self) { word in
                         // The word goes along, so the Agent Catalog opens on the agent it names (it has no search of
                         // its own).

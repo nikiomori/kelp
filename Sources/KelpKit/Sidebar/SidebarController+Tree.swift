@@ -54,8 +54,9 @@ extension SidebarController {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
     }
 
-    /// Same shape → refresh the visible cells; new shape → reload, keeping expansion and selection.
-    func refresh() {
+    /// Same shape → refresh the visible cells; new shape → reload, keeping expansion and selection. Rows that come or
+    /// go fade and the rest make room, unless the reload isn't `moving` (the whole list slides to another profile).
+    func refresh(moving: Bool = true) {
         let next = build()
         // A project's row also stands for its one workspace. When that workspace arrives after the project (or
         // changes), the nodes must be new. Otherwise `workspaceNode` doesn't find the row for the workspace on screen,
@@ -75,7 +76,7 @@ extension SidebarController {
             return
         }
         let before = shownRows(), places = rowPlaces(), cardFrames = cards.mapValues(\.frame)
-        leaveGhosts(of: before, next: next)
+        if moving { leaveGhosts(of: before, next: next) }
         roots = next
         shape = nextShape
         syncing = true
@@ -88,6 +89,7 @@ extension SidebarController {
         // The cells were made before their rows expanded. The cards go where the rows are now.
         instantly { updateVisibleCells() }
         syncSelection()
+        guard moving else { return }
         settle(from: before)
         closeUp(after: before, rows: places, cards: cardFrames)
     }

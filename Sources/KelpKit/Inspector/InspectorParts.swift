@@ -138,7 +138,12 @@ final class PanelIcon: NSButton {
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
     }
 
-    override var state: NSControl.StateValue { didSet { needsDisplay = true } }
+    override var state: NSControl.StateValue {
+        didSet {
+            if state != oldValue, window != nil { crossfade(Motion.base) }   // brightens as the pill glides to it
+            needsDisplay = true
+        }
+    }
     override var isHighlighted: Bool { didSet { needsDisplay = true } }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
@@ -222,7 +227,11 @@ final class PanelIcon: NSButton {
         }
         guard let window, let row = superview else { return super.mouseDown(with: event) }
         isHighlighted = true
-        defer { isHighlighted = false }
+        pressDown()   // held, it dips as every control does, and springs back when let go or dragged
+        defer {
+            isHighlighted = false
+            pressUp()
+        }
         var dragging = false, at = event.locationInWindow
         while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             at = next.locationInWindow
@@ -230,6 +239,7 @@ final class PanelIcon: NSButton {
             guard dragging || hypot(at.x - event.locationInWindow.x, at.y - event.locationInWindow.y) > 3 else {
                 continue
             }
+            if !dragging { pressUp() }
             dragging = true
             isHighlighted = false
             moved?(row.convert(at, from: nil))
@@ -237,7 +247,6 @@ final class PanelIcon: NSButton {
         if dragging {
             dropped?()
         } else if bounds.contains(convert(at, from: nil)) {
-            pressBounce()
             sendAction(action, to: target)
         }
     }

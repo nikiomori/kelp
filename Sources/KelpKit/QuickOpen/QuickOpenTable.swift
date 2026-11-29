@@ -50,6 +50,10 @@ extension QuickOpen {
         table.scrollRowToVisible(row)
     }
     @objc func activate() { choose(split: false) }
+    private func spin(_ spinner: NSProgressIndicator, _ on: Bool) {
+        spinner.isHidden = !on
+        if on { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+    }
     /// A click only selects a row (a double-click opens it), but with ⇧ it opens the row beside, in a split, as ⇧↩
     /// does. A row with nothing to open beside (a command, a setting) stays selected.
     @objc func clicked() { click(with: NSApp.currentEvent?.modifierFlags ?? []) }
@@ -88,19 +92,26 @@ extension QuickOpen {
         guard case .item(let it) = rows[row] else {
             guard case .heading(let group) = rows[row] else { return nil }
             let id = NSUserInterfaceItemIdentifier("quickOpen.heading")
+            // The symbols being read have a spinner beside their heading.
+            let reading = group == Self.readingSymbols
             if let header = table.makeView(withIdentifier: id, owner: nil) as? NSStackView,
-                let heading = header.arrangedSubviews.first as? NSTextField
+                let heading = header.arrangedSubviews.first as? NSTextField,
+                let spinner = header.arrangedSubviews.last as? NSProgressIndicator
             {
                 heading.stringValue = loc(group)
+                spin(spinner, reading)
                 return header
             }
             let heading = NSTextField(labelWithString: loc(group))
             heading.font = .ui(TextSize.caption, weight: .semibold)
             heading.textColor = .secondaryLabelColor
-            let header = NSStackView(views: [heading])
+            let spinner = NSProgressIndicator.small()
+            spin(spinner, reading)
+            let header = NSStackView(views: [heading, spinner])
+            header.spacing = Metrics.gap
             header.identifier = id
             // At the rows' left edge, the palette's one edge.
-            header.edgeInsets = NSEdgeInsets(top: 6, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
+            header.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
             return header
         }
         let cell = table.makeView(withIdentifier: QuickOpenCell.id, owner: nil) as? QuickOpenCell ?? QuickOpenCell()

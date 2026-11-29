@@ -49,3 +49,16 @@ import Testing
     rig.app.land(PRsEvent(repo: rig.workspace.repoId, error: "GitHub CLI isn't signed in — run gh auth login."))
     #expect(await shown("#") == ["GitHub CLI isn't signed in — run gh auth login."])
 }
+
+/// Attach to tmux names its wait only once the sessions take a second: a quick answer comes with nothing flashing
+/// before it.
+@MainActor @Test func tmuxSessionsComeWithoutAFlashOfTheirWait() async throws {
+    let rig = try await AppRig()
+    defer { rig.done() }
+    rig.app.workbench.workspaceId = rig.workspace.id
+    let open = rig.app.quickOpen
+    open.showTmux()
+    let headings = open.rows.compactMap { if case .heading(let h) = $0 { h } else { nil } }
+    #expect(headings.isEmpty)
+    open.hide()
+}

@@ -28,11 +28,11 @@ struct LanguagesSettings: View {
                 TextField("Search", text: $typed, prompt: Text("Search languages and servers"))
                     .labelsHidden()
             } footer: {
-                if !known, slow {
+                if slow {
                     LoadingLine(String(localized: "Reading the language servers…"), size: TextSize.caption)
                 }
             }
-            if known {
+            if known, !slow {   // a wait on screen stays its moment
                 group(String(localized: "In This Project"), here, in: root, asks: true)
                 group(String(localized: "Installed"), have, in: root)
                 group(String(localized: "Not Installed"), lack, in: root)
@@ -43,10 +43,15 @@ struct LanguagesSettings: View {
         }
         .formStyle(.grouped)
         .task {
-            let wait = whileSlow { slow = true }
-            if let worktree = app.worktree(app.workbench.workspaceId) { await lsp.scan(worktree) }
-            await lsp.refresh(lsp.projectRoot)
-            wait.cancel()
+            // Servers known from before stand at once: only a first read waits.
+            let first = !known
+            await whileSlow {
+                slow = first
+            } during: {
+                if let worktree = app.worktree(app.workbench.workspaceId) { await lsp.scan(worktree) }
+                await lsp.refresh(lsp.projectRoot)
+            }
+            slow = false
         }
     }
 

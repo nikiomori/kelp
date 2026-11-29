@@ -34,7 +34,7 @@ struct IntegrationsSettings: View {
                 linkRow(.linear, linear, "Issues from your Linear workspace.")
             }
         }
-        .sheet(item: $connecting) { a in ConnectSheet(account: a) { await connect(a, $0) } }
+        .sheet(item: $connecting) { a in ConnectSheet(account: a) { try await connect(a, $0) } }
         .task {
             let linearStatus = await app.call(LinearStatus())
             linear = Connection(
@@ -114,24 +114,20 @@ struct IntegrationsSettings: View {
         }
     }
 
-    /// Connects with the sheet's values, in its fields' order. Returning false keeps the sheet open, because `call`
-    /// has said what went wrong.
-    private func connect(_ account: Account, _ values: [String]) async -> Bool {
+    /// Connects with the sheet's values, in its fields' order. What went wrong is thrown, for the sheet to say on its
+    /// own line: a banner would come up behind it.
+    private func connect(_ account: Account, _ values: [String]) async throws {
         switch account {
         case .jira:
-            guard let me = await app.call(JiraSetCredentials(site: values[0], email: values[1], token: values[2]))
-            else { return false }
+            let me = try await app.get(JiraSetCredentials(site: values[0], email: values[1], token: values[2]))
             jira = Connection(status: String(localized: "Connected as \(me?.name ?? "")"), on: true)
         case .bitbucket:
-            guard await app.call(BitbucketSetCredentials(user: values[0], token: values[1])) != nil else {
-                return false
-            }
+            _ = try await app.get(BitbucketSetCredentials(user: values[0], token: values[1]))
             bitbucket = Connection(status: String(localized: "Credentials saved"), on: true)
         case .linear:
-            guard let me = await app.call(LinearSetKey(key: values[0])) else { return false }
+            let me = try await app.get(LinearSetKey(key: values[0]))
             linear = Connection(status: String(localized: "Connected as \(me?.name ?? "")"), on: true)
         }
-        return true
     }
 
     private func check() async {
@@ -182,10 +178,12 @@ private enum Account: String, Identifiable {
 
 private struct ConnectSheet: View {
     let account: Account
-    let connect: ([String]) async -> Bool
+    let connect: ([String]) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var values: [String] = []
     @State private var busy = false
+    /// What went wrong the last time Connect was pressed.
+    @State private var failure: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -193,23 +191,39 @@ private struct ConnectSheet: View {
             Form {
                 ForEach(values.indices, id: \.self) { index in
                     let field = account.fields[index]
-                    if field.secret {
-                        SecureField(field.title, text: $values[index], prompt: Text(field.prompt))
-                    } else {
-                        TextField(field.title, text: $values[index], prompt: Text(field.prompt))
+                    Group {
+                        if field.secret {
+                            SecureField(field.title, text: $values[index], prompt: Text(field.prompt))
+                        } else {
+                            TextField(field.title, text: $values[index], prompt: Text(field.prompt))
+                        }
                     }
+                    .formField(Text(field.title))
                 }
             }
             .formStyle(.columns)
             Text(account.help).font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize(
                 horizontal: false, vertical: true)
-            HStack {
+            if let failure {
+                // In the sheet, where the eyes are: a banner would come up in the window behind it.
+                Text(failure).font(.ui(TextSize.caption)).foregroundStyle(Color.textRed)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: Metrics.gapWide) {
                 Spacer()
+                // The service is asked, which takes a moment or several: the spinner shows it is.
+                if busy { ProgressView().controlSize(.small).accessibilityLabel(Text("Connecting…")) }
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Connect") {
                     busy = true
+                    failure = nil
                     Task {
-                        if await connect(values) { dismiss() }
+                        do {
+                            try await connect(values)
+                            dismiss()
+                        } catch {
+                            failure = AppModel.message(error)
+                        }
                         busy = false
                     }
                 }
