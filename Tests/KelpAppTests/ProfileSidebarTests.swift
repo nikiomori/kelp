@@ -243,6 +243,27 @@ extension OneAtATime {
             }
         }
     }
+
+    /// The avatars' art starts where the project icons do, and the row ends as far over the window's edge as the editor
+    /// area's card does.
+    @Test func theAvatarsStandOnTheSidebarsGrid() async throws {
+        let (repos, worktrees) = twoProjects()
+        let (vc, o, window) = try sidebar(repos, worktrees, profiles: [work])
+        defer { withExtendedLifetime(window) {} }
+        await turn()
+        vc.view.layoutSubtreeIfNeeded()
+        let row = vc.profileRow, avatar = try #require(row.avatars.first)
+        let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        func images(_ v: NSView) -> [NSImageView] {
+            ((v as? NSImageView).map { [$0] } ?? []) + v.subviews.flatMap(images)
+        }
+        let icon = try #require(images(cell).first { !$0.isHidden && $0.frame.width > 0 })
+        let iconX = vc.view.convert(icon.bounds, from: icon).minX
+        let art = try #require(avatar.image).size.width
+        let place = vc.view.convert(avatar.bounds, from: avatar)
+        #expect(place.midX - art / 2 == iconX)
+        #expect(place.minY == Card.gap)
+    }
 }
 
 /// A two-finger swipe sideways across the list steps once per gesture, the other way for the other direction, and a
