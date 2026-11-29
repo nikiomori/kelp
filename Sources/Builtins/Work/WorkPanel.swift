@@ -35,7 +35,7 @@ final class WorkPanel: NSViewController {
     private var controlRows: [NSView] = []
     private let empty = EmptyStateView()
     /// While a long conversation is read the first time (a 50 MB transcript takes a few seconds).
-    private let loading = LoadingView(rows: true)
+    let loading = LoadingView(rows: true)
     private var watched: Watched?
     private var shown = false
     /// The block the layers start from (its path), and the one picked under it.
@@ -139,7 +139,7 @@ final class WorkPanel: NSViewController {
         }
         track(owner: self) { [weak self] in
             Values(
-                self?.model.work, self?.model.picked, self?.model.error,
+                self?.model.work, self?.model.picked, self?.model.error, self?.model.loaded,
                 self?.model.session.flatMap { self?.app.session($0)?.status })
         } changed: {
             [weak self] _ in
@@ -151,6 +151,7 @@ final class WorkPanel: NSViewController {
         super.viewDidAppear()
         shown = true
         watched?.key = model.session
+        waitForFirstRead()
         reload()
     }
 
@@ -184,6 +185,7 @@ final class WorkPanel: NSViewController {
         let session = id.flatMap(app.session)
         face.image = session.flatMap { app.catalog.icon($0.agent, size: Metrics.appIcon) }
         name.stringValue = session.map(app.catalog.displayName) ?? ""
+        if shown { waitForFirstRead() }
         reload()
     }
 
@@ -192,13 +194,22 @@ final class WorkPanel: NSViewController {
         model.load()
     }
 
+    /// A session's first read says so once it has taken a second (the latency rule); a quick one shows nothing.
+    private func waitForFirstRead() {
+        guard model.session != nil, model.work == nil, !model.loaded, !loading.showing else { return }
+        loading.wait(String(localized: "Reading where the agent worked…"))
+    }
+
     // MARK: Showing
 
     private func render() {
         guard isViewLoaded else { return }
         let work = model.work
+        // A wait on screen stays its moment, then gives way to the answer.
+        if model.session == nil || model.loaded || work != nil, loading.answered(then: { [weak self] in self?.render() }) {
+            return
+        }
         fillTurns(work)
-        if model.session == nil || model.error != nil && work == nil { loading.show(nil) }
         if model.session == nil {
             return showEmpty(
                 String(localized: "No Agent"), text: String(localized: "Open an agent's chat to see where it worked."))
@@ -207,14 +218,14 @@ final class WorkPanel: NSViewController {
             empty.showError(String(localized: "Couldn’t read where the agent worked"), text: error)
             return hideColumns()
         }
-        loading.show(work == nil && !model.loaded ? String(localized: "Reading where the agent worked…") : nil)
         guard let work else {
-            return model.loaded
-                ? showEmpty(
-                    String(localized: "No Transcript to Read"),
-                    text: String(
-                        localized: "This agent keeps no transcript Kelp can read, or its host isn’t connected."))
-                : hideColumns()
+            guard model.loaded else {
+                empty.show(nil)   // another session's empty state isn't this one's
+                return hideColumns()
+            }
+            return showEmpty(
+                String(localized: "No Transcript to Read"),
+                text: String(localized: "This agent keeps no transcript Kelp can read, or its host isn’t connected."))
         }
         if work.places.isEmpty && work.steps.isEmpty {
             return showEmpty(

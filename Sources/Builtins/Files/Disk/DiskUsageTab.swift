@@ -33,29 +33,30 @@ struct DiskUsageView: View {
         VStack(spacing: 0) {
             header(measured)
             Divider()
-            if let measured, !measured.items.isEmpty {
-                HStack(spacing: 0) {
-                    DiskList(
-                        items: measured.items, root: root, host: host, chosen: $chosen, trash: trash,
-                        trashing: trashing
-                    )
-                    .frame(width: 340)
-                    Divider()
-                    DiskMap(items: measured.items, root: root, chosen: $chosen).padding(Metrics.gap)
+            let failed = sizes.measuring.contains(repoId) ? nil : sizes.failed[repoId]
+            LoadingPage(String(localized: "Measuring \(repo?.name ?? "")…"), until: measured != nil || failed != nil) {
+                if let measured, !measured.items.isEmpty {
+                    HStack(spacing: 0) {
+                        DiskList(
+                            items: measured.items, root: root, host: host, chosen: $chosen, trash: trash,
+                            trashing: trashing
+                        )
+                        .frame(width: 340)
+                        Divider()
+                        DiskMap(items: measured.items, root: root, chosen: $chosen).padding(Metrics.gap)
+                    }
+                } else if measured != nil {
+                    EmptyState(String(localized: "Nothing to Measure"), symbol: "internaldrive") {
+                        Text("The project’s folder isn’t there any more.")
+                    } actions: {
+                    }
+                } else if let failed {
+                    EmptyState(String(localized: "Couldn’t Measure"), symbol: "exclamationmark.triangle") {
+                        Text(failed)
+                    } actions: {
+                        Button(String(localized: "Try Again")) { sizes.measure(repoId, app: app, again: true) }
+                    }
                 }
-            } else if measured != nil {
-                EmptyState(String(localized: "Nothing to Measure"), symbol: "internaldrive") {
-                    Text("The project’s folder isn’t there any more.")
-                } actions: {
-                }
-            } else if let error = sizes.failed[repoId], !sizes.measuring.contains(repoId) {
-                EmptyState(String(localized: "Couldn’t Measure"), symbol: "exclamationmark.triangle") {
-                    Text(error)
-                } actions: {
-                    Button(String(localized: "Try Again")) { sizes.measure(repoId, app: app, again: true) }
-                }
-            } else {
-                LoadingPage(String(localized: "Measuring \(repo?.name ?? "")…"))
             }
         }
         .task(id: repoId) { sizes.measure(repoId, app: app) }
@@ -75,11 +76,11 @@ struct DiskUsageView: View {
                     .font(.ui(TextSize.caption)).monospacedDigit().foregroundStyle(.secondary)
             }
             Spacer()
-            if sizes.measuring.contains(repoId) {
-                ProgressView().controlSize(.small)
-            } else {
-                Button(String(localized: "Measure Again")) { sizes.measure(repoId, app: app, again: true) }
-            }
+            // While it measures, the spinner stands in the button's room, so the bar doesn't move.
+            let measuring = sizes.measuring.contains(repoId)
+            Button(String(localized: "Measure Again")) { sizes.measure(repoId, app: app, again: true) }
+                .opacity(measuring ? 0 : 1).disabled(measuring)
+                .overlay { if measuring { ProgressView().controlSize(.small) } }
         }
     }
 

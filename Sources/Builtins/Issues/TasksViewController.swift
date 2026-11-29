@@ -303,7 +303,9 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
         source.isHidden = false
         let slow = showWait(quietly: quietly)
-        // When the user asked, over rows it keeps showing, ⋯ answers Refresh at once.
+        // When the user asked, over rows it keeps showing, ⋯ answers Refresh at once: the forge won't answer within a
+        // second.
+        more.busyAtOnce = true
         if !quietly, !rows.isEmpty { more.busy = true }
         let src = shown, filterIndex = filter.indexOfSelectedItem
         let picked = quietly ? row(at: table.selectedRow).flatMap(Self.number) : nil

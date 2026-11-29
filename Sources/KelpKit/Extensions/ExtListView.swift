@@ -115,7 +115,10 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
     /// Shows a button at work: the spinner stands where its symbol or its words were (which keep their room).
     private static func busy(_ button: PointerButton, _ on: Bool) {
         button.isEnabled = !on
-        if let icon = button as? IconButton { return icon.busy = on }
+        if let icon = button as? IconButton {
+            icon.busyAtOnce = true   // `ExtActions` calls only once the run has taken a second
+            return icon.busy = on
+        }
         let spinner = button.subviews.first { $0 is NSProgressIndicator } as? NSProgressIndicator
         if on, spinner == nil {
             let made = NSProgressIndicator.small()

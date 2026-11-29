@@ -15,7 +15,8 @@ final class WorkMapController: NSViewController {
     private let agents = AgentPicker()
     private let now = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let empty = EmptyStateView()
-    private let loading = LoadingView(rows: true)
+    /// The tree isn't a list: its first read waits with a spinner and a line, not rows' shapes.
+    let loading = LoadingView()
     private let card = HoverPopover()
     private var watched: Watched?
     private var opened: Set<String> = []
@@ -84,7 +85,7 @@ final class WorkMapController: NSViewController {
         }
         track(owner: self) { [weak self] in
             Values(
-                self?.model.work, self?.model.picked, self?.model.error,
+                self?.model.work, self?.model.picked, self?.model.error, self?.model.loaded,
                 self.flatMap { $0.app.session($0.session)?.status })
         } changed: {
             [weak self] _ in
@@ -95,6 +96,10 @@ final class WorkMapController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         watched?.key = session
+        // The first read says so once it has taken a second (the latency rule); a quick one shows nothing.
+        if model.work == nil, !model.loaded, !loading.showing {
+            loading.wait(String(localized: "Reading where the agent worked…"))
+        }
         reload()
     }
 
@@ -111,14 +116,14 @@ final class WorkMapController: NSViewController {
 
     private func render() {
         let work = model.work
+        // A wait on screen stays its moment, then gives way to the answer.
+        if model.loaded || work != nil, loading.answered(then: { [weak self] in self?.render() }) { return }
         fillTurns(work)
         if let error = model.error, work == nil {
-            loading.show(nil)
             empty.showError(String(localized: "Couldn’t read where the agent worked"), text: error)
             scroll.isHidden = true
             return
         }
-        loading.show(work == nil && !model.loaded ? String(localized: "Reading where the agent worked…") : nil)
         guard let work else {
             empty.show(
                 model.loaded ? String(localized: "No Transcript to Read") : nil, symbol: "map",

@@ -86,34 +86,35 @@ struct MachineView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let info {
-            switch info.state {
-            case .running, .paused, .starting:
-                running(info).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            case .creating:
-                VStack(spacing: Metrics.gapWide) {
-                    LoadingLine(Machines.stepText(info))
-                    if let progress = info.progress { ProgressView(value: progress).frame(width: 240) }
-                    Button(String(localized: "Stop Making…")) { Machines.deleteMachine(app, info) }
-                }
-                .offset(y: -Metrics.emptyLift).frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .error: failed(info)
-            case .sleeping, .off:
-                // What the machine is stays in view: its files, and its size to change while it's shut down.
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        asleep(info).frame(maxWidth: .infinity).padding(.vertical, 24)
-                        // At the running view's edge, so the facts don't move when the machine sleeps.
-                        machine(info).padding(.horizontal, Metrics.pageInset - Metrics.inset)
-                            .padding(.bottom, Metrics.pageTop)
+        // "No machine called …" only once the list has come.
+        LoadingPage(String(localized: "Reading the machines…"), until: info != nil || app.latest(MachinesEvent.self) != nil) {
+            if let info {
+                switch info.state {
+                case .running, .paused, .starting:
+                    running(info).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                case .creating:
+                    VStack(spacing: Metrics.gapWide) {
+                        LoadingLine(Machines.stepText(info))
+                        if let progress = info.progress { ProgressView(value: progress).frame(width: 240) }
+                        Button(String(localized: "Stop Making…")) { Machines.deleteMachine(app, info) }
+                    }
+                    .offset(y: -Metrics.emptyLift).frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .error: failed(info)
+                case .sleeping, .off:
+                    // What the machine is stays in view: its files, and its size to change while it's shut down.
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            asleep(info).frame(maxWidth: .infinity).padding(.vertical, 24)
+                            // At the running view's edge, so the facts don't move when the machine sleeps.
+                            machine(info).padding(.horizontal, Metrics.pageInset - Metrics.inset)
+                                .padding(.bottom, Metrics.pageTop)
+                        }
                     }
                 }
-            }
-        } else if app.latest(MachinesEvent.self) == nil {   // not "no such machine" before the list has come
-            LoadingPage(String(localized: "Reading the machines…"))
-        } else {
-            EmptyState(String(localized: "No Machine Called \(name)"), symbol: "shippingbox") {
-                Text("`kelp vm list` shows the machines.")
+            } else {
+                EmptyState(String(localized: "No Machine Called \(name)"), symbol: "shippingbox") {
+                    Text("`kelp vm list` shows the machines.")
+                }
             }
         }
     }
