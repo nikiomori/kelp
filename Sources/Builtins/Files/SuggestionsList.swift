@@ -13,6 +13,7 @@ struct SuggestionsList: View {
     var size = TextSize.body
     private var switches: ControlSize { size < TextSize.body ? .small : .regular }
     @State private var key = ""
+    @State private var hovered: String?   // the row under the pointer
     private var app: AppModel { suggestions.app }
 
     var body: some View {
@@ -30,7 +31,7 @@ struct SuggestionsList: View {
                         if on { Task { await suggestions.switchOn() } } else { suggestions.turnOff() }
                     })
             )
-            .toggleStyle(.switch).controlSize(switches).padding(.horizontal, 6)
+            .toggleStyle(.switch).controlSize(switches).padding(.horizontal, Metrics.gap)
             nextEdit(on: mode != .off)
             heading(String(localized: "On This Mac"))
             ForEach(local, id: \.id) { model in
@@ -66,7 +67,7 @@ struct SuggestionsList: View {
             String(localized: "Predict the next edit"),
             isOn: Binding(get: { on && wanted }, set: { app.settings.set(SettingKeys.nextEdit, $0) })
         )
-        .toggleStyle(.switch).controlSize(switches).padding(.horizontal, 6).padding(.top, Metrics.gap).disabled(!on)
+        .toggleStyle(.switch).controlSize(switches).padding(.horizontal, Metrics.gap).padding(.top, Metrics.gap).disabled(!on)
         if on, wanted {
             HStack(spacing: Metrics.gap) {
                 switch suggestions.nextEditSetup {
@@ -86,7 +87,7 @@ struct SuggestionsList: View {
                 }
             }
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary).controlSize(.small)
-            .padding(.horizontal, 6).padding(.bottom, 2)
+            .padding(.horizontal, Metrics.gap).padding(.bottom, Metrics.lineGap)
         }
     }
 
@@ -116,7 +117,7 @@ struct SuggestionsList: View {
             }
         }
         .textFieldStyle(.roundedBorder)
-        .padding(.leading, 26).padding(.trailing, 6).padding(.bottom, 4)
+        .padding(.leading, 26).padding(.trailing, Metrics.gap).padding(.bottom, Metrics.gapTight)
     }
 
     private func setting(_ setting: Setting<String>) -> Binding<String> {
@@ -142,12 +143,11 @@ struct SuggestionsList: View {
             }
             .disabled(suggestions.pull != nil)
         }
-        .frame(minHeight: Metrics.row).padding(.horizontal, 6)
+        .frame(minHeight: TextSize.of(Metrics.row)).padding(.horizontal, Metrics.gap)
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
-            .padding(.top, Metrics.gap).padding(.horizontal, 6)
+        Text(text).sectionTitle().padding(.top, Metrics.gap).padding(.horizontal, Metrics.gap)
     }
 
     private func row(_ name: String, side: String, picked: Bool, pick: @escaping () -> Void) -> some View {
@@ -159,8 +159,11 @@ struct SuggestionsList: View {
                 Spacer()
                 Text(side).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(minHeight: Metrics.row).padding(.horizontal, 6).contentShape(Rectangle())
+            // The words stand where the switches' do, a plate's inset further in.
+            .padding(.horizontal, Metrics.gap + Metrics.gapTight).frame(minHeight: TextSize.of(Metrics.row))
+            .rowPlate(hovered: hovered == name).contentShape(Rectangle())
         }
-        .buttonStyle(PointerButtonStyle())
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 ? name : (hovered == name ? nil : hovered) }
     }
 }
