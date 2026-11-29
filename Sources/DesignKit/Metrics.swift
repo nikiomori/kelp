@@ -42,6 +42,7 @@ public enum Metrics {
     public static let sourceList: CGFloat = 210   // a page's list of sources down its left side (Tasks, Artifacts)
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
+    public static let settingField: CGFloat = 240   // a text setting's field, on every Settings page
     public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)
 
     // Radii
