@@ -217,14 +217,6 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
     }
 
-    /// A separator's own tag is 0, Pull Requests' tag: one between the sources gets none of theirs, or picking Pull
-    /// Requests by its tag chose the separator, and the popup drew its title dimmed, as a disabled control's.
-    private func addSourceSeparator() {
-        let line = NSMenuItem.separator()
-        line.tag = -1
-        source.menu?.addItem(line)
-    }
-
     @objc private func sourceChanged() {
         guard source.selectedTag() >= 0 else {   // "Connect…" opens Settings, and the list stays what it was
             source.selectItem(withTag: Source.pulls.rawValue)

@@ -97,7 +97,6 @@ final class WindowBar: NSView {
         }
         context.setViews([profileIcon, icon, name, folder, branch, pr], in: .leading)
         context.spacing = Metrics.iconGap
-        context.setCustomSpacing(Metrics.gap, after: icon)
         context.setCustomSpacing(Metrics.gap, after: name)
         context.setCustomSpacing(Metrics.gapWide, after: folder)
         awake.target = self

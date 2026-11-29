@@ -39,10 +39,10 @@ import Testing
         NSEvent.enterExitEvent(
             with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
             eventNumber: 0, trackingNumber: 0, userData: nil))
+    let entered = Date()
     icon.mouseEntered(with: enter)
-    try await Task.sleep(for: .seconds(Motion.hoverOpen / 2))   // past a slide's time, short of a rest
-    #expect(!opened)
     #expect(try await waitFor { opened })
+    #expect(Date().timeIntervalSince(entered) >= Motion.hoverOpen)   // not a slide's time
 }
 
 /// The source the Issues panel lists is chosen as an item the menu enables, so its title draws as the bar's title does
@@ -67,7 +67,8 @@ import Testing
     }
     let strip = TabStrip()
     strip.setNewAgent(icon: orange, grey: orange.grayscale, name: "Claude Code")
-    let button = try #require(views(CapsuleSegment.self, in: strip).first { $0.accessibilityLabel() == "New Claude Code" })
+    let button = try #require(
+        views(CapsuleSegment.self, in: strip).first { $0.accessibilityLabel() == "New Claude Code" })
     let rest = try #require(button.image)
     let canvas = try #require(
         NSBitmapImageRep(
@@ -151,7 +152,9 @@ extension OneAtATime {
         let window = window(for: vc)
         let empty = try #require(views(EmptyStateView.self, in: vc.view).first)
         func shown() -> [String] { views(NSTextField.self, in: empty).filter { !$0.isHidden }.map(\.stringValue) }
-        func buttons() -> [String] { views(NSButton.self, in: empty).filter { !$0.isHiddenOrHasHiddenAncestor }.map(\.title) }
+        func buttons() -> [String] {
+            views(NSButton.self, in: empty).filter { !$0.isHiddenOrHasHiddenAncestor }.map(\.title)
+        }
         app.land(ActivityEvent(usage: []))
         #expect(try await waitFor { shown().contains("No Sessions Running") })
         #expect(shown().count >= 2, "\(shown())")   // the title and a line under it
@@ -166,7 +169,8 @@ extension OneAtATime {
     @Test func theFolderStandsAGapFromTheIcon() async throws {
         _ = testHome
         let app = AppModel(builtins: [])
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-bar-\(UUID().uuidString.prefix(6))")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "kelp-bar-\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         app.repos = [Repo(id: "r", name: "x_post", path: dir.path)]

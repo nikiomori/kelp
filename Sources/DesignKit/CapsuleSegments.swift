@@ -142,8 +142,8 @@ public final class CapsuleSegments: NSControl {
     private var chosenFont: NSFont { .ui(small ? TextSize.caption : TextSize.body, weight: .medium) }
     /// Mini fits a status bar's row with room over and under it; small is a bar's.
     private var height: CGFloat {
-        TextSize.of(
-            controlSize == .mini ? Metrics.segment.height - Metrics.lineGap : small ? Metrics.segment.height : Metrics.row)
+        let mini = Metrics.segment.height - Metrics.lineGap
+        return TextSize.of(controlSize == .mini ? mini : small ? Metrics.segment.height : Metrics.row)
     }
     /// A word's own width with room on both sides, measured in the weight it has when chosen, so choosing doesn't move it.
     private var wants: [CGFloat] {
