@@ -85,29 +85,79 @@ final class TaskBoard {
     }
 }
 
-/// A card's ground: the list's rest fill with the card's corners, an orange edge when its agent asks.
+/// A card's ground: the list's rest fill with the card's corners, lighter under the pointer, dipping when clicked. When
+/// its agent asks, an orange glow around it, as the Agents Overview's card has.
 @MainActor
 private final class TaskCard: NSView {
     var onOpen: () -> Void = {}
     var menuFor: () -> NSMenu? = { nil }
     private let asks: Bool
+    private var area: NSTrackingArea?
+    private var hovering = false {
+        didSet { if hovering != oldValue { showFill() } }
+    }
+    /// The glow: a shadow of the card's shape, masked to outside the card, so the card itself keeps its own fill.
+    private let glow = CALayer()
 
     init(asks: Bool) {
         self.asks = asks
         super.init(frame: .zero)
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
+        layer?.cornerRadius = Metrics.radiusMD
+        layer?.cornerCurve = .continuous
+        fadeBackground(to: .fillRest, held: true)   // a board drawn again doesn't fade its cards in
+        if asks { layer?.addSublayer(glow) }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        layer?.cornerRadius = Metrics.radiusMD
-        layer?.backgroundColor = NSColor.fillRest.cgColor
-        layer?.borderWidth = asks ? Metrics.strokeBold : 0
-        layer?.borderColor = NSColor.systemOrange.cgColor
+    private func showFill() { fadeBackground(to: hovering ? .fillHover : .fillRest) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        area = retracked(area, .activeInKeyWindow)
     }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    override func layout() {
+        super.layout()
+        guard asks else { return }
+        let shape = CGPath(
+            roundedRect: bounds, cornerWidth: Metrics.radiusMD, cornerHeight: Metrics.radiusMD, transform: nil)
+        // The mask covers the glow's reach around the card, with the card's own shape cut out of it.
+        let reach = 4 * Metrics.gap
+        let mask = CAShapeLayer()
+        mask.frame = bounds.insetBy(dx: -reach, dy: -reach)
+        let outside = CGMutablePath()
+        outside.addRect(mask.bounds)
+        outside.addPath(shape, transform: CGAffineTransform(translationX: reach, y: reach))
+        mask.path = outside
+        mask.fillRule = .evenOdd
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glow.frame = bounds
+        glow.shadowPath = shape
+        glow.shadowOffset = .zero
+        glow.shadowRadius = Metrics.gap
+        glow.shadowOpacity = 1
+        glow.mask = mask
+        CATransaction.commit()
+        showGlow()
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        showFill()
+        if asks { showGlow() }
+    }
+    private func showGlow() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            glow.shadowColor = NSColor.systemOrange.cgColor
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        pressBounce()
         if event.clickCount == 2 { onOpen() } else { super.mouseDown(with: event) }
     }
     override func menu(for event: NSEvent) -> NSMenu? { menuFor() }

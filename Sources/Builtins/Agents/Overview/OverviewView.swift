@@ -30,15 +30,21 @@ struct OverviewView: View {
         VStack(spacing: 0) {
             bar(cards)
             Divider()
-            ScrollView {
-                // Redrawn each minute, because the day's lines grow and the waits get longer while nothing else
-                // changes.
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    Group {
-                        if week { OverviewWeek(model: model) } else { today(cards) }
+            // Until the first read is in, the stages and the day aren't known: the board would show its chats in the
+            // wrong columns, and the week today's figures.
+            if !model.loaded {
+                LoadingPage(String(localized: "Reading the history…"))
+            } else {
+                ScrollView {
+                    // Redrawn each minute, because the day's lines grow and the waits get longer while nothing else
+                    // changes.
+                    TimelineView(.periodic(from: .now, by: 60)) { _ in
+                        Group {
+                            if week { OverviewWeek(model: model) } else { today(cards) }
+                        }
+                        .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -85,7 +91,7 @@ struct OverviewView: View {
     }
 
     @ViewBuilder private func today(_ cards: [OverviewCard]) -> some View {
-        if cards.isEmpty, model.loaded {
+        if cards.isEmpty {
             EmptyState(String(localized: "No Chats Today"), symbol: "rectangle.3.group", lifted: false) {
                 Text("Chats you start or talk to today show up here.")
             }
@@ -98,13 +104,16 @@ struct OverviewView: View {
                         FailureLine(failed) { Task { await model.load(since: start) } }
                     }
                     OverviewPlate(stats: todayStats(cards))
+                    let hours = model.hours(cards)
                     section(
                         String(localized: "Stages"),
-                        String(localized: "the column is where the work is; the mark is what the agent does"))
-                    let hours = model.hours(cards)
-                    OverviewBoard(cards: cards, hours: hours, app: app) { quickLook.show($0, app: app) }
-                    section(String(localized: "Day"), nil, legend: true)
-                    OverviewDay(cards: cards.filter { !$0.line.spans.isEmpty }, hours: hours, app: app)
+                        String(localized: "the column is where the work is; the mark is what the agent does")
+                    ) {
+                        OverviewBoard(cards: cards, hours: hours, app: app) { quickLook.show($0, app: app) }
+                    }
+                    section(String(localized: "Day"), nil, legend: true) {
+                        OverviewDay(cards: cards.filter { !$0.line.spans.isEmpty }, hours: hours, app: app)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !insights.isEmpty {
@@ -114,13 +123,18 @@ struct OverviewView: View {
         }
     }
 
-    private func section(_ title: String, _ note: String?, legend: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(title).font(.ui(TextSize.body, weight: .semibold))
-            if let note { Text(note).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
-            if legend { DayLegend() }
+    /// A titled part of the page: its heading close over it.
+    private func section(
+        _ title: String, _ note: String?, legend: Bool = false, @ViewBuilder _ content: () -> some View
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                Text(title).font(.ui(TextSize.body, weight: .semibold))
+                if let note { Text(note).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
+                if legend { DayLegend() }
+            }
+            content()
         }
-        .padding(.bottom, -Metrics.blockGap + Metrics.gapWide)
     }
 
     /// The plate's figures for today.

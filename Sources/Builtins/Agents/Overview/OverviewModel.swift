@@ -126,7 +126,7 @@ final class OverviewModel {
 
     /// Reads the history from `start` on, and each live chat's last turn.
     func load(since start: Date) async {
-        since = start
+        begin(since: start)
         do {
             let entries = try await app.get(SessionHistory(since: start))
             history = Dictionary(entries.map { ($0.session, $0.changes) }, uniquingKeysWith: { a, _ in a })
@@ -136,6 +136,15 @@ final class OverviewModel {
         }
         await loadTurns()
         loaded = true
+    }
+
+    /// Starts a read from `start`. Another span (Today, 7 Days) is read anew: until it is in, the other span's history
+    /// isn't shown under its labels.
+    func begin(since start: Date) {
+        guard start != since else { return }
+        since = start
+        history = [:]
+        loaded = false
     }
 
     /// Reads the last turn of each chat that has run today (only a running session keeps one).

@@ -73,6 +73,7 @@ final class OverviewCard: NSCollectionViewItem {
     override var isSelected: Bool { didSet { (view as? CardView)?.chosen = isSelected } }
 
     func show(_ page: OverviewPage, model: OverviewModel) {
+        let another = shown?.id != page.id
         shown = page
         let item = page.item, app = model.app
         kind.image = .symbol(ArtifactCells.symbol(item.type))
@@ -96,7 +97,7 @@ final class OverviewCard: NSCollectionViewItem {
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
         view.setAccessibilityLabel("\(item.title), \(line.stringValue)")
-        showPicture(model)
+        showPicture(model, another: another)
     }
 
     /// The agents working with the page, in the picture's corner on a plate of the window's colour, so their logos read
@@ -118,28 +119,42 @@ final class OverviewCard: NSCollectionViewItem {
         faces?.show(sessions)
     }
 
-    /// Puts in the page's picture once it is drawn.
-    func showPicture(_ model: OverviewModel) {
+    /// Puts in the page's picture once it is drawn. It fades in over the grey, or over another page's picture when the
+    /// card is given `another` page; the same page shown again (the grid reloads on any change) keeps its picture.
+    func showPicture(_ model: OverviewModel, another: Bool = false) {
         guard let item = shown?.item else { return }
         let dark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let image = model.pictures.image(item, dark: dark)
         guard picture.image !== image else { return }
-        if picture.image == nil, image != nil, view.window != nil { picture.crossfade() }
+        if another || picture.image == nil, view.window != nil { picture.crossfade() }
         picture.image = image
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        picture.image = nil
-        shown = nil
+        (view as? CardView)?.hovering = false   // a card set aside under the pointer comes back unlit
+    }
+
+    /// A card laid out at its place asks whether the pointer is on it: one put under a still pointer gets no "entered".
+    override func apply(_ layoutAttributes: NSCollectionViewLayoutAttributes) {
+        super.apply(layoutAttributes)
+        (view as? CardView)?.recheckPointer()
     }
 }
 
-/// A card's ground: clear at rest, the hover fill under the pointer, the selection's quiet colour when chosen, with
-/// the accent around it while the grid has the keys.
+/// A card's ground: clear at rest, the hover fill under the pointer, the selection's quiet colour when chosen, each
+/// faded to, with the accent around it while the grid has the keys.
 private final class CardView: NSView {
-    var chosen = false { didSet { needsDisplay = true } }
-    private var hovering = false { didSet { needsDisplay = true } }
+    var chosen = false {
+        didSet {
+            needsDisplay = true
+            if chosen != oldValue { showFill() }
+        }
+    }
+    var hovering = false {
+        didSet { if hovering != oldValue { showFill() } }
+    }
+    private var area: NSTrackingArea?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -147,25 +162,30 @@ private final class CardView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private func showFill() { fadeBackground(to: chosen ? .fillSelected : hovering ? .fillHover : nil) }
+
+    func recheckPointer() {
+        hovering =
+            window.map { $0.isKeyWindow && bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) }
+            ?? false
+    }
+
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         layer?.cornerRadius = Metrics.radiusMD
         let focused = window?.firstResponder is NSCollectionView && window?.isKeyWindow == true
-        layer?.backgroundColor = (chosen ? NSColor.fillSelected : hovering ? .fillHover : .clear).cgColor
-        layer?.borderWidth = chosen && focused ? 2 : 0
+        layer?.borderWidth = chosen && focused ? Metrics.strokeBold : 0
         layer?.borderColor = NSColor.controlAccentColor.cgColor
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(
-            NSTrackingArea(
-                rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        area = retracked(area, .activeInKeyWindow)
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+        showFill()
     }
 }

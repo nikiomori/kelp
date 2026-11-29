@@ -11,7 +11,7 @@ import KelpKit
 @MainActor
 @Observable
 final class ArtifactPictures {
-    private(set) var images: [String: NSImage] = [:]
+    var images: [String: NSImage] = [:]
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private let shots = ArtifactShots()
     @ObservationIgnored private var line: [Wanted] = []

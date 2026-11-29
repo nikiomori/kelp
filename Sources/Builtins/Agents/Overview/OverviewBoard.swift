@@ -75,24 +75,32 @@ struct OverviewBoard: View {
     let answer: (Session) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: Metrics.gapWide + 2) {
+        HStack(alignment: .top, spacing: Metrics.gapWide) {
             ForEach(OverviewStage.allCases, id: \.self) { stage in
                 let mine = cards.filter { $0.stage == stage }
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                    // As the Tasks board heads its columns (`SectionHeading`).
                     HStack(spacing: Metrics.gap) {
-                        Text(stage.title).font(.ui(TextSize.row, weight: .semibold))
+                        Text(stage.title).sectionTitle()
                         Count(mine.count)
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, Metrics.gapTight)
                     ForEach(mine) { OverviewCardView(card: $0, hours: hours, app: app, answer: answer) }
+                    // An empty column stays, so the others don't move.
+                    if mine.isEmpty {
+                        Text(verbatim: "—").font(.ui(TextSize.caption)).foregroundStyle(.tertiary)
+                            .padding(.horizontal, Metrics.gapTight)
+                    }
                 }
                 .padding(Metrics.gapWide)
                 .frame(minWidth: 200, maxWidth: .infinity, alignment: .topLeading)
                 .background(
-                    RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous).fill(Color(nsColor: .fillRest))
+                    RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
                 )
             }
         }
+        // A card moves to another column as its work does, once the board is up.
+        .animation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: cards.map { "\($0.id)\($0.stage)" })
     }
 }
 
@@ -101,25 +109,53 @@ struct Count: View {
     let n: Int
     init(_ n: Int) { self.n = n }
     var body: some View {
-        Text("\(n)").font(.ui(TextSize.micro, weight: .semibold).monospacedDigit())
-            .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
+        let side = TextSize.of(Metrics.countCapsule)
+        Text("\(n)").font(.ui(TextSize.micro, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+            .padding(.horizontal, TextSize.of(Metrics.gapTight)).frame(minWidth: side, minHeight: side)
             .background(Capsule().fill(Color(nsColor: .fillSelected)))
     }
 }
 
 /// One chat's card: what it said, its day, its figures, its pull request. A click opens the chat; under the pointer it
-/// offers Answer (when it asks), Open Chat and Changes.
+/// lights up, and Answer (when it asks), Open Chat and Changes take the figures' place, so the card keeps its height
+/// and nothing under it moves. A chat that asks glows orange around its card.
 struct OverviewCardView: View {
     let card: OverviewCard
     let hours: (from: Date, to: Date)
     let app: AppModel
     let answer: (Session) -> Void
-    @State private var hovered = false
+    @State private var hovered: Bool
+
+    /// `hovered` draws the card as it is under the pointer (a picture of it).
+    init(
+        card: OverviewCard, hours: (from: Date, to: Date), app: AppModel, hovered: Bool = false,
+        answer: @escaping (Session) -> Void
+    ) {
+        (self.card, self.hours, self.app, self.answer) = (card, hours, app, answer)
+        _hovered = State(initialValue: hovered)
+    }
 
     private var s: Session { card.session }
     private var asks: Bool { s.status == .waiting }
+    private static let padding = EdgeInsets(top: 9, leading: 11, bottom: 9, trailing: 11)
 
     var body: some View {
+        Button {
+            app.workbench.focus(session: s.id)
+        } label: {
+            face
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
+        .fixedSize(horizontal: false, vertical: true)   // a button's label gave way to the page's other parts
+        // The actions stand over the figures' place, outside the card's button, so a click on one is its own.
+        .overlay(alignment: .bottomLeading) {
+            actions.padding(Self.padding).opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
+        }
+        .opacity(card.stage == .done ? 0.6 : 1)
+        .onHover { on in withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) { hovered = on } }
+    }
+
+    private var face: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: Metrics.gap) {
                 StatusIcon(status: s.status, of: s).frame(width: 12, height: 12)
@@ -143,24 +179,21 @@ struct OverviewCardView: View {
             }
             says.font(.ui(TextSize.row)).lineLimit(1)
             if !card.line.spans.isEmpty { time }
-            figures
-            if hovered { actions.transition(.opacity) }
+            // The row is as tall as the actions that take its place under the pointer.
+            ZStack(alignment: .leading) {
+                figures.fixedSize().opacity(hovered ? 0 : 1)
+                actions.hidden()
+            }
         }
-        .padding(.horizontal, 11).padding(.vertical, 9)
+        .padding(Self.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous).fill(
-                Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
-                .strokeBorder(asks ? Color.orange : Color(nsColor: .separatorColor), lineWidth: asks ? 1.5 : 1)
-        )
-        .shadow(color: asks ? Color(nsColor: .fillTint(.systemOrange)) : .clear, radius: Metrics.gap)
-        .opacity(card.stage == .done ? 0.6 : 1)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+            shape.fill(Color(nsColor: .textBackgroundColor))
+                .shadow(color: asks ? Color(nsColor: .systemOrange) : .clear, radius: Metrics.gap)
+            shape.fill(Color(nsColor: hovered ? .fillHover : .clear))
+        }
         .contentShape(Rectangle())
-        .onHover { on in withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) { hovered = on } }
-        .onTapGesture { app.workbench.focus(session: s.id) }
         .accessibilityElement(children: .combine)
     }
 
@@ -292,13 +325,9 @@ struct InsightsColumn: View {
                 Divider()
             }
         }
+        // On a fill, as the page's plate.
         .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous).fill(
-                Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous).strokeBorder(
-                Color(nsColor: .separatorColor)))
+            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
     }
 
     @ViewBuilder private func symbol(_ kind: Insight.Kind) -> some View {

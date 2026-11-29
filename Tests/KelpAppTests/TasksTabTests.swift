@@ -230,3 +230,40 @@ extension OneAtATime {
         #expect(try String(contentsOfFile: added.path, encoding: .utf8).contains("Dark diff theme") == !confirmed)
     }
 }
+
+/// Before the tab shows, the lines aren't asked for: it says nothing yet, rather than "No Tasks Yet" for a moment, and
+/// the board keeps its empty columns out of sight until the lines are in.
+@MainActor @Test func theTasksTabSaysNothingBeforeItReads() {
+    let controller = TasksController(model: TasksModel(app: AppModel(builtins: [])))
+    controller.model.board = true
+    _ = controller.view
+    #expect(!controller.empty.showing)
+    #expect(controller.board.scroll.isHidden)
+    controller.viewDidAppear()
+    #expect(controller.empty.showing)   // no project: nothing to wait for
+    #expect(!controller.board.scroll.isHidden)
+}
+
+/// A card on the board lights up under the pointer, and goes back to its rest fill when the pointer leaves.
+@MainActor @Test func aBoardCardLightsUnderThePointer() throws {
+    let app = AppModel(builtins: [])
+    let list = TaskPage(
+        path: "/tmp/kelp-board-hover/.kelp/artifacts/tasks/doc.md", slug: "tasks", title: "Tasks",
+        tasks: [TaskLine(id: "a", text: "Fix the inset", line: 4, section: "Inbox")], isList: true,
+        sections: ["Inbox"])
+    let board = TaskBoard(model: TasksModel(app: app))
+    board.show([(.ideas, TaskViews.rows([("r", [list])], session: app.session))])
+    func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+    let card = try #require(all(board.scroll).first { $0 is TaskCell }?.superview)
+    func event(_ type: NSEvent.EventType) throws -> NSEvent {
+        try #require(
+            NSEvent.enterExitEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil))
+    }
+    let rest = card.layer?.backgroundColor
+    card.mouseEntered(with: try event(.mouseEntered))
+    #expect(card.layer?.backgroundColor != rest)
+    card.mouseExited(with: try event(.mouseExited))
+    #expect(card.layer?.backgroundColor == rest)
+}
