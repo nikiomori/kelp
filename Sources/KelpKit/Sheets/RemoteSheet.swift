@@ -241,6 +241,8 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
     // MARK: list
 
     func numberOfRows(in table: NSTableView) -> Int { rows.count }
+    /// A list's row: the hover grey under the pointer, the selection on the same plate.
+    func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { table.listRowView() }
 
     func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let folder = rows[row], up = folder.name == ".."

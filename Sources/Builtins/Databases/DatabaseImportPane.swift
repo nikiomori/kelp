@@ -133,6 +133,8 @@ final class DatabaseImportPane: NSObject, NSTableViewDataSource, NSTableViewDele
     // MARK: List
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    /// A list's row: the hover grey under the pointer, the selection on the same plate.
+    func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { table.listRowView() }
 
     func tableView(_ table: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let item = rows[row], db = item.database
