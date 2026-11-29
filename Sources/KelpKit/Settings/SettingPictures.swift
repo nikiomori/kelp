@@ -9,6 +9,8 @@ import SwiftUI
 /// too). Two or three sit beside the row's title (`beside`), as Dia's Tab layout does.
 struct PictureGrid: View {
     let key: String
+    /// The setting's title, which VoiceOver reads for the tiles as a group: alone, a tile said "Large, button".
+    let name: String
     let options: [String]
     @Binding var selection: String
     let label: (String) -> String
@@ -23,14 +25,17 @@ struct PictureGrid: View {
     static let inRow = 3
 
     var body: some View {
-        if let beside {
-            TileRow {
-                beside
-                tiles
+        Group {
+            if let beside {
+                TileRow {
+                    beside
+                    tiles
+                }
+            } else {
+                TileGrid { tiles }
             }
-        } else {
-            TileGrid { tiles }
         }
+        .accessibilityElement(children: .contain).accessibilityLabel(name)
     }
 
     private var tiles: some View {

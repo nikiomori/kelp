@@ -88,11 +88,11 @@ extension WindowBar {
     }
 
     /// Adds the item to a title-bar button's right-click menu that hides the button by turning its setting off.
-    /// Settings › Window turns it back on.
+    /// Settings › Appearance › Window turns it back on.
     static func addHide(to menu: NSMenu, _ setting: Setting<Bool>, _ app: AppModel) {
         menu.add(String(localized: "Hide Button")) {
             app.settings.set(setting, false)
-            Banner.show(String(localized: "The button is hidden. Settings › Window brings it back."))
+            Banner.show(String(localized: "The button is hidden. Settings › Appearance › Window brings it back."))
         }
     }
 
@@ -121,7 +121,7 @@ extension WindowBar {
 
     /// Shows the side-by-side button. While the workspace shows its agents side by side, the symbol is filled. A click
     /// shows them as tabs in one pane, and back. It appears only with two agents or more, and a right-click hides it
-    /// (Settings › Window brings it back).
+    /// (Settings › Appearance › Window brings it back).
     /// When on, it is the filled symbol, as the Keep Mac Awake cup shows it, with no colour: nothing waits for you
     /// there. When off, it is only the outline.
     func showSideBySide(_ on: Bool) {

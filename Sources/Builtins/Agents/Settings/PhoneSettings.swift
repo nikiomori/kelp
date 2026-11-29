@@ -130,7 +130,7 @@ struct PhoneSettings: View {
             }
             if via == "tailscale", let steps = state?.tailscale { tailscale(steps) }
             if via == "address" {
-                TextField(
+                CommitField(
                     "Address",
                     text: Binding(
                         get: { app.settings[SettingKeys.phoneAddress] },

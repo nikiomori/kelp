@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -159,7 +160,7 @@ func tilesBesideATitleSitInTheGridsColumns(width: CGFloat) throws {
     let m = settingsModel()
     func grid(_ options: [String], beside: AnyView?) -> PictureGrid {
         PictureGrid(
-            key: "test.look", options: options, selection: .constant(options[0]), label: { $0 },
+            key: "test.look", name: "Look", options: options, selection: .constant(options[0]), label: { $0 },
             art: { AnyView(Probe(name: $0)) }, beside: beside)
     }
     let page = laidOut(
@@ -192,4 +193,54 @@ private struct Probe: NSViewRepresentable {
 
 private final class ProbeView: NSView {
     var name = ""
+}
+
+/// Types `text` at the end of `field`, as the keyboard would, a key at a time.
+@MainActor private func type(_ text: String, into field: NSTextField) throws {
+    #expect(field.window?.makeFirstResponder(field) == true)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.moveToEndOfDocument(nil)
+    for key in text { editor.insertText(String(key), replacementRange: editor.selectedRange()) }
+}
+
+/// Settings › Phone's address is saved once editing ends (↩ or leaving the field), as a text row of Settings is, not
+/// on every key; and it is bordered as they are.
+@MainActor @Test func thePhonesAddressIsSavedWhenEditingEnds() throws {
+    let m = settingsModel()
+    m.settings.set(SettingKeys.phoneVia, "address")
+    defer { m.settings.set(SettingKeys.phoneVia, nil) }
+    let host = laidOut(Form { PhoneSettings(app: m) }.formStyle(.grouped).environment(m))
+    let field = try #require(views(NSTextField.self, in: host).filter(\.isEditable).first)
+    #expect(field.isBezeled)
+    try type("https://mac.test", into: field)
+    settle(host)
+    #expect(m.settings[SettingKeys.phoneAddress] == "")
+    host.window?.makeFirstResponder(nil)
+    settle(host)
+    #expect(m.settings[SettingKeys.phoneAddress] == "https://mac.test")
+}
+
+/// Settings › Profiles' Name, Commit name and Commit email go to settings.json once editing ends, not on every key.
+@MainActor @Test(arguments: [0, 1, 2])
+func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
+    let rig = try await AppRig(files: [:])
+    defer { rig.done() }
+    var home = Profile.personal
+    home.name = "Home"
+    _ = try await rig.client.call(SettingsSet(key: SettingKeys.kelpProfiles.key, value: .array([.from(home)])))
+    let host = laidOut(ProfilesSettings().environment(rig.app))
+    let window = try #require(host.window)   // kept while the test awaits
+    func fields() -> [NSTextField] {
+        host.layoutSubtreeIfNeeded()
+        return views(NSTextField.self, in: host).filter(\.isEditable)
+    }
+    try await waitFor { fields().first?.stringValue == "Home" }   // the profiles were read
+    let field = try #require(fields().dropFirst(index).first)
+    func saved() -> JSONValue? { rig.app.settings.value(SettingKeys.kelpProfiles.key) }
+    let before = saved()
+    try type("x", into: field)
+    settle(host)
+    #expect(field.stringValue.hasSuffix("x") && saved() == before)
+    window.makeFirstResponder(nil)
+    try await waitFor { saved() != before }
 }

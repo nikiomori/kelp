@@ -226,7 +226,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // with each profile's avatar and name (`Profile.title`, `avatar`).
     // +2: where a file belongs (`FileHome` and its `project`), read by the Files built-in's tab and by Mini Kelp.
     // +2: the keys on caps (`Keycaps`, its `stringValue`), which Quick Entry's hint draws as Quick Open's foot does.
-    #expect(declared == 429, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: a text field that saves when editing ends (`CommitField`, its `init` and `body`), for Settings' text rows,
+    // Profiles' fields and the Phone built-in's address alike.
+    #expect(declared == 432, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
