@@ -69,6 +69,7 @@ extension SourceControlController {
             expanded: !collapsed.contains("repo " + name) && !node.files.isEmpty,
             actions: node.files.isEmpty ? [] : sectionActions(.changes, node), detail: branchText(name))
         cell.toolTip = repoBranches[name]?.current.map { String(localized: "\(name) is on \($0)") }
+        cell.onPress = { [weak self] in self?.toggleRepo(name) }
         return cell
     }
 

@@ -289,6 +289,7 @@ extension SourceControlController {
                 actions: sectionActions(section, node), detail: first ? stats.attributedStringValue : nil)
             cell.toolTip = first ? stats.toolTip : nil
             cell.turnsIn = turning == section
+            cell.onPress = { [weak self] in self?.toggle(section) }
             return cell
         case .file(let file, let section):
             let cell = outline.makeView(withIdentifier: FileCell.id, owner: nil) as? FileCell ?? FileCell()
