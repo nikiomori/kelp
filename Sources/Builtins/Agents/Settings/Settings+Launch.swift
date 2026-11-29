@@ -95,9 +95,7 @@ extension AgentsSettings {
             input("Environment", $env, .env, prompt: "KEY=value, one per line", lines: 3...6)
             HStack {
                 if !agentManifest.providers.isEmpty {
-                    Menu("Provider Presets") {
-                        ForEach(agentManifest.providers, id: \.name) { p in Button(p.name) { addLines(p.env) } }
-                    }.fixedSize()
+                    PresetsMenu(providers: agentManifest.providers, pick: addLines).fixedSize()
                 }
                 Spacer()
                 Button("Reset to Default…") { reset(agentManifest) }
@@ -263,5 +261,26 @@ extension AgentsSettings {
         if field == nil { load() }   // reloads so a secret shows the keychain's mark, but not while someone types
         app.agents = AgentManifest.load(dir: Paths.agents)
         app.availability.refresh(force: true)
+    }
+}
+
+/// Provider Presets: a bordered pull-down, as Reset to Default… beside it is, with its edge on the titles' column. A
+/// SwiftUI Menu in a grouped form draws its borderless look, its title 12 pt in from the titles, whatever its style.
+struct PresetsMenu: NSViewRepresentable {
+    let providers: [AgentManifest.Provider]
+    let pick: @MainActor ([String]) -> Void
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        button.bezelStyle = .automatic   // bordered on macOS 26, where .push draws a pull-down borderless
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        button.font = .ui(TextSize.body)
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Provider Presets"), action: nil, keyEquivalent: "")   // the title
+        for provider in providers { menu.add(provider.name) { pick(provider.env) } }
+        button.menu = menu
     }
 }
