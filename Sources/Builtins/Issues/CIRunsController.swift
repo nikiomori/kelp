@@ -110,7 +110,11 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         setupButton.bezelStyle = .push
         setupButton.target = self
         setupButton.action = #selector(runSetup)
-        if #available(macOS 26, *) { setupButton.tintProminence = .primary }
+        if #available(macOS 26, *) {
+            setupButton.tintProminence = .primary
+        } else {
+            setupButton.bezelColor = .controlAccentColor
+        }
 
         let bottom = jobPane.view
 

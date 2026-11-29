@@ -32,6 +32,7 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
             NSTextField.label(String(localized: "Versions"), font: .ui(TextSize.row, weight: .medium))
         ])
         search.placeholderString = String(localized: "Search Versions")
+        search.controlSize = .small
         search.target = self
         search.action = #selector(reload)
         let field = NSStackView(views: [search, subtitle])
@@ -54,7 +55,7 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
         scroll.hasVerticalScroller = true
         restore.keyEquivalent = "\r"
         restore.controlSize = .small
-        let foot = Bar.panel([], [chat, restore])
+        let foot = Bar.foot([], [chat, restore])
         let body = stacked(head, field, scroll)
         let all = stacked(body, foot)
         pin(all)
