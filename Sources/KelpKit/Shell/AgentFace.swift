@@ -6,12 +6,13 @@ import DesignKit
 /// (`PageAgentsView`, a size up) draw it the same way.
 @MainActor
 package final class AgentFace: NSView {
-    package static let side: CGFloat = 14
+    static let side: CGFloat = 14
     /// The mark for the state. The caller sets it as on any StatusMark (`follow` included), then calls `cut()`.
     package let mark = StatusMark(size: 8)
     private let logo = NSImageView()
 
-    package init(side: CGFloat = AgentFace.side) {
+    convenience init() { self.init(side: Self.side) }
+    package init(side: CGFloat) {
         super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
         logo.frame = bounds
         logo.imageScaling = .scaleProportionallyUpOrDown

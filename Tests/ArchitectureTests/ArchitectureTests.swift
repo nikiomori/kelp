@@ -228,7 +228,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: the keys on caps (`Keycaps`, its `stringValue`), which Quick Entry's hint draws as Quick Open's foot does.
     // +3: a text field that saves when editing ends (`CommitField`, its `init` and `body`), for Settings' text rows,
     // Profiles' fields and the Phone built-in's address alike.
-    #expect(declared == 432, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +5: an agent's face (`AgentFace`: its init, mark, image and cut), so the agents on a page draw their state as the
+    // sidebar does, cut ring and all.
+    #expect(declared == 437, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -918,7 +920,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        192, "gaps and insets")
+        190, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]
