@@ -148,7 +148,11 @@ extension VMService {
         do { try await steps() } catch {
             if deleted(machine) {   // the user stopped it, so its programs ended and its folder went with its disk
                 Log.vm.info("making \(machine.name) stopped: it was deleted")
-                Keychain.delete("vm." + machine.name)   // a macOS machine's password, if it was set after the delete
+                // A macOS machine's password, if this making set it after the delete. A machine made again under the
+                // name meanwhile has its own there, and keeps it.
+                if !FileManager.default.fileExists(atPath: folder(machine.name).machine.path) {
+                    Keychain.delete("vm." + machine.name)
+                }
                 return
             }
             Log.vm.error("making \(machine.name): \(error)")
