@@ -302,3 +302,17 @@ func aSectionsRowEndsWhereARowsActionsDo(detail: Bool, end: CGFloat) throws {
     #expect(icon.alignmentRect(forFrame: icon.frame).width == Metrics.appIcon)
     #expect(icon.symbolConfiguration == .chrome(Metrics.iconSmall))
 }
+
+/// A panel's wait and its empty state stand in the same place, so the words don't jump when the wait gives way to
+/// "No Databases": Databases put its empty state over its filter's bar, and its wait under it.
+@MainActor @Test(arguments: ["databases", "artifacts"])
+func aPanelsWaitAndEmptyStateStandInOnePlace(panel: String) throws {
+    let app = AppModel(builtins: Builtins.all)
+    let vc: NSViewController = panel == "databases" ? DatabasesPanel(app: app) : ArtifactsPanel(app: app)
+    let window = inWindow(vc)
+    defer { offScreen(window) }
+    vc.view.layoutSubtreeIfNeeded()
+    let wait = try #require(all(LoadingView.self, in: vc.view).first)
+    let empty = try #require(all(EmptyStateView.self, in: vc.view).first)
+    #expect(vc.view.convert(wait.bounds, from: wait) == vc.view.convert(empty.bounds, from: empty))
+}
