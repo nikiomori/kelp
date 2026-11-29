@@ -10,9 +10,12 @@ final class AgentTile: PointerControl {
     private let icon: NSView
     private let bar = PlanBar()
     private let amount = NSTextField(labelWithString: " ")
-    /// Where a click starts the agent, under its name (`offerNewGroup`); blank on the other tiles, so all are as tall.
+    /// Where a click starts the agent, under its name while the pointer is on the tile (`offerNewGroup`); blank
+    /// otherwise, so the tiles keep one height.
     private let caption = NSTextField(labelWithString: " ")
     private var badge: NewGroupBadge?
+    /// Whether the badge says a click starts the agent in a new group (⌘ held on the tile).
+    private var newGroup = false
     /// What a click and a ⌘-click do, for the tooltip.
     private var actions: String?
 
@@ -23,10 +26,10 @@ final class AgentTile: PointerControl {
         self.init(icon: icon, title: title, key: key, isDefault: isDefault, action: action)
     }
 
-    /// The tile for the remaining agents, showing their first icons overlapping.
+    /// The tile for the remaining agents, showing their first icons side by side.
     convenience init(stack images: [NSImage?], title: String, action: @escaping () -> Void) {
         let icons = NSStackView(views: images.map { NSImageView(image: $0 ?? NSImage()) })
-        icons.spacing = -4
+        icons.spacing = Metrics.iconGap
         self.init(icon: icons, title: title, key: nil, isDefault: false, action: action)
     }
 
@@ -82,26 +85,36 @@ final class AgentTile: PointerControl {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Says under the name that a click starts the agent in this folder, and while the pointer is on the tile with ⌘
+    /// While the pointer is on the tile, says under the name that a click starts the agent in this folder, and with ⌘
     /// held, that a click starts it in a new group: the new-group badge fades into the icon's corner and the line
-    /// changes.
+    /// changes. The tooltip and VoiceOver say both all the time.
     func offerNewGroup() {
         let badge = NewGroupBadge(size: Metrics.iconPoint)
         badge.pin(to: icon, side: Metrics.iconEmpty, in: self)
-        badge.onShow = { [weak self] in self?.showPlace(newGroup: $0) }
+        badge.onShow = { [weak self] in
+            self?.newGroup = $0
+            self?.showPlace()
+        }
         self.badge = badge
-        showPlace(newGroup: false)
         actions = String(localized: "New \(name)") + "\n" + String(localized: "⌘-click: in a new group")
         toolTip = actions
+        setAccessibilityHelp(actions)
     }
-    private func showPlace(newGroup: Bool) {
+    /// What the caption says: where a click starts the agent, only while the pointer is on the tile.
+    static func place(hovering: Bool, newGroup: Bool) -> String {
+        !hovering ? " " : newGroup ? String(localized: "In a new group") : String(localized: "In this folder")
+    }
+    private func showPlace() {
+        let text = badge == nil ? " " : Self.place(hovering: hovering, newGroup: newGroup)
+        guard caption.stringValue != text else { return }
         if window != nil { caption.crossfade() }
-        caption.stringValue = newGroup ? String(localized: "In a New Group") : String(localized: "In this folder")
+        caption.stringValue = text
         caption.textColor = newGroup ? .labelColor : .secondaryLabelColor
     }
     override func showPointer(hovering: Bool, pressed: Bool) {
         super.showPointer(hovering: hovering, pressed: pressed)
         badge?.pointed = hovering
+        showPlace()
     }
 
     /// Whether the tile keeps room under the name for a plan. While no agent on show has a plan, the tiles are only as

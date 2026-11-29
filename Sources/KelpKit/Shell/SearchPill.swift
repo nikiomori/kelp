@@ -20,7 +20,7 @@ final class SearchPill: PointerControl {
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.init(200), for: .horizontal)
-        key.textColor = .tertiaryLabelColor
+        key.textColor = .secondaryLabelColor   // a key hint, as the start page shows its keys
         let row = NSStackView(views: [glass, label, NSView(), key])
         row.spacing = Metrics.gap
         row.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)

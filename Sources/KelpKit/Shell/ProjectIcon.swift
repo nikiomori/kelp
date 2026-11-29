@@ -20,10 +20,8 @@ package enum ProjectIcon {
         let showing: NSImage?
     }
 
-    /// Makes `view` show the project's icon: the initial at once, and the icon when found. With `initial` false, what
-    /// the view shows now (the empty workspace's folder) stays until there's a real icon, because at 56 pt the initial
-    /// is too big a guess.
-    package static func show(_ repo: String, in view: NSImageView, app: AppModel, initial: Bool = true) {
+    /// Makes `view` show the project's icon: the initial at once, and the icon when found.
+    package static func show(_ repo: String, in view: NSImageView, app: AppModel) {
         if NoProject.holds(path: repo) {   // chats with no project live in Kelp's own folder, not a project
             view.image = .symbol("bubble.left")
             view.shadow = nil
@@ -32,12 +30,10 @@ package enum ProjectIcon {
         let image = image(for: repo, app: app), color = app.arrangement.iconColor(folder: repo)
         // When the colour of the project the view already shows changes (a dot of its menu under the pointer, a pick,
         // the pointer gone), it fades over, and a new colour flares. A row reused for another project just shows it.
-        let recolored =
-            initial && showing.object(forKey: view) as String? == repo && view.shadow?.shadowColor != color?.glow
+        let recolored = showing.object(forKey: view) as String? == repo && view.shadow?.shadowColor != color?.glow
         if recolored { view.crossfade(color == nil ? Motion.fast * 2 / 3 : Motion.fast) }
-        if initial || cache[repo] != nil { view.image = image }
+        view.image = image
         looking[repo]?.append(Weak(view: view, showing: view.image))
-        guard initial else { return }
         showing.setObject(repo as NSString, forKey: view)
         halo(on: view, color)
         if recolored, color != nil { flare(view) }
