@@ -82,7 +82,7 @@ struct ArtifactCells {
         if panel.writing(item) {
             // The agents' working ring, still under Reduce Motion. It names its state itself ("Working"), and sets its own
             // tooltip each time it is drawn.
-            let ring = StatusMark(size: 12)
+            let ring = StatusMark(size: Metrics.mark)
             ring.status = .working
             return [ring]
         }

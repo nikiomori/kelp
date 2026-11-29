@@ -43,6 +43,8 @@ enum Accounts {
 }
 
 struct AccountsSettings: View {
+    private static let nameField: CGFloat = 110   // a new account's name
+    private static let agentColumn: CGFloat = 100   // the table's Agent column
     let app: AppModel
     init(app: AppModel) { self.app = app }
     @State private var profiles: [AccountProfile] = []
@@ -62,7 +64,7 @@ struct AccountsSettings: View {
             } else {
                 Table(profiles, selection: $selection) {
                     TableColumn("Name", value: \.name)
-                    TableColumn("Agent") { Text(app.catalog.name($0.agent)) }.width(100)
+                    TableColumn("Agent") { Text(app.catalog.name($0.agent)) }.width(Self.agentColumn)
                     TableColumn("Config folder", value: \.dir)
                 }
             }
@@ -72,7 +74,7 @@ struct AccountsSettings: View {
                 }.labelsHidden().fixedSize()
                 TextField("Account name", text: $newName, prompt: Text("Account name")).labelsHidden().textFieldStyle(
                     .roundedBorder
-                ).frame(minWidth: 110)
+                ).frame(minWidth: Self.nameField)
                 Button("Add") {
                     let name = newName.trimmingCharacters(in: .whitespaces)
                     guard !name.isEmpty else { return }

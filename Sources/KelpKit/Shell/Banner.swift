@@ -118,6 +118,7 @@ package enum Banner {
 /// One banner: the icon (an agent's, or the info or warning sign), what happened and where, the text, and its buttons.
 @MainActor
 private final class BannerCard: NSView {
+    private static let width: CGFloat = 340   // every banner's
     let stays: Bool
     /// True once the banner is on its way out.
     private(set) var leaving = false
@@ -213,9 +214,9 @@ private final class BannerCard: NSView {
                 top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.insetTrailing))
         // Every banner has one width, given up only to a narrower editor area. Otherwise a stack could squeeze a
         // banner down to its icon.
-        let width = padded.widthAnchor.constraint(equalToConstant: 340)
+        let width = padded.widthAnchor.constraint(equalToConstant: Self.width)
         width.priority = .init(NSLayoutConstraint.Priority.required.rawValue - 1)
-        NSLayoutConstraint.activate([width, padded.widthAnchor.constraint(lessThanOrEqualToConstant: 340)])
+        NSLayoutConstraint.activate([width, padded.widthAnchor.constraint(lessThanOrEqualToConstant: Self.width)])
         buttons?.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true   // puts the button at the right edge
         pin(FloatingCard.ground(padded, radius: Metrics.radiusLG))
         addTrackingArea(
@@ -265,7 +266,7 @@ private final class BannerCard: NSView {
         leaving = true
         leaveAt = nil
         NSAnimationContext.runAnimationGroup({
-            $0.duration = Motion.duration(Motion.slow)
+            $0.duration = Motion.duration(Motion.leave)
             $0.timingFunction = CAMediaTimingFunction(name: .easeIn)   // what leaves eases in, what comes eases out
             animator().alphaValue = 0
         }) { [weak self] in

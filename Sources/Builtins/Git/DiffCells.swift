@@ -246,7 +246,7 @@ extension DiffViewController {
     /// the next one's begin. Bold text alone on the page didn't mark that place.
     func fileBand(_ path: String, added: Int, removed: Int) -> NSView {
         let icon = NSImageView(image: app.fileIcons.image((path as NSString).lastPathComponent))
-        icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
         let name = NSTextField.label(path, font: .ui(TextSize.row, weight: .medium), truncation: .byTruncatingHead)
         let stack = FillStack(views: [
             icon, name, NSTextField(labelWithAttributedString: GitFolders.changes(added: added, removed: removed))

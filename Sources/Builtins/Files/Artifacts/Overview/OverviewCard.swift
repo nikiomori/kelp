@@ -65,7 +65,7 @@ final class OverviewCard: NSCollectionViewItem {
             words.topAnchor.constraint(equalTo: picture.bottomAnchor, constant: Metrics.gap),
             words.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: pad),
             words.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor, constant: -pad),
-            kind.widthAnchor.constraint(equalToConstant: 16)
+            kind.widthAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         view = card
     }

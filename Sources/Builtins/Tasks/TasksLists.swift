@@ -94,7 +94,7 @@ final class TaskSourceList: NSObject, NSTableViewDataSource, NSTableViewDelegate
             icon.symbolConfiguration = .chrome()
             icon.contentTintColor = .secondaryLabelColor
         }
-        icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
         let row = NSStackView(views: [icon, name, NSView(), number])
         row.spacing = Metrics.gap
         row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)

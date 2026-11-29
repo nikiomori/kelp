@@ -121,8 +121,10 @@ struct SettingsView: View {
         // The window's text follows Text size and the look's typeface, as the rest of the chrome does; a caption or a
         // title that sets its own `.ui` keeps it, and the pictures draw their own.
         .font(font)
-        .frame(minWidth: 720, minHeight: 480)
+        .frame(minWidth: Self.smallest.width, minHeight: Self.smallest.height)
     }
+    /// The least the window shrinks to: the section list and a row's title and control side by side.
+    private static let smallest = CGSize(width: 720, height: 480)
 
     /// The body font, read with the chrome's font so the window makes it again when Text size or the look's face
     /// changes.

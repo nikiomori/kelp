@@ -9,6 +9,7 @@ import KelpKit
 /// the column list turns that row into a WHERE clause of its own. Apply (↩) reads the rows again with the filter.
 @MainActor
 final class DatabaseFilters: NSObject, NSTextFieldDelegate {
+    private static let valueWidth: CGFloat = 160   // the least a filter's value field (and its second one) narrows to
     struct Rule: Equatable {
         var on = true, column = "", op = Condition.equal, value = ""
         /// Where between ends.
@@ -189,8 +190,8 @@ final class DatabaseFilters: NSObject, NSTextFieldDelegate {
         let row = NSStackView(views: views)
         row.spacing = Metrics.gap
         value.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        value.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
-        to.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+        value.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.valueWidth).isActive = true
+        to.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.valueWidth).isActive = true
         return row
     }
 

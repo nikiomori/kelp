@@ -161,8 +161,8 @@ final class FileCell: NSTableCellView, Hoverable {
         super.init(frame: .zero)
         identifier = Self.id
         icon.imageScaling = .scaleProportionallyDown
-        icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
         name.font = .ui(TextSize.row)
         name.lineBreakMode = .byTruncatingMiddle   // as Finder cuts a name, so its extension stays
         dir.font = .ui(TextSize.caption)
@@ -172,7 +172,7 @@ final class FileCell: NSTableCellView, Hoverable {
         name.setContentCompressionResistancePriority(.init(400), for: .horizontal)
         letterField.font = .ui(TextSize.micro, weight: .bold)   // a git letter as Files and the diff's list draw it
         letterField.alignment = .center
-        letterField.widthAnchor.constraint(equalToConstant: 12).isActive = true
+        letterField.widthAnchor.constraint(equalToConstant: Metrics.letterColumn).isActive = true
         mark.symbolConfiguration = .chrome(Metrics.iconTiny)
         mark.contentTintColor = .secondaryLabelColor   // grey, so it isn't read as the orange M beside it
         number.font = .uiDigits(TextSize.micro, weight: .semibold)

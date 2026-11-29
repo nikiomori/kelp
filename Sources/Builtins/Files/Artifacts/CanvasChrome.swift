@@ -120,6 +120,7 @@ enum CanvasChrome {
 
     /// DesignKit's text sizes, radii and durations as the page's CSS variables (`--k-text-caption`, `--k-radius-md`,
     /// `--k-fast`), so what Kelp draws on a page is sized and moves as the window around it does.
+    /// `--k-slow` is `Motion.leave`: pages already written name it so.
     static let sizes =
         [
             ("title", TextSize.title), ("heading", TextSize.heading), ("body", TextSize.body), ("row", TextSize.row),
@@ -130,7 +131,7 @@ enum CanvasChrome {
             ("xl", Metrics.radiusXL)
         ].map { "--k-radius-\($0.0): \(Int($0.1))px;" }.joined(separator: " ")
         + " --k-radius-capsule: 999px; --k-icon: \(Int(Metrics.iconPoint))px; "
-        + [("fast", Motion.fast), ("base", Motion.base), ("slow", Motion.slow), ("appear", Motion.appear)]
+        + [("fast", Motion.fast), ("base", Motion.base), ("slow", Motion.leave), ("appear", Motion.appear)]
         .map { "--k-\($0.0): \(Int($0.1 * 1000))ms;" }.joined(separator: " ")
 
     /// Kelp's tokens in dark: the page's in a dark window, and always the speaker's window (as Keynote's is).

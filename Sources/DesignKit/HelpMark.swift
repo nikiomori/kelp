@@ -5,6 +5,7 @@ import SwiftUI
 public struct HelpMark: View {
     private let text: String
     @State private var shown = false
+    private static let overhang: CGFloat = 3   // the button past the text, above and below: the row keeps its height
     public init(text: String) { self.text = text }
     public var body: some View {
         Button {
@@ -12,7 +13,7 @@ public struct HelpMark: View {
         } label: {
             Image(systemName: "info.circle").font(.symbol()).foregroundStyle(.secondary)
         }
-        .buttonStyle(PointerButtonStyle(flush: true)).padding(.vertical, -3)   // so the row keeps its height
+        .buttonStyle(PointerButtonStyle(flush: true)).padding(.vertical, -Self.overhang)
         .help(text)
         // Named as the system's ⓘ is, with the help as its hint: as its name, the whole paragraph was read first.
         .accessibilityLabel(String(localized: "More Info"))

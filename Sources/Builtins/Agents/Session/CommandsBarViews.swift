@@ -78,7 +78,7 @@ final class Grip: NSView {
 @MainActor
 final class CommandRow: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("command")
-    private let mark = StatusMark(size: 12)
+    private let mark = StatusMark(size: Metrics.mark)
     private let server = NSImageView(image: .symbol("play.fill", String(localized: "Serving a page")))
     /// `lead` shows the agent's description of the command (or else the command, or else a title), and `command` shows
     /// the command.
@@ -106,7 +106,8 @@ final class CommandRow: NSTableCellView {
         slot.addSubview(mark)
         slot.addSubview(server)
         NSLayoutConstraint.activate([
-            slot.widthAnchor.constraint(equalToConstant: 12), slot.heightAnchor.constraint(equalToConstant: 12),
+            slot.widthAnchor.constraint(equalToConstant: Metrics.mark),
+            slot.heightAnchor.constraint(equalToConstant: Metrics.mark),
             mark.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: slot.centerYAnchor),
             server.centerXAnchor.constraint(equalTo: slot.centerXAnchor),

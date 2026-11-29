@@ -161,7 +161,7 @@ final class StripButton: PointerControl {
     private static let height: CGFloat = 32, tile: CGFloat = 24, markInset: CGFloat = 2, wordsWidth: CGFloat = 240
 
     var onMenu: (() -> NSMenu)?
-    private let icon = NSImageView(), mark = StatusMark(size: 12), label = NSTextField(labelWithString: "")
+    private let icon = NSImageView(), mark = StatusMark(size: Metrics.mark), label = NSTextField(labelWithString: "")
     /// The CI mark of the agent's branch, in a bite out of the tile's top right corner.
     private var ciMark: NSView?, ciShown: String?
     private let glow = EdgeGlow(radius: StripButton.height / 2, spread: 2, strength: 0.35)
@@ -330,6 +330,7 @@ final class StripButton: PointerControl {
 /// strip.
 @MainActor
 final class StripTip {
+    private static let fieldWidest: CGFloat = 280   // the most a line runs before it truncates
     /// How many agents the tip lists by name. Past them, it says how many more there are.
     static let listed = 5
     private let name = NSTextField(labelWithString: ""), agents = NSTextField(labelWithString: "")
@@ -340,7 +341,7 @@ final class StripTip {
         for field in [name, agents] {
             field.lineBreakMode = .byTruncatingTail
             field.maximumNumberOfLines = field === agents ? Self.listed + 1 : 1
-            field.widthAnchor.constraint(lessThanOrEqualToConstant: 280).isActive = true
+            field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.fieldWidest).isActive = true
         }
         let stack = NSStackView(views: [name, agents])
         stack.orientation = .vertical

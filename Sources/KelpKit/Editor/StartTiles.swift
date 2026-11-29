@@ -5,6 +5,7 @@ import DesignKit
 /// the tooltip). The default agent's tile has an accent outline and its shortcut in the corner. It highlights on hover.
 @MainActor
 final class AgentTile: PointerControl {
+    private static let defaultBorder: CGFloat = 1.5   // the default agent's ring, a little heavier than the others'
     private let isDefault: Bool
     private let name: String
     private let icon: NSView
@@ -146,7 +147,7 @@ final class AgentTile: PointerControl {
     override func updateLayer() {
         layer?.cornerRadius = Metrics.radiusXL
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = isDefault ? 1.5 : 1
+        layer?.borderWidth = isDefault ? Self.defaultBorder : Metrics.hairline
         layer?.borderColor = (isDefault ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
     }
 
@@ -163,7 +164,8 @@ private final class PlanBar: NSView {
         layer?.addSublayer(fill)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var intrinsicContentSize: NSSize { NSSize(width: 56, height: 3) }
+    override var intrinsicContentSize: NSSize { Self.size }
+    private static let size = NSSize(width: 56, height: 3)   // a thin bar under the tile's name
     func show(_ note: AgentNote?) {
         used = min(note?.used ?? 0, 1)
         color = note?.color ?? .secondaryLabelColor

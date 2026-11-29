@@ -18,6 +18,7 @@ func machineTab(uri: String, app: AppModel) -> KelpKit.TabContent {   // not Swi
 }
 
 struct MachineView: View {
+    private static let progressWidth: CGFloat = 240   // a step's progress bar
     let app: AppModel, name: String
     private var info: VMInfo? { Machines.machineList(app).first { $0.machine.name == name } }
     private var detail: VMDetail? { app.latest(MachineEvent.self, name)?.detail }
@@ -96,7 +97,9 @@ struct MachineView: View {
                 case .creating:
                     VStack(spacing: Metrics.gapWide) {
                         LoadingLine(Machines.stepText(info))
-                        if let progress = info.progress { ProgressView(value: progress).frame(width: 240) }
+                        if let progress = info.progress {
+                            ProgressView(value: progress).frame(width: Self.progressWidth)
+                        }
                         Button(String(localized: "Stop Making…")) { Machines.deleteMachine(app, info) }
                     }
                     .offset(y: -Metrics.emptyLift).frame(maxWidth: .infinity, maxHeight: .infinity)

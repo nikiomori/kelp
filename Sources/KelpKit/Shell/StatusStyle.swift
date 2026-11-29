@@ -95,7 +95,7 @@ package final class StatusMark: NSView {
         progress = session.progress.map { Double($0) / 100 }
     }
 
-    package init(size: CGFloat = 12) {
+    package init(size: CGFloat = Metrics.mark) {
         self.size = size
         super.init(frame: .zero)
         wantsLayer = true
@@ -149,7 +149,7 @@ package final class StatusMark: NSView {
         // A reused cell that is being filled shows at once. A mark that goes away (a done one that was read) fades
         // where it stood as a ghost, because a fade on its own layer, hidden at once, never showed.
         if window != nil, !isHidden, shown == nil, let parent = superview {
-            leaveGhost(in: parent, duration: Motion.slow)
+            leaveGhost(in: parent, duration: Motion.leave)
         } else if window != nil {
             crossfade()
         }
@@ -277,7 +277,7 @@ package struct StatusIcon: NSViewRepresentable {
         self.status = status
         self.session = session
     }
-    package func makeNSView(context: Context) -> StatusMark { StatusMark(size: 12) }
+    package func makeNSView(context: Context) -> StatusMark { StatusMark(size: Metrics.mark) }
     package func updateNSView(_ mark: StatusMark, context: Context) {
         mark.status = status
         if let session { mark.follow(session) }

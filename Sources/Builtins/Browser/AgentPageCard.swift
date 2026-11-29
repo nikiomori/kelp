@@ -11,6 +11,7 @@ import SwiftUI
 /// while the card is up, when the card opens and after each action. When there are several pages, small pictures of
 /// the others sit under the main one, and clicking one shows that page in the card.
 struct AgentPageCard: View {
+    private static let pageWidth: CGFloat = 84   // a page's picture and name
     let app: AppModel, session: String
     /// Puts the card away. Showing a page calls it, because the page then takes the card's place.
     let close: @MainActor () -> Void
@@ -129,7 +130,7 @@ struct AgentPageCard: View {
                     )
                     .font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .frame(width: 84)
+                .frame(width: Self.pageWidth)
             }
         }
     }

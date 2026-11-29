@@ -38,7 +38,7 @@ extension UsageReportView {
         let name = HStack(spacing: Metrics.gapWide) {
             if model {
                 let owner = sel ?? series.first(where: { $0.models.contains { $0.name == group.name } })?.id
-                Circle().fill(owner.map(color) ?? .clear).frame(width: 6, height: 6)
+                Circle().fill(owner.map(color) ?? .clear).frame(width: Metrics.legendDot, height: Metrics.legendDot)
             }
             Text(model ? Self.model(group.name) : group.name).lineLimit(1).truncationMode(.middle)
         }

@@ -10,6 +10,7 @@ import SwiftUI
 /// and waits over the hours. Beside them, Needs Attention lists what holds the work up (`Insight`). "7 Days" sums the
 /// week instead: by day, by project, and the longest waits.
 struct OverviewView: View {
+    private static let insightsWidth: CGFloat = 260   // the insights' column
     let app: AppModel
     @State private var model: OverviewModel
     @State private var week = false
@@ -138,7 +139,7 @@ struct OverviewView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !insights.isEmpty {
-                InsightsColumn(insights: insights, app: app).frame(width: 260)
+                InsightsColumn(insights: insights, app: app).frame(width: Self.insightsWidth)
             }
         }
     }

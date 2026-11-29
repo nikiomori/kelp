@@ -132,7 +132,8 @@ final class FileRowCell: NSTableCellView {
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: Metrics.gap),
             name.centerYAnchor.constraint(equalTo: centerYAnchor),
             badge.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 4),

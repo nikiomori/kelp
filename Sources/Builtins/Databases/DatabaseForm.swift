@@ -10,6 +10,8 @@ import KelpKit
 /// may be down for now.
 @MainActor
 final class DatabaseForm: NSObject, NSTextFieldDelegate, NSComboBoxDelegate {
+    private static let portWidth: CGFloat = 64   // the port's field
+    private static let sshWidth: CGFloat = 260   // the ssh host's field
     /// Weak, because a check or a save can answer after the sheet has closed and gone; the answer then lands nowhere.
     private weak var sheet: DatabaseSheet?
     private let app: AppModel, worktreeId: String
@@ -78,7 +80,7 @@ final class DatabaseForm: NSObject, NSTextFieldDelegate, NSComboBoxDelegate {
         let appwrite = engine == .appwrite
         port.placeholderString = engine.defaultPort.map(String.init) ?? ""
         if appwrite { host.placeholderString = "https://appwrite.example.com" }
-        port.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        port.widthAnchor.constraint(equalToConstant: Self.portWidth).isActive = true
         user.stringValue = db.user ?? ""
         user.placeholderString =
             appwrite ? String(localized: "Project ID") : engine == .postgres ? NSUserName() : "root"
@@ -194,7 +196,7 @@ final class DatabaseForm: NSObject, NSTextFieldDelegate, NSComboBoxDelegate {
         let sslNote = DatabaseSheet.small(String(localized: "Unchecked: when the server offers it"))
         sslRow.setViews([sslOn, ssl, sslNote], in: .leading)
         sslRow.spacing = Metrics.gapWide
-        ssh.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        ssh.widthAnchor.constraint(equalToConstant: Self.sshWidth).isActive = true
         foldsChanged()
         return [sshRow, sslRow]
     }

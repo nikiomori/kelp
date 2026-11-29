@@ -60,6 +60,7 @@ struct DayBar: View {
 
 /// What the day's colours mean, beside its heading.
 struct DayLegend: View {
+    private static let swatch = CGSize(width: 18, height: 8)   // a key's swatch
     var body: some View {
         HStack(spacing: Metrics.inset) {
             swatch(String(localized: "worked")) { $0.fill(Path($1), with: .color(DayPaint.worked)) }
@@ -71,7 +72,8 @@ struct DayLegend: View {
 
     private func swatch(_ title: String, _ paint: @escaping (GraphicsContext, CGRect) -> Void) -> some View {
         HStack(spacing: 4) {
-            Canvas { context, size in paint(context, CGRect(origin: .zero, size: size)) }.frame(width: 18, height: 8)
+            Canvas { context, size in paint(context, CGRect(origin: .zero, size: size)) }.frame(
+                width: Self.swatch.width, height: Self.swatch.height)
             Text(title)
         }
     }
@@ -80,6 +82,7 @@ struct DayLegend: View {
 /// The day of every chat, a lane each, under a curve of how many agents worked at once. The hours run from the first
 /// work of the day to now; a click on a lane opens its chat.
 struct OverviewDay: View {
+    private static let hoursHeight: CGFloat = 16   // the hours along the top
     let cards: [OverviewCard]
     let hours: (from: Date, to: Date)
     let app: AppModel
@@ -103,7 +106,8 @@ struct OverviewDay: View {
                 } label: {
                     HStack(spacing: 0) {
                         HStack(spacing: Metrics.gap) {
-                            StatusIcon(status: card.session.status, of: card.session).frame(width: 12, height: 12)
+                            StatusIcon(status: card.session.status, of: card.session).frame(
+                                width: Metrics.mark, height: Metrics.mark)
                             Text(card.session.displayTitle).font(.ui(TextSize.row)).lineLimit(1)
                                 .foregroundStyle(card.session.status == .waiting ? Color.textOrange : .primary)
                         }
@@ -124,7 +128,7 @@ struct OverviewDay: View {
             }
             HStack(spacing: 0) {
                 Spacer().frame(width: Self.label)
-                Canvas { context, size in hours(context, size, from: from, to: to) }.frame(height: 16)
+                Canvas { context, size in hours(context, size, from: from, to: to) }.frame(height: Self.hoursHeight)
             }
         }
     }

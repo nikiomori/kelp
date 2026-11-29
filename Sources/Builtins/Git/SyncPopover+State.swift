@@ -272,7 +272,7 @@ extension SyncPopover {
             letter.font = .ui(TextSize.micro, weight: .bold)   // a git letter as Source Control and Files draw it
             letter.textColor = .gitLetter(code)
             letter.alignment = .center
-            letter.widthAnchor.constraint(equalToConstant: 12).isActive = true
+            letter.widthAnchor.constraint(equalToConstant: Metrics.letterColumn).isActive = true
             letter.setAccessibilityLabel(gitLetterWord(code))   // VoiceOver reads a bare "M" as a letter
             let name = NSTextField(labelWithString: "")
             let folder = (file.path as NSString).deletingLastPathComponent

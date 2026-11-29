@@ -23,7 +23,7 @@ final class SidebarCell: NSTableCellView {
     let title = RowLabel(labelWithString: "")
     /// The label on the right. It shows how long ago the state changed ("4m"), or, on a project's row, what needs you.
     let trailing = RowLabel(labelWithString: "")
-    let mark = StatusMark(size: 12)
+    let mark = StatusMark(size: Metrics.mark)
     /// The logo of the chat's agent, with the chat's state in its corner. It sits in the slot where the status mark
     /// would be (when Agent icons is set to Always), so the name starts where the project's name does, just as it
     /// would with the mark alone.
@@ -164,8 +164,8 @@ final class SidebarCell: NSTableCellView {
             let button = Self.newChatButton { [weak owner] in owner?.newChat(id) }
             add = button   // shown on hover, like Finder's sidebar
             icon.imageScaling = .scaleProportionallyUpOrDown
-            icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
             fillSlot(icon)
             slot.wantsLayer = true
             glow.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
@@ -189,7 +189,8 @@ final class SidebarCell: NSTableCellView {
             title.font = .ui(TextSize.body)
             glyph.imageScaling = .scaleProportionallyUpOrDown
             NSLayoutConstraint.activate([
-                glyph.widthAnchor.constraint(equalToConstant: 12), glyph.heightAnchor.constraint(equalToConstant: 12)
+                glyph.widthAnchor.constraint(equalToConstant: Metrics.mark),
+                glyph.heightAnchor.constraint(equalToConstant: Metrics.mark)
             ])
             glyph.alphaValue = 0.75
             chip.isHidden = true
@@ -219,7 +220,7 @@ final class SidebarCell: NSTableCellView {
         changes.action = #selector(openChanges)
         pr.action = #selector(openPR)
         ci.action = #selector(openCI)
-        ci.image = CIMarkSlot.room(12)
+        ci.image = CIMarkSlot.room(Metrics.mark)
         ci.imagePosition = .imageOnly
         ci.addSubview(ciMark.view)
         NSLayoutConstraint.activate([

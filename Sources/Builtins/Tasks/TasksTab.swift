@@ -68,7 +68,7 @@ final class TasksController: NSViewController {
         search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searched)
-        search.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true
         let write = TextButton(String(localized: "New Task…")) { [weak self] in
             guard let self else { return }
             model.app.part { QuickEntry(app: model.app) }.show(repo: model.currentProject)
@@ -107,7 +107,7 @@ final class TasksController: NSViewController {
             sourceScroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
             sourceScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             sourceScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sourceScroll.widthAnchor.constraint(equalToConstant: 210),
+            sourceScroll.widthAnchor.constraint(equalToConstant: Metrics.sourceList),
             rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
             rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),

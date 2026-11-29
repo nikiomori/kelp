@@ -266,7 +266,7 @@ struct KeyboardSettings: View {
     }
 
     @ViewBuilder private func row(_ entry: KeyBindings.Entry) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack {
                 Text(entry.title)
                 Spacer()

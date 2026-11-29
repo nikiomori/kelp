@@ -9,6 +9,11 @@ import KelpKit
 /// the answers.
 @MainActor
 final class SourceControlController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
+    private static let branchNarrowest: CGFloat = 60   // the branch button's least width
+    private static let graphShortest: CGFloat = 260   // the least the graph shrinks to
+    private static let changesShortest: CGFloat = 80   // the least the changes' list shrinks to
+    private static let messageFirst: CGFloat = 30   // the message's height, until it is measured
+    private static let fieldShortest: CGFloat = 32   // the message field's least height
     let app: AppModel
     init(app: AppModel) {
         self.app = app
@@ -177,7 +182,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         branchButton.target = self
         branchButton.action = #selector(branchMenu)
         branchButton.toolTip = String(localized: "Switch or create a branch")
-        branchButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
+        branchButton.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.branchNarrowest).isActive = true
         moreButton = bar.more
         stats.font = .uiDigits(TextSize.micro, weight: .medium)
         let header = failureBar.under(bar.header(branchButton))
@@ -203,7 +208,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         // of changes is followed by the graph, not by empty room. It gives way to the changes and, under
         // windowSizeStayPut, to the window's size: held above it, less room for the lists (a CI strip coming in) grew a
         // floating inspector past the window's top, and the window bar and the panels' tops went with it.
-        let gh = graphScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 260)
+        let gh = graphScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.graphShortest)
         gh.priority = .init(490)
         graphHeight = gh
         // Set in numbers (`fitChanges`), above windowSizeStayPut: a wish weaker than the window's keeping its parts'
@@ -216,7 +221,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         graphClosed?.priority = .defaultHigh
         let bh = graphBar.heightAnchor.constraint(equalToConstant: 0)
         barHeight = bh
-        let room = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 80)
+        let room = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.changesShortest)
         room.priority = .init(760)   // the changes keep 80 pt, so the graph shrinks first
         changesRoom = room
         NSLayoutConstraint.activate([
@@ -362,7 +367,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         }
         stack.translatesAutoresizingMaskIntoConstraints = false
         box.addSubview(stack)
-        let heightConstraint = messageScroll.heightAnchor.constraint(equalToConstant: 30)
+        let heightConstraint = messageScroll.heightAnchor.constraint(equalToConstant: Self.messageFirst)
         messageHeight = heightConstraint
         // The agent's logo and chevron sit in the field's top corner. While the agent reads, its line takes the
         // text's place.
@@ -373,7 +378,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
             messageScroll.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -2), heightConstraint,
             ui.corner.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -3),
             ui.corner.topAnchor.constraint(equalTo: field.topAnchor, constant: 4),
-            field.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            field.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.fieldShortest),
             ui.work.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 9),
             ui.work.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -4),
             ui.work.topAnchor.constraint(equalTo: field.topAnchor, constant: 5),

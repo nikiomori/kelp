@@ -9,6 +9,7 @@ import KelpKit
 /// finds items by name, and a table by its columns too.
 @MainActor
 final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+    private static let narrowest: CGFloat = 180   // the least the column is dragged to
     enum Row {
         case section(String, count: Int, open: Bool)
         case table(DatabaseSchema.Table), function(String), migration(DatabaseMigrations.Migration)
@@ -105,7 +106,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         view.pin(column)
         empty.place(in: view, under: find)
         // The column is as wide as the user drags it. The tab's split keeps that width per Mac, 280 until then.
-        view.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        view.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.narrowest).isActive = true
     }
 
     // MARK: What it lists

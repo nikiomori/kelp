@@ -7,6 +7,7 @@ import KelpKit
 /// (its files stay uncommitted).
 @MainActor
 final class CommitPlanView: NSStackView {
+    private static let logoSide: CGFloat = 14   // the agent's logo
     var onEdit: ((Int, String) -> Void)?
     var onRemove: ((Int) -> Void)?
     var onAskAgain: (() -> Void)?
@@ -26,8 +27,8 @@ final class CommitPlanView: NSStackView {
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         logo.imageScaling = .scaleProportionallyDown
-        logo.widthAnchor.constraint(equalToConstant: 14).isActive = true
-        logo.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        logo.widthAnchor.constraint(equalToConstant: Self.logoSide).isActive = true
+        logo.heightAnchor.constraint(equalToConstant: Self.logoSide).isActive = true
         // Asking an agent's symbol, as CI's Ask Agent to Fix: the clockwise arrow is Refresh, which asks nobody.
         let again = IconButton(.symbol("sparkles"), tip: String(localized: "Ask Again")) { [weak self] in
             self?.onAskAgain?()
@@ -60,6 +61,7 @@ final class CommitPlanView: NSStackView {
 /// The card of one commit of the plan: its number, its message (editable), and its files.
 @MainActor
 private final class PlanCard: FieldBox {
+    private static let firstHeight: CGFloat = 30   // the text's, until it is measured
     var onEdit: ((String) -> Void)?
     var onRemove: (() -> Void)?
     var onCommit: (() -> Void)?
@@ -101,7 +103,7 @@ private final class PlanCard: FieldBox {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
-        let heightLimit = text.heightAnchor.constraint(equalToConstant: 30)
+        let heightLimit = text.heightAnchor.constraint(equalToConstant: Self.firstHeight)
         height = heightLimit
         NSLayoutConstraint.activate([
             badge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.gapWide),

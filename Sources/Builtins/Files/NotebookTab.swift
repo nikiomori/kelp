@@ -21,7 +21,7 @@ final class NotebookTab: NSViewController {
     /// Says the notebook is being read, once that has taken a second.
     private let loading = LoadingView()
     /// The agents' working ring while Run All runs: work that goes on by itself, maybe for hours.
-    private let ring = StatusMark(size: 12)
+    private let ring = StatusMark(size: Metrics.mark)
     private lazy var run = TextButton(String(localized: "Run All"), target: self, action: #selector(runAll))
 
     init(app: AppModel, url: URL, path: String, worktreeId: String?) {

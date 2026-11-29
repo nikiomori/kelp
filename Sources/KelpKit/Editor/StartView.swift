@@ -127,7 +127,7 @@ final class StartView: NSView {
         pin(scroll)
         stack.translatesAutoresizingMaskIntoConstraints = false
         page.addSubview(stack)
-        let width = stack.widthAnchor.constraint(equalToConstant: 460)
+        let width = stack.widthAnchor.constraint(equalToConstant: Self.column)
         width.priority = .defaultHigh
         top = stack.topAnchor.constraint(equalTo: page.topAnchor, constant: Self.apart)   // placed in `layout`
         NSLayoutConstraint.activate([
@@ -160,6 +160,7 @@ final class StartView: NSView {
     // page's edges), a line under the hero 16, the hero's frame is 56 (its `iconHero` symbol and a project's icon
     // drawn up to it), and it sits 30 over the middle.
     private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero: CGFloat = 56
+    private static let column: CGFloat = 460   // the page's column of tiles and choices
     private static let lift: CGFloat = 30
     private var top = NSLayoutConstraint(), placedFor: CGFloat = 0
     /// The stack sits a little above the middle for the page's height (at the top in a low window), and stays there as

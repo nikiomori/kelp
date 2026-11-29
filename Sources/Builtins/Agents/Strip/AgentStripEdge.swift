@@ -220,6 +220,7 @@ final class StripLine {
 
     /// The whole line is one button, and it takes a click even while Kelp is behind other apps.
     private final class LineButton: PointerControl {
+        private static let wordsWidest: CGFloat = 280   // the most the words run before they truncate
         private let icon = NSImageView(), words = NSTextField(labelWithString: "")
 
         override init(frame: NSRect) {
@@ -243,7 +244,7 @@ final class StripLine {
                 row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: (StripLine.height - StripLine.icon) / 2),
                 row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.inset),
                 row.centerYAnchor.constraint(equalTo: centerYAnchor),
-                words.widthAnchor.constraint(lessThanOrEqualToConstant: 280)
+                words.widthAnchor.constraint(lessThanOrEqualToConstant: Self.wordsWidest)
             ])
         }
         required init?(coder: NSCoder) { fatalError() }

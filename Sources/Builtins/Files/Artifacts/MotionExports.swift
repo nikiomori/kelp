@@ -7,6 +7,7 @@ import Observation
 /// (with Cancel), Show in Finder once made, or why it failed.
 @MainActor
 enum MotionExports {
+    private static let dot: CGFloat = 8   // an export's dot
     @Observable
     final class Item {
         let url: URL
@@ -39,7 +40,8 @@ enum MotionExports {
         let row = NSStackView(views: [dot, name, NSView(), how, act])
         row.spacing = Metrics.gap
         NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 8), dot.heightAnchor.constraint(equalToConstant: 8)
+            dot.widthAnchor.constraint(equalToConstant: Self.dot),
+            dot.heightAnchor.constraint(equalToConstant: Self.dot)
         ])
         track(owner: row) {
             Values(item.progress, item.failure, item.verdict)
