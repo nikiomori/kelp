@@ -76,7 +76,7 @@ final class TaskBoard {
 
     private func show(_ row: TaskRow, on card: TaskCard) {
         let app = model.app
-        card.cell.show(app, row, place: [model.projectName(row.repo), row.place].joined(separator: " › "))
+        card.task.show(app, row, place: [model.projectName(row.repo), row.place].joined(separator: " › "))
         card.asks = row.work == .asks
         card.onOpen = { TaskActions.open(app, row) }
         card.menuFor = {
@@ -126,11 +126,12 @@ private final class BoardColumn {
     }
 }
 
-/// A card's ground: the list's rest fill with the card's corners, lighter under the pointer, dipping when clicked. When
-/// its agent asks, an orange glow around it, as the Agents Overview's card has.
+/// A task's card: a choice card (`ChoiceCard`), on the rest grey, a step darker under the pointer, darker still and
+/// dipping while held, with the focus ring on its corners. A double click opens it, as Space, Return or VoiceOver's
+/// press do. When its agent asks, an orange glow around it, as the Agents Overview's card has.
 @MainActor
-private final class TaskCard: NSView {
-    let cell = TaskCell()
+private final class TaskCard: ChoiceCard {
+    let task = TaskCell()
     var onOpen: () -> Void = {}
     var menuFor: () -> NSMenu? = { nil }
     var asks = false {
@@ -140,33 +141,30 @@ private final class TaskCard: NSView {
             needsLayout = true
         }
     }
-    private var area: NSTrackingArea?
-    private var hovering = false {
-        didSet { if hovering != oldValue { showFill() } }
-    }
     /// The glow: a shadow of the card's shape, masked to outside the card, so the card itself keeps its own fill.
     private let glow = CALayer()
 
     init() {
         super.init(frame: .zero)
-        wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
-        layer?.cornerRadius = Metrics.radiusMD
-        layer?.cornerCurve = .continuous
-        fadeBackground(to: .fillRest, held: true)   // a board drawn again doesn't fade its cards in
-        pin(cell)
+        setAccessibilityElement(false)   // VoiceOver reaches the cell's checkbox and words, as on a list's row
+        pin(task)
         heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.rowTwoLine)).isActive = true
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private func showFill() { fadeBackground(to: hovering ? .fillHover : .fillRest) }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInKeyWindow)
+    /// A single click only lights the card; a double click opens it (`mouseDown`), and so do the keys and VoiceOver.
+    override func clicked() { if !clicking { onOpen() } }
+    private var clicking = false
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        if event.clickCount == 2 { onOpen() }
     }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseUp(with event: NSEvent) {
+        clicking = true
+        super.mouseUp(with: event)
+        clicking = false
+    }
 
     override func layout() {
         super.layout()
@@ -195,7 +193,6 @@ private final class TaskCard: NSView {
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        showFill()
         if asks { showGlow() }
     }
     private func showGlow() {
@@ -204,14 +201,5 @@ private final class TaskCard: NSView {
         }
     }
 
-    // Held, it dips as every control does; let go, it springs back.
-    override func mouseDown(with event: NSEvent) {
-        pressDown()
-        if event.clickCount == 2 { onOpen() } else { super.mouseDown(with: event) }
-    }
-    override func mouseUp(with event: NSEvent) {
-        pressUp()
-        super.mouseUp(with: event)
-    }
     override func menu(for event: NSEvent) -> NSMenu? { menuFor() }
 }

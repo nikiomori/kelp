@@ -41,8 +41,7 @@ struct OverviewPlate: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
+        .groupCard()
     }
 
     @ViewBuilder private func figure(_ stat: Stat) -> some View {
@@ -84,9 +83,7 @@ struct OverviewBoard: View {
                 }
                 .padding(Metrics.gapWide)
                 .frame(minWidth: Self.cardNarrowest, maxWidth: .infinity, alignment: .topLeading)
-                .background(
-                    RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
-                )
+                .groupCard()
             }
         }
         // A card moves to another column as its work does, once the board is up.
@@ -126,8 +123,15 @@ struct OverviewCardView: View {
         } label: {
             face
         }
-        .buttonStyle(PointerButtonStyle(flush: true))
+        .buttonStyle(ChoiceCardStyle(ground: Color(nsColor: .textBackgroundColor), hovered: hovered))
         .fixedSize(horizontal: false, vertical: true)   // a button's label gave way to the page's other parts
+        .background {   // the glow of a chat that asks, round the card
+            if asks {
+                RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+                    .fill(Color(nsColor: .textBackgroundColor)).shadow(
+                        color: Color(nsColor: .systemOrange), radius: Metrics.gap)
+            }
+        }
         // The actions stand over the figures' place, outside the card's button, so a click on one is its own.
         .overlay(alignment: .bottomLeading) {
             actions.padding(Self.padding).opacity(hovered ? 1 : 0).allowsHitTesting(hovered)
@@ -168,12 +172,6 @@ struct OverviewCardView: View {
         }
         .padding(Self.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-            shape.fill(Color(nsColor: .textBackgroundColor))
-                .shadow(color: asks ? Color(nsColor: .systemOrange) : .clear, radius: Metrics.gap)
-            shape.fill(Color(nsColor: hovered ? .fillHover : .clear))
-        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -306,8 +304,7 @@ struct InsightsColumn: View {
             }
         }
         // On a fill, as the page's plate.
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
+        .groupCard()
     }
 
     @ViewBuilder private func symbol(_ kind: Insight.Kind) -> some View {
