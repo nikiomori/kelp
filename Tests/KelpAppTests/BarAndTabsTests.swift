@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import TestSupport
 import Testing
 
 @testable import BuiltinRun
@@ -63,5 +64,133 @@ extension OneAtATime {
         TextSize.apply(nil)
         strip.restyle()
         #expect(heights(strip) == [40, 28])
+    }
+}
+
+/// A window laid out round where the pointer is now, `at` its point under the pointer, never shown: what's under a
+/// pointer that stays still.
+@MainActor private func underThePointer(_ view: NSView, size: NSSize, at point: NSPoint) -> NSWindow {
+    let pointer = NSEvent.mouseLocation
+    let window = NSWindow(
+        contentRect: NSRect(origin: NSPoint(x: pointer.x - point.x, y: pointer.y - point.y), size: size),
+        styleMask: [.borderless], backing: .buffered, defer: true)
+    window.contentView = view
+    view.layoutSubtreeIfNeeded()
+    return window
+}
+
+@MainActor private func enter(_ view: NSView) {
+    let event = NSEvent.enterExitEvent(
+        with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        eventNumber: 0, trackingNumber: 0, userData: nil)
+    if let event { view.mouseEntered(with: event) }
+}
+
+extension OneAtATime {
+    /// The title bar's buttons are the squares icon buttons are in every other bar, Back and Forward two of them
+    /// `iconGap` apart; the cup keeps the width that stops the search moving when it changes, on the same height.
+    @Test func theTitleBarsButtonsAreTheSquaresOfEveryBar() {
+        _ = testHome
+        let bar = WindowBar(app: AppModel(builtins: []))
+        bar.frame = NSRect(x: 0, y: 0, width: 1000, height: WindowBar.height)
+        bar.layoutSubtreeIfNeeded()
+        let square = IconButton(.symbol("gear", "Settings"), tip: "Settings") {}.fittingSize
+        let toggle = NSButton.titlebar("sidebar.left", "Sidebar", tip: "Show or hide the sidebar")
+        let cases: [(name: String, size: NSSize)] = [
+            ("Back", bar.back.frame.size), ("Forward", bar.forward.frame.size),
+            ("Side by Side", bar.sideBySide.fittingSize), ("panel toggle", toggle.fittingSize)
+        ]
+        for item in cases { #expect(item.size == square, "\(item.name)") }
+        #expect(bar.forward.frame.minX - bar.back.frame.maxX == Metrics.iconGap)
+        #expect(bar.awake.frame.height == square.height && bar.awake.frame.width > square.width)
+    }
+
+    /// A full strip scrolled under a pointer that stays still: the tab that went from under it loses its hover (fill
+    /// and ✕), and the one that came under it has it.
+    @Test func tabsScrolledUnderAStillPointerFollowIt() throws {
+        let strip = TabStrip()
+        strip.set(
+            (1...12).map { TabStrip.Item(id: "\($0)", title: "A tab with a long name \($0)", toolTip: nil) },
+            selected: "1")
+        let window = underThePointer(strip, size: NSSize(width: 400, height: 40), at: NSPoint(x: 100, y: 20))
+        func pointed() -> TabButton? {
+            strip.buttons.first { $0.bounds.contains($0.convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
+        }
+        let first = try #require(pointed())
+        first.followPointer()
+        #expect(first.hover)
+        let clip = try #require(first.enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX + first.frame.width * 2, y: clip.bounds.minY))
+        let next = try #require(pointed())
+        #expect(next !== first && next.hover && !first.hover)
+    }
+
+    /// The new-agent button's logo takes its colour under the pointer in a fade, with the fill coming in under it.
+    @Test func theNewAgentLogoFadesToItsColour() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let segment = CapsuleSegment(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        let colour = try #require(NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil))
+        let grey = try #require(NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil))
+        segment.show(colour, atRest: grey)
+        enter(segment)
+        #expect(segment.image === colour)
+        #expect(segment.layer?.animation(forKey: kCATransition) != nil)
+    }
+
+    /// Switching panels, the icon that's chosen brightens, and the one left greys, over the time the pill under them
+    /// takes to glide from one to the other.
+    @Test func aChosenPanelIconBrightensAsThePillGlides() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let icons = [PanelIcon("doc", "Files"), PanelIcon("magnifyingglass", "Search")]
+        let row = CapsuleStack(views: icons)
+        row.spacing = 0
+        let window = underThePointer(row, size: NSSize(width: 80, height: 28), at: .zero)
+        row.chosen = icons[0]
+        icons[0].state = .on
+        row.layoutSubtreeIfNeeded()
+        row.chosen = icons[1]
+        icons[0].state = .off
+        icons[1].state = .on
+        let glide = try #require(row.layer?.sublayers?.compactMap { $0.animation(forKey: "position") }.first)
+        for icon in icons {
+            #expect(icon.layer?.animation(forKey: kCATransition)?.duration == glide.duration, "\(icon.toolTip ?? "")")
+        }
+        _ = window
+    }
+
+    /// The Side by Side button goes in a fade, as the bar's other buttons do, when the agents it tiles drop below two,
+    /// and comes back from where its fade got to.
+    @Test func sideBySideFadesOutWithTheSecondAgent() async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        _ = testHome
+        let app = AppModel(builtins: [])
+        let agents = ["a", "b"].map {
+            Session(id: $0, worktreeId: "w", cwd: "/", command: "claude", agent: "claude", status: .working)
+        }
+        app.sessions = agents
+        app.workbench.mainWorkspaceId = "w"
+        let bar = WindowBar(app: app)
+        let window = underThePointer(bar, size: NSSize(width: 1000, height: WindowBar.height), at: .zero)
+        /// The button as the bar's `track` left it: read on the same turn of the main queue, before its fade ends.
+        func shown(after sessions: [Session]) async -> (hidden: Bool, alpha: CGFloat) {
+            app.sessions = sessions
+            return await withCheckedContinuation { read in
+                DispatchQueue.main.async {
+                    read.resume(returning: (bar.sideBySide.isHidden, bar.sideBySide.alphaValue))
+                }
+            }
+        }
+        await mainActorTurns()
+        #expect(!bar.sideBySide.isHidden && bar.sideBySide.alphaValue == 1)
+        let fading = await shown(after: [agents[0]])
+        #expect(!fading.hidden && fading.alpha == 0)   // still there, fading
+        let back = await shown(after: agents)
+        #expect(!back.hidden && back.alpha == 1)
+        _ = await shown(after: [agents[0]])
+        try await waitFor { bar.sideBySide.isHidden }   // gone once faded
+        _ = window
     }
 }

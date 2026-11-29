@@ -101,6 +101,7 @@ final class WindowBar: NSView {
         context.setCustomSpacing(Metrics.gap, after: name)
         context.setCustomSpacing(Metrics.gapWide, after: folder)
         awake.target = self
+        awake.setContentHuggingPriority(.defaultLow, for: .horizontal)   // wider than its square (below)
         awake.action = #selector(toggleAwake)
         sideBySide.target = self
         sideBySide.action = #selector(toggleSideBySide)
@@ -112,11 +113,11 @@ final class WindowBar: NSView {
         forward.target = self
         forward.action = #selector(goForward)
         let nav = NSStackView(views: [back, forward])
-        nav.spacing = 0
+        nav.spacing = Metrics.iconGap   // two squares, as icon buttons stand side by side in every bar
         // To the right of the search go what runs here (gone while the project offers nothing), the page it serves, the
         // cup, and side by side (with two agents or more).
         for button in [awake, sideBySide] { tools.addArrangedSubview(button) }
-        tools.spacing = 2
+        tools.spacing = Metrics.iconGap
         tools.detachesHiddenViews = true
         for part in [context, nav, search, tools] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -136,14 +137,12 @@ final class WindowBar: NSView {
             wide, center,
             search.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
             search.widthAnchor.constraint(lessThanOrEqualToConstant: 280),
-            back.widthAnchor.constraint(equalToConstant: 24), forward.widthAnchor.constraint(equalToConstant: 24),
             nav.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -6),
             nav.centerYAnchor.constraint(equalTo: centerYAnchor),
             nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: 12),
             tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: 6),
             tools.centerYAnchor.constraint(equalTo: centerYAnchor),
             awake.widthAnchor.constraint(equalToConstant: 28),   // the three cups differ in width; the search mustn't shift
-            sideBySide.widthAnchor.constraint(equalToConstant: 28),
             tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -48)   // clear of the inspector toggle
         ])
         followModel()
@@ -181,7 +180,7 @@ final class WindowBar: NSView {
             app.settings[SettingKeys.sideBySideButton]
                 && WindowBar.liveAgents(app, in: app.workbench.mainWorkspaceId) >= 2
         } changed: { [weak self] in
-            self?.sideBySide.isHidden = !$0
+            self?.sideBySide.fade(in: $0)
         }
         track(owner: self) {
             app.themes.chromeText
@@ -271,10 +270,10 @@ final class WindowBar: NSView {
         if let up, project != folder.title { folder.roll(up: up, switching: true) }
         folder.title = project
         folder.toolTip = path + "\n" + String(localized: "Open In, Reveal in Finder, Copy Path")
-        branch.isHidden = info == nil
+        branch.fade(in: info != nil)
         if let info { showBranch(info) }
         let badge = prMark
-        pr.isHidden = badge == nil
+        pr.fade(in: badge != nil)
         if let badge {
             pr.attributedTitle = badge.title
             pr.toolTip = badge.tip + "\n" + SidebarCell.onGitHub

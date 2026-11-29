@@ -208,7 +208,7 @@ extension AgentStrip {
         guard move == moves, let panel else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.duration(Motion.fast)
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.timingFunction = Motion.soft   // carries on the way out's ease: eased in, it stopped and restarted
             panel.animator().setFrame(frame, display: true)
         }
     }

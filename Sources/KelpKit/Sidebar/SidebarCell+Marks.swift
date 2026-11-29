@@ -64,7 +64,7 @@ extension SidebarCell {
     func speak(_ session: Session) {
         let st = session.shownStatus, project = app.projectName(app.worktree(session.worktreeId)?.repoId)
         let state = mark.isHidden ? nil : st.words
-        let line = ask.isHidden ? nil : ask.stringValue, quiet = muted.isHidden ? nil : muted.toolTip
+        let line = askShown.isEmpty ? nil : ask.stringValue, quiet = muted.isHidden ? nil : muted.toolTip
         say([title.stringValue, state, line, quiet, project, trailing.stringValue])
         mark.announces = false
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
