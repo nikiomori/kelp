@@ -70,7 +70,6 @@ struct OverviewView: View {
 
     private func bar(_ cards: [OverviewCard]) -> some View {
         ContentBar {
-            Text("Agents Overview").font(.ui(TextSize.body, weight: .semibold))
             Text(Self.facts(chats(cards))).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             Segments(
