@@ -14,14 +14,15 @@ struct WelcomeSetup: View {
             choice("Theme") { ThemeGallery(selection: binding(SettingKeys.theme), kelpOnly: true) }
             choice("Text size") {
                 PictureGrid(
-                    key: SettingKeys.textSize.key, options: ["normal", "large", "larger"],
+                    key: SettingKeys.textSize.key, name: String(localized: "Text size"),
+                    options: ["normal", "large", "larger"],
                     selection: binding(SettingKeys.textSize),
                     label: { SettingRow.label(SettingKeys.textSize.key, $0, app) })
             }
             if !agents.isEmpty {
                 choice("Default agent") {
                     PictureGrid(
-                        key: SettingKeys.defaultAgent.key, options: agents,
+                        key: SettingKeys.defaultAgent.key, name: String(localized: "Default agent"), options: agents,
                         selection: binding(SettingKeys.defaultAgent),
                         label: { app.catalog.name($0) },
                         art: { id in

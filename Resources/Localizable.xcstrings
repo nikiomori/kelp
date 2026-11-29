@@ -711,6 +711,40 @@
         }
       }
     },
+    "Comfortable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просторная"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Großzügig"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amplio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゆったり"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽松"
+          }
+        }
+      }
+    },
     "Edit Tag “%@”": {
       "localizations": {
         "ru": {
@@ -912,6 +946,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "每个页面都可离线打开。"
+          }
+        }
+      }
+    },
+    "Ghostty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
           }
         }
       }
@@ -2342,6 +2410,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "将 claude.ai 上的页面完整保存到此 Mac，以便离线打开"
+          }
+        }
+      }
+    },
+    "See Structure": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видеть структуру"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Struktur sehen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver la estructura"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構造を見る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看结构"
           }
         }
       }
@@ -36206,40 +36308,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已生成"
-          }
-        }
-      }
-    },
-    "Ghostty config": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Конфигурация Ghostty"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ghostty-Konfiguration"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configuración de Ghostty"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ghosttyの設定"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ghostty 配置"
           }
         }
       }
@@ -82665,37 +82733,37 @@
         }
       }
     },
-    "The button is hidden. Settings › Window brings it back.": {
+    "The button is hidden. Settings › Appearance › Window brings it back.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кнопка скрыта. Вернуть можно в Настройки › Окно."
+            "value": "Кнопка скрыта. Вернуть можно в Настройки › Оформление › Окно."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Taste ist ausgeblendet. „Einstellungen › Fenster“ blendet sie wieder ein."
+            "value": "Die Taste ist ausgeblendet. „Einstellungen › Erscheinungsbild › Fenster“ blendet sie wieder ein."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El botón está oculto. Ajustes › Ventana lo recupera."
+            "value": "El botón está oculto. Ajustes › Aspecto › Ventana lo recupera."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ボタンは非表示です。「設定 › ウインドウ」で戻せます。"
+            "value": "ボタンは非表示です。「設定 › 外観 › ウインドウ」で戻せます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按钮已隐藏。可在“设置 › 窗口”中恢复。"
+            "value": "按钮已隐藏。可在“设置 › 外观 › 窗口”中恢复。"
           }
         }
       }

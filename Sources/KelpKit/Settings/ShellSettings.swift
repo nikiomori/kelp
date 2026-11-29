@@ -54,11 +54,7 @@ extension Builtins {
                 choices: SettingChoices(
                     options: { ["auto", "ghostty"] + app.themes.themes.map(\.id) },
                     name: { value in
-                        value == "auto"
-                            ? String(localized: "Match System")
-                            : value == "ghostty"
-                                ? String(localized: "Ghostty config")
-                                : app.themes.themes.first { $0.id == value }?.name ?? value
+                        ThemeGallery.name(following: value) ?? app.themes.themes.first { $0.id == value }?.name ?? value
                     })),
             s(
                 SettingKeys.textSize, "Text size", .enum,

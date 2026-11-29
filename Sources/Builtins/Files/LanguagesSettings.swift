@@ -58,7 +58,7 @@ struct LanguagesSettings: View {
     @ViewBuilder
     private func group(_ title: String, _ rows: [LanguageRow], in root: String?, asks: Bool = false) -> some View {
         if !rows.isEmpty {
-            Section(title) {
+            TitledSection(verbatim: title) {
                 ForEach(rows) { row in
                     HStack(alignment: .top, spacing: Metrics.inset) {
                         VStack(alignment: .leading, spacing: 2) {

@@ -48,9 +48,11 @@ struct ProfilesSettings: View {
     }
 
     @ViewBuilder private func form(_ profile: Binding<Profile>) -> some View {
-        // The fields are bordered, as Settings' text rows are: borderless, a name read as fixed text.
+        // The fields are bordered, as Settings' text rows are (`CommitField`): borderless, a name read as fixed text.
         TitledSection("Profile") {
-            TextField("Name", text: profile.name).textFieldStyle(.roundedBorder)
+            // Each field saves when editing ends, and is the selected profile's own, so a click on another tile
+            // saves what was typed to the one it was typed for.
+            CommitField("Name", text: profile.name).id(profile.wrappedValue.id)
             Picker("Color", selection: profile.color) {
                 Text("Automatic").tag(String?.none)
                 ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
@@ -71,10 +73,10 @@ struct ProfilesSettings: View {
                 .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
         TitledSection("Git and GitHub") {
-            TextField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
-                .textFieldStyle(.roundedBorder)
-            TextField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
-                .textFieldStyle(.roundedBorder)
+            CommitField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
+                .id(profile.wrappedValue.id)
+            CommitField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
+                .id(profile.wrappedValue.id)
             LabeledContent("GitHub") {
                 let row = Self.gitHubRow(github)
                 HStack(spacing: Metrics.gapWide) {

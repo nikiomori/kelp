@@ -159,7 +159,7 @@ func tilesBesideATitleSitInTheGridsColumns(width: CGFloat) throws {
     let m = settingsModel()
     func grid(_ options: [String], beside: AnyView?) -> PictureGrid {
         PictureGrid(
-            key: "test.look", options: options, selection: .constant(options[0]), label: { $0 },
+            key: "test.look", name: "Look", options: options, selection: .constant(options[0]), label: { $0 },
             art: { AnyView(Probe(name: $0)) }, beside: beside)
     }
     let page = laidOut(
@@ -192,4 +192,53 @@ private struct Probe: NSViewRepresentable {
 
 private final class ProbeView: NSView {
     var name = ""
+}
+
+/// Types `text` at the end of `field`, as the keyboard would, a key at a time.
+@MainActor private func type(_ text: String, into field: NSTextField) throws {
+    #expect(field.window?.makeFirstResponder(field) == true)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.moveToEndOfDocument(nil)
+    for key in text { editor.insertText(String(key), replacementRange: editor.selectedRange()) }
+}
+
+/// Settings › Phone's address is saved once editing ends (↩ or leaving the field), as a text row of Settings is, not
+/// on every key; and it is bordered as they are.
+@MainActor @Test func thePhonesAddressIsSavedWhenEditingEnds() throws {
+    let m = settingsModel()
+    m.settings.set(SettingKeys.phoneVia, "address")
+    defer { m.settings.set(SettingKeys.phoneVia, nil) }
+    let host = laidOut(Form { PhoneSettings(app: m) }.formStyle(.grouped).environment(m))
+    let field = try #require(views(NSTextField.self, in: host).filter(\.isEditable).first)
+    #expect(field.isBezeled)
+    try type("https://mac.test", into: field)
+    settle(host)
+    #expect(m.settings[SettingKeys.phoneAddress] == "")
+    host.window?.makeFirstResponder(nil)
+    settle(host)
+    #expect(m.settings[SettingKeys.phoneAddress] == "https://mac.test")
+}
+
+/// Settings › Profiles' Name, Commit name and Commit email go to settings.json once editing ends, not on every key.
+@MainActor @Test(arguments: [0, 1, 2])
+func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
+    let rig = try await AppRig(files: [:])
+    defer { rig.done() }
+    func saved() async throws -> Int {
+        try await rig.client.call(SettingsGet())[SettingKeys.kelpProfiles.key]?.array?.count ?? 0
+    }
+    let host = laidOut(ProfilesSettings().environment(rig.app))
+    let window = try #require(host.window)   // kept while the test awaits
+    try await Task.sleep(for: .milliseconds(300))   // the profiles are read
+    settle(host)
+    let fields = views(NSTextField.self, in: host).filter(\.isEditable)
+    #expect(fields.count == 3)
+    try type("x", into: try #require(fields.dropFirst(index).first))
+    settle(host)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(try await saved() == 0)
+    window.makeFirstResponder(nil)
+    settle(host)
+    for _ in 0..<50 where try await saved() == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(try await saved() == 1)
 }
