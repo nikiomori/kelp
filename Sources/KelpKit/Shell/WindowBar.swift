@@ -229,22 +229,6 @@ final class WindowBar: NSView {
         return title
     }
 
-    /// Makes a capsule that greys in under the pointer and springs when clicked (`PointerButton`), instead of AppKit's
-    /// outline.
-    static func chip(_ symbol: String?) -> NSButton {
-        let button = PointerButton(frame: .zero)
-        button.radius = nil
-        button.padding = chipPadding
-        button.font = .ui(TextSize.row)
-        button.imagePosition = .imageLeading
-        button.imageHugsTitle = true
-        if let symbol {
-            button.image = .symbol(symbol, "", size: 10)   // a glyph 13 points tall
-            button.symbolConfiguration = .chrome(Metrics.iconSmall)
-        }
-        return button
-    }
-
     private func update() {
         guard let worktree else {
             context.isHidden = true
