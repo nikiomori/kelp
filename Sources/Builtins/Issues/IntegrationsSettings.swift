@@ -197,7 +197,7 @@ private struct ConnectSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        VStack(alignment: .leading, spacing: Metrics.inset) {   // a sheet's blocks stand apart as SheetForm's
             Text("Connect \(account.title)").font(.ui(TextSize.body, weight: .semibold))
             Form {
                 ForEach(values.indices, id: \.self) { index in
