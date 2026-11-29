@@ -143,7 +143,7 @@ extension SidebarController {
     /// (in a quarter second).
     func outlineView(_ outlineView: NSOutlineView, viewFor tc: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? Node else { return nil }
-        if case .parked = node.kind { return ParkedHeader(count: node.children.count) }
+        if case .parked = node.kind { return parkedHeader(count: node.children.count) }
         if case .host(let host) = node.kind {
             let header = app.extensions.all.servers?.header(host, serverRow(host))
             header?.update()

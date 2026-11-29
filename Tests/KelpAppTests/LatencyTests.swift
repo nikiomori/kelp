@@ -126,11 +126,13 @@ extension OneAtATime {
             return
         }
         #expect(heading == QuickOpen.readingSymbols)
-        let cell = q.tableView(q.table, viewFor: nil, row: 0)
-        #expect(cell?.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } == true)
+        func spinning(_ view: NSView?) -> Bool {
+            guard let view else { return false }
+            return (view is NSProgressIndicator && !view.isHidden) || view.subviews.contains(where: spinning)
+        }
+        #expect(spinning(q.tableView(q.table, viewFor: nil, row: 0)))
         q.setRows([], grouped: false, heading: "No symbols")
-        let quiet = q.tableView(q.table, viewFor: nil, row: 0)
-        #expect(quiet?.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } == false)
+        #expect(!spinning(q.tableView(q.table, viewFor: nil, row: 0)))
         q.field.stringValue = "@x"
         let stale = q.readingSymbols()
         q.field.stringValue = "@xy"

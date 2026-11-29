@@ -56,10 +56,10 @@ struct MachinesView: View {
     private func heading(_ machines: [VMInfo]) -> some View {
         HStack(spacing: Metrics.gap) {
             Button(action: fold) {
-                // The chevron in a 16-pt slot under the projects' icons, the title under their names.
+                // The chevron in a section heading's slot, the title after it (`SectionHeading`).
                 HStack(spacing: Metrics.gap) {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(folded ? 0 : 90)).frame(width: Metrics.appIcon)
+                        .rotationEffect(.degrees(folded ? 0 : 90)).frame(width: SectionHeading.chevronWidth)
                     Text("Machines").sectionTitle()
                 }
             }
@@ -71,9 +71,17 @@ struct MachinesView: View {
             Spacer(minLength: Metrics.gap)
             add
         }
-        // On the sidebar rows' columns: the slot 8 pt inside the pill, the + 8 pt inside the column's edge.
-        .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.rowSection))
+        // On the sidebar rows' columns: the slot 8 pt inside the pill, the + 8 pt inside the column's edge. The title
+        // stands 4 pt over the row's bottom, as every section's does, and the line's marks centre on it.
+        .padding(.horizontal, Metrics.gapWide).offset(y: Self.titleDrop)
+        .frame(height: TextSize.of(Metrics.rowSection))
         .contextMenu { headingMenu }
+    }
+
+    /// How far under the row's middle the heading's line sits, so its title stands 4 pt over the row's bottom.
+    private static var titleDrop: CGFloat {
+        let font = NSFont.ui(TextSize.caption, weight: .semibold)
+        return TextSize.of(Metrics.rowSection) / 2 - 4 - (font.ascender - font.descender + font.leading) / 2
     }
 
     /// The heading's right-click: fold, hide the block (Settings › Machines brings it back) or open its settings.
