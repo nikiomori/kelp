@@ -66,14 +66,11 @@ extension AddonGroups {
         .sorted { $0.tokens > $1.tokens }
     }
 
-    /// The headline over the list. It reads "38.4k tokens before the first word" when the list is a chat's own record
-    /// and the weights are known (the files alone don't give weights). Otherwise it reads "152 skills · 45 servers".
-    static func headline(_ items: [Addon], chat: Bool) -> String {
-        if chat, let total = sum(items).map(shortTokens) {
-            return String(localized: "\(total) tokens before the first word")
-        }
-        let skills = items.count { $0.kind == .skill }, servers = items.count { $0.kind == .server }
-        return [String(localized: "\(skills) skills"), String(localized: "\(servers) servers")].joined(separator: " · ")
+    /// The headline over the list: "38.4k tokens before the first word" when the list is a chat's own record and the
+    /// weights are known (the files alone don't give weights). Otherwise nil: the counts are on the sections' headings.
+    static func headline(_ items: [Addon], chat: Bool) -> String? {
+        guard chat, let total = sum(items).map(shortTokens) else { return nil }
+        return String(localized: "\(total) tokens before the first word")
     }
 
     /// Returns the count and weight on a group's line, like "7 · 0.5k", or just the count while the weight is unknown.

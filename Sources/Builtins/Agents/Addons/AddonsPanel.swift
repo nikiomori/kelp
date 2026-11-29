@@ -24,7 +24,8 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
     let weight = NSHostingView(rootView: AddonWeight(headline: "", shares: []))
     private(set) lazy var failureBar = FailureBar { [weak self] in self?.reload() }
     private let filter = NSSearchField()
-    private let filterBar = NSView()
+    /// The Filter row, as Databases has its field: a panel bar's height, the field at row size across it.
+    private lazy var filterBar = Bar.panel([filter], stretching: filter)
     lazy var more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
         self?.showMore()
     }
@@ -89,12 +90,8 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         chatTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         filter.placeholderString = String(localized: "Filter")
         filter.controlSize = .small
-        filter.font = .ui(TextSize.caption)
         filter.sendsSearchStringImmediately = true
         filter.delegate = self
-        // Pinned, not a stack's insets: a stack only wishes for its insets, as weakly as the list under it does.
-        let inset = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        filterBar.pin(filter, inset: inset)
         // The filter and the summary sit in a stack view, so they take no room while they are hidden.
         filterBar.isHidden = true
         weight.sizingOptions = [.intrinsicContentSize]
@@ -232,10 +229,12 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
                 text: String(localized: "What agents get besides the prompt: skills, MCP servers, instruction files."))
         }
         let items = value?.items ?? [], known = value?.chat == true
-        weight.isHidden = items.isEmpty || error != nil
-        filterBar.isHidden = weight.isHidden
+        filterBar.isHidden = items.isEmpty || error != nil
+        // The summary shows only what the list doesn't: a chat's weight. Counts are the sections' headings' already.
+        let headline = AddonGroups.headline(items, chat: known)
+        weight.isHidden = filterBar.isHidden || headline == nil
         weight.rootView = AddonWeight(
-            headline: AddonGroups.headline(items, chat: known), shares: known ? AddonGroups.weight(items) : [],
+            headline: headline ?? "", shares: known ? AddonGroups.weight(items) : [],
             when: known ? chat.map { AddonGroups.loaded($0.createdAt) } : nil)
         // The bar names the chat when the list is that chat's own record (or nothing came back), else it names what a
         // new chat would get.
