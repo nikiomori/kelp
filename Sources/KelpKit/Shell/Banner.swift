@@ -82,13 +82,20 @@ package enum Banner {
             column.topAnchor.constraint(
                 equalTo: card.topAnchor,
                 constant: (card === content
-                    ? WindowBar.height
+                    ? top(in: window)
                     : TabStrip.height(compact: false) + TextSize.of(Metrics.contentBar)) + Metrics.gapWide),
             column.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Metrics.inset),
             column.widthAnchor.constraint(lessThanOrEqualTo: card.widthAnchor, constant: -2 * Metrics.inset)
         ])
         stack = column
         return column
+    }
+
+    /// How far down a window with no editor area banners start: under its toolbar's band (Settings), or under the
+    /// title bar.
+    static func top(in window: NSWindow) -> CGFloat {
+        guard window.toolbar != nil, let content = window.contentView else { return WindowBar.height }
+        return max(WindowBar.height, content.frame.height - window.contentLayoutRect.height)
     }
 
     /// The banners on screen, the newest first. One already fading out isn't counted.
@@ -259,6 +266,7 @@ private final class BannerCard: NSView {
         leaveAt = nil
         NSAnimationContext.runAnimationGroup({
             $0.duration = Motion.duration(Motion.slow)
+            $0.timingFunction = CAMediaTimingFunction(name: .easeIn)   // what leaves eases in, what comes eases out
             animator().alphaValue = 0
         }) { [weak self] in
             MainActor.assumeIsolated {   // AppKit calls this on the main thread
@@ -271,11 +279,12 @@ private final class BannerCard: NSView {
 }
 
 extension NSStackView {
-    /// Runs `change`, which adds or removes banners. The other banners slide to their new places instead of jumping.
+    /// Runs `change`, which adds or removes banners. The other banners slide to their new places instead of jumping,
+    /// on the time a new one takes to come in (`Motion.appear`), so they make its room as it fades in.
     fileprivate func rearrange(_ change: () -> Void) {
         let places = arrangedSubviews.map { ($0, $0.placeInWindow) }
         change()
         superview?.layoutSubtreeIfNeeded()
-        for (view, place) in places where view.superview === self { view.slide(from: place, duration: Motion.fast) }
+        for (view, place) in places where view.superview === self { view.slide(from: place, duration: Motion.appear) }
     }
 }

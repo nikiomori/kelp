@@ -142,8 +142,8 @@ class PaletteCell: NSTableCellView {
 /// as one line, with segments four spaces apart and the key before the first space of each, so a translation keeps the
 /// shape.
 @MainActor
-final class Keycaps: NSStackView {
-    var stringValue = "" { didSet { if stringValue != oldValue { rebuild() } } }
+package final class Keycaps: NSStackView {
+    package var stringValue = "" { didSet { if stringValue != oldValue { rebuild() } } }
 
     private func rebuild() {
         arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -155,7 +155,9 @@ final class Keycaps: NSStackView {
             cap.textColor = .secondaryLabelColor
             cap.alignment = .center
             let capBox = FillStack(views: [cap])   // its fill follows light / dark
-            capBox.edgeInsets = NSEdgeInsets(top: 1, left: 5, bottom: 1, right: 5)
+            // In from the cap's edge as a count is from its capsule's.
+            capBox.edgeInsets = NSEdgeInsets(
+                top: Metrics.lineGap, left: Metrics.gapTight, bottom: Metrics.lineGap, right: Metrics.gapTight)
             capBox.fill = .fillSelected
             capBox.layer?.cornerRadius = Metrics.radiusXS
             let word = NSTextField(labelWithString: parts.count > 1 ? parts[1] : "")

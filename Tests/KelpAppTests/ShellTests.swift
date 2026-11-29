@@ -344,3 +344,19 @@ import WorkbenchKit
     app.settings.apply([SettingKeys.defaultAgent.key: .string(Session.shellAgent)])
     #expect(app.catalog.defaultAgent == Session.shellAgent)
 }
+
+/// A banner raised in a window with a toolbar and no editor area (Settings) starts under the toolbar's band, not inside
+/// it; a window with only a title bar keeps it under the title bar.
+@MainActor @Test(arguments: [true, false]) func aBannerStartsUnderTheWindowsToolbar(toolbar: Bool) {
+    _ = NSApplication.shared
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+        styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+    if toolbar {
+        window.toolbar = NSToolbar(identifier: "test")
+        window.toolbarStyle = .unified
+    }
+    let band = (window.contentView?.frame.height ?? 0) - window.contentLayoutRect.height
+    #expect(Banner.top(in: window) >= band)
+    #expect(toolbar ? band > WindowBar.height : Banner.top(in: window) == WindowBar.height)
+}

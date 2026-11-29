@@ -78,8 +78,8 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
         top.spacing = Metrics.gap
         to.controlSize = .small
         to.font = .ui(TextSize.caption)
-        let hint = NSTextField.label(
-            String(localized: "↩ Save   ⌘↩ Save and Open"), font: .ui(TextSize.caption), color: .secondaryLabelColor)
+        let hint = Keycaps()   // the keys on caps, as Quick Open's foot shows them
+        hint.stringValue = String(localized: "↩ Save    ⌘↩ Save and Open")
         let foot = NSStackView(views: [
             NSTextField.label(String(localized: "To:"), font: .ui(TextSize.caption)), to, NSView(), hint
         ])

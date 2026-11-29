@@ -17,16 +17,24 @@ extension QuickOpen {
         let app = self.app
         let load = Task { await app.call(TmuxList(worktreeId: wid)) ?? [] }
         // The rows wait for tmux's answer, so ↩ (which waits on `scoring`) attaches to what is listed, and the "new
-        // session" row doesn't move down when the sessions come in. Over ssh that can take a while: it's named at once.
+        // session" row doesn't move down when the sessions come in. Over ssh that can take a while: once it has taken
+        // a second, the wait is named, and the sessions fade in over it.
+        let waiting = String(localized: "Reading the tmux sessions…")
+        let slow = whileSlow { [weak self] in
+            guard let self, tmuxLoad == load else { return }
+            setRows([], grouped: false, heading: waiting)
+        }
         showOwn(
             String(localized: "Attach to a tmux session, or type a name for a new one"),
             keys: String(localized: "↑↓ Select    ↩ Attach    ⇧↩ Attach in a Split")
         ) { [weak self] in
             let found = await load.value
+            slow.cancel()
+            if case .heading(waiting)? = self?.rows.first { self?.table.crossfade() }
             return self?.tmuxItems(found, $0) ?? []
         }
         tmuxLoad = load
-        setRows([], grouped: false, heading: String(localized: "Reading the tmux sessions…"))
+        setRows([], grouped: false)
     }
 
     /// Shows a built-in's list where the palette shows (Open Database). `rows` makes the rows from what's typed.

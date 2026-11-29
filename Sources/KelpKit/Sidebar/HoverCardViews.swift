@@ -123,8 +123,8 @@ struct CardView: View {
             }
             if let usage = model.context { ContextBlock(model: model, used: usage.used, window: usage.window) }
         }
+        .frame(width: Metrics.popoverWidth, alignment: .leading)   // the text column, as HelpMark's
         .padding(Metrics.inset)
-        .frame(width: 300, alignment: .leading)
     }
 
     /// An agent's summary often ends with a Markdown link ("Plan ready: [Plan](https://…)"). This makes the link's
