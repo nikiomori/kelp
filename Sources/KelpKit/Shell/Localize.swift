@@ -7,7 +7,7 @@ import AppKit
 package func loc(_ english: String) -> String { loc(english, in: .main) }
 
 /// `loc` from the strings of `bundle`, which is the app's own but in tests.
-package func loc(_ english: String, in bundle: Bundle) -> String {
+func loc(_ english: String, in bundle: Bundle) -> String {
     bundle.localizedString(forKey: english, value: english, table: nil)
 }
 

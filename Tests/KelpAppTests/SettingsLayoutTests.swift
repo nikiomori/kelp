@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -224,21 +225,22 @@ private final class ProbeView: NSView {
 func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
     let rig = try await AppRig(files: [:])
     defer { rig.done() }
-    func saved() async throws -> Int {
-        try await rig.client.call(SettingsGet())[SettingKeys.kelpProfiles.key]?.array?.count ?? 0
-    }
+    var home = Profile.personal
+    home.name = "Home"
+    _ = try await rig.client.call(SettingsSet(key: SettingKeys.kelpProfiles.key, value: .array([.from(home)])))
     let host = laidOut(ProfilesSettings().environment(rig.app))
     let window = try #require(host.window)   // kept while the test awaits
-    try await Task.sleep(for: .milliseconds(300))   // the profiles are read
+    func fields() -> [NSTextField] {
+        host.layoutSubtreeIfNeeded()
+        return views(NSTextField.self, in: host).filter(\.isEditable)
+    }
+    try await waitFor { fields().first?.stringValue == "Home" }   // the profiles were read
+    let field = try #require(fields().dropFirst(index).first)
+    func saved() -> JSONValue? { rig.app.settings.value(SettingKeys.kelpProfiles.key) }
+    let before = saved()
+    try type("x", into: field)
     settle(host)
-    let fields = views(NSTextField.self, in: host).filter(\.isEditable)
-    #expect(fields.count == 3)
-    try type("x", into: try #require(fields.dropFirst(index).first))
-    settle(host)
-    try await Task.sleep(for: .milliseconds(300))
-    #expect(try await saved() == 0)
+    #expect(field.stringValue.hasSuffix("x") && saved() == before)
     window.makeFirstResponder(nil)
-    settle(host)
-    for _ in 0..<50 where try await saved() == 0 { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(try await saved() == 1)
+    try await waitFor { saved() != before }
 }
