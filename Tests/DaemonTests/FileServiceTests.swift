@@ -215,3 +215,21 @@ import Testing
     _ = try await c.call(FilesWrite(path: file, text: "#!/bin/sh\necho hi\n", base: read.stamp))
     #expect((try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int) == 0o755)
 }
+
+/// A task page saved while a task change writes it (the person's tick, an agent's `kelp task add`) waits for the change,
+/// and comes back as a conflict: the change isn't lost under the save.
+@Test func aTaskPageSaveWaitsForATaskChange() async throws {
+    let page = tmp().path + "/\(Artifacts.folder)/tasks/doc.md"
+    try FileManager.default.createDirectory(
+        atPath: (page as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try "- [ ] a\n".write(toFile: page, atomically: true, encoding: .utf8)
+    let stamp = try #require(FileService.stamp(page))
+    let saving = try TaskLines.lock.withLock {   // as a task change holds it, from its read to its write
+        let saving = Task.detached { try FileService(remotes: .none).write(page, "- [ ] a\n- [ ] b\n", base: stamp) }
+        usleep(200_000)
+        try "- [x] a\n".write(toFile: page, atomically: true, encoding: .utf8)
+        return saving
+    }
+    #expect(try await saving.value.conflict?.text == "- [x] a\n")
+    #expect(try String(contentsOfFile: page, encoding: .utf8) == "- [x] a\n")
+}

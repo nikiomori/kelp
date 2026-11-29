@@ -2,6 +2,7 @@ import AppKit
 import Core
 import Foundation
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -300,4 +301,26 @@ private let dayChats = [
     #expect(model.loaded && !model.history.isEmpty)
     model.begin(since: today.addingTimeInterval(-6 * 86400))
     #expect(!model.loaded && model.history.isEmpty)
+}
+
+/// A read cancelled by the next status change leaves the page as it was: no error, the turns and the loaded state
+/// kept. It used to show the cancellation as a failure and empty every card's last turn.
+@MainActor @Test func aCancelledReadChangesNothing() async throws {
+    let path = tmp().path + "/kelp-ov-\(getpid()).sock"
+    let server = try Unix.listen(path)   // never accepted: nothing ever answers
+    defer {
+        close(server)
+        unlink(path)
+    }
+    let (app, model) = madeUpDay()
+    let client = try RPCClient(socket: path)
+    defer { client.close() }
+    app.daemon.use(client)
+    model.loaded = false
+    let turns = model.turns.mapValues(\.seconds)
+    let read = Task { await model.load(since: model.since) }
+    read.cancel()
+    await read.value
+    #expect(model.failed == nil && !model.loaded)
+    #expect(model.turns.mapValues(\.seconds) == turns && !turns.isEmpty)
 }

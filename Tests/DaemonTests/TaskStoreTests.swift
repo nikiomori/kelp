@@ -63,9 +63,16 @@ private func project() throws -> (store: Store, repo: Repo, agent: Session, root
     let proposed = try Sessions.$asker.withValue(p.agent.id) {
         try TaskAdd(repoId: p.repo.id, text: "Flaky test").handle(p.store).task
     }
+    // Through a link to its folder the list is the person's all the same.
+    let artifacts = URL(fileURLWithPath: task.path).deletingLastPathComponent().deletingLastPathComponent()
+    try FileManager.default.createSymbolicLink(
+        atPath: artifacts.appendingPathComponent("t2").path, withDestinationPath: TaskStore.listSlug)
+    let linked = artifacts.appendingPathComponent("t2/doc.md").path
     try Sessions.$asker.withValue(p.agent.id) {
-        #expect(throws: RPCError.self) {
-            try TaskChange(path: task.path, task: TaskRef(task.task), state: .done).handle(p.store)
+        for path in [task.path, linked] {
+            #expect(throws: RPCError.self, "\(path)") {
+                try TaskChange(path: path, task: TaskRef(task.task), state: .done).handle(p.store)
+            }
         }
         #expect(throws: RPCError.self) {
             try TaskChange(path: task.path, task: TaskRef(proposed), accept: true).handle(p.store)
@@ -263,4 +270,20 @@ func anAgentRefusedATaskChangeIsToldWhatToDoInstead(change: String) throws {
     }
     let after = try TaskList(repoId: p.repo.id).handle(p.store)
     #expect(after.first { $0.path == page }?.tasks.map(\.id) == [second.task.id])
+}
+
+/// A task moved to a page with no heading goes under a new one in the words of the one who moves it (the window's
+/// language; English from the CLI).
+@Test(arguments: [(TaskListNames?.none, "Inbox"), (TaskListNames(title: "Задачи", inbox: "Входящие"), "Входящие")])
+func aTaskMovedToAPageWithNoHeadingNamesItsInbox(names: TaskListNames?, heading: String) throws {
+    let p = try project()
+    defer { try? FileManager.default.removeItem(at: p.root) }
+    let task = try TaskAdd(repoId: p.repo.id, text: "Search chats").handle(p.store)
+    let notes = URL(fileURLWithPath: task.path).deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("notes/doc.md")
+    try FileManager.default.createDirectory(at: notes.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try "# Notes\n".write(to: notes, atomically: true, encoding: .utf8)
+    let moved = try TaskChange(path: task.path, task: TaskRef(task.task), move: notes.path, names: names).handle(p.store)
+    #expect(moved?.section == heading)
+    #expect(try String(contentsOf: notes, encoding: .utf8).contains("## \(heading)\n- [ ] Search chats"))
 }

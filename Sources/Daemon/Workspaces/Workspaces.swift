@@ -357,15 +357,14 @@ final class Workspaces: Sendable {
         let stored = try store.sessions().filter { $0.status != .exited }.map(\.currentDir)
         let inUse = sessions.live.all.map(\.snapshot.currentDir) + stored
         for path in paths {
-            guard let worktree = linked.first(where: { $0.path == path }), !ours.contains(RepoWorktreeSizes.real(path))
+            guard let worktree = linked.first(where: { $0.path == path }), !ours.contains(Paths.realNearest(path))
             else {
                 out.kept[path] = "Not one of the project's other worktrees."
                 continue
             }
             // A worktree an agent just made has nothing in it yet, so it looks clean, and its folder would go from
             // under the agent.
-            let real = RepoWorktreeSizes.real(path) + "/"
-            if inUse.contains(where: { (RepoWorktreeSizes.real($0) + "/").hasPrefix(real) }) {
+            if inUse.contains(where: { Paths.inside($0, path) }) {
                 out.kept[path] = "An agent works in it."
                 continue
             }

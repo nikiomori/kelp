@@ -69,6 +69,45 @@ import os
         #expect(vms.step(second, .disk))
     }
 
+    /// Deleted and made again under its name as the first making ends, well or failed (its stop takes up to a minute,
+    /// here the time a stand-in kelp-vm takes to answer it): the first leaves the new machine's `creating` and writes
+    /// no `failed` into its folder.
+    @Test(arguments: [false, true]) func aMakingThatEndsLeavesTheMachineMadeAgainAlone(fails: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        var first = m, second = m
+        first.made = "first"
+        second.made = "second"
+        try folder([:])
+        let vms = vms, f = vms.folder("deb")
+        try JSONEncoder().encode(first).write(to: f.machine)
+        let remake: @Sendable () -> Void = { [second] in
+            try? JSONEncoder().encode(second).write(to: f.machine)
+            try? Data().write(to: f.creating)
+        }
+        if fails {   // a kelp-vm that answers the status and, before it answers the stop, sees the machine made again
+            let server = try Unix.listen(f.control.path)
+            Thread.detachNewThread {
+                defer { close(server) }
+                for _ in 0..<2 {
+                    let fd = accept(server, nil, nil)
+                    var buf = [UInt8](repeating: 0, count: 4096)
+                    let n = read(fd, &buf, buf.count)
+                    let asked = try? JSONDecoder().decode(VMHelper.Request.self, from: Data(buf[0..<max(0, n)]))
+                    if asked?.op == .stop { remake() }
+                    let reply = try? Wire.line(VMHelper.Reply(state: .running, connections: 0))
+                    _ = reply.map { Unix.writeAll(fd, $0) }
+                    close(fd)
+                }
+            }
+        }
+        await vms.making(first) {
+            if fails { throw RPCError.internalError("no disk") }
+            remake()
+        }
+        #expect(FileManager.default.fileExists(atPath: f.creating.path))
+        #expect(!FileManager.default.fileExists(atPath: f.failed.path))
+    }
+
     /// One machine alone wakes at any size it may be given (up to half the Mac's): the quarter is for them together.
     @Test func aMachineAloneWakesWhateverItsSize() throws {
         let half = Int(ProcessInfo.processInfo.physicalMemory >> 20) / 2

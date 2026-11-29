@@ -168,11 +168,14 @@ extension VMService {
                     continuation.resume()
                 }
             }
+            // The stop took up to a minute, in which the machine may have been deleted and made again.
+            guard !deleted(machine) else { return }
             let why = (error as? RPCError)?.message ?? error.localizedDescription
             Log.vm.attempt("noting why \(machine.name) failed") {
                 try Data(why.utf8).write(to: folder(machine.name).failed)
             }
         }
+        guard !deleted(machine) else { return }   // the `creating` there is another making's
         remove(folder(machine.name).creating)
     }
 

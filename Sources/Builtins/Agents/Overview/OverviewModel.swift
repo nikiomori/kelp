@@ -124,17 +124,21 @@ final class OverviewModel {
         }
     }
 
-    /// Reads the history from `start` on, and each live chat's last turn.
+    /// Reads the history from `start` on, and each live chat's last turn. A read cancelled by the next one changes
+    /// nothing: the next one brings what it would have.
     func load(since start: Date) async {
         begin(since: start)
         do {
             let entries = try await app.get(SessionHistory(since: start))
             history = Dictionary(entries.map { ($0.session, $0.changes) }, uniquingKeysWith: { a, _ in a })
             failed = nil
+        } catch is CancellationError {
+            return
         } catch {
             failed = error.localizedDescription
         }
         await loadTurns()
+        guard !Task.isCancelled else { return }
         loaded = true
     }
 
@@ -155,6 +159,7 @@ final class OverviewModel {
                 read[session.id] = turn
             }
         }
+        guard !Task.isCancelled else { return }   // its calls were cut short, so `read` lacks turns that are there
         turns = read
     }
 
