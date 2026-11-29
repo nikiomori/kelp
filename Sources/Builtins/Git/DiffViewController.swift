@@ -30,18 +30,14 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
-    let source = NSPopUpButton()
-    private let layoutToggle = NSSegmentedControl(
-        images: [
-            .symbol("rectangle.split.2x1", String(localized: "Side by Side")),
-            .symbol("rectangle", String(localized: "Inline"))
-        ],
-        trackingMode: .selectOne, target: nil, action: nil)
-    private let spaceToggle = NSSegmentedControl(
-        images: [.symbol("text.word.spacing", String(localized: "Hide Whitespace Changes"))],
-        trackingMode: .selectAny, target: nil, action: nil)
+    let source = PointerPopUpButton()
+    let layoutToggle = CapsuleSegments(
+        labels: [String(localized: "Side by Side"), String(localized: "Inline")], name: String(localized: "Layout"))
+    let spaceToggle = IconButton(
+        .symbol("text.word.spacing", String(localized: "Hide Whitespace Changes")),
+        tip: String(localized: "Hide Whitespace Changes"), target: nil, action: nil)
     /// Whether whitespace-only changes are left out. What's shown is then no patch git can stage or discard as it is.
-    var hidesSpace: Bool { spaceToggle.isSelected(forSegment: 0) }
+    var hidesSpace: Bool { spaceToggle.isOn == true }
     var find = DiffFinding()
     /// The files marked as read (`DiffViewed`).
     var viewed = ViewedMarks()
@@ -49,9 +45,9 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
     var opened: [String: [DiffLine]] = [:]
     /// The session reviewing this diff, if one was started here (`DiffReviewWith`).
     var reviewer: String?
-    let reviewPop = NSPopUpButton(frame: .zero, pullsDown: true)
+    let reviewPop = PointerPopUpButton(frame: .zero, pullsDown: true)
     /// The agent's turns, listed with "Agent’s Last Turn" (`DiffTurns`).
-    let turnPop = NSPopUpButton()
+    let turnPop = PointerPopUpButton()
     /// The turn picker and Undo Turn…, shown with "Agent’s Last Turn" when the agent has turns kept.
     lazy var turnBar = NSStackView(views: [turnPop, undoTurnButton()])
     /// "Change 3 of 17" after a step between changes, or the comment's place after a step between comments.
@@ -114,14 +110,15 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
     override func loadView() {
         table.target = self
         table.doubleAction = #selector(rowDoubleClicked)
+        layoutToggle.setImage(.symbol("rectangle.split.2x1"), forSegment: 0)
+        layoutToggle.setImage(.symbol("rectangle"), forSegment: 1)
+        layoutToggle.controlSize = .small
         layoutToggle.selectedSegment = UserDefaults.standard.bool(forKey: "diff.inline") ? 1 : 0
         layoutToggle.target = self
         layoutToggle.action = #selector(layoutChanged)
-        layoutToggle.setToolTip(String(localized: "Side by Side"), forSegment: 0)
-        layoutToggle.setToolTip(String(localized: "Inline"), forSegment: 1)
-        spaceToggle.setSelected(UserDefaults.standard.bool(forKey: "diff.ignoreSpace"), forSegment: 0)
-        spaceToggle.setToolTip(String(localized: "Hide Whitespace Changes"), forSegment: 0)
+        spaceToggle.isOn = UserDefaults.standard.bool(forKey: "diff.ignoreSpace")
         spaceToggle.target = self
+        for pop in [source, reviewPop, turnPop] { pop.isStandard = true }
         spaceToggle.action = #selector(spaceChanged)
         source.addItems(withTitles: DiffSource.allCases.map(\.title))
         source.item(at: DiffSource.tidy.rawValue)?.isHidden = true
@@ -347,6 +344,7 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     @objc private func spaceChanged() {
+        spaceToggle.isOn = !hidesSpace
         UserDefaults.standard.set(hidesSpace, forKey: "diff.ignoreSpace")
         loads.asking += 1
         reload()

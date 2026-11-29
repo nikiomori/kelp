@@ -1,7 +1,7 @@
 import AppKit
 
 extension CALayer {
-    /// Paints a chosen segment's plate on its `fillHover` track, for `view` in its drawing appearance: as the
+    /// Paints a raised plate on a `fillHover` track (a chosen profile), for `view` in its drawing appearance: as the
     /// sidebar's chosen row, white and lifted by a hairline shadow in light, lighter than the track in dark; quieter
     /// while another window is in front; edged under Increase Contrast.
     @MainActor public func paintRaisedPlate(in view: NSView) {
