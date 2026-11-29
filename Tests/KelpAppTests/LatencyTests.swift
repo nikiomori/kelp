@@ -4,6 +4,7 @@ import TestSupport
 import Testing
 
 @testable import BuiltinGit
+@testable import BuiltinIssues
 @testable import DesignKit
 @testable import KelpKit
 
@@ -137,4 +138,21 @@ extension OneAtATime {
         stale()
         #expect(q.rows.first?.isItem == true)   // it was for what was typed before
     }
+}
+
+/// A step still being read waits with a spinner the size of the step marks, so the name beside it stands where the
+/// steps' names will.
+@MainActor @Test(arguments: [("completed", "success"), ("queued", nil), ("in_progress", nil)])
+func aReadingStepsSpinnerIsAStepMarksSize(_ status: String, _ conclusion: String?) throws {
+    func nameStart(_ mark: NSView) throws -> CGFloat {
+        let cell = CIRow.line(mark, "Run swift test", font: .ui(TextSize.caption), color: .labelColor, right: nil).cell
+        cell.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+        cell.layoutSubtreeIfNeeded()
+        let name = try #require(
+            cell.subviews.first?.subviews.first { ($0 as? NSTextField)?.stringValue == "Run swift test" })
+        return name.convert(name.bounds, to: cell).minX
+    }
+    let reading = CIRunLook.mark("reading", nil)
+    #expect(reading is NSProgressIndicator)
+    #expect(try nameStart(reading) == nameStart(CIRunLook.mark(status, conclusion)))
 }

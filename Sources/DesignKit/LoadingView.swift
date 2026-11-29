@@ -328,4 +328,11 @@ extension NSProgressIndicator {
         spinner.controlSize = .small
         return spinner
     }
+
+    /// The system's mini spinner, for a mark among a row's small marks (a step still being read).
+    @MainActor public static func mini() -> NSProgressIndicator {
+        let spinner = small()
+        spinner.controlSize = .mini
+        return spinner
+    }
 }
