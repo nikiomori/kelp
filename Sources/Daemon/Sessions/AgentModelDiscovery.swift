@@ -3,12 +3,10 @@ import Core
 import Foundation
 import os
 
-private let modelLog = Logger.kelp("agent-models")
-
 /// A CLI may return diagnostics instead of a catalog. Keep the default model usable and keep account data out of logs.
 private func catalogJSON<T: Decodable>(_ data: Data, as type: T.Type = JSONValue.self) -> T? {
     do { return try JSONDecoder().decode(type, from: data) } catch {
-        modelLog.debug("Could not decode model catalog as \(String(describing: type), privacy: .public)")
+        Log.session.debug("Could not decode model catalog as \(String(describing: type), privacy: .public)")
         return nil
     }
 }
@@ -41,7 +39,7 @@ extension AgentsModels: Handled {
                 guard reply.status == 0, !reply.timedOut, !reply.truncated else { return nil }
                 return reply.stdout
             } catch {
-                modelLog.debug("Could not run model discovery for \(agent): \(error)")
+                Log.session.debug("Could not run model discovery for \(agent): \(error)")
                 return nil
             }
         }
