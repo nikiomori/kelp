@@ -23,6 +23,7 @@ extension CommandsBar {
 
     private func showOutput(_ command: AgentCommand, row: Int) {
         popover.contentViewController = CommandOutput(command)
+        popover.animates = !Motion.reduced
         popover.show(relativeTo: table.rect(ofRow: row), of: table, preferredEdge: .minY)
     }
 

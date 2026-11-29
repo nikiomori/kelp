@@ -87,6 +87,20 @@ final class SectionCell: NSTableCellView, Hoverable {
         }
     }
     private func showChevron() { chevron.image = .symbol(open ? "chevron.down" : "chevron.right") }
+    /// What VoiceOver's press does: folds or opens the section, as a click on its row does. A cell without it (the
+    /// graph's header, which speaks for itself) isn't an element of its own.
+    var onPress: (() -> Void)?
+    override func isAccessibilityElement() -> Bool { onPress != nil }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? { titleField.stringValue }
+    override func accessibilityHelp() -> String? {
+        open ? String(localized: "Collapse") : String(localized: "Expand")
+    }
+    override func accessibilityPerformPress() -> Bool {
+        guard let onPress else { return false }
+        onPress()
+        return true
+    }
     init() {
         super.init(frame: .zero)
         identifier = Self.id

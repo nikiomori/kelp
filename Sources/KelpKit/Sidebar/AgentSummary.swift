@@ -57,8 +57,8 @@ final class AgentSummary: NSView {
         let content = NSStackView(views: [mark, title])
         content.spacing = Metrics.gap
         sheen.wantsLayer = true
-        sheen.layer?.cornerRadius = Metrics.radiusXL
         sheen.layer?.cornerCurve = .continuous
+        for plate in [sheen, capsule] { plate.layer?.cornerRadius = Metrics.radiusXL }   // the focus ring follows it
         capsule.pin(glass)
         capsule.pin(sheen)
         content.translatesAutoresizingMaskIntoConstraints = false

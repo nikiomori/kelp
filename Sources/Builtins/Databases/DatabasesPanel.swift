@@ -116,7 +116,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         bar.stack.detachesHiddenViews = false   // the + keeps its place while the filter is hidden
         let top = failureBar.under(bar)
         let content = stacked(top, scroll)
-        empty.place(in: content)
+        empty.place(in: content, under: top)
         loading.place(in: content, under: top)
         view = content
     }

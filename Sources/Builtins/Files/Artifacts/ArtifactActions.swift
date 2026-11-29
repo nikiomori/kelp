@@ -219,6 +219,7 @@ extension ArtifactBar {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = content
+        popover.animates = !Motion.reduced
         popover.show(relativeTo: more.bounds, of: more, preferredEdge: .minY)
     }
 

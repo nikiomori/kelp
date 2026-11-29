@@ -382,3 +382,28 @@ extension OneAtATime {
         #expect(said(inTree, file.badge.0) == gitLetterWord(file.badge.0))
     }
 }
+
+extension AppOfItsOwn {
+    /// VoiceOver reads a section's header as a button that says whether a press expands or collapses it, as a
+    /// `SectionHeading` does, and its press folds the section as a click does.
+    @Test func aSectionsHeaderIsAButtonToVoiceOver() async throws {
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        try rig.write("kept.txt", "b\n")
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 320, 700)
+        vc.followWatches()
+        let outline = try #require(outlines(in: vc.view).first)
+        func section() -> SectionCell? {
+            (0..<outline.numberOfRows).lazy.compactMap { outline.view(atColumn: 0, row: $0, makeIfNecessary: true) }
+                .compactMap { $0 as? SectionCell }.first
+        }
+        #expect(try await waitFor { outline.numberOfRows > 1 })
+        let open = try #require(section())
+        #expect(open.isAccessibilityElement() && open.accessibilityRole() == .button)
+        #expect(open.accessibilityLabel() == "Changes" && open.accessibilityHelp() == "Collapse")
+        #expect(open.accessibilityPerformPress())
+        #expect(try await waitFor { outline.numberOfRows == 1 })   // folded: only its header is left
+        #expect(section()?.accessibilityHelp() == "Expand")
+    }
+}

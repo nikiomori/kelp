@@ -291,3 +291,21 @@ import Testing
         #expect(n >= ceiling, "empty catches in \(module): \(n), under its ceiling \(ceiling): lower it")
     }
 }
+
+/// Questions are awaited sheets (`runSheet`): an alert begun by hand skips what every question gets there (no
+/// destructive default) and leaves its answer to a callback.
+@Test func questionsAreAskedThroughRunSheet() throws {
+    let below = ["Sources/DesignKit", "Sources/EditorKit"]
+    let byHand = try matches(#"\balert\.(beginSheetModal|runModal)\("#, in: appDirs + below)
+    #expect(byHand.filter { !$0.hasPrefix("Sources/DesignKit/Sheets.swift") } == [])
+}
+
+/// A popover a click opens grows out of its button, which Reduce Motion stills: each file that shows one says whether
+/// it animates (`!Motion.reduced`, or `false` for one that follows the pointer). The system default animates always.
+@Test func popoversSayWhetherTheyAnimate() {
+    let still = sources(appDirs + ["Sources/DesignKit", "Sources/EditorKit"]).filter {
+        let code = codeOnly($0.text)
+        return code.contains("popover.show(relativeTo:") && !code.contains("popover.animates =")
+    }.map(\.path)
+    #expect(still == [], "set popover.animates = !Motion.reduced before it shows")
+}
