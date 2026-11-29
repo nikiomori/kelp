@@ -209,17 +209,11 @@ final class CommitCardView: NSView {
     /// Open Changes, the card's one main action, then Check Out… and the commit's menu under ⋯.
     private func actions() -> NSView {
         let open = ClosureButton(title: String(localized: "Open Changes")) { [weak self] in self?.onAction?(.open) }
-        open.bezelStyle = .push
+        NSButton.primary(open)   // the card's one main action
         open.controlSize = .small
-        // The card's one main action, in the accent colour (macOS 26's primary tint, and the bezel colour before it).
-        if #available(macOS 26, *) {
-            open.tintProminence = .primary
-        } else {
-            open.bezelColor = .controlAccentColor
-        }
         let checkOut = TextButton(String(localized: "Check Out…")) { [weak self] in self?.onAction?(.checkOut) }
         weak var more: IconButton?
-        let menu = IconButton(.symbol("ellipsis"), tip: String(localized: "More")) { [weak self] in
+        let menu = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
             if let more { self?.onAction?(.menu(more)) }
         }
         more = menu

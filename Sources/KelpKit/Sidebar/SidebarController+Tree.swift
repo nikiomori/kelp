@@ -51,7 +51,7 @@ extension SidebarController {
             guard let command = app.extensions.command(id) else { continue }
             app.extensions.showKey(id, on: menu.add(command.title) { app.extensions.run(id) })
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+        button.popUpMenuBelow(menu)
     }
 
     /// Same shape → refresh the visible cells; new shape → reload, keeping expansion and selection. Rows that come or

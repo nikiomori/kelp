@@ -109,7 +109,7 @@ extension UsageView {
             .padding(Metrics.inset)
         }
 
-        /// The eye that shows or hides the limit's bar in the sidebar's foot, struck through while hidden. On the
+        /// The eye that shows or hides the limit's bar in the sidebar's foot, on the chosen grey while shown. On the
         /// agent's last bar it hides the agent, as the foot's menu does; on the last agent's it can't (Hide Plan Limits
         /// hides the foot).
         private func eye(_ line: Line) -> some View {
@@ -119,13 +119,10 @@ extension UsageView {
             return Button {
                 toggle(line)
             } label: {
-                // Dimmed when it can't act: drawn .primary it looked live and swallowed the click.
-                Image(systemName: on ? "eye" : "eye.slash").font(.symbol())
-                    .foregroundStyle(last ? .tertiary : on ? .primary : .secondary)
+                Image(systemName: "eye")
             }
-            .buttonStyle(PointerButtonStyle())
-            .disabled(last)
-            .help(verb).accessibilityLabel(verb)
+            .buttonStyle(IconButtonStyle(verb, isOn: on))
+            .disabled(last)   // dimmed when it can't act
             .padding(.vertical, -4)   // the row keeps the text's height
         }
     }

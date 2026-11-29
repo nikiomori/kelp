@@ -127,7 +127,7 @@ final class TabStrip: NSView {
         overflow.target = self
         overflow.action = #selector(overflowTapped)
         overflow.isHidden = true
-        unzoom.symbolConfiguration = .chrome(Metrics.iconSmall)
+        unzoom.size = .row
         unzoom.target = self
         unzoom.action = #selector(unzoomTapped)
         unzoom.isHidden = true
@@ -442,7 +442,7 @@ final class TabStrip: NSView {
     }
     @objc private func newAgentTapped() { onNewAgent?() }
     @objc private func addTapped() {
-        addMenu?().popUp(positioning: nil, at: NSPoint(x: 0, y: add.bounds.height + 4), in: add)
+        if let menu = addMenu?() { add.popUpMenuBelow(menu) }
     }
 
     @objc private func overflowTapped() {
@@ -452,7 +452,7 @@ final class TabStrip: NSView {
             menuItem.show(item.icon)
             menuItem.state = item.id == selectedId ? .on : .off
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: overflow.bounds.height + 4), in: overflow)
+        overflow.popUpMenuBelow(menu)
     }
 
     /// A right-click on the empty strip shows what the + offers.

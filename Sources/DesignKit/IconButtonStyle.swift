@@ -5,29 +5,38 @@ import SwiftUI
 /// glyph when disabled. Its words are required, because a symbol alone says nothing to VoiceOver: they are its label
 /// and its tooltip:
 /// `Button { … } label: { Image(systemName: "folder") }.buttonStyle(IconButtonStyle("Reveal in Finder"))`.
+/// A toggle passes `isOn`, as `IconButton.isOn`: on, it rests on the chosen grey with its glyph in the label's colour,
+/// and VoiceOver hears whether it's on.
 public struct IconButtonStyle: ButtonStyle {
     private let label: String
     private let size: IconButton.Size
-    public init(_ label: String, size: IconButton.Size = .bar) {
+    private let isOn: Bool?
+    public init(_ label: String, size: IconButton.Size = .bar, isOn: Bool? = nil) {
         self.label = label
         self.size = size
+        self.isOn = isOn
     }
     public func makeBody(configuration: Configuration) -> some View {
-        Square(configuration: configuration, size: size).help(label).accessibilityLabel(label)
+        Square(configuration: configuration, size: size, on: isOn == true)
+            .help(label).accessibilityLabel(label)
+            .accessibilityValue(isOn.map { $0 ? String(localized: "On") : String(localized: "Off") } ?? "")
+            .accessibilityAddTraits(isOn == true ? .isSelected : [])
     }
 
     private struct Square: View {
         let configuration: Configuration
         let size: IconButton.Size
+        let on: Bool
         @State private var hovering = false
         @Environment(\.isEnabled) private var enabled
         var body: some View {
             let pressed = configuration.isPressed
-            let fill = NSColor.controlFill(rest: nil, hovering: hovering, pressed: pressed, enabled: enabled)
+            let rest: NSColor? = on ? .fillSelected : nil
+            let fill = NSColor.controlFill(rest: rest, hovering: hovering, pressed: pressed, enabled: enabled)
             configuration.label
                 .labelStyle(.iconOnly)
                 .font(.symbol(size.point))
-                .foregroundStyle(Color(nsColor: .controlLabel(on: false, enabled: enabled)))
+                .foregroundStyle(Color(nsColor: .controlLabel(on: on, enabled: enabled)))
                 .frame(width: Metrics.control, height: Metrics.control)
                 .background(
                     RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
