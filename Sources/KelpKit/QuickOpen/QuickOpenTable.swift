@@ -100,7 +100,7 @@ extension QuickOpen {
             let header = NSStackView(views: [heading])
             header.identifier = id
             // At the rows' left edge, the palette's one edge.
-            header.edgeInsets = NSEdgeInsets(top: 6, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
+            header.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
             return header
         }
         let cell = table.makeView(withIdentifier: QuickOpenCell.id, owner: nil) as? QuickOpenCell ?? QuickOpenCell()

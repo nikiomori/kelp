@@ -15,6 +15,9 @@ struct LibrarySection: View {
     @State private var query = ""
     /// The category shown, or nil for all of them.
     @State private var category: String?
+    /// Whether the read has taken long enough to say so (the latency rule: a quick one changes nothing on screen).
+    @State private var slow = false
+    @State private var wait: Task<Void, Never>?
 
     var body: some View {
         Section {
@@ -46,7 +49,9 @@ struct LibrarySection: View {
                     if !found.isEmpty { unreviewed(found) }
                 }
             } else {
-                LoadingLine(String(localized: "Reading the library…"))
+                LoadingLine(String(localized: "Reading the library…")).opacity(slow ? 1 : 0)
+                    .onAppear { wait = whileSlow { withAnimation(Self.swap) { slow = true } } }
+                    .onDisappear { wait?.cancel() }
             }
         } footer: {
             HStack {
@@ -148,13 +153,11 @@ struct LibrarySection: View {
                 }
             }
             Spacer()
-            if installing == entry.id {
-                ProgressView().controlSize(.small)
-            } else if have == nil {
-                Button(entry.reviewed == false ? "Install…" : "Install") { install(entry) }
+            if have == nil {
+                installButton(entry, entry.reviewed == false ? "Install…" : "Install")
             } else if let source = have?.source, source != entry.source || entry.reviewed == false {
                 // always offered for one found by its topic, whose branch may have moved
-                Button(entry.reviewed == false ? "Update…" : "Update") { install(entry) }
+                installButton(entry, entry.reviewed == false ? "Update…" : "Update")
             } else {
                 HStack(spacing: Metrics.gap) {
                     StateDot(on: true)
@@ -163,6 +166,18 @@ struct LibrarySection: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    /// Install or Update. While it installs, the spinner stands where its words were, which keep their room, so the
+    /// row's other controls don't move.
+    private func installButton(_ entry: ExtensionLibrary.Entry, _ title: LocalizedStringKey) -> some View {
+        let busy = installing == entry.id
+        return Button {
+            install(entry)
+        } label: {
+            Text(title).opacity(busy ? 0 : 1).overlay { if busy { ProgressView().controlSize(.small) } }
+        }
+        .disabled(busy)
     }
 
     /// GitHub's stars as SF Symbols' star beside the count (not a typed ★), and how many came this week.
@@ -187,6 +202,7 @@ struct LibrarySection: View {
 
     private func load() async {
         error = nil
+        slow = false
         do {
             let all = try await app.get(ExtensionLibrary())
             // Ask where the daemon finds the tools the extensions need. Nothing is shown when it can't tell.
@@ -196,9 +212,13 @@ struct LibrarySection: View {
                         (entry.requires ?? []).first { found[$0] == nil }.map { (entry.id, $0) }
                     })
             }
-            entries = all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            let sorted = all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            withAnimation(Self.swap) { entries = sorted }
         } catch {
-            self.error = AppModel.message(error)
+            let message = AppModel.message(error)
+            withAnimation(Self.swap) { self.error = message }
         }
     }
+    /// The wait giving way to what was read.
+    private static var swap: Animation? { Motion.reduced ? nil : .easeOut(duration: Motion.fast) }
 }

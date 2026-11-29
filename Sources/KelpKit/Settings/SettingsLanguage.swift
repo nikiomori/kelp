@@ -42,8 +42,22 @@ extension SettingRow {
         return language == nil && (store.values[spec.key].map { $0 != spec.default } ?? false)
     }
 
+    /// Stores the value. When other rows wait for it (`requires`), they come and go with a fade, as Keyboard's folds
+    /// open; any other change shows at once, as it did.
     func put(_ value: JSONValue?) {
-        if let language { store.setOwn(spec.key, value, language: language) } else { store.set(spec.key, value) }
+        let fades = Self.isParent(spec.key, in: app.extensions.all.settings) && !Motion.reduced
+        withAnimation(fades ? .easeOut(duration: Motion.fast) : nil) {
+            if let language { store.setOwn(spec.key, value, language: language) } else { store.set(spec.key, value) }
+        }
+    }
+
+    /// Whether a row of `sections` shows only for some value of `key` (its `requires` names it).
+    static func isParent(_ key: String, in sections: [SettingsSection]) -> Bool {
+        sections.contains { section in
+            section.specs.contains { spec in
+                spec.requires.map { String($0.split(whereSeparator: { "=!".contains($0) })[0]) } == key
+            }
+        }
     }
     /// Stores a number, writing a whole number as one (5, not 5.0).
     func put(number value: Double) { put(value == value.rounded() ? .int(Int(value)) : .double(value)) }

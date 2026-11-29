@@ -110,19 +110,19 @@ struct SummaryCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             Text(heading).font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
-                .padding(.horizontal, 4).padding(.bottom, 4)
+                .padding(.bottom, Metrics.gapTight)
             ForEach(rows) { row in
                 Button {
                     open(row.id)
                 } label: {
                     line(row)
-                }.buttonStyle(PointerButtonStyle())
+                }.buttonStyle(PointerButtonStyle(flush: true))   // its words on the column's edge, its plate past it
             }
-            Divider().padding(.vertical, 4)
-            Text(foot).font(.ui(TextSize.caption)).foregroundStyle(.secondary).padding(.horizontal, 4)
+            Divider().padding(.vertical, Metrics.gapTight)
+            Text(foot).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
-        .padding(Metrics.gapWide)
-        .frame(width: 300)
+        .frame(width: Metrics.popoverWidth)   // the text column, as HelpMark's
+        .padding(Metrics.inset)
     }
 
     private func line(_ row: Row) -> some View {
@@ -135,7 +135,7 @@ struct SummaryCardView: View {
             Spacer(minLength: Metrics.gapWide)
             Text(row.time).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Metrics.gapTight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
