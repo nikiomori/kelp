@@ -304,8 +304,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 369, "lines over 120: \(over120)")
-    #expect(over120 >= 369, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 367, "lines over 120: \(over120)")
+    #expect(over120 >= 367, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -761,6 +761,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Shell/WorkspaceActions+OpenIn.swift": (1, "whether Open In was handed a file or a folder"),
         "KelpKit/Shell/ProjectIcon.swift": (1, "a project's icon, shown (a remote one's from the copy kelpd keeps)"),
         "KelpKit/Shared/FrameWriter.swift": (1, "a recording or a video written over the file it was asked to go to"),
+        "Builtins/Agents/Settings/Accounts.swift": (
+            3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
+        ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
@@ -926,7 +929,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        186, "gaps and insets")
+        174, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]
