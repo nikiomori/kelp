@@ -108,6 +108,32 @@ import os
         #expect(!FileManager.default.fileExists(atPath: f.failed.path))
     }
 
+    /// A making stopped by a delete removes the password it may have set after the delete, but not the password of a
+    /// machine made again under the same name meanwhile.
+    @Test(arguments: [false, true]) func aStoppedMakingLeavesTheNewMachinesPasswordAlone(madeAgain: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        var first = m, second = m
+        first.name = "kc-" + UUID().uuidString.prefix(8).lowercased()   // its own keychain account, apart from "deb"
+        second.name = first.name
+        first.made = "first"
+        second.made = "second"
+        let vms = vms, f = vms.folder(first.name), account = "vm." + first.name
+        defer { Keychain.delete(account) }
+        try FileManager.default.createDirectory(at: f.url, withIntermediateDirectories: true)
+        try JSONEncoder().encode(first).write(to: f.machine)
+        await vms.making(first) {
+            try Keychain.set("first's", account: account)
+            try FileManager.default.removeItem(at: f.url)   // the user deletes it
+            if madeAgain {
+                try FileManager.default.createDirectory(at: f.url, withIntermediateDirectories: true)
+                try JSONEncoder().encode(second).write(to: f.machine)
+                try Keychain.set("second's", account: account)
+            }
+            throw CancellationError()
+        }
+        #expect(Keychain.get(account) == (madeAgain ? "second's" : nil))
+    }
+
     /// One machine alone wakes at any size it may be given (up to half the Mac's): the quarter is for them together.
     @Test func aMachineAloneWakesWhateverItsSize() throws {
         let half = Int(ProcessInfo.processInfo.physicalMemory >> 20) / 2
