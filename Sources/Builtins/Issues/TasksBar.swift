@@ -71,12 +71,18 @@ extension TasksViewController {
         failureBar.show(nil)
         status.stringValue = ""
         // The source stays, because Linear and Jira need no remote.
-        filter.isHidden = src.needsRemote && Forge.noRemote(message) != nil
+        filter.isHidden = src.needsRemote && Forge.noRemote(message)
         showList(false)
         let failed = String(localized: "Couldn’t Load the List")
         if src.needsRemote {
             setup = emptyView.showForge(
-                message, failed: failed, hint: src.connectHint, setupButton: setupButton, checkAgain: checkAgain)
+                message, failed: failed, hint: src.connectHint,
+                noRemote: (
+                    String(
+                        localized:
+                            "Pull requests and GitHub issues show here once this project has a remote on GitHub. Linear and Jira work without one."
+                    ), nil, integrations
+                ), setupButton: setupButton, checkAgain: checkAgain)
         } else {
             // Linear and Jira are only listed once connected, so a failed read is the network or the token: its own
             // words, and Try Again.

@@ -48,7 +48,7 @@ struct DiskFoot: View {
     private func label(_ items: [RepoDiskUsage.Item]?, measuring: Bool, host: String?) -> some View {
         HStack(spacing: Metrics.gapWide) {
             if let items {
-                DiskBar(items: items).frame(width: 40, height: 6)
+                if DiskBar.shows(items) { DiskBar(items: items).frame(width: 40, height: 6) }
                 // The size stays whole on one line in a narrow panel; what rebuilds gives way and is cut at its end.
                 Text(DiskNames.size(items.bytes)).monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1)
                 Text(DiskNames.foot(items, host: host)).foregroundStyle(.secondary).lineLimit(1)

@@ -104,7 +104,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         // into a group, or is used here.
         table.registerForDraggedTypes([.fileURL, .kelpDatabase, .kelpDatabaseGroup])
         table.dragLeft = { [weak self] in self?.dropOnProject = false }
-        search.placeholderString = String(localized: "Find a Database")
+        search.placeholderString = String(localized: "Filter")
         search.delegate = self
         search.controlSize = .small
         search.sendsSearchStringImmediately = true

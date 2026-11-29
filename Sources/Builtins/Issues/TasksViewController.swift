@@ -170,6 +170,10 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     /// The setup that runs in a terminal tab when gh or glab isn't installed or signed in.
     var setup: Forge.Setup?
     lazy var checkAgain = ClosureButton(title: String(localized: "Try Again")) { [weak self] in self?.reload() }
+    /// With no GitHub remote, Linear and Jira still work: this opens where they are connected.
+    lazy var integrations = ClosureButton(title: String(localized: "Integrations…")) { [weak self] in
+        self?.app.workbench.open("settings:integrations")
+    }
     lazy var setupButton = ClosureButton(title: "") { [weak self] in
         if let self, let setup = self.setup { Forge.run(setup, in: app) }
     }
