@@ -15,7 +15,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
     private let part = CapsuleSegments(
         labels: [String(localized: "Table"), String(localized: "Row"), String(localized: "Agent")],
         name: String(localized: "Show"))
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Find a field"))
     private let stack = NSStackView()
     private let empty = EmptyStateView()
     static let width: CGFloat = 264
@@ -37,8 +37,6 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         part.controlSize = .small
         part.target = self
         part.action = #selector(partChanged)
-        search.placeholderString = String(localized: "Find a field")
-        search.controlSize = .small
         search.delegate = self
         stack.orientation = .vertical
         stack.alignment = .leading

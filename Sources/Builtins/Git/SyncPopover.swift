@@ -89,13 +89,8 @@ final class SyncPopover: NSViewController {
 
         // The popover's one action, shown in words alone in the accent colour (macOS 26's primary tint, and the bezel
         // colour before it).
-        primary.bezelStyle = .push
+        NSButton.primary(primary)
         primary.controlSize = .regular   // a rounded rectangle, as Commit in the panel, because large is a capsule
-        if #available(macOS 26, *) {
-            primary.tintProminence = .primary
-        } else {
-            primary.bezelColor = .controlAccentColor
-        }
 
         note.font = .ui(TextSize.row)
         note.maximumNumberOfLines = 4

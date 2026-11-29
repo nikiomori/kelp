@@ -26,8 +26,7 @@ struct LanguagesSettings: View {
         let lack = rest.filter { row in !have.contains(row) }
         return Form {
             Section {
-                TextField("Search", text: $typed, prompt: Text("Search languages and servers"))
-                    .labelsHidden()
+                SearchField(String(localized: "Search languages and servers"), text: $typed)
             } footer: {
                 if slow {
                     LoadingLine(String(localized: "Reading the language servers…"), size: TextSize.caption)
@@ -171,7 +170,7 @@ struct FileServers: View {
             Button("All Languages…") {
                 app.extensions.run("workbench.openSettings", ["section": .string("languages"), "group": .null])
             }
-            .buttonStyle(BarButtonStyle())
+            .buttonStyle(.bordered)
         }
         .frame(width: Metrics.popoverWidth, alignment: .leading)   // the text column, as HelpMark's
         .padding(Metrics.inset)

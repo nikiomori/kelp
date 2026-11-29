@@ -272,7 +272,7 @@ struct KeyboardSettings: View {
                 Spacer()
                 if KeyBindings.overrides(app.settings)[entry.id] != nil {
                     Button("Default") { change(entry.id, to: nil, shows: entry.defaultKey) }
-                        .buttonStyle(BarButtonStyle())
+                        .buttonStyle(.bordered)
                         .help(
                             entry.defaultKey.map { String(localized: "Kelp’s default: \(KeyBindings.display($0))") }
                                 ?? String(localized: "Kelp’s default: none"))
