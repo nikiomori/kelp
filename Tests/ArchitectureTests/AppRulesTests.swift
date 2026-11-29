@@ -27,3 +27,14 @@ import Testing
             "Sources/KelpKit/Shell/KelpLinks.swift", "Sources/KelpKit/Shell/WorkbenchActions.swift"
         ])
 }
+
+/// Finder lists Kelp under Open With for a text file (a file opens in a Mini window), but never makes Kelp a file's
+/// default app on its own: the text type's rank is Alternate. A rank of None hides Kelp from Open With.
+@Test func finderOffersKelpForTextFilesButNeverAsTheDefault() throws {
+    let plist =
+        try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: root.appendingPathComponent("Resources/Info.plist")), format: nil) as? [String: Any]
+    let types = plist?["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
+    let text = try #require(types.first { ($0["LSItemContentTypes"] as? [String])?.contains("public.text") == true })
+    #expect(text["LSHandlerRank"] as? String == "Alternate")
+}
