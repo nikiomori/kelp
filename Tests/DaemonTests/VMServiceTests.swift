@@ -70,42 +70,51 @@ import os
     }
 
     /// Deleted and made again under its name as the first making ends, well or failed (its stop takes up to a minute,
-    /// here the time a stand-in kelp-vm takes to answer it): the first leaves the new machine's `creating` and writes
-    /// no `failed` into its folder.
+    /// here the time a stand-in kelp-vm takes to answer it): the first leaves the new machine's `creating`, writes
+    /// no `failed` into its folder and doesn't quit the new machine's kelp-vm.
     @Test(arguments: [false, true]) func aMakingThatEndsLeavesTheMachineMadeAgainAlone(fails: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: home) }
         var first = m, second = m
         first.made = "first"
         second.made = "second"
         try folder([:])
-        let vms = vms, f = vms.folder("deb")
+        var vms = vms
+        vms.quitPatience = 0.5
+        let f = vms.folder("deb")
         try JSONEncoder().encode(first).write(to: f.machine)
         let remake: @Sendable () -> Void = { [second] in
             try? JSONEncoder().encode(second).write(to: f.machine)
             try? Data().write(to: f.creating)
         }
+        let asked = OSAllocatedUnfairLock<[VMHelper.Request.Operation]>(initialState: [])
         if fails {   // a kelp-vm that answers the status and, before it answers the stop, sees the machine made again
+            let lock = open(f.lock.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+            flock(lock, LOCK_EX)   // the kelp-vm's lock: it runs
+            defer { close(lock) }
             let server = try Unix.listen(f.control.path)
-            Thread.detachNewThread {
+            Thread.detachNewThread {   // until the test hangs up on it
                 defer { close(server) }
-                for _ in 0..<2 {
+                while true {
                     let fd = accept(server, nil, nil)
+                    defer { close(fd) }
                     var buf = [UInt8](repeating: 0, count: 4096)
                     let n = read(fd, &buf, buf.count)
-                    let asked = try? JSONDecoder().decode(VMHelper.Request.self, from: Data(buf[0..<max(0, n)]))
-                    if asked?.op == .stop { remake() }
+                    guard let op = try? JSONDecoder().decode(VMHelper.Request.self, from: Data(buf[0..<max(0, n)])).op
+                    else { return }
+                    asked.withLock { $0.append(op) }
+                    if op == .stop { remake() }
                     let reply = try? Wire.line(VMHelper.Reply(state: .running, connections: 0))
                     _ = reply.map { Unix.writeAll(fd, $0) }
-                    close(fd)
                 }
             }
-        }
-        await vms.making(first) {
-            if fails { throw RPCError.internalError("no disk") }
-            remake()
+            await vms.making(first) { throw RPCError.internalError("no disk") }
+            close(try Unix.connect(f.control.path))
+        } else {
+            await vms.making(first) { remake() }
         }
         #expect(FileManager.default.fileExists(atPath: f.creating.path))
         #expect(!FileManager.default.fileExists(atPath: f.failed.path))
+        #expect(!asked.withLock { $0.contains(.quit) })
     }
 
     /// A making stopped by a delete removes the password it may have set after the delete, but not the password of a
