@@ -26,7 +26,7 @@ final class ArtifactBar: NSObject {
     private let kind = NSTextField.label("", font: .ui(TextSize.row, weight: .medium))
     let status = NSTextField.label("", font: .ui(TextSize.row), color: .secondaryLabelColor)
     /// The agents' working ring while its agent writes the page (still under Reduce Motion).
-    private let ring = StatusMark(size: Metrics.mark)
+    private let ring = StatusMark(.row)
     /// The agents working with this page now, a click away from their chats.
     private lazy var faces = PageAgentsView(app: app)
     lazy var back = IconButton(.symbol("chevron.left"), tip: String(localized: "Older Version")) {
@@ -251,7 +251,7 @@ final class ArtifactBar: NSObject {
             // The button names the agent, not the chat's title, because that title reads as the page's own name.
             // The chat's title goes in the tooltip.
             author.title = app.catalog.name(session.agent)   // displayName is the chat's title once it has one
-            author.image = session.agent.flatMap { app.catalog.icon($0, size: 14) }
+            author.image = session.agent.flatMap { app.catalog.icon($0, size: Metrics.tileRow) }
             let tip =
                 session.status == .exited
                 ? String(localized: "The chat that made it has ended") : String(localized: "Show the Chat That Made It")

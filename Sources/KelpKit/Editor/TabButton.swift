@@ -21,7 +21,7 @@ final class TabButton: NSControl, NSDraggingSource {
         get { close.toolTip }
         set { close.toolTip = newValue }
     }
-    private let mark = StatusMark(size: Metrics.mark)
+    private let mark = StatusMark(.row)
     private let meter = ContextMeter()
     /// How full the context is, shown next to the pie once the pie is red. Before that the pie and its tooltip say
     /// it, and the strip stays quiet.

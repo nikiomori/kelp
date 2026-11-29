@@ -265,7 +265,7 @@ struct RunMark: View {
         case .run(.running): StatusIcon(status: .working)   // the ring of work going on by itself, as on a chat
         case .run(.done): Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
         case .run(.asked): Image(systemName: "questionmark.circle.fill").foregroundStyle(Color.textOrange)
-        case .run(.failed): Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.textRed)
+        case .run(.failed): Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color(nsColor: .systemRed))
         case .run(.missed): Image(systemName: "circle.dashed").foregroundStyle(.secondary)
         case .next: Image(systemName: "circle").foregroundStyle(.primary)
         case .planned: Image(systemName: "circle").foregroundStyle(.secondary)

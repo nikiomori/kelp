@@ -1,14 +1,16 @@
 import AppKit
+import Core
 import DesignKit
+import SwiftUI
 
 /// A check's result (a CI run, a pull request's checks) in one mark: a filled ✓ in grey when it passed, a filled ✕ in
 /// the system red when it failed, and the agents' spinning ring while it runs (`StatusMark`), still under Reduce
-/// Motion. VoiceOver hears the state in words.
+/// Motion. It is a row's mark (`Metrics.mark`) and grows with Text size. VoiceOver hears the state in words.
 @MainActor
 package final class CheckMark: NSView {
     package enum State: Sendable, CaseIterable { case passed, failed, running }
     package var state: State { didSet { if state != oldValue { update() } } }
-    private let image = NSImageView(), ring = StatusMark(size: Metrics.mark)
+    private let image = NSImageView(), ring = StatusMark(.row)
 
     package init(_ state: State) {
         self.state = state
@@ -23,9 +25,9 @@ package final class CheckMark: NSView {
             ])
         }
         translatesAutoresizingMaskIntoConstraints = false
+        let side = TextSize.of(Metrics.mark)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: Metrics.mark),
-            heightAnchor.constraint(equalToConstant: Metrics.mark)
+            widthAnchor.constraint(equalToConstant: side), heightAnchor.constraint(equalToConstant: side)
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
@@ -48,7 +50,28 @@ package final class CheckMark: NSView {
         guard !running else { return }
         // A circle in the mark's square is drawn a size smaller, as `StatusMark` draws its own.
         image.image = .symbol(state == .passed ? "checkmark.circle.fill" : "xmark.circle.fill", words)
-        image.symbolConfiguration = .chrome(Metrics.mark - 1)
+        image.symbolConfiguration = .chrome(TextSize.of(Metrics.mark) - 1)
         image.contentTintColor = state == .passed ? .secondaryLabelColor : .systemRed
+    }
+}
+
+/// `CheckMark` in SwiftUI (a pull request's checks in a card or on a board), so a check has one look, its spinning
+/// ring included.
+package struct CheckIcon: NSViewRepresentable {
+    let state: CheckMark.State
+    package init(_ state: CheckMark.State) { self.state = state }
+    package func makeNSView(context: Context) -> CheckMark { CheckMark(state) }
+    package func updateNSView(_ mark: CheckMark, context: Context) { mark.state = state }
+}
+
+extension CheckMark.State {
+    /// A pull request's checks in one mark (`CIRuns.state`): failed if any did, running while any runs, else passed.
+    package init?(_ checks: GitHub.PullRequest.Checks) {
+        switch CIRuns.state(checks) {
+        case .failed: self = .failed
+        case .running: self = .running
+        case .passed: self = .passed
+        case .waiting, nil: return nil
+        }
     }
 }

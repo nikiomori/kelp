@@ -105,7 +105,8 @@ final class OverviewController: NSViewController {
             rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
             rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),
-            rule.widthAnchor.constraint(equalToConstant: 1),   // a line: unsized, it took the pages' room
+            // A line: unsized, it took the pages' room.
+            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
             bars.topAnchor.constraint(equalTo: bar.bottomAnchor),
             bars.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
             bars.trailingAnchor.constraint(equalTo: root.trailingAnchor),

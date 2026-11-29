@@ -19,7 +19,7 @@ final class AgentSummary: NSView {
     /// The grey the pointer brings. It sits over the glass and under the words, because a fill behind the glass
     /// wouldn't show.
     private let sheen = NSView()
-    private let mark = StatusMark(size: Metrics.mark)
+    private let mark = StatusMark(.row)
     private let title = NSTextField(labelWithString: "")
     /// The list's name, shown when nothing else is in the row.
     private let heading = NSTextField(labelWithString: String(localized: "Projects"))

@@ -8,7 +8,7 @@ import DesignKit
 package final class AgentFace: NSView {
     static let side: CGFloat = 14
     /// The mark for the state. The caller sets it as on any StatusMark (`follow` included), then calls `cut()`.
-    package let mark = StatusMark(size: 8)
+    package let mark = StatusMark(.corner)
     private let logo = NSImageView()
 
     convenience init() { self.init(side: Self.side) }
@@ -18,7 +18,8 @@ package final class AgentFace: NSView {
         logo.imageScaling = .scaleProportionallyUpOrDown
         logo.wantsLayer = true
         mark.announces = false
-        mark.frame = NSRect(x: side - 6, y: -2, width: 8, height: 8)
+        let corner = TextSize.of(Metrics.markCorner)   // past the logo's corner by a quarter of it
+        mark.frame = NSRect(x: side - corner * 3 / 4, y: -corner / 4, width: corner, height: corner)
         addSubview(logo)
         addSubview(mark)
     }

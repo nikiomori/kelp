@@ -39,7 +39,7 @@ struct SwitcherRow {
         let said = lead.flatMap { $0.rowLine(mode: "always", children: app.children(of: $0.id)) }
         var row = SwitcherRow(name: Self.name(title, place: place, badges: said == nil ? badges : []))
         if let lead {
-            let mark = StatusMark(size: 14)   // as Quick Open's rows have it
+            let mark = StatusMark(.menu)   // as Quick Open's rows have it
             mark.status = lead.shownStatus
             mark.unread = app.liveChats(in: worktree.id).contains { $0.shownStatus == lead.shownStatus && $0.unread }
             mark.follow(lead)
@@ -135,9 +135,8 @@ struct SwitcherRow {
         let time = Self.label(Self.quiet(shownWhen))
         // A long name truncates, not the time.
         time.setContentCompressionResistancePriority(.required, for: .horizontal)
-        // The key's digit is a hint beside the row, as ⌘P is in the search pill, so it stays tertiary.
-        let digit = (1...9).contains(number) && !here ? "\(number)" : ""
-        let key = Self.label(Self.quiet(digit, .tertiaryLabelColor))
+        // The key's digit is a hint beside the row, as ⌘P is in the search pill.
+        let key = NSTextField.keyHint((1...9).contains(number) && !here ? "\(number)" : "")
         key.alignment = .center
         key.widthAnchor.constraint(equalToConstant: side).isActive = true   // so the numbers line up, and the times
         let line = NSStackView(views: [slot, icon, text] + (ci.map { [$0] } ?? []) + [time, key])
@@ -158,9 +157,10 @@ struct SwitcherRow {
     }
 
     /// The row's time ("2m", "Current"), secondary because it is the only copy of when.
-    private static func quiet(_ text: String, _ color: NSColor = .secondaryLabelColor) -> NSAttributedString {
+    private static func quiet(_ text: String) -> NSAttributedString {
         NSAttributedString(
-            string: text, attributes: [.font: NSFont.uiDigits(TextSize.caption), .foregroundColor: color])
+            string: text,
+            attributes: [.font: NSFont.uiDigits(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor])
     }
 
     private static func label(_ text: NSAttributedString) -> NSTextField {
@@ -233,7 +233,8 @@ final class SwitcherCard: NSView {
         material.wantsLayer = true
         material.layer?.cornerRadius = Metrics.radiusXL
         material.layer?.cornerCurve = .continuous
-        material.layer?.borderWidth = 1   // an edge, as menus have, so it holds against a window of the same grey
+        // An edge, as menus have, so it holds against a window of the same grey.
+        material.layer?.borderWidth = Metrics.hairline
         effectiveAppearance.performAsCurrentDrawingAppearance {
             material.layer?.borderColor = NSColor.separatorColor.cgColor
         }

@@ -233,7 +233,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // −2 +4: `Keycaps` moved to DesignKit, public, and a check's mark (`CheckMark`, its `State`, `state` and `init`),
     // the one CI Runs, Issues, the Overview board and pull requests show, which needs the agents' ring (`StatusMark`).
     // −3: `CommitField` moved to DesignKit, public, beside the one width every Settings page gives it (`SettingField`).
-    #expect(declared == 436, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +8: the marks' one look in the built-ins: the check's mark in SwiftUI (`CheckIcon`, its init and its two
+    // representable methods) and from a pull request's checks (`CheckMark.State(_:)`), a status mark's place
+    // (`StatusMark.Role`), and a person's circle on the tiles' hues (`IconTile`, `person`) for a commit's author.
+    #expect(declared == 444, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -903,7 +906,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     exactly(try matches(#"\.font\(\.system\(size"#, in: chromeDirs), 0, "system font sizes")
     exactly(try matches(#"cornerRadius( =|:) *[0-9]"#, in: chromeDirs), 0, "corner radii")
     exactly(try matches(#"systemFont\(ofSize"#, in: chromeDirs), 4, "system fonts at a size")   // a tile's letters
-    exactly(try matches(#"xRadius: *[0-9]"#, in: chromeDirs), 5, "drawn radii")   // icon tiles
+    exactly(try matches(#"xRadius: *[0-9]"#, in: chromeDirs), 2, "drawn radii")   // a colourful icon's, a theme swatch
     exactly(
         try matches(#"\.ui(Mono|Digits)?\(\d"#, in: chromeDirs + ["Sources/DesignKit", "Sources/EditorKit"]), 0,
         "text sizes")
@@ -923,7 +926,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        189, "gaps and insets")
+        186, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

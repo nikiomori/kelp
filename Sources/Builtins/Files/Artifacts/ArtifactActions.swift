@@ -281,7 +281,7 @@ extension ArtifactBar {
             heading.topPadding = grid.numberOfRows == 1 ? 0 : Metrics.gapWide
             for (keys, what) in rows {
                 grid.addRow(with: [
-                    NSTextField.label(keys, font: .uiDigits(TextSize.row), color: .secondaryLabelColor),
+                    NSTextField.keyHint(keys),
                     NSTextField.label(what, font: .ui(TextSize.row))
                 ])
             }

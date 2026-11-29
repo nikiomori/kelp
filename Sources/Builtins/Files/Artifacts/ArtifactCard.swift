@@ -26,7 +26,7 @@ final class ArtifactCard {
         view.wantsLayer = true
         view.layer?.cornerRadius = Metrics.radiusSM
         view.layer?.masksToBounds = true
-        view.layer?.borderWidth = 1
+        view.layer?.borderWidth = Metrics.hairline
         view.widthAnchor.constraint(equalToConstant: Self.size.width).isActive = true
         view.heightAnchor.constraint(equalToConstant: Self.size.height).isActive = true
         return view

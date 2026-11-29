@@ -70,7 +70,7 @@ func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
 /// An agent's tile says where a click starts it only while the pointer is on it; the others stay blank, at one height.
 @MainActor @Test func onlyTheTileUnderThePointerSaysWhereItStarts() {
     let tiles = ["Claude Code", "Codex"].map { name in
-        let tile = AgentTile(image: nil, title: name, key: nil, isDefault: false) {}
+        let tile = AgentTile(image: nil, title: name, key: nil) {}
         tile.offerNewGroup()
         return tile
     }
@@ -81,7 +81,7 @@ func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
         func texts(_ v: NSView) -> [String] {
             ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
         }
-        return texts(tile).dropFirst().first   // under the name
+        return texts(tile).last   // over the tile's bottom inset
     }
     let event = NSEvent.enterExitEvent(
         with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
@@ -91,6 +91,39 @@ func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
     #expect(tiles.map(caption) == [" ", "In this folder"])
     tiles[1].mouseExited(with: event)
     #expect(tiles.map(caption) == [" ", " "])
+}
+
+/// The default agent's tile is marked by its shortcut in the corner; its border is every tile's, because an accent
+/// outline read as a second keyboard focus.
+@MainActor @Test func theDefaultTileIsMarkedByItsKeyNotItsBorder() {
+    let plain = AgentTile(image: nil, title: "Codex", key: nil) {}
+    let marked = AgentTile(image: nil, title: "Claude Code", key: "⌥⌘T") {}
+    let window = onScreen(NSStackView(views: [plain, marked]))
+    defer { offScreen(window) }
+    for tile in [plain, marked] { tile.updateLayer() }   // as a display does
+    #expect(plain.layer?.borderWidth ?? 0 > 0)
+    #expect(marked.layer?.borderWidth == plain.layer?.borderWidth)
+    #expect(marked.layer?.borderColor == plain.layer?.borderColor)
+    func texts(_ v: NSView) -> [String] {
+        ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
+    }
+    #expect(texts(marked).contains("⌥⌘T") && !texts(plain).contains("⌥⌘T"))
+}
+
+/// A resting tile's icon and name stand in its middle: the caption comes over the bottom inset under the pointer and
+/// keeps no blank line of its own.
+@MainActor @Test(arguments: [false, true]) func aRestingTileCentresItsIconAndName(plan: Bool) throws {
+    let tile = AgentTile(image: NSImage(), title: "Codex", key: nil) {}
+    tile.offerNewGroup()
+    tile.roomForPlan = plan
+    let window = onScreen(tile)
+    defer { offScreen(window) }
+    tile.frame.size = NSSize(width: 120, height: tile.fittingSize.height + 20)   // a row's taller neighbour stretches it
+    tile.layoutSubtreeIfNeeded()
+    let column = try #require(tile.subviews.compactMap { $0 as? NSStackView }.first)
+    let block = column.arrangedSubviews.filter { !$0.isHidden }.map { tile.convert($0.frame, from: column) }
+        .reduce(NSRect.null) { $0.union($1) }
+    #expect(abs(block.midY - tile.bounds.midY) <= 1)
 }
 
 /// The caption on the tile under the pointer, and with ⌘ held, in one case.

@@ -210,16 +210,17 @@ extension SidebarCell {
         changes.padding = full == nil ? Metrics.iconGap : Metrics.gap
         changes.restFill = full == nil ? nil : .fillRest
     }
-    /// The grey changes dot, two dots 2 pt apart when another folder changes the same files. That is a state to see,
-    /// not a call to answer, so its form tells it, not orange. It is drawn (`circle.fill`), not a typed "•", so it is
-    /// round and the same size in every look's typeface. The window bar's branch shows it too. One string per kind is
-    /// kept while the font stays, so a row that redraws with no change doesn't take a new title.
+    /// The grey changes dot, `Dot`'s size drawn in the badge's title, two dots 2 pt apart when another folder changes
+    /// the same files. That is a state to see, not a call to answer, so its form tells it, not orange. It is drawn
+    /// (`circle.fill`), not a typed "•", so it is round and the same size in every look's typeface. The window bar's
+    /// branch shows it too. One string per kind is kept while the font stays, so a row that redraws with no change
+    /// doesn't take a new title.
     static func dot(shared: Bool) -> NSAttributedString {
         let font = NSFont.ui(TextSize.row, weight: .semibold)
         if let made = madeDots[shared], made.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == font {
             return made
         }
-        let size = TextSize.of(Metrics.gap), text = NSMutableAttributedString()
+        let size = TextSize.of(Metrics.dot), text = NSMutableAttributedString()
         for _ in 0..<(shared ? 2 : 1) {
             let dot = NSTextAttachment()
             dot.image = NSImage.symbol("circle.fill").withSymbolConfiguration(

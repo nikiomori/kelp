@@ -260,7 +260,6 @@ extension UsageReportView {
 /// Shows what kind of token the cost went on. Reading the cache is most of a long chat's bill, and writing the cache
 /// is much of the rest.
 struct CostSplit: View {
-    private static let costBar: CGFloat = 6   // the bar of where the cost goes
     private static let costNarrowest: CGFloat = 240, costWidest: CGFloat = 380   // where the cost goes, and its key
     let costs: UsageAgents.Costs
 
@@ -268,22 +267,14 @@ struct CostSplit: View {
         let parts = Self.parts(costs), total = parts.reduce(0) { $0 + $1.cost }
         VStack(alignment: .leading, spacing: 6) {
             Text("Where the cost goes").foregroundStyle(.secondary)
-            GeometryReader { geometry in
-                let room = geometry.size.width - CGFloat(max(0, parts.count - 1)) * 2
-                HStack(spacing: 2) {
-                    ForEach(parts, id: \.name) { part in
-                        Rectangle().fill(part.color).frame(width: room * part.cost / max(total, .ulpOfOne))
-                    }
-                }
-            }
-            .frame(height: Self.costBar).clipShape(Capsule())
+            PartsBar(parts.map { PartsBar.Part(id: $0.name, value: $0.cost, color: $0.color) }, total: total)
             // The parts sit two to a row, because four in a row were cut short at the figures' width.
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
                 ForEach(Array(stride(from: 0, to: parts.count, by: 2)), id: \.self) { start in
                     GridRow {
                         ForEach(parts[start..<min(start + 2, parts.count)], id: \.name) { part in
                             HStack(spacing: 4) {
-                                Circle().fill(part.color).frame(width: Metrics.legendDot, height: Metrics.legendDot)
+                                PartsBar.Swatch(part.color)
                                 Text("\(part.name) \(Self.share(part.cost, of: total))").fixedSize()
                             }
                         }

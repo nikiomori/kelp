@@ -20,11 +20,14 @@ import Testing
     }
 }
 
-/// A passed CI run is a grey filled ✓, as the sidebar draws it; only a failure is coloured.
-@MainActor @Test func aPassedRunIsGreyAndOnlyAFailureIsColoured() {
-    let tint = { (conclusion: String) in (CIRunLook.mark("completed", conclusion) as? NSImageView)?.contentTintColor }
-    #expect(tint("success") == .secondaryLabelColor)
-    #expect(tint("failure") == .systemRed)
+/// A CI run's pass, failure and run are a check's one mark (`CheckMark`: a grey ✓, a red ✕, the spinning ring).
+@MainActor
+@Test(arguments: [
+    ("completed", String?.some("success"), CheckMark.State.passed), ("completed", "failure", .failed),
+    ("in_progress", nil, .running)
+])
+func aRunsCheckIsTheOneCheckMark(status: String, conclusion: String?, shows: CheckMark.State) {
+    #expect((CIRunLook.mark(status, conclusion) as? CheckMark)?.state == shows)
 }
 
 /// When two folders change the same files, the changes dot is doubled, not coloured: it's a state, not a call. The dots

@@ -161,7 +161,7 @@ final class StripButton: PointerControl {
     private static let height: CGFloat = 32, tile: CGFloat = 24, markInset: CGFloat = 2, wordsWidth: CGFloat = 240
 
     var onMenu: (() -> NSMenu)?
-    private let icon = NSImageView(), mark = StatusMark(size: Metrics.mark), label = NSTextField(labelWithString: "")
+    private let icon = NSImageView(), mark = StatusMark(.row), label = NSTextField(labelWithString: "")
     /// The CI mark of the agent's branch, in a bite out of the tile's top right corner.
     private var ciMark: NSView?, ciShown: String?
     private let glow = EdgeGlow(radius: StripButton.height / 2, spread: 2, strength: 0.35)

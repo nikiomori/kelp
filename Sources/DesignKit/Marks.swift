@@ -14,14 +14,21 @@ public final class GitLetter: NSTextField {
             setAccessibilityLabel(gitLetterWord(newValue))
         }
     }
-    public convenience init(_ letter: String = "") {
-        self.init(labelWithString: "")
+    /// A label's field, made here rather than by `init(labelWithString:)`: with only a convenience init, the part
+    /// inherited `init()`, and `GitLetter()` made a bezeled, editable field.
+    public init(_ letter: String = "") {
+        super.init(frame: .zero)
+        isBezeled = false
+        drawsBackground = false
+        isEditable = false
+        isSelectable = false
         font = .ui(TextSize.micro, weight: .bold)
         alignment = .center
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(equalToConstant: Metrics.letterColumn).isActive = true
         self.letter = letter
     }
+    public required init?(coder: NSCoder) { fatalError() }
 }
 
 /// The dot that says something changed (a folder holding changed files, a page not seen yet): 6 pt, growing with Text

@@ -33,7 +33,7 @@ final class OverviewCard: NSCollectionViewItem {
         picture.wantsLayer = true
         picture.layer?.cornerRadius = Metrics.radiusSM
         picture.layer?.masksToBounds = true
-        picture.layer?.borderWidth = 1
+        picture.layer?.borderWidth = Metrics.hairline
         picture.tint()
         kind.symbolConfiguration = .chrome()
         kind.contentTintColor = .secondaryLabelColor

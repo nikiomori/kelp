@@ -235,7 +235,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
             sep.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             sep.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             // Unset, a rebuilt panel's layout can stretch the line tall (and vertical).
-            sep.heightAnchor.constraint(equalToConstant: 1),
+            sep.heightAnchor.constraint(equalToConstant: Metrics.hairline),
             scroll.topAnchor.constraint(equalTo: sep.bottomAnchor),
             scroll.bottomAnchor.constraint(equalTo: graphBar.topAnchor), room,
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),

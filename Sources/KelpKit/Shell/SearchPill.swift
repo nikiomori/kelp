@@ -7,7 +7,7 @@ import DesignKit
 @MainActor
 final class SearchPill: PointerControl {
     private let glass = NSImageView(image: .symbol("magnifyingglass", ""))
-    private let label = NSTextField(labelWithString: ""), key = NSTextField(labelWithString: "")
+    private let label = NSTextField(labelWithString: ""), key = NSTextField.keyHint("")
     private let full = String(localized: "Files, agents, commands"), short = String(localized: "Search")
     private let app: AppModel
     private static let sideInset: CGFloat = 10   // the pill's ends to its glass and its key
@@ -21,7 +21,6 @@ final class SearchPill: PointerControl {
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.init(200), for: .horizontal)
-        key.textColor = .secondaryLabelColor   // a key hint, as the start page shows its keys
         let row = NSStackView(views: [glass, label, NSView(), key])
         row.spacing = Metrics.gap
         row.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 0, right: Self.sideInset)
@@ -36,7 +35,7 @@ final class SearchPill: PointerControl {
         } changed: { [weak self] _ in
             height.constant = TextSize.barCapsule   // the capsule grows with its text
             self?.label.font = .ui(TextSize.row)
-            self?.key.font = .ui(TextSize.caption)
+            self?.key.font = .uiDigits(TextSize.caption)   // a key hint's
             self?.needsLayout = true
         }
         // The key shown and the tooltip's are Open Quickly's as it stands, so one set in Settings › Keyboard shows

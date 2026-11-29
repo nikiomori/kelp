@@ -69,7 +69,7 @@ final class Floater: NSView {
         material.blendingMode = .behindWindow
         material.state = .followsWindowActiveState
         material.wantsLayer = true
-        material.layer?.borderWidth = 1
+        material.layer?.borderWidth = Metrics.hairline
         box.wantsLayer = true
         for layered in [material, box] {
             layered.layer?.cornerRadius = Self.radius

@@ -2,20 +2,28 @@ import AppKit
 import Core
 import CoreImage
 import DesignKit
+import SwiftUI
 
 /// The small rounded tiles that agents and projects show as (sidebar, tabs, menus), so every row's icon has the same
 /// size and shape. A tile is an app's icon filling it without the margin macOS draws around it, or the name's initial
 /// on a colour.
 @MainActor
-enum IconTile {
+package enum IconTile {
     nonisolated static let side: CGFloat = 32
+
+    /// A tile's shape in `rect`: its corners continuous, as the system's app icons and Kelp's plates are, with the
+    /// radius of an app icon's (7 on 32).
+    nonisolated static func shape(_ rect: NSRect) -> NSBezierPath {
+        NSBezierPath(
+            cgPath: RoundedRectangle(cornerRadius: rect.width * 7 / 32, style: .continuous).path(in: rect).cgPath)
+    }
     fileprivate static let ci = CIContext()   // one for every grayscale tile
 
     /// A Mac app's icon cropped to its body: on the Big Sur grid the body is 824 of the 1024-point canvas.
     static func app(_ icon: NSImage) -> NSImage {
         let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).addClip()
+            shape(rect).addClip()
             let grow = rect.width * (1024.0 / 824.0 - 1) / 2
             icon.draw(in: rect.insetBy(dx: -grow, dy: -grow))
             NSGraphicsContext.restoreGraphicsState()
@@ -30,7 +38,7 @@ enum IconTile {
     /// row read as tiles of the same shape, not as loose marks next to bright squares.
     static func edge(_ rect: NSRect) {
         NSColor.labelColor.withAlphaComponent(0.14).setStroke()
-        let line = NSBezierPath(roundedRect: rect.insetBy(dx: 0.25, dy: 0.25), xRadius: 6.75, yRadius: 6.75)
+        let line = shape(rect.insetBy(dx: 0.25, dy: 0.25))
         line.lineWidth = 0.5
         line.stroke()
     }
@@ -46,11 +54,11 @@ enum IconTile {
         let text =
             color == nil
             ? initials(name) : name.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "?"
-        let hue = chosen ?? hues[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % hues.count]
+        let hue = chosen ?? hue(name)
         let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             (color ?? hue.tint(dark)).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: rect.width * 7 / 32, yRadius: rect.height * 7 / 32).fill()
+            shape(rect).fill()
             let ink = color == nil ? hue.ink(dark) : NSColor.white
             if let symbol,
                 let glyph = NSImage.symbol(symbol).withSymbolConfiguration(
@@ -73,6 +81,34 @@ enum IconTile {
         img.cacheMode = .never   // drawn again for each appearance, so one tile serves light and dark rows
         img.accessibilityDescription = name
         return img
+    }
+
+    /// A person (a commit's author): their initial in the label's colour on a circle of the tile's hue for the name,
+    /// because white letters on a bright colour were about 2:1.
+    package static func person(_ name: String, size: CGFloat) -> NSImage {
+        let hue = hue(name), initial = name.first.map { String($0).uppercased() } ?? "?"
+        let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            hue.tint(dark).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            let letter = NSAttributedString(
+                string: initial,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: rect.height * 0.5, weight: .semibold),
+                    .foregroundColor: NSColor.labelColor
+                ])
+            let extent = letter.size()
+            letter.draw(at: NSPoint(x: rect.midX - extent.width / 2, y: rect.midY - extent.height / 2))
+            return true
+        }
+        img.cacheMode = .never   // drawn again for each appearance
+        img.accessibilityDescription = name
+        return img
+    }
+
+    /// The hue a name always gets.
+    private static func hue(_ name: String) -> Hue {
+        hues[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % hues.count]
     }
 
     /// The first letters of the first two words: "AgroStorage" gives AS, "kelp-extensions" KE, "vangersert" V.

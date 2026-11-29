@@ -74,7 +74,7 @@ final class Grip: NSView {
 @MainActor
 final class CommandRow: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("command")
-    private let mark = StatusMark(size: Metrics.mark)
+    private let mark = StatusMark(.row)
     private let server = NSImageView(image: .symbol("play.fill", String(localized: "Serving a page")))
     /// `lead` shows the agent's description of the command (or else the command, or else a title), and `command` shows
     /// the command.

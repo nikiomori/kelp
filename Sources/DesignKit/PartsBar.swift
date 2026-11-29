@@ -67,10 +67,13 @@ public struct PartsBar: View {
 }
 
 /// How full one thing is: a thin capsule track filled from the left in `tint`. When empty, it shows a dot as wide as
-/// the bar is high.
+/// the bar is high. It is `Metrics.meter` thick, a point less in a popover.
 public struct MeterBar: View {
     let share: Double, tint: Color, height: CGFloat
-    public init(share: Double, tint: Color, height: CGFloat = 4) {
+    /// How a reading of a limit is tinted (a plan's use, a disk, a machine's memory): grey, orange from 70 %, red from
+    /// 90 %.
+    public static func tint(_ share: Double) -> Color { share >= 0.9 ? .red : share >= 0.7 ? .orange : .secondary }
+    public init(share: Double, tint: Color = .secondary, height: CGFloat = Metrics.meter) {
         self.share = share
         self.tint = tint
         self.height = height

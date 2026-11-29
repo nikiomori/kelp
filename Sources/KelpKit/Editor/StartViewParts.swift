@@ -157,9 +157,7 @@ final class StartRow: PointerControl {
         more.font = .ui(TextSize.row)
         more.lineBreakMode = .byTruncatingTail
         more.setContentCompressionResistancePriority(.init(240), for: .horizontal)   // the name wins
-        let key = NSTextField(labelWithString: shortcut ?? "")
-        key.textColor = .secondaryLabelColor
-        key.font = .ui(TextSize.caption)   // a key hint
+        let key = NSTextField.keyHint(shortcut ?? "")
         let row = NSStackView(views: [icon, label, NSView(), more, key])
         row.spacing = Metrics.gapWide
         row.detachesHiddenViews = true

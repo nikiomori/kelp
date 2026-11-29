@@ -199,7 +199,7 @@ package final class DropHint: NSView {
         super.init(frame: frame)
         wantsLayer = true
         isHidden = true
-        layer?.borderWidth = 1
+        layer?.borderWidth = Metrics.hairline
         layer?.cornerRadius = Metrics.radiusSM
     }
     required init?(coder: NSCoder) { fatalError() }

@@ -329,7 +329,8 @@ extension NSProgressIndicator {
         return spinner
     }
 
-    /// The system's mini spinner, for a mark among a row's small marks (a step still being read).
+    /// The system's mini spinner, for a wait inside a row: in its mark's slot (a step still being read), beside a
+    /// heading or a switch. A page, a sheet or a button waits on the small one.
     @MainActor public static func mini() -> NSProgressIndicator {
         let spinner = small()
         spinner.controlSize = .mini
