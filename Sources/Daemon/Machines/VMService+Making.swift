@@ -158,13 +158,15 @@ extension VMService {
             Log.vm.error("making \(machine.name): \(error)")
             // A half-made machine holds memory for nothing. It is shut down the way the guest would shut down, because
             // a power cut loses what was just written into it (Kelp Guest's app included). Then its kelp-vm is quit.
+            // Both go by name, so each first checks that the machine there is still this one: one deleted and made
+            // again under the name meanwhile (the stop takes up to a minute) keeps running.
             let stop: @Sendable () -> Void = { [self] in   // takes up to a minute, so not on the shared pool
-                if status(machine.name) != nil {
+                if status(machine.name) != nil, !deleted(machine) {
                     do { _ = try ask(machine.name, .init(op: .stop), wait: 60) } catch {
                         Log.vm.info("\(machine.name) stop: \(error)")
                     }
                 }
-                quit(machine.name)
+                if !deleted(machine) { quit(machine.name) }
             }
             await withCheckedContinuation { continuation in
                 Thread.detachNewThread {

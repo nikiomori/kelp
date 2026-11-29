@@ -124,8 +124,14 @@ final class OverviewModel {
         }
     }
 
+    /// Changes whenever a chat's status does, and only then: terminals and plain commands come and go without the
+    /// page reading again.
+    var stamp: String {
+        app.sessions.filter { $0.isChat && $0.isAgent }.map { "\($0.id)\($0.status.rawValue)" }.joined()
+    }
+
     /// Reads the history from `start` on, and each live chat's last turn. A read cancelled by the next one changes
-    /// nothing: the next one brings what it would have.
+    /// nothing: the next one brings what it would have. The page shows once the history is in; the turns follow.
     func load(since start: Date) async {
         begin(since: start)
         do {
@@ -137,9 +143,8 @@ final class OverviewModel {
         } catch {
             failed = error.localizedDescription
         }
-        await loadTurns()
-        guard !Task.isCancelled else { return }
         loaded = true
+        await loadTurns()
     }
 
     /// Starts a read from `start`. Another span (Today, 7 Days) is read anew: until it is in, the other span's history

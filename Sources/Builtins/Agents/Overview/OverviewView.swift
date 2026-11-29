@@ -54,7 +54,7 @@ struct OverviewView: View {
         .fontDesign(app.themes.chromeDesign)
         .watchingPlans(app)
         // The history and the turns are read again whenever a chat's status changes, the last read cancelled.
-        .task(id: "\(week)|\(stamp)") { if reads { await model.load(since: start) } }
+        .task(id: "\(week)|\(model.stamp)") { if reads { await model.load(since: start) } }
         .onAppear { model.follow(cards) }
         .onChange(of: cards.map(\.id)) { model.follow(cards) }
         .onDisappear {
@@ -63,8 +63,6 @@ struct OverviewView: View {
         }
     }
 
-    /// Changes whenever a chat's status does.
-    private var stamp: String { app.sessions.map { "\($0.id)\($0.status.rawValue)" }.joined() }
     private var start: Date {
         let today = model.today
         return week ? Calendar.current.date(byAdding: .day, value: -6, to: today) ?? today : today

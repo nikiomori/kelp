@@ -98,6 +98,22 @@ private let env = ProcessInfo.processInfo.environment
     #expect(Subprocess.started(pid) == nil)
 }
 
+/// A process that ignores SIGTERM is gone once `stopTreeNow` returns, also when its start time couldn't be read as the
+/// stop began (it was then left running).
+@Test(arguments: [true, false]) func aProcessThatIgnoresSIGTERMIsKilledNow(startReadable: Bool) async throws {
+    let set = tmp().path + "/trap-\(UUID().uuidString)"
+    defer { try? FileManager.default.removeItem(atPath: set) }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "trap '' TERM; : > '\(set)'; exec /bin/sleep 30"]   // an ignored signal stays so across exec
+    try p.run()
+    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: set) })
+    Subprocess.stopTreeNow(p.processIdentifier, grace: 0.2) { startReadable ? Subprocess.started($0) : nil }
+    #expect(kill(p.processIdentifier, 0) != 0 || Subprocess.isZombie(p.processIdentifier))
+    p.waitUntilExit()
+    #expect(p.terminationReason == .uncaughtSignal && p.terminationStatus == SIGKILL)
+}
+
 /// A process's parent and owner are read for another account's process too (root's `login` under a terminal): a line
 /// walked up from a terminal goes on past it to the app.
 @Test func anotherAccountsProcessHasItsParentAndOwnerRead() throws {
