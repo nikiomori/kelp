@@ -93,10 +93,36 @@ public final class LoadingView: NSView {
     /// Waits out the rest of `held` when the wait is on screen. Call it before showing the answer, which then doesn't
     /// come up under a wait that has only just appeared.
     public func settled() async {
-        guard let shownAt, !isHidden, leaving == nil else { return }
-        let left = Self.held - Date.now.timeIntervalSince(shownAt)
-        guard left > 0 else { return }
-        do { try await Task.sleep(for: .seconds(left)) } catch { return }   // cancelled: its answer isn't shown
+        guard !isHidden, leaving == nil else { return }
+        await DesignKit.held(since: shownAt)
+    }
+
+    /// Says the answer has come. A wait that never showed just ends, and it returns false: show the answer now. One on
+    /// screen stays its moment (`settled`), then hides and calls `then`, which shows the answer; it returns true then.
+    public func answered(then: @escaping @MainActor () -> Void) -> Bool {
+        guard showing else {
+            show(nil)
+            return false
+        }
+        guard !settling else { return true }
+        settling = true
+        Task { [weak self] in
+            await self?.settled()
+            guard let self else { return }
+            settling = false
+            show(nil)
+            then()
+        }
+        return true
+    }
+    private var settling = false
+
+    /// Ends the wait and takes the view away, for a place that puts its answer where the wait stood. A wait on screen
+    /// crossfades into what comes next (its own fade would be cut short); one that never showed changes nothing.
+    public func dismiss() {
+        waiting?.cancel()
+        if showing { superview?.crossfade() }
+        removeFromSuperview()
     }
 
     private func appear() {
@@ -247,19 +273,36 @@ public struct LoadingLine: View {
     }
 }
 
-/// A page's first read in SwiftUI: nothing for a second, then `LoadingLine` in the page's middle, as `LoadingView.wait`
-/// does (the latency rule: own work shows its wait only after a second, so a quick read doesn't flicker).
-public struct LoadingPage: View {
-    private let text: String
-    @State private var slow = false
-    public init(_ text: String) { self.text = text }
+/// A page's first read in SwiftUI: `content` once it is `ready`, and until then nothing for a second, then
+/// `LoadingLine` in the page's middle, as `LoadingView.wait` does (the latency rule: own work shows its wait only after
+/// a second, so a quick read doesn't flicker). A line that came up stays `LoadingView.held` before the content
+/// takes its place.
+public struct LoadingPage<Content: View>: View {
+    private let text: String, ready: Bool, content: Content
+    /// When the line came up; nil while it hasn't (or the content shows).
+    @State private var shown: Date?
+    public init(_ text: String, until ready: Bool, @ViewBuilder content: () -> Content) {
+        self.text = text
+        self.ready = ready
+        self.content = content()
+    }
     public var body: some View {
-        LoadingLine(text).opacity(slow ? 1 : 0)
-            .offset(y: -Metrics.emptyLift).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task {
-                do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }
-                withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) { slow = true }
-            }
+        if ready, shown.map({ Date.now.timeIntervalSince($0) >= LoadingView.held }) ?? true {
+            content.onAppear { shown = nil }
+        } else {
+            LoadingLine(text).opacity(shown == nil ? 0 : 1)
+                .offset(y: -Metrics.emptyLift).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .task(id: ready) {
+                    guard !ready else {   // the answer came while the line was up: it stays its moment
+                        await held(since: shown)
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeOut(duration: Motion.duration(Motion.appear))) { shown = nil }   // fades in
+                        return
+                    }
+                    do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }
+                    withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) { shown = .now }
+                }
+        }
     }
 }
 
@@ -283,6 +326,13 @@ extension NSProgressIndicator {
         let spinner = NSProgressIndicator()
         spinner.style = .spinning
         spinner.controlSize = .small
+        return spinner
+    }
+
+    /// The system's mini spinner, for a mark among a row's small marks (a step still being read).
+    @MainActor public static func mini() -> NSProgressIndicator {
+        let spinner = small()
+        spinner.controlSize = .mini
         return spinner
     }
 }

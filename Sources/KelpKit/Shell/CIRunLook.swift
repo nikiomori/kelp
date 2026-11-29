@@ -13,6 +13,11 @@ package enum CIRunLook {
     /// its state.
     package static func mark(_ status: String, _ conclusion: String?) -> NSView {
         let words = Self.words(status, conclusion)
+        if status == "reading" {   // a step still being read: the system's spinner, as the interface waits
+            let spinner = NSProgressIndicator.mini()
+            spinner.startAnimation(nil)
+            return sized(spinner)
+        }
         let ringStatus: AgentStatus? =
             status == "in_progress" ? .working : approval(status, conclusion) ? .waiting : nil
         if let ringStatus {
@@ -34,6 +39,10 @@ package enum CIRunLook {
         view.toolTip = words
         view.symbolConfiguration = .chrome()
         view.imageScaling = .scaleProportionallyDown
+        return sized(view)
+    }
+
+    private static func sized(_ view: NSView) -> NSView {
         view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             view.widthAnchor.constraint(equalToConstant: side), view.heightAnchor.constraint(equalToConstant: side)

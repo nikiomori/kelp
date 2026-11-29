@@ -36,24 +36,25 @@ struct RoutinesView: View {
             VStack(spacing: 0) {
                 header(week, list)
                 Divider()
-                if !read {
-                    LoadingPage(String(localized: "Reading the routines…"))
-                } else if list.isEmpty {
-                    EmptyState(String(localized: "No Routines"), symbol: "clock.arrow.circlepath") {
-                        Text("An agent on a schedule: triage new issues every morning, run the tests every night.")
-                    } actions: {
-                        Button(String(localized: "New Routine…")) { newRoutine() }
-                    }
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            WeekGrid(week: week, routines: list, runs: runs, chosen: chosen, picked: $picked, app: app)
-                            Divider()
-                            if let routine = list.first(where: { $0.id == chosen.wrappedValue }) ?? list.first {
-                                RoutineDetail(
-                                    app: app, routine: routine, runs: runs.filter { $0.routineId == routine.id },
-                                    picked: picked,
-                                    week: week)
+                LoadingPage(String(localized: "Reading the routines…"), until: read) {
+                    if list.isEmpty {
+                        EmptyState(String(localized: "No Routines"), symbol: "clock.arrow.circlepath") {
+                            Text("An agent on a schedule: triage new issues every morning, run the tests every night.")
+                        } actions: {
+                            Button(String(localized: "New Routine…")) { newRoutine() }
+                        }
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                WeekGrid(
+                                    week: week, routines: list, runs: runs, chosen: chosen, picked: $picked, app: app)
+                                Divider()
+                                if let routine = list.first(where: { $0.id == chosen.wrappedValue }) ?? list.first {
+                                    RoutineDetail(
+                                        app: app, routine: routine, runs: runs.filter { $0.routineId == routine.id },
+                                        picked: picked,
+                                        week: week)
+                                }
                             }
                         }
                     }

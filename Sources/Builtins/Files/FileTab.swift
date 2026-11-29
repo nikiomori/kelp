@@ -144,11 +144,10 @@ final class FileTab: SavableTab {
             do {
                 if copied {
                     let copy = URL(fileURLWithPath: try await app.get(FilesFetch(path: filePath)))
+                    let previewView = await Preview.view(for: copy, app: app)
                     guard let self else { return }
                     await wait.settled()
-                    wait.show(nil)
-                    wait.removeFromSuperview()
-                    let previewView = await Preview.view(for: copy, app: app)
+                    wait.dismiss()
                     preview = previewView
                     box.pin(previewView)
                     if focusWhenLoaded { focus() }
@@ -158,8 +157,7 @@ final class FileTab: SavableTab {
             } catch { result = .failure(error) }
             guard let self else { return }
             await wait.settled()
-            wait.show(nil)
-            wait.removeFromSuperview()
+            wait.dismiss()
             switch result {
             case .success(let file): loaded(file, in: box)
             // The file was moved or deleted (often by an agent) after the tab opened. Say so, rather than show an empty

@@ -68,8 +68,7 @@ final class FollowedPreview {
         Task { [weak self] in
             let first = await Preview.view(for: url, app: app)
             await wait.settled()
-            wait.show(nil)
-            wait.removeFromSuperview()
+            wait.dismiss()
             self?.show(first)
         }
         track(owner: self) {

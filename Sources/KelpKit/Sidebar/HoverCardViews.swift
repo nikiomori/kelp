@@ -178,8 +178,10 @@ struct WorktreeSizes: View {
 struct ContextBlock: View {
     let model: CardModel, used: Int, window: Int
     @AppStorage("sidebar.card.contextOpen") private var opened = false
-    /// Parts not read yet show as their outline at once, held 0.4 s so a quick read doesn't blink; then the outline
-    /// fades into the parts and the bar fills (`grow`). Parts the card already has stand at once.
+    /// Parts not read yet show nothing at first, so a quick read changes nothing but the parts coming in (the latency
+    /// rule); a read past a second shows their outline, held 0.4 s from then. The outline or the nothing fades into the
+    /// parts and the bar fills (`grow`). Parts the card already has stand at once.
+    @State private var reading = false
     @State private var waiting = false
     @State private var arrived = false
 
@@ -200,7 +202,7 @@ struct ContextBlock: View {
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             if let cold = model.coldCache { Text(cold).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
-            if open, !waiting, let parts = model.parts {
+            if open, !reading, let parts = model.parts {
                 ContextParts(parts: parts, window: window, compact: model.compact, grow: arrived)
                     .transition(.opacity)
             } else if open, waiting {
@@ -212,12 +214,14 @@ struct ContextBlock: View {
 
     private func load() async {
         guard model.parts == nil else { return }
-        waiting = true
-        let began = Date.now
-        await model.loadParts()
-        let left = LoadingView.held - Date.now.timeIntervalSince(began)
-        if left > 0 { do { try await Task.sleep(for: .seconds(left)) } catch { return } }
+        reading = true
+        await whileSlow {
+            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { waiting = true }
+        } during: {
+            await model.loadParts()
+        }
         withAnimation(.easeOut(duration: Motion.duration(Motion.appear))) {
+            reading = false
             waiting = false
             arrived = true
         }

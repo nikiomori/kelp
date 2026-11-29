@@ -32,9 +32,7 @@ struct OverviewView: View {
             Divider()
             // Until the first read is in, the stages and the day aren't known: the board would show its chats in the
             // wrong columns, and the week today's figures.
-            if !model.loaded {
-                LoadingPage(String(localized: "Reading the history…"))
-            } else {
+            LoadingPage(String(localized: "Reading the history…"), until: model.loaded) {
                 ScrollView {
                     // Redrawn each minute, because the day's lines grow and the waits get longer while nothing else
                     // changes.

@@ -128,10 +128,11 @@ extension UsageReportView {
         }
     }
 
-    /// A row's cells in the columns' order. While the logs are still read, grey placeholders stand in for the figures.
+    /// A row's cells in the columns' order. While the logs are still read, grey placeholders stand in for the figures,
+    /// once the read has taken a second (`slow`): they are the page's one wait.
     private func cells(_ line: Line, total: Double) -> [AnyView] {
         guard usage != nil else {
-            return [cell(agentCell(line))] + (0..<4).map { cell(Self.reading, trailing: $0 > 1) }
+            return [cell(agentCell(line))] + (0..<4).map { cell(Self.reading.opacity(slow ? 1 : 0), trailing: $0 > 1) }
         }
         return [
             cell(agentCell(line)), cell(spanCell(line)), cell(shareCell(line.usage, total: total)),

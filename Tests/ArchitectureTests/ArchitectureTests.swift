@@ -445,9 +445,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "EditorKit/CodeEditor+Suggestion.swift": (2, "the pause in typing before a suggestion or a next edit is asked"),
         "EditorKit/CodeEditor+Hover.swift": (1, "a short wait before a signature is asked for"),
         "DesignKit/HoverPopover.swift": (1, "the hover delay before a popover shows"),
-        "DesignKit/Latency.swift": (1, "`whileSlow`: a spinner only once a wait passes a second"),
+        "DesignKit/Latency.swift": (
+            2, "`whileSlow`: a spinner only once a wait passes a second; `held`: a shown wait's least time"
+        ),
         "DesignKit/LoadingView.swift": (
-            4, "when the loading note (and a SwiftUI page's `LoadingPage`) shows, how long it can stay, its least time"
+            3, "when the loading note (and a SwiftUI page's `LoadingPage`) shows, and how long it can stay"
         ),
         "KelpKit/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
         "KelpKit/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
@@ -501,7 +503,6 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
-        "KelpKit/Sidebar/HoverCardViews.swift": (1, "a card's shown wait stays 0.4 s, so a quick read doesn't flicker"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),
         "Builtins/Files/Disk/DiskFoot.swift": (1, "a measure on this Mac shows its wait only after a second"),
         "Builtins/Databases/DatabaseSheet.swift": (1, "a shown look for other apps' connections stays 0.4 s"),

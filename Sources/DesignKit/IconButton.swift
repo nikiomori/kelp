@@ -33,23 +33,48 @@ public final class IconButton: PointerButton {
     /// VoiceOver says the tip, so a button that changes what it does (Reload → Stop) is heard by its new name.
     override public var toolTip: String? { didSet { setAccessibilityLabel(toolTip) } }
 
-    /// True while the button is at work (Refresh while it reads). A spinner stands where the symbol was, and the
-    /// symbol comes back after.
+    /// True while the button is at work (Refresh while it reads). By the latency rule a spinner stands where the symbol
+    /// was only once the work has taken a second (at once with `busyAtOnce`), and stays at least `LoadingView.held`;
+    /// then the symbol comes back. Quick work changes nothing on screen.
     public var busy = false {
         didSet {
             guard busy != oldValue else { return }
-            crossfade()
+            starting?.cancel()
+            ending?.cancel()
             if busy {
-                idle = image
-                // A blank of the symbol's size keeps its place, so the button stays where its glyph lined up.
-                image = idle.map { NSImage(size: $0.size) }
-                spinner.isHidden = false
-                spinner.startAnimation(nil)
-            } else {
-                image = idle
-                spinner.stopAnimation(nil)
-                spinner.isHidden = true
+                guard spinningSince == nil else { return }   // still up from just before: it stays
+                if busyAtOnce { return spin(true) }
+                starting = whileSlow { [weak self] in self?.spin(true) }
+            } else if let since = spinningSince {
+                ending = Task { [weak self] in
+                    await held(since: since)
+                    guard !Task.isCancelled else { return }
+                    self?.spin(false)
+                }
             }
+        }
+    }
+    /// The spinner shows as soon as the button is busy: for a server's wait, which won't answer within the second, or
+    /// for a caller that has waited the second already.
+    public var busyAtOnce = false
+    private var starting: Task<Void, Never>?, ending: Task<Void, Never>?
+    /// When the spinner came up, while it shows.
+    private(set) var spinningSince: Date?
+
+    private func spin(_ on: Bool) {
+        crossfade()
+        if on {
+            spinningSince = .now
+            idle = image
+            // A blank of the symbol's size keeps its place, so the button stays where its glyph lined up.
+            image = idle.map { NSImage(size: $0.size) }
+            spinner.isHidden = false
+            spinner.startAnimation(nil)
+        } else {
+            spinningSince = nil
+            image = idle
+            spinner.stopAnimation(nil)
+            spinner.isHidden = true
         }
     }
     private var idle: NSImage?

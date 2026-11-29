@@ -54,8 +54,7 @@ struct DiskFoot: View {
                 Text(DiskNames.foot(items, host: host)).foregroundStyle(.secondary).lineLimit(1)
                     .truncationMode(.tail)
             } else if measuring {
-                ProgressView().controlSize(.mini)
-                Text("Measuring…").foregroundStyle(.secondary)
+                LoadingLine(String(localized: "Measuring…"), size: TextSize.caption)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)

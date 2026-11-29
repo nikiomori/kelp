@@ -193,7 +193,7 @@ extension SourceControlController {
     /// run's page.
     func openCI() { worktreeId.map(RowMarks.of(app).openCI) }
 
-    /// The graph's Refresh. It answers the click at once, because reading the graph can take a while.
+    /// The graph's Refresh. A read that takes over a second turns its button into a spinner (`IconButton.busy`).
     func refreshGraph() async {
         graphBar.busy = true
         await loadGraph()

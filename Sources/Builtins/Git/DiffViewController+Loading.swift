@@ -85,8 +85,6 @@ extension DiffViewController {
             files.reloadData()
             return
         }
-        // The first read of a tab waits with a spinner once it takes a second; a read over a diff on screen doesn't.
-        if diffs.isEmpty, !empty.showing { loading.wait(String(localized: "Reading the changes…")) }
         if single == nil, sourcePicked == .commit, askCommit {
             askCommit = false   // before asking, so a load that starts while the question is up doesn't ask again
             // The user picked "a commit", so a banner says when git can't list them.
@@ -102,6 +100,12 @@ extension DiffViewController {
             }
         }
         askCommit = false
+        // The first read of a tab, or of another source, waits with a spinner once it takes a second; a read over a
+        // diff on screen doesn't, nor one again over what its empty room says.
+        if diffs.isEmpty, !empty.showing || loads.shown != loads.asking {
+            empty.show(nil)   // the last source's "No Changes" isn't this one's
+            loading.wait(String(localized: "Reading the changes…"))
+        }
         let agent = turnAgent(wid)   // read once, because the focus can move during the reads below
         if single == nil, sourcePicked == .turn, agent == nil {
             loads.builds += 1
@@ -110,6 +114,7 @@ extension DiffViewController {
             words = [:]
             files.reloadData()
             table.reloadData()
+            loads.shown = loads.asking
             showState(error: nil, nothing: String(localized: "No Agent on This Screen"))
             return
         }
