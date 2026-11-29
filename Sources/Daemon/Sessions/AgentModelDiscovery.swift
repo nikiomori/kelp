@@ -1,6 +1,17 @@
 import Agents
 import Core
 import Foundation
+import os
+
+private let modelLog = Logger.kelp("agent-models")
+
+/// A CLI may return diagnostics instead of a catalog. Keep the default model usable and keep account data out of logs.
+private func catalogJSON<T: Decodable>(_ data: Data, as type: T.Type = JSONValue.self) -> T? {
+    do { return try JSONDecoder().decode(type, from: data) } catch {
+        modelLog.debug("Could not decode model catalog as \(String(describing: type), privacy: .public)")
+        return nil
+    }
+}
 
 extension AgentsModels: Handled {
     func handle(_ setup: SessionSetup) throws -> [String] {
@@ -12,7 +23,9 @@ extension AgentsModels: Handled {
         else { return [] }
         let profile = setup.profiles.of(worktree: worktreeId)
         var overrides = manifest.resolvedEnv.merging(setup.profiles.env(profile)) { $1 }
-        if let account = setup.profiles.account(profile, agent: agent), let home = setup.profile(account, agent: agent) {
+        if let account = setup.profiles.account(profile, agent: agent),
+            let home = setup.profile(account, agent: agent)
+        {
             overrides[home.key] = home.dir
         }
         var env = PTY.environment(ProcessInfo.processInfo.environment, overrides)
@@ -21,11 +34,16 @@ extension AgentsModels: Handled {
         // Never open a checkout, feed a prompt, or run hooks simply because a picker opened. In particular, don't
         // carry manifest.args here: they are for launching a conversation, not listing models.
         func read(_ args: [String], input: String? = nil) -> Data? {
-            guard let reply = try? Subprocess.run(
-                [exe] + args, cwd: "/", env: env, stdin: input.map { Data($0.utf8) }, timeLimit: 8, limit: 4 << 20),
-                reply.status == 0, !reply.timedOut, !reply.truncated
-            else { return nil }
-            return reply.stdout
+            do {
+                let reply = try Subprocess.run(
+                    [exe] + args, cwd: "/", env: env, stdin: input.map { Data($0.utf8) },
+                    timeLimit: 8, limit: 4 << 20)
+                guard reply.status == 0, !reply.timedOut, !reply.truncated else { return nil }
+                return reply.stdout
+            } catch {
+                modelLog.debug("Could not run model discovery for \(agent): \(error)")
+                return nil
+            }
         }
         // Kiro can start device-code login on --list-models. Don't call it without an existing login.
         if source == .kiro, read(["whoami"]) == nil { return [] }
@@ -96,22 +114,21 @@ enum AgentModelDiscovery: String {
     }
 
     func models(_ data: Data) -> [String] {
-        func json(_ data: Data) -> JSONValue? { try? JSONDecoder().decode(JSONValue.self, from: data) }
         func lines() -> [Substring] { String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) }
         switch self {
         case .omp:
-            return json(data)?["models"]?.array?.compactMap { $0["selector"]?.string } ?? []
+            return catalogJSON(data)?["models"]?.array?.compactMap { $0["selector"]?.string } ?? []
         case .codex:
             struct Catalog: Decodable {
                 struct Model: Decodable { let slug: String, visibility: String }
                 let models: [Model]
             }
-            return (try? JSONDecoder().decode(Catalog.self, from: data))?.models.compactMap {
+            return catalogJSON(data, as: Catalog.self)?.models.compactMap {
                 $0.visibility == "list" ? $0.slug : nil
             } ?? []
         case .claude:
             for line in lines() {
-                guard let result = json(Data(line.utf8))?["response"], result["request_id"]?.string == "models",
+                guard let result = catalogJSON(Data(line.utf8))?["response"], result["request_id"]?.string == "models",
                     let models = result["response"]?["models"]?.array else { continue }
                 return models.compactMap { $0["value"]?.string }.filter { $0 != "default" }
             }
@@ -143,7 +160,7 @@ enum AgentModelDiscovery: String {
                 return fields.count == 2 && fields[0] != "ID" ? String(fields[1]) : nil
             }
         case .fx, .auggie, .kiro:
-            let catalog = json(data)
+            let catalog = catalogJSON(data)
             return (catalog?["models"]?.array ?? catalog?.array ?? []).compactMap {
                 self == .kiro ? $0["name"]?.string : ($0["id"]?.string ?? $0.string)
             }
@@ -151,10 +168,10 @@ enum AgentModelDiscovery: String {
             let result = lines()
             return result.count == 1 ? [String(result[0])] : []
         case .kimi:
-            guard case .object(let models)? = json(data)?["models"] else { return [] }
+            guard case .object(let models)? = catalogJSON(data)?["models"] else { return [] }
             return models.keys.sorted()   // --model takes the configured alias, not the name the provider uses
         case .gemini, .qwen:
-            let settings = json(data)
+            let settings = catalogJSON(data)
             var result = settings?["model"]?["name"]?.string.map { [$0] } ?? []
             if self == .gemini, case .object(let aliases)? = settings?["modelConfigs"]?["customAliases"] {
                 result += aliases.keys.sorted()
@@ -168,10 +185,10 @@ enum AgentModelDiscovery: String {
     }
 
     static func hermesModels(config: Data, cache: Data?, accounts: Data? = nil) -> [String] {
-        guard let config = try? JSONDecoder().decode(JSONValue.self, from: config) else { return [] }
+        guard let config = catalogJSON(config) else { return [] }
         let provider = config["provider"]?.string, selected = config["default"]?.string ?? config.string
         var models = selected.map { [$0] } ?? []
-        guard let cache, let catalog = try? JSONDecoder().decode(JSONValue.self, from: cache) else { return models }
+        guard let cache, let catalog = catalogJSON(cache) else { return models }
         if let provider, let rows = catalog[provider]?["models"]?.array { models += rows.compactMap(\.string) }
         // Cached rows can survive logout. Only other providers Hermes still has a credential for are offered.
         // Their qualified startup selector is provider:model (which also works for model IDs containing `/`).

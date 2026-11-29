@@ -23,7 +23,9 @@ extension SourceControlController {
         Task {
             let alert = NSAlert(
                 question: String(localized: "Commit Message Prompt"),
-                detail: String(localized: "Set how every agent writes commit messages. Your project’s commit recipe still applies."),
+                detail: String(
+                    localized:
+                        "Set how every agent writes commit messages. Your project’s commit recipe still applies."),
                 action: String(localized: "Save"))
             alert.addButton(withTitle: String(localized: "Reset to Default"))
             let scroll = NSTextView.scrollableTextView()
