@@ -88,7 +88,7 @@ enum PullRequests {
             VStack(alignment: .leading, spacing: Metrics.gap) {
                 ForEach(prs, id: \.name) { item in
                     VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                        Text(item.name).font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
+                        Text(item.name).sectionTitle()
                         PRLine(pr: item.pr)
                     }
                 }

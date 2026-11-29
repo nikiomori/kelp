@@ -231,12 +231,7 @@ final class StartView: NSView {
     /// Where a group's heading starts: over the icons of its rows.
     static let headInset = StartCard.inset + StartRow.inset
 
-    static func heading(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .ui(TextSize.caption, weight: .semibold)
-        label.textColor = .secondaryLabelColor
-        return label
-    }
+    static func heading(_ text: String) -> NSTextField { .sectionTitle(text) }
 
     /// Lays out the first six agents as tiles, four to a row, then one tile for the rest (a menu with the catalog at
     /// its foot), or the catalog when there are no others.

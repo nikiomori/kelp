@@ -159,8 +159,7 @@ enum AddonSheetParts {
                 ? AddonMenu.only(addon) != nil : addon.kind == .skill && AddonMenu.notEveryAgentHas(addon)
         }
         guard !here.isEmpty else { return nil }
-        let title = text(
-            String(localized: "Found on This Mac"), .ui(TextSize.caption, weight: .semibold), .secondaryLabelColor)
+        let title = NSTextField.sectionTitle(String(localized: "Found on This Mac"))
         let rows = here.prefix(6).map { addon -> NSView in
             let names = addon.agents.map { sheet.app.catalog.name($0) }
             let who = ListFormatter.localizedString(byJoining: names)

@@ -26,8 +26,7 @@ final class WorkPanel: NSViewController {
     private let agents = AgentPicker()
     let icicle = IcicleView()
     let chips = OutsideChips()
-    private let heading = NSTextField.label(
-        "", font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
+    private let heading = NSTextField.sectionTitle("")
     private lazy var back = TextButton(String(localized: "Back"), target: self, action: #selector(zoomOut))
     let files = WorkFileList()
     let steps = StepsList()

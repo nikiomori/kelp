@@ -36,7 +36,7 @@ struct CardView: View {
             }
             ForEach(Array(model.agents.enumerated()), id: \.element.id) { index, agent in
                 if let screen = model.heading(at: index) {
-                    Text(screen).font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(screen).sectionTitle()
                         .lineLimit(1)
                 }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
