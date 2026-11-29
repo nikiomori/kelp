@@ -110,7 +110,8 @@ private final class HistoryMark: PointerControl {
         setAccessibilityRole(.button)
         setAccessibilityLabel(said)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: Metrics.gapWide), heightAnchor.constraint(equalToConstant: 12)
+            widthAnchor.constraint(equalToConstant: Metrics.gapWide),
+            heightAnchor.constraint(equalToConstant: Metrics.mark)
         ])
         refreshPointer()
     }

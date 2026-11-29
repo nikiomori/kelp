@@ -17,6 +17,7 @@ func diskUsageTab(uri: String, app: AppModel, sizes: DiskSizes) -> KelpKit.TabCo
 }
 
 struct DiskUsageView: View {
+    private static let listWidth: CGFloat = 340   // the list beside the map
     let app: AppModel, repoId: String, sizes: DiskSizes
     @State private var chosen: Set<String> = []
     @State private var trashing = false
@@ -41,7 +42,7 @@ struct DiskUsageView: View {
                             items: measured.items, root: root, host: host, chosen: $chosen, trash: trash,
                             trashing: trashing
                         )
-                        .frame(width: 340)
+                        .frame(width: Self.listWidth)
                         Divider()
                         DiskMap(items: measured.items, root: root, chosen: $chosen).padding(Metrics.gap)
                     }

@@ -87,6 +87,7 @@ struct EnginePreset {
 /// A preset's tile in Add Database's grid: its round mark over its name, and what Kelp opens it as.
 @MainActor
 final class EngineTile: PointerControl {
+    private static let width: CGFloat = 76   // six of them fit across the sheet
     let preset: EnginePreset
 
     init(_ preset: EnginePreset, action: @escaping () -> Void) {
@@ -107,7 +108,7 @@ final class EngineTile: PointerControl {
         stack.edgeInsets = NSEdgeInsets(top: Metrics.gapWide, left: 2, bottom: Metrics.gap, right: 2)
         pin(stack)
         // The width stays, so six still fit across the sheet; the height grows with the two lines of text.
-        widthAnchor.constraint(equalToConstant: 76).isActive = true
+        widthAnchor.constraint(equalToConstant: Self.width).isActive = true
         heightAnchor.constraint(equalToConstant: TextSize.of(82)).isActive = true
         setAccessibilityElement(true)
         setAccessibilityRole(.button)

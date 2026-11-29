@@ -7,6 +7,7 @@ import WorkbenchKit
 
 /// The overview's figures on one plate, with a rule between neighbours, as the Usage tab's.
 struct OverviewPlate: View {
+    private static let meterWidth: CGFloat = 110   // a figure's meter
     struct Stat: Identifiable {
         var value: String
         var orange = false
@@ -28,10 +29,10 @@ struct OverviewPlate: View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(stats.enumerated()), id: \.offset) { i, stat in
                 if i > 0 { Divider() }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     figure(stat).font(.ui(TextSize.title, weight: .semibold).monospacedDigit()).lineLimit(1)
                     Text(stat.note).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
-                    if let used = stat.meter { Meter(used: used).frame(width: 110).padding(.top, 4) }
+                    if let used = stat.meter { Meter(used: used).frame(width: Self.meterWidth).padding(.top, 4) }
                 }
                 .padding(Metrics.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,6 +54,7 @@ struct OverviewPlate: View {
 
 /// A plan's bar: grey, orange when it is nearly used up.
 struct Meter: View {
+    private static let height: CGFloat = 4   // the meter's bar
     let used: Double
     var body: some View {
         GeometryReader { box in
@@ -62,13 +64,14 @@ struct Meter: View {
                     .frame(width: box.size.width * min(1, max(0, used)))
             }
         }
-        .frame(height: 4)
+        .frame(height: Self.height)
     }
 }
 
 /// The board: one column per stage, each chat a card. A chat that asks stands first in its column and glows, rather
 /// than moving to a column of its own, so a card moves only as its work does.
 struct OverviewBoard: View {
+    private static let cardNarrowest: CGFloat = 200   // the least a card narrows to
     let cards: [OverviewCard]
     let hours: (from: Date, to: Date)
     let app: AppModel
@@ -93,7 +96,7 @@ struct OverviewBoard: View {
                     }
                 }
                 .padding(Metrics.gapWide)
-                .frame(minWidth: 200, maxWidth: .infinity, alignment: .topLeading)
+                .frame(minWidth: Self.cardNarrowest, maxWidth: .infinity, alignment: .topLeading)
                 .background(
                     RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
                 )
@@ -120,6 +123,9 @@ struct Count: View {
 /// lights up, and Answer (when it asks), Open Chat and Changes take the figures' place, so the card keeps its height
 /// and nothing under it moves. A chat that asks glows orange around its card.
 struct OverviewCardView: View {
+    private static let agentIcon: CGFloat = 13   // the agent's icon by its session's title
+    private static let dayBar = CGSize(width: 128, height: 5)   // the session's day, as a line
+    private static let pie: CGFloat = 11   // the context left, by its percent
     let card: OverviewCard
     let hours: (from: Date, to: Date)
     let app: AppModel
@@ -158,9 +164,9 @@ struct OverviewCardView: View {
     private var face: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: Metrics.gap) {
-                StatusIcon(status: s.status, of: s).frame(width: 12, height: 12)
+                StatusIcon(status: s.status, of: s).frame(width: Metrics.mark, height: Metrics.mark)
                 if let icon = app.catalog.icon(s.agent) {
-                    Image(nsImage: icon).resizable().frame(width: 13, height: 13)
+                    Image(nsImage: icon).resizable().frame(width: Self.agentIcon, height: Self.agentIcon)
                 }
                 Text(s.displayTitle).font(.ui(TextSize.body, weight: .medium))
                     .foregroundStyle(asks ? Color.textOrange : .primary).lineLimit(1)
@@ -215,7 +221,8 @@ struct OverviewCardView: View {
 
     private var time: some View {
         HStack(spacing: Metrics.gapWide) {
-            DayBar(line: card.line, from: hours.from, to: hours.to).frame(width: 128, height: 5)
+            DayBar(line: card.line, from: hours.from, to: hours.to).frame(
+                width: Self.dayBar.width, height: Self.dayBar.height)
             Text(shortSpan(card.line.worked, units: 2)).monospacedDigit()
             if let waits = card.line.waitsNow {
                 Text("waits \(shortSpan(waits))").foregroundStyle(Color.textOrange).fontWeight(.semibold)
@@ -237,7 +244,7 @@ struct OverviewCardView: View {
             }
             if let context = card.context {
                 HStack(spacing: 4) {
-                    ContextPie(share: context).frame(width: 11, height: 11)
+                    ContextPie(share: context).frame(width: Self.pie, height: Self.pie)
                     Text(verbatim: "\(Int((context * 100).rounded())) %")
                 }
             }
@@ -311,8 +318,8 @@ struct InsightsColumn: View {
                     if let id = line.session { app.workbench.focus(session: id) }
                 } label: {
                     HStack(alignment: .top, spacing: Metrics.gapWide) {
-                        symbol(line.kind).frame(width: 12, height: 12).padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 2) {
+                        symbol(line.kind).frame(width: Metrics.mark, height: Metrics.mark).padding(.top, 2)
+                        VStack(alignment: .leading, spacing: Metrics.lineGap) {
                             Text(line.title).font(.ui(TextSize.row, weight: .medium)).foregroundStyle(color(line.kind))
                             Text(line.detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
                         }

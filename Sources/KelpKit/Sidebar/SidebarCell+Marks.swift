@@ -40,7 +40,8 @@ extension SidebarCell {
         NSLayoutConstraint.activate([
             mark.centerXAnchor.constraint(equalTo: markBox.centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: markBox.centerYAnchor),
-            view.widthAnchor.constraint(equalToConstant: 16), view.heightAnchor.constraint(equalToConstant: 16)
+            view.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            view.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         return view
     }

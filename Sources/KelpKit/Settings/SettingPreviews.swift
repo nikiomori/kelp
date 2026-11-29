@@ -28,7 +28,7 @@ private struct TerminalSample: View {
         let fg = colors.flatMap { NSColor(hex: $0.foreground) }.map(Color.init) ?? .primary
         let palette = colors?.palette ?? []
         let tint = { (index: Int) in palette.count > index ? NSColor(hex: palette[index]).map(Color.init) ?? fg : fg }
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
             (Text(verbatim: "~/projects/kelp ").foregroundStyle(tint(4))
                 + Text(verbatim: "main").foregroundStyle(tint(2)))
             HStack(spacing: 0) {

@@ -5,6 +5,7 @@ import SwiftUI
 /// A chart of the last 12 months, a bar for each with its figure above it. This month isn't over yet, so its bar is
 /// lighter.
 struct MonthBars: View {
+    private static let chartHeight: CGFloat = 110   // the year's chart
     let months: [(start: Date, value: Double)]
     let color: Color
     let label: (Double) -> String
@@ -33,7 +34,7 @@ struct MonthBars: View {
                 }
             }
         }
-        .frame(height: 110)
+        .frame(height: Self.chartHeight)
     }
 
     /// Sums the days' figures (keyed by each day's start) into the 12 months up to the month of `now`, oldest first.

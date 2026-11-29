@@ -10,6 +10,7 @@ final class SearchPill: PointerControl {
     private let label = NSTextField(labelWithString: ""), key = NSTextField(labelWithString: "")
     private let full = String(localized: "Files, agents, commands"), short = String(localized: "Search")
     private let app: AppModel
+    private static let sideInset: CGFloat = 10   // the pill's ends to its glass and its key
 
     init(app: AppModel) {
         self.app = app
@@ -23,7 +24,7 @@ final class SearchPill: PointerControl {
         key.textColor = .secondaryLabelColor   // a key hint, as the start page shows its keys
         let row = NSStackView(views: [glass, label, NSView(), key])
         row.spacing = Metrics.gap
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+        row.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 0, right: Self.sideInset)
         pin(row)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)

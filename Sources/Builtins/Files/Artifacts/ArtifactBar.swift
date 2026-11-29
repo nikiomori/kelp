@@ -26,7 +26,7 @@ final class ArtifactBar: NSObject {
     private let kind = NSTextField.label("", font: .ui(TextSize.row, weight: .medium))
     let status = NSTextField.label("", font: .ui(TextSize.row), color: .secondaryLabelColor)
     /// The agents' working ring while its agent writes the page (still under Reduce Motion).
-    private let ring = StatusMark(size: 12)
+    private let ring = StatusMark(size: Metrics.mark)
     /// The agents working with this page now, a click away from their chats.
     private lazy var faces = PageAgentsView(app: app)
     lazy var back = IconButton(.symbol("chevron.left"), tip: String(localized: "Older Version")) {

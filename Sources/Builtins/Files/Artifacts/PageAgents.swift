@@ -42,6 +42,7 @@ enum PageAgents {
 /// The faces of the agents on a page, side by side. Each is a button to its chat, with a tooltip saying who does what.
 @MainActor
 final class PageAgentsView: NSStackView {
+    private static let dot: CGFloat = 8   // the mark on an agent's button
     private let app: AppModel
 
     init(app: AppModel) {
@@ -90,7 +91,8 @@ final class PageAgentsView: NSStackView {
         NSLayoutConstraint.activate([
             mark.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 2),
             mark.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: 2),
-            mark.widthAnchor.constraint(equalToConstant: 8), mark.heightAnchor.constraint(equalToConstant: 8)
+            mark.widthAnchor.constraint(equalToConstant: Self.dot),
+            mark.heightAnchor.constraint(equalToConstant: Self.dot)
         ])
         return button
     }

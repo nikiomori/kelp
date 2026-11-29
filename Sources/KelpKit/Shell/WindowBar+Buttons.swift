@@ -4,6 +4,11 @@ import Core
 import DesignKit
 
 extension WindowBar {
+    // The branch glyph's slot in the chip; the least room between the project's name and the buttons.
+    static let glyphSlot: CGFloat = 13, nameRoom: CGFloat = 12
+    // The search's widest and narrowest. The awake button keeps one width: its three cups differ, and the search
+    // mustn't shift.
+    static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120, awakeWidth: CGFloat = 28
     /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
     /// sidebar, where the names roll up. Another project's icon then comes in.
     /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.

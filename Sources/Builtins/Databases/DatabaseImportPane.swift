@@ -10,6 +10,7 @@ import KelpKit
 /// connections land in All my projects.
 @MainActor
 final class DatabaseImportPane: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    private static let listHeight: CGFloat = 260   // the list of what to import
     /// Weak, because reading or importing can answer after the sheet has closed and gone.
     private weak var sheet: DatabaseSheet?
     private let app: AppModel, worktreeId: String
@@ -58,7 +59,7 @@ final class DatabaseImportPane: NSObject, NSTableViewDataSource, NSTableViewDele
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
-        scroll.heightAnchor.constraint(equalToConstant: 260).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: Self.listHeight).isActive = true
         let list = NSView()   // the list, with its wait and its empty or error state over it
         list.pin(scroll)
         loading.place(in: list)

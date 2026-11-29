@@ -57,9 +57,9 @@ final class WindowBar: NSView {
     /// The CI mark is centred on the glyph's slot (the chip's padding, then 13 pt), or on the room left at the end of
     /// the title (12 pt).
     private lazy var ciAtStart = ciMark.view.centerXAnchor.constraint(
-        equalTo: branch.leadingAnchor, constant: Self.chipPadding + 13 / 2)
+        equalTo: branch.leadingAnchor, constant: Self.chipPadding + Self.glyphSlot / 2)
     private lazy var ciAtEnd = ciMark.view.centerXAnchor.constraint(
-        equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + 12 / 2))
+        equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + Metrics.mark / 2))
     static let chipPadding: CGFloat = 6
     /// The CI mark and its place, from the CI built-in (`FolderCI`). Without that built-in the chip shows no CI.
     private var ci: (state: CIRuns.State, atEnd: Bool)? { badgeFolder.flatMap { app.extensions.all.ci?.chip($0.id) } }
@@ -126,24 +126,25 @@ final class WindowBar: NSView {
         // When room is short, the search leaves the centre first, then narrows. Only then does the path shorten, and
         // then the name. All of these sit below the window's own size (500), so a long path or name truncates instead
         // of widening the window.
-        let wide = search.widthAnchor.constraint(equalToConstant: 280)
+        let wide = search.widthAnchor.constraint(equalToConstant: Self.searchWidest)
         wide.priority = .init(250)
         let center = search.centerXAnchor.constraint(equalTo: centerXAnchor)
         center.priority = .init(200)
         NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             context.centerYAnchor.constraint(equalTo: centerYAnchor),
             search.centerYAnchor.constraint(equalTo: centerYAnchor),
             wide, center,
-            search.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
-            search.widthAnchor.constraint(lessThanOrEqualToConstant: 280),
-            nav.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -6),
+            search.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.searchNarrowest),
+            search.widthAnchor.constraint(lessThanOrEqualToConstant: Self.searchWidest),
+            nav.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -Metrics.gap),
             nav.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: 12),
-            tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: 6),
+            nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: Self.nameRoom),
+            tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: Metrics.gap),
             tools.centerYAnchor.constraint(equalTo: centerYAnchor),
-            awake.widthAnchor.constraint(equalToConstant: 28),   // the three cups differ in width; the search mustn't shift
-            tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -48)   // clear of the inspector toggle
+            awake.widthAnchor.constraint(equalToConstant: Self.awakeWidth),
+            tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.toggleRoom)
         ])
         followModel()
         placeProfile()
@@ -324,7 +325,7 @@ final class WindowBar: NSView {
             inPlace = ci != nil && !atEnd && running == nil
         if atEnd {
             let room = NSTextAttachment()
-            room.image = CIMarkSlot.room(12)
+            room.image = CIMarkSlot.room(Metrics.mark)
             title.append(NSAttributedString(string: " "))
             title.append(NSAttributedString(attachment: room))
         }
@@ -346,7 +347,7 @@ final class WindowBar: NSView {
             running != nil
             ? .symbol("arrow.up.arrow.down", running ?? "")   // Pull's and Push's arrows, the git family's
             : inPlace
-                ? CIMarkSlot.room(13)
+                ? CIMarkSlot.room(Self.glyphSlot)
                 : .symbol("arrow.triangle.branch", "", size: 10)
         // VoiceOver hears the counts the tooltip shows, so a zero isn't said either.
         let branchWords = [String(localized: "Branch \(info.current ?? "HEAD")")] + parts.dropFirst()

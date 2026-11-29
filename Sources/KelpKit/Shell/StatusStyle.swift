@@ -95,7 +95,7 @@ package final class StatusMark: NSView {
         progress = session.progress.map { Double($0) / 100 }
     }
 
-    package init(size: CGFloat = 12) {
+    package init(size: CGFloat = Metrics.mark) {
         self.size = size
         super.init(frame: .zero)
         wantsLayer = true
@@ -277,7 +277,7 @@ package struct StatusIcon: NSViewRepresentable {
         self.status = status
         self.session = session
     }
-    package func makeNSView(context: Context) -> StatusMark { StatusMark(size: 12) }
+    package func makeNSView(context: Context) -> StatusMark { StatusMark(size: Metrics.mark) }
     package func updateNSView(_ mark: StatusMark, context: Context) {
         mark.status = status
         if let session { mark.follow(session) }

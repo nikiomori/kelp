@@ -9,7 +9,8 @@ final class StartPrompt: NSView, NSTextViewDelegate {
     private let text = Text(usingTextLayoutManager: false)   // TextKit 1: on macOS 26 a default one leaves `usedRect` empty
     private let scroll = NSScrollView()
     private let hint = NSTextField(labelWithString: "")
-    private lazy var height = scroll.heightAnchor.constraint(equalToConstant: 20)
+    private lazy var height = scroll.heightAnchor.constraint(equalToConstant: Self.firstHeight)
+    private static let firstHeight: CGFloat = 20   // before the text is first measured
     var onReturn: ((String) -> Void)?
     /// What's typed, as it changes.
     var onChange: ((String) -> Void)?

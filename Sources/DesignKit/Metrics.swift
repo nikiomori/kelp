@@ -7,6 +7,8 @@ public enum Metrics {
     public static let panelHeader: CGFloat = 36   // an inspector panel's bar
     public static let contentBar: CGFloat = 32   // a tab's toolbar (diff, Markdown, notebook, browser)
     public static let statusBar: CGFloat = 24   // under an editor tab
+    public static let toggleRoom: CGFloat = 48   // what a bar keeps clear at its right for the inspector's toggle
+    public static let inspectorNarrowest: CGFloat = 240   // the least the inspector narrows to
     /// The system title bar's height (28 pt before macOS 26, 32 after), which the window's own bar takes.
     @MainActor public static let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
 
@@ -35,6 +37,8 @@ public enum Metrics {
     public static let pageTop: CGFloat = 16
     public static let blockGap: CGFloat = 20
     public static let pageColumn: CGFloat = 560   // the widest a page's column of text and facts runs
+    public static let sourceList: CGFloat = 210   // a page's list of sources down its left side (Tasks, Artifacts)
+    public static let searchField: CGFloat = 190   // the search field in that page's bar
 
     // Radii
     public static let radiusXS: CGFloat = 4   // chips, swatches
@@ -48,6 +52,10 @@ public enum Metrics {
     public static let iconPoint: CGFloat = 13   // its symbol's point size
     public static let iconMenu: CGFloat = 20   // the icon of a big menu row, a section tile in Settings
     public static let appIcon: CGFloat = 16   // an app's own icon in an icon button (the browser a page opens in)
+    public static let iconSlot: CGFloat = 16   // the square a row's or a tab's small icon sits in (a file's, a tab's ✕)
+    public static let mark: CGFloat = 12   // the square of a state's mark by a name: an agent's status, a CI run
+    public static let letterColumn: CGFloat = 12   // a file's git letter (M, A, D) beside its name
+    public static let legendDot: CGFloat = 6   // a series' dot by its name in a chart's key
     /// The weight of every symbol in the chrome. Medium draws about the 1.3 pt line of Kelp's own glyphs (the branch,
     /// the checklist), so the system's symbols and Kelp's read as one set; regular was a hairline beside them.
     public static let iconWeight: NSFont.Weight = .medium
@@ -89,6 +97,7 @@ public enum Metrics {
     public static let alertAccessory: CGFloat = 400   // the width of the fields a question sheet holds
     public static let formLabel: CGFloat = 96   // a field's name beside it, right-aligned
     public static let switcherWidth: CGFloat = 440   // the ⌃Tab switcher's card
+    public static let quickOpenWidth: CGFloat = 640   // Quick Open's panel
 }
 
 extension NSImage.SymbolConfiguration {

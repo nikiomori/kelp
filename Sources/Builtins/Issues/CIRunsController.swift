@@ -9,6 +9,8 @@ import KelpKit
 /// pages on its site.
 @MainActor
 final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
+    private static let runsShortest: CGFloat = 200   // the least the runs' list shrinks to
+    private static let logShortest: CGFloat = 120   // and the log under it
     let app: AppModel
     init(app: AppModel) {
         self.app = app
@@ -122,9 +124,9 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         let stack = stacked(top, history, split)
         empty.place(in: stack, under: top)
         loading.place(in: stack, under: top)
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.runsShortest).isActive = true
         bottom.isHidden = true
-        logPane = (bottom, bottom.heightAnchor.constraint(greaterThanOrEqualToConstant: 120), split)
+        logPane = (bottom, bottom.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.logShortest), split)
         view = stack
         track(owner: self) { [app] in
             app.workbench.workspaceId

@@ -11,6 +11,8 @@ import WebKit
 /// into 16:9 slides.
 @MainActor
 final class MarkdownTab: NSViewController, WKScriptMessageHandler {
+    private static let dividerHeight: CGFloat = 14   // the line between the bar's groups
+    private static let previewNarrowest: CGFloat = 120   // the least the preview narrows to
     let editor: CodeEditor
     let url: URL
     let app: AppModel
@@ -177,7 +179,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         func gap() -> NSView {
             let line = NSBox()
             line.boxType = .separator
-            line.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            line.heightAnchor.constraint(equalToConstant: Self.dividerHeight).isActive = true
             return line
         }
         mode.selectedSegment = startInPreview ? 2 : defaultSegment
@@ -213,7 +215,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         formattingBar = bar
         split.isVertical = true
         split.dividerStyle = .thin
-        web.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        web.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.previewNarrowest).isActive = true
         web.navigationDelegate = links
         links.onEnded = { [weak self] in   // a blank pane says nothing: draw it again, whole, and say so
             self?.swappable = nil

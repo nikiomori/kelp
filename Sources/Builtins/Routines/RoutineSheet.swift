@@ -37,6 +37,7 @@ final class RoutineForm {
 }
 
 struct RoutineFormView: View {
+    private static let promptHeight: CGFloat = 72   // the prompt's field
     @Bindable var form: RoutineForm
     let agents: [(id: String, name: String)]
     let editing: Bool
@@ -77,7 +78,7 @@ struct RoutineFormView: View {
                 prompt: Text("The agent’s default")
             )
             .formField(Text("Model"))
-            TextEditor(text: $form.routine.prompt).font(.ui(TextSize.body)).frame(height: 72)
+            TextEditor(text: $form.routine.prompt).font(.ui(TextSize.body)).frame(height: Self.promptHeight)
                 .overlay(RoundedRectangle(cornerRadius: Metrics.radiusSM).stroke(Color(nsColor: .separatorColor)))
                 .accessibilityLabel(Text("Prompt"))
                 .formField(Text("Prompt"))

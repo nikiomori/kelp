@@ -12,13 +12,14 @@ import WorkbenchKit
 @MainActor
 final class AgentSummary: NSView {
     private let capsule = Pressable()
+    private static let height: CGFloat = 24, lead: CGFloat = 10, trail: CGFloat = 12   // the pill: height, sides
     /// Liquid Glass where the system has it (macOS 26), floating over the list, as the capsule that finds the row
     /// you're on does (`EdgeLocator`).
     private let glass = FloatingCard.capsuleGlass(radius: Metrics.radiusXL)
     /// The grey the pointer brings. It sits over the glass and under the words, because a fill behind the glass
     /// wouldn't show.
     private let sheen = NSView()
-    private let mark = StatusMark(size: 12)
+    private let mark = StatusMark(size: Metrics.mark)
     private let title = NSTextField(labelWithString: "")
     /// The list's name, shown when nothing else is in the row.
     private let heading = NSTextField(labelWithString: String(localized: "Projects"))
@@ -45,8 +46,7 @@ final class AgentSummary: NSView {
     private var peeks: [(kind: SummaryKind, id: String)] = []
     private var peeking: (kind: SummaryKind, id: String)?
     private let peekEnd = Debounce()
-    /// How long a count names the chat that just got there.
-    private static let peekTime: TimeInterval = 4
+    private static let peekTime: TimeInterval = 4   // how long a count names the chat that just got there
 
     init(app: AppModel) {
         self.app = app
@@ -91,16 +91,16 @@ final class AgentSummary: NSView {
             row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.gap),
             capsuleHeight,
             content.centerYAnchor.constraint(equalTo: capsule.centerYAnchor),
-            content.leadingAnchor.constraint(equalTo: capsule.leadingAnchor, constant: 10),
-            content.trailingAnchor.constraint(equalTo: capsule.trailingAnchor, constant: -12)
+            content.leadingAnchor.constraint(equalTo: capsule.leadingAnchor, constant: Self.lead),
+            content.trailingAnchor.constraint(equalTo: capsule.trailingAnchor, constant: -Self.trail)
         ])
         // The row, its words and its counts grow with Text size.
         track(owner: self) { [app] in
             app.themes.chromeText
         } changed: { [weak self] _ in
             guard let self else { return }
-            height.constant = TextSize.of(24)
-            capsuleHeight.constant = TextSize.of(24)
+            height.constant = TextSize.of(Self.height)
+            capsuleHeight.constant = TextSize.of(Self.height)
             title.font = .ui(TextSize.row, weight: .medium)   // 12 has no semibold on the scale
             heading.font = .ui(TextSize.caption, weight: .semibold)
             segments.forEach { $0.restyle() }

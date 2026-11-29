@@ -9,6 +9,7 @@ import WorkbenchKit
 /// styles and a cropped screenshot go into the focused agent's prompt).
 @MainActor @Observable
 final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
+    private static let progressHeight: CGFloat = 2   // the loading line
     let view: NSView
     let web: WKWebView
     let address = NSTextField()
@@ -190,7 +191,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         NSLayoutConstraint.activate([
             progress.topAnchor.constraint(equalTo: body.topAnchor),
             progress.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            progress.heightAnchor.constraint(equalToConstant: 2), progressWidth
+            progress.heightAnchor.constraint(equalToConstant: Self.progressHeight), progressWidth
         ])
         ports.onOpen = { [weak self] u in self?.load(u) }
         web.navigationDelegate = self

@@ -159,7 +159,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     func build() {
         panel = QuickPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: Self.tallest),
+            contentRect: NSRect(x: 0, y: 0, width: Metrics.quickOpenWidth, height: Self.tallest),
             styleMask: [.titled, .fullSizeContentView, .closable],
             backing: .buffered, defer: false)
         panel.onNumber = { [weak self] n in self?.pickRecent(n) ?? false }

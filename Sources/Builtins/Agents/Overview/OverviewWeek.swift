@@ -6,6 +6,8 @@ import SwiftUI
 /// The overview's 7 Days: how long the agents worked and how long they waited for the user, by day and by project, and
 /// the longest waits, each opening its chat.
 struct OverviewWeek: View {
+    private static let barWidth: CGFloat = 34   // a day's bar
+    private static let spanColumn: CGFloat = 70   // how long a wait lasted
     let model: OverviewModel
 
     var body: some View {
@@ -81,7 +83,7 @@ struct OverviewWeek: View {
                             Path(CGRect(x: 0, y: size.height - worked, width: size.width, height: worked)),
                             with: .color(DayPaint.worked))
                     }
-                    .frame(width: 34, height: height * CGFloat((day.worked + day.waited) / top))
+                    .frame(width: Self.barWidth, height: height * CGFloat((day.worked + day.waited) / top))
                     Text(day.day.formatted(.dateTime.day().month(.abbreviated))).font(.ui(TextSize.row))
                     Text("\(day.chats) chats").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
@@ -137,7 +139,7 @@ struct OverviewWeek: View {
                         Text(wait.span.from.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
                             .foregroundStyle(.secondary)
                         Text(shortSpan(wait.span.length, units: 2)).monospacedDigit().frame(
-                            width: 70, alignment: .trailing)
+                            width: Self.spanColumn, alignment: .trailing)
                     }
                     .font(.ui(TextSize.row))
                     .padding(.horizontal, Metrics.inset).padding(.vertical, 5)

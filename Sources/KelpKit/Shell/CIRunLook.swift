@@ -100,7 +100,8 @@ final class CIMarkSlot {
         self.app = app
         view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            view.widthAnchor.constraint(equalToConstant: 12), view.heightAnchor.constraint(equalToConstant: 12)
+            view.widthAnchor.constraint(equalToConstant: Metrics.mark),
+            view.heightAnchor.constraint(equalToConstant: Metrics.mark)
         ])
     }
 

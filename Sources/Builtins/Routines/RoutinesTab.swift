@@ -230,7 +230,7 @@ struct RunMark: View {
 
     var body: some View {
         VStack(spacing: Metrics.lineGap) {
-            symbol.font(.symbol(Metrics.iconSmall)).frame(height: 16)   // the medium weight; fixed at any Text size
+            symbol.font(.symbol(Metrics.iconSmall)).frame(height: Metrics.iconSlot)   // medium weight, at any Text size
             Text(mark.at.formatted(date: .omitted, time: .shortened)).font(.ui(TextSize.caption).monospacedDigit())
                 .foregroundStyle(
                     .secondary

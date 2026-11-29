@@ -68,7 +68,7 @@ final class OverviewController: NSViewController {
         search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searched)
-        search.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true
         views.controlSize = .small
         views.selectedSegment = asList ? 1 : 0
         let sync = TextButton(String(localized: "Sync…")) { [weak self] in
@@ -104,7 +104,7 @@ final class OverviewController: NSViewController {
             sourceScroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
             sourceScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             sourceScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sourceScroll.widthAnchor.constraint(equalToConstant: 210),
+            sourceScroll.widthAnchor.constraint(equalToConstant: Metrics.sourceList),
             rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
             rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),

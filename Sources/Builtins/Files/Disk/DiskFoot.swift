@@ -7,6 +7,7 @@ import SwiftUI
 /// and a click opens the Disk Usage tab. It measures when it shows and the last measure is old. A remote project is
 /// measured on its host, where the files above it are read from. Without a project, the footer shows nothing.
 struct DiskFoot: View {
+    private static let bar = CGSize(width: 40, height: 6)   // the disk's bar in the foot
     let app: AppModel, sizes: DiskSizes
     @State private var hovering = false
     /// Whether a measure of this Mac's disk has taken a second, after which its wait shows (the latency rule).
@@ -48,7 +49,7 @@ struct DiskFoot: View {
     private func label(_ items: [RepoDiskUsage.Item]?, measuring: Bool, host: String?) -> some View {
         HStack(spacing: Metrics.gapWide) {
             if let items {
-                if DiskBar.shows(items) { DiskBar(items: items).frame(width: 40, height: 6) }
+                if DiskBar.shows(items) { DiskBar(items: items).frame(width: Self.bar.width, height: Self.bar.height) }
                 // The size stays whole on one line in a narrow panel; what rebuilds gives way and is cut at its end.
                 Text(DiskNames.size(items.bytes)).monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1)
                 Text(DiskNames.foot(items, host: host)).foregroundStyle(.secondary).lineLimit(1)

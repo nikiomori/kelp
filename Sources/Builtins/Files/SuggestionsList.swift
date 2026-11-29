@@ -7,6 +7,7 @@ import SwiftUI
 /// for it, to download), the cloud providers with their key typed in place, and a server of one's own. The status
 /// bar's card and Settings › Editor show the same list.
 struct SuggestionsList: View {
+    private static let markColumn: CGFloat = 14   // the column of a row's mark
     let suggestions: Suggestions
     /// The list's text size: Settings' body, or a row's in the status bar's card, whose switches are small too.
     var size = TextSize.body
@@ -125,7 +126,8 @@ struct SuggestionsList: View {
     /// A model to download through Ollama (Turn On's way when there's none yet).
     private func get(_ model: (id: String, size: String), note: String) -> some View {
         HStack(spacing: Metrics.gap) {
-            Image(systemName: "arrow.down.circle").font(.symbol()).foregroundStyle(.secondary).frame(width: 14)
+            Image(systemName: "arrow.down.circle").font(.symbol()).foregroundStyle(.secondary).frame(
+                width: Self.markColumn)
             Text(Suggestions.shortName(model.id)).lineLimit(1)
             Spacer()
             Text(note).foregroundStyle(.secondary).lineLimit(1)
@@ -152,7 +154,7 @@ struct SuggestionsList: View {
         Button(action: pick) {
             HStack(spacing: Metrics.gap) {
                 Image(systemName: picked ? "largecircle.fill.circle" : "circle").font(.symbol())
-                    .foregroundStyle(picked ? Color.accentColor : .secondary).frame(width: 14)
+                    .foregroundStyle(picked ? Color.accentColor : .secondary).frame(width: Self.markColumn)
                 Text(name).foregroundStyle(.primary)
                 Spacer()
                 Text(side).foregroundStyle(.secondary).lineLimit(1)

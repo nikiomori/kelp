@@ -11,7 +11,7 @@ import KelpKit
 /// `FolderCI.mark`.
 @MainActor
 final class CIMark: NSView {
-    private let agentLike = StatusMark(size: 12), word = NSTextField(labelWithString: "CI")
+    private let agentLike = StatusMark(size: Metrics.mark), word = NSTextField(labelWithString: "CI")
     var state: CIRuns.State? { didSet { if state != oldValue { update() } } }
     /// Set under the pointer (on a sidebar row's CI badge), where a failure says "CI" in place of its dot, as the
     /// changes dot shows its counts.
@@ -31,7 +31,8 @@ final class CIMark: NSView {
             ])
         }
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 12), heightAnchor.constraint(equalToConstant: 12)
+            widthAnchor.constraint(equalToConstant: Metrics.mark),
+            heightAnchor.constraint(equalToConstant: Metrics.mark)
         ])
         update()
     }

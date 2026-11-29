@@ -11,6 +11,8 @@ import SwiftUI
 /// they'd cost at API prices (a subscription bills differently). A click on a row or a project narrows what's under
 /// it to that agent or project.
 struct UsageReportView: View {
+    private static let chartHeight: CGFloat = 200   // the days' chart
+    private static let keyNarrowest: CGFloat = 180   // the chart's key
     let app: AppModel
     init(app: AppModel) { self.app = app }
     /// An agent's row, with what it used in the span, or nil when nothing was counted.
@@ -237,7 +239,7 @@ struct UsageReportView: View {
                     }
                 }
             }
-            .frame(height: 200)
+            .frame(height: Self.chartHeight)
         }
     }
 
@@ -249,7 +251,7 @@ struct UsageReportView: View {
                 .fontWeight(.semibold).monospacedDigit()
             ForEach(records.sorted { value($0) > value($1) }, id: \.self) { record in
                 HStack(spacing: Metrics.gap) {
-                    Circle().fill(color(record.agent)).frame(width: 6, height: 6)
+                    Circle().fill(color(record.agent)).frame(width: Metrics.legendDot, height: Metrics.legendDot)
                     Text(app.catalog.name(record.agent)).foregroundStyle(.secondary)
                     Spacer(minLength: 16)
                     Text(byCost ? money(record.cost, record.tokens) : count(record.tokens)).monospacedDigit()
@@ -258,7 +260,7 @@ struct UsageReportView: View {
             if records.isEmpty { Text("No usage").foregroundStyle(.secondary) }
         }
         .font(.ui(TextSize.caption))
-        .frame(minWidth: 180)
+        .frame(minWidth: Self.keyNarrowest)
         .padding(Metrics.gapWide)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous))
     }

@@ -236,7 +236,7 @@ struct ContextLine: View {
         let share = min(1, Double(used) / Double(max(1, window)))
         let level = ContextMeter.level(.init(used: used, window: window))
         HStack(spacing: Metrics.gap) {
-            ContextPie(usage: .init(used: used, window: window)).frame(width: 12, height: 12)
+            ContextPie(usage: .init(used: used, window: window)).frame(width: Metrics.mark, height: Metrics.mark)
             Text("Context \(Int(share * 100))% · \(used / 1000)k of \(window / 1000)k tokens").font(
                 .ui(TextSize.caption).monospacedDigit()
             ).foregroundStyle(Color(nsColor: ContextMeter.textColor(level)))

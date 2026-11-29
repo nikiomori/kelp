@@ -10,6 +10,7 @@ extension UsageView {
     /// red from 90 %. `pace` adds a tick where an even pace would have the bar now. The tick sticks out of the bar on
     /// both sides, so it shows on the fill as well as on the track.
     struct Bar: View {
+        private static let barNarrowest: CGFloat = 48   // a bar, not a dot, when the text beside it is long
         let used: Double
         var pace: Double?
         var height: CGFloat = 3
@@ -27,7 +28,7 @@ extension UsageView {
                         }
                     }
             }
-            .frame(minWidth: 48, maxWidth: .infinity)   // a bar, not a dot, when the text beside it is long
+            .frame(minWidth: Self.barNarrowest, maxWidth: .infinity)
             .frame(height: height)
         }
     }
@@ -45,7 +46,7 @@ extension UsageView {
         /// Each limit gets its own bar, so the one that's running out shows at a glance.
         var body: some View {
             VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     Text(row.fullName).font(.ui(TextSize.heading, weight: .semibold))   // a popover's headline
                     if let at = row.readAt {
                         Text(
@@ -104,8 +105,8 @@ extension UsageView {
                 }
             }
             .font(.ui(TextSize.row))
-            .frame(width: 276, alignment: .leading)   // 300 with its padding, as the design's popovers are
-            .padding(12)
+            .frame(width: Metrics.popoverWidth - 2 * Metrics.inset, alignment: .leading)
+            .padding(Metrics.inset)
         }
 
         /// The eye that shows or hides the limit's bar in the sidebar's foot, struck through while hidden. On the
