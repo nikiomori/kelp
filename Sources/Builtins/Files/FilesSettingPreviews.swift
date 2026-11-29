@@ -45,14 +45,22 @@ struct EditorSample: NSViewRepresentable {
         return view
     }
 
-    /// As tall as the sample's lines at the editor's font, with the text's margins, so every line shows whole.
+    /// As tall as the sample's lines at the editor's font, with the text's margins, so every line shows whole. The
+    /// height is the scroll view's own measure for that much text, so a horizontal scroller that takes room (Show
+    /// scroll bars: Always, or a mouse) adds its height instead of covering the last line.
     /// Limit: a line wrapped by "Wrap long lines" takes a row more, and the last row is then cut off.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
-        let margin = ((nsView as? NSScrollView)?.documentView as? NSTextView)?.textContainerInset.height ?? 0
+        guard let scroll = nsView as? NSScrollView else { return nil }
+        let margin = (scroll.documentView as? NSTextView)?.textContainerInset.height ?? 0
         let line = NSLayoutManager().defaultLineHeight(for: CodeEditor.font) + CodeEditor.lineExtra
         let lines = Self.sample.split(separator: "\n", omittingEmptySubsequences: false).count
-        return CGSize(
+        let text = NSSize(
             width: proposal.replacingUnspecifiedDimensions().width, height: ceil(CGFloat(lines) * line + 2 * margin))
+        let frame = NSScrollView.frameSize(
+            forContentSize: text, horizontalScrollerClass: scroll.hasHorizontalScroller ? NSScroller.self : nil,
+            verticalScrollerClass: nil, borderType: scroll.borderType, controlSize: .regular,
+            scrollerStyle: scroll.scrollerStyle)
+        return CGSize(width: text.width, height: frame.height)
     }
 
     func updateNSView(_ view: NSView, context: Context) {

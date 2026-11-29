@@ -19,16 +19,21 @@ import Testing
 }
 
 /// `view` laid out in a window `width` wide, as Settings shows it.
-@MainActor private func laidOut(_ view: some View, width: CGFloat = 700) -> NSView {
-    let host = NSHostingView(rootView: view.frame(width: width, height: 600))
+@MainActor private func laidOut(_ view: some View, width: CGFloat = 700) -> NSHostingView<AnyView> {
+    let host = NSHostingView(rootView: AnyView(view.frame(width: width, height: 600)))
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: width, height: 600), styleMask: [.borderless], backing: .buffered,
         defer: false)
     window.contentView = host
-    host.layoutSubtreeIfNeeded()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.2))   // a representable's size settles a turn later
-    host.layoutSubtreeIfNeeded()
+    settle(host)
     return host
+}
+
+/// Lays `host` out, then again a turn later, when a representable's size has settled.
+@MainActor private func settle(_ host: NSView) {
+    host.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    host.layoutSubtreeIfNeeded()
 }
 
 @MainActor private func views<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
@@ -57,11 +62,16 @@ func aRowsControlSitsBesideItsTitle(kind: String) throws {
 
 /// Settings › Editor's sample shows every line whole inside its card, clipped to the card's corners, with no line
 /// marked as the cursor's: nobody types there. Its last line hung below the card, and the cursor's tick showed at its
-/// corner.
-@MainActor @Test func theEditorSampleFitsItsCard() throws {
+/// corner. With scrollers that take room (Show scroll bars: Always, a Mac with a mouse), the long line's scroller adds
+/// its height: it covered the last line.
+@MainActor @Test(arguments: [NSScroller.Style.overlay, .legacy])
+func theEditorSampleFitsItsCard(scrollers: NSScroller.Style) throws {
     let m = settingsModel()
     let card = laidOut(EditorSample.card().environment(m))
     let scroll = try #require(views(EditorScrollView.self, in: card).first)
+    scroll.scrollerStyle = scrollers
+    card.rootView = AnyView(EditorSample.card().environment(m).frame(width: 700, height: 600))   // measured again
+    settle(card)
     let text = try #require(scroll.documentView as? EditorTextView)
     let (lm, tc) = (try #require(text.layoutManager), try #require(text.textContainer))
     lm.ensureLayout(for: tc)
