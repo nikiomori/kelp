@@ -98,24 +98,29 @@ struct OverviewDay: View {
                     .frame(height: Self.curve)
             }
             ForEach(Array(lanes.enumerated()), id: \.element.id) { i, card in
-                HStack(spacing: 0) {
-                    HStack(spacing: Metrics.gap) {
-                        StatusIcon(status: card.session.status, of: card.session).frame(width: 12, height: 12)
-                        Text(card.session.displayTitle).font(.ui(TextSize.row)).lineLimit(1)
-                            .foregroundStyle(card.session.status == .waiting ? Color.textOrange : .primary)
+                Button {
+                    app.workbench.focus(session: card.id)
+                } label: {
+                    HStack(spacing: 0) {
+                        HStack(spacing: Metrics.gap) {
+                            StatusIcon(status: card.session.status, of: card.session).frame(width: 12, height: 12)
+                            Text(card.session.displayTitle).font(.ui(TextSize.row)).lineLimit(1)
+                                .foregroundStyle(card.session.status == .waiting ? Color.textOrange : .primary)
+                        }
+                        .frame(width: Self.label, alignment: .leading)
+                        Canvas { context, size in
+                            grid(context, size, from: from, to: to, now: now)
+                            DayPaint.spans(
+                                card.line, from: from, to: to, in: CGRect(x: 0, y: 5, width: size.width, height: 10),
+                                context)
+                        }
                     }
-                    .frame(width: Self.label, alignment: .leading)
-                    Canvas { context, size in
-                        grid(context, size, from: from, to: to, now: now)
-                        DayPaint.spans(
-                            card.line, from: from, to: to, in: CGRect(x: 0, y: 5, width: size.width, height: 10),
-                            context)
-                    }
+                    .frame(height: Self.lane)
+                    .contentShape(Rectangle())
                 }
-                .frame(height: Self.lane)
+                .buttonStyle(PointerButtonStyle(flush: true))
+                // Under the lane's hover fill, so that shows on every other lane too.
                 .background(i % 2 == 1 ? DayPaint.zebra : .clear)
-                .contentShape(Rectangle())
-                .onTapGesture { app.workbench.focus(session: card.id) }
             }
             HStack(spacing: 0) {
                 Spacer().frame(width: Self.label)

@@ -13,22 +13,31 @@ struct OverviewWeek: View {
         let days = WeekSums.days(lines, days: 7, now: Date())
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
             if let failed = model.failed { FailureLine(failed) { Task { await model.load(since: model.since) } } }
-            OverviewPlate(stats: stats(lines))
-            HStack(alignment: .top, spacing: Metrics.blockGap + 8) {
-                VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                    heading(String(localized: "By Day"), String(localized: "below, worked; hatched, waited for you"))
-                    bars(days)
-                }
-                .frame(width: 560, alignment: .leading)
-                VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                    heading(String(localized: "By Project"), nil)
-                    projects(WeekSums.projects(lines, project: model.project(of:)))
-                    heading(String(localized: "Longest Waits"), String(localized: "a click opens the chat"))
-                        .padding(.top, Metrics.gapWide)
-                    waits(DayLine.longestWaits(lines, count: 5))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if lines.isEmpty {
+                EmptyState(String(localized: "No Chats in 7 Days"), symbol: "rectangle.3.group", lifted: false)
+                    .padding(.top, Metrics.blockGap)
+            } else {
+                OverviewPlate(stats: stats(lines))
+                tables(lines, days)
             }
+        }
+    }
+
+    private func tables(_ lines: [String: DayLine], _ days: [WeekSums.Day]) -> some View {
+        HStack(alignment: .top, spacing: Metrics.blockGap) {
+            VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                heading(String(localized: "By Day"), String(localized: "below, worked; hatched, waited for you"))
+                bars(days)
+            }
+            .frame(width: Metrics.pageColumn, alignment: .leading)
+            VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                heading(String(localized: "By Project"), nil)
+                projects(WeekSums.projects(lines, project: model.project(of:)))
+                heading(String(localized: "Longest Waits"), String(localized: "a click opens the chat"))
+                    .padding(.top, Metrics.gapWide)
+                waits(DayLine.longestWaits(lines, count: 5))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -63,7 +72,7 @@ struct OverviewWeek: View {
         let top = max(3600, days.map { $0.worked + $0.waited }.max() ?? 0), height: CGFloat = 260
         return HStack(alignment: .bottom, spacing: Metrics.gapWide) {
             ForEach(days) { day in
-                VStack(spacing: 4) {
+                VStack(spacing: Metrics.gapTight) {
                     Text(day.worked + day.waited > 0 ? shortSpan(day.worked + day.waited) : " ")
                         .font(.ui(TextSize.caption).monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -114,8 +123,10 @@ struct OverviewWeek: View {
                 .background(i % 2 == 0 ? DayPaint.zebra : .clear)
             }
         }
-        .background(RoundedRectangle(cornerRadius: Metrics.radiusMD).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.radiusMD).strokeBorder(Color(nsColor: .separatorColor)))
+        .background(
+            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 
     private func waits(_ waits: [(session: String, span: DayLine.Span)]) -> some View {
@@ -140,7 +151,9 @@ struct OverviewWeek: View {
                 .buttonStyle(PointerButtonStyle(flush: true))
             }
         }
-        .background(RoundedRectangle(cornerRadius: Metrics.radiusMD).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.radiusMD).strokeBorder(Color(nsColor: .separatorColor)))
+        .background(
+            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 }

@@ -275,3 +275,29 @@ private let dayChats = [
         try png?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
     }
 }
+
+/// Under the pointer a card's actions take its figures' place: it is as tall as at rest, so nothing under it moves.
+@MainActor @Test func aCardKeepsItsHeightUnderThePointer() {
+    let (app, model) = madeUpDay()
+    let cards = model.cards, hours = model.hours(cards)
+    for card in cards {
+        func height(hovered: Bool) -> CGFloat {
+            NSHostingView(
+                rootView: OverviewCardView(card: card, hours: hours, app: app, hovered: hovered) { _ in }
+                    .frame(width: 300)
+            ).fittingSize.height
+        }
+        #expect(height(hovered: true) == height(hovered: false), "\(card.session.displayTitle)")
+    }
+}
+
+/// Today and 7 Days are read apart: switching drops what the other span read, so the page waits for its own history
+/// rather than showing today's figures under the week's labels. A read again of the same span keeps what is shown.
+@MainActor @Test func anotherSpanIsReadAnew() {
+    let (_, model) = madeUpDay()
+    let today = model.since
+    model.begin(since: today)
+    #expect(model.loaded && !model.history.isEmpty)
+    model.begin(since: today.addingTimeInterval(-6 * 86400))
+    #expect(!model.loaded && model.history.isEmpty)
+}
