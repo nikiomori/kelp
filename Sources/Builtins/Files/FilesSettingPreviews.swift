@@ -14,10 +14,7 @@ struct EditorSample: NSViewRepresentable {
     /// The editor sample as a settings section's preview, framed like the terminal's preview.
     static func card() -> AnyView {
         AnyView(
-            EditorSample().frame(height: 132).clipShape(
-                RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-            )
-            .overlay(
+            EditorSample().overlay(
                 RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).strokeBorder(
                     Color.primary.opacity(0.12))))
     }
@@ -33,9 +30,30 @@ struct EditorSample: NSViewRepresentable {
         """
 
     func makeCoordinator() -> CodeEditor {
-        CodeEditor(text: Self.sample, url: URL(fileURLWithPath: "/sample.swift"), editable: false)
+        let editor = CodeEditor(text: Self.sample, url: URL(fileURLWithPath: "/sample.swift"), editable: false)
+        editor.marksCursor = false   // nobody types here, so there is no line of theirs to mark
+        return editor
     }
-    func makeNSView(context: Context) -> NSView { context.coordinator.view }
+    /// Clipped to its card's corners by its layer, because SwiftUI's clip shape doesn't reach into an AppKit view: the
+    /// last line and the scroller's marks drew past the card.
+    func makeNSView(context: Context) -> NSView {
+        let view = context.coordinator.view
+        view.wantsLayer = true
+        view.layer?.cornerRadius = Metrics.radiusMD
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        return view
+    }
+
+    /// As tall as the sample's lines at the editor's font, with the text's margins, so every line shows whole.
+    /// Limit: a line wrapped by "Wrap long lines" takes a row more, and the last row is then cut off.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+        let margin = ((nsView as? NSScrollView)?.documentView as? NSTextView)?.textContainerInset.height ?? 0
+        let line = NSLayoutManager().defaultLineHeight(for: CodeEditor.font) + CodeEditor.lineExtra
+        let lines = Self.sample.split(separator: "\n", omittingEmptySubsequences: false).count
+        return CGSize(
+            width: proposal.replacingUnspecifiedDimensions().width, height: ceil(CGFloat(lines) * line + 2 * margin))
+    }
 
     func updateNSView(_ view: NSView, context: Context) {
         let editor = context.coordinator

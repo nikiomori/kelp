@@ -48,8 +48,9 @@ struct ProfilesSettings: View {
     }
 
     @ViewBuilder private func form(_ profile: Binding<Profile>) -> some View {
+        // The fields are bordered, as Settings' text rows are: borderless, a name read as fixed text.
         TitledSection("Profile") {
-            TextField("Name", text: profile.name)
+            TextField("Name", text: profile.name).textFieldStyle(.roundedBorder)
             Picker("Color", selection: profile.color) {
                 Text("Automatic").tag(String?.none)
                 ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
@@ -71,7 +72,9 @@ struct ProfilesSettings: View {
         }
         TitledSection("Git and GitHub") {
             TextField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
+                .textFieldStyle(.roundedBorder)
             TextField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
+                .textFieldStyle(.roundedBorder)
             LabeledContent("GitHub") {
                 HStack(spacing: Metrics.gapWide) {
                     Text(Self.said(github)).foregroundStyle(.secondary)

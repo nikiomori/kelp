@@ -176,7 +176,10 @@ extension CodeEditor {
         // Problems go last, over what they share a pixel with.
         ticks += problems.map { ($0.line, $0.isError ? NSColor.textRed : NSColor.textOrange, ScrollMarks.Form.problem) }
         ticks.reverse()
-        ticks.append((lineIndex.line(at: textView.selectedRange().location, in: string), .tertiaryLabelColor, .line))
+        if textView.marksCursor {
+            ticks.append(
+                (lineIndex.line(at: textView.selectedRange().location, in: string), .tertiaryLabelColor, .line))
+        }
         (scroll as? EditorScrollView)?.marks.lines = lineCount
         (scroll as? EditorScrollView)?.marks.ticks = ticks
     }

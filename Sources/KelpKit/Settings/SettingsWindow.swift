@@ -206,7 +206,9 @@ struct SettingsIcon: View {
             .frame(width: Metrics.iconMenu, height: Metrics.iconMenu)
             .background(
                 Color(nsColor: tint).gradient,
-                in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+                in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
+            )
+            .accessibilityHidden(true)   // a picture beside the title, which VoiceOver reads
     }
 }
 

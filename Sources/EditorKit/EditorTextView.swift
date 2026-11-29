@@ -4,6 +4,8 @@ import AppKit
 /// and spelling come with it), with the current line marked and more than one cursor.
 public final class EditorTextView: NSTextView {
     var lineHighlight = NSColor.clear
+    /// Whether the cursor's line is marked (tinted, and ticked beside the scroller). `CodeEditor.marksCursor`.
+    var marksCursor = true
     /// Whole lines filled behind the text, the window's width (a merge conflict's sides). `CodeEditor.tint` sets them.
     var lineTints: [(range: NSRange, color: NSColor)] = [] { didSet { needsDisplay = true } }
     /// What Tab inserts and indenting adds: the file's own (a tab, or its spaces), else four spaces.
@@ -353,7 +355,9 @@ public final class EditorTextView: NSTextView {
     }
 
     private func drawLineHighlight(in rect: NSRect) {
-        guard cursors.count == 1, selectedRange().length == 0, lineHighlight.alphaComponent > 0 else { return }
+        guard marksCursor, cursors.count == 1, selectedRange().length == 0, lineHighlight.alphaComponent > 0 else {
+            return
+        }
         var line = caretRect(at: selectedRange().location)
         line.origin.x = 0
         line.size.width = bounds.width

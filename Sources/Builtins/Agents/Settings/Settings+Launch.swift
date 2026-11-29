@@ -113,17 +113,24 @@ extension AgentsSettings {
     }
 
     /// A bordered field beside its name, with its text aligned left, because a form otherwise puts a field's text at
-    /// the trailing end.
+    /// the trailing end. A one-line field and its name are centred on each other, as a setting's row is: by baseline,
+    /// the name rode above the field's text. A taller field keeps its name at its first line.
     private func input(
         _ title: LocalizedStringKey, _ text: Binding<String>, _ which: LaunchField, prompt: LocalizedStringKey? = nil,
         lines: ClosedRange<Int> = 1...1
     ) -> some View {
-        LabeledContent(title) {
+        let line: (ViewDimensions) -> CGFloat = {
+            lines.upperBound > 1 ? $0[.firstTextBaseline] : $0[VerticalAlignment.center]
+        }
+        return LabeledContent {
             TextField(
                 "", text: text, prompt: prompt.map { Text($0) }, axis: lines.upperBound > 1 ? .vertical : .horizontal
             )
             .lineLimit(lines).textFieldStyle(.roundedBorder).multilineTextAlignment(.leading)
             .focused($field, equals: which).onSubmit(persist)
+            .alignmentGuide(.firstTextBaseline, computeValue: line)
+        } label: {
+            Text(title).alignmentGuide(.firstTextBaseline, computeValue: line)
         }
     }
 

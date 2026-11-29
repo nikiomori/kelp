@@ -288,6 +288,13 @@ struct KeyboardSettings: View {
                     ).monospacedDigit()
                 }
                 .buttonStyle(PointerButtonStyle())
+                // Named by its action, with the keys as its value: by the keys alone, VoiceOver didn't say what for.
+                .accessibilityLabel(entry.title)
+                .accessibilityValue(
+                    recording == entry.id
+                        ? String(localized: "Type shortcut…")
+                        : entry.key.map(KeyBindings.display) ?? String(localized: "None")
+                )
                 .overlay {
                     if recording == entry.id {
                         RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous).strokeBorder(

@@ -15,33 +15,36 @@ struct ExtensionsSettings: View {
     /// group: "library")`).
     @State private var library = UserDefaults.standard.string(forKey: "settings.group") == "library"
     var body: some View {
-        // The switch sits over the list on the content's left edge, as the Agent Catalog's filter does. In a card of
-        // its own it was a box around one control, and in the title bar it read as the window's own.
-        VStack(alignment: .leading, spacing: 0) {
-            Segments(
-                labels: [String(localized: "Installed"), String(localized: "Library")],
-                name: String(localized: "Show"),
-                selection: Binding {
-                    library ? 1 : 0
-                } set: {
-                    library = $0 == 1
-                }
-            )
-            .padding([.horizontal, .top], Metrics.sheetInset)   // the grouped form's own margin
-            Form { if library { LibrarySection() } else { installed } }
-                .formStyle(.grouped)
-        }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, UTType(filenameExtension: "vsix") ?? .zip])
-        { result in
-            guard case .success(let url) = result else { return }
-            Task {
-                do { try await registry.install(url) } catch {
-                    Banner.show(
-                        String(localized: "Couldn’t install \(url.lastPathComponent): \(AppModel.message(error))"),
-                        style: .error)
+        Form { if library { LibrarySection(header: AnyView(switcher)) } else { installed } }
+            .formStyle(.grouped)
+            .fileImporter(
+                isPresented: $picking, allowedContentTypes: [.folder, UTType(filenameExtension: "vsix") ?? .zip]
+            ) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    do { try await registry.install(url) } catch {
+                        Banner.show(
+                            String(localized: "Couldn’t install \(url.lastPathComponent): \(AppModel.message(error))"),
+                            style: .error)
+                    }
                 }
             }
-        }
+    }
+
+    /// The switch sits over the list, in line with the section titles, as the Agent Catalog's filter sits over its
+    /// list. In a card of its own it was a box around one control, and in the title bar it read as the window's own. It
+    /// heads the first section, so it takes the form's margin, which grows with the window: over the form, it stayed
+    /// at the window's edge.
+    private var switcher: some View {
+        Segments(
+            labels: [String(localized: "Installed"), String(localized: "Library")],
+            name: String(localized: "Show"),
+            selection: Binding {
+                library ? 1 : 0
+            } set: {
+                library = $0 == 1
+            }
+        )
     }
 
     /// Lists what can be turned off, then what was installed (with its version). The parts Kelp can't run without are
@@ -50,7 +53,10 @@ struct ExtensionsSettings: View {
         Section {
             ForEach(registry.extensions.filter { $0.builtin && !$0.essential }) { row($0) }
         } header: {
-            Text("Built-in").font(.ui(TextSize.body, weight: .semibold))
+            VStack(alignment: .leading, spacing: Metrics.blockGap) {
+                switcher
+                Text("Built-in").font(.ui(TextSize.body, weight: .semibold))
+            }
         } footer: {
             let always = registry.extensions.filter(\.essential).map { loc($0.name) }.joined(separator: ", ")
             Text("Turn off what you don’t use. Always on: \(always).").font(.ui(TextSize.caption)).foregroundStyle(
@@ -86,7 +92,7 @@ struct ExtensionsSettings: View {
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.symbol())
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
                 .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
             }
         }
@@ -154,7 +160,7 @@ struct ExtensionsSettings: View {
             } label: {
                 Image(systemName: "ellipsis.circle").font(.symbol())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
             .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
         }
     }
