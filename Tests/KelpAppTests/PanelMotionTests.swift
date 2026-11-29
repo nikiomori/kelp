@@ -120,7 +120,9 @@ extension AppOfItsOwn {
         // Read from the top down, whichever way the panel's y runs, where layout puts each part (a line's box is
         // taller than its line).
         func place(_ view: NSView) -> NSRect { view.alignmentRect(forFrame: view.frame) }
-        func top(_ view: NSView) -> CGFloat { root.isFlipped ? place(view).minY : root.bounds.height - place(view).maxY }
+        func top(_ view: NSView) -> CGFloat {
+            root.isFlipped ? place(view).minY : root.bounds.height - place(view).maxY
+        }
         func bottom(_ view: NSView) -> CGFloat { top(view) + place(view).height }
         let box = try #require(root.subviews.first { !all(CommitTextView.self, in: $0).isEmpty })
         let header = try #require(
@@ -171,6 +173,29 @@ extension AppOfItsOwn {
     panel.showFoot(true)
     #expect(!panel.foot.isHidden)
     #expect(fades(panel.foot))
+}
+
+/// The Filter field stands a gap under the panel's bar, and the summary under it at its own height, however the column
+/// shares out its height: a list under them that asks for more room than there is (a long one), or for less, takes
+/// it from its own share or the rest, never from the gap or the summary.
+@MainActor @Test(arguments: [2000, 0] as [CGFloat])
+func theSkillsFilterAndSummaryKeepTheirRoom(listWants: CGFloat) throws {
+    let panel = AddonsPanel(app: AppModel(builtins: Builtins.all))
+    let window = inWindow(panel)
+    defer { offScreen(window) }
+    let filter = try #require(all(NSSearchField.self, in: panel.view).first)
+    let header = try #require(all(Bar.self, in: panel.view).first)
+    let list = try #require(panel.table.enclosingScrollView)
+    filter.superview?.isHidden = false   // as a list that came back shows them
+    panel.weight.isHidden = false
+    let wish = list.heightAnchor.constraint(equalToConstant: listWants)
+    wish.priority = .defaultLow + 1
+    wish.isActive = true
+    panel.view.layoutSubtreeIfNeeded()
+    let bar = panel.view.convert(header.bounds, from: header), field = panel.view.convert(filter.bounds, from: filter)
+    #expect(abs(bar.minY - field.maxY - Metrics.gap) < 0.5, "\(bar.minY - field.maxY) between the bar and the filter")
+    let summary = panel.weight
+    #expect(abs(summary.frame.height - summary.fittingSize.height) < 0.5, "\(summary.frame) for \(summary.fittingSize)")
 }
 
 /// A task's ▶ and ⋯ follow the list's row under the pointer, which asks again as the list scrolls, as every list row's

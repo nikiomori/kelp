@@ -69,6 +69,12 @@ final class TaskCell: NSView, Hoverable {
     /// and ⋯, whose menu `fill` fills (with the task's own actions when nil).
     convenience init(_ app: AppModel, _ row: TaskRow, place: String, fill: ((NSMenu) -> Void)? = nil) {
         self.init()
+        show(app, row, place: place, fill: fill)
+    }
+
+    /// Shows `row` in the cell as it is, wired as `init(_:_:place:fill:)` wires it: a board's card keeps its cell
+    /// and shows the task again as it changes.
+    func show(_ app: AppModel, _ row: TaskRow, place: String, fill: ((NSMenu) -> Void)? = nil) {
         show(
             row, chats: (row.task.chats ?? []).compactMap(app.session), place: place,
             agent: app.catalog.name(TaskActions.lastAgent(app)),

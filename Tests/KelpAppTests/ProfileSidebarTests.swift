@@ -66,6 +66,20 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     return menu
 }
 
+/// The ring takes the accent colour System Settings sets as it changes: a change of accent changes no appearance, so
+/// nothing else draws the ring again.
+@MainActor @Test func theProfileRingFollowsTheAccentColour() throws {
+    _ = testHome
+    let app = AppModel(builtins: [])
+    app.settings.apply(try saved([work]))
+    let row = ProfileRow(app: app)
+    var accent: CGColor?
+    row.effectiveAppearance.performAsCurrentDrawingAppearance { accent = NSColor.controlAccentColor.cgColor }
+    row.ring.borderColor = CGColor.black   // the accent it was drawn in before the change
+    NotificationCenter.default.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+    #expect(row.ring.borderColor == accent)
+}
+
 extension OneAtATime {
     /// With one profile the app looks as it did before profiles: every project listed (one bound to a profile that's
     /// gone too), no avatars at the list's foot, none in the title bar, no Profile ▸ in a project's menu.

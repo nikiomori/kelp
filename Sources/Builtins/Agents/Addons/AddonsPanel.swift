@@ -24,7 +24,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
     let weight = NSHostingView(rootView: AddonWeight(headline: "", shares: []))
     private(set) lazy var failureBar = FailureBar { [weak self] in self?.reload() }
     private let filter = NSSearchField()
-    private lazy var filterBar = NSStackView(views: [filter])
+    private let filterBar = NSView()
     lazy var more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
         self?.showMore()
     }
@@ -92,10 +92,15 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         filter.font = .ui(TextSize.caption)
         filter.sendsSearchStringImmediately = true
         filter.delegate = self
-        filterBar.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        // Pinned, not a stack's insets: a stack only wishes for its insets, as weakly as the list under it does.
+        let inset = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        filterBar.pin(filter, inset: inset)
         // The filter and the summary sit in a stack view, so they take no room while they are hidden.
         filterBar.isHidden = true
         weight.sizingOptions = [.intrinsicContentSize]
+        // Its height is its own: a hosting view only wishes for it, as weakly as the list under it does.
+        weight.setContentCompressionResistancePriority(.required, for: .vertical)
+        weight.setContentHuggingPriority(.required, for: .vertical)
         weight.isHidden = true
         let column = NSStackView(views: [header, failureBar, filterBar, weight, scroll, foot])
         column.orientation = .vertical
