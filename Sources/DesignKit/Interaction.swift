@@ -1,8 +1,8 @@
 import AppKit
 
-/// How a control answers the pointer. Its fill fades in and out rather than switching, when held it darkens in the
-/// first frame, and a click dips it and lets it spring back. Nothing moves under Reduce Motion, but the fills still
-/// change, at once.
+/// How a control answers the pointer. Its fill fades in and out rather than switching; held, it darkens in the first
+/// frame and dips, and let go it springs back (`pressDown`, `pressUp`). Nothing moves under Reduce Motion, but the
+/// fills still change, at once.
 @MainActor
 extension NSView {
     /// The body of `updateTrackingAreas`: `old` goes, and a new area over the visible rect takes its place, reporting
@@ -46,25 +46,6 @@ extension NSView {
         transition.timingFunction = Motion.soft
         layer?.masksToBounds = true   // what slides stays inside the view
         layer?.add(transition, forKey: "slide")
-    }
-
-    /// A click: the view dips about its centre by `Motion.pressDip` and springs back, a little past where it was.
-    public func pressBounce() {
-        guard !Motion.reduced, let layer, bounds.width > 0 else { return }
-        func scaled(_ scale: CGFloat) -> CATransform3D { aboutCentre(CATransform3DMakeScale(scale, scale, 1)) }
-        let dip = Motion.pressDip(bounds.size)
-        let animation = CAKeyframeAnimation(keyPath: "transform")
-        animation.values = [CATransform3DIdentity, scaled(dip), scaled(1 + (1 - dip) * 0.3), CATransform3DIdentity].map
-        {
-            NSValue(caTransform3D: $0)
-        }
-        animation.keyTimes = [0, 0.3, 0.7, 1]
-        animation.duration = Motion.press
-        animation.timingFunctions = [
-            CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut),
-            CAMediaTimingFunction(name: .easeIn)
-        ]
-        layer.add(animation, forKey: "press")
     }
 
     /// A turn: the view starts `angle` radians round from how it's drawn (counter-clockwise) and comes back, so a

@@ -15,7 +15,9 @@ public final class CapsuleSegments: NSControl {
     private var counts: [Int?] = []
     private var countFields: [NSTextField] = []
     private var countPlates: [NSView] = []
-    private let thumb = NSView(), hover = NSView()
+    /// The grey under the pointer, and the one it left, still fading where it was.
+    private let thumb = NSView()
+    private var hover = NSView(), leaving = NSView()
     private var hovered: Int?, pressed: Int?
     private var watching: [NSObjectProtocol] = []
     /// The pointer's area: the only one taken down and put back, so the tool tips' own areas stay.
@@ -30,7 +32,7 @@ public final class CapsuleSegments: NSControl {
         self.target = target
         self.action = action
         wantsLayer = true
-        for part in [hover, thumb] {
+        for part in [leaving, hover, thumb] {
             part.wantsLayer = true
             addSubview(part)
         }
@@ -199,8 +201,7 @@ public final class CapsuleSegments: NSControl {
         thumb.isHidden = !rects.indices.contains(selectedSegment)
         guard rects.indices.contains(selectedSegment) else { return }
         let target = rects[selectedSegment]
-        thumb.layer?.cornerRadius = target.height / 2
-        hover.layer?.cornerRadius = target.height / 2
+        for plate in [thumb, hover, leaving] { plate.layer?.cornerRadius = target.height / 2 }
         guard animated, !Motion.reduced else { return thumb.frame = target }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.base
@@ -275,18 +276,18 @@ public final class CapsuleSegments: NSControl {
         light(segment(at: convert(event.locationInWindow, from: nil)))
     }
     override public func mouseExited(with event: NSEvent) { light(nil) }
-    /// Greys in the segment under the pointer (not the chosen one, which has its plate) and fades it out after.
+    /// Greys in the segment under the pointer (not the chosen one, which has its plate) and fades it out after, also
+    /// while the next one greys in.
     private func light(_ index: Int?) {
         let index = index == selectedSegment ? nil : index
         guard index != hovered else { return }
         hovered = index
-        if let index, segmentRects().indices.contains(index) {
-            hover.layer?.backgroundColor = nil
-            hover.frame = segmentRects()[index]
-            hover.fadeBackground(to: .fillHover)
-        } else {
-            hover.fadeBackground(to: nil)
-        }
+        hover.fadeBackground(to: nil)
+        guard let index, segmentRects().indices.contains(index) else { return }
+        (hover, leaving) = (leaving, hover)
+        hover.layer?.backgroundColor = nil
+        hover.frame = segmentRects()[index]
+        hover.fadeBackground(to: .fillHover)
     }
     override public func mouseDown(with event: NSEvent) {
         guard let index = segment(at: convert(event.locationInWindow, from: nil)) else { return }
@@ -296,6 +297,12 @@ public final class CapsuleSegments: NSControl {
             hover.frame = segmentRects()[index]
             hover.fadeBackground(to: .fillSelected, held: true)
         }
+    }
+    /// Dragged off the segment it pressed, the grey lightens; back on it, it darkens again.
+    override public func mouseDragged(with event: NSEvent) {
+        guard let pressed, pressed != selectedSegment else { return }
+        let on = segment(at: convert(event.locationInWindow, from: nil)) == pressed
+        hover.fadeBackground(to: on ? .fillSelected : nil, held: on)
     }
     override public func mouseUp(with event: NSEvent) {
         defer { pressed = nil }

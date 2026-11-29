@@ -12,7 +12,8 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     let view: NSView
     let web: WKWebView
     let address = NSTextField()
-    let designButton = PointerButton(frame: .zero)
+    let designButton = IconButton(
+        .symbol("cursorarrow.rays", String(localized: "Design Mode")), tip: "", target: nil, action: nil)
     /// The workspace's servers, shown instead of a blank page.
     let ports: PortsView
     let app: AppModel
@@ -145,14 +146,11 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         address.lineBreakMode = .byTruncatingTail
         address.bezelStyle = .roundedBezel
         designButton.setButtonType(.pushOnPushOff)
-        designButton.imagePosition = .imageOnly
-        designButton.symbolConfiguration = .chrome()
-        designButton.contentTintColor = .secondaryLabelColor
-        designButton.image = .symbol("cursorarrow.rays", String(localized: "Design Mode"))
         designButton.toolTip = String(
             localized:
                 "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)"
         )
+        designButton.setAccessibilityLabel(String(localized: "Design Mode"))   // the tip is its help, not its name
         recordButton.contentTintColor = .systemRed
         recordButton.isHidden = true
         let bar = Bar.content(

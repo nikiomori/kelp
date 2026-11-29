@@ -38,6 +38,7 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
             panel.setFrameOrigin(
                 NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - frame.height / 3 - size.height / 2))
         }
+        panel.floatIn()   // as Quick Open comes and goes
         panel.orderFrontRegardless()
         panel.makeKey()
         panel.makeFirstResponder(field)
@@ -56,7 +57,7 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
-        panel.onEscape = { [weak self] in self?.panel?.orderOut(nil) }   // what was typed stays for next time
+        panel.onEscape = { [weak self] in self?.panel?.floatAway() }   // what was typed stays for next time
         let ground = NSVisualEffectView()
         ground.material = .popover
         ground.state = .active
@@ -141,7 +142,7 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
             }
             code = nil
             field.stringValue = ""
-            panel?.orderOut(nil)
+            panel?.floatAway()
             if andOpen {
                 NSApp.activate()
                 app.workbench.bringToFront()

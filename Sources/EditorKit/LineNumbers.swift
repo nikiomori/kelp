@@ -82,7 +82,20 @@ struct LineIndex {
 final class LineNumbers: NSRulerView {
     private weak var editor: CodeEditor?
     var color = NSColor.secondaryLabelColor, current = NSColor.labelColor, background = NSColor.textBackgroundColor
-    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+    /// The pointer is over the gutter: the chevrons show at once, and fade out, with the grey, when it leaves.
+    private var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            if hovering { chevronFill = 1 }
+            // Also back at 1 it goes through the animator, which stops a fade out under way.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.duration(Motion.fast)
+                animator().chevronFill = hovering ? 1 : 0
+            }
+        }
+    }
+    /// How far the chevrons of the lines that aren't folded show (the animator steps it).
+    @objc private dynamic var chevronFill: CGFloat = 0 { didSet { needsDisplay = true } }
     /// The line under the pointer (its first character). Its chevron sits on the hover grey, so it reads as a button.
     /// The grey fades in on the line the pointer came to, and out when the pointer leaves the gutter, as a control's.
     private var hoverLine: Int? {
@@ -121,8 +134,37 @@ final class LineNumbers: NSRulerView {
     /// The line whose chevron has the grey, and how far it has faded in (the animator steps it).
     private var plateLine: Int?
     @objc private dynamic var plateFill: CGFloat = 0 { didSet { needsDisplay = true } }
+    /// The line whose chevron the pointer went down on (its first character), until it comes up.
+    private var pressedLine: Int?
+    /// The pointer is down on `plateLine`'s chevron: its plate darkens and dips at once, as a control's does, and let
+    /// go (or dragged off) it springs back a little past where it was and settles.
+    private var held = false {
+        didSet {
+            guard held != oldValue else { return }
+            needsDisplay = true
+            guard !Motion.reduced else { return }
+            let dip = Motion.pressDip(NSSize(width: Self.chevron, height: Self.chevron))
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.press * (held ? 0.3 : 0.4)
+                context.timingFunction = CAMediaTimingFunction(name: held ? .easeOut : .easeInEaseOut)
+                animator().plateScale = held ? dip : 1 + (1 - dip) * 0.3
+            } completionHandler: { [weak self] in
+                MainActor.assumeIsolated {   // AppKit ends the group on the main thread
+                    guard let self, !self.held, self.plateScale > 1 else { return }
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = Motion.press * 0.3
+                        context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                        self.animator().plateScale = 1
+                    }
+                }
+            }
+        }
+    }
+    /// The scale `plateLine`'s chevron and plate are drawn at, for the press (the animator steps it).
+    @objc private dynamic var plateScale: CGFloat = 1 { didSet { needsDisplay = true } }
     override static func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
-        key == "plateFill" || key == "barFill" ? CABasicAnimation() : super.defaultAnimation(forKey: key)
+        ["plateFill", "barFill", "chevronFill", "plateScale"].contains(key)
+            ? CABasicAnimation() : super.defaultAnimation(forKey: key)
     }
     private static let chevron: CGFloat = 14
     private static let barInset: CGFloat = 1, barWidth: CGFloat = 3, barHit: CGFloat = 8
@@ -197,7 +239,8 @@ final class LineNumbers: NSRulerView {
                     y: y0 + frag.minY + (min(frag.height, row) - size.height) / 2))
             let line = string.lineRange(for: NSRange(location: start, length: 0))
             let folded = tv.folds.fold(at: MultiCursor.lineEnd(string, start)) != nil
-            guard folded || (hovering && editor.foldRegion(line, in: string) != nil) else { return }
+            let shown = folded || hovering ? 1 : chevronFill
+            guard shown > 0, folded || editor.foldRegion(line, in: string) != nil else { return }
             let config = NSImage.SymbolConfiguration(pointSize: font.pointSize * 0.62, weight: Metrics.iconWeight)
                 .applying(.init(paletteColors: [color]))
             guard let img = NSImage.symbol(folded ? "chevron.right" : "chevron.down").withSymbolConfiguration(config)
@@ -205,20 +248,27 @@ final class LineNumbers: NSRulerView {
             let at = NSPoint(
                 x: ruleThickness - Self.chevron + (Self.chevron - img.size.width) / 2 - 2,
                 y: y0 + frag.minY + (frag.height - img.size.height) / 2)
-            if line.location == plateLine, plateFill > 0 {
-                let side = max(img.size.width, img.size.height) + Metrics.gap
+            let side = max(img.size.width, img.size.height) + Metrics.gap
+            let plate = NSRect(
+                x: at.x + img.size.width / 2 - side / 2, y: at.y + img.size.height / 2 - side / 2, width: side,
+                height: side)
+            NSGraphicsContext.saveGraphicsState()
+            let context = NSGraphicsContext.current?.cgContext
+            if line.location == plateLine, plateScale != 1 {   // dipped about the plate's middle
+                context?.translateBy(x: plate.midX, y: plate.midY)
+                context?.scaleBy(x: plateScale, y: plateScale)
+                context?.translateBy(x: -plate.midX, y: -plate.midY)
+            }
+            context?.setAlpha(shown)
+            if line.location == plateLine, plateFill > 0 || held {
                 NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current?.cgContext.setAlpha(plateFill)
-                NSColor.fillHover.setFill()
-                NSBezierPath(
-                    roundedRect: NSRect(
-                        x: at.x + img.size.width / 2 - side / 2, y: at.y + img.size.height / 2 - side / 2, width: side,
-                        height: side),
-                    xRadius: Metrics.radiusXS, yRadius: Metrics.radiusXS
-                ).fill()
+                context?.setAlpha(shown * (held ? 1 : plateFill))
+                (held ? NSColor.fillSelected : .fillHover).setFill()
+                NSBezierPath(roundedRect: plate, xRadius: Metrics.radiusXS, yRadius: Metrics.radiusXS).fill()
                 NSGraphicsContext.restoreGraphicsState()
             }
             img.draw(at: at, from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.restoreGraphicsState()
         }
         while let start = editor.lineIndex.start(ofLine: number, in: string), start < string.length,
             start <= NSMaxRange(visible)
@@ -286,8 +336,9 @@ final class LineNumbers: NSRulerView {
         wedge.fill()
     }
 
-    /// A click on a line's chevron (anywhere on the gutter beside a foldable line) folds or opens its block. At the far
-    /// left, on a change's bar, it shows that change.
+    /// A click on a line's chevron (anywhere on the gutter beside a foldable line) folds or opens its block, as a
+    /// button does: held, its plate darkens and dips; let go on its line, it folds and springs back; dragged off, it
+    /// lightens and nothing happens. At the far left, on a change's bar, it shows that change.
     override func mouseDown(with event: NSEvent) {
         guard let editor, let line = lineStart(at: event) else { return }
         if let number = changeLine(at: event, start: line), let mark = editor.changeMark(onLine: number) {
@@ -296,7 +347,25 @@ final class LineNumbers: NSRulerView {
                 mark, NSRect(x: 0, y: clicked - Self.barHit / 2, width: Self.barHit, height: Self.barHit), self)
             return
         }
-        editor.toggleFold(line: line)
+        pressedLine = line.location
+        plateLine = line.location
+        held = true
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let pressed = pressedLine else { return }
+        held = onLine(event, pressed)
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard let pressed = pressedLine else { return }
+        let fold = held && onLine(event, pressed)
+        pressedLine = nil
+        held = false
+        if fold, let line = lineStart(at: event) { editor?.toggleFold(line: line) }
+    }
+
+    /// Whether `event` is on the gutter beside the line starting at `line`.
+    private func onLine(_ event: NSEvent, _ line: Int) -> Bool {
+        bounds.contains(convert(event.locationInWindow, from: nil)) && lineStart(at: event)?.location == line
     }
 
     /// The 0-based number of the line starting at `start`, when the pointer is on its change bar at the far left.

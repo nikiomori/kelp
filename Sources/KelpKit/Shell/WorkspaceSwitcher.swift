@@ -88,7 +88,8 @@ final class WorkspaceSwitcher {
         _ = Task { [weak self] in
             try await Task.sleep(for: .seconds(Motion.fast))
             guard self?.panel === floating else { return }
-            Self.comeIn(floating, over: window)
+            floating.floatIn()   // as every floating panel comes and goes
+            window.addChildWindow(floating, ordered: .above)
             UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.hintsKey) + 1, forKey: Self.hintsKey)
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .mouseMoved, .leftMouseDown]) {
@@ -101,39 +102,6 @@ final class WorkspaceSwitcher {
             MainActor.assumeIsolated { self?.close() }   // queue: .main
         }
         return first
-    }
-
-    /// Brings the panel on screen faint and a little high, then down into place.
-    private static func comeIn(_ floating: NSPanel, over window: NSWindow) {
-        let end = floating.frame
-        guard !Motion.reduced else { return window.addChildWindow(floating, ordered: .above) }
-        floating.setFrame(end.offsetBy(dx: 0, dy: Metrics.gapWide), display: false)
-        floating.alphaValue = 0
-        window.addChildWindow(floating, ordered: .above)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.base
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            floating.animator().setFrame(end, display: true)
-            floating.animator().alphaValue = 1
-        }
-    }
-
-    /// Takes the panel away a little quicker than it came. The switch itself happens at once, without waiting for this.
-    private static func goAway(_ shown: NSPanel) {
-        guard shown.isVisible, !Motion.reduced else {
-            shown.parent?.removeChildWindow(shown)
-            return shown.orderOut(nil)
-        }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.fast
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            shown.animator().alphaValue = 0
-        } completionHandler: {
-            MainActor.assumeIsolated {   // AppKit runs the completion handler on the main thread
-                shown.parent?.removeChildWindow(shown)
-                shown.orderOut(nil)
-            }
-        }
     }
 
     /// The panel's frame: over the window's middle, a little high, and kept on screen when the window is partly off it.
@@ -220,7 +188,7 @@ final class WorkspaceSwitcher {
         monitor = nil
         if let resigned { NotificationCenter.default.removeObserver(resigned) }
         resigned = nil
-        if let shown = panel { Self.goAway(shown) }
+        panel?.floatAway()   // the switch itself happens at once, without waiting for this
         panel = nil
         rows = []
         items = []

@@ -1,7 +1,7 @@
 import AppKit
 
 /// A borderless button that answers the pointer as Kelp's controls do. Under the pointer a grey fill fades in
-/// (`fillHover`), when held it darkens (`fillSelected`), and a click dips it and springs it back. It is for chips,
+/// (`fillHover`); held, it darkens (`fillSelected`) and dips at once, and let go it springs back. It is for chips,
 /// badges, words and glyphs that act (the branch chip, "+12 −3", Fetch, a tab's ✕); an icon alone is `IconButton`,
 /// which is one of these.
 @MainActor
@@ -14,7 +14,13 @@ open class PointerButton: NSButton {
             onHover?(hovering)
         }
     }
-    private var pressed = false { didSet { if pressed != oldValue { showFill() } } }
+    private var pressed = false {
+        didSet {
+            guard pressed != oldValue else { return }
+            showFill()
+            if pressed { pressDown() } else { pressUp() }
+        }
+    }
     /// Called when the pointer came onto the button (true) or left (false), for a badge that says more under the
     /// pointer.
     public var onHover: ((Bool) -> Void)?
@@ -133,16 +139,23 @@ open class PointerButton: NSButton {
         hovering = false
         pressed = false
     }
+    /// Hidden, it hears no exit: it would come back grey under a pointer long gone.
+    override open func viewDidHide() {
+        super.viewDidHide()
+        hovering = false
+        pressed = false
+    }
     override open var isEnabled: Bool { didSet { showFill() } }
 
-    /// AppKit says when the button is held down (and let go, or dragged off).
+    /// AppKit says when the button is held down (and let go, or dragged off): it darkens and dips, and springs back.
     override open func highlight(_ flag: Bool) {
         super.highlight(flag)
         pressed = flag
     }
 
     override open func sendAction(_ action: Selector?, to target: Any?) -> Bool {
-        pressBounce()
+        if layer?.animation(forKey: "press") == nil { pressBounce() }   // a press with no hold: a key, VoiceOver
+        defer { hovering = pointerInside }   // a menu it opened kept the exit from it
         return super.sendAction(action, to: target)
     }
 
@@ -160,10 +173,9 @@ open class PointerButton: NSButton {
             return
         }
         if let tints { contentTintColor = hovering || pressed ? tints.hover : tints.rest }
-        // The hover fill goes a step past what the button rests on, so a pill on the hover grey darkens under the
-        // pointer instead of staying as it was.
-        let hover: NSColor = restFill == nil || restFill === NSColor.fillRest ? .fillHover : .fillSelected
-        fadeBackground(to: !isEnabled ? restFill : pressed ? .fillSelected : hovering ? hover : restFill, held: pressed)
+        let fill = NSColor.pointerFills(past: restFill)
+        fadeBackground(
+            to: !isEnabled ? restFill : pressed ? fill.press : hovering ? fill.hover : restFill, held: pressed)
     }
     override open func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -224,6 +236,11 @@ open class PointerPopUpButton: NSPopUpButton {
         super.viewDidMoveToWindow()
         hovering = false
     }
+    /// The menu tracks the pointer until it closes, and the exit from the button goes to it.
+    override open func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        hovering = pointerInside
+    }
 }
 
 /// A custom clickable view (a pill, a capsule, a row drawn by hand) that answers the pointer like `PointerButton`.
@@ -233,7 +250,13 @@ open class PointerPopUpButton: NSPopUpButton {
 open class PointerControl: NSControl {
     private var area: NSTrackingArea?
     public private(set) var hovering = false { didSet { if hovering != oldValue { refreshPointer() } } }
-    public private(set) var pressed = false { didSet { if pressed != oldValue { refreshPointer() } } }
+    public private(set) var pressed = false {
+        didSet {
+            guard pressed != oldValue else { return }
+            refreshPointer()
+            if pressed { pressDown() } else { pressUp() }
+        }
+    }
     /// The fill the control rests on (nil for none); hover and press go a step past it.
     public var restFill: NSColor? { didSet { refreshPointer() } }
 
@@ -254,9 +277,11 @@ open class PointerControl: NSControl {
     /// What a click does: by default, it calls `onClick`.
     open func clicked() { onClick?() }
 
-    /// How the control shows the pointer: by default, a fill that fades.
+    /// How the control shows the pointer: by default, a fill that fades, none while it's disabled.
     open func showPointer(hovering: Bool, pressed: Bool) {
-        fadeBackground(to: pressed ? .fillSelected : hovering ? .fillHover : restFill, held: pressed)
+        let fill = NSColor.pointerFills(past: restFill)
+        fadeBackground(
+            to: !isEnabled ? restFill : pressed ? fill.press : hovering ? fill.hover : restFill, held: pressed)
     }
     public func refreshPointer() { showPointer(hovering: hovering, pressed: pressed) }
 
@@ -276,35 +301,77 @@ open class PointerControl: NSControl {
         super.viewDidMoveToWindow()
         hovering = false
         pressed = false
+        holding = false
     }
+    /// Hidden, it hears no exit: it would come back grey under a pointer long gone.
+    override open func viewDidHide() {
+        super.viewDidHide()
+        hovering = false
+        pressed = false
+        holding = false
+    }
+    override open var isEnabled: Bool { didSet { refreshPointer() } }
     override open func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         refreshPointer()
     }
     override open var mouseDownCanMoveWindow: Bool { false }
 
-    /// When held, the control darkens; let go inside, it springs and acts; dragged off and let go, nothing happens.
+    /// When held, the control darkens and dips; let go inside, it springs back and acts; dragged off, it lightens and
+    /// springs back, and let go there nothing happens.
     override open func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
+        holding = true
         pressed = true
-        while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
-            let inside = bounds.contains(convert(next.locationInWindow, from: nil))
-            if next.type == .leftMouseDragged {
-                pressed = inside
-                continue
-            }
-            pressed = false
-            if inside {
-                pressBounce()
-                clicked()
-            }
-            return
-        }
-        pressed = false
     }
+    override open func mouseDragged(with event: NSEvent) {
+        if holding { pressed = bounds.contains(convert(event.locationInWindow, from: nil)) }
+    }
+    override open func mouseUp(with event: NSEvent) {
+        guard holding else { return }
+        holding = false
+        pressed = false
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { clicked() }
+    }
+    /// The pointer went down on the control and hasn't come up yet, on it or off it.
+    private var holding = false
 
     override open func accessibilityPerformPress() -> Bool {
         clicked()
         return true
+    }
+
+    // With Full Keyboard Access, Tab reaches the control, its ring follows its corners, and Space or Return presses it.
+    override open var acceptsFirstResponder: Bool { isEnabled && NSApp.isFullKeyboardAccessEnabled }
+    override open var focusRingMaskBounds: NSRect { bounds }
+    override open func drawFocusRingMask() {
+        let radius = layer?.cornerRadius ?? 0
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+    }
+    override open func keyDown(with event: NSEvent) {
+        guard isEnabled, event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+            [" ", "\r", "\u{3}"].contains(event.charactersIgnoringModifiers)
+        else { return super.keyDown(with: event) }
+        pressBounce()
+        clicked()
+    }
+}
+
+extension NSView {
+    /// Whether the pointer is over the view now, for a hover that a menu or a hide kept the exit from.
+    var pointerInside: Bool {
+        guard let window, !isHiddenOrHasHiddenAncestor else { return false }
+        return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+}
+
+extension NSColor {
+    /// The fills a control on `rest` shows under the pointer and held: a step past it, so a pill already grey darkens
+    /// under the pointer instead of staying as it was, and one on the chosen grey (an option that's on) goes to
+    /// `fillPressed`.
+    static func pointerFills(past rest: NSColor?) -> (hover: NSColor, press: NSColor) {
+        if rest == nil || rest === NSColor.fillRest { return (.fillHover, .fillSelected) }
+        if rest === NSColor.fillSelected { return (.fillPressed, .fillPressed) }
+        return (.fillSelected, .fillSelected)
     }
 }
