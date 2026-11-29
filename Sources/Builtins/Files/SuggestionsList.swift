@@ -67,7 +67,8 @@ struct SuggestionsList: View {
             String(localized: "Predict the next edit"),
             isOn: Binding(get: { on && wanted }, set: { app.settings.set(SettingKeys.nextEdit, $0) })
         )
-        .toggleStyle(.switch).controlSize(switches).padding(.horizontal, Metrics.gap).padding(.top, Metrics.gap).disabled(!on)
+        .toggleStyle(.switch).controlSize(switches).padding(.horizontal, Metrics.gap).padding(.top, Metrics.gap)
+        .disabled(!on)
         if on, wanted {
             HStack(spacing: Metrics.gap) {
                 switch suggestions.nextEditSetup {

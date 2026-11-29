@@ -6,7 +6,8 @@ import SwiftUI
 public protocol Hoverable: AnyObject { func setHover(_ on: Bool) }
 
 /// A row of an inspector list. It draws the system's selection colour on a rounded rect (continuous corners, as its
-/// hover's) inset 6 from the sides and 1 from its neighbours, and passes the pointer on to a `Hoverable` cell. The selection pill is the sidebar's alone.
+/// hover's) inset 6 from the sides and 1 from its neighbours, and passes the pointer on to a `Hoverable` cell. The
+/// selection pill is the sidebar's alone.
 /// A palette's row (Spotlight's) asks for its own inset and corner, a fixed selection colour that stays emphasised in a
 /// panel that isn't key, the pointer even while another window has the keyboard, and which rows light up at all.
 /// Rows that belong together sit on a `Card`, the sidebar's look for a project: one quiet shape under all of them.
