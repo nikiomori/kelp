@@ -105,7 +105,7 @@ public enum Motion {
     // come in on it, and what leaves goes in about two thirds of that, because nobody waits to watch it go.
     public nonisolated static let fast: TimeInterval = 0.12   // hover, icons moving, the picture of what went fading
     public nonisolated static let base: TimeInterval = 0.18   // a panel sliding
-    public nonisolated static let slow: TimeInterval = 0.17   // a banner fading: two thirds of what it took to come in
+    public nonisolated static let leave: TimeInterval = 0.17   // a banner going: two thirds of what it took to come in
     public nonisolated static let appear: TimeInterval = 0.24   // a row, a banner or Quick Open coming in, the glow
     // A panel of its own (Quick Open) comes in from this a little smaller, about its top, and goes to `goneScale`.
     public static let comeScale: CGFloat = 0.97

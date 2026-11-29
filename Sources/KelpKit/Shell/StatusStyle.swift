@@ -149,7 +149,7 @@ package final class StatusMark: NSView {
         // A reused cell that is being filled shows at once. A mark that goes away (a done one that was read) fades
         // where it stood as a ghost, because a fade on its own layer, hidden at once, never showed.
         if window != nil, !isHidden, shown == nil, let parent = superview {
-            leaveGhost(in: parent, duration: Motion.slow)
+            leaveGhost(in: parent, duration: Motion.leave)
         } else if window != nil {
             crossfade()
         }

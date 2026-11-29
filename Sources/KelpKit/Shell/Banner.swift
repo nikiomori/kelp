@@ -265,7 +265,7 @@ private final class BannerCard: NSView {
         leaving = true
         leaveAt = nil
         NSAnimationContext.runAnimationGroup({
-            $0.duration = Motion.duration(Motion.slow)
+            $0.duration = Motion.duration(Motion.leave)
             $0.timingFunction = CAMediaTimingFunction(name: .easeIn)   // what leaves eases in, what comes eases out
             animator().alphaValue = 0
         }) { [weak self] in

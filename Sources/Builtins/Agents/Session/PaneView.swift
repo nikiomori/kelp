@@ -226,7 +226,7 @@ final class PaneView: NSView {
                 // bar isn't cut off in a single frame.
                 endedLeaving = true
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = Motion.slow
+                    ctx.duration = Motion.leave
                     ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     endedBar.animator().alphaValue = 0
                 } completionHandler: { [weak self] in
