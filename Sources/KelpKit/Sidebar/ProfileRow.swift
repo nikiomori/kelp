@@ -43,6 +43,9 @@ final class ProfileRow: NSView {
         } changed: { [weak self] _ in
             self?.mark()
         }
+        // The accent colour chosen in System Settings changes no appearance: the ring follows it here.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(paintRing), name: NSColor.systemColorsDidChangeNotification, object: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -72,8 +75,12 @@ final class ProfileRow: NSView {
             SettingsWindow.show(app, section: "profiles")
         }
         stack.addArrangedSubview(add)
-        effectiveAppearance.performAsCurrentDrawingAppearance { ring.borderColor = NSColor.controlAccentColor.cgColor }
+        paintRing()
         mark(gliding: false)
+    }
+
+    @objc private func paintRing() {
+        effectiveAppearance.performAsCurrentDrawingAppearance { ring.borderColor = NSColor.controlAccentColor.cgColor }
     }
 
     /// Marks the shown profile's avatar, the ring gliding there from the one before over the list's slide.
