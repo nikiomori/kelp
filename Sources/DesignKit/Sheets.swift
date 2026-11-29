@@ -7,12 +7,13 @@ private var sheetWindow: NSWindow? {
     NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
 }
 
-/// Runs an alert as a sheet on the front window and waits (native, with no nested modal loop). Every question in the
-/// app goes here, and none has a destructive default (`noDestructiveDefault`).
+/// Runs an alert as a sheet on the front window, or on `window` when the question is about what that window shows,
+/// and waits (native, with no nested modal loop). Every question in the app goes here, and none has a destructive
+/// default (`noDestructiveDefault`).
 @MainActor
-public func runSheet(_ alert: NSAlert) async -> NSApplication.ModalResponse {
+public func runSheet(_ alert: NSAlert, on window: NSWindow? = nil) async -> NSApplication.ModalResponse {
     alert.noDestructiveDefault()
-    guard let window = sheetWindow else { return alert.runModal() }
+    guard let window = window ?? sheetWindow else { return alert.runModal() }
     return await withCheckedContinuation { c in alert.beginSheetModal(for: window) { c.resume(returning: $0) } }
 }
 
