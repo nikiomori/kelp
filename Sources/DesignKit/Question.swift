@@ -60,7 +60,7 @@ public func askSecret(_ question: String, detail: String, action: String, placeh
 /// A question sheet's field or pop-up: as wide as every other question's (`Metrics.alertAccessory`), and as tall as it
 /// draws itself, so a rename, a key and a choice stand alike.
 @MainActor
-func accessory<Field: NSView>(_ field: Field, width: CGFloat = Metrics.alertAccessory) -> Field {
+public func accessory<Field: NSView>(_ field: Field, width: CGFloat = Metrics.alertAccessory) -> Field {
     field.frame.size = NSSize(width: width, height: field.fittingSize.height)
     return field
 }

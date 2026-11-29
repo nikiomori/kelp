@@ -106,7 +106,7 @@ final class ReplaceSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private let go = NSButton(title: "", target: nil, action: nil)
     /// The table's rows. Each row is a file, or one match in a file.
     private let rows: [(file: Int, match: Int?)]
-    private static let width: CGFloat = 640   // wider than a form, to fit the lines of code it lists
+    private static let width = Metrics.sheetWide   // wider than a form, to fit the lines of code it lists
 
     init(_ files: [ReplaceFile], leftOut: Int) {
         self.files = files

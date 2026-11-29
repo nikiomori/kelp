@@ -118,7 +118,9 @@ package enum Banner {
 /// One banner: the icon (an agent's, or the info or warning sign), what happened and where, the text, and its buttons.
 @MainActor
 private final class BannerCard: NSView {
-    private static let width: CGFloat = 340   // every banner's
+    private static let width = Metrics.bannerWidth
+    /// Where the words wrap: the card's width less its insets, the icon, the ✕ and the gaps between them.
+    static let lineWidth = Metrics.bannerWidth - 88
     let stays: Bool
     /// True once the banner is on its way out.
     private(set) var leaving = false
@@ -151,8 +153,8 @@ private final class BannerCard: NSView {
             symbol.imageScaling = .scaleProportionallyUpOrDown
         }
         NSLayoutConstraint.activate([
-            symbol.widthAnchor.constraint(equalToConstant: icon == nil ? 16 : 24),
-            symbol.heightAnchor.constraint(equalToConstant: icon == nil ? 16 : 24)
+            symbol.widthAnchor.constraint(equalToConstant: icon == nil ? Metrics.iconSlot : Metrics.bannerIcon),
+            symbol.heightAnchor.constraint(equalToConstant: icon == nil ? Metrics.iconSlot : Metrics.bannerIcon)
         ])
         var lines: [NSView] = []
         if let title {
@@ -161,7 +163,7 @@ private final class BannerCard: NSView {
             heading.font = .ui(TextSize.body, weight: .semibold)
             heading.maximumNumberOfLines = 2
             heading.cell?.truncatesLastVisibleLine = true
-            heading.preferredMaxLayoutWidth = 252
+            heading.preferredMaxLayoutWidth = Self.lineWidth
             lines.append(heading)
         }
         if let subtitle, !subtitle.isEmpty {
@@ -176,7 +178,7 @@ private final class BannerCard: NSView {
         body.textColor = title == nil ? .labelColor : .secondaryLabelColor
         body.isSelectable = true
         body.maximumNumberOfLines = title == nil ? 0 : 3
-        body.preferredMaxLayoutWidth = 252   // the card's 340 less its insets, the icon, the ✕ and the gaps between them
+        body.preferredMaxLayoutWidth = Self.lineWidth
         body.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)   // keeps the words, not a sliver
         lines.append(body)
         let words = NSStackView(views: lines)

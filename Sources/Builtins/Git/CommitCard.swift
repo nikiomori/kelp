@@ -92,7 +92,7 @@ final class CommitCardView: NSView {
     }
     var onInside: ((Bool) -> Void)?
     var onAction: ((Action) -> Void)?
-    static let width: CGFloat = 320
+    static let width = Metrics.popoverWide
     /// The author's picture, or the author's initial until it comes (or when the forge has none).
     let avatar = NSImageView()
 
