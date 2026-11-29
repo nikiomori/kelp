@@ -128,7 +128,8 @@ struct SettingRow: View {
             }
         case .enum where spec.look == .segments:
             // The segments sit beside the label, as a menu would, because a segmented picker of its own goes under a
-            // two-line label.
+            // two-line label. They and the title are centred on each other: the segments have no text baseline, so by
+            // baseline they hung under the title.
             let options = Self.shown(Self.options(spec), string() ?? "")
             LabeledContent {
                 Segments(
@@ -136,9 +137,11 @@ struct SettingRow: View {
                     name: loc(spec.title),
                     selection: Binding(
                         get: { options.firstIndex(of: string() ?? "") ?? -1 },
-                        set: { if options.indices.contains($0) { put(.string(options[$0])) } }))
+                        set: { if options.indices.contains($0) { put(.string(options[$0])) } })
+                )
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
-                title
+                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }
         case .enum:
             Picker(selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) })) {
@@ -170,11 +173,14 @@ struct SettingRow: View {
                 title
             }
         case .string, .unknown:
+            // Centred on each other, as the number row is: by baseline, the title rode above the field's text.
             LabeledContent {
                 SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc)).frame(
-                    width: 220)
+                    width: 220
+                )
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
-                title
+                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }
         }
     }

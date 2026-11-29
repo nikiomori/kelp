@@ -14,7 +14,9 @@ public struct HelpMark: View {
         }
         .buttonStyle(PointerButtonStyle(flush: true)).padding(.vertical, -3)   // so the row keeps its height
         .help(text)
-        .accessibilityLabel(text)
+        // Named as the system's ⓘ is, with the help as its hint: as its name, the whole paragraph was read first.
+        .accessibilityLabel(String(localized: "More Info"))
+        .accessibilityHint(text)
         .popover(isPresented: $shown, arrowEdge: .bottom) {
             Text(text).font(.ui(TextSize.row)).fixedSize(horizontal: false, vertical: true)
                 .frame(width: Metrics.popoverWidth, alignment: .leading).padding(Metrics.inset)

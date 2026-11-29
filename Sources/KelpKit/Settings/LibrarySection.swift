@@ -5,6 +5,8 @@ import SwiftUI
 /// Settings › Extensions › Library. It lists what github.com/nikiomori/kelp-extensions holds, read when the pane
 /// shows, to install or bring up to date.
 struct LibrarySection: View {
+    /// Over the list: Settings › Extensions' Installed | Library switch.
+    let header: AnyView
     @Environment(AppModel.self) private var app
     private var registry: ExtensionRegistry { app.extensions }
     @State private var entries: [ExtensionLibrary.Entry]?
@@ -53,6 +55,8 @@ struct LibrarySection: View {
                     .onAppear { wait = whileSlow { withAnimation(Self.swap) { slow = true } } }
                     .onDisappear { wait?.cancel() }
             }
+        } header: {
+            header
         } footer: {
             HStack {
                 Text(

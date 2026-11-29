@@ -161,6 +161,17 @@ final class StickyLines: NSView {
 }
 
 extension CodeEditor {
+    /// Whether the cursor's line is marked: tinted, and ticked beside the scroller. A sample nobody types in (Settings
+    /// › Editor's) has no cursor to show.
+    public var marksCursor: Bool {
+        get { textView.marksCursor }
+        set {
+            textView.marksCursor = newValue
+            textView.needsDisplay = true
+            refreshScrollMarks()
+        }
+    }
+
     /// How many lines up a scope is looked for, at most.
     private static let stickyReach = 600
 
@@ -176,7 +187,10 @@ extension CodeEditor {
         // Problems go last, over what they share a pixel with.
         ticks += problems.map { ($0.line, $0.isError ? NSColor.textRed : NSColor.textOrange, ScrollMarks.Form.problem) }
         ticks.reverse()
-        ticks.append((lineIndex.line(at: textView.selectedRange().location, in: string), .tertiaryLabelColor, .line))
+        if textView.marksCursor {
+            ticks.append(
+                (lineIndex.line(at: textView.selectedRange().location, in: string), .tertiaryLabelColor, .line))
+        }
         (scroll as? EditorScrollView)?.marks.lines = lineCount
         (scroll as? EditorScrollView)?.marks.ticks = ticks
     }

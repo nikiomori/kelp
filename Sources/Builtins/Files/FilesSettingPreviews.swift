@@ -14,10 +14,7 @@ struct EditorSample: NSViewRepresentable {
     /// The editor sample as a settings section's preview, framed like the terminal's preview.
     static func card() -> AnyView {
         AnyView(
-            EditorSample().frame(height: 132).clipShape(
-                RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-            )
-            .overlay(
+            EditorSample().overlay(
                 RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).strokeBorder(
                     Color.primary.opacity(0.12))))
     }
@@ -33,9 +30,38 @@ struct EditorSample: NSViewRepresentable {
         """
 
     func makeCoordinator() -> CodeEditor {
-        CodeEditor(text: Self.sample, url: URL(fileURLWithPath: "/sample.swift"), editable: false)
+        let editor = CodeEditor(text: Self.sample, url: URL(fileURLWithPath: "/sample.swift"), editable: false)
+        editor.marksCursor = false   // nobody types here, so there is no line of theirs to mark
+        return editor
     }
-    func makeNSView(context: Context) -> NSView { context.coordinator.view }
+    /// Clipped to its card's corners by its layer, because SwiftUI's clip shape doesn't reach into an AppKit view: the
+    /// last line and the scroller's marks drew past the card.
+    func makeNSView(context: Context) -> NSView {
+        let view = context.coordinator.view
+        view.wantsLayer = true
+        view.layer?.cornerRadius = Metrics.radiusMD
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        return view
+    }
+
+    /// As tall as the sample's lines at the editor's font, with the text's margins, so every line shows whole. The
+    /// height is the scroll view's own measure for that much text, so a horizontal scroller that takes room (Show
+    /// scroll bars: Always, or a mouse) adds its height instead of covering the last line.
+    /// Limit: a line wrapped by "Wrap long lines" takes a row more, and the last row is then cut off.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+        guard let scroll = nsView as? NSScrollView else { return nil }
+        let margin = (scroll.documentView as? NSTextView)?.textContainerInset.height ?? 0
+        let line = NSLayoutManager().defaultLineHeight(for: CodeEditor.font) + CodeEditor.lineExtra
+        let lines = Self.sample.split(separator: "\n", omittingEmptySubsequences: false).count
+        let text = NSSize(
+            width: proposal.replacingUnspecifiedDimensions().width, height: ceil(CGFloat(lines) * line + 2 * margin))
+        let frame = NSScrollView.frameSize(
+            forContentSize: text, horizontalScrollerClass: scroll.hasHorizontalScroller ? NSScroller.self : nil,
+            verticalScrollerClass: nil, borderType: scroll.borderType, controlSize: .regular,
+            scrollerStyle: scroll.scrollerStyle)
+        return CGSize(width: text.width, height: frame.height)
+    }
 
     func updateNSView(_ view: NSView, context: Context) {
         let editor = context.coordinator
