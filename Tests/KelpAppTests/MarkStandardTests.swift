@@ -86,7 +86,7 @@ func aFilesRowShowsItsLetterOrTheChangedDot(mark: String, letter: String, dot: B
     let cell = FileRowCell()
     cell.show("a", icon: NSImage(), badge: (mark, .secondaryLabelColor), dimmed: false)
     let shown = try #require(all(cell).compactMap { $0 as? GitLetter }.first)
-    #expect(shown.letter == letter)
+    #expect(shown.letter == letter && !shown.isBezeled && !shown.isEditable)   // a label, not a field
     #expect(all(cell).compactMap { $0 as? Dot }.first?.isHidden == !dot)
     if dot { #expect(shown.accessibilityLabel() == "Has changes") }
 }
