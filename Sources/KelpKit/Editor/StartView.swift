@@ -157,8 +157,8 @@ final class StartView: NSView {
 
     private let stack = NSStackView()
     // The page's own measures, where no token is the one it has: the hero's blocks stand 24 apart (and in from the
-    // page's edges), a line under the hero 16, the hero's frame is a hero tile (its `iconHero` symbol and a project's icon
-    // drawn up to it), and it sits 30 over the middle.
+    // page's edges), a line under the hero 16, the hero's frame is a hero tile (its `iconHero` symbol and a project's
+    // icon drawn up to it), and it sits 30 over the middle.
     private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero = Metrics.tileHero
     private static let column: CGFloat = 460   // the page's column of tiles and choices
     private static let lift: CGFloat = 30
@@ -245,8 +245,7 @@ final class StartView: NSView {
         var all: [AgentTile] = agents.prefix(NewTabChoices.shown).map { agent in
             let key = agent.id == def ? NewTabChoices.defaultKey(app).map(KeyBindings.display) : nil
             let tile = AgentTile(
-                image: app.catalog.icon(agent.id, size: Metrics.iconEmpty), title: agent.name, key: key,
-                isDefault: agent.id == def
+                image: app.catalog.icon(agent.id, size: Metrics.iconEmpty), title: agent.name, key: key
             ) { [weak self] in
                 self?.start(agent.id)
             }
@@ -260,7 +259,7 @@ final class StartView: NSView {
             all.append(
                 AgentTile(
                     image: .symbol("square.grid.2x2"), title: String(localized: "Agent Catalog…"), key: nil,
-                    isDefault: false, action: catalog))
+                    action: catalog))
         } else {
             weak var tile: AgentTile?
             let icons = rest.prefix(3).map { app.catalog.icon($0.id, size: Metrics.iconMenu) }

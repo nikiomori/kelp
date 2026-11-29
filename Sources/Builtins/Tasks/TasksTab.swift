@@ -108,7 +108,7 @@ final class TasksController: NSViewController {
             rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
             rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),
-            rule.widthAnchor.constraint(equalToConstant: 1),
+            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
             bars.topAnchor.constraint(equalTo: bar.bottomAnchor),
             bars.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
             bars.trailingAnchor.constraint(equalTo: root.trailingAnchor),

@@ -38,7 +38,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         glyph.contentTintColor = .secondaryLabelColor
         plate.wantsLayer = true
         plate.layer?.cornerRadius = Metrics.radiusSM
-        plate.layer?.borderWidth = 1
+        plate.layer?.borderWidth = Metrics.hairline
         title.font = .ui(TextSize.body)   // regular, as every name in this column: semibold means news
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

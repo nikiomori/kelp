@@ -89,7 +89,7 @@ final class SplitPushButton: NSButton {
             arrow.heightAnchor.constraint(equalToConstant: Self.arrowSize.height),
             divider.trailingAnchor.constraint(equalTo: arrow.leadingAnchor, constant: -2),
             divider.centerYAnchor.constraint(equalTo: centerYAnchor),
-            divider.widthAnchor.constraint(equalToConstant: 1),
+            divider.widthAnchor.constraint(equalToConstant: Metrics.hairline),
             divider.heightAnchor.constraint(equalToConstant: Self.dividerHeight),
             ring.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.inset),
             ring.centerYAnchor.constraint(equalTo: centerYAnchor)

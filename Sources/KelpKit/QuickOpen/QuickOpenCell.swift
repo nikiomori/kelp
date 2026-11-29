@@ -14,7 +14,7 @@ final class QuickOpenCell: PaletteCell {
     private let markBox = NSView()
     let title = NSTextField(labelWithString: "")
     let detail = NSTextField(labelWithString: "")
-    let key = NSTextField(labelWithString: "")
+    let key = NSTextField.keyHint("")
     let kind = NSTextField(labelWithString: "")
     /// After a setting's value: its choices open from the row. A drawn chevron, as everywhere else, not a typed "›".
     let chevron = NSImageView(image: .symbol("chevron.right"))
@@ -36,9 +36,6 @@ final class QuickOpenCell: PaletteCell {
         tick.contentTintColor = .themeAccent
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         chevron.contentTintColor = .secondaryLabelColor
-        key.font = .ui(TextSize.caption)   // a key hint (README: caption)
-        key.textColor = .secondaryLabelColor
-        key.setContentCompressionResistancePriority(.required, for: .horizontal)
         key.setContentHuggingPriority(.required, for: .horizontal)
         // One line, as in Xcode's Open Quickly: the name, then where it is in grey, which is cut first.
         title.setContentCompressionResistancePriority(.init(260), for: .horizontal)

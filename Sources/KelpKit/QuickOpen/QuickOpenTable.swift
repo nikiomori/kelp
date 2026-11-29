@@ -105,7 +105,7 @@ extension QuickOpen {
             let heading = NSTextField(labelWithString: loc(group))
             heading.font = .ui(TextSize.caption, weight: .semibold)
             heading.textColor = .secondaryLabelColor
-            let spinner = NSProgressIndicator.small()
+            let spinner = NSProgressIndicator.mini()   // a row's wait, inline
             spin(spinner, reading)
             let header = NSStackView(views: [heading, spinner])
             header.spacing = Metrics.gap

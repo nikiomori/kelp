@@ -259,7 +259,8 @@ final class CountBadge: NSView {
     private let capsule = CountCapsule(.badge), dot = Dot(.systemGray)
     /// The capsule's ring, and a solid base under it: a wide count (or one at a larger Text size) sits on the glyph,
     /// and through the see-through grey the glyph's strokes showed behind the digits.
-    private let ring = CALayer(), ringFill = CALayer(), base = CALayer()
+    let ring = CALayer()
+    private let ringFill = CALayer(), base = CALayer()
     var badge: PanelBadge? {
         didSet {
             guard badge != oldValue else { return }
@@ -274,9 +275,14 @@ final class CountBadge: NSView {
             dot.color = badge?.alert == true ? .systemRed : .systemGray
             capsule.isHidden = number == nil
             dot.isHidden = number != nil
+            wide.isActive = number != nil
+            narrow.isActive = number == nil
             needsDisplay = true
         }
     }
+    /// As wide as what shows: the capsule with its digits, or the dot.
+    private lazy var wide = widthAnchor.constraint(equalTo: capsule.widthAnchor)
+    private lazy var narrow = widthAnchor.constraint(equalTo: dot.widthAnchor)
     /// True on the chosen icon, where the ring shows.
     var chosen = false { didSet { if chosen != oldValue { needsDisplay = true } } }
     init() {
@@ -289,18 +295,12 @@ final class CountBadge: NSView {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
             NSLayoutConstraint.activate([
-                part.centerXAnchor.constraint(equalTo: centerXAnchor),
-                part.centerYAnchor.constraint(equalTo: centerYAnchor),
-                part.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor),
-                part.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor)
+                part.leadingAnchor.constraint(equalTo: leadingAnchor),
+                part.centerYAnchor.constraint(equalTo: centerYAnchor)
             ])
         }
-        // As wide as what shows: the capsule's digits, or the dot.
-        NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalTo: capsule.widthAnchor).withPriority(
-                NSLayoutConstraint.Priority.defaultLow.rawValue),
-            heightAnchor.constraint(equalTo: capsule.heightAnchor)
-        ])
+        heightAnchor.constraint(equalTo: capsule.heightAnchor).isActive = true
+        wide.isActive = true
     }
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }   // clicks go to the icon

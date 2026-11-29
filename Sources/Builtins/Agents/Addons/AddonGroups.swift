@@ -31,6 +31,13 @@ struct AddonGroup: Hashable {
         case .agent: String(localized: "Built in")
         }
     }
+    /// Whether the group's line shows where its items come from. It doesn't where its name already says only that
+    /// ("Kelp", "This project", "Plugins", "Built in"); a group named for an agent, or "Yours" and "claude.ai", whose
+    /// source's words say more than the name, shows it.
+    var showsSource: Bool {
+        guard let source, plugin == nil else { return false }
+        return agent != nil || ![.kelp, .project, .plugin, .agent].contains(source)
+    }
     /// The groups of the person's own skills and of the project's skills start open. The other groups hold many
     /// items, so they start folded until clicked.
     var openAtFirst: Bool { kind == .skill && plugin == nil && (source == .yours || source == .project) }

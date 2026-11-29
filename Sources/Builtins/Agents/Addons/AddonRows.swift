@@ -57,7 +57,7 @@ struct AddonRows {
         var views: [NSView] = [chevron]
         if let agent = addonGroup.agent { views += faces([agent]).map { [$0] } ?? [] }
         views += [name, NSView()]
-        if let source = addonGroup.source, addonGroup.plugin == nil { views.append(scope(source)) }
+        if let source = addonGroup.source, addonGroup.showsSource { views.append(scope(source)) }
         if count > 0 { views.append(digits(AddonGroups.countAndTokens(count, tokens))) }
         if let off, let key = addonGroup.key { views.append(toggle(key, on: !off, name: title)) }
         let row = line(views, inset: Self.inset(addonGroup.plugin == nil ? 0 : 1))
@@ -133,7 +133,7 @@ struct AddonRows {
         control.toolTip = on ? String(localized: "On in this project") : String(localized: "Off in this project")
         guard asked != nil else { return control }
         control.isEnabled = false
-        let spinner = NSProgressIndicator.small()
+        let spinner = NSProgressIndicator.mini()   // a row's wait, inline
         spinner.isHidden = true
         whileSlow { [weak spinner] in
             spinner?.isHidden = false

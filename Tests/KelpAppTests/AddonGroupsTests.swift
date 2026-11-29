@@ -262,3 +262,16 @@ private func pluginSkill(_ plugin: String, _ name: String, tokens: Int? = nil) -
     memory.check?.tokens = 5_100
     #expect(AddonGroups.behind(memory) == nil)
 }
+
+/// A group's line shows where its items come from only where its name doesn't already say just that: "Kelp" needs no
+/// "Kelp's own" leaf, an agent's group and "Yours" keep theirs, and a plugin's line has its switch instead.
+@Test(arguments: [
+    (AddonGroup(kind: .skill, source: .kelp), false), (AddonGroup(kind: .skill, source: .project), false),
+    (AddonGroup(kind: .skill, source: .plugin), false), (AddonGroup(kind: .skill, source: .agent), false),
+    (AddonGroup(kind: .skill, source: .yours), true), (AddonGroup(kind: .server, source: .account), true),
+    (AddonGroup(kind: .skill, source: .kelp, agent: "codex"), true),
+    (AddonGroup(kind: .skill, source: .plugin, plugin: "sales"), false), (AddonGroup(kind: .server, source: nil), false)
+])
+func aGroupShowsItsSourceOnlyWhereItsNameDoesnt(group: AddonGroup, shows: Bool) {
+    #expect(group.showsSource == shows)
+}

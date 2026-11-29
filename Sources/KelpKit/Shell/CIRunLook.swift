@@ -6,10 +6,10 @@ import DesignKit
 @MainActor
 package enum CIRunLook {
     /// The mark for a run: `CheckMark` when it passed, failed or runs (a grey filled ✓, a red filled ✕, the agents'
-    /// spinning ring), the agents' orange waiting ring while it waits for someone's approval (as the sidebar's CI mark),
-    /// an empty circle while it waits its turn, and a grey – when skipped or cancelled. A pass is not green: colour is
-    /// kept for what broke or waits for you. Every mark is a row's mark square (`Metrics.mark`, growing with Text
-    /// size), so a run's name stands in one place whatever its state.
+    /// spinning ring), the agents' orange waiting ring while it waits for someone's approval (as the sidebar's CI
+    /// mark), an empty circle while it waits its turn, and a grey – when skipped or cancelled. A pass is not green:
+    /// colour is kept for what broke or waits for you. Every mark is a row's mark square (`Metrics.mark`, growing with
+    /// Text size), so a run's name stands in one place whatever its state.
     package static func mark(_ status: String, _ conclusion: String?) -> NSView {
         let words = Self.words(status, conclusion)
         if status == "reading" {   // a step still being read: the system's spinner, as the interface waits
