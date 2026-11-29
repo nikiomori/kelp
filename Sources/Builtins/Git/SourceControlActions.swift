@@ -230,7 +230,7 @@ extension SourceControlController {
         } pick: { [weak self] branch, create in
             self?.run { GitSwitch(id: $0, branch: branch, create: create ? true : nil) }
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: branchButton.bounds.height + 4), in: branchButton)
+        branchButton.popUpMenuBelow(menu)
     }
 
     func showMoreMenu() {
@@ -250,7 +250,7 @@ extension SourceControlController {
             menu.addItem(.separator())
             menu.add(String(localized: "Open All Changes")) { app.workbench.open(DiffTab.uri(wid)) }
             let anchor: NSView = moreButton ?? view
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+            anchor.popUpMenuBelow(menu)
             return
         }
         menu.addItem(.separator())
@@ -265,7 +265,7 @@ extension SourceControlController {
             menu.add(String(localized: "Merge into \(repo.baseBranch)…")) { [weak self] in self?.mergeIntoBase() }
         }
         let anchor: NSView = moreButton ?? view
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+        anchor.popUpMenuBelow(menu)
     }
 
     /// Merges a workspace on its own branch (a worktree) into the project's base branch, once asked (as a PR's merge).

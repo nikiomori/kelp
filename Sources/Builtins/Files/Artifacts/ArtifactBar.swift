@@ -387,7 +387,7 @@ final class ArtifactBar: NSObject {
         if !authorShown, let id = item?.session, app.session(id)?.status != .exited {
             menu.add(String(localized: "Show the Chat That Made It")) { app.workbench.focus(session: id) }
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + 4), in: more)
+        more.popUpMenuBelow(menu)
     }
 
     private func goToChat() { if let id = item?.session { app.workbench.focus(session: id) } }

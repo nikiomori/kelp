@@ -14,7 +14,7 @@ final class WorkPanel: NSViewController {
     let model: WorkModel
     private let face = NSImageView()
     private let name = NSTextField.label("", font: .ui(TextSize.row, weight: .medium))
-    private let turnPop = NSPopUpButton()
+    private let turnPop = PointerPopUpButton()
     private lazy var openTab = IconButton(
         .symbol("map"), tip: String(localized: "Open Map"), target: self,
         action: #selector(openAsTab))
@@ -51,8 +51,7 @@ final class WorkPanel: NSViewController {
     override func loadView() {
         face.imageScaling = .scaleProportionallyDown
         face.widthAnchor.constraint(equalToConstant: Metrics.appIcon).isActive = true
-        turnPop.controlSize = .small
-        turnPop.font = .ui(TextSize.caption)
+        turnPop.isStandard = true
         turnPop.target = self
         turnPop.action = #selector(pickTurn)
         let header = Bar.panel([face, name], [turnPop, openTab])

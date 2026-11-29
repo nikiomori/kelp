@@ -26,7 +26,7 @@ extension FilesPanel {
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Collapse All"), action: #selector(collapseAll), keyEquivalent: "")
             .target = self
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        sender.popUpMenuBelow(menu)
     }
 
     @objc func collapseAll() { outline.collapseItem(nil, collapseChildren: true) }

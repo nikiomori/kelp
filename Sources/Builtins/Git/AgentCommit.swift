@@ -78,7 +78,7 @@ extension SourceControlController {
             item.submenu = sub
         }
         let at = agentUI.chevron
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: at.bounds.height + 4), in: at)
+        at.popUpMenuBelow(menu)
     }
 
     /// Asks the agent `manifest` to read what a commit would take now (the staged files, else every change) and to

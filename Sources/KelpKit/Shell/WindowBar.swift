@@ -16,12 +16,12 @@ final class WindowBar: NSView {
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
     let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's avatar (`placeProfile`)
-    private let name = NSTextField(labelWithString: "")
+    let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
-    private let folder = WindowBar.chip(nil), branch = WindowBar.chip("arrow.triangle.branch"),
+    let folder = WindowBar.chip(nil), branch = WindowBar.chip("arrow.triangle.branch"),
         pr = WindowBar.chip("arrow.triangle.pull")
-    private let search: SearchPill
+    let search: SearchPill
     /// The tools to the right of the search: the run parts (`ProjectRuns.bar`), the cup, and side by side.
     private let tools = NSStackView()
     private var runParts: [any WindowBarItem] = []
@@ -60,7 +60,10 @@ final class WindowBar: NSView {
         equalTo: branch.leadingAnchor, constant: Self.chipPadding + Self.glyphSlot / 2)
     private lazy var ciAtEnd = ciMark.view.centerXAnchor.constraint(
         equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + Metrics.mark / 2))
-    static let chipPadding: CGFloat = 6
+    static let chipPadding = Metrics.gap
+    /// How firmly the search keeps to the window's centre: over the names' hold on their width and the search's on its
+    /// own, under the window's size.
+    static let centred: Float = 490
     /// The CI mark and its place, from the CI built-in (`FolderCI`). Without that built-in the chip shows no CI.
     private var ci: (state: CIRuns.State, atEnd: Bool)? { badgeFolder.flatMap { app.extensions.all.ci?.chip($0.id) } }
     /// The branch's pull request, from the CI built-in (`FolderCI`). Without that built-in there is no PR chip.
@@ -82,6 +85,7 @@ final class WindowBar: NSView {
         // A branch's name has no end to its length: past this the chip cuts it in the middle, so the search stays in
         // the centre of a window of ordinary width.
         branch.widthAnchor.constraint(lessThanOrEqualToConstant: Self.branchMost).isActive = true
+        branch.setContentCompressionResistancePriority(.init(350), for: .horizontal)
         folder.target = self
         folder.action = #selector(folderMenu)
         folder.toolTip = String(localized: "Open In, Reveal in Finder, Copy Path")
@@ -122,11 +126,12 @@ final class WindowBar: NSView {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
-        // When room is short, the search leaves the centre first, then narrows. Only then does the path shorten, and
-        // then the name. All of these sit below the window's own size (500), so a long path or name truncates instead
-        // of widening the window.
+        // The search stays at the window's centre (`centred`, which the window holds it to; the bar's own centre
+        // until then). When room is short, the path shortens first, then the branch, then the name; only then does
+        // the search narrow, and it leaves the centre last. All of these sit below the window's own size (500), so a
+        // long path or name truncates instead of widening the window.
         let wide = search.widthAnchor.constraint(equalToConstant: Self.searchWidest)
-        wide.priority = .init(250)
+        wide.priority = .init(480)
         let center = search.centerXAnchor.constraint(equalTo: centerXAnchor)
         center.priority = .init(200)
         NSLayoutConstraint.activate([
@@ -278,7 +283,7 @@ final class WindowBar: NSView {
             }
         }
         menu.add(String(localized: "Copy Path")) { WorkspaceActions.copyPath(path) }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: folder.bounds.height + 4), in: folder)
+        folder.popUpMenuBelow(menu)
     }
 
     /// Shows the branch, what is left to pull (in the text's colour: news, not a call) and to push (in the accent: what

@@ -459,7 +459,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     @objc private func showCommitMenu() {
         guard let arrow = commitButton?.arrow else { return }
         if let count = worktreeId.flatMap({ plans[$0] })?.commits.count { fillPlanMenu(count) }
-        moreMenu?.popUp(positioning: nil, at: NSPoint(x: 0, y: arrow.bounds.height + 4), in: arrow)
+        if let moreMenu { arrow.popUpMenuBelow(moreMenu) }
     }
 
     /// The plan's other ways: push after, one commit of it all, or none of it.

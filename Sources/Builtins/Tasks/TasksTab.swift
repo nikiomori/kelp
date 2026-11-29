@@ -38,7 +38,7 @@ final class TasksController: NSViewController {
         labels: [String(localized: "List"), String(localized: "Board")], name: String(localized: "View"), target: self,
         action: #selector(viewChosen))
     private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     private lazy var failureBar = FailureBar { [weak self] in self?.readAgain() }
     private lazy var proposals = TaskProposalBar(model: model)
     let empty = EmptyStateView()
@@ -63,9 +63,6 @@ final class TasksController: NSViewController {
         let title = NSTextField.label(TasksTab.title, font: .ui(TextSize.body, weight: .semibold))
         facts.lineBreakMode = .byTruncatingTail
         facts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        search.placeholderString = String(localized: "Search")
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searched)
         search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true

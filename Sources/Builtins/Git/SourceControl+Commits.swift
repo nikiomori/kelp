@@ -197,7 +197,7 @@ extension SourceControlController {
         case .menu(let button):
             let menu = NSMenu()
             addCommitItems(commit, to: menu)
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            button.popUpMenuBelow(menu)
         }
     }
 

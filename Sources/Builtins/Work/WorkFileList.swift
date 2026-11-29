@@ -127,14 +127,12 @@ final class WorkFileList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     static func badge(_ worktree: String) -> NSView {
         let label = NSTextField.label(
             "⎇ " + WorkWords.worktree(worktree), font: .ui(TextSize.micro), color: .secondaryLabelColor)
-        // Its fill drawn by the field, so it follows light and dark; the layer only rounds it.
-        label.drawsBackground = true
-        label.backgroundColor = .fillSelected
-        label.wantsLayer = true
-        label.layer?.cornerRadius = Metrics.radiusXS
-        label.layer?.masksToBounds = true
-        label.toolTip = String(localized: "Touched in the worktree \(worktree)")
-        return label
+        let chip = FillStack(views: [label])   // its fill follows light and dark
+        chip.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gapTight, bottom: 0, right: Metrics.gapTight)
+        chip.fill = .fillRest
+        chip.layer?.cornerRadius = Metrics.radiusXS
+        chip.toolTip = String(localized: "Touched in the worktree \(worktree)")
+        return chip
     }
 
     /// "+18 −5" in the diff's colours.

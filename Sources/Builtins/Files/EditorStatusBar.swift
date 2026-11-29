@@ -62,7 +62,7 @@ final class EditorStatusBar: NSView {
         }
         indentButton.onClick = { [weak self] in
             guard let self, let button = Optional(indentButton), let menu = indentMenu?() else { return }
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            button.popUpMenuBelow(menu)
         }
         let kind = NSTextField(
             labelWithString: UTType(filenameExtension: url.pathExtension)?.localizedDescription
@@ -153,7 +153,7 @@ final class EditorStatusBar: NSView {
     private func offerTrust() {
         let menu = NSMenu()
         menu.add(String(localized: "Trust This Project")) { [weak self] in self?.onTrust?() }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: restricted.bounds.height + 4), in: restricted)
+        restricted.popUpMenuBelow(menu)
     }
 
     func show(indent: Indentation) {

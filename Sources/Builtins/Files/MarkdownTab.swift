@@ -93,7 +93,6 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     /// An older version of the page (`ArtifactBar`). It shows in the preview instead of the file, and it can't be
     /// answered or edited.
     private(set) var shownVersion: String?
-
     var artifactBar: ArtifactBar?
     /// Gets the title and kind of a page an agent made, for the tab.
     var onPageTitle: ((String?, Artifacts.Kind?) -> Void)?
@@ -194,6 +193,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         ])
         heading.item(at: 0)?.image = .symbol("textformat.size", String(localized: "Heading"))
         heading.toolTip = String(localized: "Heading")
+        heading.isStandard = true
         heading.target = self
         heading.action = #selector(headingPicked(_:))
         formatting.setViews(

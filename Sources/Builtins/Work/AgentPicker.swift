@@ -17,12 +17,11 @@ final class AgentPicker: NSView {
     var trailing = true
     private var entries: [Entry] = []
     private var segments = CapsuleSegments(labels: [], name: String(localized: "Agents"))
-    private let popup = NSPopUpButton()
+    private let popup = PointerPopUpButton()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        popup.controlSize = .small
-        popup.font = .ui(TextSize.caption)
+        popup.isStandard = true
         popup.target = self
         popup.action = #selector(picked(_:))
         addSubview(popup)

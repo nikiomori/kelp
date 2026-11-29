@@ -138,7 +138,7 @@ extension Runs {
             // 4 pt under the chip, as the title bar's other menus are. Without the chip (in focus mode), near the
             // window's top.
             if let below = button ?? anchor, below.window != nil {
-                runMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: below.bounds.height + 4), in: below)
+                below.popUpMenuBelow(runMenu)
             } else if let content = app.workbench.windowContent {
                 runMenu.popUp(
                     positioning: nil, at: NSPoint(x: content.bounds.midX - 120, y: content.bounds.maxY - 40),

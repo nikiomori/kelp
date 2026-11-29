@@ -128,7 +128,7 @@ extension CIRunsController {
         let menu = NSMenu()
         // Each asks before it runs (`dispatch`), so each ends in "…".
         for wf in workflows { menu.add(wf.name + "…") { [weak self] in self?.dispatch(wf) } }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: workflowsButton.bounds.height + 4), in: workflowsButton)
+        workflowsButton.popUpMenuBelow(menu)
     }
 
     /// Asks for the workflow's inputs in a form, then runs `gh workflow run` on this branch.
