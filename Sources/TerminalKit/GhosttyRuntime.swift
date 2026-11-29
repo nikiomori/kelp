@@ -271,6 +271,8 @@ public final class GhosttyRuntime {
             return true
         case GHOSTTY_ACTION_RING_BELL:
             return true   // agents ring constantly; status dots carry that signal
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            return true   // the pane's own bar says the program ended: no "Process exited" line under its output
         case GHOSTTY_ACTION_START_SEARCH:
             view?.onSearch?(.started(action.action.start_search.needle.map { String(cString: $0) } ?? ""))
             return true

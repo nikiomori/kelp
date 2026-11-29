@@ -121,6 +121,34 @@ final class Box: @unchecked Sendable {
     #expect(try await waitFor(10) { box.text.contains("SIZE=30 100") }, "\(box.text.debugDescription)")
 }
 
+/// When the session's program ends, the attach in a Kelp pane hides the cursor as it goes, after the program's last
+/// output, so the pane shows that output under its "Session ended" bar and no cursor box; in a terminal of the user's
+/// own, which goes on to its shell, the cursor stays.
+@Test(arguments: [(["KELP_PANE": "1"], true), ([:], false)])
+func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) async throws {
+    let kelp = try builtProduct("kelp")
+    let brief = AgentManifest(
+        id: "brief", name: "Brief", command: "/bin/sh", args: ["-c", "echo DONE", "x"], resumeArgs: ["--resume"])
+    let w = try await world(agents: [brief])
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "brief")
+    let s: Session = try await w.c.call(
+        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "brief"]), as: Session.self)
+    let term = try PTY(
+        argv: [kelp, "attach", s.id], cwd: "/tmp",
+        env: env.merging(["KELP_SOCKET": w.root.appendingPathComponent("kelp.sock").path]) { a, _ in a },
+        trampoline: kelp)
+    let box = Box()
+    term.onOutput = { box.add(String(decoding: $0, as: UTF8.self)) }
+    term.onExit = { box.exit($0) }
+    term.start()
+    defer { term.kill() }
+    let hidden = { box.text.components(separatedBy: "DONE").dropFirst().last?.contains("\u{1B}[?25l") == true }
+    // Its output is read on after it exits: wait for the hiding too where it's due.
+    #expect(try await waitFor(10) { box.code != nil && (!hides || hidden()) }, "\(box.text.debugDescription)")
+    #expect(box.text.contains("DONE") && hidden() == hides, "\(box.text.debugDescription)")
+}
+
 /// The limits probe drops its PTY right after signalling the agent, which still writes as it quits. As the terminal's
 /// controlling process it then waits in exit for that output to be read, and nobody read it any more: it hung there
 /// for good, each one holding a PTY until the daemon ran out of file descriptors.
