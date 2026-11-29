@@ -24,6 +24,8 @@ extension OneAtATime {
         let right = width - Metrics.inset
         for (chip, frame) in zip(make.chips, frames) {
             #expect(frame.width == chip.intrinsicContentSize.width, "\(chip.title)")
+            // As tall as the page's other worded plates (Choose Branch…, Start in …).
+            #expect(frame.height == TextButton("Choose Branch…").fittingSize.height, "\(chip.title)")
             #expect(frame.minX >= Metrics.inset && frame.maxX <= right, "\(chip.title) at \(frame)")
         }
         // In the chips' own place, top down.

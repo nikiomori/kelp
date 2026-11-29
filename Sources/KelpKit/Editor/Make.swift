@@ -74,13 +74,10 @@ enum Make {
 /// row when the field is too narrow for them (AppKit's stack views don't wrap), so the field grows by a row.
 @MainActor
 final class MakeChips: NSView {
-    let chips: [PointerButton]
+    let chips: [TextButton]
     init(pick: @escaping (Make.Kind) -> Void) {
         chips = Make.kinds.map { kind in
-            let chip = PointerButton(title: kind.title) { pick(kind) }
-            chip.font = .ui(TextSize.row)
-            chip.padding = Metrics.gap
-            chip.restFill = .fillRest
+            let chip = TextButton(kind.title) { pick(kind) }
             chip.toolTip = kind.help
             chip.setAccessibilityLabel(String(localized: "Make a \(kind.title)"))
             chip.setAccessibilityHelp(kind.help)
@@ -98,7 +95,7 @@ final class MakeChips: NSView {
     private func frames(_ width: CGFloat) -> [NSRect] {
         var origin = NSPoint.zero, rowHeight: CGFloat = 0
         return chips.map { chip in
-            let size = chip.intrinsicContentSize
+            let size = chip.fittingSize   // a TextButton's own height, as tall as the page's other worded plates
             if origin.x > 0, origin.x + size.width > width {
                 origin = NSPoint(x: 0, y: origin.y + rowHeight + Metrics.gap)
                 rowHeight = 0

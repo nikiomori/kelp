@@ -63,20 +63,24 @@ struct RoutineFormView: View {
     private var fields: some View {
         Form {
             TextField(String(localized: "Name"), text: $form.routine.name, prompt: Text("Morning triage"))
+                .formField(Text("Name"))
             Picker(String(localized: "Agent"), selection: $form.routine.agent) {
                 ForEach(agents, id: \.id) { Text($0.name).tag($0.id) }
                 if !agents.contains(where: { $0.id == form.routine.agent }) {
                     Text(form.routine.agent).tag(form.routine.agent)
                 }
             }
+            .formField(Text("Agent"))
             TextField(
                 String(localized: "Model"),
                 text: Binding(get: { form.routine.model ?? "" }, set: { form.routine.model = $0.isEmpty ? nil : $0 }),
-                prompt: Text("The agent’s default"))
-            LabeledContent(String(localized: "Prompt")) {
-                TextEditor(text: $form.routine.prompt).font(.ui(TextSize.body)).frame(height: 72)
-                    .overlay(RoundedRectangle(cornerRadius: Metrics.radiusSM).stroke(Color(nsColor: .separatorColor)))
-            }
+                prompt: Text("The agent’s default")
+            )
+            .formField(Text("Model"))
+            TextEditor(text: $form.routine.prompt).font(.ui(TextSize.body)).frame(height: 72)
+                .overlay(RoundedRectangle(cornerRadius: Metrics.radiusSM).stroke(Color(nsColor: .separatorColor)))
+                .accessibilityLabel(Text("Prompt"))
+                .formField(Text("Prompt"))
             RepeatFields(routine: $form.routine)
             Toggle(String(localized: "Missed while the Mac slept: run once it wakes"), isOn: $form.routine.onWake)
         }
@@ -91,8 +95,7 @@ struct RepeatFields: View {
     var body: some View {
         // Segments, not a segmented Picker: each segment as wide as its word, in any language.
         let every = Routine.Every.allCases
-        LabeledContent(String(localized: "Repeat")) {
-            Segments(
+        Segments(
                 labels: [
                     String(localized: "Hourly"), String(localized: "Daily"), String(localized: "Weekdays"),
                     String(localized: "Weekly")
@@ -100,16 +103,18 @@ struct RepeatFields: View {
                 name: String(localized: "Repeat"),
                 selection: Binding {
                     every.firstIndex(of: routine.every) ?? 0
-                } set: {
-                    routine.every = every[$0]
+                } set: { index in
+                    // The Day row comes and goes, and the sheet with it, instead of jumping.
+                    withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.base)) { routine.every = every[index] }
                 }
             )
             .fixedSize().accessibilityLabel(Text("Repeat"))
-        }
+            .formField(Text("Repeat"))
         if routine.every == .weekly {
             Picker(String(localized: "Day"), selection: $routine.weekday) {
                 ForEach(1...7, id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1]).tag($0) }
             }
+            .formField(Text("Day"))
         }
         if routine.every == .hourly {
             Picker(
@@ -118,11 +123,14 @@ struct RepeatFields: View {
             ) {
                 ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { Text(String(format: ":%02d", $0)).tag($0) }
             }
+            .formField(Text("At minute"))
         } else {
             DatePicker(
                 String(localized: "At"),
                 selection: Binding(get: { Self.date(routine.time) }, set: { routine.time = Self.minutes($0) }),
-                displayedComponents: .hourAndMinute)
+                displayedComponents: .hourAndMinute
+            )
+            .formField(Text("At"))
         }
     }
 
