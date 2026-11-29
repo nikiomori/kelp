@@ -309,10 +309,11 @@ final class StripButton: PointerControl {
     override func mouseDown(with event: NSEvent) {
         guard let panel = window as? StripPanel else { return super.mouseDown(with: event) }
         fadeBackground(to: .fillSelected, held: true)
+        pressDown()   // held, it dips as every control does
         let moved = panel.drag(from: event)
+        pressUp()
         refreshPointer()
         guard !moved else { return }
-        pressBounce()
         clicked()
     }
     override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }

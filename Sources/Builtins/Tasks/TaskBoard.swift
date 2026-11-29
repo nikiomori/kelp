@@ -156,9 +156,14 @@ private final class TaskCard: NSView {
         }
     }
 
+    // Held, it dips as every control does; let go, it springs back.
     override func mouseDown(with event: NSEvent) {
-        pressBounce()
+        pressDown()
         if event.clickCount == 2 { onOpen() } else { super.mouseDown(with: event) }
+    }
+    override func mouseUp(with event: NSEvent) {
+        pressUp()
+        super.mouseUp(with: event)
     }
     override func menu(for event: NSEvent) -> NSMenu? { menuFor() }
 }
