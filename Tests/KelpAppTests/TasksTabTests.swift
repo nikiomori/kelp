@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import Core
+import DesignKit
 import Foundation
 import TestSupport
 import Testing
@@ -158,6 +159,25 @@ extension OneAtATime {
 
 extension OneAtATime {
     // A hot key and a key window are the process's own: one at a time.
+    /// Quick Entry comes in as Quick Open does, growing as it fades in, and Escape fades it away before it goes.
+    @Test func quickEntryComesAndGoesAsQuickOpenDoes() async throws {
+        _ = NSApplication.shared
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let app = AppModel(builtins: [])
+        let entry = app.part { QuickEntry(app: app) }
+        entry.show(repo: nil)
+        let panel = try #require(NSApp.windows.first { $0 is NSPanel && $0.isVisible && $0.level == .floating })
+        defer {
+            panel.makeFirstResponder(nil)
+            panel.orderOut(nil)
+        }
+        #expect(panel.contentView?.layer?.animation(forKey: NSWindow.comingIn) != nil && panel.alphaValue < 1)
+        panel.cancelOperation(nil)
+        #expect(panel.isGoingAway)
+        #expect(try await waitFor(5) { !panel.isVisible })
+    }
+
     /// Quick Entry's hot key (⌃⌥⌘T, which macOS leaves free, unlike ⌃⌥Space, its next input source) opens the panel.
     @Test func theHotKeyOpensQuickEntry() async throws {
         let app = AppModel(builtins: [])

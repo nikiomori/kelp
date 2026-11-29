@@ -57,10 +57,11 @@ public struct KelpLinkStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
         @State private var size = CGSize.zero
+        @Environment(\.isEnabled) private var enabled
         var body: some View {
             configuration.label
                 .foregroundStyle(Color(nsColor: .emphasis))
-                .underline(hovering)
+                .underline(hovering && enabled)
                 .contentShape(Rectangle())
                 .scaleEffect(configuration.isPressed && !Motion.reduced ? Motion.pressDip(size) : 1)
                 .animation(Motion.reduced ? nil : .pressSpring, value: configuration.isPressed)
@@ -139,13 +140,14 @@ extension View {
 
 private struct PointerMenu: ViewModifier {
     @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, PointerButtonStyle.padding)
             .frame(minHeight: Metrics.iconButton)
             .background(
                 RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
-                    .fill(Color(nsColor: hovering ? .fillHover : .clear))
+                    .fill(Color(nsColor: hovering && enabled ? .fillHover : .clear))
             )
             .animation(Motion.reduced ? nil : .easeOut(duration: Motion.fast), value: hovering)
             .onHover { hovering = $0 }
@@ -157,4 +159,8 @@ private struct PointerMenu: ViewModifier {
 extension Animation {
     /// A press dipping and coming back, in SwiftUI (AppKit's is `pressBounce`), in the time a press takes there.
     @MainActor public static var pressSpring: Animation { .spring(response: Motion.press, dampingFraction: 0.6) }
+    /// A fold opening or closing, in SwiftUI: `Motion.soft` over `Motion.fold`, or none under Reduce Motion.
+    @MainActor public static var fold: Animation? {
+        Motion.reduced ? nil : .timingCurve(0.25, 0.8, 0.25, 1, duration: Motion.fold)
+    }
 }

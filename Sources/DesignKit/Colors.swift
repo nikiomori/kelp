@@ -72,12 +72,14 @@ extension NSColor {
     public static let themeAccent = NSColor(name: nil) { _ in chosenAccent.withLock { $0 } ?? .controlAccentColor }
     public static func setThemeAccent(_ color: NSColor?) { chosenAccent.withLock { $0 = color } }
 
-    /// The three grey fills behind a control or a row: at rest (a field, a chip), under the pointer, and chosen. They
+    /// The grey fills behind a control or a row: at rest (a field, a chip), under the pointer, and chosen. They
     /// are black in light appearances and white in dark. `labelColor.withAlphaComponent` is fixed to the appearance it
     /// was first read in (white, on a dark Mac), which left every fill invisible on a light theme.
     public static let fillRest = grey(0.05)
     public static let fillHover = grey(0.08)
     public static let fillSelected = grey(0.12)
+    /// A step past the chosen grey: an option that's on (`fillSelected`) under the pointer and held.
+    public static let fillPressed = grey(0.16)
     /// What lies outside a chosen stretch (a timeline's work area): dimmed, more on dark.
     public static let outside = dynamic(
         light: NSColor.black.withAlphaComponent(0.08), dark: NSColor.black.withAlphaComponent(0.35))

@@ -188,7 +188,7 @@ struct ContextBlock: View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
                 // The chevron turns and the parts come and go as a fold does (`soft`).
-                withAnimation(Motion.reduced ? nil : .timingCurve(0.25, 0.8, 0.25, 1, duration: Motion.fold)) {
+                withAnimation(.fold) {
                     opened.toggle()
                 }
             } label: {

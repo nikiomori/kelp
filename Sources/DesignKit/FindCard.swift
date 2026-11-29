@@ -34,9 +34,7 @@ public final class FindCard: NSView, NSSearchFieldDelegate {
         field.focusRingType = .none
         count.font = .uiDigits(TextSize.caption)
         count.textColor = .secondaryLabelColor
-        let done = NSButton(title: String(localized: "Done"), target: self, action: #selector(close))
-        done.controlSize = .small
-        done.bezelStyle = .push
+        let done = TextButton(String(localized: "Done"), target: self, action: #selector(close))
         let row = NSStackView(views: leading + [field, count] + trailing + [steps, done])
         row.spacing = Metrics.gap
         let rows = NSStackView(views: [row] + (below.map { [$0] } ?? []))

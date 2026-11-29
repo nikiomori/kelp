@@ -91,7 +91,7 @@ struct MachinesView: View {
 
     /// Folds or unfolds the block: the chevron turns and the rows come and go as a fold does.
     private func fold() {
-        withAnimation(Motion.reduced ? nil : .timingCurve(0.25, 0.8, 0.25, 1, duration: Motion.fold)) {
+        withAnimation(.fold) {
             folded.toggle()
         }
     }

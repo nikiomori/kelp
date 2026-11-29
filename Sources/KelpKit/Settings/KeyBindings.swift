@@ -223,7 +223,7 @@ struct KeyboardSettings: View {
     private func fold(_ menu: String, count: Int) -> some View {
         let shown = open.contains(menu)
         return Button {
-            withAnimation(Motion.reduced ? nil : .timingCurve(0.25, 0.8, 0.25, 1, duration: Motion.fold)) {   // `soft`
+            withAnimation(.fold) {
                 if shown { open.remove(menu) } else { open.insert(menu) }
             }
         } label: {

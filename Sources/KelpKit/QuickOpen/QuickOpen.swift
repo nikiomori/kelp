@@ -37,8 +37,6 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     /// The items the empty field shows, made once per opening so rows don't move under the pointer.
     var recents: [Item] = []
     var showingRecents = false
-    /// The fade away under way (`hide`), so one cut short by opening the panel again doesn't put it away later.
-    var hiding: UUID?
     /// The task making a built-in's list for what's typed after its character (such as "#" for pull requests).
     var prefixedLoad: Task<Void, Never>?
     var filesLoad: Task<Void, Never>?
@@ -80,11 +78,9 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
 
     /// Shows the panel under the title bar's Search pill (`anchor`), or under the top of the window without the pill
-    /// on screen, and lets it come in (`appear`). It takes the keys at once, so typing never waits for the motion.
+    /// on screen, and lets it come in (`floatIn`; already up, after ⌘P again or ⇧⌘P, it stays as it is). It takes the
+    /// keys at once, so typing never waits for the motion.
     func present() {
-        let back = hiding != nil   // opened again while it was fading out
-        let shown = panel.isVisible && !back   // already up (⌘P again, ⇧⌘P): it stays as it is
-        hiding = nil
         if let window = anchor?.window ?? NSApp.mainWindow {
             let size = panel.frame.size, windowFrame = window.frame
             if let pill = anchor, pill.window === window, !pill.isHiddenOrHasHiddenAncestor {
@@ -97,7 +93,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
                     NSPoint(x: windowFrame.midX - size.width / 2, y: windowFrame.maxY - size.height - 120))
             }
         }
-        if !shown { appear(back: back) }
+        panel.floatIn()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
     }

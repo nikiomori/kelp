@@ -40,6 +40,11 @@ public struct BarButtonStyle: ButtonStyle {
                 .background(
                     Color(nsColor: fill), in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
                 )
+                // Held, the fill darkens at once, not on the dip's spring; let go, it fades back.
+                .animation(
+                    configuration.isPressed || Motion.reduced ? nil : .easeOut(duration: Motion.fast),
+                    value: configuration.isPressed
+                )
                 .onHover { hovering = $0 }
                 .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: hovering)
                 .scaleEffect(configuration.isPressed && !Motion.reduced ? Motion.pressDip(size) : 1)
