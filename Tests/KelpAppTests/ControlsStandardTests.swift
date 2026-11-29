@@ -52,20 +52,42 @@ extension OneAtATime {
     }
 
     /// A segmented choice rests on the resting grey with the chosen one on the chosen grey, as the inspector's icons:
-    /// no white raised thumb, no shadow. Chosen from the keyboard or VoiceOver it dips and springs back, as a button.
-    @Test func aSegmentedChoiceIsTheGreyPillAndDips() {
-        defer { Motion.pinned = nil }
-        Motion.pinned = false
-        let segments = CapsuleSegments(labels: ["List", "Board"], name: "View")
+    /// no white raised thumb, no shadow. A press dips the segment pressed (its plate and its word), not the capsule
+    /// or the other segments; one chosen from the keyboard or VoiceOver dips and springs back the same way.
+    @Test func aSegmentedChoiceIsTheGreyPillAndItsPressedSegmentDips() {
+        let segments = CapsuleSegments(labels: ["List", "Board", "Map"], name: "View")
+        let window = onScreen(segments)
+        defer { offScreen(window) }
         segments.selectedSegment = 0
-        segments.frame = NSRect(origin: .zero, size: segments.intrinsicContentSize)
+        segments.frame = NSRect(origin: NSPoint(x: 10, y: 10), size: segments.intrinsicContentSize)
         segments.layoutSubtreeIfNeeded()
         #expect(segments.layer?.backgroundColor == resolved(.fillRest, in: segments))
         #expect(segments.thumb.layer?.backgroundColor == resolved(.fillSelected, in: segments))
         #expect(segments.thumb.layer?.shadowOpacity ?? 0 == 0)
+        let rects = segments.segmentRects()
+        /// Which segments have a part dipping now (a view over the segment with a press on it).
+        func dipping() -> Set<Int> {
+            Set(
+                segments.subviews.filter { $0.layer?.animation(forKey: "press") != nil }.compactMap { part in
+                    rects.firstIndex { $0.contains(NSPoint(x: part.frame.midX, y: part.frame.midY)) }
+                })
+        }
+        // Held on the second segment: it dips, the capsule and the others don't.
+        segments.mouseDown(with: mouse(.leftMouseDown, at: NSPoint(x: rects[1].midX, y: rects[1].midY), in: segments))
         #expect(segments.layer?.animation(forKey: "press") == nil)
-        segments.choose(1)
-        #expect(segments.selectedSegment == 1 && segments.layer?.animation(forKey: "press") != nil)
+        #expect(dipping() == [1])
+        #expect(
+            segments.subviews.compactMap { $0 as? NSTextField }.filter { $0.layer?.animation(forKey: "press") != nil }
+                .map(\.stringValue) == ["Board"])
+        segments.mouseUp(with: mouse(.leftMouseUp, at: NSPoint(x: rects[1].midX, y: rects[1].midY), in: segments))
+        #expect(segments.selectedSegment == 1)
+        // Chosen from the keyboard: the third segment bounces, its plate the chosen grey's.
+        segments.subviews.forEach { $0.layer?.removeAllAnimations() }
+        segments.choose(2)
+        #expect(segments.selectedSegment == 2 && segments.layer?.animation(forKey: "press") == nil)
+        #expect(segments.thumb.layer?.animation(forKey: "press") != nil)
+        let words = segments.subviews.compactMap { $0 as? NSTextField }
+        #expect(words.filter { $0.layer?.animation(forKey: "press") != nil }.map(\.stringValue) == ["Map"])
     }
 
     /// The diff's Split | Inline is the same segmented choice, its segments symbols that VoiceOver hears by name.

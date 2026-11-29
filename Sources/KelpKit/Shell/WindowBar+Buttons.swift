@@ -10,11 +10,12 @@ extension WindowBar {
     // mustn't shift.
     static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120, awakeWidth: CGFloat = 28
 
-    /// Makes a capsule that greys in under the pointer and springs when clicked (`PointerButton`), instead of AppKit's
-    /// outline.
+    /// Makes an action chip (`PointerButton`): a worded button's plate, resting on the grey, a step darker under the
+    /// pointer and dipping when clicked, instead of AppKit's outline.
     static func chip(_ symbol: String?) -> NSButton {
         let button = PointerButton(frame: .zero)
         button.padding = chipPadding
+        button.restFill = .fillRest   // an action chip rests on the grey, as a worded button does
         button.heightAnchor.constraint(equalToConstant: TextSize.barCapsule).isActive = true
         button.font = .ui(TextSize.row)
         button.imagePosition = .imageLeading

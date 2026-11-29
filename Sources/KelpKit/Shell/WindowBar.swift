@@ -245,8 +245,8 @@ final class WindowBar: NSView {
         if let up, !name.isHidden, !group.isEmpty, group != name.stringValue { name.roll(up: up, switching: true) }
         name.stringValue = group
         name.isHidden = name.stringValue.isEmpty
-        // The folder's words, not its chip's edge, stand `gap` after the icon, as the name's do.
-        context.setCustomSpacing(name.isHidden ? Metrics.gap - Self.chipPadding : Metrics.gap, after: icon)
+        // The name, or the folder's chip, whose plate shows at rest, stands `gap` after the icon.
+        context.setCustomSpacing(Metrics.gap, after: icon)
         // Show the project's folder name, as Xcode and Finder name a project, also on a branch. A branch folder's own
         // name tells no more than the branch's first word, and the chip beside it shows the real branch. The whole
         // path is in the tooltip and the menu.
