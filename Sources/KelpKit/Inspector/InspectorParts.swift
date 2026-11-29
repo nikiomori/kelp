@@ -138,7 +138,12 @@ final class PanelIcon: NSButton {
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
     }
 
-    override var state: NSControl.StateValue { didSet { needsDisplay = true } }
+    override var state: NSControl.StateValue {
+        didSet {
+            if state != oldValue, window != nil { crossfade(Motion.base) }   // brightens as the pill glides to it
+            needsDisplay = true
+        }
+    }
     override var isHighlighted: Bool { didSet { needsDisplay = true } }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {

@@ -78,7 +78,7 @@ final class SidebarCell: NSTableCellView {
     /// What agents ask).
     let ask = NSTextField(labelWithString: "")
     var rowY: NSLayoutConstraint?
-    /// What the second line last showed (`setAsk`).
+    /// What the second line shows, empty while there is none (`setAsk`).
     var askShown: [String] = []
     /// What the agent works on by itself: its /goal, or a command it started in the background.
     let chip = Chip()
@@ -446,6 +446,7 @@ extension SidebarCell {
         ask.usesSingleLineMode = true
         ask.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         ask.isHidden = true
+        ask.wantsLayer = true   // it fades in and out
         ask.translatesAutoresizingMaskIntoConstraints = false
         addSubview(ask)
         NSLayoutConstraint.activate([
@@ -464,10 +465,22 @@ extension SidebarCell {
         setAsk(line)
     }
 
-    /// Shows `line` under the name and moves the name up to make room for it. A nil line leaves one line.
+    /// Shows `line` under the name and moves the name up to make room for it. A nil line leaves one line: the old line
+    /// fades as the row closes up. What it showed is kept while it shows (`askShown`), so a line fading out counts as
+    /// gone.
     private func setAsk(_ line: (prefix: (String, NSColor)?, text: String)?) {
-        let coming = ask.isHidden && line != nil, flips = ask.isHidden != (line == nil)
-        ask.isHidden = line == nil
+        let had = !askShown.isEmpty, coming = !had && line != nil, flips = had != (line != nil)
+        if line == nil {
+            askShown = []
+            if window == nil {
+                ask.isHidden = true
+            } else if flips {
+                ask.fadeOut { [weak self] in self?.askShown.isEmpty == false }
+            }
+        } else {
+            ask.isHidden = false
+            ask.alphaValue = 1   // also when it comes back while fading out
+        }
         // The name moves up as the row opens (in the row's animation group, see `sessionsChanged`), and the line comes
         // a beat after. A reused cell that is being filled shows at once.
         let y = line == nil ? 0 : -TextSize.of(8)
@@ -479,7 +492,6 @@ extension SidebarCell {
             fade.beginTime = CACurrentMediaTime() + Motion.stagger
             fade.fillMode = .backwards
             fade.duration = Motion.fast
-            ask.wantsLayer = true
             ask.layer?.add(fade, forKey: "opacity")
         }
         guard let line else { return }

@@ -31,7 +31,7 @@ final class TabButton: NSControl, NSDraggingSource {
     /// The item's mark after the title (`TabStrip.Item.trailing`).
     private let trailing = NSImageView()
     private let edgeGlow = EdgeGlow(radius: Metrics.radiusSM, spread: 3, strength: 0.5)
-    private var hover = false {
+    private(set) var hover = false {
         didSet {
             if hover != oldValue { slot.crossfade() }   // the close button takes the icon's place in a fade, as a row's "+" comes in
             updateLook()

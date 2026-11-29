@@ -184,9 +184,12 @@ final class SidebarRowView: NSTableRowView {
             MainActor.assumeIsolated { self?.recheckPointer() }   // queue: .main
         }
     }
+    /// The row's hover follows the pointer whichever window is key, as its tracking area does (`activeInActiveApp`),
+    /// and the cell's "+" and slot follow the row, so only the row under the pointer shows them.
     func recheckPointer() {
         guard let window else { return }
-        hovering = window.isKeyWindow && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        hovering = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        for case let cell as SidebarCell in subviews where cell.hovering != hovering { cell.showHoverControls(hovering) }
     }
     /// The pill dims while another window is in front.
     override func viewWillMove(toWindow newWindow: NSWindow?) {

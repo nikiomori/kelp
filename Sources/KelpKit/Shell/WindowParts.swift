@@ -253,14 +253,13 @@ final class Card: NSView {
 }
 
 extension NSButton {
-    /// An icon button for the title bar: 14 pt, greyed in under the pointer like every Kelp control.
-    static func titlebar(_ symbol: String, _ label: String, tip: String) -> PointerButton {
-        // greys in under the pointer, springs when clicked, as every Kelp control
-        let button = PointerButton(frame: .zero)
-        button.image = .symbol(symbol, label, size: Metrics.segmentPoint)
-        button.imagePosition = .imageOnly
-        button.toolTip = tip
+    /// An icon button for the title bar: the 22 pt square of every other bar's icon buttons (`IconButton`), greyed in
+    /// under the pointer, with a 14 pt glyph in the label's colour.
+    static func titlebar(_ symbol: String, _ label: String, tip: String) -> IconButton {
+        let button = IconButton(.symbol(symbol, label, size: Metrics.segmentPoint), tip: tip, target: nil, action: nil)
         button.symbolConfiguration = .chrome(Metrics.segmentPoint)
+        button.contentTintColor = nil   // the title bar's glyphs aren't the quieter grey of a panel's
+        if tip.isEmpty { button.setAccessibilityLabel(label) }   // until the bar gives it its tooltip
         return button
     }
 }
