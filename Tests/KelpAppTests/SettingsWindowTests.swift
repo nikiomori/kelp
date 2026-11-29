@@ -198,3 +198,14 @@ func aCardsTitlesStartInOneColumn(tile: Bool, tiled: Bool, shift: CGFloat) {
     tiledRow.icon = ("bell", .systemBlue)
     #expect(width(tile ? tiledRow : plain, tiled: tiled) - width(tiledRow, tiled: true) == shift)
 }
+
+/// A change fades only when rows wait for it: "When an agent needs you" brings "Remind if an agent still waits" and
+/// fades; a value no row waits for (the theme) changes at once, as it did.
+@MainActor
+@Test(arguments: [
+    (SettingKeys.onWaiting.key, true), (SettingKeys.dockStrip.key, true), (SettingKeys.theme.key, false),
+    (SettingKeys.remindAfter.key, false)
+])
+func onlyAChangeOtherRowsWaitForFades(key: String, fades: Bool) {
+    #expect(SettingRow.isParent(key, in: allSections().1) == fades)
+}

@@ -115,14 +115,14 @@ final class StartView: NSView {
         stack.alignment = .centerX
         stack.spacing = Metrics.gapTight
         stack.detachesHiddenViews = true
-        stack.setCustomSpacing(Metrics.inset, after: icon)
-        stack.setCustomSpacing(code == nil ? Metrics.blockGap : Metrics.inset, after: folder.isHidden ? title : folder)
-        if let code { stack.setCustomSpacing(Metrics.blockGap, after: code) }
-        if let field { stack.setCustomSpacing(Metrics.blockGap, after: field) }
+        stack.setCustomSpacing(Self.near, after: icon)
+        stack.setCustomSpacing(code == nil ? Self.apart : Metrics.inset, after: folder.isHidden ? title : folder)
+        if let code { stack.setCustomSpacing(Self.apart, after: code) }
+        if let field { stack.setCustomSpacing(Self.apart, after: field) }
         for head in [agentsHead, openHead] { stack.setCustomSpacing(Metrics.gap, after: head) }
         stack.setCustomSpacing(Metrics.blockGap, after: agentList)
         stack.setCustomSpacing(Metrics.blockGap, after: templates)
-        stack.setCustomSpacing(Metrics.inset, after: run)
+        stack.setCustomSpacing(Self.near, after: run)
         // The page sits in a scroll view, so a low window scrolls the list rather than growing to hold it.
         let page = FlippedView()
         page.translatesAutoresizingMaskIntoConstraints = false
@@ -135,18 +135,17 @@ final class StartView: NSView {
         page.addSubview(stack)
         let width = stack.widthAnchor.constraint(equalToConstant: 460)
         width.priority = .defaultHigh
-        top = stack.topAnchor.constraint(equalTo: page.topAnchor, constant: Metrics.pageInset)   // placed in `layout`
+        top = stack.topAnchor.constraint(equalTo: page.topAnchor, constant: Self.apart)   // placed in `layout`
         NSLayoutConstraint.activate([
             page.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             page.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
             page.heightAnchor.constraint(equalTo: scroll.contentView.heightAnchor).withPriority(
                 NSLayoutConstraint.Priority.defaultLow.rawValue),
             stack.centerXAnchor.constraint(equalTo: page.centerXAnchor), top,
-            page.bottomAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: Metrics.pageInset),
-            width,
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: Metrics.pageInset),
-            icon.widthAnchor.constraint(equalToConstant: Metrics.iconHero),
-            icon.heightAnchor.constraint(equalToConstant: Metrics.iconHero),
+            page.bottomAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: Self.apart),
+            width, stack.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: Self.apart),
+            icon.widthAnchor.constraint(equalToConstant: Self.hero),
+            icon.heightAnchor.constraint(equalToConstant: Self.hero),
             title.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
             folder.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
@@ -163,6 +162,11 @@ final class StartView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private let stack = NSStackView()
+    // The page's own measures, where no token is the one it has: its blocks stand 24 apart (and in from its edges),
+    // a line under the hero or over the hint 16, the hero's frame is 56 (its `iconHero` symbol and a project's icon
+    // drawn up to it), and it sits 30 over the middle.
+    private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero: CGFloat = 56
+    private static let lift: CGFloat = 30
     private var top = NSLayoutConstraint(), placedFor: CGFloat = 0
     /// The stack sits a little above the middle for the page's height (at the top in a low window), and stays there as
     /// parts come in late under the field (Templates, Run, the plans): only a new height places it again.
@@ -172,7 +176,7 @@ final class StartView: NSView {
         subviews.forEach { $0.layoutSubtreeIfNeeded() }   // the stack's height, which its place depends on
         guard stack.frame.height > 0 else { return }
         placedFor = bounds.height
-        top.constant = max(Metrics.pageInset, ((bounds.height - stack.frame.height) / 2 - Metrics.emptyLift).rounded())
+        top.constant = max(Self.apart, ((bounds.height - stack.frame.height) / 2 - Self.lift).rounded())
     }
 
     /// For a group in the project's folder with nothing on it yet, the choice of where its code lives. It can share the
@@ -300,7 +304,7 @@ final class StartView: NSView {
     private func followPlans(in stack: NSStackView, after under: NSView?) {
         if under != nil {
             planBar.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            stack.setCustomSpacing(Metrics.blockGap, after: planBar)
+            stack.setCustomSpacing(Self.apart, after: planBar)
         }
         planBar.spacing = Metrics.gapWide
         planLine.font = .ui(TextSize.row)
@@ -328,7 +332,7 @@ final class StartView: NSView {
             planBar.hideInPage(warning == nil)   // first, so a warning that goes leaves its picture
             planLine.stringValue = warning?.text ?? ""
             planSwitch.isHidden = other == nil
-            if let under { stack.setCustomSpacing(planBar.isHidden ? Metrics.blockGap : Metrics.gapWide, after: under) }
+            if let under { stack.setCustomSpacing(planBar.isHidden ? Self.apart : Metrics.gapWide, after: under) }
         }
         if let other, let otherName = app.catalog.all.first(where: { $0.id == other })?.name {
             planSwitch.title = String(localized: "Start in \(otherName)")
