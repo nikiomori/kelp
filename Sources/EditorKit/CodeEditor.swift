@@ -24,16 +24,6 @@ public final class CodeEditor: NSObject {
     /// The top line the sticky scopes were found for (`refreshSticky`).
     var stickyTop: Int?
     public var view: NSView { scroll }
-    /// Whether the cursor's line is marked: tinted, and ticked beside the scroller. A sample nobody types in (Settings ›
-    /// Editor's) has no cursor to show.
-    public var marksCursor: Bool {
-        get { textView.marksCursor }
-        set {
-            textView.marksCursor = newValue
-            textView.needsDisplay = true
-            refreshScrollMarks()
-        }
-    }
     public var onChange: ((String) -> Void)?
     /// The app's items for the editor's context menu, after Cut, Copy and Paste.
     public var contextMenu: ((NSMenu) -> Void)? {
