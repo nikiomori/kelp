@@ -61,6 +61,11 @@ struct FileService: Sendable {
         }
         // Limit: the file is checked and then written, so an agent's write between the two is lost, because agents
         // take no lock to wait on.
+        // A task page is checked and written between task changes (`TaskLines.lock`), so a tick or an added line that
+        // lands while the page is saved comes back as a conflict, not lost.
+        let taskPage = Paths.realNearest(path).contains("/\(Artifacts.folder)/")
+        if taskPage { TaskLines.lock.lock() }
+        defer { if taskPage { TaskLines.lock.unlock() } }
         if let base {
             guard let now = Self.stamp(path) else { return .init(missing: true) }
             if now != base {

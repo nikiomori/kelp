@@ -78,7 +78,9 @@ enum TaskActions {
     /// Takes the task, with its chats, under `heading` of the page `path`.
     static func move(_ app: AppModel, _ row: TaskRow, to path: String, under heading: String?) {
         Task {
-            _ = await app.call(TaskChange(path: row.page.path, task: TaskRef(row.task), move: path, under: heading))
+            _ = await app.call(
+                TaskChange(
+                    path: row.page.path, task: TaskRef(row.task), move: path, under: heading, names: .localized))
         }
     }
 

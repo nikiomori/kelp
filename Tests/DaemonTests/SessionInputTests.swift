@@ -160,15 +160,17 @@ import os
     #expect(ls.letGoIdle(seen: ls.inputs))
 }
 
-/// A worktree an agent just made has nothing in it yet, so it looks clean: Remove Clean Worktrees keeps it.
-@Test func removingCleanWorktreesLeavesOneAnAgentRunsIn() async throws {
+/// A worktree an agent just made has nothing in it yet, so it looks clean: Remove Clean Worktrees keeps it, however
+/// the agent's folder is spelled (git prints /private/tmp for /tmp).
+@Test(arguments: ["", "/private"]) func removingCleanWorktreesLeavesOneAnAgentRunsIn(spelled: String) async throws {
     let w = try await world()
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w),
         repo = try #require(try await w.c.call(RepoList()).first { $0.id == wt.repoId })
     let path = w.root.appendingPathComponent("linked").path
     _ = try Git.run(["worktree", "add", "-q", "-b", "linked", path], cwd: repo.path, remotes: .none)
-    let s = try await w.c.call(SessionCreate(cwd: path, worktreeId: wt.id, command: "exec cat"))
+    #expect(path.hasPrefix("/tmp/"))
+    let s = try await w.c.call(SessionCreate(cwd: spelled + path, worktreeId: wt.id, command: "exec cat"))
     let listed = try await w.c.call(RepoWorktreeSizes(id: repo.id)).map(\.path)
     let kept = try await w.c.call(RepoRemoveWorktrees(id: repo.id, paths: listed))
     #expect(kept.removed.isEmpty && kept.kept.values.first?.contains("agent") == true, "\(kept)")
