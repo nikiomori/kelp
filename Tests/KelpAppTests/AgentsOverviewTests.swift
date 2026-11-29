@@ -362,3 +362,11 @@ func anEmptyPeriodIsCentredInThePage(week: Bool) throws {
     let middle = CGFloat(top + bottom) / 2 / scale
     #expect((size.height * 0.35...size.height * 0.6).contains(middle), "the empty state's middle is at \(middle)")
 }
+
+/// A card's pull request number takes the colour a pull request has everywhere: a draft is grey while it is open.
+@MainActor @Test(arguments: [("OPEN", true), ("OPEN", false), ("MERGED", false), ("CLOSED", false)])
+func aCardsPullRequestIsColouredAsEverywhere(state: String, draft: Bool) {
+    var request = pr(state)
+    request.isDraft = draft
+    #expect(OverviewCardView.prColor(request) == NSColor.pullRequest(state: state, draft: draft))
+}

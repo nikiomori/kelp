@@ -266,11 +266,13 @@ struct OverviewCardView: View {
         .controlSize(.small)
     }
 
+    /// The number's colour, as everywhere a pull request shows: a draft is grey even while open.
+    static func prColor(_ pr: GitHub.PullRequest) -> NSColor { .pullRequest(state: pr.state, draft: pr.isDraft) }
+
     private func prMark(_ pr: GitHub.PullRequest) -> some View {
         HStack(spacing: 4) {
             Text("#\(pr.number)").font(.ui(TextSize.caption, weight: .semibold))
-                .foregroundStyle(
-                    pr.state == "MERGED" ? Color.textPurple : pr.state == "OPEN" ? Color.textGreen : .secondary)
+                .foregroundStyle(Color(nsColor: Self.prColor(pr)))
             if pr.state == "OPEN", pr.checks.failed + pr.checks.passed + pr.checks.pending > 0 {
                 Image(systemName: pr.checks.failed > 0 ? "xmark.circle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(pr.checks.failed > 0 ? Color.red : Color.secondary).font(.ui(TextSize.caption))
