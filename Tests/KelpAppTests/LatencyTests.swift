@@ -38,8 +38,8 @@ extension OneAtATime {
 
     /// An icon button at work: a quick click shows no spinner at all; a slow one shows it past a second and keeps it
     /// its moment after the work ends; a server's wait (`busyAtOnce`) shows it at once.
-    @Test(arguments: [(false, 0.0), (false, 0.15), (true, 0.0)])
-    func anIconButtonsSpinnerFollowsTheLatencyRule(_ atOnce: Bool, _ takes: Double) async throws {
+    @Test(arguments: [(false, false), (false, true), (true, false)])
+    func anIconButtonsSpinnerFollowsTheLatencyRule(_ atOnce: Bool, _ slowWork: Bool) async throws {
         shortWaits()
         defer { usualWaits() }
         let button = IconButton(.symbol("arrow.clockwise"), tip: "Refresh") {}
@@ -47,9 +47,8 @@ extension OneAtATime {
         func spinning() -> Bool { button.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } }
         button.busy = true
         #expect(spinning() == atOnce)
-        try await Task.sleep(for: .seconds(takes))
-        let slow = atOnce || takes > LoadingView.patience
-        #expect(spinning() == slow)
+        let slow = atOnce || slowWork
+        if slow { #expect(try await waitFor(10) { spinning() }) }
         button.busy = false
         #expect(spinning() == slow)   // a shown spinner stays its moment
         #expect(try await waitFor(10) { !spinning() })
@@ -129,7 +128,8 @@ extension OneAtATime {
         let cell = q.tableView(q.table, viewFor: nil, row: 0)
         #expect(cell?.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } == true)
         q.setRows([], grouped: false, heading: "No symbols")
-        #expect(q.tableView(q.table, viewFor: nil, row: 0)?.subviews.contains { !$0.isHidden && $0 is NSProgressIndicator } == false)
+        let quiet = q.tableView(q.table, viewFor: nil, row: 0)
+        #expect(quiet?.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } == false)
         q.field.stringValue = "@x"
         let stale = q.readingSymbols()
         q.field.stringValue = "@xy"

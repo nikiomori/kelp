@@ -87,7 +87,8 @@ struct MachineView: View {
 
     @ViewBuilder private var content: some View {
         // "No machine called …" only once the list has come.
-        LoadingPage(String(localized: "Reading the machines…"), until: info != nil || app.latest(MachinesEvent.self) != nil) {
+        let read = info != nil || app.latest(MachinesEvent.self) != nil
+        LoadingPage(String(localized: "Reading the machines…"), until: read) {
             if let info {
                 switch info.state {
                 case .running, .paused, .starting:

@@ -7,7 +7,7 @@ import Foundation
 @MainActor @discardableResult
 public func whileSlow(_ show: @escaping @MainActor () -> Void) -> Task<Void, Never> {
     Task { @MainActor in
-        do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }   // cancelled: the answer came
+        do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }   // the answer came
         show()
     }
 }
@@ -33,5 +33,5 @@ public func held(since shown: Date?) async {
     guard let shown else { return }
     let left = LoadingView.held - Date.now.timeIntervalSince(shown)
     guard left > 0 else { return }
-    try? await Task.sleep(for: .seconds(left))   // cancelled: its answer isn't shown
+    do { try await Task.sleep(for: .seconds(left)) } catch { return }   // cancelled: its answer isn't shown
 }

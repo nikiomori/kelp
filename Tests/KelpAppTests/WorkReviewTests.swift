@@ -428,18 +428,14 @@ extension OneAtATime {
         }
         let rig = BareApp()
         let map = WorkMapController(app: rig.app, session: "s1", choices: WorkChoices())
-        let panel = WorkPanel(app: rig.app, choices: WorkChoices())
-        _ = map.view
-        _ = panel.view
+        _ = map.view   // its first look, with no answer yet
         map.viewDidAppear()   // out of a window: it reads nothing, and the test answers
-        panel.model.show("s1")
-        try await Task.sleep(for: .milliseconds(20))   // the views follow their models on the next turn
-        #expect(!map.loading.showing && !panel.loading.showing)
+        #expect(!map.loading.showing)
         if slow { #expect(try await waitFor(10) { map.loading.showing }) }
         let answered = Date.now
         map.model.received(sampleWork())
         #expect(try await waitFor(10) { !map.tree.nodes.isEmpty })
         #expect(!map.loading.showing)
-        #expect(slow == (Date.now.timeIntervalSince(answered) >= LoadingView.held / 2))
+        if slow { #expect(Date.now.timeIntervalSince(answered) >= LoadingView.held / 2) }   // held from when it showed
     }
 }

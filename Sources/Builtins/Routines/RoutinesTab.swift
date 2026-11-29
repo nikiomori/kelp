@@ -46,7 +46,8 @@ struct RoutinesView: View {
                     } else {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
-                                WeekGrid(week: week, routines: list, runs: runs, chosen: chosen, picked: $picked, app: app)
+                                WeekGrid(
+                                    week: week, routines: list, runs: runs, chosen: chosen, picked: $picked, app: app)
                                 Divider()
                                 if let routine = list.first(where: { $0.id == chosen.wrappedValue }) ?? list.first {
                                     RoutineDetail(

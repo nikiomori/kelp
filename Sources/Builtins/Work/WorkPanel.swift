@@ -206,9 +206,8 @@ final class WorkPanel: NSViewController {
         guard isViewLoaded else { return }
         let work = model.work
         // A wait on screen stays its moment, then gives way to the answer.
-        if model.session == nil || model.loaded || work != nil, loading.answered(then: { [weak self] in self?.render() }) {
-            return
-        }
+        let answered = model.session == nil || model.loaded || work != nil
+        if answered, loading.answered(then: { [weak self] in self?.render() }) { return }
         fillTurns(work)
         if model.session == nil {
             return showEmpty(
