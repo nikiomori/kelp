@@ -507,6 +507,40 @@
         }
       }
     },
+    "Account name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя аккаунта"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accountname"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la cuenta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户名称"
+          }
+        }
+      }
+    },
     "Add Tag": {
       "localizations": {
         "ru": {
@@ -813,6 +847,41 @@
         }
       }
     },
+    "Every failure, however short the turn.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый сбой, каким бы коротким ни был ход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Fehler, wie kurz die Runde auch war."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada fallo, por corto que sea el turno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンがどれほど短くても、すべての失敗。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次失败都会提醒，无论回合多短。"
+          }
+        }
+      }
+    },
     "Every page opens without the network.": {
       "localizations": {
         "ru": {
@@ -949,6 +1018,41 @@
         }
       }
     },
+    "Hold finished agents while you type": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Придерживать баннеры, пока вы печатаете"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertige Agenten zurückhalten, während Sie tippen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retener los agentes terminados mientras escribes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力中は完了したエージェントを保留"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入时暂缓显示已完成的智能体"
+          }
+        }
+      }
+    },
     "How the tag looks on cards and rows. The pages keep only its name.": {
       "localizations": {
         "ru": {
@@ -979,6 +1083,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "标签在卡片和行上的外观。页面只保留它的名称。"
+          }
+        }
+      }
+    },
+    "In points, from 8 to 40.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В пунктах, от 8 до 40."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Punkt, von 8 bis 40."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En puntos, de 8 a 40."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポイント単位、8〜40。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以磅为单位，从 8 到 40。"
+          }
+        }
+      }
+    },
+    "Its Own Login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой вход"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene Anmeldung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su propio inicio de sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独自のログイン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己的登录"
           }
         }
       }
@@ -1085,6 +1258,40 @@
         }
       }
     },
+    "Log in once per account; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите один раз в каждый аккаунт; потом выбирайте аккаунт при запуске агента. Расход и лимиты по аккаунтам — в Окно › Расход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal pro Account anmelden; danach beim Start eines Agenten den Account wählen. Nutzung und Limits pro Account stehen unter Fenster › Nutzung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión una vez por cuenta; después elige la cuenta al iniciar un agente. El uso y los límites por cuenta aparecen en Ventana › Uso."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントごとに一度ログインすると、以降はエージェントの起動時にアカウントを選べます。アカウントごとの使用量と制限は「ウインドウ」›「使用量」に表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个账户登录一次；之后启动智能体时选取账户。各账户的用量和限额显示在“窗口 › 用量”中。"
+          }
+        }
+      }
+    },
     "Move Out of Archive": {
       "localizations": {
         "ru": {
@@ -1153,6 +1360,40 @@
         }
       }
     },
+    "Needs the GitHub CLI: `brew install gh`": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен GitHub CLI: `brew install gh`"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benötigt die GitHub-CLI: `brew install gh`"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requiere GitHub CLI: `brew install gh`"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub CLIが必要です: `brew install gh`"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要 GitHub CLI：`brew install gh`"
+          }
+        }
+      }
+    },
     "New Tag": {
       "localizations": {
         "ru": {
@@ -1217,6 +1458,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建标签…"
+          }
+        }
+      }
+    },
+    "No Accounts Yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аккаунтов пока нет"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Accounts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay cuentas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだアカウントがありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有账户"
           }
         }
       }
@@ -2139,6 +2414,75 @@
         }
       }
     },
+    "Spaces and tabs at the ends of lines go when the file saves.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробелы и табуляции в концах строк убираются при сохранении файла."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerzeichen und Tabs am Zeilenende verschwinden beim Sichern der Datei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios y tabulaciones al final de las líneas se quitan al guardar el archivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルの保存時に行末のスペースとタブを削除します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件存储时去除行尾的空格和制表符。"
+          }
+        }
+      }
+    },
+    "Switch Account…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить аккаунт…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account wechseln …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de cuenta…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを切り替え…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换账户…"
+          }
+        }
+      }
+    },
     "Symbol": {
       "localizations": {
         "ru": {
@@ -2337,6 +2681,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "同步…"
+          }
+        }
+      }
+    },
+    "Tab types spaces. A file’s own indentation and its .editorconfig come first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab вводит пробелы. Сначала учитываются отступы файла и .editorconfig."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab fügt Leerzeichen ein. Die eigene Einrückung einer Datei und ihre .editorconfig haben Vorrang."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab escribe espacios. La sangría propia del archivo y su .editorconfig tienen prioridad."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabキーでスペースを入力します。ファイル自体のインデントと.editorconfigが優先されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab 键输入空格。文件自身的缩进及其 .editorconfig 优先。"
           }
         }
       }
@@ -3893,6 +4272,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "套餐限额上方的机器列表。"
+          }
+        }
+      }
+    },
+    "While Agents Work lets the screen sleep; Always keeps it on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Пока работают агенты» даёт экрану уснуть; «Всегда» держит его включённым."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Während Agenten arbeiten“ lässt den Bildschirm ruhen; „Immer“ hält ihn an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Mientras trabajan los agentes» deja que la pantalla se apague; «Siempre» la mantiene encendida."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「エージェントの作業中」は画面のスリープを許可し、「常に」は画面もオンのままにします。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“智能体工作时”允许屏幕睡眠；“始终”会让屏幕保持开启。"
           }
         }
       }
@@ -37003,41 +37417,6 @@
         }
       }
     },
-    "Hold finished agents while I type": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Придерживать баннеры, пока я печатаю"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fertige Agenten zurückhalten, während ich tippe"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retener los agentes terminados mientras escribo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "入力中は完了したエージェントを保留"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我输入时暂缓显示已完成的智能体"
-          }
-        }
-      }
-    },
     "Hook output, the environment, names of tools loaded when used": {
       "extractionState": "manual",
       "localizations": {
@@ -40545,40 +40924,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "日志已拷贝"
-          }
-        }
-      }
-    },
-    "Log in once per profile; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Войдите один раз для каждого профиля; потом выбирайте аккаунт при запуске агента. Расход и лимиты по аккаунтам — в Окно › Расход."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einmal pro Profil anmelden; danach beim Start eines Agenten den Account wählen. Nutzung und Limits pro Account stehen unter Fenster › Nutzung."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inicia sesión una vez por perfil; después elige la cuenta al iniciar un agente. El uso y los límites por cuenta aparecen en Ventana › Uso."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プロファイルごとに一度ログインすると、以降はエージェントの起動時にアカウントを選べます。アカウントごとの使用量と制限は「ウインドウ」›「使用量」に表示されます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每个描述文件登录一次；之后启动智能体时选取账户。各账户的用量和限额显示在“窗口 › 用量”中。"
           }
         }
       }
@@ -48147,40 +48492,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "上一个组"
-          }
-        }
-      }
-    },
-    "Profile name": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Имя профиля"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profilname"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombre del perfil"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プロファイル名"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "描述文件名称"
           }
         }
       }
@@ -123011,40 +123322,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已安装所有智能体"
-          }
-        }
-      }
-    },
-    "No Profiles Yet": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Профилей пока нет"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Profile"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no hay perfiles"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "まだプロファイルがありません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有配置文件"
           }
         }
       }

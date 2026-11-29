@@ -56,7 +56,7 @@ struct AccountsSettings: View {
     var body: some View {
         TitledSection("Accounts") {
             if profiles.isEmpty {
-                EmptyState(String(localized: "No Profiles Yet"), symbol: "person.2", lifted: false) {
+                EmptyState(String(localized: "No Accounts Yet"), symbol: "person.2", lifted: false) {
                     Text("Agents use their own login.")
                 }
             } else {
@@ -70,7 +70,7 @@ struct AccountsSettings: View {
                 Picker("Agent", selection: $newAgent) {
                     ForEach(app.catalog.all.filter(\.profiles), id: \.id) { Text($0.name).tag($0.id) }
                 }.labelsHidden().fixedSize()
-                TextField("Profile name", text: $newName, prompt: Text("Profile name")).labelsHidden().textFieldStyle(
+                TextField("Account name", text: $newName, prompt: Text("Account name")).labelsHidden().textFieldStyle(
                     .roundedBorder
                 ).frame(minWidth: 110)
                 Button("Add") {
@@ -88,7 +88,7 @@ struct AccountsSettings: View {
                 Button("Remove…") { remove() }.disabled(!loaded || selection == nil)
             }
             Text(
-                "Log in once per profile; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage."
+                "Log in once per account; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage."
             )
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
