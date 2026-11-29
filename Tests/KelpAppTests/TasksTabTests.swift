@@ -172,7 +172,7 @@ extension OneAtATime {
             panel.makeFirstResponder(nil)
             panel.orderOut(nil)
         }
-        #expect(panel.contentView?.layer?.animation(forKey: NSWindow.comingIn) != nil)
+        #expect(panel.contentView?.layer?.animation(forKey: NSWindow.comingIn) != nil && panel.alphaValue < 1)
         panel.cancelOperation(nil)
         #expect(panel.isGoingAway)
         #expect(try await waitFor(5) { !panel.isVisible })

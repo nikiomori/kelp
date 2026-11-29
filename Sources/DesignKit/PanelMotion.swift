@@ -1,9 +1,10 @@
 import AppKit
 
-/// How a panel that floats over the window (Quick Open, the ⌃Tab switcher, Quick Entry) comes and goes. Its
-/// content fades in, growing from `Motion.comeScale` about its top, over `Motion.appear` on `Motion.soft`; it fades
-/// out a little quicker, shrinking to `Motion.goneScale`, and only then leaves the screen. Only the content's layer
-/// moves, so the panel takes the keys from its first frame. Under Reduce Motion it shows and goes at once.
+/// How a panel that floats over the window (Quick Open, the ⌃Tab switcher, Quick Entry) comes and goes. The window
+/// fades in, its shadow with it, over `Motion.appear` on `Motion.soft`, while its content grows from `Motion.comeScale`
+/// about its top; it fades out a little quicker, its content shrinking to `Motion.goneScale`, and only then leaves the
+/// screen. The window stays where it is, so the panel takes the keys from its first frame. Under Reduce Motion it shows
+/// and goes at once.
 @MainActor
 extension NSWindow {
     /// The keys of the content layer's animations, coming in and going away.
@@ -19,16 +20,20 @@ extension NSWindow {
         guard !isVisible || back, let content = contentView else { return }
         content.wantsLayer = true
         guard let layer = content.layer else { return }
-        let now = layer.presentation()
-        layer.removeAnimation(forKey: Self.goingAway)   // the model is whole: the fade only showed it going
-        guard !Motion.reduced else { return }
+        let now = layer.presentation()?.transform
+        layer.removeAnimation(forKey: Self.goingAway)   // the model is whole: the scale only showed it going
+        guard !Motion.reduced else { return alphaValue = 1 }
         let small = content.aboutTop(CATransform3DMakeScale(Motion.comeScale, Motion.comeScale, 1))
-        let come = Self.change(
-            opacity: back ? now?.opacity ?? 0 : 0, to: 1, transform: back ? now?.transform ?? small : small,
-            to: CATransform3DIdentity)
-        come.duration = Motion.appear
-        come.timingFunction = Motion.soft
-        layer.add(come, forKey: Self.comingIn)
+        let grow = Self.scale(from: back ? now ?? small : small, to: CATransform3DIdentity)
+        grow.duration = Motion.appear
+        grow.timingFunction = Motion.soft
+        layer.add(grow, forKey: Self.comingIn)
+        if !back { alphaValue = 0 }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.appear
+            context.timingFunction = Motion.soft
+            animator().alphaValue = 1
+        }
     }
 
     /// Fades the panel away, then takes it off the screen (and off its parent window). What it was closed for happens
@@ -36,20 +41,23 @@ extension NSWindow {
     public func floatAway() {
         guard isVisible, !isGoingAway else { return }
         guard !Motion.reduced, let content = contentView, let layer = content.layer else { return leave() }
-        let now = layer.presentation(), fade = UUID().uuidString
-        let away = Self.change(
-            opacity: now?.opacity ?? 1, to: 0, transform: now?.transform ?? CATransform3DIdentity,
+        let fade = UUID().uuidString
+        let shrink = Self.scale(
+            from: layer.presentation()?.transform ?? CATransform3DIdentity,
             to: content.aboutTop(CATransform3DMakeScale(Motion.goneScale, Motion.goneScale, 1)))
-        away.duration = Motion.fast
-        away.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        // Gone until it comes again: the panel's last picture stays faded while it's away, so ordering it in never
-        // shows it whole for a frame before it comes in (`floatIn` takes this away).
-        away.fillMode = .forwards
-        away.isRemovedOnCompletion = false
-        away.setValue(fade, forKey: "fade")
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {   // Core Animation runs the completion on the main thread
+        shrink.duration = Motion.fast
+        shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        shrink.fillMode = .forwards   // stays small while it's away; `floatIn` takes it off
+        shrink.isRemovedOnCompletion = false
+        shrink.setValue(fade, forKey: "fade")
+        layer.removeAnimation(forKey: Self.comingIn)
+        layer.add(shrink, forKey: Self.goingAway)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.fast
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {   // AppKit ends the group on the main thread
                 // Unless it was brought back meanwhile (and maybe sent away again, by another fade).
                 guard let self,
                     self.contentView?.layer?.animation(forKey: Self.goingAway)?.value(forKey: "fade") as? String == fade
@@ -57,9 +65,6 @@ extension NSWindow {
                 self.leave()
             }
         }
-        layer.removeAnimation(forKey: Self.comingIn)
-        layer.add(away, forKey: Self.goingAway)
-        CATransaction.commit()
     }
 
     private func leave() {
@@ -67,18 +72,11 @@ extension NSWindow {
         orderOut(nil)
     }
 
-    private static func change(opacity: Float, to end: Float, transform: CATransform3D, to place: CATransform3D)
-        -> CAAnimationGroup
-    {
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = opacity
-        fade.toValue = end
+    private static func scale(from transform: CATransform3D, to place: CATransform3D) -> CABasicAnimation {
         let scale = CABasicAnimation(keyPath: "transform")
         scale.fromValue = NSValue(caTransform3D: transform)
         scale.toValue = NSValue(caTransform3D: place)
-        let group = CAAnimationGroup()
-        group.animations = [fade, scale]
-        return group
+        return scale
     }
 }
 
