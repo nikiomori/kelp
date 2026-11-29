@@ -75,18 +75,12 @@ struct ServerView: View {
         let error = stats?.error
         return EmptyState(
             error == nil ? String(localized: "Not Connected to \(host)") : String(localized: "Can’t Reach \(host)"),
-            symbol: error == nil ? "server.rack" : "exclamationmark.triangle"
+            symbol: error == nil ? "server.rack" : "exclamationmark.triangle", fix: error
         ) {
-            VStack(spacing: 8) {
-                Text(
-                    error == nil
-                        ? String(localized: "Kelp connects when you ask: it doesn’t dial a machine by itself.")
-                        : String(localized: "Check that the machine is on and on this network, then try again."))
-                if let error {
-                    Text(error).font(.ui(TextSize.caption).monospaced()).foregroundStyle(.secondary).textSelection(
-                        .enabled)
-                }
-            }
+            Text(
+                error == nil
+                    ? String(localized: "Kelp connects when you ask: it doesn’t dial a machine by itself.")
+                    : String(localized: "Check that the machine is on and on this network, then try again."))
         } actions: {
             Button(error == nil ? String(localized: "Connect") : String(localized: "Try Again")) { dial() }
                 .keyboardShortcut(.defaultAction)
