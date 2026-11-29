@@ -57,7 +57,7 @@ struct ServerView: View {
             Spacer(minLength: 8)
             Button(String(localized: "Terminal")) { ServerActions.runOnServer(app, host) }
             Button("htop") { ServerActions.openHtop(app, host) }
-            Menu {
+            MoreMenu {
                 Button(String(localized: "Add Project on \(host)…")) { app.workbench.addProject(onServer: host) }
                 if stats?.connected == true {
                     Button(String(localized: "Disconnect…")) { ServerActions.disconnectServer(app, host) }
@@ -66,11 +66,7 @@ struct ServerView: View {
                 Button(String(localized: "Copy Host")) {
                     copyText(host)
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.symbol())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-            .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
         }
     }
 

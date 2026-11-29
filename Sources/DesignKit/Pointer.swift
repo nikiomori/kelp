@@ -173,10 +173,17 @@ open class PointerButton: NSButton {
             return
         }
         if let tints { contentTintColor = hovering || pressed ? tints.hover : tints.rest }
-        let fill = NSColor.pointerFills(past: restFill)
+        let rest = restFill ?? (onPlate ? .fillSelected : nil)
         fadeBackground(
-            to: !isEnabled ? restFill : pressed ? fill.press : hovering ? fill.hover : restFill, held: pressed)
+            to: .controlFill(rest: rest, hovering: hovering, pressed: pressed, enabled: isEnabled), held: pressed)
     }
+    /// Whether the button rests on the chosen grey, as one that's on does (`IconButton.isOn`). Unlike `restFill`, it
+    /// doesn't change what lines up, so turning it on doesn't move the button.
+    var onPlate = false { didSet { if onPlate != oldValue { showFill() } } }
+
+    // With Full Keyboard Access, the ring follows the plate's corners, a capsule's too.
+    override open var focusRingMaskBounds: NSRect { bounds }
+    override open func drawFocusRingMask() { drawPlateFocusRingMask() }
     override open func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         showFill()
@@ -204,42 +211,6 @@ extension PointerButton {
         button.symbolConfiguration = .chrome(Metrics.iconTiny)
         button.isHidden = true
         return button
-    }
-}
-
-/// A borderless pop-up (a panel's title words that pick what it lists). The hover grey fades in under the pointer, as
-/// a `PointerButton`'s does, and its menu answers the press.
-@MainActor
-open class PointerPopUpButton: NSPopUpButton {
-    private var area: NSTrackingArea?
-    private var hovering = false {
-        didSet { if hovering != oldValue { fadeBackground(to: hovering && isEnabled ? .fillHover : nil) } }
-    }
-
-    override public init(frame: NSRect, pullsDown: Bool) {
-        super.init(frame: frame, pullsDown: pullsDown)
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerRadius = Metrics.radiusSM
-        layer?.cornerCurve = .continuous
-    }
-    public convenience init() { self.init(frame: .zero, pullsDown: false) }
-    required public init?(coder: NSCoder) { fatalError() }
-
-    override open func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInActiveApp)
-    }
-    override open func mouseEntered(with event: NSEvent) { hovering = true }
-    override open func mouseExited(with event: NSEvent) { hovering = false }
-    override open func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        hovering = false
-    }
-    /// The menu tracks the pointer until it closes, and the exit from the button goes to it.
-    override open func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
-        hovering = pointerInside
     }
 }
 
@@ -279,9 +250,8 @@ open class PointerControl: NSControl {
 
     /// How the control shows the pointer: by default, a fill that fades, none while it's disabled.
     open func showPointer(hovering: Bool, pressed: Bool) {
-        let fill = NSColor.pointerFills(past: restFill)
         fadeBackground(
-            to: !isEnabled ? restFill : pressed ? fill.press : hovering ? fill.hover : restFill, held: pressed)
+            to: .controlFill(rest: restFill, hovering: hovering, pressed: pressed, enabled: isEnabled), held: pressed)
     }
     public func refreshPointer() { showPointer(hovering: hovering, pressed: pressed) }
 
@@ -344,10 +314,7 @@ open class PointerControl: NSControl {
     // With Full Keyboard Access, Tab reaches the control, its ring follows its corners, and Space or Return presses it.
     override open var acceptsFirstResponder: Bool { isEnabled && NSApp.isFullKeyboardAccessEnabled }
     override open var focusRingMaskBounds: NSRect { bounds }
-    override open func drawFocusRingMask() {
-        let radius = layer?.cornerRadius ?? 0
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-    }
+    override open func drawFocusRingMask() { drawPlateFocusRingMask() }
     override open func keyDown(with event: NSEvent) {
         guard isEnabled, event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
             [" ", "\r", "\u{3}"].contains(event.charactersIgnoringModifiers)

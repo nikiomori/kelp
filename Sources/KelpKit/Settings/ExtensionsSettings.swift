@@ -84,16 +84,12 @@ struct ExtensionsSettings: View {
                     .help(
                         "A VS Code extension (.vsix or its folder) — for its file icon themes — or a Kelp extension folder"
                     )
-                Menu {
+                MoreMenu {
                     Button("Reveal in Finder") {
                         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: ExtensionRegistry.userDir.path)
                     }
                     Button("Reload Extensions") { registry.reload() }
-                } label: {
-                    Image(systemName: "ellipsis.circle").font(.symbol())
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-                .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
             }
         }
     }
@@ -141,7 +137,7 @@ struct ExtensionsSettings: View {
     /// The actions for an installed extension. Kelp's own extensions can only be turned off.
     @ViewBuilder private func more(_ info: ExtensionInfo) -> some View {
         if let folder = info.path, !info.builtin {
-            Menu {
+            MoreMenu {
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
                 let manifest =
                     FileManager.default.fileExists(atPath: folder.appendingPathComponent("extension.json").path)
@@ -157,11 +153,7 @@ struct ExtensionsSettings: View {
                         if sure { registry.uninstall(info.id) }
                     }
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.symbol())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-            .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
         }
     }
 }

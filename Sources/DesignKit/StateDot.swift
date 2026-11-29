@@ -10,7 +10,7 @@ public struct StateDot: View {
     public init(on: Bool) { state = on ? .on : .off }
 
     public var body: some View {
-        let size = TextSize.of(Metrics.gapWide)
+        let size = TextSize.of(Metrics.dotState)
         let colour = state == .broken ? Color.textRed : .secondary
         Circle().strokeBorder(colour, lineWidth: 1.5)
             .background(Circle().fill(state == .off ? .clear : colour))

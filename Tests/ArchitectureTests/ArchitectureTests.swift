@@ -230,7 +230,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // Profiles' fields and the Phone built-in's address alike.
     // +5: an agent's face (`AgentFace`: its init, mark, image and cut), so the agents on a page draw their state as the
     // sidebar does, cut ring and all.
-    #expect(declared == 437, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // −2 +4: `Keycaps` moved to DesignKit, public, and a check's mark (`CheckMark`, its `State`, `state` and `init`),
+    // the one CI Runs, Issues, the Overview board and pull requests show, which needs the agents' ring (`StatusMark`).
+    #expect(declared == 439, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
