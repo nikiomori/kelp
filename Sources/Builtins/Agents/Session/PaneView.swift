@@ -115,7 +115,7 @@ final class PaneView: NSView {
         ).path
         return GhosttyTerminalView(
             command: ShellQuote.word(kelp) + " attach \(session.id)", cwd: session.cwd,
-            env: ["KELP_SOCKET": Paths.socket.path, "KELP_HOME": Paths.root.path])
+            env: ["KELP_SOCKET": Paths.socket.path, "KELP_HOME": Paths.root.path, "KELP_PANE": "1"])
     }
 
     private func buildTerminal(_ session: Session, _ shown: GhosttyTerminalView? = nil) {
