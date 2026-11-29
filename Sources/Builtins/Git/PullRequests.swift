@@ -121,7 +121,7 @@ struct PRLine: View {
             case "CLOSED": "xmark.circle"
             default: "arrow.triangle.pull"
             }
-        let failed = pr.checks.failed, pending = pr.checks.pending, passed = pr.checks.passed
+        let failed = pr.checks.failed, pending = pr.checks.pending
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: 6) {
                 SymbolIcon(symbol, size: Metrics.iconSmall).foregroundStyle(color)
@@ -131,16 +131,14 @@ struct PRLine: View {
             HStack(spacing: Metrics.gap) {
                 Text(state).foregroundStyle(color)
                 // Only a failure has a colour: running checks go by themselves (the agents' ring, grey) and passed ones
-                // are a quiet filled ✓, as the sidebar's CI mark draws them.
-                if failed > 0 {
-                    SymbolIcon("xmark.circle.fill", size: Metrics.iconSmall).foregroundStyle(Color(nsColor: .systemRed))
-                    Text("\(failed) failing").foregroundStyle(Color.textRed)
-                } else if pending > 0 {
-                    StatusIcon(status: .working)
-                    Text("\(pending) running").foregroundStyle(.secondary)
-                } else if passed > 0 {
-                    SymbolIcon("checkmark.circle.fill", size: Metrics.iconSmall).foregroundStyle(.secondary)
-                    Text("checks passed").foregroundStyle(.secondary)
+                // are a quiet filled ✓ (`CheckMark`).
+                if let check = CheckMark.State(pr.checks) {
+                    CheckIcon(check)
+                    switch check {
+                    case .failed: Text("\(failed) failing").foregroundStyle(Color.textRed)
+                    case .running: Text("\(pending) running").foregroundStyle(.secondary)
+                    case .passed: Text("checks passed").foregroundStyle(.secondary)
+                    }
                 }
             }.font(.ui(TextSize.caption))
         }

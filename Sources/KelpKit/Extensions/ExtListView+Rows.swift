@@ -48,7 +48,7 @@ extension ExtListView {
     /// an agent's state moves by itself. The others keep their still shapes.
     private func mark(_ status: AgentStatus) -> NSView {
         if status == .working { return NSHostingView(rootView: StateDot(on: true)) }
-        let mark = StatusMark(size: Metrics.mark)
+        let mark = StatusMark(.row)
         mark.status = status
         return mark
     }

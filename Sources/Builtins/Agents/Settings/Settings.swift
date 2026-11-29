@@ -251,7 +251,8 @@ struct AgentsSettings: View {
                                 "If the installer printed a line to add to your shell profile, add it, then check again."
                         ))
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(nsColor: .systemRed))
+                Image(systemName: "exclamationmark.triangle.fill").font(.symbol())
+                    .foregroundStyle(Color(nsColor: .systemRed))
             }
             HStack {
                 Spacer()

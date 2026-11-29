@@ -166,7 +166,7 @@ final class FileCell: NSTableCellView, Hoverable {
     private(set) var path = ""
     private let icon = NSImageView(), mark = NSImageView()
     private let name = NSTextField(labelWithString: ""), dir = NSTextField(labelWithString: "")
-    private let letterField = NSTextField(labelWithString: ""), number = NSTextField(labelWithString: "")
+    private let letterField = GitLetter(), number = NSTextField(labelWithString: "")
     private var leading: NSLayoutConstraint?
     /// Under a commit, the lanes below it, which run on through its files as in VS Code.
     private var lanes: GraphView?
@@ -184,9 +184,6 @@ final class FileCell: NSTableCellView, Hoverable {
         dir.lineBreakMode = .byTruncatingHead
         dir.setContentCompressionResistancePriority(.init(200), for: .horizontal)
         name.setContentCompressionResistancePriority(.init(400), for: .horizontal)
-        letterField.font = .ui(TextSize.micro, weight: .bold)   // a git letter as Files and the diff's list draw it
-        letterField.alignment = .center
-        letterField.widthAnchor.constraint(equalToConstant: Metrics.letterColumn).isActive = true
         mark.symbolConfiguration = .chrome(Metrics.iconTiny)
         mark.contentTintColor = .secondaryLabelColor   // grey, so it isn't read as the orange M beside it
         number.font = .uiDigits(TextSize.micro, weight: .semibold)
@@ -218,9 +215,7 @@ final class FileCell: NSTableCellView, Hoverable {
         }
         let folder = (fileChange.path as NSString).deletingLastPathComponent
         dir.stringValue = repo.map { String(folder.dropFirst($0.count + 1)) } ?? folder
-        letterField.stringValue = letter.0
-        letterField.textColor = letter.1
-        letterField.setAccessibilityLabel(gitLetterWord(letter.0))   // VoiceOver reads a bare "M" as a letter
+        letterField.letter = letter.0
         let tip = shared.isEmpty ? nil : String(localized: "Also changed on \(shared.joined(separator: ", "))")
         // The merge mark goes before the letter, where the eye checks a file's state.
         mark.image = tip.map { .symbol("arrow.triangle.merge", $0) }

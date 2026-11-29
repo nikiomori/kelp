@@ -268,12 +268,7 @@ extension SyncPopover {
     private func showFiles(_ list: [FileChange]) {
         let shown = list.prefix(list.count > 3 ? 2 : 3).map { file -> NSView in
             let code = file.letter(inWorktree: file.unstaged || file.untracked)
-            let letter = NSTextField(labelWithString: code)
-            letter.font = .ui(TextSize.micro, weight: .bold)   // a git letter as Source Control and Files draw it
-            letter.textColor = .gitLetter(code)
-            letter.alignment = .center
-            letter.widthAnchor.constraint(equalToConstant: Metrics.letterColumn).isActive = true
-            letter.setAccessibilityLabel(gitLetterWord(code))   // VoiceOver reads a bare "M" as a letter
+            let letter = GitLetter(code)   // as Source Control and Files draw it
             let name = NSTextField(labelWithString: "")
             let folder = (file.path as NSString).deletingLastPathComponent
             let text = NSMutableAttributedString(

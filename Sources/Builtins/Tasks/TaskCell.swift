@@ -13,7 +13,7 @@ final class TaskCell: NSView, Hoverable {
     private let name = NSTextField.label("", font: .ui(TextSize.row))
     private let line = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let face = NSImageView()
-    private let mark = StatusMark(size: Metrics.iconSmall)
+    private let mark = StatusMark(.row)
     private let word = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let run = IconButton(.symbol("play.fill"), tip: "") {}
     private let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}

@@ -55,7 +55,20 @@ extension AgentStatus {
 package final class StatusMark: NSView {
     private let image = NSImageView()
     private let ring = CAShapeLayer()
+    private let role: Role
     private let size: CGFloat
+    /// Where a mark stands, which sets its size: by a name in a row, in a menu's row (Quick Open, the switcher), or on
+    /// a logo's corner. It grows with Text size, as the name beside it does.
+    package enum Role: Sendable, CaseIterable {
+        case row, menu, corner
+        var points: CGFloat {
+            switch self {
+            case .row: Metrics.mark
+            case .menu: Metrics.markMenu
+            case .corner: Metrics.markCorner
+            }
+        }
+    }
     // A change of state fades from one mark to the next. That isn't done in `update`, which a theme or window change
     // runs too.
     package var status: AgentStatus? { didSet { if status != oldValue { changed() } } }
@@ -95,7 +108,9 @@ package final class StatusMark: NSView {
         progress = session.progress.map { Double($0) / 100 }
     }
 
-    package init(size: CGFloat = Metrics.mark) {
+    package init(_ role: Role = .row) {
+        self.role = role
+        let size = TextSize.of(role.points)
         self.size = size
         super.init(frame: .zero)
         wantsLayer = true
@@ -208,7 +223,7 @@ package final class StatusMark: NSView {
             // Round dots, each a zero-length dash drawn by its round caps. The line is wider than the arc's, so the dots
             // weigh as much as the arc. Eight, and five on a small mark (a logo's corner), where eight ran together
             // into a grey smudge.
-            let dots = size < 12 ? 5.0 : 8.0
+            let dots = role == .corner ? 5.0 : 8.0
             ring.lineDashPattern =
                 dotted ? [0, NSNumber(value: Double.pi * (size - 3) / dots)] : dashed ? [2, 2.4] : nil
             ring.lineWidth = dotted ? 2 : 1.5
@@ -277,7 +292,7 @@ package struct StatusIcon: NSViewRepresentable {
         self.status = status
         self.session = session
     }
-    package func makeNSView(context: Context) -> StatusMark { StatusMark(size: Metrics.mark) }
+    package func makeNSView(context: Context) -> StatusMark { StatusMark(.row) }
     package func updateNSView(_ mark: StatusMark, context: Context) {
         mark.status = status
         if let session { mark.follow(session) }

@@ -5,12 +5,11 @@ import DesignKit
 /// How a CI run reads, in CI Runs (Issues) and on the Source Control panel (Git).
 @MainActor
 package enum CIRunLook {
-    /// The mark for a run: a grey filled ✓, as the sidebar's CI mark draws a pass, ✕ red, the agents' spinning ring
-    /// while it runs, their orange waiting ring while it waits for someone's approval (as the sidebar's CI mark), an
-    /// empty circle while it waits its turn, and a grey – when skipped or cancelled, all in secondary grey, because the
-    /// mark is the only copy of the state on the row and the shapes tell them apart. A pass is not green: colour is
-    /// kept for what broke or waits for you. Every mark is `side` square, so a run's name stands in one place whatever
-    /// its state.
+    /// The mark for a run: `CheckMark` when it passed, failed or runs (a grey filled ✓, a red filled ✕, the agents'
+    /// spinning ring), the agents' orange waiting ring while it waits for someone's approval (as the sidebar's CI mark),
+    /// an empty circle while it waits its turn, and a grey – when skipped or cancelled. A pass is not green: colour is
+    /// kept for what broke or waits for you. Every mark is a row's mark square (`Metrics.mark`, growing with Text
+    /// size), so a run's name stands in one place whatever its state.
     package static func mark(_ status: String, _ conclusion: String?) -> NSView {
         let words = Self.words(status, conclusion)
         if status == "reading" {   // a step still being read: the system's spinner, as the interface waits
@@ -18,26 +17,30 @@ package enum CIRunLook {
             spinner.startAnimation(nil)
             return sized(spinner)
         }
-        let ringStatus: AgentStatus? =
-            status == "in_progress" ? .working : approval(status, conclusion) ? .waiting : nil
-        if let ringStatus {
-            let ring = StatusMark(size: side)   // as tall as the symbols beside it
-            ring.status = ringStatus
+        if approval(status, conclusion) {
+            let ring = StatusMark(.row)
+            ring.status = .waiting
             ring.toolTip = words
             return ring
         }
-        let (symbol, color): (String, NSColor) =
+        let check: CheckMark.State? =
             switch (status, conclusion) {
-            case ("completed", "success"?): ("checkmark.circle.fill", .secondaryLabelColor)
-            case ("completed", "skipped"?), ("completed", "cancelled"?), ("completed", "neutral"?):
-                ("minus.circle", .secondaryLabelColor)
-            case ("completed", _): ("xmark.circle.fill", .systemRed)
-            default: ("circle", .secondaryLabelColor)
+            case ("in_progress", _): .running
+            case ("completed", "success"?): .passed
+            case ("completed", "skipped"?), ("completed", "cancelled"?), ("completed", "neutral"?): nil
+            case ("completed", _): .failed
+            default: nil
             }
-        let view = NSImageView(image: .symbol(symbol, words))
-        view.contentTintColor = color
+        if let check {
+            let mark = CheckMark(check)
+            mark.toolTip = words   // CI's own words ("Succeeded"), which VoiceOver hears too
+            mark.setAccessibilityLabel(words)
+            return mark
+        }
+        let view = NSImageView(image: .symbol(status == "completed" ? "minus.circle" : "circle", words))
+        view.contentTintColor = .secondaryLabelColor
         view.toolTip = words
-        view.symbolConfiguration = .chrome()
+        view.symbolConfiguration = .chrome(side - 1)   // drawn as CheckMark draws its circles
         view.imageScaling = .scaleProportionallyDown
         return sized(view)
     }
@@ -49,7 +52,7 @@ package enum CIRunLook {
         ])
         return view
     }
-    private static let side: CGFloat = 12
+    private static var side: CGFloat { TextSize.of(Metrics.mark) }
 
     package static func words(_ status: String, _ conclusion: String?) -> String {
         switch (status, conclusion) {
@@ -86,24 +89,26 @@ package enum CIRunLook {
 /// once there is a state to show, so a built-in switched on later still marks a row or chip made before.
 @MainActor
 final class CIMarkSlot {
-    /// Where the mark sits, 12 pt wide. Clicks go through it to the chip or badge it's on.
+    /// Where the mark sits, a row's mark square (`side`). Clicks go through it to the chip or badge it's on.
     let view: NSView = PassThrough()
     private let app: AppModel
     private var mark: (view: NSView, show: @MainActor (CIRuns.State?, Bool) -> CGFloat)?
     var state: CIRuns.State? { didSet { if state != oldValue { refresh() } } }
     /// True under the pointer (on a sidebar row's CI badge). A failure then says "CI" where its dot was.
     var spelled = false { didSet { if spelled != oldValue { refresh() } } }
-    /// How much wider than 12 pt the mark is now, which is the room a row must keep for it.
+    /// How much wider than its square the mark is now, which is the room a row must keep for it.
     private(set) var overhang: CGFloat = 0
 
     init(_ app: AppModel) {
         self.app = app
         view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            view.widthAnchor.constraint(equalToConstant: Metrics.mark),
-            view.heightAnchor.constraint(equalToConstant: Metrics.mark)
+            view.widthAnchor.constraint(equalToConstant: Self.side),
+            view.heightAnchor.constraint(equalToConstant: Self.side)
         ])
     }
+    /// The mark's square: a row's mark, growing with Text size, as the marks in it (`CheckMark`) do.
+    static var side: CGFloat { TextSize.of(Metrics.mark) }
 
     private func refresh() {
         if mark == nil, state != nil, let made = app.extensions.all.ci?.mark() {
@@ -118,7 +123,7 @@ final class CIMarkSlot {
     }
 
     /// An empty image that holds the mark's place in a button's title or image slot.
-    static func room(_ side: CGFloat) -> NSImage {
+    static func room(_ side: CGFloat = side) -> NSImage {
         NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in true }
     }
 

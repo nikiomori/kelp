@@ -90,7 +90,8 @@ final class SummaryCard {
             now = session.summary.isEmpty ? session.statusWords : session.summary
         }
         return SummaryCardView.Row(
-            id: session.id, icon: app.catalog.icon(session.agent, size: 14), title: app.catalog.displayName(session),
+            id: session.id, icon: app.catalog.icon(session.agent, size: Metrics.tileRow),
+            title: app.catalog.displayName(session),
             line: [place, now].compactMap { $0 }.joined(separator: " · "),
             time: kind == .limit ? "" : shortAgo(SummaryCounts.since(session, kind)))
     }

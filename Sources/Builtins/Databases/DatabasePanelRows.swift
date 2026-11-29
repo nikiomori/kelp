@@ -11,7 +11,7 @@ import KelpKit
 @MainActor
 struct DatabasePanelRows {
     private static let iconColumn: CGFloat = 19   // a row's icon column, as wide as the badges under it
-    private static let agentIcon: CGFloat = 14   // the agent's icon on a session's row
+    private static let agentIcon = Metrics.tileRow   // the agent's icon on a session's row
     private static let chevronColumn: CGFloat = 12   // a fold's chevron
     let panel: DatabasesPanel
     var app: AppModel { panel.app }
@@ -44,7 +44,8 @@ struct DatabasePanelRows {
     /// An agent's waiting question: the agent's icon, what it would change, the statement, and Allow / Deny in the row.
     func asks(_ run: DatabaseRun) -> NSView {
         let session = run.session.flatMap(app.session)
-        let icon = NSImageView(image: app.catalog.icon(session?.agent, size: 14) ?? .symbol("exclamationmark.bubble"))
+        let icon = NSImageView(
+            image: app.catalog.icon(session?.agent, size: Metrics.tileRow) ?? .symbol("exclamationmark.bubble"))
         let what =
             run.changed.map { String(localized: "Change \($0) rows in \(run.database)") }
             ?? String(localized: "Run a change in \(run.database)")
@@ -180,7 +181,7 @@ struct DatabasePanelRows {
     /// says that agents in this project reach no database until it uses one.
     func use(empty: Bool) -> NSView {
         let icon = NSImageView(image: .symbol("plus"))
-        icon.symbolConfiguration = .chrome(Metrics.iconSmall + 2)
+        icon.symbolConfiguration = .chrome(Metrics.iconPoint)
         icon.contentTintColor = empty ? .themeAccent : .secondaryLabelColor
         let slot = NSStackView(views: [icon])
         slot.widthAnchor.constraint(equalToConstant: Self.iconColumn).isActive = true
@@ -207,7 +208,7 @@ struct DatabasePanelRows {
     /// the colour too.
     func group(_ name: String, count: Int, open: Bool, color: ProjectColor? = nil) -> NSView {
         let folder = NSImageView(image: .symbol(color == nil ? "folder" : "folder.fill"))
-        folder.symbolConfiguration = .chrome(Metrics.iconSmall + 2)
+        folder.symbolConfiguration = .chrome(Metrics.iconPoint)
         folder.contentTintColor = color?.color ?? .secondaryLabelColor
         let fold = chevron(open, for: DatabasesPanel.Row.group(name, count: count).key)
         fold.contentTintColor = .secondaryLabelColor

@@ -11,7 +11,7 @@ final class AgentCommitControls {
     let logo: IconButton
     let chevron: IconButton
     let corner: NSStackView
-    let mark = StatusMark(size: 12)
+    let mark = StatusMark(.row)
     let working = NSTextField(labelWithString: "")
     let work: NSStackView
     let noteLogo = NSImageView()
@@ -77,8 +77,8 @@ extension SourceControlController {
     func showAgentCommit() {
         let ui = agentUI, wid = worktreeId ?? ""
         let run = agentCommits[wid], plan = plans[wid], note = notes[wid]
-        let icon = app.catalog.icon(run?.agentId ?? note?.agentId ?? lastAgent?.id, size: 14)
-        ui.logo.image = app.catalog.icon(lastAgent?.id, size: 14)
+        let icon = app.catalog.icon(run?.agentId ?? note?.agentId ?? lastAgent?.id, size: Metrics.tileRow)
+        ui.logo.image = app.catalog.icon(lastAgent?.id, size: Metrics.tileRow)
         ui.logo.toolTip = lastAgent.map { String(localized: "Write the commit with \($0.name) (⌥⌘↩)") }
         messageField?.isHidden = plan != nil
         messageScroll?.isHidden = run != nil

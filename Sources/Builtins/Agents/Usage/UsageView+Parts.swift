@@ -17,7 +17,7 @@ extension UsageView {
         var body: some View {
             GeometryReader { geometry in
                 let width = geometry.size.width
-                MeterBar(share: used, tint: UsageView.tint(used), height: height)
+                MeterBar(share: used, tint: MeterBar.tint(used), height: height)
                     // The tick is an overlay, so the taller tick doesn't make the bar thicker than one without it.
                     // It sits on whole points, so it's one sharp line. Flattening the bar to cut a gap round the tick
                     // lost the popover's vibrancy (the track went black).

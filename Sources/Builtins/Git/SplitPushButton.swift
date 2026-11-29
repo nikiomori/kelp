@@ -14,7 +14,7 @@ final class SplitPushButton: NSButton {
     private let divider = NSView()
     private var keyWatch: [NSObjectProtocol] = []
     private let glow = EdgeGlow(radius: Metrics.radiusSM, spread: 4, strength: 0.7)
-    private let ring = StatusMark(size: 12)
+    private let ring = StatusMark(.row)
     /// What the button's action is doing. The state shows as light along the button's edge, as on a tab or a pane, and
     /// the words on the button say which state it is. A ring turns in the capsule while the action runs.
     enum Work { case none, running, done, failed }

@@ -244,7 +244,7 @@ extension DatabaseTab {
         if let agent {   // the title stays short; the count is the selection on screen, and in the tooltip
             let name = app.catalog.name(agent.agent)
             ask.title = String(localized: "Ask \(name)")
-            ask.image = app.catalog.icon(agent.agent, size: 14)
+            ask.image = app.catalog.icon(agent.agent, size: Metrics.tileRow)
             ask.imagePosition = .imageLeading
             ask.toolTip = String(localized: "Ask \(name) about \(Self.rows(picked))")
         }

@@ -120,7 +120,7 @@ package struct AgentCatalog {
     /// terminal, a terminal symbol. It returns the same image object each time, because a tab's look is compared with
     /// its last look on every change of every session, and a new image never equals the last one. `agentIcons` is still
     /// read, so whoever shows the icon hears when the real icon arrives.
-    package func icon(_ id: String?, size: CGFloat = 16) -> NSImage? {
+    package func icon(_ id: String?, size: CGFloat = Metrics.tileRow) -> NSImage? {
         guard let id, Session.isAgent(id) else {
             let name = "terminal"
             if let known = app.agentIcons.made[name] { return known.image }

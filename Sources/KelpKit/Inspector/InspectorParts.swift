@@ -252,68 +252,77 @@ final class PanelIcon: NSButton {
     }
 }
 
-/// A panel's mark on its icon (`PanelBadge`): the number on a capsule drawn as `CountCapsule` is (the chosen fill,
-/// label-coloured digits), or a dot, and red for a failure. White digits on a system grey were under 4.5:1. A new
-/// number rolls in (`roll`) while the capsule stays in place.
+/// A panel's mark on its icon (`PanelBadge`): its number on a count's badge (`CountCapsule.badge`), or a `Dot`, red for
+/// a failure. A new number rolls in while the capsule stays in place. On the chosen icon a ring in the capsule's colour
+/// sets the badge off the chosen pill, which it overlaps.
 final class CountBadge: NSView {
-    private let digits = NSTextField(labelWithString: "")
+    private let capsule = CountCapsule(.badge), dot = Dot(.systemGray)
+    /// The capsule's ring, and a solid base under it: a wide count (or one at a larger Text size) sits on the glyph,
+    /// and through the see-through grey the glyph's strokes showed behind the digits.
+    private let ring = CALayer(), ringFill = CALayer(), base = CALayer()
     var badge: PanelBadge? {
         didSet {
             guard badge != oldValue else { return }
-            let old = Self.number(oldValue), new = Self.number(badge)
-            if let old, let new, old != new, !isHidden { digits.roll(up: new > old) }
             if oldValue == nil {
                 fadeIn()
             } else if badge == nil {   // the old mark fades as it was, in two thirds of the time a new one comes in
                 return fadeOut(Motion.fast * 2 / 3, timing: nil) { [weak self] in self?.alphaValue != 0 }
             }
-            digits.stringValue = new.map(CountCapsule.text) ?? ""
-            digits.isHidden = new == nil
-            digits.textColor = badge?.alert == true ? .textRed : .labelColor
-            invalidateIntrinsicContentSize()
+            let number = badge.flatMap { $0.count > 0 ? $0.count : nil }
+            if let number { capsule.roll(to: number) }
+            capsule.alert = badge?.alert == true
+            dot.color = badge?.alert == true ? .systemRed : .systemGray
+            capsule.isHidden = number == nil
+            dot.isHidden = number != nil
             needsDisplay = true
         }
     }
-    private static func number(_ badge: PanelBadge?) -> Int? { badge.flatMap { $0.count > 0 ? $0.count : nil } }
+    /// True on the chosen icon, where the ring shows.
+    var chosen = false { didSet { if chosen != oldValue { needsDisplay = true } } }
     init() {
         super.init(frame: .zero)
         isHidden = true
-        digits.font = .uiDigits(TextSize.micro, weight: .semibold)
-        digits.textColor = .labelColor
-        digits.alignment = .center
-        digits.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(digits)
+        wantsLayer = true
+        ring.addSublayer(ringFill)
+        for layer in [ring, base] { self.layer?.addSublayer(layer) }
+        for part in [capsule, dot] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(part)
+            NSLayoutConstraint.activate([
+                part.centerXAnchor.constraint(equalTo: centerXAnchor),
+                part.centerYAnchor.constraint(equalTo: centerYAnchor),
+                part.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor),
+                part.heightAnchor.constraint(lessThanOrEqualTo: heightAnchor)
+            ])
+        }
+        // As wide as what shows: the capsule's digits, or the dot.
         NSLayoutConstraint.activate([
-            digits.centerXAnchor.constraint(equalTo: centerXAnchor),
-            digits.centerYAnchor.constraint(equalTo: centerYAnchor)
+            widthAnchor.constraint(equalTo: capsule.widthAnchor).withPriority(
+                NSLayoutConstraint.Priority.defaultLow.rawValue),
+            heightAnchor.constraint(equalTo: capsule.heightAnchor)
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
-    /// The capsule's height: a little under a section's count (`Metrics.countCapsule`), because it sits on an icon's
-    /// corner. It grows with Text size, as the digits in it do; a dot is half as tall.
-    private static var height: CGFloat { TextSize.of(Metrics.countCapsule - Metrics.lineGap) }
-    override var intrinsicContentSize: NSSize {
-        // With no number, the badge is a dot, centred where the number's capsule would be.
-        let height = Self.height
-        guard Self.number(badge) != nil else { return NSSize(width: height / 2, height: height) }
-        let edge = TextSize.of(Metrics.gapTight)
-        return NSSize(width: max(height, ceil(digits.attributedStringValue.size().width) + 2 * edge), height: height)
-    }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }   // clicks go to the icon
-    override func draw(_ dirtyRect: NSRect) {
-        let alert = badge?.alert == true
-        guard Self.number(badge) != nil else {   // a dot is a glyph, so it keeps the system colours
-            (alert ? NSColor.systemRed : NSColor.systemGray).setFill()
-            let dot = Self.height / 2
-            return NSBezierPath(ovalIn: NSRect(x: 0, y: (bounds.height - dot) / 2, width: dot, height: dot)).fill()
-        }
-        let plate = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        // The grey goes on a solid base, because a wide count (or one at a larger Text size) sits on the glyph, and
-        // through the see-through grey the glyph's strokes showed behind the digits.
-        NSColor.windowBackgroundColor.setFill()
-        plate.fill()
-        // Read while drawing, because `fillTint` is fixed to the appearance it is read in.
-        (alert ? NSColor.fillTint(.systemRed) : NSColor.fillSelected).setFill()
-        plate.fill()
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        let plate = capsule.isHidden ? .zero : capsule.frame
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        base.frame = plate
+        base.cornerRadius = plate.height / 2
+        base.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        // The ring is the icon row's capsule (its fill on the same solid base), as wide as a drawn ring's stroke.
+        ring.frame = plate.insetBy(dx: -Metrics.stroke, dy: -Metrics.stroke)
+        ringFill.frame = ring.bounds
+        for layer in [ring, ringFill] { layer.cornerRadius = ring.frame.height / 2 }
+        ring.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        ringFill.backgroundColor = NSColor.fillRest.cgColor
+        ring.isHidden = !chosen || plate.isEmpty
+        CATransaction.commit()
+    }
+    override func layout() {
+        super.layout()
+        needsDisplay = true
     }
 }

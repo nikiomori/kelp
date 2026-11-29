@@ -10,7 +10,7 @@ import DesignKit
 final class QuickOpenCell: PaletteCell {
     static let id = NSUserInterfaceItemIdentifier("quickOpen.item")
     let image = NSImageView()
-    let mark = StatusMark(size: 14)
+    let mark = StatusMark(.menu)
     private let markBox = NSView()
     let title = NSTextField(labelWithString: "")
     let detail = NSTextField(labelWithString: "")

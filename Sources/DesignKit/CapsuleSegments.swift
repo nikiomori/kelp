@@ -15,10 +15,10 @@ public final class CapsuleSegments: NSControl {
     private var images: [NSImageView] = []
     private var segmentOn: [Bool] = []
     private var tips: [String?] = []
-    /// A number after a segment's word, on an orange capsule: what waits for the user there (marks to check).
+    /// A number after a segment's word, on a count's badge (`CountCapsule.badge`): what waits for the user there (marks
+    /// to check).
     private var counts: [Int?] = []
-    private var countFields: [NSTextField] = []
-    private var countPlates: [NSView] = []
+    private var countPlates: [CountCapsule] = []
     /// The grey under the pointer, and the one it left, still fading where it was.
     let thumb = NSView()
     private var hover = NSView(), leaving = NSView()
@@ -94,11 +94,11 @@ public final class CapsuleSegments: NSControl {
         tips[index] = tip
         needsLayout = true
     }
-    /// Shows `count` after segment `index`'s word on an orange capsule, or nothing when it is nil.
+    /// Shows `count` after segment `index`'s word on a count's badge, or nothing when it is nil.
     public func setCount(_ count: Int?, forSegment index: Int) {
         guard counts.indices.contains(index), counts[index] != count else { return }
         counts[index] = count
-        countFields[index].stringValue = count.map(CountCapsule.text) ?? ""
+        countPlates[index].text = count.map(CountCapsule.text) ?? ""
         countPlates[index].isHidden = count == nil
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -132,19 +132,10 @@ public final class CapsuleSegments: NSControl {
         countPlates.forEach { $0.removeFromSuperview() }
         counts = Array(repeating: nil, count: words.count)
         countPlates = words.map { _ in
-            let plate = NSView()
-            plate.wantsLayer = true
+            let plate = CountCapsule(.badge)
             plate.isHidden = true
-            plate.appearance = NSAppearance(named: .aqua)   // dark digits on the orange in both looks
             addSubview(plate)
             return plate
-        }
-        countFields = countPlates.map { plate in
-            let count = NSTextField(labelWithString: "")
-            count.font = .uiDigits(TextSize.micro, weight: .semibold)
-            count.alignment = .center
-            plate.addSubview(count)
-            return count
         }
         segmentOn = Array(repeating: true, count: words.count)
         tips = Array(repeating: nil, count: words.count)
@@ -176,11 +167,7 @@ public final class CapsuleSegments: NSControl {
         }
     }
     /// The size of segment `index`'s count capsule.
-    private func countSize(_ index: Int) -> NSSize {
-        let height = TextSize.of(Metrics.countCapsule - Metrics.lineGap)
-        let digits = ceil(countFields[index].attributedStringValue.size().width) + 2 * TextSize.of(Metrics.gapTight)
-        return NSSize(width: max(height, digits), height: height)
-    }
+    private func countSize(_ index: Int) -> NSSize { countPlates[index].fittingSize }
     override public var intrinsicContentSize: NSSize {
         NSSize(width: wants.reduce(0, +) + 2 * Metrics.lineGap, height: height)
     }
@@ -211,10 +198,6 @@ public final class CapsuleSegments: NSControl {
                 countPlates[index].frame = NSRect(
                     x: field.frame.maxX + Metrics.gapTight, y: rects[index].midY - badge.height / 2, width: badge.width,
                     height: badge.height)
-                countPlates[index].layer?.cornerRadius = badge.height / 2
-                let digits = countFields[index].fittingSize
-                countFields[index].frame = NSRect(
-                    x: 0, y: (badge.height - digits.height) / 2, width: badge.width, height: digits.height)
             }
             if let image = images[index].image {
                 images[index].frame = NSRect(
@@ -249,8 +232,6 @@ public final class CapsuleSegments: NSControl {
             layer?.backgroundColor = NSColor.fillRest.cgColor
             thumb.layer?.backgroundColor = NSColor.fillSelected.cgColor
         }
-        for plate in countPlates { plate.layer?.backgroundColor = NSColor.systemOrange.cgColor }
-        for count in countFields { count.textColor = .labelColor }
         for (index, field) in fields.enumerated() {
             let chosen = index == selectedSegment, on = isEnabled && segmentOn[index]
             field.font = chosen ? chosenFont : wordFont

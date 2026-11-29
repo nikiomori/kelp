@@ -101,7 +101,7 @@ final class CommitCardView: NSView {
     ) {
         super.init(frame: .zero)
         let size = TextSize.of(18)
-        avatar.image = picture ?? Self.initial(commit.author, size: size)
+        avatar.image = picture ?? IconTile.person(commit.author, size: size)
         avatar.imageScaling = .scaleProportionallyUpOrDown
         avatar.wantsLayer = true
         avatar.layer?.cornerRadius = size / 2
@@ -220,23 +220,6 @@ final class CommitCardView: NSView {
         let row = NSStackView(views: [open, checkOut, menu, NSView()])
         row.spacing = Metrics.gap
         return row
-    }
-
-    /// A letter in a circle, in a colour the name picks from the graph's lane colours.
-    static func initial(_ name: String, size: CGFloat) -> NSImage {
-        let color = GraphView.color(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) })
-        let letter = NSAttributedString(
-            string: name.first.map { String($0).uppercased() } ?? "?",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: size * 0.5, weight: .semibold), .foregroundColor: NSColor.white
-            ])
-        return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            color.setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            let letterSize = letter.size()
-            letter.draw(at: NSPoint(x: (rect.width - letterSize.width) / 2, y: (rect.height - letterSize.height) / 2))
-            return true
-        }
     }
 
     /// The author's picture and "Nikolay · 3h ago · Oct 22, 8:17 PM".

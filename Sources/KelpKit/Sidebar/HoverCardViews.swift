@@ -270,7 +270,7 @@ struct OwnBranch: View {
         let commits = model.app.gitState.ownWork(branch.id)?.commits ?? 0
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: Metrics.gap) {
-                Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                Image(systemName: "arrow.triangle.branch").font(.symbol()).foregroundStyle(.secondary)
                 Text(branch.branch).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: Metrics.gapWide)
                 Button("Changes") {   // on the chat's screen, as its row's mark opens them: the branch has no row

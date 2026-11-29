@@ -266,7 +266,8 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             return twoLines(symbol("doc.text"), query.name, query.sql)
         case .run(let run):
             let who = run.session.flatMap(app.session)
-            let icon = NSImageView(image: who.flatMap { app.catalog.icon($0.agent, size: 14) } ?? .symbol("person"))
+            let icon = NSImageView(
+                image: who.flatMap { app.catalog.icon($0.agent, size: Metrics.tileRow) } ?? .symbol("person"))
             icon.contentTintColor = .secondaryLabelColor
             let first = run.sql.split(whereSeparator: \.isNewline).joined(separator: " ")
             return twoLines(

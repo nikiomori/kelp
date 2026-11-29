@@ -32,7 +32,10 @@ struct OverviewPlate: View {
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     figure(stat).font(.ui(TextSize.title, weight: .semibold).monospacedDigit()).lineLimit(1)
                     Text(stat.note).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
-                    if let used = stat.meter { Meter(used: used).frame(width: Self.meterWidth).padding(.top, 4) }
+                    if let used = stat.meter {
+                        MeterBar(share: used, tint: MeterBar.tint(used)).frame(width: Self.meterWidth)
+                            .padding(.top, Metrics.gapTight)
+                    }
                 }
                 .padding(Metrics.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,22 +52,6 @@ struct OverviewPlate: View {
         } else {
             Text(stat.value).foregroundStyle(stat.orange ? Color.textOrange : .primary)
         }
-    }
-}
-
-/// A plan's bar: grey, orange when it is nearly used up.
-struct Meter: View {
-    private static let height: CGFloat = 4   // the meter's bar
-    let used: Double
-    var body: some View {
-        GeometryReader { box in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color(nsColor: .quaternaryLabelColor))
-                Capsule().fill(used >= Insight.nearLimit ? Color.orange : Color.secondary)
-                    .frame(width: box.size.width * min(1, max(0, used)))
-            }
-        }
-        .frame(height: Self.height)
     }
 }
 
@@ -85,7 +72,7 @@ struct OverviewBoard: View {
                     // As the Tasks board heads its columns (`SectionHeading`).
                     HStack(spacing: Metrics.gap) {
                         Text(stage.title).sectionTitle()
-                        Count(mine.count)
+                        CountCapsuleView(mine.count)
                     }
                     .padding(.horizontal, Metrics.gapTight)
                     ForEach(mine) { OverviewCardView(card: $0, hours: hours, app: app, answer: answer) }
@@ -104,18 +91,6 @@ struct OverviewBoard: View {
         }
         // A card moves to another column as its work does, once the board is up.
         .animation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: cards.map { "\($0.id)\($0.stage)" })
-    }
-}
-
-/// A section's count: digits on a grey capsule, as `CountCapsule` draws it in panels.
-struct Count: View {
-    let n: Int
-    init(_ n: Int) { self.n = n }
-    var body: some View {
-        let side = TextSize.of(Metrics.countCapsule)
-        Text("\(n)").font(.ui(TextSize.micro, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
-            .padding(.horizontal, TextSize.of(Metrics.gapTight)).frame(minWidth: side, minHeight: side)
-            .background(Capsule().fill(Color(nsColor: .fillSelected)))
     }
 }
 
@@ -273,11 +248,7 @@ struct OverviewCardView: View {
         HStack(spacing: 4) {
             Text("#\(pr.number)").font(.ui(TextSize.caption, weight: .semibold))
                 .foregroundStyle(Color(nsColor: Self.prColor(pr)))
-            if pr.state == "OPEN", pr.checks.failed + pr.checks.passed + pr.checks.pending > 0 {
-                Image(systemName: pr.checks.failed > 0 ? "xmark.circle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(pr.checks.failed > 0 ? Color.red : Color.secondary).font(.ui(TextSize.caption))
-                    .accessibilityLabel(pr.checks.failed > 0 ? Text("CI failed") : Text("CI passed"))
-            }
+            if pr.state == "OPEN", let check = CheckMark.State(pr.checks) { CheckIcon(check) }
         }
     }
 }
@@ -311,7 +282,7 @@ struct InsightsColumn: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Metrics.gap) {
                 Text("Needs Attention").font(.ui(TextSize.row, weight: .semibold))
-                Count(insights.count)
+                CountCapsuleView(insights.count)
             }
             .padding(Metrics.inset)
             Divider()
@@ -343,10 +314,11 @@ struct InsightsColumn: View {
         switch kind {
         case .asks: StatusIcon(status: .waiting)
         case .failed: StatusIcon(status: .error)
-        case .sameFile: Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
-        case .review: Image(systemName: "eye").foregroundStyle(.secondary)
-        case .context: Image(systemName: "circle.lefthalf.filled").foregroundStyle(.secondary)
-        case .limit: Image(systemName: "clock").foregroundStyle(.secondary)
+        case .sameFile: Image(systemName: "doc.on.doc").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
+        case .review: Image(systemName: "eye").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
+        case .context:
+            Image(systemName: "circle.lefthalf.filled").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
+        case .limit: Image(systemName: "clock").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
         }
     }
 

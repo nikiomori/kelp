@@ -157,9 +157,9 @@ final class StartView: NSView {
 
     private let stack = NSStackView()
     // The page's own measures, where no token is the one it has: the hero's blocks stand 24 apart (and in from the
-    // page's edges), a line under the hero 16, the hero's frame is 56 (its `iconHero` symbol and a project's icon
+    // page's edges), a line under the hero 16, the hero's frame is a hero tile (its `iconHero` symbol and a project's icon
     // drawn up to it), and it sits 30 over the middle.
-    private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero: CGFloat = 56
+    private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero = Metrics.tileHero
     private static let column: CGFloat = 460   // the page's column of tiles and choices
     private static let lift: CGFloat = 30
     private var top = NSLayoutConstraint(), placedFor: CGFloat = 0

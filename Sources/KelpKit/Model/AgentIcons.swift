@@ -138,7 +138,7 @@ final class AgentIcons {
         let side: CGFloat = 32
         let tone = luminance(logo), clear = transparent(logo)
         let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+            let path = IconTile.shape(rect)
             if tone != nil || clear {
                 (tone.map { $0 < 0.5 } ?? true ? NSColor(white: 0.96, alpha: 1) : NSColor(white: 0.14, alpha: 1))
                     .setFill()

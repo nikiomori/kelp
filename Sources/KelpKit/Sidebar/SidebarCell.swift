@@ -23,7 +23,7 @@ final class SidebarCell: NSTableCellView {
     let title = RowLabel(labelWithString: "")
     /// The label on the right. It shows how long ago the state changed ("4m"), or, on a project's row, what needs you.
     let trailing = RowLabel(labelWithString: "")
-    let mark = StatusMark(size: Metrics.mark)
+    let mark = StatusMark(.row)
     /// The logo of the chat's agent, with the chat's state in its corner. It sits in the slot where the status mark
     /// would be (when Agent icons is set to Always), so the name starts where the project's name does, just as it
     /// would with the mark alone.
@@ -220,7 +220,7 @@ final class SidebarCell: NSTableCellView {
         changes.action = #selector(openChanges)
         pr.action = #selector(openPR)
         ci.action = #selector(openCI)
-        ci.image = CIMarkSlot.room(Metrics.mark)
+        ci.image = CIMarkSlot.room()
         ci.imagePosition = .imageOnly
         ci.addSubview(ciMark.view)
         NSLayoutConstraint.activate([

@@ -59,7 +59,7 @@ final class WindowBar: NSView {
     private lazy var ciAtStart = ciMark.view.centerXAnchor.constraint(
         equalTo: branch.leadingAnchor, constant: Self.chipPadding + Self.glyphSlot / 2)
     private lazy var ciAtEnd = ciMark.view.centerXAnchor.constraint(
-        equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + Metrics.mark / 2))
+        equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + CIMarkSlot.side / 2))
     static let chipPadding = Metrics.gap
     /// How firmly the search keeps to the window's centre: over the names' hold on their width and the search's on its
     /// own, under the window's size.
@@ -315,7 +315,7 @@ final class WindowBar: NSView {
             inPlace = ci != nil && !atEnd && running == nil
         if atEnd {
             let room = NSTextAttachment()
-            room.image = CIMarkSlot.room(Metrics.mark)
+            room.image = CIMarkSlot.room()
             title.append(NSAttributedString(string: " "))
             title.append(NSAttributedString(attachment: room))
         }
