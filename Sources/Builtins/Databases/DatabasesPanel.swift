@@ -272,7 +272,8 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let loose = if case .database(_, library: true) = rows[row], cards[row] == nil { true } else { false }
         let inert = if case .heading(.asks) = rows[row] { true } else { false }
-        let view = ListRowView(inset: loose ? 10 : 6, lights: { _ in !inert })
+        // A card's selection sits 4 pt inside the card (`ListRowView.Card`).
+        let view = ListRowView(inset: Metrics.rowPlateInset + (loose ? Metrics.gapTight : 0), lights: { _ in !inert })
         view.card = card(row)
         return view
     }

@@ -51,10 +51,12 @@ extension SidebarController {
     var rowBase: CGFloat {
         if let passRowBase { return passRowBase }
         return switch app.settings[SettingKeys.rowHeight] {
-        case "compact": 24
-        case "regular": 28
-        case "large": 32
-        default: [1: 24, 3: 32][UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode")] ?? 28
+        case "compact": Metrics.row
+        case "regular": Metrics.rowSection
+        case "large": Metrics.rowMenu
+        default:
+            [1: Metrics.row, 3: Metrics.rowMenu][UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode")]
+                ?? Metrics.rowSection
         }
     }
     private func hasAsk(_ node: Node) -> Bool {
