@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import GitKit
 import TestSupport
 import Testing
@@ -100,18 +101,21 @@ extension OneAtATime {
             vc.view.layoutSubtreeIfNeeded()
             return row.subviews.flatMap(\.subviews).map { row.convert($0.bounds, from: $0) }
         }
-        func ringed() -> [Bool] { row.avatars.map { ($0.layer?.borderWidth ?? 0) > 0 } }
+        func ringed() -> [Bool] {
+            vc.view.layoutSubtreeIfNeeded()
+            return row.avatars.map { row.convert($0.bounds, from: $0) == row.ring.frame }
+        }
         #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [true, false])
         #expect(ringed() == [true, false])
-        let before = places()
+        let before = places(), avatars = row.avatars
         #expect(before.count == 3)   // two avatars and "+"
         row.avatars[1].performClick(nil)
         await turn()
         #expect(app.arrangement.shownProfile == work.id)
         #expect(listed(vc) == ["p:r2"])
-        // The ring moves; the avatars stay where they were, in the profiles' order.
-        #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
+        // The ring moves; the avatars stay, where they were, in the profiles' order.
+        #expect(row.avatars == avatars)
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [false, true])
         #expect(ringed() == [false, true])
         #expect(places() == before)
@@ -125,6 +129,40 @@ extension OneAtATime {
         for _ in 0..<2 { app.arrangement.stepProfile(-1) }
         await turn()
         #expect(listed(vc) == ["p:r1"])
+    }
+
+    /// On a switch the list slides in whole: the rows of the profile left don't fade where they stood, nor do the new
+    /// ones fade in, and the ring glides to the avatar clicked. A row that comes within a profile still fades in.
+    @Test func aSwitchSlidesTheListWholeAndGlidesTheRing() async throws {
+        let (repos, worktrees) = twoProjects()
+        let (vc, o, window) = try sidebar(repos, worktrees, profiles: [work])
+        Motion.pinned = false
+        window.orderFrontRegardless()   // rows move only in a list that is on screen
+        defer {
+            window.orderOut(nil)   // not closed: a window made in code releases itself when it closes
+            Motion.pinned = nil
+        }
+        let app = vc.app, row = vc.profileRow, list = try #require(o.enclosingScrollView)
+        app.arrangement.projectProfiles = ["r2": work.id]
+        await turn()
+        window.setContentSize(NSSize(width: 280, height: 600))   // the controller shrank it to its own size, none
+        vc.view.layoutSubtreeIfNeeded()
+        func faded() -> [String] {
+            (0..<o.numberOfRows).compactMap { at in
+                o.rowView(atRow: at, makeIfNecessary: false)?.layer?.animation(forKey: "arrive") != nil
+                    ? (o.item(atRow: at) as? SidebarController.Node)?.key : nil
+            }
+        }
+        func ghosts() -> Int { list.subviews.filter { $0 is NSImageView }.count }
+        row.avatars[1].performClick(nil)
+        await turn()
+        #expect(listed(vc) == ["p:r2"])
+        #expect(faded() == [] && ghosts() == 0)
+        let glide = try #require(row.ring.animation(forKey: "glide") as? CABasicAnimation)
+        #expect((glide.fromValue as? NSValue)?.pointValue.x ?? 0 < row.ring.position.x)   // from Personal's, on the left
+        app.arrangement.projectProfiles = ["r1": work.id, "r2": work.id]   // Atlas comes to Work too
+        await turn()
+        #expect(faded() == ["p:r1"])
     }
 
     /// Opening a project of another profile (Quick Open, ⌃Tab, the next agent that needs you) lists that profile's
