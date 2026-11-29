@@ -14,8 +14,8 @@ final class OverviewGrid: NSObject, NSCollectionViewDataSource, NSCollectionView
     private(set) var sections: [(title: String, pages: [OverviewPage])] = []
     var onOpen: (OverviewPage) -> Void = { _ in }
 
-    /// The narrowest a card gets before a column goes; the gaps between cards and around them.
-    private static let narrowest: CGFloat = 190, gap: CGFloat = 16, lineGap: CGFloat = 18
+    /// The narrowest a card gets before a column goes; the gap between cards, across and down.
+    private static let narrowest: CGFloat = 190, gap = Metrics.blockGap
     private static let card = NSUserInterfaceItemIdentifier("card"), heading = NSUserInterfaceItemIdentifier("day")
 
     init(model: OverviewModel) {
@@ -23,7 +23,7 @@ final class OverviewGrid: NSObject, NSCollectionViewDataSource, NSCollectionView
         super.init()
         let layout = WidthLayout()
         layout.minimumInteritemSpacing = Self.gap
-        layout.minimumLineSpacing = Self.lineGap
+        layout.minimumLineSpacing = Self.gap
         layout.sectionInset = NSEdgeInsets(
             top: Metrics.gap, left: Metrics.pageInset, bottom: Metrics.blockGap, right: Metrics.pageInset)
         layout.headerReferenceSize = NSSize(width: 0, height: TextSize.of(Metrics.rowSection))
