@@ -17,6 +17,7 @@ struct LibrarySection: View {
     @State private var category: String?
     /// Whether the read has taken long enough to say so (the latency rule: a quick one changes nothing on screen).
     @State private var slow = false
+    @State private var wait: Task<Void, Never>?
 
     var body: some View {
         Section {
@@ -49,10 +50,8 @@ struct LibrarySection: View {
                 }
             } else {
                 LoadingLine(String(localized: "Reading the library…")).opacity(slow ? 1 : 0)
-                    .task {
-                        do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }
-                        withAnimation(Self.swap) { slow = true }
-                    }
+                    .onAppear { wait = whileSlow { withAnimation(Self.swap) { slow = true } } }
+                    .onDisappear { wait?.cancel() }
             }
         } footer: {
             HStack {

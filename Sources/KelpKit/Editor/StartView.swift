@@ -143,7 +143,8 @@ final class StartView: NSView {
                 NSLayoutConstraint.Priority.defaultLow.rawValue),
             stack.centerXAnchor.constraint(equalTo: page.centerXAnchor), top,
             page.bottomAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: Metrics.pageInset),
-            width, stack.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: Metrics.pageInset),
+            width,
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: Metrics.pageInset),
             icon.widthAnchor.constraint(equalToConstant: Metrics.iconHero),
             icon.heightAnchor.constraint(equalToConstant: Metrics.iconHero),
             title.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
@@ -386,7 +387,8 @@ final class StartView: NSView {
 
     static func padded(_ content: NSView) -> NSView {
         let stack = NSStackView(views: [content])
-        stack.edgeInsets = NSEdgeInsets(top: Metrics.gapWide, left: headInset, bottom: Metrics.gapWide, right: headInset)
+        let gap = Metrics.gapWide
+        stack.edgeInsets = NSEdgeInsets(top: gap, left: headInset, bottom: gap, right: headInset)
         return stack
     }
 }

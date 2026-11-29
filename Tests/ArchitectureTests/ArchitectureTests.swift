@@ -225,7 +225,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +3: a browser tab keeps the logins of its project's profile (`profile(ofWorkspace:)`), and Usage heads its plans
     // with each profile's avatar and name (`Profile.title`, `avatar`).
     // +2: where a file belongs (`FileHome` and its `project`), read by the Files built-in's tab and by Mini Kelp.
-    #expect(declared == 427, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: the keys on caps (`Keycaps`, its `stringValue`), which Quick Entry's hint draws as Quick Open's foot does.
+    #expect(declared == 429, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -914,7 +915,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        242, "gaps and insets")
+        223, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

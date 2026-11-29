@@ -96,20 +96,21 @@ struct RepeatFields: View {
         // Segments, not a segmented Picker: each segment as wide as its word, in any language.
         let every = Routine.Every.allCases
         Segments(
-                labels: [
-                    String(localized: "Hourly"), String(localized: "Daily"), String(localized: "Weekdays"),
-                    String(localized: "Weekly")
-                ],
-                name: String(localized: "Repeat"),
-                selection: Binding {
-                    every.firstIndex(of: routine.every) ?? 0
-                } set: { index in
-                    // The Day row comes and goes, and the sheet with it, instead of jumping.
-                    withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.base)) { routine.every = every[index] }
-                }
-            )
-            .fixedSize().accessibilityLabel(Text("Repeat"))
-            .formField(Text("Repeat"))
+            labels: [
+                String(localized: "Hourly"), String(localized: "Daily"), String(localized: "Weekdays"),
+                String(localized: "Weekly")
+            ],
+            name: String(localized: "Repeat"),
+            selection: Binding {
+                every.firstIndex(of: routine.every) ?? 0
+            } set: { index in
+                // The Day row comes and goes, and the sheet with it, instead of jumping.
+                let slide: Animation? = Motion.reduced ? nil : .easeOut(duration: Motion.base)
+                withAnimation(slide) { routine.every = every[index] }
+            }
+        )
+        .fixedSize().accessibilityLabel(Text("Repeat"))
+        .formField(Text("Repeat"))
         if routine.every == .weekly {
             Picker(String(localized: "Day"), selection: $routine.weekday) {
                 ForEach(1...7, id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1]).tag($0) }
