@@ -44,7 +44,7 @@ struct RoutineFormView: View {
     let end: (NSApplication.ModalResponse) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        VStack(alignment: .leading, spacing: Metrics.inset) {   // a sheet's blocks stand apart as SheetForm's
             Text(editing ? String(localized: "Edit Routine") : String(localized: "New Routine")).font(
                 .ui(TextSize.body, weight: .semibold))
             Text("An agent on a schedule: at its time it starts with this prompt, in a group of its own.")

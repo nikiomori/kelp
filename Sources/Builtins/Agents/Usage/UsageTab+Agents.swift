@@ -62,8 +62,7 @@ extension UsageReportView {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)   // across the page, as the table under it
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
+        .groupCard()
     }
 
     /// One of the plate's figures: a number over what it counts, inset from the plate's edge and the rules.

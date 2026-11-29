@@ -10,7 +10,7 @@ import KelpKit
 /// database opens straight to the form.
 @MainActor
 final class DatabaseSheet: NSObject, NSTextFieldDelegate {
-    static let width: CGFloat = 600
+    static let width = Metrics.sheetWide
     let app: AppModel, worktreeId: String
     let window = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: width, height: 10), styleMask: [.titled], backing: .buffered,
@@ -18,7 +18,7 @@ final class DatabaseSheet: NSObject, NSTextFieldDelegate {
     private let field = NSTextField()
     private let understood = NSTextField(wrappingLabelWithString: "")
     private let found = NSStackView()
-    private let foundTitle = DatabaseSheet.section(String(localized: "Found on This Mac"))
+    private let foundTitle = NSTextField.sectionTitle(String(localized: "Found on This Mac"))
     private let next = NSButton()
     private var parsed: DatabaseAddress?
     private let tiles = NSStackView()
@@ -314,11 +314,6 @@ final class DatabaseSheet: NSObject, NSTextFieldDelegate {
         mark.symbolConfiguration = .chrome(Metrics.iconMenu)
         mark.contentTintColor = .secondaryLabelColor
         return mark
-    }
-
-    /// A section's title, as every section's: 11 semibold, secondary.
-    static func section(_ title: String) -> NSTextField {
-        .label(title, font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
     }
 
     static func small(_ text: String) -> NSTextField {

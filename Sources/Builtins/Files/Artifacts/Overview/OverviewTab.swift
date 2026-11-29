@@ -60,7 +60,6 @@ final class OverviewController: NSViewController {
     private var asList: Bool { Self.defaults.bool(forKey: Self.listKey) }
 
     override func loadView() {
-        let title = NSTextField.label(OverviewTab.title, font: .ui(TextSize.body, weight: .semibold))
         facts.lineBreakMode = .byTruncatingTail
         facts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         search.target = self
@@ -72,7 +71,7 @@ final class OverviewController: NSViewController {
             if let model = self?.model { OverviewSync.ask(model) }
         }
         sync.toolTip = String(localized: "Save the pages on claude.ai whole on this Mac, to open without the network")
-        let bar = Bar.content([title, facts], [sync, search, views])
+        let bar = Bar.content([facts], [sync, search, views])
 
         let sourceScroll = sources.table.plainList("s")
         let rule = NSBox()

@@ -60,7 +60,6 @@ final class TasksController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        let title = NSTextField.label(TasksTab.title, font: .ui(TextSize.body, weight: .semibold))
         facts.lineBreakMode = .byTruncatingTail
         facts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         search.target = self
@@ -72,7 +71,7 @@ final class TasksController: NSViewController {
         }
         write.toolTip = String(localized: "Write a task down (⌃⌥⌘T from anywhere)")
         views.controlSize = .small
-        let bar = Bar.content([title, facts], [write, search, views])
+        let bar = Bar.content([facts], [write, search, views])
 
         let sourceScroll = sources.table.plainList("s")
         let rule = NSBox()

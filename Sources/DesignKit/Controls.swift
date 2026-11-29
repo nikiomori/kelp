@@ -62,6 +62,7 @@ public enum Popover {
         let holder = NSView()
         let inset = Metrics.popoverInset
         holder.pin(view, inset: NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset))
+        holder.frame.size = holder.fittingSize   // the popover opens at its content's size
         let controller = NSViewController()
         controller.view = holder
         return make(controller, behavior: behavior)

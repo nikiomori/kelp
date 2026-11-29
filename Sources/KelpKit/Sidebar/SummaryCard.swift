@@ -110,7 +110,7 @@ struct SummaryCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
-            Text(heading).font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
+            Text(heading).sectionTitle()
                 .padding(.bottom, Metrics.gapTight)
             ForEach(rows) { row in
                 Button {

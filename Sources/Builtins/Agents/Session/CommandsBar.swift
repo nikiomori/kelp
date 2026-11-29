@@ -49,7 +49,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
     var onClosed: (() -> Void)?
     /// Ticks every second while a command runs, to update its time. It stops when the bar leaves the window.
     private(set) var clock: Timer?
-    let popover = NSPopover()
+    var popover: NSPopover?
     /// How many rows the list shows before it scrolls, on its own and when a console is open under it.
     private static let shownRows = 8, rowsOverConsole = 4
     private static var rowHeight: CGFloat { TextSize.of(Metrics.row) }
@@ -70,7 +70,6 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
         table.action = #selector(clickedRow)
         table.menu = NSMenu()
         table.menu?.delegate = self
-        popover.behavior = .transient
         consoleBox.clipsToBounds = true
         header.onClick = { [weak self] in self?.fold(self?.unfolded == true) }
         header.contextMenu = { [weak self] in self?.headerMenu() }
@@ -132,7 +131,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
     private func show(_ list: [AgentCommand]?) {
         guard let list else {
             commands = []
-            popover.close()
+            popover?.close()
             reload(keeping: false)
             return
         }
@@ -173,7 +172,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
     /// otherwise it would redraw the agent at every step.
     private func fold(_ fold: Bool) {
         unfolded = !fold
-        if fold { popover.close() } else if let run = current { open(run) }
+        if fold { popover?.close() } else if let run = current { open(run) }
         // The console is removed only after the bar has closed over it, because removing it first made an empty box
         // shrink.
         layOut(animated: true) { [weak self] in

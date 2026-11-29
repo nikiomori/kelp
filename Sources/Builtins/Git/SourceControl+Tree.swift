@@ -288,7 +288,7 @@ extension SourceControlController {
                 title: loc(section.rawValue), count: node.files.count, expanded: !collapsed.contains(section.rawValue),
                 actions: sectionActions(section, node), detail: first ? stats.attributedStringValue : nil)
             cell.toolTip = first ? stats.toolTip : nil
-            cell.turnsIn = turning == section
+            if turning == section { cell.turn() }
             cell.onPress = { [weak self] in self?.toggle(section) }
             return cell
         case .file(let file, let section):

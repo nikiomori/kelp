@@ -9,7 +9,7 @@ import KelpKit
 /// ⎋ closes). It closes as a popover does, on a click anywhere else or a move to another Space.
 @MainActor
 final class StripCard {
-    static let width: CGFloat = 320
+    static let width = Metrics.popoverWide
     /// A card can come up under a click meant for something else, so Allow takes clicks only after this delay and fills
     /// in meanwhile.
     static let arming: TimeInterval = 0.6

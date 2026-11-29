@@ -291,8 +291,7 @@ extension DatabaseTab {
 
     /// The block under Structure's columns that lists the table's indexes, one a line, with a line over it.
     func indexesBlock() -> NSStackView {
-        let title = NSTextField.label(
-            String(localized: "Indexes"), font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
+        let title = NSTextField.sectionTitle(String(localized: "Indexes"))
         indexesText.font = .uiMono(TextSize.caption)
         indexesText.isSelectable = true
         indexesText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

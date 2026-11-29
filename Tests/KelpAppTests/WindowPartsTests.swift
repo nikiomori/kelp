@@ -104,7 +104,7 @@ import Testing
     let bar = EditorStatusBar(url: URL(fileURLWithPath: "/tmp/a.md"), text: "")
     let modes = CapsuleSegments(labels: ["Edit", "Split", "Preview"], name: "Mode")
     bar.show(modes: modes)
-    bar.frame = NSRect(x: 0, y: 0, width: 600, height: TextSize.of(Metrics.statusBar))
+    bar.frame = NSRect(x: 0, y: 0, width: 600, height: bar.fittingSize.height)
     bar.layoutSubtreeIfNeeded()
     let at = bar.convert(modes.bounds, from: modes)
     let above = bar.bounds.maxY - Metrics.hairline - at.maxY, below = at.minY - bar.bounds.minY

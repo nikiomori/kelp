@@ -300,12 +300,14 @@ import Testing
     #expect(byHand.filter { !$0.hasPrefix("Sources/DesignKit/Sheets.swift") } == [])
 }
 
-/// A popover a click opens grows out of its button, which Reduce Motion stills: each file that shows one says whether
-/// it animates (`!Motion.reduced`, or `false` for one that follows the pointer). The system default animates always.
+/// A popover a click opens grows out of its button, which Reduce Motion stills: each file that shows one makes it with
+/// `Popover.make`, or says whether it animates (`false` for one that follows the pointer). The system default animates
+/// always.
 @Test func popoversSayWhetherTheyAnimate() {
     let still = sources(appDirs + ["Sources/DesignKit", "Sources/EditorKit"]).filter {
         let code = codeOnly($0.text)
         return code.contains("popover.show(relativeTo:") && !code.contains("popover.animates =")
+            && !code.contains("Popover.make(")
     }.map(\.path)
-    #expect(still == [], "set popover.animates = !Motion.reduced before it shows")
+    #expect(still == [], "make it with Popover.make, or set popover.animates before it shows")
 }

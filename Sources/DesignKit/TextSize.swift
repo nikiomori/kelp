@@ -87,6 +87,11 @@ extension NSTextField {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
     }
+
+    /// A section's title over its rows, as SwiftUI's `sectionTitle()`: 11 semibold, secondary.
+    public static func sectionTitle(_ text: String) -> NSTextField {
+        label(text, font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
+    }
 }
 
 /// The same fonts for SwiftUI views, so they follow Text size and the look's font too.

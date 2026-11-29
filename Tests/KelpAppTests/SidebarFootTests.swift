@@ -133,8 +133,11 @@ extension OneAtATime {
             try #require(heading.count == 3, "\(heading)")
             let title = try inkAlone(Text("Machines").sectionTitle().fontDesign(vc.app.themes.chromeDesign))
             let plus = try inkAlone(Image(systemName: "plus").font(.symbol(Metrics.iconSmall)))
-            near(left + heading[0].midX, column.icon, "the chevron's centre")
-            near(left + heading[1].minX - title.rect.minX, column.name, "the title")
+            // A section heading's chevron slot starts where the rows' icon slot does, and the title follows it.
+            let slot = column.icon - Metrics.appIcon / 2
+            near(left + heading[0].midX, slot + SectionHeading.chevronWidth / 2, "the chevron's centre")
+            near(
+                left + heading[1].minX - title.rect.minX, slot + SectionHeading.chevronWidth + Metrics.gap, "the title")
             near(left + heading[2].maxX + plus.size.width - plus.rect.maxX, column.end, "the +")
             // Its menu drops down from the +'s own bounds: the AppKit view it pops up in is where the glyph is.
             func plain(_ view: NSView) -> [NSView] {
@@ -165,11 +168,13 @@ extension OneAtATime {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             vc.view.layoutSubtreeIfNeeded()
             ink = try Ink(block)
-            // The next hairline is the foot's, at the block's bottom edge.
-            let middle = (top + block.bounds.height + 0.5) / 2
+            // The heading's marks centre on its title, which stands on the row's bottom as a section heading's does.
             let folded = ink.runs(top + 1, block.bounds.height)
-            let last = try #require(folded.last)
-            near(last.midY - plus.rect.midY + plus.size.height / 2, middle, "the folded heading's middle")
+            try #require(folded.count >= 3, "\(folded)")   // the chevron, the title, what the fold sums up, the +
+            let last = folded[folded.count - 1]
+            near(
+                last.midY - plus.rect.midY + plus.size.height / 2,
+                folded[1].midY - title.rect.midY + title.size.height / 2, "the folded + beside its title")
             near(left + last.maxX + plus.size.width - plus.rect.maxX, column.end, "the folded +")
         }
     }

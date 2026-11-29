@@ -200,7 +200,7 @@ final class SidebarCell: NSTableCellView {
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
             layout(row: [slot, title, muted, glyph, chip, family, markButton, stack, changes, pr, ci, trailing])
             addAsk()
-        case .host, .parked: break   // these are a server's header (ServerCards) and a ParkedHeader
+        case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // The name takes the room up to what's on the right. There are no spacer views, because their spacing on both

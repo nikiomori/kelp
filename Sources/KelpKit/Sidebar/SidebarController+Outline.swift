@@ -51,10 +51,12 @@ extension SidebarController {
     var rowBase: CGFloat {
         if let passRowBase { return passRowBase }
         return switch app.settings[SettingKeys.rowHeight] {
-        case "compact": 24
-        case "regular": 28
-        case "large": 32
-        default: [1: 24, 3: 32][UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode")] ?? 28
+        case "compact": Metrics.row
+        case "regular": Metrics.rowSection
+        case "large": Metrics.rowMenu
+        default:
+            [1: Metrics.row, 3: Metrics.rowMenu][UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode")]
+                ?? Metrics.rowSection
         }
     }
     private func hasAsk(_ node: Node) -> Bool {
@@ -141,7 +143,7 @@ extension SidebarController {
     /// (in a quarter second).
     func outlineView(_ outlineView: NSOutlineView, viewFor tc: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? Node else { return nil }
-        if case .parked = node.kind { return ParkedHeader(count: node.children.count) }
+        if case .parked = node.kind { return parkedHeader(count: node.children.count) }
         if case .host(let host) = node.kind {
             let header = app.extensions.all.servers?.header(host, serverRow(host))
             header?.update()

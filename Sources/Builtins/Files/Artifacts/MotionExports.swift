@@ -23,8 +23,7 @@ enum MotionExports {
     /// The list's views: a title and a row for each.
     static func list(_ items: [Item]) -> [NSView] {
         guard !items.isEmpty else { return [] }
-        let title = NSTextField.label(
-            String(localized: "Recent"), font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
+        let title = NSTextField.sectionTitle(String(localized: "Recent"))
         return [title] + items.prefix(5).map(row)
     }
 

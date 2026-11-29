@@ -112,6 +112,7 @@ public enum Metrics {
     public static let popoverInset: CGFloat = 12   // a popover's edge to its content (`Popover.make`)
     public static let sheetWide: CGFloat = 640   // a sheet of code or data (Databases, Replace)
     public static let bannerWidth: CGFloat = 340   // every banner's
+    public static let bannerIcon: CGFloat = 24   // an agent's icon on its banner (a sign is `iconSlot`)
     public static let codeCardWidth: CGFloat = 440   // a popover of code (docs, a change): lines read better wide
     public static let alertAccessory: CGFloat = 400   // the width of the fields a question sheet holds
     public static let formLabel: CGFloat = 96   // a field's name beside it, right-aligned

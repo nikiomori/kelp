@@ -118,8 +118,7 @@ extension ArtifactsPanel {
                 [NSTextField.label(String(localized: "Agent"), font: .ui(TextSize.row)), agent]
             ])
             grid.rowSpacing = Metrics.gap
-            grid.frame.size = NSSize(width: Metrics.alertAccessory, height: grid.fittingSize.height)
-            alert.accessoryView = grid
+            alert.accessoryView = accessory(grid)
             alert.addButton(withTitle: String(localized: "Start"))
             alert.addButton(withTitle: String(localized: "Cancel"))
             guard await runSheet(alert) == .alertFirstButtonReturn else { return }

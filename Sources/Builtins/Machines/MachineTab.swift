@@ -125,9 +125,9 @@ struct MachineView: View {
         let notMade = info.notMade == true
         return EmptyState(
             notMade ? String(localized: "\(name) Wasn’t Made") : String(localized: "\(name) Didn’t Start"),
-            symbol: "exclamationmark.triangle"
+            symbol: "exclamationmark.triangle", fix: info.detail
         ) {
-            Text(info.detail ?? "").font(.ui(TextSize.caption).monospaced()).textSelection(.enabled)
+            EmptyView()
         } actions: {
             if notMade {
                 Button(String(localized: "Try Again")) { Machines.makeAgain(app, name) }.keyboardShortcut(
@@ -222,7 +222,7 @@ struct MachineView: View {
                 holder.map { String(localized: "In use by \($0)") }
                     ?? String(localized: "Free: agents take turns on it")
             )
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .quietNote()
             HStack {
                 Button(String(localized: "Show Screen")) { Machines.control(app, machine: name, .show) }
                 Button(String(localized: "Type Password")) { Task { _ = await app.call(VMType(name: name)) } }
@@ -273,7 +273,7 @@ struct MachineView: View {
             Text("Files").sectionHeading().padding(.top, Metrics.gapWide).padding(.horizontal, Metrics.inset)
             VStack(alignment: .leading, spacing: 6) {
                 Text("~/Kelp in it is this folder on your Mac: put files there for it, take what it leaves.")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .quietNote().fixedSize(horizontal: false, vertical: true)
                 Button(String(localized: "Open in Finder")) {   // the daemon made the folder along with the list
                     NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: files)
                 }

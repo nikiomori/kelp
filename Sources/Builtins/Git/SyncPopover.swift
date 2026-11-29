@@ -8,7 +8,7 @@ import KelpKit
 /// in Source Control.
 @MainActor
 final class SyncPopover: NSViewController {
-    static let width: CGFloat = 320, shown = 6   // as wide as the commit card, another popover of commits
+    static let width = Metrics.popoverWide, shown = 6   // as wide as the commit card, another popover of commits
     /// How far a link line and a text button reach past the words' edge, as the pad that greys in under the pointer.
     /// So their words keep to the same edge as every other line.
     static let bleed: CGFloat = 4

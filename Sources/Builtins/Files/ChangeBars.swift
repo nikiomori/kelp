@@ -69,11 +69,8 @@ final class ChangeBars {
         Task { [weak self] in
             let hunk = await self?.unstaged(shown)
             guard let self else { return }
-            let popover = NSPopover()
-            popover.behavior = .transient
-            popover.contentViewController = ChangeCard(shown: shown, actions: buttons(hunk))
+            let popover = Popover.make(ChangeCard(shown: shown, actions: buttons(hunk)))
             card = popover
-            popover.animates = !Motion.reduced
             popover.show(relativeTo: at, of: view, preferredEdge: .maxX)
         }
     }

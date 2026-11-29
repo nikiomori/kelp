@@ -29,7 +29,7 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
         self.bar = bar
         super.init(frame: .zero)
         let head = Bar.panel([
-            NSTextField.label(String(localized: "Versions"), font: .ui(TextSize.row, weight: .medium))
+            NSTextField.label(String(localized: "Versions"), font: .ui(TextSize.heading, weight: .semibold))
         ])
         search.sendsSearchStringImmediately = false   // each search reads the versions again
         search.target = self

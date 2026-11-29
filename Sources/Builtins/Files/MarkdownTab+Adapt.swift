@@ -27,8 +27,7 @@ extension MarkdownTab {
             column.orientation = .vertical
             column.alignment = .leading
             column.spacing = Metrics.gap
-            column.frame.size = NSSize(width: Metrics.alertAccessory, height: column.fittingSize.height)
-            alert.accessoryView = column
+            alert.accessoryView = accessory(column)
             let who = pageAuthor.map { app.catalog.name($0.agent) } ?? String(localized: "the Agent")
             alert.addButton(withTitle: String(localized: "Ask \(who)"))
             alert.addButton(withTitle: String(localized: "Cancel"))

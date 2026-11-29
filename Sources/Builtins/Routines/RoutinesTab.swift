@@ -101,6 +101,7 @@ struct WeekGrid: View {
     @Binding var picked: String?
     let app: AppModel
     @State private var hovered: String?   // the routine whose row is under the pointer
+    @Environment(\.controlActiveState) private var active   // the chosen row is the accent's while the window is key
     private static let nameWidth: CGFloat = 220   // the names' column at normal text size
 
     var body: some View {
@@ -136,20 +137,27 @@ struct WeekGrid: View {
 
     /// One cell of a routine's row over the row's fill: the chosen row's, else the one under the pointer. A modifier on
     /// a `GridRow` goes to each cell, not to the row, so the fill is drawn in pieces that touch: the first and the last
-    /// round their outer corners and stay `Metrics.gap` from the page's edges, as a list's rows do.
+    /// round their outer corners and stay `Metrics.rowPlateInset` from the page's edges, as a list's rows do. The
+    /// chosen row is the system's selection, as a list's: the accent and white words while the window is key, grey
+    /// with its words as they are when it isn't.
     private func piece(_ content: some View, of routine: Routine, _ edge: HorizontalEdge? = nil) -> some View {
-        let on = (chosen ?? routines.first?.id) == routine.id
+        let on = (chosen ?? routines.first?.id) == routine.id, lit = hovered == routine.id
+        let key = active == .key
         let lead = edge == .leading ? Metrics.radiusSM : 0, trail = edge == .trailing ? Metrics.radiusSM : 0
-        return content.frame(minHeight: TextSize.of(Metrics.rowTwoLine)).background(
-            UnevenRoundedRectangle(
-                topLeadingRadius: lead, bottomLeadingRadius: lead, bottomTrailingRadius: trail, topTrailingRadius: trail
+        let selection: NSColor = key ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
+        return content.frame(minHeight: TextSize.of(Metrics.rowTwoLine))
+            .foregroundStyle(on && key ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary)
+            .background(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: lead, bottomLeadingRadius: lead, bottomTrailingRadius: trail,
+                    topTrailingRadius: trail, style: .continuous
+                )
+                .fill(Color(nsColor: on ? selection : lit ? .fillHover : .clear))
+                .padding(.leading, edge == .leading ? Metrics.rowPlateInset : 0)
+                .padding(.trailing, edge == .trailing ? Metrics.rowPlateInset : 0)
+                // The fill comes and goes under the pointer rather than switching; the row's content doesn't move.
+                .animation(.hover(lit), value: lit)
             )
-            .fill(Color(nsColor: on ? .fillSelected : hovered == routine.id ? .fillHover : .clear))
-            .padding(.leading, edge == .leading ? Metrics.gap : 0)
-            .padding(.trailing, edge == .trailing ? Metrics.gap : 0)
-            // The fill comes and goes under the pointer rather than switching; the row's content doesn't move.
-            .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: hovered)
-        )
     }
 
     /// Run Now, or Stop while a run is open: the button says which, as its symbol does.

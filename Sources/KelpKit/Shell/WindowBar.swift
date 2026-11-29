@@ -44,7 +44,7 @@ final class WindowBar: NSView {
     private var fetchTrouble: (said: String, mark: String?)? {
         app.workbench.mainWorkspaceId.flatMap { app.extensions.all.branch?.fetch($0) }
     }
-    private let popover = NSPopover()
+    private var popover: NSPopover?
     private var closedAt = Date.distantPast
 
     /// The workspace on screen. It is nil over a page, because the project and branch would be those of the workspace
@@ -345,17 +345,18 @@ final class WindowBar: NSView {
     }
 
     @objc private func branchClicked() {
-        if popover.isShown {
+        if let popover, popover.isShown {
             popover.performClose(nil)
             return
         }
         // Within 0.25 s of the popover closing, this click is the one that closed it.
         guard let wid = worktree?.id, Date().timeIntervalSince(closedAt) > 0.25 else { return }
+        // The built-in's view closes the popover it is in, so the popover is made before its content.
+        let popover = Popover.make(NSViewController())
         guard let vc = app.extensions.all.branch?.popover(wid, popover) else { return }
-        popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = vc
-        popover.animates = !Motion.reduced
+        self.popover = popover
         popover.show(relativeTo: branch.bounds, of: branch, preferredEdge: .maxY)
     }
 

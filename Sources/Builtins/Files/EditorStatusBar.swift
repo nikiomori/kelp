@@ -24,7 +24,8 @@ final class EditorStatusBar: NSView {
     /// what it does today, or how to turn it on.
     private let suggestions = PointerButton()
     var onSuggestions: ((NSView) -> Void)?
-    private let row = NSStackView()
+    private let bar = Bar.status([])
+    private var row: NSStackView { bar.stack }
     var onTrust: (() -> Void)?
     /// Shows how many problems the file has. A click lists the problems of every open file.
     private let problems = PointerButton()
@@ -91,28 +92,14 @@ final class EditorStatusBar: NSView {
         problem.setContentCompressionResistancePriority(.init(100), for: .horizontal)
         finding.lineBreakMode = .byTruncatingTail
         finding.isHidden = true
-        row.setViews(
-            [kind, place, problems, problem, finding, NSView(), restricted, servers, suggestions, wrap, indentButton],
-            in: .leading)
+        bar.set([kind, place, problems, problem, finding], [restricted, servers, suggestions, wrap, indentButton])
         // The buttons' words have `padding` round them for the hover fill, so the gaps and the right edge take it off:
         // a button's word stands 8 pt from a label, as labels from each other, and the last word 12 pt from the edge.
         row.spacing = Metrics.gapWide - Metrics.gap
         row.setCustomSpacing(Metrics.gapWide, after: kind)
         row.setCustomSpacing(Metrics.gap, after: problem)   // with the row's spacing round an empty problem: 8 pt
-        // Centred in the room under the line over the bar.
-        row.edgeInsets = NSEdgeInsets(
-            top: Metrics.hairline, left: Metrics.inset, bottom: 0, right: Metrics.inset - Metrics.gap)
-        let line = NSBox()
-        line.boxType = .separator
-        pin(row)
-        line.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(line)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.statusBar)),
-            line.topAnchor.constraint(equalTo: topAnchor),
-            line.leadingAnchor.constraint(equalTo: leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: trailingAnchor)
-        ])
+        row.edgeInsets.right = Metrics.inset - Metrics.gap
+        pin(bar)
     }
     required init?(coder: NSCoder) { fatalError() }
 
