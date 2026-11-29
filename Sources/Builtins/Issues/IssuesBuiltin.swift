@@ -18,7 +18,8 @@ extension Builtins {
         return Contributions(
             panels: [
                 PanelSpec(
-                    id: "issues", title: "Issues & Pull Requests", icon: "arrow.triangle.pull", extensionId: "kelp.issues",
+                    id: "issues", title: "Issues & Pull Requests", icon: "arrow.triangle.pull",
+                    extensionId: "kelp.issues",
                     badge: { watch.badge }
                 ) {
                     let tasks = TasksViewController(app: app, watch: watch)

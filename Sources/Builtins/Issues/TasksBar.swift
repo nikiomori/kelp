@@ -81,7 +81,11 @@ extension TasksViewController {
                     String(
                         localized:
                             "Pull requests and GitHub issues show here once this project has a remote on GitHub. Linear and Jira work without one."
-                    ), nil, integrations
+                    ), nil,
+                    // Linear and Jira still work without a remote: this opens where they are connected.
+                    ClosureButton(title: String(localized: "Integrations…")) { [weak self] in
+                        self?.app.workbench.open("settings:integrations")
+                    }
                 ), setupButton: setupButton, checkAgain: checkAgain)
         } else {
             // Linear and Jira are only listed once connected, so a failed read is the network or the token: its own
