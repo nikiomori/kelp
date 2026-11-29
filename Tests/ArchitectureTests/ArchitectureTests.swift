@@ -296,8 +296,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 372, "lines over 120: \(over120)")
-    #expect(over120 >= 372, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 369, "lines over 120: \(over120)")
+    #expect(over120 >= 369, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -918,10 +918,20 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        211, "gaps and insets")
+        192, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]
+    // A view's width or height typed as a number, anywhere outside DesignKit: a SwiftUI frame or column, a constraint
+    // to a constant. A measure several places share is a token in `Metrics`; one view's own is a named constant
+    // beside it. 0 and 1 aren't sizes (a constraint set later, a line), and the settings' pictures are drawings.
+    let outside = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
+        .filter { $0 != "DesignKit" && !$0.hasPrefix(".") }.map { "Sources/" + $0 }
+    let sizes = try matches(
+        #"(\.frame\([^)]*?(?:[wW]idth|[hH]eight): *|\.width\(|[eE]qualToConstant: *)(?:[2-9]|[1-9]\d+)\b"#,
+        in: outside)
+    // The two left: the commit agent's note logo.
+    exactly(sizes.filter { path in !pictures.contains { path.contains($0) } }, 2, "sizes")
     let alphas = try matches(#"withAlphaComponent\(0?\.[0-9]|\.opacity\(0?\.[0-9]"#, in: appDirs)
     exactly(alphas.filter { path in !pictures.contains { path.contains($0) } }, 18, "opacities")
     // The editor's too: a fold's plate and its dots.
