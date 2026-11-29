@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import TestSupport
 import Testing
 
 @testable import KelpKit
@@ -63,9 +64,9 @@ extension OneAtATime {
             #expect(cell.accessibilityLabel()?.contains("Needs permission") == false)
             held = (vc, cell)
         }
-        try await Task.sleep(for: .milliseconds(400))
         let cell = try #require(held?.1)
-        #expect(cell.ask.isHidden && cell.ask.alphaValue == 1)   // gone once faded, ready to come back
+        try await waitFor { cell.ask.isHidden }   // gone once faded
+        #expect(cell.ask.alphaValue == 1)   // and ready to come back
     }
 
     /// When the Needs You capsule comes, the counts beside it slide over from where they stood instead of jumping by
@@ -84,8 +85,8 @@ extension OneAtATime {
         ) { vc, _ in
             let line = try #require(vc.view.subviews.compactMap { $0 as? AgentSummary }.first)
             line.layoutSubtreeIfNeeded()
-            let count = try #require(
-                line.subviews.first.flatMap { ($0 as? NSStackView)?.arrangedSubviews.first { $0 is SummarySegment && !$0.isHidden } })
+            let row = try #require(line.subviews.first as? NSStackView)
+            let count = try #require(row.arrangedSubviews.first { $0 is SummarySegment && !$0.isHidden })
             let before = count.frame.minX
             vc.app.sessions = [working, ask]
             line.update()

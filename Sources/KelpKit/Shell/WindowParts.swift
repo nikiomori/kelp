@@ -264,6 +264,18 @@ extension NSButton {
     }
 }
 
+extension NSView {
+    /// Shows or hides a part of the bar in a fade, on the panel toggles' timing (`MainWindowController.fade`), instead
+    /// of in one frame. One still fading out comes back from where its fade got to.
+    func fade(in on: Bool) {
+        if on {
+            if isHidden || alphaValue < 1 { fadeIn(Motion.base) }
+        } else if !isHidden, alphaValue > 0 {
+            fadeOut { [weak self] in self?.alphaValue != 0 }
+        }
+    }
+}
+
 /// A strip at the window's edge that reports the pointer resting there (focus mode's way back to the panels). The
 /// pointer stays `Motion.edgeRest` before it counts, so passing over the edge on the way elsewhere brings nothing.
 @MainActor

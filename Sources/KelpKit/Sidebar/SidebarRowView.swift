@@ -189,7 +189,9 @@ final class SidebarRowView: NSTableRowView {
     func recheckPointer() {
         guard let window else { return }
         hovering = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
-        for case let cell as SidebarCell in subviews where cell.hovering != hovering { cell.showHoverControls(hovering) }
+        for case let cell as SidebarCell in subviews where cell.hovering != hovering {
+            cell.showHoverControls(hovering)
+        }
     }
     /// The pill dims while another window is in front.
     override func viewWillMove(toWindow newWindow: NSWindow?) {

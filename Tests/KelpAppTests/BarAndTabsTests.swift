@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import TestSupport
 import Testing
 
 @testable import BuiltinRun
@@ -177,7 +178,9 @@ extension OneAtATime {
         func shown(after sessions: [Session]) async -> (hidden: Bool, alpha: CGFloat) {
             app.sessions = sessions
             return await withCheckedContinuation { read in
-                DispatchQueue.main.async { read.resume(returning: (bar.sideBySide.isHidden, bar.sideBySide.alphaValue)) }
+                DispatchQueue.main.async {
+                    read.resume(returning: (bar.sideBySide.isHidden, bar.sideBySide.alphaValue))
+                }
             }
         }
         await mainActorTurns()
@@ -187,8 +190,7 @@ extension OneAtATime {
         let back = await shown(after: agents)
         #expect(!back.hidden && back.alpha == 1)
         _ = await shown(after: [agents[0]])
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(bar.sideBySide.isHidden)   // gone once faded
+        try await waitFor { bar.sideBySide.isHidden }   // gone once faded
         _ = window
     }
 }

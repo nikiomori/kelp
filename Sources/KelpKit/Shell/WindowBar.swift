@@ -369,18 +369,6 @@ final class WindowBar: NSView {
 
 }
 
-extension NSView {
-    /// Shows or hides a part of the bar in a fade, on the panel toggles' timing (`MainWindowController.fade`), instead
-    /// of in one frame. One still fading out comes back from where its fade got to.
-    fileprivate func fade(in on: Bool) {
-        if on {
-            if isHidden || alphaValue < 1 { fadeIn(Motion.base) }
-        } else if !isHidden, alphaValue > 0 {
-            fadeOut { [weak self] in self?.alphaValue != 0 }
-        }
-    }
-}
-
 extension WindowBar: NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) { closedAt = Date() }
 }
