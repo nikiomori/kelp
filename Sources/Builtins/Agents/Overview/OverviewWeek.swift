@@ -13,13 +13,9 @@ struct OverviewWeek: View {
         let days = WeekSums.days(lines, days: 7, now: Date())
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
             if let failed = model.failed { FailureLine(failed) { Task { await model.load(since: model.since) } } }
-            if lines.isEmpty {
-                EmptyState(String(localized: "No Chats in 7 Days"), symbol: "rectangle.3.group", lifted: false)
-                    .padding(.top, Metrics.blockGap)
-            } else {
-                OverviewPlate(stats: stats(lines))
-                tables(lines, days)
-            }
+            // A week with no chats doesn't get here: the page says so (`OverviewView`).
+            OverviewPlate(stats: stats(lines))
+            tables(lines, days)
         }
     }
 

@@ -30,3 +30,19 @@ import Testing
 func theDiskSummaryNamesOnlyWhatThereIs(rebuilds: Int, check: Int, says: String) {
     #expect(DiskNames.summary(rebuilds: rebuilds, check: check) == says)
 }
+
+/// The foot's bar sets the groups side by side, so it shows only when there are two or more: one group alone is a bar
+/// with nothing to compare.
+@MainActor @Test(arguments: [
+    ([RepoDiskUsage.What.files], false),
+    ([.build], false),
+    ([.files, .chats], false),   // two parts, both left alone: one group
+    ([.files, .build], true),
+    ([.files, .build, .chats], true)
+])
+func theFootsBarShowsOnlyWithTwoGroups(parts: [RepoDiskUsage.What], shows: Bool) {
+    let items = parts.enumerated().map { i, what in
+        RepoDiskUsage.Item(path: "/p/\(i)", bytes: 1 << 20, what: what, removable: true)
+    }
+    #expect(DiskBar.shows(items) == shows)
+}

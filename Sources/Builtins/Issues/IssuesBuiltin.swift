@@ -11,14 +11,15 @@ extension Builtins {
     package static let issues = Builtin(
         "kelp.issues", "Issues & Pull Requests",
         "GitHub, Linear, Jira and Bitbucket: start work from an issue, review PRs.",
-        icon: "checklist"
+        icon: "arrow.triangle.pull"
     ) { app in
         let failed = FailedRuns(app: app), watch = PRWatch(app: app)
         let ci: LivePanel = app.part { LivePanel() }   // the one the panel on screen was built with, at every reload
         return Contributions(
             panels: [
                 PanelSpec(
-                    id: "issues", title: "Issues & Pull Requests", icon: "checklist", extensionId: "kelp.issues",
+                    id: "issues", title: "Issues & Pull Requests", icon: "arrow.triangle.pull",
+                    extensionId: "kelp.issues",
                     badge: { watch.badge }
                 ) {
                     let tasks = TasksViewController(app: app, watch: watch)

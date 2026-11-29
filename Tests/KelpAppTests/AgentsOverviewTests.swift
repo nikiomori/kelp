@@ -324,3 +324,41 @@ private let dayChats = [
     #expect(model.failed == nil && !model.loaded)
     #expect(model.turns.mapValues(\.seconds) == turns && !turns.isEmpty)
 }
+
+/// The header counts the chats and their projects the way Artifacts counts its pages, and says nothing when there are
+/// none, because the page says that itself.
+@MainActor @Test(arguments: [
+    ([String](), ""),
+    (["docs", "docs"], "2 chats · 1 projects"),   // the catalog's plurals ("1 project") aren't loaded in tests
+    (["shop-api", "docs", "shop-api"], "3 chats · 2 projects")
+])
+func theOverviewsHeaderCountsChatsAndProjects(projects: [String], says: String) {
+    #expect(OverviewView.facts(projects) == says)
+}
+
+/// A period with no chats says so in the middle of the page, as Artifacts, Tasks and History do, not pinned under the
+/// header.
+@MainActor @Test(arguments: [false, true])
+func anEmptyPeriodIsCentredInThePage(week: Bool) throws {
+    let app = AppModel(builtins: [])
+    let model = OverviewModel(app: app)
+    model.loaded = true
+    let size = NSSize(width: 800, height: 600)
+    let view = NSHostingView(rootView: OverviewView(app: app, model: model, week: week).frame(width: 800, height: 600))
+    view.frame = NSRect(origin: .zero, size: size)
+    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
+    window.contentView = view
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    view.layoutSubtreeIfNeeded()
+    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: rep)
+    // The ink in the page's middle columns, under the header and its divider.
+    let scale = CGFloat(rep.pixelsHigh) / size.height
+    let columns = Int(CGFloat(rep.pixelsWide) * 0.3)..<Int(CGFloat(rep.pixelsWide) * 0.7)
+    let inked = (Int(80 * scale)..<rep.pixelsHigh).filter { y in
+        columns.contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+    }
+    let top = try #require(inked.first), bottom = try #require(inked.last)
+    let middle = CGFloat(top + bottom) / 2 / scale
+    #expect((size.height * 0.35...size.height * 0.6).contains(middle), "the empty state's middle is at \(middle)")
+}

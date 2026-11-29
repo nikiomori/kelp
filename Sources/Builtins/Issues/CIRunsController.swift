@@ -300,8 +300,11 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
     private func show(note text: String?, detail: String? = nil, failed: Bool = false) {
         if failed, let text {
             setup = empty.showForge(
-                text, failed: String(localized: "Couldn’t Read the Runs"), setupButton: setupButton,
-                checkAgain: checkAgain)
+                text, failed: String(localized: "Couldn’t Read the Runs"),
+                noRemote: (
+                    String(localized: "CI runs show here once this project has a remote on GitHub."),
+                    "git remote add origin <url>", nil
+                ), setupButton: setupButton, checkAgain: checkAgain)
         } else {
             setup = nil
             empty.show(text, symbol: "checkmark.seal", text: detail)
