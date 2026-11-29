@@ -41,7 +41,8 @@ func aPartThatHidesLeavesItsPicture(hides: Bool, reduced: Bool, ghosts: Int) {
     func all(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(all) }
     let views = all(card)
     func frames(_ pick: (NSView) -> Bool) -> [NSRect] {
-        views.filter(pick).map { $0.superview!.convert($0.alignmentRect(forFrame: $0.frame), to: card) }   // a label's text
+        // A label's text, not its frame, which is wider.
+        views.filter(pick).map { $0.superview!.convert($0.alignmentRect(forFrame: $0.frame), to: card) }
             .sorted { ($0.minY, $0.minX) > ($1.minY, $1.minX) }
     }
     return (
@@ -77,7 +78,9 @@ func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
     let window = onScreen(row)
     defer { offScreen(window) }
     func caption(_ tile: AgentTile) -> String? {
-        func texts(_ v: NSView) -> [String] { ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts) }
+        func texts(_ v: NSView) -> [String] {
+            ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
+        }
         return texts(tile).dropFirst().first   // under the name
     }
     let event = NSEvent.enterExitEvent(
@@ -100,7 +103,8 @@ func aTilesCaptionSaysWhereAClickStarts(hovering: Bool, newGroup: Bool, says: St
 @MainActor @Test func everyHeadingOnTheStartPageHasOneGapOverIt() throws {
     _ = testHome
     let app = AppModel(builtins: [])
-    let view = StartView(app: app, worktree: Worktree(id: "w", repoId: "r", branch: "main", path: NSTemporaryDirectory()))
+    let place = Worktree(id: "w", repoId: "r", branch: "main", path: NSTemporaryDirectory())
+    let view = StartView(app: app, worktree: place)
     view.frame = NSRect(x: 0, y: 0, width: 800, height: 1600)
     view.layoutSubtreeIfNeeded()
     func all(_ v: NSView) -> [NSView] { v.subviews + v.subviews.flatMap(all) }

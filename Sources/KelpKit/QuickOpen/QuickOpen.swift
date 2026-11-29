@@ -103,9 +103,9 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         stopChoosing()
         tmuxLoad?.cancel()
         own = nil
+        // The palette is worded as the title bar's Search pill is.
         field.placeholderString =
-            commandsOnly
-            ? String(localized: "Run a command") : String(localized: "Files, agents, commands")   // the Search pill's words
+            commandsOnly ? String(localized: "Run a command") : String(localized: "Files, agents, commands")
         let label = commandsOnly ? String(localized: "Commands") : String(localized: "Search")
         field.setAccessibilityLabel(label)
         (field.cell as? NSSearchFieldCell)?.searchButtonCell?.image = .symbol(
