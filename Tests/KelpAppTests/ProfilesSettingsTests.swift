@@ -20,13 +20,22 @@ import Testing
     }
 }
 
-/// The GitHub row says who gh is signed in as for the profile, or why no one is.
+/// The GitHub row says who gh is signed in as for the profile, or why no one is, and its button what it does: switch
+/// the account, log in, or nothing to do until gh is installed, whose install command is in code face.
 @MainActor @Test func theGitHubRowSaysWhoIsSignedIn() {
-    let rows: [(status: GitHubStatus.Result?, said: String)] = [
-        (nil, ""),
-        (.init(installed: false, user: nil), "GitHub CLI isn’t installed"),
-        (.init(installed: true, user: nil), "Not signed in"),
-        (.init(installed: true, user: "ada"), "Signed in as ada")
+    let rows: [(status: GitHubStatus.Result?, said: String, button: String?)] = [
+        (nil, "", "Log In…"),
+        (.init(installed: false, user: nil), "Needs the GitHub CLI: brew install gh", nil),
+        (.init(installed: true, user: nil), "Not signed in", "Log In…"),
+        (.init(installed: true, user: "ada"), "Signed in as ada", "Switch Account…")
     ]
-    for row in rows { #expect(ProfilesSettings.said(row.status) == row.said) }
+    for row in rows {
+        let shown = ProfilesSettings.gitHubRow(row.status)
+        #expect(
+            String(shown.said.characters) == row.said && shown.button == row.button, "\(String(describing: row.status))"
+        )
+    }
+    let needs = ProfilesSettings.gitHubRow(.init(installed: false, user: nil)).said
+    let code = needs.runs.filter { $0.inlinePresentationIntent == .code }.map { String(needs[$0.range].characters) }
+    #expect(code == ["brew install gh"])
 }
