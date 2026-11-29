@@ -21,22 +21,20 @@ struct DatabasePanelRows {
         switch heading {
         case .asks: return SectionHeading(String(localized: "Asks"))
         case .library(let count):
-            return turned(
-                SectionHeading(String(localized: "All My Databases"), count: count, open: libraryOpen), libraryOpen,
-                key)
+            return turned(SectionHeading(String(localized: "All My Databases"), count: count, open: libraryOpen), key)
         case .activity(let count):
             let who = only.flatMap { app.session($0) }.map { app.catalog.name($0.agent) } ?? String(localized: "all")
             return turned(
                 SectionHeading(String(localized: "Activity"), count: count, open: activityOpen, trailing: [small(who)]),
-                activityOpen, key)
+                key)
         }
     }
 
     /// Turns the chevron of the heading just folded or opened from where it was.
-    private func turned(_ heading: SectionHeading, _ open: Bool, _ key: String) -> SectionHeading {
-        if panel.turning == key, let chevron = heading.chevron {
+    private func turned(_ heading: SectionHeading, _ key: String) -> SectionHeading {
+        if panel.turning == key {
             panel.turning = nil
-            Task { chevron.turn(from: open ? .pi / 2 : -.pi / 2) }
+            heading.turn()
         }
         return heading
     }

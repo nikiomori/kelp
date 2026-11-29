@@ -27,10 +27,10 @@ private final class RowActions: HoverActions {
     }
 }
 
-/// Lays `views` out in a row across `cell`, and returns the row's leading and trailing constraints.
+/// Lays `views` out in a row across `cell`, centred on it, and returns the row's leading and trailing constraints.
 @MainActor @discardableResult
 private func pinRow(
-    _ cell: NSView, _ views: [NSView], leading: CGFloat, onBottom title: NSView? = nil
+    _ cell: NSView, _ views: [NSView], leading: CGFloat
 ) -> (lead: NSLayoutConstraint, trail: NSLayoutConstraint) {
     let row = NSStackView(views: views)
     row.spacing = Metrics.gap
@@ -39,60 +39,38 @@ private func pinRow(
     cell.addSubview(row)
     let lead = row.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: leading)
     let trail = row.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Metrics.inset)
-    NSLayoutConstraint.activate([lead, trail])
-    // A section title stands 4 pt over its row's bottom, as `SectionHeading` sets it (decision 122), whatever the
-    // buttons beside it; rows centre.
-    if let title {
-        title.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -4).isActive = true
-    } else {
-        row.centerYAnchor.constraint(equalTo: cell.centerYAnchor).isActive = true
-    }
+    NSLayoutConstraint.activate([lead, trail, row.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
     return (lead, trail)
 }
 
-/// A section's header row, drawn as `SectionHeading` draws one (the title on the row's bottom, its count after it),
-/// with hover actions and a turning chevron. Its views are made once, and `show` sets everything it shows, because the
-/// outline hands a row it set aside to another section.
+/// A section's header row: a `SectionHeading` with hover actions and a note at its end. Its views are made once, and
+/// `show` sets everything it shows, because the outline hands a row it set aside to another section.
 final class SectionCell: NSTableCellView, Hoverable {
     static let id = NSUserInterfaceItemIdentifier("scm.section")
     /// Where the section's rows start past the inset: under its title, after the chevron.
     static let indent: CGFloat = 16
-    private let chevron = NSImageView()
     private let actions = RowActions()
-    private let titleField = NSTextField.label(
-        "", font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
-    private let capsule = CountCapsule()
     private let detailField = NSTextField(labelWithString: "")
-    private var open = true
-    private var trail: NSLayoutConstraint?
+    private let heading: SectionHeading
+    private var shown = (title: "", count: Int?.none), open = true
     /// Whether the section is open. Setting it turns the chevron from what it showed.
     var expanded: Bool {
         get { open }
         set {
             let was = open
             open = newValue
-            showChevron()
-            if newValue != was { chevron.turn(from: Self.turn(newValue)) }
+            heading.show(shown.title, count: shown.count, open: newValue)
+            if newValue != was { heading.turn() }
         }
     }
-    /// The angle the chevron turns from: what it showed. `Self.turn(expanded)` gives it for a cell just rebuilt.
-    static func turn(_ expanded: Bool) -> CGFloat { expanded ? .pi / 2 : -.pi / 2 }
-    /// True when a click folded or opened the section, so the new cell's chevron turns once the cell has a size.
-    var turnsIn = false
-    override func layout() {
-        super.layout()
-        if turnsIn {
-            turnsIn = false
-            chevron.turn(from: Self.turn(expanded))
-        }
-    }
-    private func showChevron() { chevron.image = .symbol(open ? "chevron.down" : "chevron.right") }
+    /// Turns the chevron from where it pointed, for a cell just rebuilt after a click folded or opened its section.
+    func turn() { heading.turn() }
     /// What VoiceOver's press does: folds or opens the section, as a click on its row does. A cell without it (the
-    /// graph's header, which speaks for itself) isn't an element of its own.
+    /// graph's header, which speaks for itself) isn't an element of its own. The cell speaks, not the heading in it.
     var onPress: (() -> Void)?
     override func isAccessibilityElement() -> Bool { onPress != nil }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { titleField.stringValue }
+    override func accessibilityLabel() -> String? { shown.title }
     override func accessibilityHelp() -> String? {
         open ? String(localized: "Collapse") : String(localized: "Expand")
     }
@@ -102,18 +80,14 @@ final class SectionCell: NSTableCellView, Hoverable {
         return true
     }
     init() {
-        super.init(frame: .zero)
-        identifier = Self.id
-        chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
-        chevron.contentTintColor = .secondaryLabelColor
-        chevron.widthAnchor.constraint(equalToConstant: SectionHeading.chevronWidth).isActive = true
         // In a narrow panel the line counts give way before the section's name.
         detailField.lineBreakMode = .byTruncatingTail
         detailField.setContentCompressionResistancePriority(.init(240), for: .horizontal)
-        // The row starts at the panel's edge, as the header's branch does.
-        let line: [NSView] = [chevron, titleField, capsule, NSView(), actions, detailField]
-        trail = pinRow(self, line, leading: Metrics.inset, onBottom: titleField).trail
-        showChevron()
+        heading = SectionHeading("", open: true, trailing: [actions, detailField])
+        heading.setAccessibilityElement(false)
+        super.init(frame: .zero)
+        identifier = Self.id
+        pin(heading)
     }
     convenience init(title: String, count: Int?, expanded: Bool, actions rowActions: [RowAction]) {
         self.init()
@@ -125,21 +99,18 @@ final class SectionCell: NSTableCellView, Hoverable {
     func show(
         title: String, count: Int?, expanded: Bool, actions rowActions: [RowAction], detail: NSAttributedString? = nil
     ) {
-        titleField.stringValue = title
-        capsule.text = count.map(String.init) ?? ""
-        capsule.isHidden = count == nil
+        shown = (title, count)
+        open = expanded
+        heading.show(title, count: count, open: expanded)
         detailField.attributedStringValue = detail ?? NSAttributedString()
         detailField.isHidden = detail == nil
         actions.show(rowActions)
         // Ending on its actions, the row ends them at a bar's inset, as a list row's do; words end at the panel's.
-        trail?.constant = -(detail == nil && !rowActions.isEmpty ? Metrics.insetTrailing : Metrics.inset)
+        heading.trailingInset = detail == nil && !rowActions.isEmpty ? Metrics.insetTrailing : Metrics.inset
         busy = false
         hovering = false
         actions.shown = false
-        open = expanded
-        turnsIn = false
         toolTip = nil
-        showChevron()
     }
     func setHover(_ on: Bool) {
         hovering = on

@@ -95,7 +95,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             top: Metrics.gap, left: Metrics.gapWide, bottom: Metrics.gap, right: Metrics.gapWide)
         let foot = NSStackView(views: [schemaPicker, NSView()])   // shown only when the database has other schemas
         foot.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gap, bottom: 0, right: Metrics.gap)
-        foot.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.statusBar + 4)).isActive = true
+        foot.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.statusBar)).isActive = true
         foot.isHidden = true
         let column = NSStackView(views: [top, find, scroll, foot])
         column.orientation = .vertical
@@ -229,9 +229,9 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             note.toolTip = String(localized: "\(DatabaseMigrations.count(left)) not applied")
             note.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
             let heading = SectionHeading(title, count: count, open: open, trailing: left > 0 ? [note] : [])
-            if turning == title, let chevron = heading.chevron {   // turns from where it pointed once laid out
+            if turning == title {
                 turning = nil
-                Task { chevron.turn(from: open ? .pi / 2 : -.pi / 2) }
+                heading.turn()
             }
             return heading
         case .table(let table):
