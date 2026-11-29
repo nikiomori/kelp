@@ -13,13 +13,20 @@ struct SettingRow: View {
     var reveal: (() -> Void)?
     /// The value for this language's files, kept in its block.
     var language: String?
+    /// Whether another row of its group has a tile: a row without one keeps the tile's room, so every title in the
+    /// group starts in one column.
+    var tiled: Bool
     @Environment(AppModel.self) var app
     var store: SettingsStore { app.settings }
-    init(spec: SettingSpec, language: String? = nil, reveal: (() -> Void)? = nil) {
+    init(spec: SettingSpec, language: String? = nil, tiled: Bool = false, reveal: (() -> Void)? = nil) {
         self.spec = spec
         self.language = language
+        self.tiled = tiled
         self.reveal = reveal
     }
+
+    /// Whether a group of `rows` lines its titles up after a tile's room (`tiled`).
+    static func tiled(_ rows: [SettingSpec]) -> Bool { rows.contains { $0.icon != nil } }
 
     var body: some View {
         marked
@@ -41,7 +48,11 @@ struct SettingRow: View {
 
     private var title: some View {
         HStack(spacing: Metrics.gap) {
-            if let icon = spec.icon { SettingsIcon(symbol: icon.symbol, tint: icon.tint) }
+            if let icon = spec.icon {
+                SettingsIcon(symbol: icon.symbol, tint: icon.tint)
+            } else if tiled {
+                Color.clear.frame(width: Metrics.iconMenu, height: Metrics.iconMenu).accessibilityHidden(true)
+            }
             Text(loc(spec.title))
             if let help = spec.help ?? spec.description { HelpMark(text: loc(help)) }
             if changed {

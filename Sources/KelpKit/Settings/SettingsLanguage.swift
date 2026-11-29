@@ -42,8 +42,11 @@ extension SettingRow {
         return language == nil && (store.values[spec.key].map { $0 != spec.default } ?? false)
     }
 
+    /// Stores the value. The rows that wait for it (`requires`) come and go with a fade, as Keyboard's folds open.
     func put(_ value: JSONValue?) {
-        if let language { store.setOwn(spec.key, value, language: language) } else { store.set(spec.key, value) }
+        withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) {
+            if let language { store.setOwn(spec.key, value, language: language) } else { store.set(spec.key, value) }
+        }
     }
     /// Stores a number, writing a whole number as one (5, not 5.0).
     func put(number value: Double) { put(value == value.rounded() ? .int(Int(value)) : .double(value)) }
