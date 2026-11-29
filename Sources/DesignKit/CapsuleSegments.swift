@@ -140,7 +140,11 @@ public final class CapsuleSegments: NSControl {
     private var small: Bool { controlSize == .small || controlSize == .mini }
     private var wordFont: NSFont { .ui(small ? TextSize.caption : TextSize.body) }
     private var chosenFont: NSFont { .ui(small ? TextSize.caption : TextSize.body, weight: .medium) }
-    private var height: CGFloat { TextSize.of(small ? Metrics.segment.height : Metrics.row) }
+    /// Mini fits a status bar's row with room over and under it; small is a bar's.
+    private var height: CGFloat {
+        TextSize.of(
+            controlSize == .mini ? Metrics.segment.height - Metrics.lineGap : small ? Metrics.segment.height : Metrics.row)
+    }
     /// A word's own width with room on both sides, measured in the weight it has when chosen, so choosing doesn't move it.
     private var wants: [CGFloat] {
         words.indices.map { index in

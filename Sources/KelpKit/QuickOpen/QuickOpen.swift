@@ -111,10 +111,13 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         (field.cell as? NSSearchFieldCell)?.searchButtonCell?.image = .symbol(
             commandsOnly ? "command" : "magnifyingglass", label)
         // The keys the palette knows, shown under the list because they're not written anywhere else.
+        // "#" lists pull requests only while Issues gives it (`Contributions.quickPrefixes`).
         keys.stringValue =
             commandsOnly
             ? String(localized: "↑↓ Select    ↩ Run    ⌫ Everything")
-            : String(localized: "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands    # Pull Requests")
+            : app.extensions.all.quickPrefixes["#"] == nil
+                ? String(localized: "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands")
+                : String(localized: "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands    # Pull Requests")
         field.stringValue = query
         field.scope = commandsOnly ? String(localized: "Commands") : nil
         collect()

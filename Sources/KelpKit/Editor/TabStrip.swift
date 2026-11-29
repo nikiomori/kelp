@@ -429,26 +429,16 @@ final class TabStrip: NSView {
         for button in buttons { button.followPointer() }
     }
     /// Sets the agent that the button beside "+" starts (nil when no agent CLI was found, and the button hides). Its
-    /// icon is grey and faint at rest, no heavier than the "+" beside it, as a mark that isn't a state must be here;
-    /// its colour comes under the pointer.
+    /// icon is grey at rest, about as strong as the "+" beside it, as a mark that isn't a state must be here; its
+    /// colour comes under the pointer. Limit: a black logo stays black in grey, as a paused agent's does in the
+    /// sidebar.
     func setNewAgent(icon: NSImage?, grey: NSImage?, name: String) {
         if newAgent.isHidden != (icon == nil) { measured = nil }
         newAgent.isHidden = icon == nil
-        if let grey, faint?.of !== grey { faint = (grey, Self.faint(grey)) }
-        newAgent.show(icon, atRest: grey == nil ? nil : faint?.image)
+        newAgent.show(icon, atRest: grey)
         newAgent.toolTip =
             tip(String(localized: "New \(name)"), "agents.new") + "\n" + String(localized: "⌘-click: in a new group")
         newAgent.setAccessibilityLabel(String(localized: "New \(name)"))
-    }
-    private var faint: (of: NSImage, image: NSImage)?
-    /// `image` at the opacity of a secondary label.
-    private static func faint(_ image: NSImage) -> NSImage {
-        let img = NSImage(size: image.size, flipped: false) { rect in
-            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 0.55)
-            return true
-        }
-        img.accessibilityDescription = image.accessibilityDescription
-        return img
     }
     @objc private func newAgentTapped() { onNewAgent?() }
     @objc private func addTapped() {

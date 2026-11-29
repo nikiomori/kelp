@@ -113,6 +113,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
             self?.addDatabase()
         }
         let bar = Bar.panel([search], [add], stretching: search)
+        bar.stack.detachesHiddenViews = false   // the + keeps its place while the filter is hidden
         let top = failureBar.under(bar)
         let content = stacked(top, scroll)
         empty.place(in: content)
@@ -196,11 +197,13 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
                 activityOpen: activityOpen, only: only, folded: folded, health: health, libraryHealth: libraryHealth,
                 migrations: event?.migrations ?? [:]
             ).rows
+        let none = event != nil && databases.isEmpty && library.isEmpty
+        search.isHidden = none || (failed != nil && kept == nil)   // nothing to filter, as in Skills
         if let failed, kept == nil {
             empty.showError(String(localized: "Couldn’t Read the Databases"), text: failed, buttons: [tryAgain])
         } else {
             empty.show(
-                event != nil && databases.isEmpty && library.isEmpty ? String(localized: "No Databases") : nil,
+                none ? String(localized: "No Databases") : nil,
                 symbol: DatabaseLook.symbol,
                 text: String(
                     localized:

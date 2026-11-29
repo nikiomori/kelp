@@ -32,6 +32,7 @@ extension WindowBar {
             self?.profileIcon.isHidden = profile == nil
             self?.profileIcon.image = profile?.avatar
             self?.profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
+            self?.profileIcon.setAccessibilityLabel(self?.profileIcon.toolTip)
         }
     }
 

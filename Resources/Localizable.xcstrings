@@ -45886,6 +45886,40 @@
         }
       }
     },
+    "The CPU and memory each running session uses show here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь видно, сколько процессора и памяти занимает каждая запущенная сессия."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier steht, wie viel CPU und Speicher jede laufende Sitzung braucht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí se ve cuánta CPU y memoria usa cada sesión en ejecución."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行中の各セッションが使う CPU とメモリがここに表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里显示每个正在运行的会话占用的 CPU 和内存。"
+          }
+        }
+      }
+    },
     "No Settings Match “%@”": {
       "localizations": {
         "ru": {
@@ -76903,6 +76937,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "↑↓ 选择    ↩ 打开    ⇧↩ 在拆分视图中打开    > 命令    # 拉取请求"
+          }
+        }
+      }
+    },
+    "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Выбрать    ↩ Открыть    ⇧↩ Открыть справа    > Команды"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Auswählen    ↩ Öffnen    ⇧↩ In geteiltem Bereich öffnen    > Befehle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Seleccionar    ↩ Abrir    ⇧↩ Abrir en división    > Comandos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ 選択    ↩ 開く    ⇧↩ 分割して開く    > コマンド"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ 选择    ↩ 打开    ⇧↩ 在拆分视图中打开    > 命令"
           }
         }
       }

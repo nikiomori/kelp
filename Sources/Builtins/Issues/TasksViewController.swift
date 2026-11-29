@@ -63,7 +63,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         for item in Source.menuOrder {
             source.addItem(withTitle: item.title)
             source.lastItem?.tag = item.rawValue
-            if item == .tasks { source.menu?.addItem(.separator()) }   // the project's own, then the forges'
+            if item == .tasks { addSourceSeparator() }   // the project's own, then the forges'
         }
         source.selectItem(withTag: Source.pulls.rawValue)
         source.target = self
@@ -211,10 +211,18 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
                 if let item = source.menu?.item(withTag: tracker.rawValue) { source.menu?.removeItem(item) }
             }
             guard !linear || !jira else { return }
-            source.menu?.addItem(.separator())
+            addSourceSeparator()
             source.addItem(withTitle: String(localized: "Connect Linear or Jira…"))
             source.lastItem?.tag = -1
         }
+    }
+
+    /// A separator's own tag is 0, Pull Requests' tag: one between the sources gets none of theirs, or picking Pull
+    /// Requests by its tag chose the separator, and the popup drew its title dimmed, as a disabled control's.
+    private func addSourceSeparator() {
+        let line = NSMenuItem.separator()
+        line.tag = -1
+        source.menu?.addItem(line)
     }
 
     @objc private func sourceChanged() {
