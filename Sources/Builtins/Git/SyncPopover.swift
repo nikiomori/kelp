@@ -288,7 +288,13 @@ final class CommitRow: NSStackView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(hovering: Bool) { trailing.stringValue = hovering ? commitHash : rest }
+    /// Under the pointer the hash takes the time's place, the one fading into the other.
+    func show(hovering: Bool) {
+        let text = hovering ? commitHash : rest
+        guard text != trailing.stringValue else { return }
+        if window != nil { trailing.crossfade() }
+        trailing.stringValue = text
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         area = retracked(area, .activeAlways)

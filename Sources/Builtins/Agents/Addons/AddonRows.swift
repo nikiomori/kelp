@@ -50,7 +50,7 @@ struct AddonRows {
         if count > 0 { chevron.image = .symbol(open ? "chevron.down" : "chevron.right") }
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         chevron.contentTintColor = .secondaryLabelColor   // a disclosure chevron is secondary, never tertiary
-        chevron.widthAnchor.constraint(equalToConstant: Self.chevron).isActive = true
+        chevron.widthAnchor.constraint(equalToConstant: SectionHeading.chevronWidth).isActive = true
         let title = addonGroup.agent.map { app.catalog.name($0) } ?? addonGroup.title
         let name = NSTextField.label(
             title, font: .ui(TextSize.row), color: off == true ? .secondaryLabelColor : .labelColor)
@@ -281,9 +281,11 @@ struct AddonRows {
 
     // MARK: Parts
 
-    /// A group's items start where the group's name does, so each level is indented by one chevron and a gap.
-    private static let chevron: CGFloat = 12
-    private static func inset(_ depth: Int) -> CGFloat { Metrics.inset + CGFloat(depth) * (chevron + Metrics.gap) }
+    /// A group's items start where the group's name does, so each level is indented by one chevron and a gap, as
+    /// Source Control's sections are.
+    static func inset(_ depth: Int) -> CGFloat {
+        Metrics.inset + CGFloat(depth) * (SectionHeading.chevronWidth + Metrics.gap)
+    }
 
     private func digits(_ text: String) -> NSTextField {
         let field = NSTextField.label(text, font: .uiDigits(TextSize.caption), color: .secondaryLabelColor)

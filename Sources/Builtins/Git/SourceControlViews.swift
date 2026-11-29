@@ -30,9 +30,9 @@ final class GraphBar: NSView {
         get { cell?.busy ?? false }
         set { cell?.busy = newValue }
     }
-    /// Under the pointer the header greys in as a list row does (inset, rounded), and while it's held it darkens.
+    /// Under the pointer the header greys in as a list row does (inset, rounded). A click folds it as the other
+    /// sections' headers do, with no press of its own.
     private let fill = NSView()
-    private var hovering = false, pressed = false
 
     init() {
         super.init(frame: .zero)
@@ -71,15 +71,11 @@ final class GraphBar: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func showFill() {
-        fill.fadeBackground(to: pressed ? .fillSelected : hovering ? .fillHover : nil, held: pressed)
-    }
     override func mouseEntered(with event: NSEvent) { setHovering(true) }
     override func mouseExited(with event: NSEvent) { setHovering(false) }
     private func setHovering(_ on: Bool) {
         cell?.setHover(on)
-        hovering = on
-        showFill()
+        fill.fadeBackground(to: on ? .fillHover : nil)
     }
     override func resetCursorRects() {
         if expanded {
@@ -97,26 +93,16 @@ final class GraphBar: NSView {
         start = event.locationInWindow.y
         last = start
         dragged = false
-        pressed = true
-        showFill()
     }
     override func mouseDragged(with event: NSEvent) {
         let pointerY = event.locationInWindow.y
         dragged = dragged || (expanded && abs(pointerY - start) > 3)
         guard dragged else { return }
-        if pressed {
-            pressed = false
-            showFill()
-        }
         onResize?(pointerY - last)
         last = pointerY
     }
     override func mouseUp(with event: NSEvent) {
-        pressed = false
-        showFill()
         guard !dragged else { return }
-        wantsLayer = true
-        pressBounce()
         onToggle?()
     }
 }

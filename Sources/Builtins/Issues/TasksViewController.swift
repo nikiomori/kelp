@@ -144,6 +144,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     /// list alone.
     func showDetailPane(_ on: Bool) {
         guard split.arrangedSubviews.count > 1, split.arrangedSubviews[1].isHidden == on else { return }
+        if view.window != nil { split.crossfade(Motion.base) }   // half the panel changes hands, so not at once
         split.arrangedSubviews[1].isHidden = !on
         dividerPlaced = false
         placeDivider()

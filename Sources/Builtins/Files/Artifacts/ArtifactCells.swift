@@ -21,7 +21,7 @@ struct ArtifactCells {
 
     func item(_ item: ArtifactItem, earlier: Int) -> NSView {
         let icon = NSImageView(image: .symbol(Self.symbol(item.type)))
-        icon.symbolConfiguration = .chrome()
+        icon.symbolConfiguration = .chrome(Metrics.iconSmall)
         icon.contentTintColor = .secondaryLabelColor
         let project = panel.app.projectName(panel.app.worktree(panel.app.workbench.workspaceId)?.repoId)
         let name = NSTextField.label(
@@ -58,9 +58,10 @@ struct ArtifactCells {
         let row = ArtifactCell(views: [icon, text, NSView()] + end(item))
         row.spacing = Metrics.gap   // icon to its name
         row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        // As wide as the widest kind's symbol (chart.bar, 20 pt at 13), so each draws whole at its size, centred.
+        // In the slot other panels give a row's icon, so names line up across panels; each kind's symbol draws whole
+        // at its size, centred.
         icon.imageScaling = .scaleNone
-        icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: Metrics.appIcon).isActive = true
         row.onHover = { [weak panel, weak row] on in
             guard let panel, let row else { return }
             panel.hover(on ? item : nil, over: row)

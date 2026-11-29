@@ -101,6 +101,16 @@ extension SourceControlController {
     /// Moves the commits already there down to let the new ones in.
     func slideCommits(from places: [String: NSPoint]) { slideRows(graphOutline, from: places, commitKey) }
 
+    /// A graph row's name across rebuilds: its commit's hash, or the hash and the file's path.
+    func graphName(_ node: Node) -> String? {
+        switch node.kind {
+        case .commit(let index): commits.indices.contains(index) ? commits[index].hash : nil
+        case .commitFile(let hash, let file): "\(hash) \(file.path)"
+        default: nil
+        }
+    }
+    func graphKey(_ row: Int) -> String? { (graphOutline.item(atRow: row) as? Node).flatMap(graphName) }
+
     private func commitKey(_ row: Int) -> String? {
         (graphOutline.view(atColumn: 0, row: row, makeIfNecessary: false) as? CommitCell)?.commitHash
     }

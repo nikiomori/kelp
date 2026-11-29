@@ -130,11 +130,12 @@ extension FilesPanel {
         let row = TextSize.of(Metrics.row)   // the rows grow with Text size
         let top = !replaceRow.isHidden ? row + Metrics.gap : detail == nil ? 0 : row
         guard top != resultsTop.constant else { return }
-        // The results slide down to make room for the error line and back up, instead of jumping a row with every key
-        // of a pattern being typed.
+        // The results slide down to make room for the error line or the replace field and back up (in two thirds of
+        // the time), as under a `FailureBar`, instead of jumping a row with every key of a pattern being typed.
+        let grows = top > resultsTop.constant
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = view.window == nil ? 0 : Motion.duration(Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.duration = view.window == nil ? 0 : Motion.duration(grows ? Motion.base : Motion.fast)
+            ctx.timingFunction = CAMediaTimingFunction(name: grows ? .easeOut : .easeIn)
             ctx.allowsImplicitAnimation = true
             resultsTop.animator().constant = top
             view.layoutSubtreeIfNeeded()
@@ -168,7 +169,9 @@ extension FilesPanel {
 
     /// Shows the replace field only while there are content matches for it to replace.
     func showReplace() {
-        replaceRow.isHidden = byName || results.matches.isEmpty || results.scroll.isHidden
+        let hidden = byName || results.matches.isEmpty || results.scroll.isHidden
+        if hidden != replaceRow.isHidden, view.window != nil { replaceRow.crossfade() }   // fades as the results move
+        replaceRow.isHidden = hidden
         showPatternError(nil)
     }
 
