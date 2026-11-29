@@ -65,7 +65,7 @@ struct ServerDetail: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)   // every reading as tall as the tallest
-        .background(RoundedRectangle(cornerRadius: Metrics.radiusMD).fill(Color(nsColor: .fillRest)))
+        .groupCard()
     }
 
     private var load: String {

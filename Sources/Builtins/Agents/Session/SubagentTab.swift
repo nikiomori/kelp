@@ -175,8 +175,7 @@ struct SubagentJournalView: View {
             }
             .padding(Metrics.inset)
             .frame(maxWidth: Self.column, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
+            .groupCard()
         }
     }
 }

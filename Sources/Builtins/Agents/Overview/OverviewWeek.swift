@@ -121,9 +121,7 @@ struct OverviewWeek: View {
                 .background(i % 2 == 0 ? DayPaint.zebra : .clear)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
-        )
+        .groupCard()
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 
@@ -149,9 +147,7 @@ struct OverviewWeek: View {
                 .buttonStyle(PointerButtonStyle(flush: true))
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest))
-        )
+        .groupCard()
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 }
