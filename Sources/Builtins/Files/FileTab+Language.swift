@@ -57,6 +57,7 @@ extension FileTab {
             popover.behavior = .transient
             popover.contentViewController = NSHostingController(
                 rootView: FileServers(app: app, language: language, root: root, file: url.lastPathComponent))
+            popover.animates = !Motion.reduced
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
         track(owner: self) { [weak self] in

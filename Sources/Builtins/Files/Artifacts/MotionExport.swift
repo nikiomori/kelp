@@ -128,6 +128,7 @@ final class MotionExportPopover: NSObject {
         controller.view = stack
         popover.contentViewController = controller
         popover.behavior = .transient
+        popover.animates = !Motion.reduced
         popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
     }
 

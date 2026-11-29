@@ -350,6 +350,7 @@ final class WindowBar: NSView {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = vc
+        popover.animates = !Motion.reduced
         popover.show(relativeTo: branch.bounds, of: branch, preferredEdge: .maxY)
     }
 

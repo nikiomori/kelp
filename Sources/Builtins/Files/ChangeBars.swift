@@ -73,6 +73,7 @@ final class ChangeBars {
             popover.behavior = .transient
             popover.contentViewController = ChangeCard(shown: shown, actions: buttons(hunk))
             card = popover
+            popover.animates = !Motion.reduced
             popover.show(relativeTo: at, of: view, preferredEdge: .maxX)
         }
     }
