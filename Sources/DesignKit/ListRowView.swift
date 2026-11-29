@@ -36,7 +36,7 @@ public final class ListRowView: NSTableRowView {
     private let lights: (ListRowView) -> Bool
 
     public init(
-        inset: CGFloat = 6, radius: CGFloat = Metrics.radiusSM, selection: NSColor? = nil,
+        inset: CGFloat = Metrics.rowPlateInset, radius: CGFloat = Metrics.radiusSM, selection: NSColor? = nil,
         tracking: NSTrackingArea.Options = .activeInKeyWindow, lights: @escaping (ListRowView) -> Bool = { _ in true }
     ) {
         self.inset = inset

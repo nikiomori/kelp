@@ -6,7 +6,7 @@ public enum Metrics {
     // Bars
     public static let panelHeader: CGFloat = 36   // an inspector panel's bar
     public static let contentBar: CGFloat = 32   // a tab's toolbar (diff, Markdown, notebook, browser)
-    public static let statusBar: CGFloat = 24   // under an editor tab
+    public static let statusBar: CGFloat = 24   // under an editor tab, breadcrumbs, a chat's commands (`Bar.status`)
     public static let toggleRoom: CGFloat = 48   // what a bar keeps clear at its right for the inspector's toggle
     public static let inspectorNarrowest: CGFloat = 240   // the least the inspector narrows to
     /// The system title bar's height (28 pt before macOS 26, 32 after), which the window's own bar takes.
@@ -19,6 +19,8 @@ public enum Metrics {
     public static let rowMenu: CGFloat = 32   // Quick Open, the switcher
     public static let rowCard: CGFloat = 36   // a choice in a grouped card (the empty workspace's)
     public static let countCapsule: CGFloat = 16   // a section's count on its capsule
+    public static let countBadge: CGFloat = 14   // a count on an icon's corner (`CountCapsule.badge`)
+    public static let rowPlateInset: CGFloat = 6   // a row's hover and selection plate, in from the list's sides
 
     // Spacing
     public static let inset: CGFloat = 12   // a panel's edge to its content
@@ -38,7 +40,9 @@ public enum Metrics {
     public static let blockGap: CGFloat = 20
     public static let pageColumn: CGFloat = 560   // the widest a page's column of text and facts runs
     public static let sourceList: CGFloat = 210   // a page's list of sources down its left side (Tasks, Artifacts)
-    public static let searchField: CGFloat = 190   // the search field in that page's bar
+    public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
+    public static let numberField: CGFloat = 56   // a number's field beside its stepper
+    public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)
 
     // Radii
     public static let radiusXS: CGFloat = 4   // chips, swatches
@@ -47,13 +51,23 @@ public enum Metrics {
     public static let radiusLG: CGFloat = 10   // the editor card, a banner, overlays inside a pane
     public static let radiusXL: CGFloat = 12   // floating panels (switcher, slide-out panel)
 
+    // Controls
+    public static let control: CGFloat = 22   // a control's height: an icon button, a text button, a segment, a chip
+
     // Icons
-    public static let iconButton: CGFloat = 22   // an icon-only button's square
+    public static let iconButton: CGFloat = control   // an icon-only button's square
     public static let iconPoint: CGFloat = 13   // its symbol's point size
     public static let iconMenu: CGFloat = 20   // the icon of a big menu row, a section tile in Settings
     public static let appIcon: CGFloat = 16   // an app's own icon in an icon button (the browser a page opens in)
     public static let iconSlot: CGFloat = 16   // the square a row's or a tab's small icon sits in (a file's, a tab's ✕)
     public static let mark: CGFloat = 12   // the square of a state's mark by a name: an agent's status, a CI run
+    public static let markMenu: CGFloat = 14   // that mark in a menu's row
+    public static let markCorner: CGFloat = 8   // that mark on a logo's corner
+    public static let dot: CGFloat = 6   // the dot that says something changed (`Dot`)
+    public static let dotState: CGFloat = 8   // Settings' state dot (`StateDot`)
+    public static let tileRow: CGFloat = 16   // an icon tile in a row, a tab or a card
+    public static let tileHero: CGFloat = 56   // the one big icon tile of a page
+    public static let meter: CGFloat = 4   // a meter bar's thickness
     public static let letterColumn: CGFloat = 12   // a file's git letter (M, A, D) beside its name
     public static let legendDot: CGFloat = 6   // a series' dot by its name in a chart's key
     /// The weight of every symbol in the chrome. Medium draws about the 1.3 pt line of Kelp's own glyphs (the branch,
@@ -85,19 +99,27 @@ public enum Metrics {
 
     // Segments: one icon of a segmented capsule (the inspector's panels), `iconGap` apart from each other and from the
     // capsule's edge. The symbol is as big as the title bar's toggles, which the capsule sits beside.
-    public static let segment = CGSize(width: 36, height: 22)
+    public static let segment = CGSize(width: 36, height: control)
     public static let segmentPoint: CGFloat = 14
     // The capsule's height; half of it is its radius.
     public static var segmentCapsule: CGFloat { segment.height + 2 * iconGap }
 
     // Sheets
     public static let sheetWidth: CGFloat = 480
-    public static let popoverWidth: CGFloat = 300   // a popover's text column (commit and sync take 320)
+    public static let popoverWidth: CGFloat = 300   // a popover's text column, inside its `popoverInset`
+    public static let popoverWide: CGFloat = 320   // a popover of commits (the commit card, sync)
+    public static let popoverInset: CGFloat = 12   // a popover's edge to its content (`Popover.make`)
+    public static let sheetWide: CGFloat = 640   // a sheet of code or data (Databases, Replace)
+    public static let bannerWidth: CGFloat = 340   // every banner's
     public static let codeCardWidth: CGFloat = 440   // a popover of code (docs, a change): lines read better wide
     public static let alertAccessory: CGFloat = 400   // the width of the fields a question sheet holds
     public static let formLabel: CGFloat = 96   // a field's name beside it, right-aligned
     public static let switcherWidth: CGFloat = 440   // the ⌃Tab switcher's card
     public static let quickOpenWidth: CGFloat = 640   // Quick Open's panel
+
+    /// One pixel on a screen of `scale` (a window's `backingScaleFactor`), for a line that continues one the system
+    /// draws, or a tile's edge. Every other line is `hairline`.
+    public static func pixelLine(_ scale: CGFloat) -> CGFloat { 1 / max(1, scale) }
 }
 
 extension NSImage.SymbolConfiguration {
@@ -113,6 +135,7 @@ public enum Motion {
     // The 120 / 180 / 240 / 320 ms scale (canvas 7.4, picked by eye against 150 / 200 / 300; 320 is `fold`). Things
     // come in on it, and what leaves goes in about two thirds of that, because nobody waits to watch it go.
     public nonisolated static let fast: TimeInterval = 0.12   // hover, icons moving, the picture of what went fading
+    public nonisolated static let hoverOut: TimeInterval = 0.08   // a hover plate going: two thirds of `fast`
     public nonisolated static let base: TimeInterval = 0.18   // a panel sliding
     public nonisolated static let leave: TimeInterval = 0.17   // a banner going: two thirds of what it took to come in
     public nonisolated static let appear: TimeInterval = 0.24   // a row, a banner or Quick Open coming in, the glow

@@ -4,6 +4,8 @@ import AppKit
 /// with what it shows on the left (a title, a branch, a search field) and icon buttons on the right, ⋯ last. `content`
 /// is a tab's toolbar (diff, Markdown, notebook, browser), 32 pt, with a little more room between its controls.
 /// Heights follow the text size, as the rows do. `foot` goes under what a tab shows, 32 pt with the hairline over it.
+/// `status` is the thin line of facts under an editor, a path's breadcrumbs or a chat's commands, 24 pt with the
+/// hairline over it.
 @MainActor
 public final class Bar: NSView {
     /// The bar's controls, left to right; a flexible space sits between `leading` and `trailing`.
@@ -27,6 +29,13 @@ public final class Bar: NSView {
     public static func foot(_ leading: [NSView], _ trailing: [NSView] = []) -> Bar {
         let bar = Bar(
             height: Metrics.contentBar, gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset), lineOnTop: true)
+        bar.set(leading, trailing)
+        return bar
+    }
+
+    public static func status(_ leading: [NSView], _ trailing: [NSView] = []) -> Bar {
+        let bar = Bar(
+            height: Metrics.statusBar, gap: Metrics.gap, insets: (Metrics.inset, Metrics.inset), lineOnTop: true)
         bar.set(leading, trailing)
         return bar
     }

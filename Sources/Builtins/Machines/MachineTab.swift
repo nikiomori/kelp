@@ -49,7 +49,7 @@ struct MachineView: View {
                     .disabled(unusable)
             }
             Button(String(localized: "Terminal")) { Machines.runInMachine(app, name) }.disabled(unusable)
-            Menu {
+            MoreMenu {
                 if let info { MachineControls(app: app, info: info) }
                 Divider()
                 Button(String(localized: "Copy Run Command")) {
@@ -58,11 +58,7 @@ struct MachineView: View {
                 if let log = info?.log {
                     Button(String(localized: "Show Log")) { app.workbench.open(TabURI.file(log)) }
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.symbol())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-            .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
         }
     }
 

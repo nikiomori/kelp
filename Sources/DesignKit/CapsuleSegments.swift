@@ -4,11 +4,13 @@ import AppKit
 /// as the sidebar's chosen row is drawn. The system's segmented control draws every style of it as a rounded rectangle
 /// now, where Kelp's controls taken whole are capsules. Each segment is as wide as its word; more room is shared in
 /// proportion. It answers the pointer, a press, the arrows (with Full Keyboard Access) and VoiceOver as a radio group,
-/// and grows with Text size. `SwiftUI` takes it through `Segments`.
+/// and grows with Text size. `SwiftUI` takes it through `Segments`. A segment can show a symbol in place of its word
+/// (`setImage`); the word stays its name to VoiceOver and its tooltip.
 @MainActor
 public final class CapsuleSegments: NSControl {
     private var words: [String]
     private var fields: [NSTextField] = []
+    private var images: [NSImageView] = []
     private var segmentOn: [Bool] = []
     private var tips: [String?] = []
     /// A number after a segment's word, on an orange capsule: what waits for the user there (marks to check).
@@ -71,6 +73,15 @@ public final class CapsuleSegments: NSControl {
         needsLayout = true
     }
     public func label(forSegment index: Int) -> String? { words.indices.contains(index) ? words[index] : nil }
+    /// Shows `image` (a symbol) in segment `index` in place of its word, or the word again when it is nil.
+    public func setImage(_ image: NSImage?, forSegment index: Int) {
+        guard images.indices.contains(index) else { return }
+        images[index].image = image
+        images[index].isHidden = image == nil
+        fields[index].isHidden = image != nil
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
     public func setEnabled(_ on: Bool, forSegment index: Int) {
         guard segmentOn.indices.contains(index) else { return }
         segmentOn[index] = on
@@ -86,7 +97,7 @@ public final class CapsuleSegments: NSControl {
     public func setCount(_ count: Int?, forSegment index: Int) {
         guard counts.indices.contains(index), counts[index] != count else { return }
         counts[index] = count
-        countFields[index].stringValue = count.map { $0 > 99 ? "99+" : "\($0)" } ?? ""
+        countFields[index].stringValue = count.map(CountCapsule.text) ?? ""
         countPlates[index].isHidden = count == nil
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -107,6 +118,13 @@ public final class CapsuleSegments: NSControl {
             field.lineBreakMode = .byTruncatingTail
             addSubview(field)
             return field
+        }
+        images.forEach { $0.removeFromSuperview() }
+        images = words.map { _ in
+            let image = NSImageView()
+            image.isHidden = true
+            addSubview(image)
+            return image
         }
         countPlates.forEach { $0.removeFromSuperview() }
         counts = Array(repeating: nil, count: words.count)
@@ -148,7 +166,8 @@ public final class CapsuleSegments: NSControl {
     /// A word's own width with room on both sides, measured in the weight it has when chosen, so choosing doesn't move it.
     private var wants: [CGFloat] {
         words.indices.map { index in
-            ceil((words[index] as NSString).size(withAttributes: [.font: chosenFont]).width) + 2 * Metrics.gapWide + 2
+            let word = { (self.words[index] as NSString).size(withAttributes: [.font: self.chosenFont]).width }
+            return ceil(images[index].image?.size.width ?? word()) + 2 * Metrics.gapWide + 2
                 + (counts.indices.contains(index) && counts[index] != nil
                     ? countSize(index).width + Metrics.gapTight : 0)
         }
@@ -194,7 +213,13 @@ public final class CapsuleSegments: NSControl {
                 countFields[index].frame = NSRect(
                     x: 0, y: (badge.height - digits.height) / 2, width: badge.width, height: digits.height)
             }
-            if let tip = tips[index] { addToolTip(rects[index], owner: tip as NSString, userData: nil) }
+            if let image = images[index].image {
+                images[index].frame = NSRect(
+                    x: field.frame.midX - image.size.width / 2, y: rects[index].midY - image.size.height / 2,
+                    width: image.size.width, height: image.size.height)
+            }
+            let tip = tips[index] ?? (images[index].image == nil ? nil : words[index])   // a symbol's word
+            if let tip { addToolTip(rects[index], owner: tip as NSString, userData: nil) }
             choices[index].setAccessibilityFrameInParentSpace(rects[index])
         }
         placeThumb(animated: false)
@@ -227,6 +252,7 @@ public final class CapsuleSegments: NSControl {
             let chosen = index == selectedSegment, on = isEnabled && segmentOn[index]
             field.font = chosen ? chosenFont : wordFont
             field.textColor = !on ? .tertiaryLabelColor : chosen ? .labelColor : .secondaryLabelColor
+            images[index].contentTintColor = field.textColor
             choices[index].setAccessibilityValue(chosen ? 1 : 0)
             choices[index].setAccessibilityEnabled(on)
         }
@@ -355,23 +381,5 @@ public final class CapsuleSegments: NSControl {
             MainActor.assumeIsolated { control?.choose(index) }   // VoiceOver asks on the main thread
             return true
         }
-    }
-}
-
-extension CALayer {
-    /// Paints a chosen segment's plate on its `fillHover` track, for `view` in its drawing appearance: as the
-    /// sidebar's chosen row, white and lifted by a hairline shadow in light, lighter than the track in dark; quieter
-    /// while another window is in front; edged under Increase Contrast.
-    @MainActor public func paintRaisedPlate(in view: NSView) {
-        let dark = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let key = view.window?.isKeyWindow ?? true
-        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        backgroundColor = NSColor.white.withAlphaComponent(dark ? (key ? 0.2 : 0.1) : (key ? 1 : 0.6)).cgColor
-        shadowOpacity = !dark && key ? 1 : 0
-        shadowColor = NSColor.black.withAlphaComponent(0.18).cgColor
-        shadowRadius = 1
-        shadowOffset = CGSize(width: 0, height: -0.5)
-        borderWidth = contrast ? 1 : 0
-        borderColor = (dark ? NSColor.white : .black).withAlphaComponent(dark ? 0.35 : 0.25).cgColor
     }
 }

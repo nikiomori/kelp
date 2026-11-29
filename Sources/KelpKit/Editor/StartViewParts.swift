@@ -5,26 +5,6 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// A rounded box in the system's grouped style: a soft fill and a hairline.
-@MainActor
-final class StartBox: NSView {
-    private let radius: CGFloat
-    init(radius: CGFloat) {
-        self.radius = radius
-        super.init(frame: .zero)
-        wantsLayer = true
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
-        layer?.backgroundColor = NSColor.fillRest.cgColor
-    }
-}
-
 /// Choices in one grouped box, like a Settings list, with a line between rows. With `columns: 2`, there are two to a
 /// row. A line starts at its row's label and ends at the row's trailing inset, as in grouped lists on macOS, and only
 /// where another row comes under it.
@@ -35,7 +15,7 @@ final class StartCard: NSView {
 
     init(rows: [NSView], columns: Int = 1) {
         super.init(frame: .zero)
-        let box = StartBox(radius: Metrics.radiusXL)   // the card
+        let box = GroupCard(radius: Metrics.radiusXL, hairline: true)   // the card
         let lines = stride(from: 0, to: rows.count, by: columns).map { first in
             (first..<first + columns).map { $0 < rows.count ? rows[$0] : nil }
         }

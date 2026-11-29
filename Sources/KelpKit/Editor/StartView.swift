@@ -368,7 +368,7 @@ final class StartView: NSView {
         column.spacing = Metrics.gapWide
         column.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.gapWide, right: Metrics.inset)
-        let box = StartBox(radius: Metrics.radiusLG)   // the prompt's field
+        let box = GroupCard(radius: Metrics.radiusLG, hairline: true)   // the prompt's field
         box.pin(column)
         for part in [top, line, make] {
             part.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -2 * Metrics.inset).isActive = true

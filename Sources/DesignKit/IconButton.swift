@@ -33,6 +33,35 @@ public final class IconButton: PointerButton {
     /// VoiceOver says the tip, so a button that changes what it does (Reload → Stop) is heard by its new name.
     override public var toolTip: String? { didSet { setAccessibilityLabel(toolTip) } }
 
+    /// Where an icon button stands, which names its symbol's size: a bar's (13), the window bar's (14, as the title
+    /// bar's own toggles), or a row's (11).
+    public enum Size: Sendable, CaseIterable {
+        case bar, window, row
+        public var point: CGFloat {
+            switch self {
+            case .bar: Metrics.iconPoint
+            case .window: Metrics.segmentPoint
+            case .row: Metrics.iconSmall
+            }
+        }
+    }
+    /// The symbol's size, by where the button stands. The square stays 22 pt.
+    public var size = Size.bar { didSet { symbolConfiguration = .chrome(size.point) } }
+
+    /// For a button that is a toggle (a loop, a view's option): true while it's on, which rests it on the chosen grey
+    /// with its glyph in the label's colour, never the accent. VoiceOver hears a checkbox and its value. Nil, the
+    /// default, is a plain button.
+    public var isOn: Bool? {
+        didSet {
+            guard isOn != oldValue else { return }
+            onPlate = isOn == true
+            contentTintColor = .controlLabel(on: isOn == true)
+            setAccessibilityRole(isOn == nil ? .button : .checkBox)
+            setAccessibilityValue(isOn.map { $0 ? 1 : 0 })
+            crossfade()
+        }
+    }
+
     /// True while the button is at work (Refresh while it reads). By the latency rule a spinner stands where the symbol
     /// was only once the work has taken a second (at once with `busyAtOnce`), and stays at least `LoadingView.held`;
     /// then the symbol comes back. Quick work changes nothing on screen.
