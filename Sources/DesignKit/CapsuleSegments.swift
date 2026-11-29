@@ -213,20 +213,9 @@ public final class CapsuleSegments: NSControl {
     // MARK: Look
 
     private func restyle() {
-        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
-            key = window?.isKeyWindow ?? true, contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = NSColor.fillHover.cgColor
-            guard let plate = thumb.layer else { return }
-            // As the sidebar's chosen row: white and lifted by a hairline shadow in light, lighter than the track in
-            // dark; quieter while another window is in front.
-            plate.backgroundColor = NSColor.white.withAlphaComponent(dark ? (key ? 0.2 : 0.1) : (key ? 1 : 0.6)).cgColor
-            plate.shadowOpacity = !dark && key ? 1 : 0
-            plate.shadowColor = NSColor.black.withAlphaComponent(0.18).cgColor
-            plate.shadowRadius = 1
-            plate.shadowOffset = CGSize(width: 0, height: -0.5)
-            plate.borderWidth = contrast ? 1 : 0
-            plate.borderColor = (dark ? NSColor.white : .black).withAlphaComponent(dark ? 0.35 : 0.25).cgColor
+            thumb.layer?.paintRaisedPlate(in: self)
         }
         for plate in countPlates { plate.layer?.backgroundColor = NSColor.systemOrange.cgColor }
         for count in countFields { count.textColor = .labelColor }
@@ -362,5 +351,23 @@ public final class CapsuleSegments: NSControl {
             MainActor.assumeIsolated { control?.choose(index) }   // VoiceOver asks on the main thread
             return true
         }
+    }
+}
+
+extension CALayer {
+    /// Paints a chosen segment's plate on its `fillHover` track, for `view` in its drawing appearance: as the
+    /// sidebar's chosen row, white and lifted by a hairline shadow in light, lighter than the track in dark; quieter
+    /// while another window is in front; edged under Increase Contrast.
+    @MainActor public func paintRaisedPlate(in view: NSView) {
+        let dark = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let key = view.window?.isKeyWindow ?? true
+        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        backgroundColor = NSColor.white.withAlphaComponent(dark ? (key ? 0.2 : 0.1) : (key ? 1 : 0.6)).cgColor
+        shadowOpacity = !dark && key ? 1 : 0
+        shadowColor = NSColor.black.withAlphaComponent(0.18).cgColor
+        shadowRadius = 1
+        shadowOffset = CGSize(width: 0, height: -0.5)
+        borderWidth = contrast ? 1 : 0
+        borderColor = (dark ? NSColor.white : .black).withAlphaComponent(dark ? 0.35 : 0.25).cgColor
     }
 }
