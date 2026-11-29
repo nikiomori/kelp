@@ -100,7 +100,8 @@ func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
     let marked = AgentTile(image: nil, title: "Claude Code", key: "⌥⌘T") {}
     let window = onScreen(NSStackView(views: [plain, marked]))
     defer { offScreen(window) }
-    window.displayIfNeeded()
+    for tile in [plain, marked] { tile.updateLayer() }   // as a display does
+    #expect(plain.layer?.borderWidth ?? 0 > 0)
     #expect(marked.layer?.borderWidth == plain.layer?.borderWidth)
     #expect(marked.layer?.borderColor == plain.layer?.borderColor)
     func texts(_ v: NSView) -> [String] {
