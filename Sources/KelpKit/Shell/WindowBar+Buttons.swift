@@ -14,8 +14,8 @@ extension WindowBar {
     /// outline.
     static func chip(_ symbol: String?) -> NSButton {
         let button = PointerButton(frame: .zero)
-        button.radius = nil
         button.padding = chipPadding
+        button.heightAnchor.constraint(equalToConstant: TextSize.barCapsule).isActive = true
         button.font = .ui(TextSize.row)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true

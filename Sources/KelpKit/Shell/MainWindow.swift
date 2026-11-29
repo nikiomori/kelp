@@ -112,6 +112,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: root.view.topAnchor),
             bar.heightAnchor.constraint(equalToConstant: WindowBar.height),
+            // The search sits at the window's centre, whichever side panels show (`WindowBar.centred`).
+            bar.search.centerXAnchor.constraint(equalTo: root.view.centerXAnchor).withPriority(WindowBar.centred),
             bar.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: editors.view.trailingAnchor),
             // The bar is as tall as the title bar, so the traffic lights and the toggles share a centre line. The
