@@ -93,8 +93,10 @@ enum DatabaseWire {
     }
 
     /// Runs `body` with a limit on the call's whole time, beyond the server's own time limit. A network lost mid-read
-    /// (a VPN dropped, the Mac asleep) never answers, so once `seconds` pass the connection is closed, which ends
-    /// whatever waits on it.
+    /// (a VPN dropped, the Mac asleep) never answers, so once `seconds` pass the connection is closed and the call
+    /// cancelled, which ends whatever waits on it, and the call fails with the time it was given.
+    /// The call and a timer are two plain tasks, not a task group: a group of the two had ThreadSanitizer report the
+    /// group's frame against NIO resuming the call on its event loop.
     static func within<T: Sendable>(
         _ seconds: TimeInterval, _ db: DatabaseInfo, close: @escaping @Sendable () async -> Void,
         _ body: @escaping @Sendable () async throws -> T
@@ -102,15 +104,22 @@ enum DatabaseWire {
         // A Stop closes the connection too, which ends the call (and, for MySQL, KILL QUERY stops it on the server)
         let stop = DatabaseStop.current, token = stop?.on { Task { await close() } }
         defer { stop?.off(token) }
-        return try await withThrowingTaskGroup(of: WireOutcome<T>.self) { group in
-            group.addTask { .done(try await body()) }
-            group.addTask {
-                try await Task.sleep(for: .seconds(seconds))
-                return .late
-            }
-            defer { group.cancelAll() }
-            if case .done(let result) = try await group.next() { return result }
+        let late = OSAllocatedUnfairLock(initialState: false)
+        let call = Task { try await body() }
+        let timer = Task {   // cancelled once the call ends: its sleep throws, and nothing after it runs
+            try await Task.sleep(for: .seconds(seconds))
+            late.withLock { $0 = true }
             await close()
+            call.cancel()
+        }
+        defer { timer.cancel() }
+        do {
+            return try await withTaskCancellationHandler {
+                try await call.value
+            } onCancel: {
+                call.cancel()
+            }
+        } catch  where late.withLock({ $0 }) {
             throw DatabaseFailure.failed("No answer from \(db.name) in \(Int(seconds)) s.")
         }
     }
@@ -149,10 +158,4 @@ enum DatabaseWire {
     static func close(_ body: () async throws -> Void) async {
         do { try await body() } catch { logger.debug("db close: \(error)") }
     }
-}
-
-/// Either the call's answer, or `late` when the call's time ran out first (`DatabaseWire.within`).
-private enum WireOutcome<T: Sendable>: Sendable {
-    case done(T)
-    case late
 }
