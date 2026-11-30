@@ -107,18 +107,12 @@ extension DatabaseTab {
         }
         bounds.append((start, text.length))
         let cursor = at.location
-        let (s, e) =
-            bounds.first {
-                cursor >= $0.0 && cursor <= $0.1
-                    && !text.substring(with: NSRange(location: $0.0, length: $0.1 - $0.0)).trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    ).isEmpty
-            }
-            ?? bounds.last {
-                !text.substring(with: NSRange(location: $0.0, length: $0.1 - $0.0)).trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                ).isEmpty
-            }
+        let filled = { (b: (Int, Int)) in
+            !text.substring(with: NSRange(location: b.0, length: b.1 - b.0)).trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty
+        }
+        let (s, e) = bounds.first { cursor >= $0.0 && cursor <= $0.1 && filled($0) } ?? bounds.last(where: filled)
             ?? (0, text.length)
         return text.substring(with: NSRange(location: s, length: e - s)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
