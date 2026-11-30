@@ -61,10 +61,6 @@ extension UsageReportView {
             case .cost: first.cost < second.cost
             }
         }
-        return rows.enumerated().sorted { left, right in
-            let (first, second) = order.ascending ? (left.element, right.element) : (right.element, left.element)
-            if before(first, second) { return true }
-            return before(second, first) ? false : left.offset < right.offset
-        }.map(\.element)
+        return rows.sorted { order.ascending ? before($0, $1) : before($1, $0) }   // a stable sort: ties keep their order
     }
 }

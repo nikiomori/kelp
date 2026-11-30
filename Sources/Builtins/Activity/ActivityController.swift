@@ -127,11 +127,11 @@ final class ActivityController: NSViewController, NSTableViewDataSource, NSTable
     /// near the same load would otherwise trade lines on every measure, under the pointer aiming at a Stop.
     private static func holdingOrder(_ rows: [Row], was: [Row]) -> [Row] {
         let before = Dictionary(was.enumerated().map { ($1.session.id, $0) }, uniquingKeysWith: { first, _ in first })
-        func key(_ index: Int) -> (Double, Int, Int) {
-            let cpu = rows[index].cpu, shown = cpu < 10 ? (cpu * 10).rounded() / 10 : cpu.rounded()   // as `percent`
-            return (-shown, before[rows[index].session.id] ?? .max, index)
+        func key(_ row: Row) -> (Double, Int) {
+            let cpu = row.cpu, shown = cpu < 10 ? (cpu * 10).rounded() / 10 : cpu.rounded()   // as `percent`
+            return (-shown, before[row.session.id] ?? .max)
         }
-        return rows.indices.sorted { key($0) < key($1) }.map { rows[$0] }
+        return rows.sorted { key($0) < key($1) }   // a stable sort: new rows keep the daemon's order
     }
 
     nonisolated static func percent(_ cpu: Double) -> String {

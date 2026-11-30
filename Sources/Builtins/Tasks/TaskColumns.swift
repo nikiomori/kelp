@@ -55,14 +55,8 @@ extension TaskViews {
             }
             columns[column, default: []].append(row)
         }
-        // A question goes first in its column, as an asking card does in the Agents Overview.
-        return TaskColumn.allCases.map { c in
-            (
-                c,
-                (columns[c] ?? []).enumerated().sorted { a, b in
-                    (a.element.work == .asks ? 0 : 1, a.offset) < (b.element.work == .asks ? 0 : 1, b.offset)
-                }.map(\.element)
-            )
-        }
+        // A question goes first in its column, as an asking card does in the Agents Overview; the rest keep their order
+        // (a stable sort).
+        return TaskColumn.allCases.map { c in (c, (columns[c] ?? []).sorted { $0.work == .asks && $1.work != .asks }) }
     }
 }
