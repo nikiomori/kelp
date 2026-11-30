@@ -19,13 +19,8 @@ extension Databases {
                 guard let inside = engine.defaultPort, let port = Self.published(fields[3], inside) else { return nil }
                 let env = Self.environment(docker, fields[0])
                 var db = DatabaseInfo(name: fields[1], engine: engine, host: "localhost", port: port)
-                if engine == .postgres {
-                    db.user = env["POSTGRES_USER"] ?? "postgres"
-                    db.database = env["POSTGRES_DB"] ?? db.user
-                } else {
-                    db.user = env["MYSQL_USER"] ?? env["MARIADB_USER"] ?? "root"
-                    db.database = env["MYSQL_DATABASE"] ?? env["MARIADB_DATABASE"]
-                }
+                let login = engine.login(env)
+                (db.user, db.database) = (login.user, login.database)
                 db.name = db.database ?? fields[1]
                 return RunningDatabase(container: fields[0], name: fields[1], image: fields[2], database: db)
             }

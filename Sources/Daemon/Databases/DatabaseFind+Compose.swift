@@ -58,19 +58,7 @@ extension DatabaseFind {
                 .reduce(into: [:]) { $0.merge($1) { $1 } }.merging(service.env) { $1 }
             let env = given.compactMapValues { interpolated($0, vars) }
             let port = service.ports.compactMap { interpolated($0, vars).flatMap { published($0, inner: inner) } }.first
-            var user: String?, password: String?, database: String?
-            if engine == .postgres {
-                user = env["POSTGRES_USER"] ?? "postgres"
-                password = env["POSTGRES_PASSWORD"]
-                database = env["POSTGRES_DB"] ?? user
-            } else {
-                user = env["MYSQL_USER"] ?? env["MARIADB_USER"] ?? "root"
-                password =
-                    user == "root"
-                    ? env["MYSQL_ROOT_PASSWORD"] ?? env["MARIADB_ROOT_PASSWORD"]
-                    : env["MYSQL_PASSWORD"] ?? env["MARIADB_PASSWORD"]
-                database = env["MYSQL_DATABASE"] ?? env["MARIADB_DATABASE"]
-            }
+            let (user, password, database) = engine.login(env)
             let db = DatabaseInfo(
                 name: database ?? service.name, engine: engine, source: source, host: port == nil ? nil : "localhost",
                 port: port, database: database, user: user)
@@ -158,5 +146,21 @@ extension DatabaseFind {
         let parts = entry.split(separator: "/").first.map { $0.split(separator: ":").map(String.init) } ?? []
         guard let target = parts.last.flatMap(Int.init), target == inner else { return nil }
         return parts.count >= 2 ? Int(parts[parts.count - 2]) : nil
+    }
+}
+
+extension DatabaseInfo.Engine {
+    /// The user, password and database a Postgres or MySQL/MariaDB container's environment sets up.
+    func login(_ env: [String: String]) -> (user: String, password: String?, database: String?) {
+        if self == .postgres {
+            let user = env["POSTGRES_USER"] ?? "postgres"
+            return (user, env["POSTGRES_PASSWORD"], env["POSTGRES_DB"] ?? user)
+        }
+        let user = env["MYSQL_USER"] ?? env["MARIADB_USER"] ?? "root"
+        let password =
+            user == "root"
+            ? env["MYSQL_ROOT_PASSWORD"] ?? env["MARIADB_ROOT_PASSWORD"]
+            : env["MYSQL_PASSWORD"] ?? env["MARIADB_PASSWORD"]
+        return (user, password, env["MYSQL_DATABASE"] ?? env["MARIADB_DATABASE"])
     }
 }
