@@ -146,7 +146,7 @@ func aBarFadesOnlyWhenItComesOrGoes(wasHidden: Bool, hidden: Bool, fades: Bool) 
     defer { offScreen(window) }
     bar.slide(hidden: hidden)
     #expect(bar.isHidden == hidden)
-    #expect((bar.layer?.animation(forKey: "crossfade") != nil) == fades)
+    #expect((bar.layer?.animation(forKey: kCATransition) != nil) == fades)
 }
 
 extension OneAtATime {

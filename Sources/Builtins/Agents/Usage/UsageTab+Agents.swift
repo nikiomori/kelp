@@ -121,7 +121,7 @@ extension UsageReportView {
             case .tokens: { ($0.usage?.tokens ?? -1) < ($1.usage?.tokens ?? -1) }
             case .cost: { ($0.usage?.cost ?? -1) < ($1.usage?.cost ?? -1) }
             }
-        return lines.sorted { order.ascending ? before($0, $1) : before($1, $0) }   // a stable sort: ties keep their order
+        return lines.sorted { order.ascending ? before($0, $1) : before($1, $0) }
     }
 
     /// A row's cells in the columns' order. While the logs are still read, grey placeholders stand in for the figures,

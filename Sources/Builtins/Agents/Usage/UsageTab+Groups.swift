@@ -61,6 +61,6 @@ extension UsageReportView {
             case .cost: first.cost < second.cost
             }
         }
-        return rows.sorted { order.ascending ? before($0, $1) : before($1, $0) }   // a stable sort: ties keep their order
+        return rows.sorted { order.ascending ? before($0, $1) : before($1, $0) }
     }
 }
