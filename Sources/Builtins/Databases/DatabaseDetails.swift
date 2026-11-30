@@ -127,9 +127,9 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
 
     private func rowField(_ index: Int, _ name: String, _ value: String?, _ column: DatabaseSchema.Column?) -> NSView {
         // A long name truncates in its middle; the type stays whole at the right edge.
-        let title = small(name)
+        let title = DatabaseSheet.small(name)
         title.lineBreakMode = .byTruncatingMiddle
-        let kind = small(
+        let kind = DatabaseSheet.small(
             [column?.type.lowercased(), column?.primary == true ? "key" : nil].compactMap { $0 }
                 .joined(separator: " · "))
         kind.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -191,7 +191,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
             sql.widthAnchor.constraint(lessThanOrEqualToConstant: Self.width - 2 * Metrics.inset).isActive = true
             // A finished run's outcome ends with its time; the other states' words carry none.
             let when = run.state == .done ? "" : shortAgo(run.at) + " · "
-            add(box([small(when + DatabasePanelRows.outcome(run)), sql]))
+            add(box([DatabaseSheet.small(when + DatabasePanelRows.outcome(run)), sql]))
         }
         if let agentName {
             let ask = ClosureButton(title: String(localized: "Ask \(agentName) About This Table")) { [weak self] in
@@ -211,7 +211,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         text.font = mono ? .uiMono(TextSize.caption) : .ui(TextSize.row)
         text.isSelectable = true
         text.preferredMaxLayoutWidth = Self.width - 2 * Metrics.inset
-        return box([small(title), text])
+        return box([DatabaseSheet.small(title), text])
     }
 
     /// Views one under another, inset from the panel's edges.
@@ -229,10 +229,6 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         box.edgeInsets = NSEdgeInsets(
             top: Metrics.gapWide, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
         return box
-    }
-
-    private func small(_ s: String) -> NSTextField {
-        .label(s, font: .ui(TextSize.caption), color: .secondaryLabelColor)
     }
 
     /// Returns JSON indented, and any other value as it is.
