@@ -224,12 +224,25 @@ public struct SessionAnnotate: InternalMethod {
 /// Returns the prompt for action `name` in workspace `id`, in the project's own wording if it has one and is trusted.
 public struct RecipeRender: InternalMethod {
     public static let name = "recipe.render"
+    /// The editable part of the commit plan prompt, shared by the recipe and its editor.
+    public static let defaultCommitMessageInstructions =
+        "Write the messages the way this repository's history does (`git log -20 --format=%B`)."
     public typealias Result = String
     public var id: String, name: String, vars: [String: String]?
     public init(id: String, name: String, vars: [String: String]? = nil) {
         self.id = id
         self.name = name
         self.vars = vars
+    }
+}
+/// Discovers an installed agent's model choices using the same account as a local launch in the workspace.
+public struct AgentsModels: InternalMethod {
+    public static let name = "agents.models"
+    public typealias Result = [String]
+    public var agent: String, worktreeId: String?
+    public init(agent: String, worktreeId: String?) {
+        self.agent = agent
+        self.worktreeId = worktreeId
     }
 }
 /// Lists the agents on this Mac and their versions.

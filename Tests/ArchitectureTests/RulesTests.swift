@@ -229,8 +229,9 @@ import Testing
     // SwiftUI's `@AppStorage` and `@SceneStorage` are UserDefaults by another name.
     let all = try matches(#"\bUserDefaults\b|@AppStorage\b|@SceneStorage\b"#, in: ["Sources"])
     let app = all.filter { f in appDirs.contains { f.hasPrefix($0 + "/") } }
-    #expect(app.count <= 77, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 77, "\(app.count) now: lower this")
+    // +2: reading and saving the commit writer's personal message instructions; neither names a daemon record.
+    #expect(app.count <= 79, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 79, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

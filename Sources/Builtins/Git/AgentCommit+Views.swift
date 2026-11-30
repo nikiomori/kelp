@@ -10,6 +10,7 @@ import KelpKit
 final class AgentCommitControls {
     let logo: IconButton
     let chevron: IconButton
+    var picker: NSPopover?
     let corner: NSStackView
     let mark = StatusMark(.row)
     let working = NSTextField(labelWithString: "")
@@ -27,7 +28,7 @@ final class AgentCommitControls {
     init(_ controller: SourceControlController) {
         logo = IconButton(nil, tip: "", target: controller, action: #selector(SourceControlController.askLastAgent))
         chevron = IconButton(
-            .symbol("chevron.down"), tip: String(localized: "Choose an Agent"), target: controller,
+            .symbol("chevron.down"), tip: String(localized: "Commit Agent and Prompt"), target: controller,
             action: #selector(SourceControlController.agentMenu))
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         corner = NSStackView(views: [logo, chevron])

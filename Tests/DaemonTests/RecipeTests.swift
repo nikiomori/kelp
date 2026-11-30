@@ -1,3 +1,5 @@
+import Core
+import Foundation
 import Testing
 
 @testable import Daemon
@@ -33,6 +35,35 @@ import Testing
         p.hasPrefix("Review the staged changes") && p.contains("`git diff --cached`") && p.contains("kelp comment add"))
     let own = RepoConfig.parse("recipe.reviewWith: Look at {scope} only")
     #expect(Recipes.render("reviewWith", config: own, vars: ["scope": "x"]) == "Look at x only")
+}
+
+@Test func editingTheCommitPromptKeepsTheScopeHintAndProposalProtocol() {
+    let custom = "Write in French.\nUse {scope} literally."
+    var vars = ["scope": "the staged changes", "command": "git diff --cached", "hint": "\n\nInclude ticket 123"]
+    let original = Recipes.render("commitPlan", config: RepoConfig(), vars: vars)
+    #expect(original.contains(RecipeRender.defaultCommitMessageInstructions))
+    vars["messageInstructions"] = custom
+    let edited = Recipes.render("commitPlan", config: RepoConfig(), vars: vars)
+    #expect(edited == original.replacingOccurrences(of: RecipeRender.defaultCommitMessageInstructions, with: custom))
+    for text in [
+        "the staged changes", "`git diff --cached`", "Don't commit, stage or change", "kelp commit add",
+        "Include ticket 123"
+    ] {
+        #expect(edited.contains(text))
+    }
+}
+
+@Test func personalCommitInstructionsKeepTheProjectsRecipe() {
+    let own = RepoConfig.parse("recipe.commitPlan: Inspect {scope}")
+    var vars = ["scope": "the staged changes"]
+    #expect(Recipes.render("commitPlan", config: own, vars: vars) == "Inspect the staged changes")
+    vars["messageInstructions"] = "Use ticket numbers."
+    #expect(
+        Recipes.render("commitPlan", config: own, vars: vars) == "Inspect the staged changes\n\nUse ticket numbers.")
+    let positioned = RepoConfig.parse("recipe.commitPlan: {messageInstructions} Inspect {scope}")
+    #expect(
+        Recipes.render("commitPlan", config: positioned, vars: vars) == "Use ticket numbers. Inspect the staged changes"
+    )
 }
 
 /// The frame can't be closed from inside in another case or spacing, and a CI check's name is framed too.

@@ -162,7 +162,7 @@ extension AgentManifest {
             about: "Factory’s agent", apps: ["Factory"],
             site: "factory.ai"),
         .init(
-            id: "hermes", name: "Hermes", command: "hermes",
+            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model",
             install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", update: "hermes update",
             about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com"),
         .init(
@@ -170,21 +170,21 @@ extension AgentManifest {
             install: "npm install -g @github/copilot", update: "copilot update",
             npm: "@github/copilot", about: "GitHub Copilot in the terminal", site: "github.com"),
         .init(
-            id: "aider", name: "Aider", command: "aider",
+            id: "aider", name: "Aider", command: "aider", modelFlag: "--model",
             install: "curl -LsSf https://aider.chat/install.sh | sh",
             about: "Pair programming in git, any model", site: "aider.chat"),
         // CONFIGURE=false keeps provider questions out of the installer's tab. Goose asks them on its first run.
         .init(
-            id: "goose", name: "Goose", command: "goose",
+            id: "goose", name: "Goose", command: "goose", modelFlag: "--model",
             install:
                 "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash",
             update: "goose update", about: "Open source, extensible agent, any model"),
         .init(
-            id: "auggie", name: "Augment", command: "auggie",
+            id: "auggie", name: "Augment", command: "auggie", modelFlag: "--model",
             install: "npm install -g @augmentcode/auggie", update: "npm install -g @augmentcode/auggie@latest",
             npm: "@augmentcode/auggie", about: "Augment Code’s agent", site: "augmentcode.com"),
         .init(
-            id: "kiro", name: "Kiro", command: "kiro-cli",
+            id: "kiro", name: "Kiro", command: "kiro-cli", modelFlag: "--model",
             install: "curl -fsSL https://cli.kiro.dev/install | bash", update: "kiro-cli update",
             about: "AWS’s agent in the terminal", apps: ["Kiro"], site: "kiro.dev")
     ]

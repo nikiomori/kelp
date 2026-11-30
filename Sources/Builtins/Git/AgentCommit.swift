@@ -41,11 +41,18 @@ extension SourceControlController {
     private var commitAgents: [AgentManifest] {
         app.catalog.installed.filter { Session.isAgent($0.id) }
     }
-    private func model(for manifest: AgentManifest) -> String? {
+    func model(for manifest: AgentManifest) -> String? {
+        guard manifest.modelFlag != nil else { return nil }
         if let picked = UserDefaults.standard.string(forKey: "scm.commitModel.\(manifest.id)") {
             return picked.isEmpty ? nil : picked
         }
         return manifest.models.first { Self.quickModels.contains($0) }
+    }
+
+    func chooseCommitWriter(_ manifest: AgentManifest, model: String?) {
+        UserDefaults.standard.set(manifest.id, forKey: "scm.commitAgent")
+        UserDefaults.standard.set(model ?? "", forKey: "scm.commitModel.\(manifest.id)")
+        showAgentCommit()
     }
 
     @objc func askLastAgent() {
@@ -53,32 +60,14 @@ extension SourceControlController {
         ask(agent, model: model(for: agent))
     }
 
-    /// The menu of installed agents, each with its models, with the one asked last ticked.
+    /// Choosing a writer is a preference; only the logo (or its shortcut) asks it to write.
     @objc func agentMenu() {
-        let menu = NSMenu()
-        let header = NSMenuItem(title: String(localized: "Write the Message With"), action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        let agents = commitAgents
-        if agents.isEmpty {
-            menu.addItem(withTitle: String(localized: "No Agent Installed"), action: nil, keyEquivalent: "")
-        }
-        for agent in agents {
-            let item = menu.add(agent.name) { [weak self] in self?.ask(agent, model: self?.model(for: agent)) }
-            item.show(app.catalog.icon(agent.id, size: 16))
-            item.state = agent.id == lastAgent?.id ? .on : .off
-            guard !agent.models.isEmpty else { continue }
-            let sub = NSMenu(), chosen = model(for: agent)
-            let byDefault = sub.add(String(localized: "Default Model")) { [weak self] in self?.ask(agent, model: nil) }
-            byDefault.state = chosen == nil ? .on : .off
-            sub.addItem(.separator())
-            for name in agent.models {
-                sub.add(name) { [weak self] in self?.ask(agent, model: name) }.state = name == chosen ? .on : .off
-            }
-            item.submenu = sub
-        }
-        let at = agentUI.chevron
-        at.popUpMenuBelow(menu)
+        if let shown = agentUI.picker, shown.isShown { return shown.performClose(nil) }
+        guard let selected = lastAgent else { return }
+        let popover = Popover.make(CommitAgentPicker(source: self, agents: commitAgents, selected: selected))
+        agentUI.picker = popover
+        let button = agentUI.chevron
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
     }
 
     /// Asks the agent `manifest` to read what a commit would take now (the staged files, else every change) and to
@@ -88,8 +77,6 @@ extension SourceControlController {
         guard !changes.contains(where: \.conflicted) else {
             return Banner.show(String(localized: "Resolve the merge conflicts before asking for commits."))
         }
-        UserDefaults.standard.set(manifest.id, forKey: "scm.commitAgent")
-        UserDefaults.standard.set(model ?? "", forKey: "scm.commitModel.\(manifest.id)")
         let all = GitCommit.takesEverything(changes)
         let hint = message.string.trimmingCharacters(in: .whitespacesAndNewlines)
         agentCommits[wid] = AgentCommit(
@@ -107,11 +94,12 @@ extension SourceControlController {
                 ([remote.ssh] + remote.sshArgs(tty: false) + ["cd \(RemoteHost.cdArg(remote.path)) && \(command)"])
                 .map(ShellQuote.word).joined(separator: " ")
         }
-        let vars = [
+        var vars = [
             "scope": all ? "the uncommitted changes, new files included" : "the staged changes",
             "command": command,
             "hint": hint.isEmpty ? "" : "\n\nWhat the user wrote about them: \(hint)"
         ]
+        vars["messageInstructions"] = CommitPromptPreference.custom()
         Task {
             guard let prompt = await app.call(RecipeRender(id: wid, name: "commitPlan", vars: vars)),
                 let session = await app.call(

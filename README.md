@@ -96,6 +96,11 @@ on the lines; the ones you tick go back to the first agent in one message.
 Commit, push and open a pull request from Source Control, which works as in VS Code, branch graph included. CI shows on
 the branch, and **Fix with Agent** hands a failed check to an agent along with its log.
 
+In the commit message field, the chevron beside the agent logo lets you choose the writer and remember a model
+for each agent. **Default Model** follows the agent’s configuration. If its CLI accepts a model that isn’t listed,
+choose **Enter Model ID…**. **Edit Commit Prompt…** changes the message instructions for all writers.
+Click the logo (⌥⌘↩) to generate a proposal; nothing is committed until you accept it.
+
 ## Kelp, Cursor, Zed and Warp
 
 | | Kelp | Cursor | Zed | Warp |

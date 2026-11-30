@@ -74,6 +74,26 @@ func hooklessCodex() throws -> AgentManifest {
         agy.argv(model: "m", effort: "high", resume: true) == ["agy", "--model", "m", "--effort", "high", "--continue"])
 }
 
+@Test func commitModelLaunchSelectors() throws {
+    for (agent, prefix) in [
+        ("omp", ["omp"]), ("hermes", ["hermes"]), ("grok", ["grok"]),
+        ("aider", ["aider"]), ("auggie", ["auggie"]), ("goose", ["goose", "session"]),
+        ("kiro", ["kiro-cli", "chat"])
+    ] {
+        let manifest = try #require(AgentManifest.presets.first { $0.id == agent })
+        #expect(manifest.argv(model: "provider/model name") == prefix + ["--model", "provider/model name"])
+        #expect(manifest.argv(model: nil) == [prefix[0]])
+    }
+    let old = Data(#"{"id":"hermes","name":"Hermes","command":"/opt/bin/hermes"}"#.utf8)
+    var manifest = try JSONDecoder().decode(AgentManifest.self, from: old)
+    #expect(manifest.argv(model: "m") == ["/opt/bin/hermes", "--model", "m"])
+    manifest.modelFlag = nil
+    let disabled = try JSONDecoder().decode(AgentManifest.self, from: JSONEncoder().encode(manifest))
+    #expect(disabled.modelFlag == nil)
+    let replacement = Data(#"{"id":"hermes","name":"Hermes","command":"different-program"}"#.utf8)
+    #expect(try JSONDecoder().decode(AgentManifest.self, from: replacement).modelFlag == nil)
+}
+
 @Test func hooksSettingsIsValidJSON() throws {
     let v = try JSONDecoder().decode(JSONValue.self, from: Data(Hooks.settingsJSON().utf8))
     #expect(v["hooks"]?["Stop"] != nil)
