@@ -17,40 +17,22 @@ enum AppwriteSQL {
         var columns: [String]?
         var count = false
         var condition: Condition?
-        var orders: [(column: String, ascending: Bool)] = []
+        var orders: [Order] = []
         var limit: Int?, offset: Int?
-
-        static func == (lhs: Select, rhs: Select) -> Bool {
-            lhs.table == rhs.table && lhs.columns == rhs.columns && lhs.count == rhs.count
-                && lhs.condition == rhs.condition
-                && lhs.orders.map(\.column) == rhs.orders.map(\.column)
-                && lhs.orders.map(\.ascending)
-                    == rhs.orders.map(\.ascending)
-                && lhs.limit == rhs.limit && lhs.offset == rhs.offset
-        }
+    }
+    struct Order: Equatable {
+        var column: String, ascending: Bool
+    }
+    struct Assignment: Equatable {
+        var column: String, value: Value
     }
     struct Insert: Equatable {
         var table: String, columns: [String], rows: [[Value]]
     }
     enum Statement: Equatable {
         case select(Select), insert(Insert)
-        case update(String, [(String, Value)], Condition)
+        case update(String, [Assignment], Condition)
         case delete(String, Condition)
-
-        static func == (lhs: Statement, rhs: Statement) -> Bool {
-            switch (lhs, rhs) {
-            case (.select(let left), .select(let right)): left == right
-            case (.insert(let left), .insert(let right)): left == right
-            case (
-                .update(let table, let sets, let condition), .update(let otherTable, let otherSets, let otherCondition)
-            ):
-                table == otherTable && condition == otherCondition && sets.map(\.0) == otherSets.map(\.0)
-                    && sets.map(\.1) == otherSets.map(\.1)
-            case (.delete(let table, let condition), .delete(let otherTable, let otherCondition)):
-                table == otherTable && condition == otherCondition
-            default: false
-            }
-        }
     }
 
     static let help =
@@ -68,11 +50,11 @@ enum AppwriteSQL {
         } else if parser.keyword("UPDATE") {
             let table = try parser.name()
             try parser.expect("SET")
-            var set: [(String, Value)] = []
+            var set: [Assignment] = []
             repeat {
                 let column = try parser.name()
                 try parser.expectSymbol("=")
-                set.append((column, try parser.value()))
+                set.append(Assignment(column: column, value: try parser.value()))
             } while parser.symbol(",")
             statement = .update(table, set, try parser.required())
         } else if parser.keyword("DELETE") {
@@ -213,7 +195,7 @@ enum AppwriteSQL {
                     let column = try name()
                     let descending = keyword("DESC")
                     if !descending { _ = keyword("ASC") }
-                    query.orders.append((column, !descending))
+                    query.orders.append(Order(column: column, ascending: !descending))
                 } while symbol(",")
             }
             if keyword("LIMIT") { query.limit = try number() }
