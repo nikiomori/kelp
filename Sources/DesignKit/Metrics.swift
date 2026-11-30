@@ -118,10 +118,6 @@ public enum Metrics {
     public static let formLabel: CGFloat = 96   // a field's name beside it, right-aligned
     public static let switcherWidth: CGFloat = 440   // the ⌃Tab switcher's card
     public static let quickOpenWidth: CGFloat = 640   // Quick Open's panel
-
-    /// One pixel on a screen of `scale` (a window's `backingScaleFactor`), for a line that continues one the system
-    /// draws, or a tile's edge. Every other line is `hairline`.
-    public static func pixelLine(_ scale: CGFloat) -> CGFloat { 1 / max(1, scale) }
 }
 
 extension NSImage.SymbolConfiguration {
