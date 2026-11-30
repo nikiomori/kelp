@@ -59,7 +59,7 @@ extension Runs {
             return true
         }
         remember(choice, in: wid)
-        return await start(wid, choice, app.workbench.sized(RunStart(worktreeId: wid, id: choice), split: .down))
+        return await start(wid, choice, app.workbench.sized(RunStart(worktreeId: wid, id: choice), split: .down)) != nil
     }
 
     /// What the chip, the banners and "Run …" call a choice: the command itself ("make dev", "web › npm run dev"),

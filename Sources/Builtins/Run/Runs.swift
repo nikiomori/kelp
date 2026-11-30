@@ -122,7 +122,7 @@ final class Runs: NSObject, NSMenuDelegate {
     /// starts the way Run starts a command (an earlier copy of it ends first, and the run is kept as the workspace's),
     /// but the template decides where its tab goes.
     func runForTemplate(_ wid: String, _ name: String) async -> Session? {
-        await launch(wid, "kelp:" + name, app.workbench.sized(ScriptsRun(worktreeId: wid, name: name)), tab: false)
+        await start(wid, "kelp:" + name, app.workbench.sized(ScriptsRun(worktreeId: wid, name: name)), tab: false)
     }
 
     /// Run File / Test at Cursor: the file's language's `run` / `test`, run like the project's commands. Languages
@@ -142,16 +142,11 @@ final class Runs: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Runs a choice again, starting over like Xcode's Run (the last run's tab gives way to the new one). Returns
-    /// false when it didn't start.
-    @discardableResult func start<M: RPCMethod>(_ wid: String, _ choice: String, _ method: M) async -> Bool
-    where M.Result == Session {
-        await launch(wid, choice, method) != nil
-    }
-
-    /// Does what `start` does, and returns the session it started. `tab` false leaves the tab to the caller; a run put
-    /// away in the Run menu has none.
-    private func launch<M: RPCMethod>(_ wid: String, _ choice: String, _ method: M, tab: Bool = true) async -> Session?
+    /// Runs a choice again, starting over like Xcode's Run (the last run's tab gives way to the new one), and returns
+    /// the session it started (nil when it didn't start). `tab` false leaves the tab to the caller; a run put away in
+    /// the Run menu has none.
+    @discardableResult func start<M: RPCMethod>(_ wid: String, _ choice: String, _ method: M, tab: Bool = true) async
+        -> Session?
     where M.Result == Session {
         watch()
         let same = running(in: wid).filter { app.session($0).flatMap(self.choice(of:)) == choice }
