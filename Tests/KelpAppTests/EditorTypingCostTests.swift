@@ -39,16 +39,6 @@ extension OneAtATime {
         #expect(try await waitFor(10) { e.highlighter?.waiting == false && e.colored != nil })
     }
 
-    /// A file opened compiles no bracket query its language already has: making one compiles seven against the grammar,
-    /// most of the time a file took to open. Each language has its own.
-    @Test func aLanguagesBracketQueryIsMadeOnce() throws {
-        let made = try ["a.swift", "b.swift", "c.py"].map {
-            try #require(CodeEditor(text: "f(x)\n", url: URL(fileURLWithPath: "/tmp/" + $0)).highlighter?.bracketQuery)
-        }
-        #expect(made[0] === made[1])
-        #expect(made[0] !== made[2])
-    }
-
     /// The same look again (a setting read back, a tab's own wrap at open) leaves the text's attributes alone: they went
     /// over the whole of a 5 MB file each time.
     @Test func theSameLookAgainTouchesNoText() {
@@ -90,6 +80,16 @@ extension OneAtATime {
         let whole = clock.measure { h.color(all, in: e.textView) }
         let empty = clock.measure { h.color(NSRange(location: 0, length: 0), in: e.textView) }
         #expect(empty * 20 < whole, "\(empty) against \(whole)")
+    }
+
+    /// A file opened compiles no bracket query its language already has: making one compiles seven against the grammar,
+    /// most of the time a file took to open. Each language has its own.
+    @Test func aLanguagesBracketQueryIsMadeOnce() throws {
+        let made = try ["a.swift", "b.swift", "c.py"].map {
+            try #require(CodeEditor(text: "f(x)\n", url: URL(fileURLWithPath: "/tmp/" + $0)).highlighter?.bracketQuery)
+        }
+        #expect(made[0] === made[1])
+        #expect(made[0] !== made[2])
     }
 
     /// A look given while an editor is off screen (its tab hidden) waits until it shows.
