@@ -133,14 +133,9 @@ struct DuckDBRun: DatabaseRunner {
         let script = (changes ? ".changes on\n" : "") + statements.map { $0 + "\n;\n.print " + marker + "\n" }.joined()
         let out = try DatabaseStop.program(
             argv, env: DatabaseEngines.environment([:]), stdin: Data(script.utf8), timeLimit: timeout + 5)
-        guard out.status == 0, !out.timedOut else {
-            if out.timedOut { throw DatabaseFailure.failed("duckdb took more than \(Int(timeout)) s.") }
-            let said = String(decoding: out.stderr, as: UTF8.self)
-            if said.contains("read-only mode") { throw DatabaseFailure.change }
-            throw DatabaseFailure.failed(
-                said.split(whereSeparator: \.isNewline).first.map(String.init) ?? "duckdb failed")
-        }
-        try DatabaseEngines.whole(out, (path as NSString).lastPathComponent)
+        try DatabaseEngines.checked(
+            out, name: (path as NSString).lastPathComponent, timeout: "duckdb took more than \(Int(timeout)) s."
+        ) { DatabaseEngines.failure($0, readOnly: "read-only mode", client: "duckdb") }
         return String(decoding: out.stdout, as: UTF8.self).components(separatedBy: marker + "\n").dropLast().map {
             $0
         }

@@ -160,11 +160,8 @@ struct PostgresRun: DatabaseRunner {
         let out = try program(
             psql, ["--csv", "-P", "null=" + null, "-v", "ON_ERROR_STOP=1"] + arguments(commands, then: script),
             password: databaseConnection.password, stdin: Data((script ?? "").utf8), timeout: timeout)
-        guard out.status == 0, !out.timedOut else {
-            if out.timedOut { throw DatabaseFailure.failed("No answer from \(db.name) in \(Int(timeout)) s.") }
-            throw failure(String(decoding: out.stderr, as: UTF8.self))
-        }
-        try DatabaseEngines.whole(out, db.name)
+        try DatabaseEngines.checked(
+            out, name: db.name, timeout: "No answer from \(db.name) in \(Int(timeout)) s.", failure: failure)
         return String(decoding: out.stdout, as: UTF8.self).components(separatedBy: marker + "\n").dropFirst().map {
             $0
         }

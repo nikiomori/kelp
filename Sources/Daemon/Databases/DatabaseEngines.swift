@@ -77,6 +77,25 @@ enum DatabaseEngines {
         throw tooBig(name)
     }
 
+    /// Throws when a client's run failed: past its time (with `timeout` as the message), or with the error `failure`
+    /// reads from what it said; and when its output was cut short (`whole`).
+    static func checked(
+        _ out: Subprocess.Output, name: String, timeout: String, failure: (String) -> DatabaseFailure
+    ) throws {
+        guard out.status == 0, !out.timedOut else {
+            if out.timedOut { throw DatabaseFailure.failed(timeout) }
+            throw failure(String(decoding: out.stderr, as: UTF8.self))
+        }
+        try whole(out, name)
+    }
+
+    /// What a client said when it failed: a change refused because the run is read-only (`readOnly` is in it), or its
+    /// first line.
+    static func failure(_ said: String, readOnly: String, client: String) -> DatabaseFailure {
+        said.contains(readOnly)
+            ? .change : .failed(said.split(whereSeparator: \.isNewline).first.map(String.init) ?? "\(client) failed")
+    }
+
     /// The failure for a change that would change more or fewer rows than the user allowed, because the table changed
     /// while the user was asked.
     static func notAsAllowed(_ changed: Int?, _ allowed: Int) -> DatabaseFailure {
