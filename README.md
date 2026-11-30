@@ -101,25 +101,38 @@ for each agent. **Default Model** follows the agent’s configuration. If its CL
 choose **Enter Model ID…**. **Edit Commit Prompt…** changes the message instructions for all writers.
 Click the logo (⌥⌘↩) to generate a proposal; nothing is committed until you accept it.
 
-## Kelp, Cursor, Zed and Warp
+## How Kelp compares
 
-| | Kelp | Cursor | Zed | Warp |
-| --- | --- | --- | --- | --- |
-| What it is | A Mac app built around CLI agents, with an editor and git | A VS Code-based editor with its own agent | A code editor with an agent panel | A terminal with agents |
-| Agents | Any CLI agent: the 22 above, or any command | Cursor's own agent | Zed's agent, ACP agents, and the `claude` or `codex` CLI in Terminal Threads | Warp's agent, and CLI agents in its terminal |
-| Runs on your Claude or ChatGPT plan | Yes: each agent is the real CLI | No: Cursor's plans, other vendors' models at API prices | Yes, for external agents | Yes, for CLI agents |
-| Shows which agent needs you | Yes, for any agent, with nothing to set up | For its own agent | A status mark on each thread | In its vertical tabs. Notifications for Claude Code, Codex and OpenCode after a one-time setup |
-| Comment on a diff line, sent back to the agent | Yes, and a second agent can review the first | Not checked | Yes, for ACP agents | Yes, for Warp's agent, Claude Code and Codex |
-| Account | None | Sign-in required | Optional | Optional (an anonymous ID otherwise) |
-| Telemetry | None | Collects usage data | On by default, can be turned off | On by default, can be turned off |
-| Built with, runs on | Swift and AppKit, macOS only | VS Code base; macOS, Windows, Linux | Rust; macOS, Windows, Linux | Rust; macOS, Windows, Linux |
-| Source | MIT | Proprietary | GPL-3.0 | AGPL-3.0 |
+| | **Kelp** | Conductor | Orca | Paradev | cmux | Herdr | Cursor | Zed | Warp |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| What it is | A Mac app around CLI agents, with an editor and git | A Mac app for parallel agents | An agent IDE | An agent IDE | A terminal for agents | A terminal workspace for agents | An editor with its own agent | An editor with an agent panel | A terminal with agents |
+| **Agents** | | | | | | | | | |
+| Runs | Any CLI agent | Claude Code, Codex, any terminal agent | Any CLI agent | Any CLI agent | Any CLI agent | Any CLI agent | Its own | Its own, ACP agents, Claude Code, Codex | Its own, 16 CLI agents |
+| On your Claude or ChatGPT plan | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | No: Cursor's plans | ✓ external agents | ✓ CLI agents |
+| Shows who needs you | ✓ any agent, no setup | ✓ | ✓ | ✓ | ✓ Claude Code; others after setup | Agents that report it | Its own agents | ✓ alerts need setup | ✓ alerts need setup |
+| Plan limits | ✓ | ✓ | ✓ | ✓ | — | — | Its own plan | — | — |
+| Worktree per agent | ✓ | ✓ | ✓ | ✓ | Not checked | ✓ | ✓ | ✓ | ✓ |
+| **Reading the code** | | | | | | | | | |
+| Comment on a diff line, sent to the agent | ✓ | ✓ | ✓ | ✓ | — | Plugin | — | ✓ | ✓ |
+| A second agent reviews the first | ✓ any agent | ✓ | — | — | — | — | — | — | — |
+| Stage or discard one hunk | ✓ | Whole files | Whole files | Whole files | — | — | Agent edits | ✓ | Revert |
+| Language servers | ✓ | — | — | — | — | — | ✓ | ✓ | 5 languages |
+| Browser agents drive | ✓ | Preview only | ✓ | ✓ | ✓ | — | ✓ | — | Cloud only |
+| **Away from the desk** | | | | | | | | | |
+| Other machines | SSH, VMs | Cloud, Pro | SSH, cloud | Remote, Pro | SSH | SSH | SSH, cloud | SSH | SSH, cloud |
+| Phone | Web page | iOS, Pro | iOS, Android | iOS, Android, Pro | iOS beta, Pro | iOS, Android | iOS, Premium | — | Browser, via cloud |
+| **Trust** | | | | | | | | | |
+| Account | None | GitHub | None | Required | Optional | None | Required | Optional | Optional |
+| Telemetry | None | Can be turned off | On, can be turned off | On, can be turned off | On, can be turned off | On, can be turned off | Collects usage data | On, can be turned off | On, can be turned off |
+| **Made of** | | | | | | | | | |
+| Built with | Swift, AppKit | Electron | Electron | Electron | Swift, AppKit | Rust | VS Code base | Rust | Rust |
+| Runs on | macOS | macOS | macOS, Windows, Linux | macOS, Linux | macOS | macOS, Windows, Linux | macOS, Windows, Linux | macOS, Windows, Linux | macOS, Windows, Linux |
+| Source | MIT | Proprietary | MIT | MIT | GPL-3.0 | Apache-2.0 | Proprietary | GPL-3.0 | AGPL-3.0 |
+| Price | Free | Free; Pro $50/mo | Free | Free; Pro $20/mo | Free; Pro | Free | Free to $200/mo | Free; Pro $10/mo | Free to $200/mo |
 
-<sub>Read on 26 November 2026 from each one's own docs, pricing and repository. Sources, and Kelp next to Orca, Herdr,
-cmux and Paradev: [docs/comparison.md](docs/comparison.md). If something here is wrong or old, open an issue.</sub>
+<sub>Read on 30 November 2026 from each one's docs, pricing and privacy pages and source code. ✓ yes, — not found in its docs or code. Sources and the long version: [docs/comparison.md](docs/comparison.md). If something here is wrong or old, open an issue.</sub>
 
-Where they're ahead: all three run on Windows and Linux, Zed is the more mature editor and has collaboration, and Cursor
-and Warp run agents in their cloud too.
+Where they're ahead: Orca, Herdr, Cursor, Zed and Warp run on Windows and Linux too; six of the eight have a phone app; Conductor, Orca, Paradev, cmux, Cursor and Warp run agents on machines in their cloud; and Zed is the more mature editor, with collaboration.
 
 ## Also in the box
 
@@ -315,5 +328,5 @@ Signing, channels and releases: [docs/releasing.md](docs/releasing.md).
 
 ## More
 
-[Architecture](docs/architecture.md) · [Kelp next to Cursor, Warp, Zed, Orca, Herdr, cmux and Paradev](docs/comparison.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) ·
+[Architecture](docs/architecture.md) · [Kelp next to Conductor, Orca, Paradev, cmux, Herdr, Cursor, Zed and Warp](docs/comparison.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) ·
 [Code of Conduct](CODE_OF_CONDUCT.md) · MIT [license](LICENSE)
