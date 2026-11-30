@@ -335,17 +335,16 @@ extension OneAtATime {
 
     /// ⌫ on a saved query forgets it, once asked.
     @Test func deleteForgetsASavedQueryAfterAsking() async throws {
-        let sidebar = DatabaseSidebar(app: AppModel(builtins: []))
+        let tab = DatabaseTab(uri: "db:w1/shop?table=orders", app: AppModel(builtins: []))
+        let sidebar = tab.sidebar
         let shown = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
         shown.contentView = sidebar.view
         shown.orderFrontRegardless()   // a window never on screen gets no sheet
         defer { shown.orderOut(nil) }
-        var forgot: [DatabaseSidebar.SavedQuery] = []
-        sidebar.onForget = { forgot.append($0) }
         sidebar.part.selectedSegment = 1   // Queries
-        sidebar.saved = [.init(name: "big", sql: "SELECT 1")]
+        sidebar.saved = [.init(name: "big", sql: "SELECT 1"), .init(name: "small", sql: "SELECT 2")]
         sidebar.list.selectRowIndexes([1], byExtendingSelection: false)   // under New Query
         let delete = try #require(
             NSEvent.keyEvent(
@@ -359,6 +358,6 @@ extension OneAtATime {
         if let window = asking(), let asked = window.attachedSheet {
             window.endSheet(asked, returnCode: .alertFirstButtonReturn)
         }
-        #expect(try await waitFor { forgot.map(\.name) == ["big"] })
+        #expect(try await waitFor { sidebar.saved.map(\.name) == ["small"] })
     }
 }

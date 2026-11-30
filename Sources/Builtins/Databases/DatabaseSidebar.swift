@@ -46,14 +46,8 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
     var current: String? {
         didSet { select() }
     }
-    var onTable: (String, _ pin: Bool) -> Void = { _, _ in }
-    var onNewQuery: () -> Void = {}
-    var onSaved: (SavedQuery) -> Void = { _ in }
-    var onForget: (SavedQuery) -> Void = { _ in }
-    var onRun: (DatabaseRun, _ toEditor: Bool) -> Void = { _, _ in }
-    var onUndo: (DatabaseRun) -> Void = { _ in }
-    var onAsk: (String) -> Void = { _ in }
-    var onCopyCreate: (String) -> Void = { _ in }
+    /// The tab the column is in, which opens what is picked here.
+    weak var tab: DatabaseTab?
 
     init(app: AppModel) {
         self.app = app
@@ -85,7 +79,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         schemaPicker.target = self
         schemaPicker.action = #selector(schemaPicked)
         let add = IconButton(.symbol("square.and.pencil"), tip: String(localized: "New Query")) { [weak self] in
-            self?.onNewQuery()
+            Task { await self?.tab?.leave(to: .query) }
         }
         let top = NSStackView(views: [part])
         top.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: 0, bottom: 0, right: 0)
@@ -318,17 +312,17 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             if folded.remove(title) == nil { folded.insert(title) }
             turning = title
             reload()
-        case .table(let table): onTable(table.name, NSEvent.modifierFlags.contains(.command))
-        case .newQuery: onNewQuery()
-        case .saved(let query): onSaved(query)
-        case .run(let run): onRun(run, NSEvent.modifierFlags.contains(.option))
+        case .table(let table): tab?.openTable(table.name, pin: NSEvent.modifierFlags.contains(.command))
+        case .newQuery: Task { await tab?.leave(to: .query) }
+        case .saved(let query): tab?.openSaved(query)
+        case .run(let run): tab?.openRun(run, toEditor: NSEvent.modifierFlags.contains(.option))
         case .function, .migration: break
         }
     }
 
     @objc private func doubleClicked() {
         guard rows.indices.contains(list.clickedRow), case .table(let table) = rows[list.clickedRow] else { return }
-        onTable(table.name, true)
+        tab?.openTable(table.name, pin: true)
     }
 
     /// A table dragged out (onto an agent's terminal, say) carries its name.
@@ -346,7 +340,7 @@ extension DatabaseSidebar: NSMenuDelegate {
                     String(localized: "Forget \(query.name)?"), detail: String(localized: "This can’t be undone."),
                     action: String(localized: "Forget"), destructive: true)
             else { return }
-            onForget(query)
+            tab?.forget(query)
         }
     }
 
@@ -355,23 +349,29 @@ extension DatabaseSidebar: NSMenuDelegate {
         guard rows.indices.contains(list.clickedRow) else { return }
         switch rows[list.clickedRow] {
         case .table(let table):
-            menu.add(String(localized: "Open")) { [weak self] in self?.onTable(table.name, false) }
-            menu.add(String(localized: "Open in a Tab of Its Own")) { [weak self] in self?.onTable(table.name, true) }
-            menu.add(String(localized: "Ask an Agent About \(table.name)")) { [weak self] in self?.onAsk(table.name) }
+            menu.add(String(localized: "Open")) { [weak self] in self?.tab?.openTable(table.name, pin: false) }
+            menu.add(String(localized: "Open in a Tab of Its Own")) { [weak self] in
+                self?.tab?.openTable(table.name, pin: true)
+            }
+            menu.add(String(localized: "Ask an Agent About \(table.name)")) { [weak self] in
+                self?.tab?.askAbout(table.name)
+            }
             menu.addItem(.separator())
             menu.add(String(localized: "Copy Name")) { copyText(table.name) }
-            menu.add(String(localized: "Copy CREATE TABLE")) { [weak self] in self?.onCopyCreate(table.name) }
+            menu.add(String(localized: "Copy CREATE TABLE")) { [weak self] in
+                if let tab = self?.tab { copyText(tab.definition(table)) }
+            }
         case .saved(let query):
-            menu.add(String(localized: "Open")) { [weak self] in self?.onSaved(query) }
+            menu.add(String(localized: "Open")) { [weak self] in self?.tab?.openSaved(query) }
             menu.add(String(localized: "Copy SQL")) { copyText(query.sql) }
             menu.addItem(.separator())
             menu.add(String(localized: "Forget…")) { [weak self] in self?.askToForget(query) }
         case .run(let run):
-            menu.add(String(localized: "Show Rows")) { [weak self] in self?.onRun(run, false) }
+            menu.add(String(localized: "Show Rows")) { [weak self] in self?.tab?.openRun(run, toEditor: false) }
             if DatabaseTab.undoable(run) {
-                menu.add(String(localized: "Undo This Change…")) { [weak self] in self?.onUndo(run) }
+                menu.add(String(localized: "Undo This Change…")) { [weak self] in self?.tab?.undo(run) }
             }
-            menu.add(String(localized: "Put in the Editor")) { [weak self] in self?.onRun(run, true) }
+            menu.add(String(localized: "Put in the Editor")) { [weak self] in self?.tab?.openRun(run, toEditor: true) }
             menu.add(String(localized: "Copy SQL")) { copyText(run.sql) }
         default: break
         }

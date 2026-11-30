@@ -336,21 +336,8 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
             if self?.grid.editable == true { self?.grid.deleteSelected() } else { NSSound.beep() }
         }
         filters.onApply = { [weak self] _ in self?.filtered() }
-        sidebar.onTable = { [weak self] name, pin in self?.openTable(name, pin: pin) }
-        sidebar.onNewQuery = { [weak self] in Task { await self?.leave(to: .query) } }
-        sidebar.onSaved = { [weak self] q in self?.openSaved(q) }
-        sidebar.onForget = { [weak self] q in self?.forget(q) }
-        sidebar.onRun = { [weak self] run, toEditor in self?.openRun(run, toEditor: toEditor) }
-        sidebar.onUndo = { [weak self] run in self?.undo(run) }
-        sidebar.onAsk = { [weak self] table in self?.askAbout(table) }
-        sidebar.onCopyCreate = { [weak self] name in
-            guard let self, let table = tables.first(where: { $0.name == name }) else { return }
-            copyText(definition(table))
-        }
-        details.onEdit = { [weak self] column, value in self?.editFromDetails(column, value) }
-        details.onFollow = { [weak self] table, column, value in self?.follow(table, column, value) }
-        details.onRun = { [weak self] run in Task { await self?.leave(to: .run(run.id)) } }
-        details.onAsk = { [weak self] in if let table = self?.mode.table { self?.askAbout(table) } }
+        sidebar.tab = self
+        details.tab = self
     }
 
     /// Shows what each mode needs: a table gets its part, filters and row tools; a run its SQL; a query its editor.
