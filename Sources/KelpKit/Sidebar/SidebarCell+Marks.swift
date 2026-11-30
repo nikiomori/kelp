@@ -238,20 +238,43 @@ extension SidebarCell {
     }
     private static var madeDots: [Bool: NSAttributedString] = [:]
 
+    /// A view's width in the row: its fitting size, not its intrinsic size. The slot and the "+" are sized by
+    /// constraints and have no intrinsic width, so with the intrinsic size the name lost their room to the marks
+    /// ("K…"), and a label's own constraints make it wider than its text. The fitting size lays the view out in an
+    /// engine of its own, most of a row's update, so a view with an intrinsic size is measured again only once that
+    /// changes, and one whose width is set outright isn't measured.
+    func width(of view: NSView) -> CGFloat {
+        // A width set outright (the slot's) is the width. Only a constraint made as one: AppKit's own for a label's
+        // text are subclasses, and the label's frame adds to them.
+        if let set = view.constraints.first(where: {
+            type(of: $0) == NSLayoutConstraint.self && $0.isActive && $0.firstItem === view
+                && $0.firstAttribute == .width && $0.secondItem == nil
+                && $0.relation == .equal && $0.priority == .required
+        }) {
+            return set.constant
+        }
+        let intrinsic = view.intrinsicContentSize
+        guard intrinsic.width != NSView.noIntrinsicMetric else { return view.fittingSize.width }
+        if let known = measured[ObjectIdentifier(view)], known.intrinsic == intrinsic { return known.width }
+        let width = view.fittingSize.width
+        measured[ObjectIdentifier(view)] = (intrinsic, width)
+        return width
+    }
+
     /// Shows the badges only while the name fits beside them, so they step aside before the name truncates. Left to
     /// itself, the stack squeezes the name instead ("kdrde…  +2 −1").
     func fitBadges() {
         guard let rowStack = changes.superview as? NSStackView else { return }
         let others = rowStack.views.filter { $0 !== changes && $0 !== pr && $0 !== ci && $0 !== stack && !$0.isHidden }
-        // Use the fitting size, not the intrinsic size. The slot and the "+" are sized by constraints and have no
-        // intrinsic width, so with the intrinsic size the name lost their room to the marks ("K…").
-        var room = bounds.width - 2 - others.reduce(0) { $0 + $1.fittingSize.width + rowStack.spacing }
+        var room = bounds.width - 2 - others.reduce(0) { $0 + width(of: $1) + rowStack.spacing }
         let gap = rowStack.spacing
         // A project's + counts at rest too, so the pointer changes only where the marks stand, not which of them show:
         // counted only while it showed, a logo dropped out under the pointer.
-        if let add, add.isHidden { room -= add.fittingSize.width + gap }
-        func take(_ badge: NSView, _ has: Bool, _ need: CGFloat) {
-            let show = has && (room >= need + gap || badge === spelling)
+        if let add, add.isHidden { room -= width(of: add) + gap }
+        // A badge's width is asked for only when the row has the badge, as working it out takes a button's layout.
+        func take(_ badge: NSView, _ has: Bool, _ need: @autoclosure () -> CGFloat) {
+            guard has else { return rowStack.setVisibilityPriority(.notVisible, for: badge) }
+            let need = need(), show = room >= need + gap || badge === spelling
             if show { room -= need + gap }
             rowStack.setVisibilityPriority(show ? .mustHold : .notVisible, for: badge)
         }
