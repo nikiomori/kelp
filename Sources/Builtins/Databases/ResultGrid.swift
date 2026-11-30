@@ -29,12 +29,12 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     /// The rows (by index) that an agent's last change touched.
     var marked = Set<Int>()
     /// The order asked for: columns, each up or down, where the first counts most.
-    var orders: [(column: String, ascending: Bool)] = []
+    var orders: [ColumnsLook.Order] = []
     /// Called when an edit was made or undone, or the selection changed.
     var onChange: () -> Void = {}
     /// Called when a header was clicked, with `orders` set to the order to read the rows in next (empty: as they come)
     /// and the order they were in.
-    var onSort: (_ was: [(column: String, ascending: Bool)]) -> Void = { _ in }
+    var onSort: (_ was: [ColumnsLook.Order]) -> Void = { _ in }
     /// Called when a foreign key's arrow is clicked, with the column and its value to follow.
     var onFollow: (_ column: String, _ value: String) -> Void = { _, _ in }
     /// The rows' height and the cells' font, as Settings › Databases sets them.
@@ -86,11 +86,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     /// Shows these rows. `keeping` keeps the columns' widths and which are hidden, when the columns are the same: the
     /// same table read again (another page, order or filter, or after Save).
     func show(columns: [String], rows: [[String?]], info: [DatabaseSchema.Column] = [], keeping: Bool = false) {
-        let kept =
-            keeping && columns == self.columns
-            ? Dictionary(
-                table.tableColumns.map { ($0.identifier.rawValue, (width: $0.width, hidden: $0.isHidden)) },
-                uniquingKeysWith: { a, _ in a }) : [:]
+        let kept = keeping && columns == self.columns ? look : nil
         self.columns = columns
         self.rows = rows
         self.info = Dictionary(info.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
@@ -120,12 +116,9 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
             let fk = self.info[name]?.references == nil ? 0 : 3
             column.width = min(320, max(48, CGFloat(max(longest + fk, name.count + 2)) * charWidth + 18))
             column.minWidth = 40
-            if let look = kept[String(i)] {
-                column.width = look.width
-                column.isHidden = look.hidden
-            }
             table.addTableColumn(column)
         }
+        kept.map(apply)
         indicate()
         table.reloadData()
         scroll.isHidden = columns.isEmpty   // no header over an empty state
@@ -178,9 +171,9 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         let before = orders, was = orders.first { $0.column == name }
         if !adding { orders.removeAll { $0.column != name } }
         switch was {
-        case let order? where order.ascending: orders = orders.map { $0.column == name ? (name, false) : $0 }
+        case let order? where order.ascending: orders = orders.map { $0.column == name ? .init(column: name, ascending: false) : $0 }
         case .some: orders.removeAll { $0.column == name }
-        case nil: orders.append((name, true))
+        case nil: orders.append(.init(column: name, ascending: true))
         }
         indicate()
         onSort(before)

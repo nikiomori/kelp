@@ -13,7 +13,7 @@ struct ColumnsLook: Codable, Equatable {
 
 extension ResultGrid {
     var look: ColumnsLook {
-        var look = ColumnsLook(orders: orders.map { .init(column: $0.column, ascending: $0.ascending) })
+        var look = ColumnsLook(orders: orders)
         for (name, column) in named {
             look.widths[name] = Double(column.width)
             if column.isHidden { look.hidden.append(name) }

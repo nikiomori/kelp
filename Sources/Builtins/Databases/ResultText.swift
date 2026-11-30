@@ -200,7 +200,7 @@ extension ResultGrid {
         let column = table.tableColumns[index], name = columns[columnIndex]
         for (title, up) in [(String(localized: "Sort Ascending"), true), (String(localized: "Sort Descending"), false)]
         {
-            menu.add(title) { [weak self] in self?.sort([(name, up)]) }
+            menu.add(title) { [weak self] in self?.sort([.init(column: name, ascending: up)]) }
         }
         if !orders.isEmpty {
             menu.add(String(localized: "Don’t Sort")) { [weak self] in self?.sort([]) }
@@ -220,7 +220,7 @@ extension ResultGrid {
         menu.add(String(localized: "Copy Name")) { copyText(name) }
     }
 
-    private func sort(_ order: [(column: String, ascending: Bool)]) {
+    private func sort(_ order: [ColumnsLook.Order]) {
         let was = orders
         orders = order
         indicate()

@@ -323,7 +323,7 @@ extension OneAtATime {
         window.orderFrontRegardless()   // a window never on screen gets no sheet
         defer { window.orderOut(nil) }
         tab.grid.edits.set(row: 0, column: 0, to: "z", was: "a")
-        tab.grid.orders = [("note", true)]
+        tab.grid.orders = [.init(column: "note", ascending: true)]
         tab.sorted(was: [])
         #expect(try await waitFor(10) { window.attachedSheet != nil })
         if let asked = window.attachedSheet { window.endSheet(asked, returnCode: .alertSecondButtonReturn) }   // Cancel

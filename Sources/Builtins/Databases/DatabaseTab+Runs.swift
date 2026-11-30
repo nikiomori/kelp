@@ -202,7 +202,7 @@ extension DatabaseTab {
         mode = next
         readingEnded()   // a read still on its way is for what the tab showed: its wheel stops
         rowCount.stringValue = ""
-        grid.orders = next.table.map(keptOrder) ?? []   // a table is read in the order it was left in
+        grid.orders = next.table.flatMap { keptLook($0)?.orders } ?? []   // a table is read in the order it was left in
         page = 0
         part.selectedSegment = 0
         if next.table == nil { filters.clear() }

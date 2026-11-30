@@ -44,7 +44,6 @@ extension OneAtATime {
     #expect(!(window.firstResponder is NSTextView))   // the cell can't be typed in
     tab.readingEnded()
     #expect(tab.grid.editable)
-    #expect(DatabaseTab.order([("a", true)]) != DatabaseTab.order([("a", false)]))
 }
 
 /// ⌘C copies the selected rows as TSV with their header, or the one cell looked at as its value; ⌘V puts TSV into
@@ -78,11 +77,11 @@ extension OneAtATime {
     tab.grid.show(columns: ["id", "note"], rows: [["1", "a"]])
     tab.grid.table.tableColumns[1].width = 211
     tab.grid.table.tableColumns[2].isHidden = true
-    tab.grid.orders = [("note", false)]
+    tab.grid.orders = [.init(column: "note", ascending: false)]
     #expect(await tab.close())
     let other = DatabaseTab(uri: "db:w1/shop", app: tab.app)
     await other.leave(to: .table("orders"))
-    #expect(DatabaseTab.order(other.grid.orders) == ["note DESC"])
+    #expect(other.grid.orders == [.init(column: "note", ascending: false)])
     other.grid.show(columns: ["note", "id", "added"], rows: [])
     other.grid.apply(try #require(other.keptLook("orders")))
     #expect(other.grid.table.tableColumns[2].width == 211 && !other.grid.table.tableColumns[2].isHidden)

@@ -27,7 +27,7 @@ extension DatabaseTab {
         }
         sql += " LIMIT \(Self.pageSize) OFFSET \(page * Self.pageSize)"
         startReading(name)
-        let asked = page, order = Self.order(grid.orders)
+        let asked = page, order = grid.orders
         let result = await query(sql, limit: Self.pageSize, reading: name)
         await rowsWait.settled()
         // When another page, table, filter or order was asked for meanwhile, this answer is for the older ask. It is
@@ -35,7 +35,7 @@ extension DatabaseTab {
         let still = { [weak self] in
             self.map {
                 $0.page == asked && $0.sidebar.current == name && $0.filters.condition == condition
-                    && Self.order($0.grid.orders) == order
+                    && $0.grid.orders == order
             } ?? false
         }
         guard still() else { return }
@@ -44,10 +44,8 @@ extension DatabaseTab {
         grid.editable = current?.kind != "view"   // a table without a key too: its rows are found by their values
         let again = grid.source?.table == name
         grid.source = (name, engine)
-        let orders = grid.orders
         grid.show(columns: result.columns, rows: result.rows, info: info, keeping: again)
         if !again, let look = keptLook(name) { grid.apply(look) }   // as the table was left, in any tab
-        grid.orders = orders
         keepLook()
         grid.indicate()
         empty.show(result.rows.isEmpty ? String(localized: "No Rows") : nil, symbol: "tablecells")
@@ -98,11 +96,6 @@ extension DatabaseTab {
         grid.editable = now
         grid.table.reloadData()   // the cells on screen take it
         arrange()   // and Add Row
-    }
-
-    /// An order as text, to tell two apart.
-    static func order(_ orders: [(column: String, ascending: Bool)]) -> [String] {
-        orders.map { $0.column + ($0.ascending ? " ASC" : " DESC") }
     }
 
     /// Counts how many rows the filter leaves. The server stops a count that takes too long.
@@ -161,7 +154,7 @@ extension DatabaseTab {
         }
     }
 
-    func sorted(was: [(column: String, ascending: Bool)]) {
+    func sorted(was: [ColumnsLook.Order]) {
         guard let name = mode.table else { return }
         Task {
             guard await settleEdits() else {   // the edits stay, and so does the order they were made in
