@@ -52,11 +52,11 @@ public struct Worktree: Codable, Sendable, Equatable, Revised {
     public var archived: Bool
     public var createdAt: Date
     /// Links to the task the workspace came from and the PR it became, such as "#123" or "ENG-123".
-    public var issue: String
-    public var issueURL: String
-    public var linearIssueId: String
+    public var issue = ""
+    public var issueURL = ""
+    public var linearIssueId = ""
     public var prNumber: Int?
-    public var prURL: String
+    public var prURL = ""
     /// The branch this worktree's branch was cut from. When that isn't the repo's base branch, the worktree is part of
     /// a PR stack.
     public var base: String
@@ -65,9 +65,7 @@ public struct Worktree: Codable, Sendable, Equatable, Revised {
     public var madeBy: String?
     public init(
         id: String = UUID().uuidString, repoId: String, branch: String, path: String, note: String = "",
-        archived: Bool = false,
-        createdAt: Date = Date(), issue: String = "", issueURL: String = "", linearIssueId: String = "",
-        prNumber: Int? = nil, prURL: String = "", base: String = ""
+        archived: Bool = false, createdAt: Date = Date(), base: String = ""
     ) {
         self.base = base
         self.id = id
@@ -77,11 +75,6 @@ public struct Worktree: Codable, Sendable, Equatable, Revised {
         self.note = note
         self.archived = archived
         self.createdAt = createdAt
-        self.issue = issue
-        self.issueURL = issueURL
-        self.linearIssueId = linearIssueId
-        self.prNumber = prNumber
-        self.prURL = prURL
     }
 }
 
