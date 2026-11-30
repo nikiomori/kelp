@@ -78,8 +78,7 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     #expect(label.layer?.animation(forKey: "roll") != nil)
     let slide = label.layer?.animation(forKey: "slide") as? CABasicAnimation
     #expect(((slide?.fromValue as? NSValue)?.sizeValue.height ?? 0) < 0)   // from below: the window's y runs up
-    let ghost = parent.subviews.first { $0 !== label }
-    let drift = ghost?.layer?.animation(forKey: "drift") as? CABasicAnimation
+    let drift = parent.ghosts.first?.animation(forKey: "drift") as? CABasicAnimation
     #expect(((drift?.toValue as? NSNumber)?.doubleValue ?? 0) > 0)
     #expect(drift?.duration == Motion.fast)   // what leaves goes sooner
 }
@@ -127,14 +126,26 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     #expect(abs(frame.midX - empty.bounds.midX) < 1)
 }
 
-/// A closed tab's picture is gone in two thirds of the time its neighbours take to close over it.
-@MainActor @Test func aGhostFadesOverWhatItIsGiven() {
-    let parent = NSView(), tab = NSView()
+/// A closed tab's picture is gone in two thirds of the time its neighbours take to close over it. It is a layer over
+/// the view, flipped parent or not, and no view: a view added and taken away for every change left AppKit's notes of
+/// what it had worked out from its parent behind.
+@MainActor @Test(arguments: [false, true]) func aGhostFadesOverWhatItIsGiven(flipped: Bool) async throws {
+    let parent = flipped ? FlippedView() : NSView(), tab = NSView()
+    tab.wantsLayer = true
     let window = onScreen(tab, in: parent)
     defer { offScreen(window) }
+    parent.wantsLayer = true
     tab.leaveGhost(in: parent, duration: Motion.fast)
-    let ghost = parent.subviews.first { $0 !== tab }
-    #expect(ghost?.layer?.animation(forKey: "opacity")?.duration == Motion.fast)
+    let ghost = try #require(parent.ghosts.first)
+    #expect(ghost.animation(forKey: "opacity")?.duration == Motion.fast)
+    let tabLayer = try #require(tab.layer), host = try #require(parent.layer)
+    #expect(tabLayer.convert(tabLayer.bounds, to: host) == ghost.frame)
+    #expect(parent.subviews == [tab])
+    #expect(try await waitFor(5) { ghost.superlayer == nil })
+}
+
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 /// A bar that comes or goes fades as it does; asked for the state it is already in, it stays as it is, unfaded.
@@ -225,7 +236,7 @@ extension OneAtATime {
                 let row = list.names.firstIndex(of: name).flatMap { table.rowView(atRow: $0, makeIfNecessary: false) }
                 return ["arrive", "slide"].filter { row?.layer?.animation(forKey: $0) != nil }
             }
-            func pictures() -> Int { scroll.subviews.filter { $0 is NSImageView }.count }
+            func pictures() -> Int { scroll.ghosts.count }
             refresh(["a", "b", "c"])   // the first rows have nowhere to come from
             table.layoutSubtreeIfNeeded()
             #expect(moves("a") == [] && pictures() == 0)

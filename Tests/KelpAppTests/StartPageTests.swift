@@ -20,7 +20,7 @@ func aPartThatHidesLeavesItsPicture(hides: Bool, reduced: Bool, ghosts: Int) {
     let part = page.arrangedSubviews[0]
     part.settleInPage { part.hideInPage(hides) }
     #expect(part.isHidden == hides)
-    #expect(page.subviews.filter { !page.arrangedSubviews.contains($0) }.count == ghosts)
+    #expect(page.ghosts.count == ghosts)
 }
 
 /// A sheet's field names sit in a column of one width, whatever the longest is, so the fields don't move when Repeat's
