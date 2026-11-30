@@ -95,6 +95,8 @@ final class SidebarCell: NSTableCellView {
     lazy var markButton = Self.markButton(self)
     var buttonMark: RowMark?
     var add: NSButton?
+    /// What each view beside the marks measured, by the intrinsic size it had then (`width(of:)`).
+    var measured: [ObjectIdentifier: (intrinsic: NSSize, width: CGFloat)] = [:]
     /// The Remove button on a group whose branch holds nothing of its own and has no agents on it, so the group can
     /// simply go (`showGroupLine`).
     lazy var remove: TextButton = {
