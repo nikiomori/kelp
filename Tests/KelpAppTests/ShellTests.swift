@@ -345,6 +345,20 @@ import WorkbenchKit
     #expect(app.catalog.defaultAgent == Session.shellAgent)
 }
 
+/// New Agent starts the agent the setting names while it is installed (a terminal always is), and else the first agent
+/// installed: whichever agents this Mac has.
+@MainActor @Test func theDefaultAgentIsTheSettingsWhileInstalled() {
+    let app = AppModel(builtins: Builtins.all)
+    for id in app.catalog.all.map(\.id) + [Session.shellAgent, "not-an-agent"] {
+        app.settings.apply([SettingKeys.defaultAgent.key: .string(id)])
+        let installed = app.catalog.installed.map(\.id)
+        let expected =
+            id == Session.shellAgent || installed.contains(id)
+            ? id : installed.first ?? SettingKeys.defaultAgent.fallback
+        #expect(app.catalog.defaultAgent == expected, "\(id)")
+    }
+}
+
 /// A banner raised in a window with a toolbar and no editor area (Settings) starts under the toolbar's band, not inside
 /// it; a window with only a title bar keeps it under the title bar.
 @MainActor @Test(arguments: [true, false]) func aBannerStartsUnderTheWindowsToolbar(toolbar: Bool) {

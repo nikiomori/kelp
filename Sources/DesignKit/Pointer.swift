@@ -43,6 +43,7 @@ open class PointerButton: NSButton {
     /// lines up (`alignmentRectInsets`).
     public var restFill: NSColor? {
         didSet {
+            guard restFill != oldValue else { return }   // a row sets it at each update
             showFill()
             if (restFill == nil) != (oldValue == nil) { invalidateIntrinsicContentSize() }
         }
