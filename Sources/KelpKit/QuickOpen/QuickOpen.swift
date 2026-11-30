@@ -251,7 +251,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         guard showingRecents, recents.indices.contains(number - 1), recents[number - 1].kind != "Group" else {
             return false
         }
-        hide()
+        panel.floatAway()
         NSApp.mainWindow?.makeKeyAndOrderFront(nil)
         recents[number - 1].action()
         return true

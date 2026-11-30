@@ -35,7 +35,7 @@ extension QuickOpen {
                 list(query: setting.query)
                 return true
             }   // in a setting's choices, go back to the list and put the old value back
-            hide()
+            panel.floatAway()
             NSApp.mainWindow?.makeKeyAndOrderFront(nil)
             return true   // and the keys go back to the terminal
         default: return false
@@ -72,13 +72,14 @@ extension QuickOpen {
             return
         }   // a setting with choices lists them, and the palette stays
         choosing = nil   // the choice is kept, so closing mustn't put the old value back
-        hide()
+        // The choice happens at once, without waiting for the fade; opening the panel meanwhile turns it back.
+        panel.floatAway()
         NSApp.mainWindow?.makeKeyAndOrderFront(nil)
         if split, let openSplit = it.split { openSplit() } else { it.action() }
     }
     @objc func panelResignedKey(_ notification: Notification) {
         stopChoosing()
-        hide()
+        panel.floatAway()
     }
 
     func numberOfRows(in table: NSTableView) -> Int { rows.count }
