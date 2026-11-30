@@ -15,6 +15,7 @@ import Testing
             "its phases under `phase`'s lock, the read source (set on `queue`) too",
         "Sources/EditorKit/SyntaxHighlighter.swift: Worker":
             "the parser and its tree: the main thread's for a short text, `queue`'s alone once long",
+        "Sources/EditorKit/SyntaxHighlighter.swift: Held": "the main thread or `queue`, one after the other: handed on",
         "Sources/EditorKit/SyntaxHighlighter.swift: Text": "an immutable copy of the text, or read under `queue.sync`",
         "Sources/EditorKit/Folding.swift: Folds": "the main thread only: the layout manager asks for glyphs there",
         "Sources/EditorKit/SuggestionGhost.swift: GhostRoom": "the main thread only: the layout manager lays out there",

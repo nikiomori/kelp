@@ -76,10 +76,13 @@ final class SyntaxHighlighter {
         let text = Worker.Text(string.copy() as? NSString ?? "")   // a copy: the text view's string keeps changing
         worker.queue.async { [weak self] in
             // When a newer text is on its way, this one is dropped and that one is parsed.
-            guard let newTree = worker.parse(edits, text, generation) else { return }
+            guard let held = worker.parse(edits, text, generation).map(Held.init) else { return }
             DispatchQueue.main.async {
+                // The tree let go goes back to the worker's queue to be freed: freeing a long text's tree walks much
+                // of it, and on the main thread that was most of a key's time in 5 MB.
+                defer { worker.free(held) }
                 guard let self, generation > self.applied else { return }
-                self.tree = newTree
+                swap(&self.tree, &held.tree)
                 self.applied = generation
                 self.parsed?()
             }
@@ -195,6 +198,12 @@ final class SyntaxHighlighter {
     }
 }
 
+/// A tree passed between the main thread and the worker's queue.
+private final class Held: @unchecked Sendable {
+    var tree: Tree?
+    init(_ tree: Tree?) { self.tree = tree }
+}
+
 /// The parser and its tree. They are used on the main thread for a short text, and on `queue` alone once the text was
 /// long.
 private final class Worker: @unchecked Sendable {
@@ -209,6 +218,10 @@ private final class Worker: @unchecked Sendable {
     private var tree: MutableTree?
 
     func setLanguage(_ language: Language) -> Bool { parser.reads(language) }
+
+    /// Frees the tree in `held` on the queue. Only `held` holds it, so the queue lets it go last, whichever thread
+    /// drops `held`.
+    func free(_ held: Held) { queue.async { held.tree = nil } }
 
     /// Applies the edits to the last tree (nil edits mean from scratch), parses the text, and returns a copy of the
     /// tree for the main thread. Returns nil without parsing when a newer text waits.

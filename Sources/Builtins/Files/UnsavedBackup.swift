@@ -43,7 +43,9 @@ final class UnsavedBackup {
     private func flush() {
         guard let text = pending else { return }
         pending = nil
-        guard text.utf8.count <= Self.limit else { return drop() }
+        // UTF-8 is never shorter than UTF-16, whose count is free, so a long text isn't counted through on the main
+        // thread.
+        guard text.utf16.count <= Self.limit, text.utf8.count <= Self.limit else { return drop() }
         stored = true
         write(.array([.string(uri), .string(workspace), .string(text)]))
     }

@@ -139,6 +139,24 @@ extension AppOfItsOwn {
         #expect(try await waitFor { kept.text == nil })
     }
 
+    /// The limit counts UTF-8 bytes: a text at it is kept, and one past it drops what was kept, even one whose UTF-16
+    /// count is under the limit.
+    @Test func unsavedTextPastTheLimitIsntKept() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        let kept = UnsavedBackup(app: rig.app, uri: "untitled:9"), limit = UnsavedBackup.limit
+        for (text, keeps) in [
+            (String(repeating: "a", count: limit), true),
+            (String(repeating: "é", count: limit / 2 + 1), false),
+            (String(repeating: "a", count: limit + 1), false)
+        ] {
+            kept.keep("short")
+            #expect(try await waitFor { kept.text == "short" })
+            kept.keep(text)
+            #expect(try await waitFor { (kept.text == text) == keeps && kept.text != "short" }, "\(text.utf8.count)")
+        }
+    }
+
     /// An untitled tab was never on disk, so a crash would take all of it. Don't Save takes the kept text too.
     @Test func anUntitledTabComesBackUntilDontSave() async throws {
         let rig = try await AppRig(files: [:])
