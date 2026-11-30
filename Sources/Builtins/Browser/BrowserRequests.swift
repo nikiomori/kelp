@@ -37,7 +37,7 @@ struct BrowserRequests {
         let page = Self.ownPage(tabs, session: owner, last: last)
         guard action == .open else {
             guard let page else { throw Self.noPage }
-            if let site = last?.sharedSite, session != nil, !allows(site) {
+            if let site = last?.sharedSite, session != nil, !app.allowsLogin(site) {
                 pages.browsed[scope] = nil
                 throw RPCError.refused("The user took back their login on \(site).")
             }
@@ -49,7 +49,7 @@ struct BrowserRequests {
         if let site = args["yourLogin"]?.string {
             // A command from outside Kelp's chats (a script, an agent in another terminal app) has no row to ask on:
             // a site not in the list is asked for here, as `--shared` always was.
-            if session == nil, !allows(site), await !Self.allowOutside(site) {
+            if session == nil, !app.allowsLogin(site), await !Self.allowOutside(site) {
                 throw RPCError.refused("The user didn't let this command use their login on \(site).")
             }
             return try await openWithLogin(site, url, scope, tabs, args)
@@ -104,11 +104,6 @@ struct BrowserRequests {
             detail: String(
                 localized: "It comes from outside Kelp’s chats and can act as you on \(site) with your cookies."),
             action: String(localized: "Allow"), cancel: String(localized: "Don’t Allow"))
-    }
-
-    /// Whether agents may still use the user's login on `site` (Settings › Browser, a page's Stop).
-    private func allows(_ site: String) -> Bool {
-        AgentSites.allowed(site, in: AgentSites.entries(app.settings[SettingKeys.agentSites])) != nil
     }
 
     /// Runs the action on the page, building the page's tab first if it wasn't built yet.
