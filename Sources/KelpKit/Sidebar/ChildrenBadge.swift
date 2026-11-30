@@ -84,6 +84,8 @@ final class ChildrenBadge: PointerControl {
         }
         count.isHidden = marks.count == nil
         count.stringValue = marks.count.map(String.init) ?? ""
+        // Its words are read only while it shows: putting them together on every row's update cost a quarter of it.
+        guard !isHidden else { return }
         let done = finished.count + kids.count { Self.status($0) == .done }
         setAccessibilityLabel(String(localized: "\(kids.count + running.count) at work, \(done) finished"))
     }

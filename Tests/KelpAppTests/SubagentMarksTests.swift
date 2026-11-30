@@ -79,3 +79,12 @@ private typealias Marks = (pips: [ChildrenBadge.Pip], count: Int?)
     card.close()
     #expect(card.shownKind == nil)
 }
+
+/// The dots say in words how many are at work and how many finished, while they show.
+@MainActor @Test func aRowsDotsSayWhatTheyCount() {
+    let badge = ChildrenBadge()
+    badge.show([kid(.working), kid(.done)], running: [run("a")], finished: [run("b")])
+    #expect(!badge.isHidden && badge.accessibilityLabel() == "3 at work, 2 finished")
+    badge.show([], running: [], finished: [])
+    #expect(badge.isHidden)
+}
