@@ -78,15 +78,7 @@ extension SessionSetup {
     /// A Claude Code `argv` with Kelp's servers file added, when the file holds any servers (the ones that are off are
     /// denied in its settings).
     func withServers(_ argv: [String], flag: String) -> [String] {
-        var out: [String] = [], index = 0
-        while index < argv.count {
-            if argv[index] == flag, index + 1 < argv.count, argv[index + 1] == serversFile.path {
-                index += 2
-                continue
-            }
-            out.append(argv[index])
-            index += 1
-        }
+        let out = Self.dropping(argv) { $0 == flag && $1 == serversFile.path }
         return ServerFiles.read(serversFile).isEmpty ? out : out + [flag, serversFile.path]
     }
 
@@ -99,15 +91,7 @@ extension SessionSetup {
     /// program.
     /// Limit: at a restart, a `-c mcp_servers.…` the person typed themselves is taken for one of Kelp's.
     func withCodexSwitches(_ argv: [String], worktreeId: String?) -> [String] {
-        var out: [String] = [], index = 0
-        while index < argv.count {
-            if argv[index] == "-c", index + 1 < argv.count, argv[index + 1].hasPrefix("mcp_servers.") {
-                index += 2
-                continue
-            }
-            out.append(argv[index])
-            index += 1
-        }
+        var out = Self.dropping(argv) { $0 == "-c" && $1.hasPrefix("mcp_servers.") }
         let off = addonsOff(worktreeId: worktreeId).off, own = AddonFiles().codexServers()
         guard !out.isEmpty else { return out }
         // A server Codex has itself stays its own: Kelp's server of the same name isn't laid over it.

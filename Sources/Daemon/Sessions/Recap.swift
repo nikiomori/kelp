@@ -58,25 +58,22 @@ extension SessionRecap: AsyncHandled {
         if let name = rec.profile, let profile = sessions.setup.profile(name, agent: manifest.id) {
             env[profile.key] = profile.dir
         }   // its own account
-        let out: Subprocess.Output
-        if let remote {
-            let run = remote.command(Self.arguments(manifest.command, conversation: conversation))
-            let argv = [remote.ssh] + remote.sshArgs(tty: false) + ["sh -c " + ShellQuote.word(run)]
-            out = try await sessions.offloads.run { [env] in
-                var env = env
-                env["PATH"] = Sessions.childPath   // read here, in the slot, since the first read runs the login shell
-                return try Subprocess.run(argv, cwd: NSHomeDirectory(), env: env, stdin: Data(), timeLimit: 90)
+        let command = manifest.command
+        let out = try await sessions.offloads.run { [env] in
+            // PATH and the agent's path are read here, in the slot, because the login PATH's first read runs the login
+            // shell.
+            var env = env
+            env["PATH"] = Sessions.childPath
+            let argv: [String]
+            if let remote {
+                let run = remote.command(Self.arguments(command, conversation: conversation))
+                argv = [remote.ssh] + remote.sshArgs(tty: false) + ["sh -c " + ShellQuote.word(run)]
+            } else {
+                argv = Self.arguments(try LoginPath.resolve(command), conversation: conversation)
             }
-        } else {
-            let command = manifest.command
-            out = try await sessions.offloads.run { [env] in
-                // PATH is read in the slot here too, because the login PATH's first read runs the login shell.
-                var env = env
-                env["PATH"] = Sessions.childPath
-                let argv = Self.arguments(try LoginPath.resolve(command), conversation: conversation)
-                // stdin is given, because otherwise -p waits 3 s for it
-                return try Subprocess.run(argv, cwd: cwd, env: env, stdin: Data(), timeLimit: 90)
-            }
+            // stdin is given, because otherwise -p waits 3 s for it
+            return try Subprocess.run(
+                argv, cwd: remote == nil ? cwd : NSHomeDirectory(), env: env, stdin: Data(), timeLimit: 90)
         }
         let line =
             String(decoding: out.stdout, as: UTF8.self).split(whereSeparator: \.isNewline).first

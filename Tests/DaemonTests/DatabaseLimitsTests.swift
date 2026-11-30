@@ -68,3 +68,13 @@ import os
         _ = try await DatabaseEngines.answer(URLRequest(url: file), from: "cloud", limit: 99)
     }
 }
+
+/// A mysql or duckdb failure is a refused change when it names the read-only run, else its first line, else the client.
+@Test(arguments: [
+    ("ERROR 1792: Cannot execute statement in a READ ONLY transaction.\n", DatabaseFailure.change),
+    ("ERROR 1146: Table 'x' doesn't exist\nmore\n", .failed("ERROR 1146: Table 'x' doesn't exist")),
+    ("", .failed("mysql failed"))
+])
+func aClientsFailureIsReadFromWhatItSaid(said: String, failure: DatabaseFailure) {
+    #expect(DatabaseEngines.failure(said, readOnly: "READ ONLY transaction", client: "mysql") == failure)
+}

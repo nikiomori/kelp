@@ -44,9 +44,7 @@ extension Forges {
         let url: String
         switch try await offloads.run({ self.forge(path) }) {
         case .bitbucket:
-            guard let slug = try await offloads.run({ BitbucketClient.slug(cwd: path) }),
-                let client = try await bitbucketClient()
-            else { throw Self.bitbucketNeedsCredentials }
+            let (client, slug) = try await bitbucket(path)
             url = try await client.createPR(
                 workspace: slug.workspace, repo: slug.repo, title: title, body: body, source: branch, destination: base)
         case .gitlab:
@@ -310,9 +308,7 @@ extension GitHubPRs: AsyncHandled {
         let (_, path) = try forges.store.repoPath(worktreeId: worktreeId, repoId: repoId), filter = filter
         switch try await forges.offloads.run({ forges.forge(path) }) {
         case .bitbucket:
-            guard let slug = try await forges.offloads.run({ BitbucketClient.slug(cwd: path) }),
-                let bb = try await forges.bitbucketClient()
-            else { throw Forges.bitbucketNeedsCredentials }
+            let (bb, slug) = try await forges.bitbucket(path)
             return try await bb.pullRequests(workspace: slug.workspace, repo: slug.repo)
         case .gitlab:
             return try await forges.offloads.run { try GitLab.mergeRequests(cwd: path, mine: filter == .mine) }
@@ -347,9 +343,7 @@ extension GitHubPRMerge: AsyncHandled {
         case .bitbucket:
             // Only Bitbucket's API is used here, because gh would look for the number on whatever GitHub repository
             // it found.
-            guard let slug = try await forges.offloads.run({ BitbucketClient.slug(cwd: workspace.path) }),
-                let bb = try await forges.bitbucketClient()
-            else { throw Forges.bitbucketNeedsCredentials }
+            let (bb, slug) = try await forges.bitbucket(workspace.path)
             try await bb.merge(workspace: slug.workspace, repo: slug.repo, id: number)
         case .gitlab:
             try await forges.offloads.run {

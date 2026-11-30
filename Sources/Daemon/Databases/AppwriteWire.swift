@@ -110,8 +110,8 @@ struct AppwriteWire: DatabaseRunner {
             return DatabaseRows(columns: ["count"], rows: [[String(answer["total"] as? Int ?? 0)]], total: 1)
         }
         if let names = select.columns { queries.append(["method": "select", "values": names]) }
-        for (column, ascending) in select.orders {
-            queries.append(["method": ascending ? "orderAsc" : "orderDesc", "attribute": column])
+        for order in select.orders {
+            queries.append(["method": order.ascending ? "orderAsc" : "orderDesc", "attribute": order.column])
         }
         queries.append(["method": "limit", "values": [min(select.limit ?? DatabaseEngines.keep, DatabaseEngines.keep)]])
         if let offset = select.offset { queries.append(["method": "offset", "values": [offset]]) }
@@ -190,7 +190,7 @@ struct AppwriteWire: DatabaseRunner {
         case .update(let table, let set, let condition):
             let kinds = try await kinds(endpoint, table)
             var data: [String: Any] = [:]
-            for (column, value) in set { data[column] = kinds.value(value, column) }
+            for each in set { data[each.column] = kinds.value(each.value, each.column) }
             let found = try await ids(endpoint, table, condition, kinds)
             for id in found {
                 _ = try await call(

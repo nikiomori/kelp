@@ -32,9 +32,7 @@ final class SettingsStore: Sendable {
     }
 
     var values: [String: JSONValue] { state.withLock { $0 }.values }
-    var all: JSONValue { .object(values) }
     subscript(key: String) -> JSONValue? { state.withLock { $0 }.values[key] }
-    func number(_ key: String) -> Double? { self[key]?.number }
     /// A declared setting: its value in settings.json, else its default.
     subscript<Value>(_ setting: Setting<Value>) -> Value { setting.read(self[setting.key]) }
 

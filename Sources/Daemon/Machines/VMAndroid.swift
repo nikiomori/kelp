@@ -35,11 +35,7 @@ extension VMService {
                 throw RPCError.internalError(
                     "avdmanager: " + String(decoding: made.stderr + made.stdout, as: UTF8.self))
             }
-            try next(machine, .starting)
-            try await blocking {
-                try startHelper(machine)
-                try check(ask(machine.name, .init(op: .start), wait: 620))
-            }
+            try await boot(machine)
         }
     }
 }

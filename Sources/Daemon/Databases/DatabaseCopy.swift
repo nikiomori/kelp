@@ -33,12 +33,11 @@ extension Databases {
             }
             // Reach the source as a query would, so a password still in another app's keychain is read now
             let near = try await offloads.run { [self] in try reach(source, worktreeId) }
-            let copied = database + "_" + suffix, pg = DatabaseInfo.Engine.postgres
+            let copied = database + "_" + suffix
             var maintenance = near   // nobody may be connected to a template, this connection included
             maintenance.database.database = "postgres"
             do {
-                _ = try await DatabaseEngines.write(
-                    maintenance, "CREATE DATABASE \(pg.quoted(copied)) TEMPLATE \(pg.quoted(database))", off: offloads)
+                _ = try await DatabaseEngines.write(maintenance, Self.copySQL(copied, from: database), off: offloads)
             } catch let failure as DatabaseFailure { throw RPCError.invalidParams(failure.message) }
             var db = Self.asCopy(source.database, of: name, for: worktreeId)
             db.name = name + "_" + suffix
@@ -47,10 +46,9 @@ extension Databases {
             let password = near.password, kept = db
             do { return try await offloads.run { [self] in try save(worktreeId, kept, password: password) } } catch {
                 // The copy wasn't saved, so it is dropped, or the next copy would fail with "already exists"
-                do {
-                    _ = try await DatabaseEngines.write(
-                        maintenance, "DROP DATABASE \(pg.quoted(copied))", off: offloads)
-                } catch { Log.store.error("dropping \(copied) after its save failed: \(error)") }
+                do { _ = try await DatabaseEngines.write(maintenance, Self.dropSQL(copied), off: offloads) } catch {
+                    Log.store.error("dropping \(copied) after its save failed: \(error)")
+                }
                 throw error
             }
         case .mysql, .appwrite:
@@ -168,8 +166,7 @@ extension Databases {
         }
         var maintenance = databaseConnection
         maintenance.database.database = "postgres"
-        _ = try await DatabaseEngines.write(
-            maintenance, "DROP DATABASE IF EXISTS \(DatabaseInfo.Engine.postgres.quoted(database))", off: offloads)
+        _ = try await DatabaseEngines.write(maintenance, Self.dropSQL(database), off: offloads)
     }
 
     /// Forgets what Kelp keeps of a copy. For a copy added by hand, that is its own entry and password. Otherwise it is

@@ -30,19 +30,6 @@ final class SessionProcesses: Sendable {
         return owner
     }
 
-    private func sessionProcesses() -> (owner: [Int32: String], rows: [Int32: (cpu: Double, rss: Int)]) {
-        let owner = owners()
-        var rows: [Int32: (cpu: Double, rss: Int)] = [:]
-        guard !owner.isEmpty else { return ([:], [:]) }
-        let ps = Subprocess.printed(["/bin/ps", "-axo", "pid=,pcpu=,rss="], path: "/bin:/usr/bin", timeout: 3) ?? ""
-        for line in ps.split(whereSeparator: \.isNewline) {
-            let fields = line.split(separator: " ")
-            guard fields.count == 3, let pid = Int32(fields[0]) else { continue }
-            rows[pid] = (Double(fields[1]) ?? 0, (Int(fields[2]) ?? 0) * 1024)
-        }
-        return (owner, rows)
-    }
-
     /// The ports a workspace's sessions listen on. They are read every 3 s while the window shows, so they come from
     /// the kernel, because lsof and ps cost 2 % of a core for as long as Kelp is open.
     func ports(worktree wid: String) -> [Port] {
@@ -53,7 +40,7 @@ final class SessionProcesses: Sendable {
         var out: [Int: Port] = [:]
         for (pid, session) in owners(worktree: wid).sorted(by: { $0.key < $1.key }) {
             for port in Self.listening(pid) where out[port] == nil {
-                out[port] = Port(port: port, pid: pid, command: Self.name(of: pid), session: session)
+                out[port] = Port(port: port, pid: pid, command: PTY.name(of: pid) ?? "", session: session)
             }
         }
         return out.values.sorted { $0.port < $1.port }
@@ -85,14 +72,17 @@ final class SessionProcesses: Sendable {
         }
     }
 
-    private static func name(of pid: Int32) -> String {
-        var name = [CChar](repeating: 0, count: 256)
-        return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cBuffer: name) : ""
-    }
-
     /// CPU (ps's %, summed over the session's processes; 100 = one core) and resident memory per live session.
     func usage() -> [Usage] {
-        let (owner, rows) = sessionProcesses()
+        let owner = owners()
+        guard !owner.isEmpty else { return [] }
+        var rows: [Int32: (cpu: Double, rss: Int)] = [:]
+        let ps = Subprocess.printed(["/bin/ps", "-axo", "pid=,pcpu=,rss="], path: "/bin:/usr/bin", timeout: 3) ?? ""
+        for line in ps.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: " ")
+            guard fields.count == 3, let pid = Int32(fields[0]) else { continue }
+            rows[pid] = (Double(fields[1]) ?? 0, (Int(fields[2]) ?? 0) * 1024)
+        }
         var by: [String: Usage] = [:]
         for (pid, sid) in owner {
             guard let row = rows[pid] else { continue }

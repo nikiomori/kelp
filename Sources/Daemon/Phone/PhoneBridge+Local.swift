@@ -137,12 +137,10 @@ extension PhoneBridge {
         } catch { retryWithdrawal(error) }
     }
 
-    private func retryWithdrawal(_ error: Error? = nil) {
-        if let error {
-            let why = "Couldn’t remove the phone’s Tailscale route: " + error.rpcMessage
-            cleanupError = why
-            Log.session.error("\(why, privacy: .public)")
-        }
+    private func retryWithdrawal(_ error: Error) {
+        let why = "Couldn’t remove the phone’s Tailscale route: " + error.rpcMessage
+        cleanupError = why
+        Log.session.error("\(why, privacy: .public)")
         // A disconnected profile can be selected again while Phone stays off.
         guard !stopping.withLock({ $0 }) else { return }
         cleanupRetry?.cancel()

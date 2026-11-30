@@ -148,14 +148,9 @@ struct MySQLRun: DatabaseRunner {
         let script = Self.script(statements)
         let env = DatabaseEngines.environment(["MYSQL_PWD": databaseConnection.password])
         let out = try program(argv, env: env, script: script, timeout: timeout)
-        guard out.status == 0, !out.timedOut else {
-            if out.timedOut { throw DatabaseFailure.failed("No answer from \(db.name) in \(Int(timeout)) s.") }
-            let said = String(decoding: out.stderr, as: UTF8.self)
-            if said.contains("READ ONLY transaction") { throw DatabaseFailure.change }
-            throw DatabaseFailure.failed(
-                said.split(whereSeparator: \.isNewline).first.map(String.init) ?? "mysql failed")
+        try DatabaseEngines.checked(out, name: db.name, timeout: "No answer from \(db.name) in \(Int(timeout)) s.") {
+            DatabaseEngines.failure($0, readOnly: "READ ONLY transaction", client: "mysql")
         }
-        try DatabaseEngines.whole(out, db.name)
         return String(decoding: out.stdout, as: UTF8.self)
             .components(separatedBy: "\(marker)\n\(marker)\n").dropLast().map { $0 }
     }

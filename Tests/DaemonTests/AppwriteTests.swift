@@ -27,7 +27,9 @@ import Testing
                     condition: .all([.test("notEqual", "a", [.text("x")]), .test("notEqual", "a", [.text("y")])]))))
     #expect(
         try AppwriteSQL.parse(#"UPDATE "t" SET "b" = 'o''k', "c" = NULL WHERE "$id" = 'r1'"#)
-            == .update("t", [("b", .text("o'k")), ("c", .null)], .test("equal", "$id", [.text("r1")])))
+            == .update(
+                "t", [.init(column: "b", value: .text("o'k")), .init(column: "c", value: .null)],
+                .test("equal", "$id", [.text("r1")])))
     #expect(
         try AppwriteSQL.parse(#"INSERT INTO "t" ("a", "n") VALUES ('x', 3), ('y', -1.5)"#)
             == .insert(

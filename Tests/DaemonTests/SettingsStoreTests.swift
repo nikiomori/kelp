@@ -48,7 +48,7 @@ private func home() throws -> URL {
 @Test func aFreshHomeStartsEmptyAndWritesTheFile() throws {
     let d = try home()
     let s = SettingsStore(root: d)
-    #expect(s.all == .object([:]))
+    #expect(s.values.isEmpty)
     #expect(FileManager.default.fileExists(atPath: d.appendingPathComponent("settings.json").path))
 }
 
@@ -57,7 +57,7 @@ private func home() throws -> URL {
     let s = SettingsStore(root: d)
     _ = try s.set("editor.fontSize", .int(14))
     _ = try s.set("theme", .string("nord"))
-    #expect(s.number("editor.fontSize") == 14)
+    #expect(s["editor.fontSize"]?.number == 14)
     _ = try s.set("editor.fontSize", .null)
     #expect(s["editor.fontSize"] == nil && s["theme"] == .string("nord"))
     #expect(SettingsStore(root: d)["theme"] == .string("nord"))   // it was written, not only held
@@ -68,7 +68,7 @@ private func home() throws -> URL {
     _ = try s.set("a", .int(2))
     _ = try s.set("b", .double(2.5))
     _ = try s.set("c", .string("x"))
-    #expect(s.number("a") == 2 && s.number("b") == 2.5 && s.number("c") == nil && s.number("missing") == nil)
+    #expect(s["a"]?.number == 2 && s["b"]?.number == 2.5 && s["c"]?.number == nil && s["missing"]?.number == nil)
 }
 
 @Test func aHandEditIsPickedUpButOurOwnWriteIsNot() throws {
@@ -147,7 +147,7 @@ private func home() throws -> URL {
     _ = try s.set("sessions.hibernateMinutes", .int(5))
     s.file.lock()   // a write in progress
     let read = DispatchSemaphore(value: 0)
-    Thread.detachNewThread { if s.number("sessions.hibernateMinutes") == 5 { read.signal() } }
+    Thread.detachNewThread { if s["sessions.hibernateMinutes"]?.number == 5 { read.signal() } }
     #expect(read.wait(timeout: .now() + 2 * testSlowness) == .success)
     s.file.unlock()
 }

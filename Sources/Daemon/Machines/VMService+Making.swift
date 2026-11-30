@@ -76,14 +76,7 @@ extension VMService {
         // This comes after machine.json is written, because a step finds the machine by that file. Without the file a
         // step notes nothing, since the machine reads as deleted.
         step(machine, kind == .macos && given == nil ? .asking : .starting)
-        Task.detached {
-            switch kind {
-            case .macos: await self.makeMac(machine, ipsw: given)
-            case .android: await self.makeAndroid(machine)
-            case .ios: await self.makeIOS(machine)
-            case .linux: await self.make(machine, image, raw: given)
-            }
-        }
+        beginMaking(machine, from: given)
         return info(machine)
     }
 
@@ -115,7 +108,7 @@ extension VMService {
         guard step(machine, at, detail) else { throw CancellationError() }
     }
 
-    func make(_ machine: VMMachine, _ image: VMImage, raw given: URL? = nil) async {
+    func make(_ machine: VMMachine, _ image: VMImage, raw given: URL?) async {
         await making(machine) {
             let raw: URL
             if let given {
@@ -125,10 +118,28 @@ extension VMService {
             }
             try next(machine, .disk)
             try await blocking { try makeFolder(machine, from: raw) }
-            try next(machine, .starting)
-            try await blocking {
-                try startHelper(machine)
-                try check(ask(machine.name, .init(op: .start), wait: 620))
+            try await boot(machine)
+        }
+    }
+
+    /// Notes `step` and starts the machine's kelp-vm, waiting up to `wait` seconds for it to boot.
+    func boot(_ machine: VMMachine, _ step: VMStep = .starting, wait: TimeInterval = 620) async throws {
+        try next(machine, step)
+        try await blocking {
+            try startHelper(machine)
+            try check(ask(machine.name, .init(op: .start), wait: wait))
+        }
+    }
+
+    /// Starts making `vm` from its source (`given`: a Linux disk or a macOS restore image of the user's own), off the
+    /// caller.
+    func beginMaking(_ vm: VMMachine, from given: URL?) {
+        Task.detached {
+            switch vm.kind {
+            case .macos: await self.makeMac(vm, ipsw: given)
+            case .android: await self.makeAndroid(vm)
+            case .ios: await self.makeIOS(vm)
+            case .linux: if let image = VMImage.named(vm.image) { await self.make(vm, image, raw: given) }
             }
         }
     }

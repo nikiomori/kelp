@@ -76,11 +76,7 @@ final class Watches: Sendable {
         // If the daemon stopped every watch while this one was being added, this one goes too, rather than run on
         // unseen.
         if closed.withLock({ $0 }) {
-            let late = entries.withLock { byKey in
-                defer { byKey = [:] }
-                return byKey
-            }
-            _ = late
+            stopAll()
             return
         }
         if new {
@@ -92,25 +88,17 @@ final class Watches: Sendable {
         }
     }
 
-    func stop(_ key: Key, conn: Int) {
-        let gone = entries.withLock { byKey -> Entry? in
-            guard var entry = byKey[key] else { return nil }
-            entry.watchers.remove(conn)
-            if entry.watchers.isEmpty {
-                byKey[key] = nil
-                return entry
-            }
-            byKey[key] = entry
-            return nil
-        }
-        _ = gone   // its scheduled read finds it gone; its hold on a file stream goes with it
-    }
+    func stop(_ key: Key, conn: Int) { leave(conn) { $0 == key } }
 
     /// Stops every watch of a connection that went away.
-    func drop(_ conn: Int) {
+    func drop(_ conn: Int) { leave(conn) { _ in true } }
+
+    /// Takes the connection off the watches of the keys `picked` picks. A watch left without watchers ends: its
+    /// scheduled read finds it gone.
+    private func leave(_ conn: Int, where picked: @Sendable (Key) -> Bool) {
         let gone = entries.withLock { byKey -> [Entry] in
             var out: [Entry] = []
-            for (key, var entry) in byKey where entry.watchers.contains(conn) {
+            for (key, var entry) in byKey where picked(key) && entry.watchers.contains(conn) {
                 entry.watchers.remove(conn)
                 if entry.watchers.isEmpty {
                     byKey[key] = nil

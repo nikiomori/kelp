@@ -249,9 +249,13 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
 
     /// The program in the foreground when it isn't the one the PTY started (a shell running `npm run dev`, vim…).
     var foregroundProgram: String? {
-        guard let pg = foregroundGroup else { return nil }
+        foregroundGroup.map { Self.name(of: $0) ?? "a program" }
+    }
+
+    /// A process's name, or nil for one that's gone.
+    static func name(of pid: pid_t) -> String? {
         var name = [CChar](repeating: 0, count: 256)
-        return proc_name(pg, &name, UInt32(name.count)) > 0 ? String(cBuffer: name) : "a program"
+        return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cBuffer: name) : nil
     }
 
     /// The foreground's process group (its leader's pid) when it isn't the program the PTY started.

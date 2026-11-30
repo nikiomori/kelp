@@ -116,13 +116,16 @@ extension SessionSetup {
     /// The argv without this home's skill folders and Kelp's sentence, for choosing them again.
     static func withoutSkills(_ argv: [String], root: URL, flag: String, contextFlag: String?) -> [String] {
         let dir = Paths.agentSkills(in: root).path
+        return dropping(argv) {
+            ($0 == flag && Paths.inside($1, dir)) || ($0 == contextFlag && $1.hasPrefix(kelpIntro))
+        }
+    }
+
+    /// The argv without the flag–value pairs `pair` picks (an argument and the one after it).
+    static func dropping(_ argv: [String], pair: (String, String) -> Bool) -> [String] {
         var out: [String] = [], index = 0
         while index < argv.count {
-            let next = index + 1 < argv.count ? argv[index + 1] : nil
-            if let next,
-                (argv[index] == flag && Paths.inside(next, dir))
-                    || (argv[index] == contextFlag && next.hasPrefix(kelpIntro))
-            {
+            if index + 1 < argv.count, pair(argv[index], argv[index + 1]) {
                 index += 2
                 continue
             }

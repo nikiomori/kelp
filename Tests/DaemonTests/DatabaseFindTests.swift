@@ -47,6 +47,22 @@ import Testing
     #expect(found[1].database.name == "shop-2" && found[2].database.name == "shop-3")
 }
 
+/// A container's environment names its login the way its image reads it: Postgres's user is its database too, and
+/// MySQL's root has its own password.
+@Test func aContainersEnvironmentNamesItsLogin() {
+    typealias Login = (user: String, password: String?, database: String?)
+    let cases: [(DatabaseInfo.Engine, [String: String], Login)] = [
+        (.postgres, [:], ("postgres", nil, "postgres")),
+        (.postgres, ["POSTGRES_USER": "app", "POSTGRES_PASSWORD": "pw"], ("app", "pw", "app")),
+        (.mysql, ["MYSQL_ROOT_PASSWORD": "r", "MYSQL_PASSWORD": "u", "MYSQL_DATABASE": "shop"], ("root", "r", "shop")),
+        (.mysql, ["MARIADB_USER": "app", "MYSQL_ROOT_PASSWORD": "r", "MARIADB_PASSWORD": "u"], ("app", "u", nil))
+    ]
+    for (engine, env, want) in cases {
+        let login = engine.login(env)
+        #expect(login.user == want.user && login.password == want.password && login.database == want.database)
+    }
+}
+
 /// What compose fills in for each form of a variable; nil where compose would refuse to start.
 @Test func composeVariablesFillInAsComposeFillsThem() {
     let env = ["SET": "x", "EMPTY": ""]
