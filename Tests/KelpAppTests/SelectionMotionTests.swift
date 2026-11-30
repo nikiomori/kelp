@@ -67,9 +67,9 @@ import Testing
     #expect(!mark.isHidden)
     mark.unread = false
     #expect(mark.isHidden)
-    let ghost = parent.subviews.first { $0 !== mark }
+    let ghost = parent.ghosts.first
     #expect(ghost != nil)
-    #expect(ghost?.alphaValue ?? 1 < 1 || ghost?.layer?.animationKeys()?.isEmpty == false)
+    #expect(ghost?.animation(forKey: "opacity") != nil)
 }
 
 /// The context ring fills on the scale (`Motion.base`), not on a bare layer's quarter second.
