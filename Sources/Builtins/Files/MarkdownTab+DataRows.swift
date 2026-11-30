@@ -83,12 +83,9 @@ extension MarkdownTab {
             guard !names.isEmpty else {
                 return Banner.show(String(localized: "Nothing on this page takes a column of a table yet."))
             }
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.canCreateDirectories = true
-            panel.prompt = String(localized: "Export Here")
-            guard await runSheet(panel) == .OK, let folder = panel.url else { return }
+            guard let folder = await chooseFolder(prompt: String(localized: "Export Here"), canCreate: true) else {
+                return
+            }
             for (i, row) in names.enumerated() {
                 runJS("window.kelpRow?.(\(i + 1))")
                 let name = DataRows.name([row], index: i + 1)

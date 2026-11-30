@@ -133,17 +133,12 @@ final class AddonSheet: NSObject, NSTextFieldDelegate {
     @objc private func confirmed() { window.sheetParent?.endSheet(window, returnCode: .OK) }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = String(localized: "Choose")
-        panel.beginSheetModal(for: window) { [weak self] answer in
-            // AppKit calls back on the main thread.
-            MainActor.assumeIsolated {
-                guard answer == .OK, let self, let url = panel.url else { return }
-                self.field.stringValue = url.path
-                self.show()
+        Task {
+            guard let url = await DesignKit.chooseFolder(prompt: String(localized: "Choose"), on: window) else {
+                return
             }
+            field.stringValue = url.path
+            show()
         }
     }
 

@@ -90,13 +90,8 @@ extension MarkdownTab {
     /// asks whether its slides are editable. nil when the user cancels.
     static func askWhere(_ format: PageExport, name: String) async -> (to: URL, editable: Bool)? {
         guard let type = format.type else {
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.canCreateDirectories = true
-            panel.prompt = String(localized: "Export Here")
-            guard await runSheet(panel) == .OK, let chosen = panel.url else { return nil }
-            return (chosen, false)
+            let chosen = await chooseFolder(prompt: String(localized: "Export Here"), canCreate: true)
+            return chosen.map { ($0, false) }
         }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [type]

@@ -25,11 +25,28 @@ public func runSheet(_ sheet: NSWindow) async -> NSApplication.ModalResponse {
     return await withCheckedContinuation { c in window.beginSheet(sheet) { c.resume(returning: $0) } }
 }
 
-/// Runs a save panel as a sheet on the front window and waits.
+/// Runs a save panel as a sheet on the front window, or on `window`, and waits.
 @MainActor
-public func runSheet(_ savePanel: NSSavePanel) async -> NSApplication.ModalResponse {
-    guard let window = sheetWindow else { return savePanel.runModal() }
+public func runSheet(_ savePanel: NSSavePanel, on window: NSWindow? = nil) async -> NSApplication.ModalResponse {
+    guard let window = window ?? sheetWindow else { return savePanel.runModal() }
     return await withCheckedContinuation { c in savePanel.beginSheetModal(for: window) { c.resume(returning: $0) } }
+}
+
+/// Asks for a folder in an open panel, run as a sheet as `runSheet` runs a save panel, and waits: nil when cancelled.
+/// It opens in `directory` if given, and offers New Folder with `canCreate`.
+@MainActor
+public func chooseFolder(
+    prompt: String, message: String = "", from directory: URL? = nil, canCreate: Bool = false,
+    on window: NSWindow? = nil
+) async -> URL? {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = canCreate
+    panel.prompt = prompt
+    panel.message = message
+    if let directory { panel.directoryURL = directory }
+    return await runSheet(panel, on: window) == .OK ? panel.url : nil
 }
 
 /// Asks a one-field question (rename, go to line…).
