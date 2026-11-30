@@ -173,25 +173,33 @@ final class EditorArea: NSViewController {
 
     /// The panes on show, kept to tell a change of shape from a tab moving.
     private var shownPanes: Set<String>?
+    /// The pane tree on show (`render`).
+    private var shownRoot: LayoutNode?
     func render() {
         // A pane opened, closed or zoomed: everything in the area changes place at once, so it fades into its new shape.
         let panes = Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? []).union(zoomed.map { [$0] } ?? [])
         if let shownPanes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
-        view.subviews.forEach { $0.removeFromSuperview() }
         guard var root = layout.root, !layout.allTabs.isEmpty else {
+            view.subviews.forEach { $0.removeFromSuperview() }
+            shownRoot = nil
             showStart()
             return
         }
-        start = nil
         if let zoomedGroup = zoomed, layout.groups[zoomedGroup] != nil, root.sessions.count > 1 {
             root = .pane(zoomedGroup)
         } else {
             zoomed = nil
         }
         if zoomed == nil, let sizes = layout.sizes { layout.sizes = sizes.filter { root.splitKeys.contains($0.key) } }
-        let rootView = build(root)
-        view.pin(rootView)
+        // The same panes are refreshed where they stand. Building them again moved every pane into new split views,
+        // and AppKit keeps what each view worked out from its old parents: each tab opened or closed left entries.
+        if root != shownRoot || start != nil {
+            view.subviews.forEach { $0.removeFromSuperview() }
+            view.pin(build(root))
+            shownRoot = root
+        }
+        start = nil
         // Build the focused group now and the others one per run-loop turn, because restoring a browser, files and
         // terminals together would otherwise hold the main thread for 100–200 ms. A newer render takes over the rest.
         renders += 1
