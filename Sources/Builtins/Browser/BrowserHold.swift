@@ -102,7 +102,7 @@ extension BrowserTab {
             )
         }
         if let site = loginSite {
-            guard app.allowsLogin(site) else {
+            guard Self.allowsLogin(site, in: app) else {
                 return (
                     String(localized: "Agents no longer use your login on \(site)"),
                     loginStopped != nil ? String(localized: "Undo") : String(localized: "Take Over"),
@@ -121,14 +121,12 @@ extension BrowserTab {
     }
 }
 
-extension AppModel {
-    /// Whether agents may still use the user's login on `site` (Settings › Browser, a page's Stop).
-    func allowsLogin(_ site: String) -> Bool {
-        AgentSites.allowed(site, in: AgentSites.entries(settings[SettingKeys.agentSites])) != nil
-    }
-}
-
 extension BrowserTab {
+    /// Whether agents may still use the user's login on `site` (Settings › Browser, a page's Stop).
+    static func allowsLogin(_ site: String, in app: AppModel) -> Bool {
+        AgentSites.allowed(site, in: AgentSites.entries(app.settings[SettingKeys.agentSites])) != nil
+    }
+
     /// The strip's button: Done on an agent's question, Stop or Undo on a page with the user's login, else Take Over
     /// or Hand Back.
     func toggleTakeOver() {
@@ -144,7 +142,7 @@ extension BrowserTab {
     func stopOrUndoLogin() -> Bool {
         guard let site = loginSite, drive?.takenOver != true else { return false }
         let change: SettingsAgentSite
-        if app.allowsLogin(site) {
+        if Self.allowsLogin(site, in: app) {
             loginStopped = app.settings[SettingKeys.agentSites].first { $0["site"]?.string == site }
             change = SettingsAgentSite(site: site)
         } else if let stopped = loginStopped {

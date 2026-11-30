@@ -37,7 +37,7 @@ struct BrowserRequests {
         let page = Self.ownPage(tabs, session: owner, last: last)
         guard action == .open else {
             guard let page else { throw Self.noPage }
-            if let site = last?.sharedSite, session != nil, !app.allowsLogin(site) {
+            if let site = last?.sharedSite, session != nil, !BrowserTab.allowsLogin(site, in: app) {
                 pages.browsed[scope] = nil
                 throw RPCError.refused("The user took back their login on \(site).")
             }
@@ -49,7 +49,7 @@ struct BrowserRequests {
         if let site = args["yourLogin"]?.string {
             // A command from outside Kelp's chats (a script, an agent in another terminal app) has no row to ask on:
             // a site not in the list is asked for here, as `--shared` always was.
-            if session == nil, !app.allowsLogin(site), await !Self.allowOutside(site) {
+            if session == nil, !BrowserTab.allowsLogin(site, in: app), await !Self.allowOutside(site) {
                 throw RPCError.refused("The user didn't let this command use their login on \(site).")
             }
             return try await openWithLogin(site, url, scope, tabs, args)
