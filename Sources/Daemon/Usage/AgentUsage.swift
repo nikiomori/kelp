@@ -53,11 +53,32 @@ final class AgentUsage: Sendable {
         self.conversations = Conversations(
             history: root.appendingPathComponent("history"), settings: settings, openProbes: probes, remotes: remotes)
         // A parser or price change bumps the number in the name, so everything is read again.
-        self.usageIndex = UsageIndex(cache: root.appendingPathComponent("usage-index-3.json"))
-        self.agentIndexes = Dictionary(
+        let others = Dictionary(
             uniqueKeysWithValues: UsageFormat.allCases.filter { $0 != .claude }.map {
-                ($0, UsageIndex(cache: root.appendingPathComponent("usage-index-\($0.rawValue)-2.json"), format: $0))
+                ($0, "usage-index-\($0.rawValue)-2.json")
             })
+        self.usageIndex = UsageIndex(cache: root.appendingPathComponent(Self.claudeIndex))
+        self.agentIndexes = Dictionary(
+            uniqueKeysWithValues: others.map {
+                ($0.key, UsageIndex(cache: root.appendingPathComponent($0.value), format: $0.key))
+            })
+        Self.dropOldIndexes(in: root, keeping: Set(others.values).union([Self.claudeIndex]))
+    }
+
+    private static let claudeIndex = "usage-index-3.json"
+
+    /// Removes the indexes an older parser or price left behind (usage-index-2.json once it is 3): nothing reads them
+    /// again, and the last of each was megabytes.
+    static func dropOldIndexes(in root: URL, keeping: Set<String>) {
+        let names = Log.session.attempt("listing \(root.path)") {
+            try FileManager.default.contentsOfDirectory(atPath: root.path)
+        }
+        for name in names ?? []
+        where name.hasPrefix("usage-index") && name.hasSuffix(".json") && !keeping.contains(name) {
+            Log.session.attempt("removing the old usage index \(name)") {
+                try FileManager.default.removeItem(at: root.appendingPathComponent(name))
+            }
+        }
     }
 
     /// Where the agents keep their conversations, including those of account profiles (`Conversations.roots`).

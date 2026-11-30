@@ -127,3 +127,18 @@ import Testing
     idle.readings = [.init(kind: "session", percent: 90, resets: "in 5m")]   // reset 5 minutes after the reading
     #expect(idle.due(every: 600, now: now))
 }
+
+/// The usage indexes an older parser left (a lower number in the name) go when the daemon starts; the ones in use and
+/// any other file stay.
+@Test func oldUsageIndexesAreRemoved() throws {
+    let root = tmp()
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let names = [
+        "usage-index-2.json", "usage-index-3.json", "usage-index-codex-1.json", "usage-index-codex-2.json",
+        "usage-index.json", "notes.json", "usage-index-3.json.part"
+    ]
+    for name in names { FileManager.default.createFile(atPath: root.appendingPathComponent(name).path, contents: nil) }
+    AgentUsage.dropOldIndexes(in: root, keeping: ["usage-index-3.json", "usage-index-codex-2.json"])
+    let left = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
+    #expect(left == ["notes.json", "usage-index-3.json", "usage-index-3.json.part", "usage-index-codex-2.json"])
+}
