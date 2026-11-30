@@ -39,11 +39,7 @@ final class CommandOutput: NSViewController {
         text.setHuggingPriority(.required, for: .vertical)
         let line = NSBox()
         line.boxType = .separator
-        let stack = NSStackView(views: [text, line, output()])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 0
-        for x in stack.arrangedSubviews { x.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        let stack = bars(text, line, output())
         stack.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
         view = stack
         preferredContentSize = stack.fittingSize   // without this the popover keeps its own size, whatever the text

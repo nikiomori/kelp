@@ -93,10 +93,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         weight.setContentCompressionResistancePriority(.required, for: .vertical)
         weight.setContentHuggingPriority(.required, for: .vertical)
         weight.isHidden = true
-        let column = NSStackView(views: [header, failureBar, filterBar, weight, scroll, foot])
-        column.orientation = .vertical
-        column.spacing = 0
-        for part in column.arrangedSubviews { part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        let column = bars(header, failureBar, filterBar, weight, scroll, foot)
         let root = NSView()
         root.pin(column)
         empty.place(in: root, under: header)

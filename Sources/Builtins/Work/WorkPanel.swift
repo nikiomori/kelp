@@ -107,11 +107,7 @@ final class WorkPanel: NSViewController {
         for row in [summaryRow, controls, icicleRow, chipsRow, headingRow] {
             row.setHuggingPriority(.defaultHigh, for: .vertical)
         }
-        let column = NSStackView(views: [header, summaryRow, controls, mapColumn, stepsColumn])
-        column.orientation = .vertical
-        column.spacing = 0
-        column.alignment = .leading
-        for part in column.arrangedSubviews { part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        let column = bars(header, summaryRow, controls, mapColumn, stepsColumn)
         let root = NSView()
         root.pin(column)
         empty.place(in: root, under: header)

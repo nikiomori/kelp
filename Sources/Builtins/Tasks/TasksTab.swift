@@ -84,13 +84,9 @@ final class TasksController: NSViewController {
         boardLoading.place(in: content)
         let root = NSView()
         // The bars over the rows are as tall as what they say, and take no room while hidden.
-        let bars = NSStackView(views: [failureBar, proposals])
-        bars.orientation = .vertical
-        bars.spacing = 0
-        bars.detachesHiddenViews = true
+        let bars = DesignKit.bars(failureBar, proposals)
         // With both bars hidden it takes no height, so the rows start at the top.
         bars.setHuggingPriority(.required, for: .vertical)
-        for part in [failureBar, proposals] { part.widthAnchor.constraint(equalTo: bars.widthAnchor).isActive = true }
         for part in [bar, sourceScroll, rule, bars, content] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
