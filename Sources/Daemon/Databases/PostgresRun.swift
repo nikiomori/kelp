@@ -255,10 +255,6 @@ struct PostgresRun: DatabaseRunner {
         {
             return DatabaseRows(changed: tag.split(separator: " ").last.flatMap { Int($0) })
         }
-        var records = CSV.parse(text)
-        guard !records.isEmpty else { return DatabaseRows() }
-        let header = records.removeFirst().map { $0 ?? "" }
-        let rows = records.prefix(DatabaseEngines.keep).map { row in row.map { $0 == null ? nil : $0 ?? "" } }
-        return DatabaseRows(columns: header, rows: rows, total: records.count)
+        return DuckDBRun.section(text)
     }
 }
