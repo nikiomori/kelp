@@ -303,6 +303,16 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
     #expect(marked.contains("data-line=\"5\""))
 }
 
+/// Looking for footnote definitions costs a page a small part of its render: a regex parsed again on every line made it
+/// nearly half of it.
+@Test func footnotesAreLookedForWithoutParsingThePatternEachLine() {
+    let page = String(repeating: "Some words of a paragraph, as a spec has them.\n\n", count: 1_000)
+    var writer = HTMLWriter()
+    let clock = ContinuousClock()
+    let notes = clock.measure { _ = writer.takeNotes(page) }, render = clock.measure { _ = r(page) }
+    #expect(notes * 5 < render, "\(notes) against \(render)")
+}
+
 @Test func mathOnlyWhenThereIsAFormula() {
     #expect(MarkdownHTML.math(for: r("No math, $5.")) == nil)
     let page = MarkdownHTML.math(for: r("$x^2$"))
