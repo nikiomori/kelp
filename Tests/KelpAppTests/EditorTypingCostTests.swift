@@ -102,6 +102,16 @@ extension OneAtATime {
         #expect(empty * 20 < whole, "\(empty) against \(whole)")
     }
 
+    /// A file opened compiles no bracket query its language already has: making one compiles seven against the grammar,
+    /// most of the time a file took to open. Each language has its own.
+    @Test func aLanguagesBracketQueryIsMadeOnce() throws {
+        let made = try ["a.swift", "b.swift", "c.py"].map {
+            try #require(CodeEditor(text: "f(x)\n", url: URL(fileURLWithPath: "/tmp/" + $0)).highlighter?.bracketQuery)
+        }
+        #expect(made[0] === made[1])
+        #expect(made[0] !== made[2])
+    }
+
     /// A look given while an editor is off screen (its tab hidden) waits until it shows.
     @Test func aHiddenEditorTakesANewLookWhenShown() {
         _ = NSApplication.shared

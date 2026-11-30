@@ -34,7 +34,7 @@ final class SyntaxHighlighter {
             worker.setLanguage(treeLanguage)
         else { return nil }
         query = highlightQuery
-        bracketQuery = Self.bracketQuery(treeLanguage)
+        bracketQuery = Self.bracketQuery(language.id, treeLanguage)
     }
 
     /// Describes an edit about to happen: `range` of the current text becomes `text`. Positions come from `lines`,
