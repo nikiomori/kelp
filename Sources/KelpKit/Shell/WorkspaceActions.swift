@@ -225,14 +225,12 @@ package struct WorkspaceActions {
 
     /// Lets the user pick the project's folder again after it was moved or renamed. Its workspaces follow.
     func relocate(_ repo: Repo) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = String(localized: "Where is “\(repo.name)” now?")
-        panel.prompt = String(localized: "Choose")
-        panel.directoryURL = URL(fileURLWithPath: (repo.path as NSString).deletingLastPathComponent)
         Task {
-            guard await runSheet(panel) == .OK, let url = panel.url else { return }
+            guard
+                let url = await chooseFolder(
+                    prompt: String(localized: "Choose"), message: String(localized: "Where is “\(repo.name)” now?"),
+                    from: URL(fileURLWithPath: (repo.path as NSString).deletingLastPathComponent))
+            else { return }
             await app.call(RepoRelocate(id: repo.id, path: url.path))
         }
     }

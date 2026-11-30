@@ -34,16 +34,7 @@ extension InspectorController {
         let bar = NSView(), capsule = NSGlassEffectView()
         capsule.cornerRadius = Metrics.segmentCapsule / 2
         row.filled = false
-        for v in [capsule, row] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            bar.addSubview(v)
-            NSLayoutConstraint.activate([
-                v.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
-                v.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
-                v.topAnchor.constraint(equalTo: bar.topAnchor),
-                v.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
-            ])
-        }
+        for v in [capsule, row] { bar.pin(v) }
         return bar
     }
 }

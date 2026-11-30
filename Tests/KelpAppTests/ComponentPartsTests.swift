@@ -39,12 +39,6 @@ import Testing
     for row in labels { #expect(NSColor.controlLabel(on: row.on, enabled: row.enabled) == row.color, "\(row)") }
 }
 
-/// One pixel on any screen, for a line that continues one the system draws.
-@Test(arguments: [(1.0, 1.0), (2.0, 0.5), (3.0, 1.0 / 3), (0.0, 1.0)])
-func aPixelLineIsOnePixel(scale: CGFloat, line: CGFloat) {
-    #expect(Metrics.pixelLine(scale) == line)
-}
-
 extension OneAtATime {
     /// A hover plate comes in over `fast` and goes faster, in AppKit and SwiftUI alike; under Reduce Motion it just
     /// shows and goes.

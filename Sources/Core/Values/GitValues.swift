@@ -101,13 +101,8 @@ extension FileChange {
     public func letter(inWorktree: Bool, merging: Bool = false) -> String {
         if merging || conflicted { return "!" }
         if untracked { return "U" }
-        switch inWorktree ? worktree : index {
-        case "A": return "A"
-        case "D": return "D"
-        case "R": return "R"
-        case "C": return "C"
-        default: return "M"
-        }
+        let column = inWorktree ? worktree : index
+        return ["A", "D", "R", "C"].contains(column) ? column : "M"
     }
 }
 

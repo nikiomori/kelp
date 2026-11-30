@@ -15,7 +15,6 @@ public struct PointerButtonStyle: ButtonStyle {
     private struct Pointed: View {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
-        @State private var size = CGSize.zero
         /// A disabled button gets no plate under the pointer, as `PointerButton` in AppKit: a plate says "click me".
         @Environment(\.isEnabled) private var enabled
         var body: some View {
@@ -35,14 +34,8 @@ public struct PointerButtonStyle: ButtonStyle {
                     value: configuration.isPressed
                 )
                 .animation(Motion.reduced ? nil : .easeOut(duration: Motion.fast), value: hovering)
-                .scaleEffect(configuration.isPressed && !Motion.reduced ? Motion.pressDip(size) : 1)
-                .animation(Motion.reduced ? nil : .pressSpring, value: configuration.isPressed)
+                .pressDip(configuration.isPressed)
                 .onHover { hovering = $0 }
-                .onGeometryChange(for: CGSize.self) {
-                    $0.size
-                } action: {
-                    size = $0
-                }
         }
     }
 }
@@ -56,21 +49,14 @@ public struct KelpLinkStyle: ButtonStyle {
     private struct Linked: View {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
-        @State private var size = CGSize.zero
         @Environment(\.isEnabled) private var enabled
         var body: some View {
             configuration.label
                 .foregroundStyle(Color(nsColor: .emphasis))
                 .underline(hovering && enabled)
                 .contentShape(Rectangle())
-                .scaleEffect(configuration.isPressed && !Motion.reduced ? Motion.pressDip(size) : 1)
-                .animation(Motion.reduced ? nil : .pressSpring, value: configuration.isPressed)
+                .pressDip(configuration.isPressed)
                 .onHover { hovering = $0 }
-                .onGeometryChange(for: CGSize.self) {
-                    $0.size
-                } action: {
-                    size = $0
-                }
         }
     }
 }
@@ -89,21 +75,35 @@ public struct PointerCardStyle: ButtonStyle {
     private struct Card: View {
         let configuration: ButtonStyleConfiguration
         @State private var hovering = false
-        @State private var size = CGSize.zero
         var body: some View {
             configuration.label
                 .environment(\.cardHovering, hovering)
                 .contentShape(Rectangle())
-                .scaleEffect(configuration.isPressed && !Motion.reduced ? Motion.pressDip(size) : 1)
                 .animation(Motion.reduced ? nil : .easeOut(duration: Motion.fast), value: hovering)
-                .animation(Motion.reduced ? nil : .pressSpring, value: configuration.isPressed)
+                .pressDip(configuration.isPressed)
                 .onHover { hovering = $0 }
-                .onGeometryChange(for: CGSize.self) {
-                    $0.size
-                } action: {
-                    size = $0
-                }
         }
+    }
+}
+
+extension View {
+    /// Dips the view by `Motion.pressDip` while `pressed` and springs it back, as Kelp's AppKit controls do. Under
+    /// Reduce Motion it stays still.
+    fileprivate func pressDip(_ pressed: Bool) -> some View { modifier(PressDip(pressed: pressed)) }
+}
+
+private struct PressDip: ViewModifier {
+    let pressed: Bool
+    @State private var size = CGSize.zero
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !Motion.reduced ? Motion.pressDip(size) : 1)
+            .animation(Motion.reduced ? nil : .pressSpring, value: pressed)
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                size = $0
+            }
     }
 }
 

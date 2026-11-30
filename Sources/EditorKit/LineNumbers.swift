@@ -88,10 +88,7 @@ final class LineNumbers: NSRulerView {
             guard hovering != oldValue else { return }
             if hovering { chevronFill = 1 }
             // Also back at 1 it goes through the animator, which stops a fade out under way.
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.duration(Motion.fast)
-                animator().chevronFill = hovering ? 1 : 0
-            }
+            fade(\.chevronFill, to: hovering ? 1 : 0)
         }
     }
     /// How far the chevrons of the lines that aren't folded show (the animator steps it).
@@ -105,10 +102,7 @@ final class LineNumbers: NSRulerView {
                 plateLine = hoverLine
                 plateFill = 0
             }
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.duration(Motion.fast)
-                animator().plateFill = hoverLine == nil ? 0 : 1
-            }
+            fade(\.plateFill, to: hoverLine == nil ? 0 : 1)
         }
     }
     /// The line whose change bar is under the pointer. The bar gets the hover grey and says what a click does, and the
@@ -122,10 +116,7 @@ final class LineNumbers: NSRulerView {
                 barShown = barLine
                 barFill = 0
             }
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.duration(Motion.fast)
-                animator().barFill = barLine == nil ? 0 : 1
-            }
+            fade(\.barFill, to: barLine == nil ? 0 : 1)
         }
     }
     /// A line of the change whose bar has the grey, and how far it has faded in (the animator steps it).
@@ -162,6 +153,13 @@ final class LineNumbers: NSRulerView {
     }
     /// The scale `plateLine`'s chevron and plate are drawn at, for the press (the animator steps it).
     @objc private dynamic var plateScale: CGFloat = 1 { didSet { needsDisplay = true } }
+    /// Moves `key` to `value` through the animator, over `Motion.fast`.
+    private func fade(_ key: ReferenceWritableKeyPath<LineNumbers, CGFloat>, to value: CGFloat) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.duration(Motion.fast)
+            animator()[keyPath: key] = value
+        }
+    }
     override static func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
         ["plateFill", "barFill", "chevronFill", "plateScale"].contains(key)
             ? CABasicAnimation() : super.defaultAnimation(forKey: key)

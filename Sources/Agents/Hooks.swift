@@ -9,14 +9,11 @@ public enum Hooks {
     /// and `host` is the command it runs in tmux on a remote project's host. Either is nil where that side doesn't
     /// listen. `wait` is how long the agent waits for the hook locally.
     struct Listen {
-        let hook: String, matcher: String?, here: String?, host: String?, wait: Int?
-        init(hook: String, matcher: String? = nil, here: String?, host: String? = nil, wait: Int? = nil) {
-            self.hook = hook
-            self.matcher = matcher
-            self.here = here
-            self.host = host
-            self.wait = wait
-        }
+        var hook: String
+        var matcher: String?
+        var here: String?
+        var host: String?
+        var wait: Int?
     }
 
     /// The hooks Kelp listens to. In a local session, Stop means done, and Notification means waiting (`kelp hook`
@@ -212,15 +209,7 @@ public enum Hooks {
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         const children = new Set();
-        let last, queue = Promise.resolve();
-        const report = (state) => {
-          if (!process.env.KELP_SESSION || state === last) return;
-          last = state;
-          queue = queue.then(() => new Promise((done) => {
-            const c = spawn("kelp", ["hook", state], { stdio: "ignore" });
-            c.on("exit", done); c.on("error", done);
-          }));
-        };
+        \(reporter(skip: "!process.env.KELP_SESSION || state === last"))
         export const KelpStatus = async () => ({
           event: async ({ event }) => {
             const p = event?.properties ?? {};
@@ -249,15 +238,7 @@ public enum Hooks {
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
-        let last, queue = Promise.resolve();
-        const report = (state) => {
-          if (state === last) return;
-          last = state;
-          queue = queue.then(() => new Promise((done) => {
-            const c = spawn("kelp", ["hook", state], { stdio: "ignore" });
-            c.on("exit", done); c.on("error", done);
-          }));
-        };
+        \(reporter(skip: "state === last"))
         export default {
           id: "kelp.status",
           setup(api) {
@@ -281,6 +262,22 @@ public enum Hooks {
         };
 
         """
+
+    /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
+    /// `skip`.
+    private static func reporter(skip: String) -> String {
+        """
+        let last, queue = Promise.resolve();
+        const report = (state) => {
+          if (\(skip)) return;
+          last = state;
+          queue = queue.then(() => new Promise((done) => {
+            const c = spawn("kelp", ["hook", state], { stdio: "ignore" });
+            c.on("exit", done); c.on("error", done);
+          }));
+        };
+        """
+    }
 
     /// Writes the config dir for `HookTransport.pluginDir`: the plugin, and OpenCode 2's plugin in `tuiPlugin(in:)`.
     public static func writePlugin(dir: URL) throws {

@@ -47,13 +47,12 @@ final class NoProject: NSObject {
     /// Starts a chat already working in a folder you pick (Downloads, a game, photos). The folder stays as it is and
     /// doesn't become a project.
     func newChat(inFolderOf repo: Repo) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = String(localized: "Start Chat")
-        panel.message = String(localized: "The agent works in this folder. It isn’t added as a project.")
         Task {
-            guard await runSheet(panel) == .OK, let url = panel.url else { return }
+            guard
+                let url = await chooseFolder(
+                    prompt: String(localized: "Start Chat"),
+                    message: String(localized: "The agent works in this folder. It isn’t added as a project."))
+            else { return }
             app.workbench.newChat(repo: repo.id, cwd: url.path)
         }
     }

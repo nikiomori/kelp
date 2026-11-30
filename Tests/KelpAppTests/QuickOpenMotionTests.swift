@@ -56,7 +56,7 @@ extension OneAtATime {
     @Test func quickOpenLeavesTheScreenOnlyOnceItHasFaded() async throws {
         let rig = Palette(reduced: false)
         defer { rig.done() }
-        rig.open.hide()
+        rig.open.panel.floatAway()
         #expect(rig.open.panel.isVisible)
         let away = try #require(rig.animation(NSWindow.goingAway))
         #expect(away.duration == Motion.fast && scale(away.toValue) == Motion.goneScale)
@@ -82,7 +82,7 @@ extension OneAtATime {
         let rig = Palette(reduced: false)
         defer { rig.done() }
         #expect(try await waitFor(5) { rig.alpha == 1 })
-        rig.open.hide()
+        rig.open.panel.floatAway()
         rig.open.present()
         #expect(rig.animation(NSWindow.goingAway) == nil && rig.animation(NSWindow.comingIn) != nil)
         // Once it has come back in, which takes longer than the fade would have taken to put it away.
@@ -96,7 +96,7 @@ extension OneAtATime {
         defer { rig.done() }
         #expect(rig.open.panel.isVisible && rig.open.panel.firstResponder === rig.open.field.currentEditor())
         #expect(rig.animation(NSWindow.comingIn) == nil && rig.alpha == 1)
-        rig.open.hide()
+        rig.open.panel.floatAway()
         #expect(!rig.open.panel.isVisible)
     }
 
@@ -153,8 +153,11 @@ extension OneAtATime {
             panel.contentView?.layoutSubtreeIfNeeded()
             let list = count == 0 ? 0 : open.table.rect(ofRow: count - 1).maxY
             #expect(panel.frame.maxY == top && fieldTop() == field, "\(count) rows")
-            if count < 40 { #expect(scroll.frame.height == list, "\(count) rows: all shown, nothing under them") }
-            else { #expect(panel.frame.height == QuickOpen.tallest && scroll.frame.height < list) }
+            if count < 40 {
+                #expect(scroll.frame.height == list, "\(count) rows: all shown, nothing under them")
+            } else {
+                #expect(panel.frame.height == QuickOpen.tallest && scroll.frame.height < list)
+            }
         }
     }
 }

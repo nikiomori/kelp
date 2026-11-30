@@ -45,16 +45,13 @@ public struct SessionHook: InternalMethod {
         case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type"
     }
     public init(
-        id: String, event: String?, transcript: String? = nil, cwd: String? = nil, trigger: String? = nil,
-        notification: JSONValue? = nil,
+        id: String, event: String?, transcript: String? = nil, notification: JSONValue? = nil,
         backgroundTasks: [JSONValue]? = nil, sessionCrons: [JSONValue]? = nil, command: AgentCommand? = nil,
         hookName: String? = nil, agentId: String? = nil, goal: String? = nil, at: TimeInterval? = nil
     ) {
         self.id = id
         self.event = event
         self.transcript = transcript
-        self.cwd = cwd
-        self.trigger = trigger
         self.notification = notification
         self.backgroundTasks = backgroundTasks
         self.sessionCrons = sessionCrons

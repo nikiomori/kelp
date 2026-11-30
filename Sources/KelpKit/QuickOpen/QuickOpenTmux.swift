@@ -39,13 +39,7 @@ extension QuickOpen {
 
     /// Shows a built-in's list where the palette shows (Open Database). `rows` makes the rows from what's typed.
     func showList(_ placeholder: String, keys: String, rows: @escaping @MainActor (String) async -> [QuickItem]) {
-        showOwn(placeholder, keys: keys) { typed in
-            await rows(typed).map { row in
-                Item(
-                    kind: "", icon: row.icon, title: row.title, detail: row.detail, action: row.open, split: row.split,
-                    image: row.image, accessory: row.accessory)
-            }
-        }
+        showOwn(placeholder, keys: keys) { await rows($0).map { Self.item($0) } }
     }
 
     /// Shows the palette's panel listing `rows` instead of its own items.

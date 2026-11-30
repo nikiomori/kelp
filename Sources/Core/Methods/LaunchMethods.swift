@@ -36,10 +36,8 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public var kelpProfile: String?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
-        tmux: String? = nil,
-        model: String? = nil, effort: String? = nil, prompt: String? = nil, title: String? = nil,
-        profile: String? = nil, draft: Bool? = nil,
-        openURLs: Bool? = nil, cols: Int? = nil, rows: Int? = nil, parent: String? = nil
+        tmux: String? = nil, model: String? = nil, prompt: String? = nil, title: String? = nil,
+        profile: String? = nil, draft: Bool? = nil, openURLs: Bool? = nil, parent: String? = nil
     ) {
         self.cwd = cwd
         self.worktreeId = worktreeId
@@ -48,14 +46,11 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
         self.tmux = tmux
         self.parent = parent
         self.model = model
-        self.effort = effort
         self.prompt = prompt
         self.title = title
         self.profile = profile
         self.draft = draft
         self.openURLs = openURLs
-        self.cols = cols
-        self.rows = rows
     }
 }
 
@@ -75,22 +70,11 @@ public struct SessionRestart: RPCMethod, LaunchOptions {
     public var id: String, resume: Bool?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?
-    public init(
-        id: String, resume: Bool? = nil, model: String? = nil, effort: String? = nil, prompt: String? = nil,
-        title: String? = nil,
-        profile: String? = nil, draft: Bool? = nil, openURLs: Bool? = nil, cols: Int? = nil, rows: Int? = nil
-    ) {
+    public init(id: String, resume: Bool? = nil, profile: String? = nil, openURLs: Bool? = nil) {
         self.id = id
         self.resume = resume
-        self.model = model
-        self.effort = effort
-        self.prompt = prompt
-        self.title = title
         self.profile = profile
-        self.draft = draft
         self.openURLs = openURLs
-        self.cols = cols
-        self.rows = rows
     }
 }
 
@@ -100,11 +84,7 @@ public struct SessionFork: RPCMethod {
     public static let name = "session.fork"
     public typealias Result = Session
     public var id: String, cols: Int?, rows: Int?
-    public init(id: String, cols: Int? = nil, rows: Int? = nil) {
-        self.id = id
-        self.cols = cols
-        self.rows = rows
-    }
+    public init(id: String) { self.id = id }
 }
 
 /// Starts `agent` (or else the same agent) in this workspace, briefed with this transcript (all of it with `full`).
@@ -115,23 +95,15 @@ public struct SessionHandoff: RPCMethod, LaunchOptions {
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?
     public init(
-        id: String, agent: String? = nil, full: Bool? = nil,
-        model: String? = nil, effort: String? = nil, prompt: String? = nil, title: String? = nil,
-        profile: String? = nil, draft: Bool? = nil,
-        openURLs: Bool? = nil, cols: Int? = nil, rows: Int? = nil
+        id: String, agent: String? = nil, full: Bool? = nil, prompt: String? = nil, draft: Bool? = nil,
+        openURLs: Bool? = nil
     ) {
         self.id = id
         self.agent = agent
         self.full = full
-        self.model = model
-        self.effort = effort
         self.prompt = prompt
-        self.title = title
-        self.profile = profile
         self.draft = draft
         self.openURLs = openURLs
-        self.cols = cols
-        self.rows = rows
     }
 }
 
@@ -188,24 +160,7 @@ public struct HistoryResume: RPCMethod, LaunchOptions {
     public var session: AgentSessionInfo?, worktreeId: String?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?
-    public init(
-        session: AgentSessionInfo?, worktreeId: String? = nil,
-        model: String? = nil, effort: String? = nil, prompt: String? = nil, title: String? = nil,
-        profile: String? = nil, draft: Bool? = nil,
-        openURLs: Bool? = nil, cols: Int? = nil, rows: Int? = nil
-    ) {
-        self.session = session
-        self.worktreeId = worktreeId
-        self.model = model
-        self.effort = effort
-        self.prompt = prompt
-        self.title = title
-        self.profile = profile
-        self.draft = draft
-        self.openURLs = openURLs
-        self.cols = cols
-        self.rows = rows
-    }
+    public init(session: AgentSessionInfo?) { self.session = session }
 }
 
 /// Sets a summary from the UI (the agent's last reply), and optionally a better status guess. With `ifStatus`, the

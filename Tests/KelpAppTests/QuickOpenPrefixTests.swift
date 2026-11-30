@@ -60,5 +60,5 @@ import Testing
     open.showTmux()
     let headings = open.rows.compactMap { if case .heading(let h) = $0 { h } else { nil } }
     #expect(headings.isEmpty)
-    open.hide()
+    open.panel.floatAway()
 }
