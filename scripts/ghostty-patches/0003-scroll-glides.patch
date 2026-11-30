@@ -1,0 +1,204 @@
+diff --git a/include/ghostty.h b/include/ghostty.h
+index 9a12b9c..569fdf0 100644
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -1205,6 +1205,8 @@ GHOSTTY_API void ghostty_surface_text(ghostty_surface_t, const char*, uintptr_t)
+ GHOSTTY_API void ghostty_surface_paste_text(ghostty_surface_t, const char*, uintptr_t);
+ GHOSTTY_API void ghostty_surface_preedit(ghostty_surface_t, const char*, uintptr_t);
+ GHOSTTY_API bool ghostty_surface_mouse_captured(ghostty_surface_t);
++GHOSTTY_API double ghostty_surface_scroll_offset(ghostty_surface_t);
++GHOSTTY_API bool ghostty_surface_scroll_glides(ghostty_surface_t);
+ GHOSTTY_API bool ghostty_surface_mouse_button(ghostty_surface_t,
+                                                  ghostty_input_mouse_state_e,
+                                                  ghostty_input_mouse_button_e,
+diff --git a/src/Surface.zig b/src/Surface.zig
+index 5091dd5..9f8580b 100644
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -3580,7 +3580,7 @@ pub fn scrollCallback(
+         // scroll events to pixels by multiplying the wheel tick value and the cell size. This means
+         // that a wheel tick of 1 results in single scroll event.
+         const yoff_adjusted: f64 = if (scroll_mods.precision)
+-            yoff * self.config.mouse_scroll_multiplier.precision
++            yoff * (if (scroll_mods.pixels) 1 else self.config.mouse_scroll_multiplier.precision)
+         else yoff_adjusted: {
+             if (comptime builtin.target.os.tag.isDarwin()) {
+                 // Round out the yoff to an absolute minimum of 1. macos tries to
+@@ -3695,6 +3695,8 @@ pub fn scrollCallback(
+                 }
+             }
+ 
++            self.renderer_state.scroll_offset = 0;
++            self.renderer_state.scroll_glides = false;
+             return;
+         }
+ 
+@@ -3722,6 +3724,8 @@ pub fn scrollCallback(
+ 
+             // If mouse reporting is on, we do not want to scroll the
+             // viewport.
++            self.renderer_state.scroll_offset = 0;
++            self.renderer_state.scroll_glides = false;
+             return;
+         }
+ 
+@@ -3731,6 +3735,18 @@ pub fn scrollCallback(
+             // is negative down but our viewport is positive down.
+             self.io.terminal.scrollViewport(.{ .delta = y.delta * -1 });
+         }
++
++        // Kelp: the part of a row short of the next step is drawn too, so a
++        // trackpad glides. None past either end of the scrollback, where no
++        // next row comes; a wheel's clicks still step.
++        const bar = self.io.terminal.screens.active.pages.scrollbar();
++        if ((self.mouse.pending_scroll_y > 0 and bar.offset == 0) or
++            (self.mouse.pending_scroll_y < 0 and bar.offset + bar.len >= bar.total))
++        {
++            self.mouse.pending_scroll_y = 0;
++        }
++        self.renderer_state.scroll_offset = if (scroll_mods.precision) self.mouse.pending_scroll_y else 0;
++        self.renderer_state.scroll_glides = scroll_mods.precision and bar.total > bar.len;
+     }
+ 
+     self.renderer_thread.render_now.store(true, .release);
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+index 3c6b2c1..75c4250 100644
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -2138,6 +2138,24 @@ pub const CAPI = struct {
+ 
+     /// Returns true if the surface currently has mouse capturing
+     /// enabled.
++    /// Kelp: the part of a row the view is drawn past its whole rows, in
++    /// pixels (renderer.State.scroll_offset); 0 at rest.
++    export fn ghostty_surface_scroll_offset(surface: *Surface) f64 {
++        const core = &surface.core_surface;
++        core.renderer_state.mutex.lockUncancelable(global.io());
++        defer core.renderer_state.mutex.unlock(global.io());
++        return core.renderer_state.scroll_offset;
++    }
++
++    /// Kelp: whether the last scroll moved the scrollback by the pixel
++    /// (renderer.State.scroll_glides).
++    export fn ghostty_surface_scroll_glides(surface: *Surface) bool {
++        const core = &surface.core_surface;
++        core.renderer_state.mutex.lockUncancelable(global.io());
++        defer core.renderer_state.mutex.unlock(global.io());
++        return core.renderer_state.scroll_glides;
++    }
++
+     export fn ghostty_surface_mouse_captured(surface: *Surface) bool {
+         return surface.core_surface.mouseCaptured();
+     }
+diff --git a/src/input/mouse.zig b/src/input/mouse.zig
+index fad3ed6..15579b5 100644
+--- a/src/input/mouse.zig
++++ b/src/input/mouse.zig
+@@ -96,7 +96,11 @@ pub const ScrollMods = packed struct(u8) {
+     /// This is used to handle "inertial scrolling" (i.e. flicking).
+     momentum: Momentum = .none,
+ 
+-    _padding: u4 = 0,
++    /// Kelp: the offset is in pixels as given, not scaled by
++    /// mouse-scroll-multiplier (an app easing the view onto a row).
++    pixels: bool = false,
++
++    _padding: u3 = 0,
+ 
+     // For our own understanding
+     test {
+diff --git a/src/renderer/State.zig b/src/renderer/State.zig
+index 1e38d64..158f7e7 100644
+--- a/src/renderer/State.zig
++++ b/src/renderer/State.zig
+@@ -33,6 +33,16 @@ preedit: ?Preedit = null,
+ /// need about the mouse.
+ mouse: Mouse = .{},
+ 
++/// Kelp: how far, in pixels, a trackpad has moved the viewport past its
++/// whole rows (positive: toward the scrollback's top). The renderer draws
++/// the grid that much lower, so scrolling glides instead of stepping.
++scroll_offset: f64 = 0,
++
++/// Kelp: whether the last scroll moved the scrollback by the pixel (a
++/// trackpad over a screen with scrollback), not wheel steps or a program
++/// given the wheel.
++scroll_glides: bool = false,
++
+ /// The number of threads currently waiting to acquire `mutex` via
+ /// `lockDemand`. This is not protected by the mutex; it is read by
+ /// hot lock/unlock loops (the IO parse thread) in `yieldToDemand` to
+diff --git a/src/renderer/generic.zig b/src/renderer/generic.zig
+index 5a021b0..c6e9243 100644
+--- a/src/renderer/generic.zig
++++ b/src/renderer/generic.zig
+@@ -158,6 +158,9 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+         last_bottom_node: ?usize,
+         last_bottom_y: terminal.size.CellCountInt,
+ 
++        /// Kelp: the grid is drawn this many pixels lower (State.scroll_offset).
++        scroll_offset: f32 = 0,
++
+         /// The most recent viewport matches so that we can render search
+         /// matches in the visible frame. This is provided asynchronously
+         /// from the search thread so we have the dirty flag to also note
+@@ -1395,6 +1398,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 preedit: ?renderer.State.Preedit,
+                 scrollbar: terminal.Scrollbar,
+                 overlay_features: []const Overlay.Feature,
++                scroll_offset: f32,
+             };
+ 
+             // Update all our data as tightly as possible within the mutex.
+@@ -1549,6 +1553,14 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     .preedit = preedit,
+                     .scrollbar = scrollbar,
+                     .overlay_features = overlay_features,
++                    // None past an end the viewport was moved to since
++                    // (scroll-to-bottom on output or on a key).
++                    .scroll_offset = offset: {
++                        const o = state.scroll_offset;
++                        if ((o > 0 and scrollbar.offset == 0) or
++                            (o < 0 and scrollbar.offset + scrollbar.len >= scrollbar.total)) break :offset 0;
++                        break :offset @floatCast(o);
++                    },
+                 };
+             };
+ 
+@@ -1663,6 +1675,12 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     self.scrollbar_dirty = true;
+                 }
+ 
++                if (self.scroll_offset != critical.scroll_offset) {
++                    self.scroll_offset = critical.scroll_offset;
++                    self.updateScreenSizeUniforms();
++                    self.cells_rebuilt = true; // the same cells, drawn elsewhere
++                }
++
+                 // Update our background color
+                 self.uniforms.bg_color = .{
+                     self.terminal_state.colors.background.r,
+@@ -2274,16 +2292,19 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             ).add(self.size.padding);
+ 
+             // Setup our uniforms
++            // Kelp: scroll_offset moves the grid down (text, images and
++            // cell backgrounds alike).
++            const off = self.scroll_offset;
+             self.uniforms.projection_matrix = math.ortho2d(
+                 -1 * @as(f32, @floatFromInt(self.size.padding.left)),
+                 @floatFromInt(terminal_size.width + self.size.padding.right),
+-                @floatFromInt(terminal_size.height + self.size.padding.bottom),
+-                -1 * @as(f32, @floatFromInt(self.size.padding.top)),
++                @as(f32, @floatFromInt(terminal_size.height + self.size.padding.bottom)) - off,
++                -1 * @as(f32, @floatFromInt(self.size.padding.top)) - off,
+             );
+             self.uniforms.grid_padding = .{
+-                @floatFromInt(blank.top),
++                @as(f32, @floatFromInt(blank.top)) + off,
+                 @floatFromInt(blank.right),
+-                @floatFromInt(blank.bottom),
++                @as(f32, @floatFromInt(blank.bottom)) - off,
+                 @floatFromInt(blank.left),
+             };
+             self.uniforms.screen_size = .{
