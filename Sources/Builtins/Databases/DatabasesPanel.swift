@@ -30,7 +30,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
 
     let app: AppModel
     let table = DropTable()
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Filter"))
     private let empty = EmptyStateView()
     private let loading = LoadingView(rows: true)
     /// The last read that worked, which stays on show when the next one fails.
@@ -104,18 +104,16 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         // into a group, or is used here.
         table.registerForDraggedTypes([.fileURL, .kelpDatabase, .kelpDatabaseGroup])
         table.dragLeft = { [weak self] in self?.dropOnProject = false }
-        search.placeholderString = String(localized: "Find a Database")
         search.delegate = self
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         // The + is the one way to add a database (or import some), shown whether the project has any or not.
         let add = IconButton(.symbol("plus"), tip: String(localized: "Add Database…")) { [weak self] in
             self?.addDatabase()
         }
         let bar = Bar.panel([search], [add], stretching: search)
+        bar.stack.detachesHiddenViews = false   // the + keeps its place while the filter is hidden
         let top = failureBar.under(bar)
         let content = stacked(top, scroll)
-        empty.place(in: content)
+        empty.place(in: content, under: top)
         loading.place(in: content, under: top)
         view = content
     }
@@ -196,11 +194,13 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
                 activityOpen: activityOpen, only: only, folded: folded, health: health, libraryHealth: libraryHealth,
                 migrations: event?.migrations ?? [:]
             ).rows
+        let none = event != nil && databases.isEmpty && library.isEmpty
+        search.isHidden = none || (failed != nil && kept == nil)   // nothing to filter, as in Skills
         if let failed, kept == nil {
             empty.showError(String(localized: "Couldn’t Read the Databases"), text: failed, buttons: [tryAgain])
         } else {
             empty.show(
-                event != nil && databases.isEmpty && library.isEmpty ? String(localized: "No Databases") : nil,
+                none ? String(localized: "No Databases") : nil,
                 symbol: DatabaseLook.symbol,
                 text: String(
                     localized:
@@ -272,7 +272,8 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let loose = if case .database(_, library: true) = rows[row], cards[row] == nil { true } else { false }
         let inert = if case .heading(.asks) = rows[row] { true } else { false }
-        let view = ListRowView(inset: loose ? 10 : 6, lights: { _ in !inert })
+        // A card's selection sits 4 pt inside the card (`ListRowView.Card`).
+        let view = ListRowView(inset: Metrics.rowPlateInset + (loose ? Metrics.gapTight : 0), lights: { _ in !inert })
         view.card = card(row)
         return view
     }

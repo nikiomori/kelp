@@ -26,7 +26,7 @@ struct MotionExport: Equatable {
 /// The popover under Export Video: the format, the frame rate and the size, each a row of segments, and Export….
 @MainActor
 final class MotionExportPopover: NSObject {
-    private let popover = NSPopover()
+    private var popover: NSPopover?
     private var options: MotionExport
     private let stage: (width: Int, height: Int)
     private let format = CapsuleSegments(labels: ["MP4", "GIF", "MOV"], name: String(localized: "Format"))
@@ -65,6 +65,13 @@ final class MotionExportPopover: NSObject {
     }
 
     func show(below view: NSView) {
+        let popover = Popover.make(content())
+        self.popover = popover
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
+    }
+
+    /// The options, set to what was chosen last, in the popover's text column.
+    func content() -> NSView {
         format.selectedSegment = MotionExport.Format.allCases.firstIndex(of: options.format) ?? 0
         rate.selectedSegment = MotionExport.rates.firstIndex(of: options.fps) ?? 1
         size.selectedSegment = options.scale == 2 ? 1 : 0
@@ -82,8 +89,7 @@ final class MotionExportPopover: NSObject {
             (String(localized: "GIF Plays"), loops)
         ] {
             control.controlSize = .small
-            let label = NSTextField.label(
-                name, font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
+            let label = NSTextField.sectionTitle(name)
             parts.append(label)
             parts.append(control)
             names[ObjectIdentifier(control)] = label
@@ -120,15 +126,9 @@ final class MotionExportPopover: NSObject {
         }
         stack.setCustomSpacing(Metrics.gapTight, after: format)
         stack.setCustomSpacing(Metrics.inset, after: parts.last ?? size)
-        stack.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
-        foot.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Metrics.inset).isActive = true
+        foot.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         stack.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
-        let controller = NSViewController()
-        controller.view = stack
-        popover.contentViewController = controller
-        popover.behavior = .transient
-        popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
+        return stack
     }
 
     /// Only the parts the format has: Quality for an MP4, Plays for a GIF, the note for a MOV.
@@ -138,19 +138,19 @@ final class MotionExportPopover: NSObject {
             control.isHidden = !shown
             names[ObjectIdentifier(control)]?.isHidden = !shown
         }
-        if let stack = popover.contentViewController?.view { popover.contentSize = stack.fittingSize }
+        if let popover, let holder = popover.contentViewController?.view { popover.contentSize = holder.fittingSize }
     }
 
-    /// The popover's width, as the system's are.
+    /// The popover's text column, inside its inset.
     static let width = Metrics.popoverWidth
 
     @objc private func saveFrame() {
-        popover.performClose(nil)
+        popover?.performClose(nil)
         onSaveFrame?()
     }
 
     @objc private func go(_ sender: Any?) {
-        popover.performClose(nil)
+        popover?.performClose(nil)
         go(options)
     }
 

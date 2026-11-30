@@ -9,6 +9,7 @@ import WorkbenchKit
 /// which servers are installed and running, and Install for those that are missing. The daemon is asked when the page
 /// shows and after each action on it.
 struct LanguagesSettings: View {
+    private static let nameColumn: CGFloat = 180   // a language's name and files
     let app: AppModel
     @State private var typed = ""
     /// Whether the first read of the servers has taken a second, after which the wait says so (the latency rule).
@@ -25,8 +26,7 @@ struct LanguagesSettings: View {
         let lack = rest.filter { row in !have.contains(row) }
         return Form {
             Section {
-                TextField("Search", text: $typed, prompt: Text("Search languages and servers"))
-                    .labelsHidden()
+                SearchField(String(localized: "Search languages and servers"), text: $typed)
             } footer: {
                 if slow {
                     LoadingLine(String(localized: "Reading the language servers…"), size: TextSize.caption)
@@ -58,14 +58,14 @@ struct LanguagesSettings: View {
     @ViewBuilder
     private func group(_ title: String, _ rows: [LanguageRow], in root: String?, asks: Bool = false) -> some View {
         if !rows.isEmpty {
-            Section(title) {
+            TitledSection(verbatim: title) {
                 ForEach(rows) { row in
                     HStack(alignment: .top, spacing: Metrics.inset) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Metrics.lineGap) {
                             Text(row.name).font(.ui(TextSize.row))
                             Text(row.files).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         }
-                        .frame(width: 180, alignment: .leading)
+                        .frame(width: Self.nameColumn, alignment: .leading)
                         VStack(alignment: .leading, spacing: Metrics.gap) {
                             ForEach(row.servers, id: \.command) {
                                 ServerLine(app: app, server: $0, root: root, asks: asks)
@@ -170,7 +170,7 @@ struct FileServers: View {
             Button("All Languages…") {
                 app.extensions.run("workbench.openSettings", ["section": .string("languages"), "group": .null])
             }
-            .buttonStyle(BarButtonStyle())
+            .buttonStyle(.bordered)
         }
         .frame(width: Metrics.popoverWidth, alignment: .leading)   // the text column, as HelpMark's
         .padding(Metrics.inset)

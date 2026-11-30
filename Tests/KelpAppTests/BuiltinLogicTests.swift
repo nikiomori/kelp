@@ -13,6 +13,7 @@ import os
 @testable import BuiltinIssues
 @testable import BuiltinMachines
 @testable import BuiltinServers
+@testable import KelpApp
 @testable import KelpKit
 
 /// The built-ins' small decisions, without a window: how they word and sort what they show.
@@ -139,6 +140,38 @@ import os
     #expect(Forge.setup(for: "gh: command not found")?.command == "brew install gh && gh auth login")
     #expect(Forge.setup(for: "You are not logged into any GitHub hosts")?.command == "gh auth login")
     #expect(Forge.setup(for: "could not resolve host github.com") == nil)
+}
+
+/// With no GitHub remote, Issues & Pull Requests says what shows once there is one, that Linear and Jira work without
+/// it, and leads to Integrations. Try Again isn't offered: nothing changes until a remote is added. Another failure
+/// still offers it.
+@MainActor @Test func issuesWithNoRemoteLeadToIntegrationsNotTryAgain() {
+    func shown(_ v: NSView) -> [String] {
+        guard !v.isHidden else { return [] }
+        let own = (v as? NSButton)?.title ?? (v as? NSTextField)?.stringValue ?? ""
+        return (own.isEmpty ? [] : [own]) + v.subviews.flatMap(shown)
+    }
+    let app = AppModel(builtins: [])
+    let panel = TasksViewController(app: app, watch: PRWatch(app: app))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 300, height: 600), styleMask: [.titled], backing: .buffered, defer: true)   // never shown
+    window.contentViewController = panel
+    panel.showFailure(GitHub.noRemote, of: .pulls)
+    let said = shown(panel.emptyView)
+    #expect(said.contains("No GitHub Remote") && said.contains("Integrations…"))
+    #expect(said.contains { $0.contains("Linear and Jira work without one") })
+    #expect(!said.contains("Try Again"))
+    panel.showFailure("HTTP 502", of: .pulls)
+    #expect(shown(panel.emptyView).contains("Try Again"))
+}
+
+/// Each panel and the Tasks tab has an icon of its own, so the inspector's row of icons tells them apart.
+@MainActor @Test func everyPanelHasItsOwnIcon() {
+    let app = AppModel(builtins: Builtins.all)
+    let all = Builtins.all.map { $0.contribute(app) }
+    let icons = all.flatMap { $0.panels.map(\.icon) } + all.flatMap(\.editors).filter { $0.id == "tasks.open" }.map(\.icon)
+    #expect(icons.count > 5)
+    #expect(Set(icons).count == icons.count, "\(icons)")
 }
 
 @MainActor @Test func aCIRunReadsAsItsStatus() {

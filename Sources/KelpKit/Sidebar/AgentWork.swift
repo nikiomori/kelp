@@ -157,7 +157,7 @@ struct AgentWorkRow: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
-                mark.frame(width: 12, height: 12)
+                mark.frame(width: Metrics.mark, height: Metrics.mark)
                 Text(row.title).font(row.code && row.mark == .command ? .uiMono(TextSize.caption) : .ui(TextSize.row))
                     .lineLimit(1)
                     .truncationMode(.tail)

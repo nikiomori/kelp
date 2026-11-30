@@ -122,3 +122,16 @@ extension OneAtATime {
     let words = panel.words(deck, nil)
     #expect(words.contains("Q3 review") && words.contains("slides") && words.contains(ArtifactStart.title(.slides)))
 }
+
+/// An agent's face on a page draws its state as the sidebar's does, ring cut out of the logo and all: one that waits
+/// for its command shows the ring of dots, a guess the dashes, not the plain turning arc.
+@MainActor @Test(arguments: ["waits", "guessed"])
+func anAgentsFaceOnAPageFollowsItsState(look: String) throws {
+    var session = Session(cwd: "/", command: "claude", agent: "claude", status: .working)
+    if look == "waits" { session.awaiting = "npm test" } else { session.guessed = true }
+    let faces = PageAgentsView(app: AppModel(builtins: []))
+    faces.show([session])
+    let face = try #require(faces.allSubviews(of: AgentFace.self).first)
+    #expect(look == "waits" ? face.mark.waitsForCommand : face.mark.guessed)
+    #expect(face.subviews.contains { $0.layer?.mask != nil })   // the ring cut around the mark
+}

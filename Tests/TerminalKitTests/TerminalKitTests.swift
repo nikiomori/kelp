@@ -279,6 +279,25 @@ let wrappedRows = [
     #expect(runtime == 0)
 }
 
+/// A program that ended leaves its last lines as they were: Kelp's pane says it ended, in its own bar, so Ghostty doesn't
+/// print "Process exited. Press any key to close the terminal." under them.
+@Test @MainActor func anEndedProgramLeavesItsOutputAlone() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let v = GhosttyTerminalView(command: "/bin/echo DONE", cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    // Ghostty marks the exit and prints its line in one step on this thread, so once it's marked the line would be there.
+    #expect(try await waitFor(15) { ghostty_surface_process_exited(surface) })
+    #expect(v.visibleText.contains("DONE"), "\(v.visibleText)")
+    #expect(!v.visibleText.contains("Process exited"), "\(v.visibleText)")
+}
+
 /// Lines a program copied (OSC 52) aren't typed on ⌘V where they would run, unseen; lines you copied are.
 @Test @MainActor func aProgramsCopyIsntPastedToRun() async throws {
     try await takeTerminal()

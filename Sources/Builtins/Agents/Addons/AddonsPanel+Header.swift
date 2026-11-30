@@ -30,7 +30,7 @@ extension AddonsPanel {
         let menu = NSMenu()
         menu.add(String(localized: "Add a Skill or MCP Server…")) { [weak self] in self?.addAny() }
         menu.add(String(localized: "New Skill…")) { [weak self] in self?.newSkill() }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: add.bounds.height + Metrics.lineGap * 2), in: add)
+        add.popUpMenuBelow(menu)
     }
 
     func showMore() {
@@ -58,7 +58,7 @@ extension AddonsPanel {
         }
         if shownChat != nil { menu.add(String(localized: "Restart This Chat")) { [weak self] in self?.restart() } }
         menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + Metrics.lineGap * 2), in: more)
+        more.popUpMenuBelow(menu)
     }
 
     private var projectName: String {

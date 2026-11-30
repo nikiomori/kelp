@@ -32,13 +32,18 @@ struct AgentsSettings: View {
     @FocusState var field: LaunchField?
     @State var versions: [String: (version: String?, latest: String?)] = [:]
     @State var lacking: Set<String> = []   // the installer tools (npm, brew) that aren't on this Mac
+    @Environment(\.displayScale) private var pixels
 
     private var updates: [AgentManifest] { agents.filter { newer(versions[$0.id]) } }
     /// True when the latest version is newer than the installed one, compared as numbers, not text ("2.1.310" is newer
     /// than "2.1.304"). A build ahead of npm doesn't count as behind.
-    func newer(_ versionInfo: (version: String?, latest: String?)?) -> Bool {
-        guard let version = versionInfo?.version, let latest = versionInfo?.latest else { return false }
-        return version.compare(latest, options: .numeric) == .orderedAscending
+    func newer(_ versionInfo: (version: String?, latest: String?)?) -> Bool { Self.offer(versionInfo) == .update }
+    /// What an agent's version row offers: Update when a newer version is known, "Up to date" when both versions are
+    /// known and none is newer, else nothing (still reading, or no registry to ask).
+    enum Offer: Equatable { case update, upToDate, nothing }
+    static func offer(_ versionInfo: (version: String?, latest: String?)?) -> Offer {
+        guard let version = versionInfo?.version, let latest = versionInfo?.latest else { return .nothing }
+        return version.compare(latest, options: .numeric) == .orderedAscending ? .update : .upToDate
     }
     /// True when the agent is found on this Mac, which means New Agent offers it.
     private func installed(_ manifest: AgentManifest) -> Bool {
@@ -49,10 +54,16 @@ struct AgentsSettings: View {
         // Two grouped forms side by side, since every other page is one grouped form. The agents sit in a card on the
         // left, and the chosen agent's card is on the right. Settings' own search finds an agent by name and opens this
         // page on it, so there is no second search field.
+        // The two forms keep the page margin of the other pages' one form at their outer sides, which grows with the
+        // pane, and their own margin between them.
         GeometryReader { pane in
+            // What the forms add to the margin of their own.
+            let more = Self.margin(pane.size.width) - Metrics.pageInset
             HStack(alignment: .top, spacing: 0) {
-                list.frame(width: min(Self.listWidth, pane.size.width * 0.4))
+                list.contentMargins(.leading, more, for: .scrollContent)
+                    .frame(width: min(Self.listWidth, pane.size.width * 0.4) + more)
                 Form { if let agent = current { card(agent) } }.formStyle(.grouped)
+                    .contentMargins(.trailing, more, for: .scrollContent)
             }
         }
         .onChange(of: selection) { _, _ in
@@ -71,6 +82,11 @@ struct AgentsSettings: View {
 
     /// The list's column, the form's margins included.
     private static let listWidth: CGFloat = 300
+    /// The widest a grouped form's content runs (the system's); a wider pane centres it.
+    private static let formColumn: CGFloat = 704
+    /// The margin a grouped form as wide as the page keeps at its sides: its own, or more once the pane is wider than
+    /// its content runs.
+    static func margin(_ pane: CGFloat) -> CGFloat { max(Metrics.pageInset, (pane - formColumn) / 2) }
 
     /// The agent list: the agents on this Mac first, and the rest under them, greyed, to install from the card.
     private var list: some View {
@@ -79,17 +95,33 @@ struct AgentsSettings: View {
         // The segments show every agent Kelp knows, on this Mac or not, and one click shows the ones there are to
         // install. They sit over the list rather than in a card of their own, which would be a box around one control.
         return VStack(alignment: .leading, spacing: 0) {
-            Segments(
-                labels: [String(localized: "All"), String(localized: "Installed"), String(localized: "Available")],
-                name: String(localized: "Show"),
-                selection: Binding {
-                    show.rawValue
-                } set: {
-                    show = Show(rawValue: $0) ?? .all
-                }
-            )
-            .padding([.horizontal, .top], Metrics.sheetInset)   // the grouped form's own margin
+            // The toolbar's line, which the card's form draws over its own column only on macOS 26, goes on over the
+            // list, so it crosses the whole page: one pixel, as that line is.
+            if #available(macOS 26, *) {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1 / pixels)
+            }
             catalogForm(have: have, rest: rest)
+        }
+    }
+
+    /// The filter heads the first section, in line with the section titles, as Extensions' switch does.
+    private var filter: some View {
+        Segments(
+            labels: [String(localized: "All"), String(localized: "Installed"), String(localized: "Available")],
+            name: String(localized: "Show"),
+            selection: Binding {
+                show.rawValue
+            } set: {
+                show = Show(rawValue: $0) ?? .all
+            }
+        )
+    }
+
+    /// A section's title, under the filter when it is the first section.
+    private func heading(_ title: String, first: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.blockGap) {
+            if first { filter }
+            Text(verbatim: title).font(.ui(TextSize.body, weight: .semibold))
         }
     }
 
@@ -99,7 +131,7 @@ struct AgentsSettings: View {
                 Section {
                     ForEach(have, id: \.id) { row($0) }
                 } header: {
-                    Text("Installed \(have.count)").font(.ui(TextSize.body, weight: .semibold))
+                    heading(String(localized: "Installed \(have.count)"), first: true)
                 } footer: {
                     if !updates.isEmpty {
                         Text(
@@ -111,12 +143,22 @@ struct AgentsSettings: View {
                     }
                 }
             }
-            if !rest.isEmpty { TitledSection("Not Installed \(rest.count)") { ForEach(rest, id: \.id) { row($0) } } }
+            if !rest.isEmpty {
+                Section {
+                    ForEach(rest, id: \.id) { row($0) }
+                } header: {
+                    heading(String(localized: "Not Installed \(rest.count)"), first: have.isEmpty)
+                }
+            }
             if have.isEmpty && rest.isEmpty {
-                EmptyState(
-                    show == .installed
-                        ? String(localized: "No Agents Installed")
-                        : String(localized: "All Agents Installed"), symbol: "sparkles", lifted: false)
+                Section {
+                    EmptyState(
+                        show == .installed
+                            ? String(localized: "No Agents Installed")
+                            : String(localized: "All Agents Installed"), symbol: "sparkles", lifted: false)
+                } header: {
+                    filter
+                }
             }
         }
         .formStyle(.grouped)
@@ -241,7 +283,8 @@ struct AgentsSettings: View {
                                 "If the installer printed a line to add to your shell profile, add it, then check again."
                         ))
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(nsColor: .systemRed))
+                Image(systemName: "exclamationmark.triangle.fill").font(.symbol())
+                    .foregroundStyle(Color(nsColor: .systemRed))
             }
             HStack {
                 Spacer()

@@ -59,3 +59,13 @@ extension NSMenuItem {
             + Metrics.inset
     }
 }
+
+@MainActor
+extension NSView {
+    /// Opens `menu` under the view, at its leading edge and `Metrics.menuDrop` below it, as every menu button's opens.
+    @discardableResult
+    public func popUpMenuBelow(_ menu: NSMenu) -> Bool {
+        let below = isFlipped ? bounds.height + Metrics.menuDrop : -Metrics.menuDrop
+        return menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: self)
+    }
+}

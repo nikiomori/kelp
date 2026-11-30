@@ -14,7 +14,7 @@ extension AgentsSettings {
                 status(
                     String(localized: "\(agentManifest.name) is installed"), String(localized: "Offered in New Agent."))
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
+                Image(systemName: "checkmark.circle.fill").font(.symbol()).foregroundStyle(.secondary)
             }
             Spacer()
             Button("Start \(agentManifest.name)") {
@@ -29,7 +29,7 @@ extension AgentsSettings {
     }
 
     func status(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
             Text(title)   // 500 is for what is selected
             Text(detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize(
                 horizontal: false, vertical: true)
@@ -45,11 +45,11 @@ extension AgentsSettings {
             Button {
                 copyText(cmd)
             } label: {
-                Image(systemName: "doc.on.doc").font(.symbol())
-            }.buttonStyle(PointerButtonStyle()).help("Copy").accessibilityLabel("Copy")
+                Image(systemName: "doc.on.doc")
+            }.buttonStyle(IconButtonStyle(String(localized: "Copy")))
         }
         .padding(Metrics.gapWide)
-        .background(Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+        .groupCard()
     }
 
     @ViewBuilder func versionRow(_ agentManifest: AgentManifest) -> some View {
@@ -63,10 +63,16 @@ extension AgentsSettings {
                 Text("Checking…").foregroundStyle(.secondary)
             }
             Spacer()
-            if let cmd = agentManifest.update {
-                Button(newer(versionInfo) ? String(localized: "Update") : String(localized: "Check for Update")) {
-                    run(cmd, String(localized: "Update \(agentManifest.name)"))
-                }.help(cmd).disabled(versions.isEmpty)   // while "Checking…" shows beside it
+            // The page reads the versions as it opens: a button only when there's something newer to get.
+            switch Self.offer(versionInfo) {
+            case .update:
+                if let cmd = agentManifest.update {
+                    Button(String(localized: "Update")) {
+                        run(cmd, String(localized: "Update \(agentManifest.name)"))
+                    }.help(cmd)
+                }
+            case .upToDate: Text("Up to date").foregroundStyle(.secondary)
+            case .nothing: EmptyView()
             }
         }
         // The agents of SSH projects run on their hosts, so Update on Hosts runs the same command there, in one
@@ -86,8 +92,8 @@ extension AgentsSettings {
     }
 
     /// The Launch section: how Kelp starts the agent, with its binary, arguments and environment (and a provider's
-    /// variables). The fields are bordered and as wide as the card, like the text settings, because an agent's
-    /// environment lines are long.
+    /// variables). The fields are bordered and as wide as the text settings' fields; the environment's is as wide as
+    /// the card, because an agent's environment lines are long.
     func launch(_ agentManifest: AgentManifest) -> some View {
         Section {
             input("Command", $command, .command)
@@ -95,9 +101,7 @@ extension AgentsSettings {
             input("Environment", $env, .env, prompt: "KEY=value, one per line", lines: 3...6)
             HStack {
                 if !agentManifest.providers.isEmpty {
-                    Menu("Provider Presets") {
-                        ForEach(agentManifest.providers, id: \.name) { p in Button(p.name) { addLines(p.env) } }
-                    }.fixedSize()
+                    PresetsMenu(providers: agentManifest.providers, pick: addLines).fixedSize()
                 }
                 Spacer()
                 Button("Reset to Default…") { reset(agentManifest) }
@@ -127,6 +131,8 @@ extension AgentsSettings {
                 "", text: text, prompt: prompt.map { Text($0) }, axis: lines.upperBound > 1 ? .vertical : .horizontal
             )
             .lineLimit(lines).textFieldStyle(.roundedBorder).multilineTextAlignment(.leading)
+            .frame(width: lines.upperBound > 1 ? nil : Metrics.settingField)   // a line: every page's field width
+            .padding(.trailing, -Metrics.gapTight)   // the border on the row's edge (`settingFieldWidth`)
             .focused($field, equals: which).onSubmit(persist)
             .alignmentGuide(.firstTextBaseline, computeValue: line)
         } label: {
@@ -263,5 +269,26 @@ extension AgentsSettings {
         if field == nil { load() }   // reloads so a secret shows the keychain's mark, but not while someone types
         app.agents = AgentManifest.load(dir: Paths.agents)
         app.availability.refresh(force: true)
+    }
+}
+
+/// Provider Presets: a bordered pull-down, as Reset to Default… beside it is, with its edge on the titles' column. A
+/// SwiftUI Menu in a grouped form draws its borderless look, its title 12 pt in from the titles, whatever its style.
+struct PresetsMenu: NSViewRepresentable {
+    let providers: [AgentManifest.Provider]
+    let pick: @MainActor ([String]) -> Void
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        button.bezelStyle = .automatic   // bordered on macOS 26, where .push draws a pull-down borderless
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        button.font = .ui(TextSize.body)
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Provider Presets"), action: nil, keyEquivalent: "")   // the title
+        for provider in providers { menu.add(provider.name) { pick(provider.env) } }
+        button.menu = menu
     }
 }

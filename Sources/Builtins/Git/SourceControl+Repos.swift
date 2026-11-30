@@ -69,6 +69,7 @@ extension SourceControlController {
             expanded: !collapsed.contains("repo " + name) && !node.files.isEmpty,
             actions: node.files.isEmpty ? [] : sectionActions(.changes, node), detail: branchText(name))
         cell.toolTip = repoBranches[name]?.current.map { String(localized: "\(name) is on \($0)") }
+        cell.onPress = { [weak self] in self?.toggleRepo(name) }
         return cell
     }
 
@@ -114,7 +115,7 @@ extension SourceControlController {
             item.isEnabled = false
         }
         menu.autoenablesItems = false
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: branchButton.bounds.height + 4), in: branchButton)
+        branchButton.popUpMenuBelow(menu)
     }
 
     /// Applies the status of a folder of repositories: the sum of theirs and each one's branch. There is no graph, as

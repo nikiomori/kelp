@@ -51,7 +51,7 @@ extension SidebarController {
             guard let command = app.extensions.command(id) else { continue }
             app.extensions.showKey(id, on: menu.add(command.title) { app.extensions.run(id) })
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+        button.popUpMenuBelow(menu)
     }
 
     /// Same shape → refresh the visible cells; new shape → reload, keeping expansion and selection. Rows that come or
@@ -201,8 +201,8 @@ extension SidebarController {
         guard let sections else { return }
         sections.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let all = app.extensions.all.sidebarSections
-        // The profiles' avatars stand under the list and its blocks, over the foot (the plan limits).
-        let blocks = all.filter { !$0.foot }.map { $0.make() } + [profileRow] + all.filter(\.foot).map { $0.make() }
+        // The profiles' avatars stand straight under the list, over the line that starts the blocks (Machines).
+        let blocks = [profileRow] + all.filter { !$0.foot }.map { $0.make() } + all.filter(\.foot).map { $0.make() }
         for block in blocks {
             sections.addArrangedSubview(block)
             block.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true

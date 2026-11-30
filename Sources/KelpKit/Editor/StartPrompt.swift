@@ -9,10 +9,16 @@ final class StartPrompt: NSView, NSTextViewDelegate {
     private let text = Text(usingTextLayoutManager: false)   // TextKit 1: on macOS 26 a default one leaves `usedRect` empty
     private let scroll = NSScrollView()
     private let hint = NSTextField(labelWithString: "")
-    private lazy var height = scroll.heightAnchor.constraint(equalToConstant: 20)
+    private lazy var height = scroll.heightAnchor.constraint(equalToConstant: Self.firstHeight)
+    private static let firstHeight: CGFloat = 20   // before the text is first measured
     var onReturn: ((String) -> Void)?
     /// What's typed, as it changes.
     var onChange: ((String) -> Void)?
+    /// Whether the text has the keyboard (true) or lost it, for the box round it to show it as a field shows focus.
+    var onFocus: ((Bool) -> Void)? {
+        get { text.onFocus }
+        set { text.onFocus = newValue }
+    }
 
     var value: String {
         get { text.string }
@@ -94,6 +100,17 @@ final class StartPrompt: NSView, NSTextViewDelegate {
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.
     private final class Text: NSTextView {
         var shiftHeld = false
+        var onFocus: ((Bool) -> Void)?
+        override func becomeFirstResponder() -> Bool {
+            let took = super.becomeFirstResponder()
+            if took { onFocus?(true) }
+            return took
+        }
+        override func resignFirstResponder() -> Bool {
+            let gave = super.resignFirstResponder()
+            if gave { onFocus?(false) }
+            return gave
+        }
         override func keyDown(with event: NSEvent) {
             shiftHeld = event.modifierFlags.contains(.shift)
             super.keyDown(with: event)

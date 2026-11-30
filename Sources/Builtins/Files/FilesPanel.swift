@@ -35,7 +35,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
     /// Rows fading on their way to the Trash.
     var fadedRows: [NSTableRowView] = []
     private(set) lazy var results = SearchResults(app: app)
-    let search = NSSearchField()
+    let search = NSSearchField.filter(placeholder: "")
     let leftScroll = NSScrollView()
     var nodes: [FileNode] = []
     var status: [String: FileChange] = [:]
@@ -95,8 +95,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         setUpSearchMode()
         search.target = self
         search.action = #selector(runSearch)
-        search.sendsSearchStringImmediately = false
-        search.controlSize = .small
+        search.sendsSearchStringImmediately = false   // a search runs on ↩
         let content = NSView()
         let bar = header()
         setUpSearchRows()

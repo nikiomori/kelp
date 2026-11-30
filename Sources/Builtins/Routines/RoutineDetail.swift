@@ -29,8 +29,7 @@ struct RoutineDetail: View {
             Text(routine.prompt).font(.ui(TextSize.row)).textSelection(.enabled).frame(
                 maxWidth: .infinity, alignment: .leading
             )
-            .padding(Metrics.gapWide).background(
-                Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD))
+            .padding(Metrics.gapWide).groupCard()
             // As wide as its words: capped at 420 pt, a longer language's segments ran past both sides of the cap
             // and the labels were cut at the page's edge.
             Form { RepeatFields(routine: Binding(get: { routine }, set: { save($0) })) }.formStyle(.columns)
@@ -137,7 +136,7 @@ struct RunResult: View {
             }
         }
         .padding(Metrics.inset)
-        .background(Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD))
+        .groupCard()
     }
 
     private var prefix: String {

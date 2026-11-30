@@ -92,7 +92,7 @@ final class CommitCardView: NSView {
     }
     var onInside: ((Bool) -> Void)?
     var onAction: ((Action) -> Void)?
-    static let width: CGFloat = 320
+    static let width = Metrics.popoverWide
     /// The author's picture, or the author's initial until it comes (or when the forge has none).
     let avatar = NSImageView()
 
@@ -101,7 +101,7 @@ final class CommitCardView: NSView {
     ) {
         super.init(frame: .zero)
         let size = TextSize.of(18)
-        avatar.image = picture ?? Self.initial(commit.author, size: size)
+        avatar.image = picture ?? IconTile.person(commit.author, size: size)
         avatar.imageScaling = .scaleProportionallyUpOrDown
         avatar.wantsLayer = true
         avatar.layer?.cornerRadius = size / 2
@@ -209,40 +209,17 @@ final class CommitCardView: NSView {
     /// Open Changes, the card's one main action, then Check Out… and the commit's menu under ⋯.
     private func actions() -> NSView {
         let open = ClosureButton(title: String(localized: "Open Changes")) { [weak self] in self?.onAction?(.open) }
-        open.bezelStyle = .push
+        NSButton.primary(open)   // the card's one main action
         open.controlSize = .small
-        // The card's one main action, in the accent colour (macOS 26's primary tint, and the bezel colour before it).
-        if #available(macOS 26, *) {
-            open.tintProminence = .primary
-        } else {
-            open.bezelColor = .controlAccentColor
-        }
         let checkOut = TextButton(String(localized: "Check Out…")) { [weak self] in self?.onAction?(.checkOut) }
         weak var more: IconButton?
-        let menu = IconButton(.symbol("ellipsis"), tip: String(localized: "More")) { [weak self] in
+        let menu = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
             if let more { self?.onAction?(.menu(more)) }
         }
         more = menu
         let row = NSStackView(views: [open, checkOut, menu, NSView()])
         row.spacing = Metrics.gap
         return row
-    }
-
-    /// A letter in a circle, in a colour the name picks from the graph's lane colours.
-    static func initial(_ name: String, size: CGFloat) -> NSImage {
-        let color = GraphView.color(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) })
-        let letter = NSAttributedString(
-            string: name.first.map { String($0).uppercased() } ?? "?",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: size * 0.5, weight: .semibold), .foregroundColor: NSColor.white
-            ])
-        return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            color.setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            let letterSize = letter.size()
-            letter.draw(at: NSPoint(x: (rect.width - letterSize.width) / 2, y: (rect.height - letterSize.height) / 2))
-            return true
-        }
     }
 
     /// The author's picture and "Nikolay · 3h ago · Oct 22, 8:17 PM".

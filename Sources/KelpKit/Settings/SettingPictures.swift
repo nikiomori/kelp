@@ -6,16 +6,18 @@ import SwiftUI
 /// instead of its name in a menu (`SettingSpec.look`). The value written is the option, as from the menu.
 /// Each option is a tile with its drawing and its name under it, and the chosen one is ringed in the accent colour.
 /// Tiles are five to a row whatever their number, so they are one size across the page (the agents in the welcome
-/// too). Two or three sit beside the row's title (`inline`), as Dia's Tab layout does.
+/// too). Two or three sit beside the row's title (`beside`), as Dia's Tab layout does.
 struct PictureGrid: View {
     let key: String
+    /// The setting's title, which VoiceOver reads for the tiles as a group: alone, a tile said "Large, button".
+    let name: String
     let options: [String]
     @Binding var selection: String
     let label: (String) -> String
     /// Draws an option for whoever shows the grid (the welcome's agents). With nil, the setting's own drawing is used.
     var art: ((String) -> AnyView)?
-    /// Whether the tiles sit side by side at one tile's width beside the title, in place of a grid under it.
-    var inline = false
+    /// The title the tiles sit beside, in the grid's last columns, in place of a grid under it.
+    var beside: AnyView?
     @Environment(AppModel.self) private var app
     /// The tiles per row, also used by the theme gallery, where Kelp's five themes fill one row.
     static let columns = 5
@@ -23,11 +25,17 @@ struct PictureGrid: View {
     static let inRow = 3
 
     var body: some View {
-        if inline {
-            HStack(alignment: .top, spacing: Metrics.inset) { tiles.frame(width: PictureTile<EmptyView>.width) }
-        } else {
-            TileGrid { tiles }
+        Group {
+            if let beside {
+                TileRow {
+                    beside
+                    tiles
+                }
+            } else {
+                TileGrid { tiles }
+            }
         }
+        .accessibilityElement(children: .contain).accessibilityLabel(name)
     }
 
     private var tiles: some View {
@@ -51,6 +59,40 @@ struct TileGrid<Content: View>: View {
             spacing: Metrics.inset
         ) { content }
     }
+
+    /// A column's width in a grid `width` wide.
+    static func column(_ width: CGFloat) -> CGFloat {
+        max(0, (width - CGFloat(PictureGrid.columns - 1) * Metrics.inset) / CGFloat(PictureGrid.columns))
+    }
+}
+
+/// A title, then tiles at its right in a `TileGrid`'s last columns, so they line up with the grids above and below:
+/// the first view is the title, at the top left, in the columns the tiles leave.
+struct TileRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let (title, tiles) = sizes(width, subviews)
+        let heights = zip(subviews, [title] + tiles).map { $0.sizeThatFits($1).height }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (title, tiles) = sizes(bounds.width, subviews)
+        subviews.first?.place(at: bounds.origin, proposal: title)
+        var x = bounds.maxX
+        for (tile, size) in zip(subviews.dropFirst(), tiles).reversed() {
+            x -= size.width ?? 0
+            tile.place(at: CGPoint(x: x, y: bounds.minY), proposal: size)
+            x -= Metrics.inset
+        }
+    }
+
+    /// What the title and each tile are offered in a row `width` wide.
+    private func sizes(_ width: CGFloat, _ subviews: Subviews) -> (ProposedViewSize, [ProposedViewSize]) {
+        let column = TileGrid<EmptyView>.column(width), count = CGFloat(max(subviews.count - 1, 0))
+        let title = ProposedViewSize(width: max(0, width - count * (column + Metrics.inset)), height: nil)
+        return (title, Array(repeating: ProposedViewSize(width: column, height: nil), count: subviews.count - 1))
+    }
 }
 
 /// One choice, with its picture at the shared tile height and its name under it in the system font. A click picks it.
@@ -61,8 +103,6 @@ struct PictureTile<Art: View>: View {
     @ViewBuilder let art: Art
     /// The tile height, the same for themes and pictures, so a page of them is one grid.
     static var height: CGFloat { 64 }
-    /// The width of a picture beside a row's title. A grid of pictures uses the window's own width.
-    static var width: CGFloat { 120 }
 
     var body: some View {
         Button(action: pick) {

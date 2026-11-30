@@ -27,8 +27,9 @@ struct BrowserSettings: View {
             Text("On these sites agents use your login from Kelp’s browser; elsewhere they get a page of their own.")
                 .foregroundStyle(.secondary)
             if entries.isEmpty {
-                Text("No sites yet. When an agent needs your login on a site, its row asks you.")
-                    .foregroundStyle(.secondary)
+                EmptyState(String(localized: "No Sites Yet"), symbol: "person.badge.key", lifted: false) {
+                    Text("When an agent needs your login on a site, its row asks you.")
+                }
             }
             ForEach(entries, id: \.site) { entry in
                 LabeledContent {

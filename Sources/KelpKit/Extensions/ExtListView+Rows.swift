@@ -35,7 +35,7 @@ extension ExtListView {
         cell.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         cell.setViews([icon(item), texts].compactMap { $0 }, in: .leading)
         if slow.keys.contains(where: { $0.first == key }) {
-            let spinner = NSProgressIndicator.small()   // as the interface waits: the turning ring is an agent's
+            let spinner = NSProgressIndicator.mini()   // in the mark's place: the turning ring is an agent's
             spinner.startAnimation(nil)
             cell.setViews([spinner], in: .trailing)
         } else if let status = status(item) {
@@ -48,7 +48,7 @@ extension ExtListView {
     /// an agent's state moves by itself. The others keep their still shapes.
     private func mark(_ status: AgentStatus) -> NSView {
         if status == .working { return NSHostingView(rootView: StateDot(on: true)) }
-        let mark = StatusMark(size: 12)
+        let mark = StatusMark(.row)
         mark.status = status
         return mark
     }

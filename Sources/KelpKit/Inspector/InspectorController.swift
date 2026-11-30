@@ -123,7 +123,7 @@ final class InspectorController: NSViewController {
             bar.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: Metrics.insetTrailing),
             bar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.insetTrailing),
             panelTitle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Metrics.inset),
-            panelTitle.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -48),   // clear of the toggle
+            panelTitle.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.toggleRoom),
             panelTitle.centerYAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height / 2),
             band[3],
             sep.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -131,7 +131,7 @@ final class InspectorController: NSViewController {
             rowSep.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             rowSep.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             host.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            root.widthAnchor.constraint(greaterThanOrEqualToConstant: 240)
+            root.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
         ])
         empty.place(in: root, under: sep)
         root.onShow = { [weak self] in self?.showSelected() }
@@ -353,6 +353,7 @@ final class InspectorController: NSViewController {
         }
         let index = panels.firstIndex { $0.id == app.workbench.inspectorPanel } ?? 0
         for (j, b) in buttons.enumerated() { b.state = j == index ? .on : .off }
+        for (j, count) in counts.enumerated() { count.chosen = j == index }
         selector.chosen = buttons[index]
         let panel = panels[index]
         if panelTitle.stringValue != loc(panel.title), view.window != nil { panelTitle.crossfade() }   // as the panel

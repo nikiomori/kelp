@@ -77,6 +77,12 @@ enum TaskStore {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// Writes a task page where `read` reads it: through a link, to the file it points at, because an atomic write to
+    /// the link would replace the link with a plain file.
+    static func write(_ text: String, to path: String) throws {
+        try text.write(toFile: Paths.realNearest(path), atomically: true, encoding: .utf8)
+    }
+
     /// Refuses `agent` a page outside the tasks of the project it works in. The list sits in the project's own folder,
     /// so a chat on a branch of its own reaches it, though the folder isn't its workspace's.
     static func ensureOwn(_ store: Store, agent: String, path: String) throws {
@@ -149,7 +155,7 @@ extension TaskAdd: Handled {
             let (text, task) = try TaskLines.change(try TaskStore.read(page.path), TaskRef(known)) { line in
                 if let chat, !(line.chats ?? []).contains(chat) { line.chats = (line.chats ?? []) + [chat] }
             }
-            try text.write(toFile: page.path, atomically: true, encoding: .utf8)
+            try TaskStore.write(text, to: page.path)
             return Result(path: page.path, task: task)
         }
         let now = Date()
@@ -172,7 +178,7 @@ extension TaskAdd: Handled {
         if let path, let agent { try TaskStore.ensureOwn(store, agent: agent, path: path) }
         let page = try path ?? TaskStore.list(root: repo.path, names: names, project: repo.name, now: now)
         let (text, line) = TaskLines.add(task, under: under, to: try TaskStore.read(page), newSection: names.inbox)
-        try text.write(toFile: page, atomically: true, encoding: .utf8)
+        try TaskStore.write(text, to: page)
         task.line = line
         return Result(path: page, task: TaskLines.parse(text).first { $0.id == task.id } ?? task)
     }
@@ -210,11 +216,13 @@ extension TaskChange: Handled {
             line.depth = 0
             // The target is read and written before the line leaves the source: a target that is gone or no page
             // refuses the move with the task still where it was.
+            // The same page however it is spelled (through a link, /tmp for /private/tmp).
+            let samePage = Paths.realNearest(move) == Paths.realNearest(path)
             let source = try TaskLines.remove(text, task)
-            let target = move == path ? source : try TaskStore.read(move)
+            let target = samePage ? source : try TaskStore.read(move)
             let (moved, at) = TaskLines.add(line, under: under, to: target, newSection: (names ?? .english).inbox)
-            try moved.write(toFile: move, atomically: true, encoding: .utf8)
-            if move != path { try source.write(toFile: path, atomically: true, encoding: .utf8) }
+            try TaskStore.write(moved, to: move)
+            if !samePage { try TaskStore.write(source, to: path) }
             line.line = at
             line.section = under ?? TaskLines.sections(moved).first
             return line
@@ -223,7 +231,7 @@ extension TaskChange: Handled {
             guard (current.chats ?? []).isEmpty else {
                 throw RPCError.refused("the task has chats: cancel it instead of removing it")
             }
-            try TaskLines.remove(text, task).write(toFile: path, atomically: true, encoding: .utf8)
+            try TaskStore.write(TaskLines.remove(text, task), to: path)
             return nil
         }
         let now = Date().timeIntervalSince1970
@@ -250,7 +258,7 @@ extension TaskChange: Handled {
             }
             if let chat, !(line.chats ?? []).contains(chat) { line.chats = (line.chats ?? []) + [chat] }
         }
-        if next != text { try next.write(toFile: path, atomically: true, encoding: .utf8) }
+        if next != text { try TaskStore.write(next, to: path) }
         return line
     }
 }

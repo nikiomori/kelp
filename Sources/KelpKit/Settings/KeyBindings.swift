@@ -266,13 +266,13 @@ struct KeyboardSettings: View {
     }
 
     @ViewBuilder private func row(_ entry: KeyBindings.Entry) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack {
                 Text(entry.title)
                 Spacer()
                 if KeyBindings.overrides(app.settings)[entry.id] != nil {
                     Button("Default") { change(entry.id, to: nil, shows: entry.defaultKey) }
-                        .buttonStyle(BarButtonStyle())
+                        .buttonStyle(.bordered)
                         .help(
                             entry.defaultKey.map { String(localized: "Kelp’s default: \(KeyBindings.display($0))") }
                                 ?? String(localized: "Kelp’s default: none"))

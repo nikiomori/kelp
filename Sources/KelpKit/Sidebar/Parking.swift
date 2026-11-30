@@ -79,23 +79,12 @@ extension Arrangement {
     }
 }
 
-/// The "Parked" heading above the parked agents.
-final class ParkedHeader: NSView {
-    init(count: Int) {
-        super.init(frame: .zero)
-        let title = NSTextField(labelWithString: String(localized: "Parked"))
-        title.font = .ui(TextSize.caption, weight: .semibold)
-        title.textColor = .secondaryLabelColor   // as "Projects" above the list
-        let number = NSTextField(labelWithString: "\(count)")
-        number.font = .uiDigits(TextSize.caption)
-        number.textColor = .secondaryLabelColor
-        let row = NSStackView(views: [title, number])
-        row.spacing = Metrics.gap
-        row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        pin(row)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(String(localized: "Parked, \(count)"))
-    }
-    required init?(coder: NSCoder) { fatalError() }
+/// The "Parked" heading above the parked agents, with their count on its capsule. VoiceOver reads it as one line.
+@MainActor
+func parkedHeader(count: Int) -> SectionHeading {
+    let heading = SectionHeading(String(localized: "Parked"), count: count)
+    heading.setAccessibilityElement(true)
+    heading.setAccessibilityRole(.staticText)
+    heading.setAccessibilityLabel(String(localized: "Parked, \(count)"))
+    return heading
 }

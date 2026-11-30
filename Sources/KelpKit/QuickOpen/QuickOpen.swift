@@ -103,18 +103,21 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         stopChoosing()
         tmuxLoad?.cancel()
         own = nil
+        // The palette is worded as the title bar's Search pill is.
         field.placeholderString =
-            commandsOnly
-            ? String(localized: "Run a command") : String(localized: "Search chats, tabs, files and commands")
+            commandsOnly ? String(localized: "Run a command") : String(localized: "Files, agents, commands")
         let label = commandsOnly ? String(localized: "Commands") : String(localized: "Search")
         field.setAccessibilityLabel(label)
         (field.cell as? NSSearchFieldCell)?.searchButtonCell?.image = .symbol(
             commandsOnly ? "command" : "magnifyingglass", label)
         // The keys the palette knows, shown under the list because they're not written anywhere else.
+        // "#" lists pull requests only while Issues gives it (`Contributions.quickPrefixes`).
         keys.stringValue =
             commandsOnly
             ? String(localized: "↑↓ Select    ↩ Run    ⌫ Everything")
-            : String(localized: "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands    # Pull Requests")
+            : app.extensions.all.quickPrefixes["#"] == nil
+                ? String(localized: "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands")
+                : String(localized: "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands    # Pull Requests")
         field.stringValue = query
         field.scope = commandsOnly ? String(localized: "Commands") : nil
         collect()
@@ -159,7 +162,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     func build() {
         panel = QuickPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 460),
+            contentRect: NSRect(x: 0, y: 0, width: Metrics.quickOpenWidth, height: Self.tallest),
             styleMask: [.titled, .fullSizeContentView, .closable],
             backing: .buffered, defer: false)
         panel.onNumber = { [weak self] n in self?.pickRecent(n) ?? false }
@@ -363,6 +366,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
             rows = (heading.map { [Row.heading($0)] } ?? []) + items.map(Row.item)
         }
         table.reloadData()
+        fitHeight()
         if let first = rows.firstIndex(where: { if case .item = $0 { true } else { false } }) {
             // A setting's choices open on the one in effect.
             let ticked =
@@ -374,4 +378,20 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         tryOn()   // the same row index may hold another choice now, and no selection-change call comes
     }
     func tableViewSelectionDidChange(_ notification: Notification) { tryOn() }
+
+    /// The tallest the panel grows; past it, the list scrolls.
+    static let tallest: CGFloat = 460
+    /// Makes the panel as tall as its rows, up to `tallest`. It grows and shrinks from its top edge, so the field stays
+    /// where it is.
+    func fitHeight() {
+        guard let scroll = table.enclosingScrollView, let content = panel.contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        let list = rows.isEmpty ? 0 : table.rect(ofRow: rows.count - 1).maxY
+        let height = min(Self.tallest, panel.frame.height - scroll.frame.height + list)
+        guard height != panel.frame.height else { return }
+        var frame = panel.frame
+        frame.origin.y += frame.height - height
+        frame.size.height = height
+        panel.setFrame(frame, display: true)
+    }
 }

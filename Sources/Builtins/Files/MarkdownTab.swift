@@ -11,6 +11,8 @@ import WebKit
 /// into 16:9 slides.
 @MainActor
 final class MarkdownTab: NSViewController, WKScriptMessageHandler {
+    private static let dividerHeight: CGFloat = 14   // the line between the bar's groups
+    private static let previewNarrowest: CGFloat = 120   // the least the preview narrows to
     let editor: CodeEditor
     let url: URL
     let app: AppModel
@@ -91,7 +93,6 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     /// An older version of the page (`ArtifactBar`). It shows in the preview instead of the file, and it can't be
     /// answered or edited.
     private(set) var shownVersion: String?
-
     var artifactBar: ArtifactBar?
     /// Gets the title and kind of a page an agent made, for the tab.
     var onPageTitle: ((String?, Artifacts.Kind?) -> Void)?
@@ -177,7 +178,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         func gap() -> NSView {
             let line = NSBox()
             line.boxType = .separator
-            line.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            line.heightAnchor.constraint(equalToConstant: Self.dividerHeight).isActive = true
             return line
         }
         mode.selectedSegment = startInPreview ? 2 : defaultSegment
@@ -192,6 +193,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         ])
         heading.item(at: 0)?.image = .symbol("textformat.size", String(localized: "Heading"))
         heading.toolTip = String(localized: "Heading")
+        heading.isStandard = true
         heading.target = self
         heading.action = #selector(headingPicked(_:))
         formatting.setViews(
@@ -213,7 +215,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         formattingBar = bar
         split.isVertical = true
         split.dividerStyle = .thin
-        web.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        web.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.previewNarrowest).isActive = true
         web.navigationDelegate = links
         links.onEnded = { [weak self] in   // a blank pane says nothing: draw it again, whole, and say so
             self?.swappable = nil

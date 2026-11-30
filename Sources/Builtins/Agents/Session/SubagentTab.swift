@@ -159,6 +159,7 @@ struct SubagentJournalView: View {
 
     /// The subagent's report. Limit: Markdown's inline marks and headings; a table or a list stands as written.
     private struct Report: View {
+        private static let column: CGFloat = 760   // the widest the report runs
         let text: String
         var body: some View {
             VStack(alignment: .leading, spacing: Metrics.gap) {
@@ -173,9 +174,8 @@ struct SubagentJournalView: View {
                 }
             }
             .padding(Metrics.inset)
-            .frame(maxWidth: 760, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
+            .frame(maxWidth: Self.column, alignment: .leading)
+            .groupCard()
         }
     }
 }

@@ -91,28 +91,14 @@ extension QuickOpen {
     func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard case .item(let it) = rows[row] else {
             guard case .heading(let group) = rows[row] else { return nil }
-            let id = NSUserInterfaceItemIdentifier("quickOpen.heading")
             // The symbols being read have a spinner beside their heading.
-            let reading = group == Self.readingSymbols
-            if let header = table.makeView(withIdentifier: id, owner: nil) as? NSStackView,
-                let heading = header.arrangedSubviews.first as? NSTextField,
-                let spinner = header.arrangedSubviews.last as? NSProgressIndicator
-            {
-                heading.stringValue = loc(group)
-                spin(spinner, reading)
-                return header
-            }
-            let heading = NSTextField(labelWithString: loc(group))
-            heading.font = .ui(TextSize.caption, weight: .semibold)
-            heading.textColor = .secondaryLabelColor
-            let spinner = NSProgressIndicator.small()
-            spin(spinner, reading)
-            let header = NSStackView(views: [heading, spinner])
-            header.spacing = Metrics.gap
-            header.identifier = id
+            let spinner = NSProgressIndicator.mini()   // a row's wait, inline
+            spin(spinner, group == Self.readingSymbols)
+            let heading = SectionHeading(loc(group), trailing: [spinner])
             // At the rows' left edge, the palette's one edge.
-            header.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
-            return header
+            heading.leadingInset = Metrics.gapWide
+            heading.trailingInset = Metrics.gapWide
+            return heading
         }
         let cell = table.makeView(withIdentifier: QuickOpenCell.id, owner: nil) as? QuickOpenCell ?? QuickOpenCell()
         var icon = it.image ?? (it.kind == "File" ? app.fileIcons.image(it.title) : NSImage.symbol(it.icon, it.kind))

@@ -1,25 +1,28 @@
 import AppKit
 
-/// A choice of a few words in one capsule: the chosen word sits on a white raised capsule that slides to a new choice,
-/// as the sidebar's chosen row is drawn. The system's segmented control draws every style of it as a rounded rectangle
-/// now, where Kelp's controls taken whole are capsules. Each segment is as wide as its word; more room is shared in
-/// proportion. It answers the pointer, a press, the arrows (with Full Keyboard Access) and VoiceOver as a radio group,
-/// and grows with Text size. `SwiftUI` takes it through `Segments`.
+/// A choice of a few words in one capsule: the chosen word sits on the chosen grey (`fillSelected`, on a `fillRest`
+/// track), which slides to a new choice on `Motion.soft`, as the inspector's chosen panel is drawn; a press dips the
+/// segment pressed.
+/// The system's segmented control draws every style of it as a rounded rectangle now, where Kelp's controls taken
+/// whole are capsules. Each segment is as wide as its word; more room is shared in proportion. It answers the pointer,
+/// a press, the arrows (with Full Keyboard Access) and VoiceOver as a radio group, and grows with Text size. `SwiftUI`
+/// takes it through `Segments`. A segment can show a symbol in place of its word (`setImage`); the word stays its name
+/// to VoiceOver and its tooltip.
 @MainActor
 public final class CapsuleSegments: NSControl {
     private var words: [String]
     private var fields: [NSTextField] = []
+    private var images: [NSImageView] = []
     private var segmentOn: [Bool] = []
     private var tips: [String?] = []
-    /// A number after a segment's word, on an orange capsule: what waits for the user there (marks to check).
+    /// A number after a segment's word, on a count's badge (`CountCapsule.badge`): what waits for the user there (marks
+    /// to check).
     private var counts: [Int?] = []
-    private var countFields: [NSTextField] = []
-    private var countPlates: [NSView] = []
+    private var countPlates: [CountCapsule] = []
     /// The grey under the pointer, and the one it left, still fading where it was.
-    private let thumb = NSView()
+    let thumb = NSView()
     private var hover = NSView(), leaving = NSView()
     private var hovered: Int?, pressed: Int?
-    private var watching: [NSObjectProtocol] = []
     /// The pointer's area: the only one taken down and put back, so the tool tips' own areas stay.
     private var tracking: NSTrackingArea?
     /// The segments as VoiceOver knows them, made once per set of words, so its cursor stays on the one chosen.
@@ -71,6 +74,15 @@ public final class CapsuleSegments: NSControl {
         needsLayout = true
     }
     public func label(forSegment index: Int) -> String? { words.indices.contains(index) ? words[index] : nil }
+    /// Shows `image` (a symbol) in segment `index` in place of its word, or the word again when it is nil.
+    public func setImage(_ image: NSImage?, forSegment index: Int) {
+        guard images.indices.contains(index) else { return }
+        images[index].image = image
+        images[index].isHidden = image == nil
+        fields[index].isHidden = image != nil
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
     public func setEnabled(_ on: Bool, forSegment index: Int) {
         guard segmentOn.indices.contains(index) else { return }
         segmentOn[index] = on
@@ -82,11 +94,11 @@ public final class CapsuleSegments: NSControl {
         tips[index] = tip
         needsLayout = true
     }
-    /// Shows `count` after segment `index`'s word on an orange capsule, or nothing when it is nil.
+    /// Shows `count` after segment `index`'s word on a count's badge, or nothing when it is nil.
     public func setCount(_ count: Int?, forSegment index: Int) {
         guard counts.indices.contains(index), counts[index] != count else { return }
         counts[index] = count
-        countFields[index].stringValue = count.map { $0 > 99 ? "99+" : "\($0)" } ?? ""
+        countPlates[index].text = count.map(CountCapsule.text) ?? ""
         countPlates[index].isHidden = count == nil
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -105,25 +117,25 @@ public final class CapsuleSegments: NSControl {
             let field = NSTextField(labelWithString: word)
             field.alignment = .center
             field.lineBreakMode = .byTruncatingTail
+            field.wantsLayer = true   // dips with its segment
             addSubview(field)
             return field
+        }
+        images.forEach { $0.removeFromSuperview() }
+        images = words.map { _ in
+            let image = NSImageView()
+            image.wantsLayer = true
+            image.isHidden = true
+            addSubview(image)
+            return image
         }
         countPlates.forEach { $0.removeFromSuperview() }
         counts = Array(repeating: nil, count: words.count)
         countPlates = words.map { _ in
-            let plate = NSView()
-            plate.wantsLayer = true
+            let plate = CountCapsule(.badge)
             plate.isHidden = true
-            plate.appearance = NSAppearance(named: .aqua)   // dark digits on the orange in both looks
             addSubview(plate)
             return plate
-        }
-        countFields = countPlates.map { plate in
-            let count = NSTextField(labelWithString: "")
-            count.font = .uiDigits(TextSize.micro, weight: .semibold)
-            count.alignment = .center
-            plate.addSubview(count)
-            return count
         }
         segmentOn = Array(repeating: true, count: words.count)
         tips = Array(repeating: nil, count: words.count)
@@ -140,21 +152,22 @@ public final class CapsuleSegments: NSControl {
     private var small: Bool { controlSize == .small || controlSize == .mini }
     private var wordFont: NSFont { .ui(small ? TextSize.caption : TextSize.body) }
     private var chosenFont: NSFont { .ui(small ? TextSize.caption : TextSize.body, weight: .medium) }
-    private var height: CGFloat { TextSize.of(small ? Metrics.segment.height : Metrics.row) }
+    /// Mini fits a status bar's row with room over and under it; small is a bar's.
+    private var height: CGFloat {
+        let mini = Metrics.segment.height - Metrics.lineGap
+        return TextSize.of(controlSize == .mini ? mini : small ? Metrics.segment.height : Metrics.row)
+    }
     /// A word's own width with room on both sides, measured in the weight it has when chosen, so choosing doesn't move it.
     private var wants: [CGFloat] {
         words.indices.map { index in
-            ceil((words[index] as NSString).size(withAttributes: [.font: chosenFont]).width) + 2 * Metrics.gapWide + 2
+            let word = { (self.words[index] as NSString).size(withAttributes: [.font: self.chosenFont]).width }
+            return ceil(images[index].image?.size.width ?? word()) + 2 * Metrics.gapWide + 2
                 + (counts.indices.contains(index) && counts[index] != nil
                     ? countSize(index).width + Metrics.gapTight : 0)
         }
     }
     /// The size of segment `index`'s count capsule.
-    private func countSize(_ index: Int) -> NSSize {
-        let height = TextSize.of(Metrics.countCapsule - Metrics.lineGap)
-        let digits = ceil(countFields[index].attributedStringValue.size().width) + 2 * TextSize.of(Metrics.gapTight)
-        return NSSize(width: max(height, digits), height: height)
-    }
+    private func countSize(_ index: Int) -> NSSize { countPlates[index].fittingSize }
     override public var intrinsicContentSize: NSSize {
         NSSize(width: wants.reduce(0, +) + 2 * Metrics.lineGap, height: height)
     }
@@ -185,12 +198,14 @@ public final class CapsuleSegments: NSControl {
                 countPlates[index].frame = NSRect(
                     x: field.frame.maxX + Metrics.gapTight, y: rects[index].midY - badge.height / 2, width: badge.width,
                     height: badge.height)
-                countPlates[index].layer?.cornerRadius = badge.height / 2
-                let digits = countFields[index].fittingSize
-                countFields[index].frame = NSRect(
-                    x: 0, y: (badge.height - digits.height) / 2, width: badge.width, height: digits.height)
             }
-            if let tip = tips[index] { addToolTip(rects[index], owner: tip as NSString, userData: nil) }
+            if let image = images[index].image {
+                images[index].frame = NSRect(
+                    x: field.frame.midX - image.size.width / 2, y: rects[index].midY - image.size.height / 2,
+                    width: image.size.width, height: image.size.height)
+            }
+            let tip = tips[index] ?? (images[index].image == nil ? nil : words[index])   // a symbol's word
+            if let tip { addToolTip(rects[index], owner: tip as NSString, userData: nil) }
             choices[index].setAccessibilityFrameInParentSpace(rects[index])
         }
         placeThumb(animated: false)
@@ -205,7 +220,7 @@ public final class CapsuleSegments: NSControl {
         guard animated, !Motion.reduced else { return thumb.frame = target }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.base
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.timingFunction = Motion.soft
             thumb.animator().frame = target
         }
     }
@@ -213,27 +228,15 @@ public final class CapsuleSegments: NSControl {
     // MARK: Look
 
     private func restyle() {
-        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
-            key = window?.isKeyWindow ?? true, contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.fillHover.cgColor
-            guard let plate = thumb.layer else { return }
-            // As the sidebar's chosen row: white and lifted by a hairline shadow in light, lighter than the track in
-            // dark; quieter while another window is in front.
-            plate.backgroundColor = NSColor.white.withAlphaComponent(dark ? (key ? 0.2 : 0.1) : (key ? 1 : 0.6)).cgColor
-            plate.shadowOpacity = !dark && key ? 1 : 0
-            plate.shadowColor = NSColor.black.withAlphaComponent(0.18).cgColor
-            plate.shadowRadius = 1
-            plate.shadowOffset = CGSize(width: 0, height: -0.5)
-            plate.borderWidth = contrast ? 1 : 0
-            plate.borderColor = (dark ? NSColor.white : .black).withAlphaComponent(dark ? 0.35 : 0.25).cgColor
+            layer?.backgroundColor = NSColor.fillRest.cgColor
+            thumb.layer?.backgroundColor = NSColor.fillSelected.cgColor
         }
-        for plate in countPlates { plate.layer?.backgroundColor = NSColor.systemOrange.cgColor }
-        for count in countFields { count.textColor = .labelColor }
         for (index, field) in fields.enumerated() {
             let chosen = index == selectedSegment, on = isEnabled && segmentOn[index]
             field.font = chosen ? chosenFont : wordFont
             field.textColor = !on ? .tertiaryLabelColor : chosen ? .labelColor : .secondaryLabelColor
+            images[index].contentTintColor = field.textColor
             choices[index].setAccessibilityValue(chosen ? 1 : 0)
             choices[index].setAccessibilityEnabled(on)
         }
@@ -244,16 +247,6 @@ public final class CapsuleSegments: NSControl {
     }
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        watching.forEach(NotificationCenter.default.removeObserver)
-        watching = []
-        guard let window else { return }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            // Delivered on the main thread: the window posts it there.
-            watching.append(
-                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.restyle() }   // queue .main: the observer runs there
-                })
-        }
         restyle()
         placeThumb(animated: false)
     }
@@ -297,6 +290,8 @@ public final class CapsuleSegments: NSControl {
             hover.frame = segmentRects()[index]
             hover.fadeBackground(to: .fillSelected, held: true)
         }
+        dipped = (parts(of: index), segmentRects()[index])
+        for part in dipped?.views ?? [] { part.pressDown(part: part.convert(segmentRects()[index], from: self)) }
     }
     /// Dragged off the segment it pressed, the grey lightens; back on it, it darkens again.
     override public func mouseDragged(with event: NSEvent) {
@@ -310,11 +305,24 @@ public final class CapsuleSegments: NSControl {
         let index = segment(at: convert(event.locationInWindow, from: nil))
         light(nil)
         if index == pressed { choose(pressed) }
+        for part in dipped?.views ?? [] { part.pressUp(part: part.convert(dipped?.rect ?? .zero, from: self)) }
+        dipped = nil
     }
+    /// The views a press on segment `index` dips, about the segment's centre: its plate and what it shows. The rest
+    /// of the capsule stays still.
+    private func parts(of index: Int) -> [NSView] {
+        [index == selectedSegment ? thumb : hover, fields[index], images[index], countPlates[index]]
+    }
+    /// The parts a held press dipped, and the segment's place then.
+    private var dipped: (views: [NSView], rect: NSRect)?
     /// Picks `index` as a person did: the plate slides there and the action goes.
     func choose(_ index: Int) {
         guard index != selectedSegment, segmentOn.indices.contains(index), segmentOn[index], isEnabled else { return }
         selectedSegment = index
+        if dipped == nil, segmentRects().indices.contains(index) {   // a press with no hold: a key, VoiceOver
+            let rect = segmentRects()[index]
+            for part in parts(of: index) { part.pressBounce(part: part.convert(rect, from: self)) }
+        }
         sendAction(action, to: target)
     }
 

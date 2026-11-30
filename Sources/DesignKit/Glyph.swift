@@ -35,7 +35,7 @@ public enum Glyph {
         M10.5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM4 5v6M12 11V6.5C12 5.4 11.1 4.5 10 4.5H7.5
         M9 3 7.5 4.5 9 6
         """,
-        // Issues and pull requests: a list.
+        // Tasks: a list.
         "checklist": """
         M2 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM2 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM7 4.5h7
         M7 11.5h7

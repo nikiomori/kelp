@@ -20,6 +20,12 @@ import Testing
 @MainActor private func cell(_ table: NSTableView, _ row: Int) -> NSView? {
     table.view(atColumn: 0, row: row, makeIfNecessary: true)
 }
+/// The words and button titles on show in `v`.
+@MainActor private func shown(_ v: NSView) -> [String] {
+    guard !v.isHidden else { return [] }
+    let own = (v as? NSButton)?.title ?? (v as? NSTextField)?.stringValue ?? ""
+    return (own.isEmpty ? [] : [own]) + v.subviews.flatMap(shown)
+}
 /// Long enough for a change to reach a panel's `track` (the next turn of the main queue), had it been going to: the
 /// main queue runs in order, so its turns after the change come after `track`'s.
 @MainActor private func settle() async throws { await mainActorTurns() }
@@ -66,6 +72,10 @@ extension AppOfItsOwn {
         #expect(runs.runs.count == 1)
         rig.app.land(CIEvent(worktree: key, error: GitHub.noRemote))
         #expect(try await waitFor { runs.failureBar.shown == nil })
+        // It says what adds a remote, and offers no Try Again, which can't change anything until one is added.
+        let said = shown(runs.view)
+        #expect(said.contains("CI runs show here once this project has a remote on GitHub."))
+        #expect(said.contains("git remote add origin <url>") && !said.contains("Try Again"))
     }
 
     @Test func artifactsOutOfTheWindowRebuildWhenBack() async throws {

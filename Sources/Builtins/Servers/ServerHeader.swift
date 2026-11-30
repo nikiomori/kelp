@@ -9,6 +9,7 @@ import KelpKit
 /// folds the server's projects away, as a project's icon does.
 @MainActor
 final class ServerHeader: NSTableCellView, SidebarRow {
+    private static let plateSide: CGFloat = 20   // the plate behind the server's icon
     let host: String
     private weak var app: AppModel?
     /// The sidebar's side of the header: the fold, and the plate that the card's look puts under the icon.
@@ -37,7 +38,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         glyph.contentTintColor = .secondaryLabelColor
         plate.wantsLayer = true
         plate.layer?.cornerRadius = Metrics.radiusSM
-        plate.layer?.borderWidth = 1
+        plate.layer?.borderWidth = Metrics.hairline
         title.font = .ui(TextSize.body)   // regular, as every name in this column: semibold means news
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -65,9 +66,12 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            slot.widthAnchor.constraint(equalToConstant: 16), slot.heightAnchor.constraint(equalToConstant: 16),
-            plate.widthAnchor.constraint(equalToConstant: 20), plate.heightAnchor.constraint(equalToConstant: 20),
-            fold.widthAnchor.constraint(equalToConstant: 16), fold.heightAnchor.constraint(equalToConstant: 16),
+            slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            plate.widthAnchor.constraint(equalToConstant: Self.plateSide),
+            plate.heightAnchor.constraint(equalToConstant: Self.plateSide),
+            fold.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            fold.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             // The same columns as a project's row (SidebarCell): the icon under the projects' icons, the name under
             // their names.
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),

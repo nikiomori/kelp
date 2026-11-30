@@ -18,6 +18,7 @@ extension RemoteHost {
 /// and the button says so.
 @MainActor
 final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    private static let listHeight: CGFloat = 220   // the folders' list
     /// The host, written as after `ssh`, with the hosts in ~/.ssh/config to pick from.
     private let host = NSComboBox()
     /// The folder listed. Return goes to a path typed here.
@@ -79,7 +80,7 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        scroll.heightAnchor.constraint(equalToConstant: 220).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: Self.listHeight).isActive = true
         let note = NSTextField(
             wrappingLabelWithString: String(
                 localized: "Agents and terminals run there, and git too, over one SSH connection. ")
@@ -240,6 +241,8 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
     // MARK: list
 
     func numberOfRows(in table: NSTableView) -> Int { rows.count }
+    /// A list's row: the hover grey under the pointer, the selection on the same plate.
+    func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { table.listRowView() }
 
     func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let folder = rows[row], up = folder.name == ".."

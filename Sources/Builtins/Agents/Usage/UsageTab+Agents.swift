@@ -7,6 +7,8 @@ import KelpKit
 import SwiftUI
 
 extension UsageReportView {
+    private static let shareColumn: CGFloat = 44   // an agent's share, in percent
+    private static let daysHeight: CGFloat = 26   // an agent's days, charted in its row
     // MARK: The agents
 
     /// The agents that used anything in the span, the most expensive first, then those that only report a plan.
@@ -60,13 +62,12 @@ extension UsageReportView {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)   // across the page, as the table under it
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(Color(nsColor: .fillRest)))
+        .groupCard()
     }
 
     /// One of the plate's figures: a number over what it counts, inset from the plate's edge and the rules.
     private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
             Text(value).font(.ui(TextSize.title, weight: .semibold).monospacedDigit())
             Text(label).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
@@ -200,7 +201,7 @@ extension UsageReportView {
                     share < 0.001
                         ? "<0.1%" : share.formatted(.percent.precision(.fractionLength(1)))
                 )
-                .monospacedDigit().frame(width: 44, alignment: .trailing)
+                .monospacedDigit().frame(width: Self.shareColumn, alignment: .trailing)
             }
             .font(.ui(TextSize.caption))
         } else if agentUsage != nil {
@@ -222,7 +223,7 @@ extension UsageReportView {
                 .foregroundStyle(color(line.id))
             }
             .chartXScale(domain: span(usage)).chartXAxis(.hidden).chartYAxis(.hidden).chartLegend(.hidden)
-            .frame(height: 26)
+            .frame(height: Self.daysHeight)
             .overlay(alignment: .bottom) { Rectangle().fill(.quaternary).frame(height: 1) }
         } else {
             Text(
@@ -258,28 +259,21 @@ extension UsageReportView {
 /// Shows what kind of token the cost went on. Reading the cache is most of a long chat's bill, and writing the cache
 /// is much of the rest.
 struct CostSplit: View {
+    private static let costNarrowest: CGFloat = 240, costWidest: CGFloat = 380   // where the cost goes, and its key
     let costs: UsageAgents.Costs
 
     var body: some View {
         let parts = Self.parts(costs), total = parts.reduce(0) { $0 + $1.cost }
         VStack(alignment: .leading, spacing: 6) {
             Text("Where the cost goes").foregroundStyle(.secondary)
-            GeometryReader { geometry in
-                let room = geometry.size.width - CGFloat(max(0, parts.count - 1)) * 2
-                HStack(spacing: 2) {
-                    ForEach(parts, id: \.name) { part in
-                        Rectangle().fill(part.color).frame(width: room * part.cost / max(total, .ulpOfOne))
-                    }
-                }
-            }
-            .frame(height: 6).clipShape(Capsule())
+            PartsBar(parts.map { PartsBar.Part(id: $0.name, value: $0.cost, color: $0.color) }, total: total)
             // The parts sit two to a row, because four in a row were cut short at the figures' width.
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
                 ForEach(Array(stride(from: 0, to: parts.count, by: 2)), id: \.self) { start in
                     GridRow {
                         ForEach(parts[start..<min(start + 2, parts.count)], id: \.name) { part in
                             HStack(spacing: 4) {
-                                Circle().fill(part.color).frame(width: 6, height: 6)
+                                PartsBar.Swatch(part.color)
                                 Text("\(part.name) \(Self.share(part.cost, of: total))").fixedSize()
                             }
                         }
@@ -289,7 +283,7 @@ struct CostSplit: View {
             .foregroundStyle(.secondary)
         }
         .font(.ui(TextSize.caption))
-        .frame(minWidth: 240, maxWidth: 380, alignment: .leading)
+        .frame(minWidth: Self.costNarrowest, maxWidth: Self.costWidest, alignment: .leading)
     }
 
     static func parts(_ costs: UsageAgents.Costs) -> [(name: String, cost: Double, color: Color)] {

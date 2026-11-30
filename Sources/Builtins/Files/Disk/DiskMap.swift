@@ -28,6 +28,12 @@ struct DiskFill: View {
 /// headings in the list serve as its legend.
 struct DiskBar: View {
     let items: [RepoDiskUsage.Item]
+
+    /// Whether there are two groups or more to set side by side: one group alone is a bar with nothing to compare.
+    static func shows(_ items: [RepoDiskUsage.Item]) -> Bool {
+        DiskGroup.allCases.count { items.of($0).bytes > 0 } > 1
+    }
+
     var body: some View {
         let total = Double(max(items.bytes, 1))
         GeometryReader { geo in

@@ -52,7 +52,8 @@ final class GraphBar: NSView {
             fill.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
             fill.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             fill.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            sep.topAnchor.constraint(equalTo: topAnchor), sep.heightAnchor.constraint(equalToConstant: 1),
+            sep.topAnchor.constraint(equalTo: topAnchor),
+            sep.heightAnchor.constraint(equalToConstant: Metrics.hairline),
             sep.leadingAnchor.constraint(equalTo: leadingAnchor),
             sep.trailingAnchor.constraint(equalTo: trailingAnchor),
             sectionCell.topAnchor.constraint(equalTo: sep.bottomAnchor),
@@ -60,8 +61,9 @@ final class GraphBar: NSView {
             sectionCell.leadingAnchor.constraint(equalTo: leadingAnchor),
             sectionCell.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
+        // Not clipped: NSBox draws its line half a point over the frame it is given, so clipped at the bar's top the
+        // line over Graph showed half as thick as the others.
         cell = sectionCell
-        clipsToBounds = true
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
@@ -168,7 +170,7 @@ class FieldBox: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         layer?.cornerRadius = Metrics.radiusSM
-        layer?.borderWidth = 1
+        layer?.borderWidth = Metrics.hairline
         layer?.borderColor = NSColor.separatorColor.cgColor
         layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
     }

@@ -185,8 +185,7 @@ public struct SectionList: NSViewRepresentable {
             // The new heading's chevron turns from what the old one showed, once it has a size.
             guard let row = lines.firstIndex(where: { $0.key == "s " + id }) else { return }
             table.layoutSubtreeIfNeeded()
-            (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SectionHeading)?.chevron?
-                .turn(from: opens ? .pi / 2 : -.pi / 2)
+            (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SectionHeading)?.turn()
         }
         @objc func opened() {
             guard lines.indices.contains(table.actedRow), case .row(let row) = lines[table.actedRow] else { return }

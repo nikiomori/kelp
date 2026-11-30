@@ -4,6 +4,7 @@ import Foundation
 import SwiftUI
 import TestSupport
 import Testing
+import os
 
 @testable import BuiltinAgents
 @testable import KelpKit
@@ -323,4 +324,101 @@ private let dayChats = [
     await read.value
     #expect(model.failed == nil && !model.loaded)
     #expect(model.turns.mapValues(\.seconds) == turns && !turns.isEmpty)
+}
+
+/// The page shows once the history is in, though the turns are still read and that read is cut short by the next
+/// status change: with busy agents it used to stay on "Reading the history…".
+@MainActor @Test func thePageShowsOnceTheHistoryIsIn() async throws {
+    let path = tmp().path + "/kelp-ovh-\(getpid()).sock"
+    let server = try Unix.listen(path)
+    defer {
+        close(server)
+        unlink(path)
+    }
+    let turnAsked = OSAllocatedUnfairLock(initialState: false)
+    // A daemon that answers the history at once and never a turn.
+    Thread.detachNewThread {   // until the app's client hangs up (the test's end)
+        let fd = accept(server, nil, nil)
+        defer { close(fd) }
+        var lines = LineBuffer(), buf = [UInt8](repeating: 0, count: 65536)
+        while case let n = read(fd, &buf, buf.count), n > 0 {
+            for line in lines.append(Data(buf[0..<n])) {
+                guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let id = m["id"] as? Int
+                else { continue }
+                guard m["method"] as? String == SessionHistory.name else {
+                    turnAsked.withLock { $0 = true }
+                    continue
+                }
+                _ = Unix.writeAll(fd, Data((#"{"jsonrpc":"2.0","id":\#(id),"result":[]}"# + "\n").utf8))
+            }
+        }
+    }
+    let (app, model) = madeUpDay()
+    let client = try RPCClient(socket: path)
+    defer { client.close() }
+    app.daemon.use(client)
+    model.loaded = false
+    let read = Task { await model.load(since: model.since) }
+    #expect(try await waitFor(30) { turnAsked.withLock { $0 } })   // a loaded machine is slow to connect
+    read.cancel()
+    await read.value
+    #expect(model.loaded && model.failed == nil)
+}
+
+/// The page reads again when a chat's status changes, not when a terminal's or a plain command's does: those read
+/// again cancelled every read before it was in.
+@MainActor @Test(arguments: [(Session.shellAgent, false), (Session.customAgent, false), ("claude", true)])
+func onlyAChatsStatusReadsThePageAgain(agent: String, readsAgain: Bool) {
+    let (app, model) = madeUpDay()
+    app.sessions.append(Session(id: "x", cwd: "/tmp/ov", command: agent, agent: agent, status: .idle))
+    let before = model.stamp
+    app.sessions[app.sessions.count - 1].status = .working
+    #expect((model.stamp != before) == readsAgain)
+}
+
+/// The header counts the chats and their projects the way Artifacts counts its pages, and says nothing when there are
+/// none, because the page says that itself.
+@MainActor
+@Test(arguments: [
+    ([String](), ""),
+    (["docs", "docs"], "2 chats · 1 projects"),   // the catalog's plurals ("1 project") aren't loaded in tests
+    (["shop-api", "docs", "shop-api"], "3 chats · 2 projects")
+])
+func theOverviewsHeaderCountsChatsAndProjects(projects: [String], says: String) {
+    #expect(OverviewView.facts(projects) == says)
+}
+
+/// A period with no chats says so in the middle of the page, as Artifacts, Tasks and History do, not pinned under the
+/// header.
+@MainActor @Test(arguments: [false, true])
+func anEmptyPeriodIsCentredInThePage(week: Bool) throws {
+    let app = AppModel(builtins: [])
+    let model = OverviewModel(app: app)
+    model.loaded = true
+    let size = NSSize(width: 800, height: 600)
+    let view = NSHostingView(rootView: OverviewView(app: app, model: model, week: week).frame(width: 800, height: 600))
+    view.frame = NSRect(origin: .zero, size: size)
+    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
+    window.contentView = view
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    view.layoutSubtreeIfNeeded()
+    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: rep)
+    // The ink in the page's middle columns, under the header and its divider.
+    let scale = CGFloat(rep.pixelsHigh) / size.height
+    let columns = Int(CGFloat(rep.pixelsWide) * 0.3)..<Int(CGFloat(rep.pixelsWide) * 0.7)
+    let inked = (Int(80 * scale)..<rep.pixelsHigh).filter { y in
+        columns.contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+    }
+    let top = try #require(inked.first), bottom = try #require(inked.last)
+    let middle = CGFloat(top + bottom) / 2 / scale
+    #expect((size.height * 0.35...size.height * 0.6).contains(middle), "the empty state's middle is at \(middle)")
+}
+
+/// A card's pull request number takes the colour a pull request has everywhere: a draft is grey while it is open.
+@MainActor @Test(arguments: [("OPEN", true), ("OPEN", false), ("MERGED", false), ("CLOSED", false)])
+func aCardsPullRequestIsColouredAsEverywhere(state: String, draft: Bool) {
+    var request = pr(state)
+    request.isDraft = draft
+    #expect(OverviewCardView.prColor(request) == NSColor.pullRequest(state: state, draft: draft))
 }

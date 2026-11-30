@@ -31,11 +31,12 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
 
 /// The sidebar of an app of its own that knows these, in a window that's never shown (kept while `window` is).
 @MainActor private func sidebar(
-    _ repos: [Repo], _ worktrees: [Worktree], sessions: [Session] = [], profiles: [Profile] = []
+    _ repos: [Repo], _ worktrees: [Worktree], sessions: [Session] = [], profiles: [Profile] = [],
+    settings: [String: JSONValue] = [:]
 ) throws -> (vc: SidebarController, o: NSOutlineView, window: NSWindow) {
     _ = testHome
     let app = AppModel(builtins: Builtins.all)
-    app.settings.apply(try saved(profiles))
+    app.settings.apply(try saved(profiles).merging(settings) { $1 })
     (app.repos, app.worktrees, app.sessions) = (repos, worktrees, sessions)
     let vc = SidebarController(app: app)
     let window = NSWindow(
@@ -66,18 +67,26 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     return menu
 }
 
-/// The ring takes the accent colour System Settings sets as it changes: a change of accent changes no appearance, so
-/// nothing else draws the ring again.
-@MainActor @Test func theProfileRingFollowsTheAccentColour() throws {
+/// The avatars are round: the art's corners, which the tile's rounded square fills, stay clear.
+@MainActor @Test func theAvatarsAreRound() throws {
     _ = testHome
     let app = AppModel(builtins: [])
     app.settings.apply(try saved([work]))
     let row = ProfileRow(app: app)
-    var accent: CGColor?
-    row.effectiveAppearance.performAsCurrentDrawingAppearance { accent = NSColor.controlAccentColor.cgColor }
-    row.ring.borderColor = CGColor.black   // the accent it was drawn in before the change
-    NotificationCenter.default.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
-    #expect(row.ring.borderColor == accent)
+    let side = 32
+    for avatar in row.avatars {
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        try #require(avatar.image).draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        NSGraphicsContext.restoreGraphicsState()
+        func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+        #expect(alpha(side / 2, side / 2) > 0)
+        #expect([alpha(3, 3), alpha(side - 4, 3), alpha(3, side - 4), alpha(side - 4, side - 4)] == [0, 0, 0, 0])
+    }
 }
 
 extension OneAtATime {
@@ -97,9 +106,9 @@ extension OneAtATime {
         }
     }
 
-    /// With two profiles the list shows one profile's projects. The row at the foot has the avatars in the profiles'
-    /// order, the one shown ringed; a click on another lists that one's and moves only the ring, and a swipe steps
-    /// back, as far as the first. The title bar shows the avatar of the
+    /// With two profiles the list shows one profile's projects. The row under it has the avatars in the profiles'
+    /// order, the one shown on the round plate; a click on another lists that one's and moves only the plate, and a
+    /// swipe steps back, as far as the first. The title bar shows the avatar of the
     /// project on screen, and a project's Profile ▸ checks its own.
     @Test func withTwoProfilesTheSidebarListsOneProfilesProjects() async throws {
         let (repos, worktrees) = twoProjects()
@@ -110,28 +119,30 @@ extension OneAtATime {
         await turn()
         #expect(listed(vc) == ["p:r1"])
         #expect(!row.isHidden)
-        /// Where each avatar and the "+" stand in the row, laid out, and which avatars are ringed.
+        /// Where each avatar and the "+" stand in the row, laid out, and which avatars are on the plate.
         func places() -> [CGRect] {
             vc.view.layoutSubtreeIfNeeded()
-            return row.subviews.flatMap(\.subviews).map { row.convert($0.bounds, from: $0) }
+            func buttons(_ view: NSView) -> [NSView] { view is IconButton ? [view] : view.subviews.flatMap(buttons) }
+            return buttons(row).map { row.convert($0.bounds, from: $0) }
         }
-        func ringed() -> [Bool] {
+        func plated() -> [Bool] {
             vc.view.layoutSubtreeIfNeeded()
-            return row.avatars.map { row.convert($0.bounds, from: $0) == row.ring.frame }
+            return row.avatars.map { row.capsule.convert($0.bounds, from: $0) == row.plate.frame }
         }
         #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [true, false])
-        #expect(ringed() == [true, false])
+        #expect(plated() == [true, false])
+        #expect(row.plate.cornerRadius == row.plate.bounds.height / 2)   // a round plate
         let before = places(), avatars = row.avatars
         #expect(before.count == 3)   // two avatars and "+"
         row.avatars[1].performClick(nil)
         await turn()
         #expect(app.arrangement.shownProfile == work.id)
         #expect(listed(vc) == ["p:r2"])
-        // The ring moves; the avatars stay, where they were, in the profiles' order.
+        // The plate moves; the avatars stay, where they were, in the profiles' order.
         #expect(row.avatars == avatars)
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [false, true])
-        #expect(ringed() == [false, true])
+        #expect(plated() == [false, true])
         #expect(places() == before)
         let items = try menu(vc, o, row: 0)
         let profiles = try #require(items.item(withTitle: "Profile")?.submenu)
@@ -140,13 +151,14 @@ extension OneAtATime {
         app.workbench.mainWorkspaceId = "w2"
         let bar = WindowBar(app: app)
         #expect(!bar.profileIcon.isHidden && bar.profileIcon.toolTip == "Profile: Work")
+        #expect(bar.profileIcon.accessibilityLabel() == "Profile: Work")   // VoiceOver reads it, not "image"
         for _ in 0..<2 { app.arrangement.stepProfile(-1) }
         await turn()
         #expect(listed(vc) == ["p:r1"])
     }
 
     /// On a switch the list slides in whole: the rows of the profile left don't fade where they stood, nor do the new
-    /// ones fade in, and the ring glides to the avatar clicked. A row that comes within a profile still fades in.
+    /// ones fade in, and the plate glides to the avatar clicked. A row that comes within a profile still fades in.
     @Test func aSwitchSlidesTheListWholeAndGlidesTheRing() async throws {
         let (repos, worktrees) = twoProjects()
         let (vc, o, window) = try sidebar(repos, worktrees, profiles: [work])
@@ -172,8 +184,8 @@ extension OneAtATime {
         await turn()
         #expect(listed(vc) == ["p:r2"])
         #expect(faded() == [] && ghosts() == 0)
-        let glide = try #require(row.ring.animation(forKey: "glide") as? CABasicAnimation)
-        #expect((glide.fromValue as? NSValue)?.pointValue.x ?? 0 < row.ring.position.x)   // from Personal's, on the left
+        let glide = try #require(row.plate.animation(forKey: "glide") as? CABasicAnimation)
+        #expect((glide.fromValue as? NSValue)?.pointValue.x ?? 0 < row.plate.position.x)   // from Personal's, on the left
         app.arrangement.projectProfiles = ["r1": work.id, "r2": work.id]   // Atlas comes to Work too
         await turn()
         #expect(faded() == ["p:r1"])
@@ -241,6 +253,59 @@ extension OneAtATime {
                 vc.app.arrangement.showProfile(row.shown)
                 #expect(vc.app.arrangement.chatProfile(in: row.in) == row.asks, "\(row)")
             }
+        }
+    }
+
+    /// The avatars' capsule starts where the list's cards do, half way between the room above it and below it.
+    @Test func theAvatarsStandOnTheSidebarsGrid() async throws {
+        let (repos, worktrees) = twoProjects()
+        let (vc, o, window) = try sidebar(
+            repos, worktrees, profiles: [work], settings: [SettingKeys.projectColor.key: .string("card")])
+        defer { withExtendedLifetime(window) {} }
+        await turn()
+        vc.view.layoutSubtreeIfNeeded()
+        let card = try #require(o.subviews.first { $0 is ProjectCard })
+        let capsule = vc.view.convert(vc.profileRow.capsule.bounds, from: vc.profileRow.capsule)
+        let row = vc.view.convert(vc.profileRow.bounds, from: vc.profileRow)
+        #expect(capsule.minX == vc.view.convert(card.bounds, from: card).minX)
+        #expect(capsule.minY - row.minY == row.maxY - capsule.maxY)
+    }
+
+    /// The avatars stand straight under the list, over every block of the sidebar (Machines, the plan limits) and the
+    /// line that starts them.
+    @Test func theProfilesStandBetweenTheListAndTheBlocks() async throws {
+        let (repos, worktrees) = twoProjects()
+        let (vc, _, window) = try sidebar(repos, worktrees, profiles: [work])
+        defer { withExtendedLifetime(window) {} }
+        vc.app.extensions.reload()   // the built-ins' blocks
+        await turn()
+        vc.view.layoutSubtreeIfNeeded()
+        let blocks = try #require(vc.sections).arrangedSubviews
+        #expect(blocks.count > 1)   // the built-ins' blocks are there to stand over
+        #expect(blocks.firstIndex { $0 === vc.profileRow } == 0)
+        let row = vc.view.convert(vc.profileRow.bounds, from: vc.profileRow)
+        #expect(row.maxY == vc.view.convert(vc.scroll.bounds, from: vc.scroll).minY)
+        for block in blocks.dropFirst() { #expect(vc.view.convert(block.bounds, from: block).maxY <= row.minY) }
+    }
+
+    /// On a switch the plate glides from the avatar it marked; under Reduce Motion it jumps there.
+    @Test func thePlateGlidesOrJumpsUnderReduceMotion() async throws {
+        for reduced in [false, true] {
+            let (repos, worktrees) = twoProjects()
+            let (vc, _, window) = try sidebar(repos, worktrees, profiles: [work])
+            Motion.pinned = reduced
+            window.orderFrontRegardless()   // a layer moves only in a window that is on screen
+            defer {
+                window.orderOut(nil)   // not closed: a window made in code releases itself when it closes
+                Motion.pinned = nil
+            }
+            await turn()
+            vc.view.layoutSubtreeIfNeeded()
+            let row = vc.profileRow
+            row.avatars[1].performClick(nil)
+            await turn()
+            #expect(row.plate.frame == row.capsule.convert(row.avatars[1].bounds, from: row.avatars[1]), "\(reduced)")
+            #expect((row.plate.animation(forKey: "glide") != nil) == !reduced, "\(reduced)")
         }
     }
 }

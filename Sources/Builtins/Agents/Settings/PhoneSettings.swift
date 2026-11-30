@@ -9,6 +9,7 @@ import SwiftUI
 /// to pair (good for one phone, for ten minutes), how the phone reaches this Mac and whether that is ready, and the
 /// paired phones. The page watches the `phone` topic while it shows.
 struct PhoneSettings: View {
+    private static let qrSide: CGFloat = 148   // the link's QR code
     let app: AppModel
     @State private var watched: Watched?
 
@@ -106,7 +107,6 @@ struct PhoneSettings: View {
                                 if await app.call(PhoneUnpair(device: phone.id)) != nil { app.watchAgain(.phone) }
                             }
                         }
-                        .controlSize(.small)
                     }
                 }
             }
@@ -130,7 +130,7 @@ struct PhoneSettings: View {
             }
             if via == "tailscale", let steps = state?.tailscale { tailscale(steps) }
             if via == "address" {
-                TextField(
+                SettingField(
                     "Address",
                     text: Binding(
                         get: { app.settings[SettingKeys.phoneAddress] },
@@ -215,7 +215,7 @@ struct PhoneSettings: View {
     private func code(_ link: String, until: Date?) -> some View {
         HStack(alignment: .top, spacing: Metrics.inset) {
             if let image = Self.qr(link) {
-                Image(nsImage: image).interpolation(.none).resizable().frame(width: 148, height: 148)
+                Image(nsImage: image).interpolation(.none).resizable().frame(width: Self.qrSide, height: Self.qrSide)
                     .padding(Metrics.gapWide).background(.white, in: RoundedRectangle(cornerRadius: Metrics.radiusMD))
                     .accessibilityLabel("Pairing code")
             }
@@ -231,7 +231,6 @@ struct PhoneSettings: View {
                     Button("Copy Link") { copyText(link) }
                     Button("New Code") { Task { await pair() } }
                 }
-                .controlSize(.small)
             }
         }
     }

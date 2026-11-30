@@ -21,7 +21,7 @@ final class TabButton: NSControl, NSDraggingSource {
         get { close.toolTip }
         set { close.toolTip = newValue }
     }
-    private let mark = StatusMark(size: 12)
+    private let mark = StatusMark(.row)
     private let meter = ContextMeter()
     /// How full the context is, shown next to the pie once the pie is red. Before that the pie and its tooltip say
     /// it, and the strip stays quiet.
@@ -48,9 +48,10 @@ final class TabButton: NSControl, NSDraggingSource {
     var low = false { didSet { tall.constant = TabButton.height(compact: low) } }
     /// A tab is 28 pt high, or 24 compact, for normal text, and grows with the text size.
     static func height(compact: Bool) -> CGFloat { TextSize.of(compact ? 24 : 28) }
-    private lazy var widest = widthAnchor.constraint(lessThanOrEqualToConstant: 300)
-    private lazy var narrowest = widthAnchor.constraint(greaterThanOrEqualToConstant: 76)
-    private lazy var comfortable = widthAnchor.constraint(greaterThanOrEqualToConstant: 110)
+    // Their widths are set in `applyWidth`, for the strip's width setting.
+    private lazy var widest = widthAnchor.constraint(lessThanOrEqualToConstant: 0)
+    private lazy var narrowest = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+    private lazy var comfortable = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
     /// Settings › Appearance › Tab width, compact: tabs of 60–160 pt with tighter insets that keep six letters; the
     /// marks and meter stay.
     var compact = false {
@@ -94,7 +95,8 @@ final class TabButton: NSControl, NSDraggingSource {
             ])
         }
         NSLayoutConstraint.activate([
-            close.widthAnchor.constraint(equalToConstant: 16), close.heightAnchor.constraint(equalToConstant: 16)
+            close.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            close.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         full.font = .uiDigits(TextSize.micro, weight: .medium)
         trailing.symbolConfiguration = .chrome(Metrics.iconSmall)   // as big as the tab's icon, to be seen
@@ -107,7 +109,8 @@ final class TabButton: NSControl, NSDraggingSource {
         pin(edgeGlow)   // over the row, as the pane's ring is over its content; clicks go through it
         NSLayoutConstraint.activate([
             tall, widest, narrowest,
-            slot.widthAnchor.constraint(equalToConstant: 16), slot.heightAnchor.constraint(equalToConstant: 16)
+            slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         // The title's priority is below the strip's `fit` (245), so a squeezed tab truncates its title with "…" (the
         // row never clips it). The comfortable width sits lower still, so a short title gives up its spare room before

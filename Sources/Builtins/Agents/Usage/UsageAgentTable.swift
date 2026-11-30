@@ -83,17 +83,12 @@ struct UsageAgentTable: NSViewRepresentable {
             scroll.documentView = outline
             scroll.drawsBackground = false
             outline.backgroundColor = .clear
-            outline.style = .inset
-            outline.usesAlternatingRowBackgroundColors = true
-            outline.rowSizeStyle = .custom
-            outline.rowHeight = TextSize.of(Metrics.rowTwoLine)
             outline.indentationPerLevel = Metrics.indentStep
             outline.allowsColumnReordering = false   // the first column carries the triangle
             outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
             for column in Column.allCases { outline.addTableColumn(table.made(column)) }
             outline.outlineTableColumn = outline.tableColumns.first
-            outline.autosaveName = "UsageAgents"   // the widths someone dragged: a view preference of this Mac
-            outline.autosaveTableColumns = true
+            outline.dataTable(rowHeight: Metrics.rowTwoLine, autosave: "UsageAgents")
             outline.dataSource = self
             outline.delegate = self
             outline.sortDescriptors = [
@@ -110,7 +105,7 @@ struct UsageAgentTable: NSViewRepresentable {
                 stamp = table.stamp
                 roots = table.items.map(Node.init)
                 filling = true
-                outline.reloadData()
+                outline.reloadRows()
                 for root in roots where open.contains(root.id) { outline.expandItem(root) }
                 filling = false
             }
@@ -184,14 +179,5 @@ struct UsageAgentTable: NSViewRepresentable {
             pin(host)
         }
         required init?(coder: NSCoder) { fatalError("not from a nib") }
-    }
-
-    /// A row whose choice is drawn in the quiet grey whether or not the table has the keys. The cells are SwiftUI's,
-    /// whose words don't turn white on the accent as a text field's do.
-    final class QuietRow: NSTableRowView {
-        override var isEmphasized: Bool {
-            get { false }
-            set {}
-        }
     }
 }

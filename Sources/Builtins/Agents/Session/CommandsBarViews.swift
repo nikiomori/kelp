@@ -10,7 +10,7 @@ import TerminalKit
 @MainActor
 final class Header: PointerControl {
     let row = CommandRow(), chevron = NSImageView()
-    let stop = PointerButton(), toTab = PointerButton()
+    let stop = TextButton(String(localized: "Stop")), toTab = TextButton(String(localized: "Open in Tab"))
     var contextMenu: (() -> NSMenu?)?
     private var run: Session?, always = false
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }
@@ -19,11 +19,7 @@ final class Header: PointerControl {
         super.init(frame: .zero)
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         chevron.contentTintColor = .secondaryLabelColor
-        for (b, title) in [(stop, String(localized: "Stop")), (toTab, String(localized: "Open in Tab"))] {
-            b.title = title
-            b.font = .ui(TextSize.caption)
-            b.padding = Metrics.gap
-            b.restFill = .fillHover
+        for b in [stop, toTab] {
             b.isHidden = true
             b.alphaValue = 0
         }
@@ -78,7 +74,7 @@ final class Grip: NSView {
 @MainActor
 final class CommandRow: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("command")
-    private let mark = StatusMark(size: 12)
+    private let mark = StatusMark(.row)
     private let server = NSImageView(image: .symbol("play.fill", String(localized: "Serving a page")))
     /// `lead` shows the agent's description of the command (or else the command, or else a title), and `command` shows
     /// the command.
@@ -106,7 +102,8 @@ final class CommandRow: NSTableCellView {
         slot.addSubview(mark)
         slot.addSubview(server)
         NSLayoutConstraint.activate([
-            slot.widthAnchor.constraint(equalToConstant: 12), slot.heightAnchor.constraint(equalToConstant: 12),
+            slot.widthAnchor.constraint(equalToConstant: Metrics.mark),
+            slot.heightAnchor.constraint(equalToConstant: Metrics.mark),
             mark.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
             mark.centerYAnchor.constraint(equalTo: slot.centerYAnchor),
             server.centerXAnchor.constraint(equalTo: slot.centerXAnchor),

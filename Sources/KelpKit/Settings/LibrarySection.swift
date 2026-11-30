@@ -5,6 +5,7 @@ import SwiftUI
 /// Settings › Extensions › Library. It lists what github.com/nikiomori/kelp-extensions holds, read when the pane
 /// shows, to install or bring up to date.
 struct LibrarySection: View {
+    private static let iconColumn: CGFloat = 24   // the column an extension's icon sits in, beside its name
     /// Over the list: Settings › Extensions' Installed | Library switch.
     let header: AnyView
     @Environment(AppModel.self) private var app
@@ -76,9 +77,7 @@ struct LibrarySection: View {
     private func filters(_ entries: [ExtensionLibrary.Entry]) -> some View {
         let kinds = Self.categories.filter { c in entries.contains { Self.category($0) == c } }
         return HStack {
-            TextField("Search the library", text: $query, prompt: Text("Search the library")).textFieldStyle(
-                .roundedBorder
-            ).labelsHidden()
+            SearchField(String(localized: "Search the library"), text: $query)
             if kinds.count > 1 {
                 Picker("Category", selection: $category) {
                     Text("All").tag(String?.none)
@@ -141,8 +140,8 @@ struct LibrarySection: View {
         return HStack(alignment: .top, spacing: Metrics.gapWide) {
             SymbolIcon(entry.icon ?? "puzzlepiece.extension", size: Metrics.iconLarge).foregroundStyle(
                 .secondary
-            ).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
+            ).frame(width: Self.iconColumn)
+            VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 HStack(spacing: Metrics.gap) {
                     Text(entry.name)
                     Text(entry.version).font(.ui(TextSize.caption)).foregroundStyle(.secondary)

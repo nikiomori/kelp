@@ -507,6 +507,40 @@
         }
       }
     },
+    "Account name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя аккаунта"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accountname"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la cuenta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户名称"
+          }
+        }
+      }
+    },
     "Add Tag": {
       "localizations": {
         "ru": {
@@ -677,6 +711,40 @@
         }
       }
     },
+    "Comfortable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просторная"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Großzügig"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amplio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゆったり"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宽松"
+          }
+        }
+      }
+    },
     "Edit Tag “%@”": {
       "localizations": {
         "ru": {
@@ -813,6 +881,41 @@
         }
       }
     },
+    "Every failure, however short the turn.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый сбой, каким бы коротким ни был ход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Fehler, wie kurz die Runde auch war."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada fallo, por corto que sea el turno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンがどれほど短くても、すべての失敗。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次失败都会提醒，无论回合多短。"
+          }
+        }
+      }
+    },
     "Every page opens without the network.": {
       "localizations": {
         "ru": {
@@ -843,6 +946,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "每个页面都可离线打开。"
+          }
+        }
+      }
+    },
+    "Ghostty": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostty"
           }
         }
       }
@@ -949,6 +1086,41 @@
         }
       }
     },
+    "Hold finished agents while you type": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Придерживать баннеры, пока вы печатаете"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertige Agenten zurückhalten, während Sie tippen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retener los agentes terminados mientras escribes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力中は完了したエージェントを保留"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入时暂缓显示已完成的智能体"
+          }
+        }
+      }
+    },
     "How the tag looks on cards and rows. The pages keep only its name.": {
       "localizations": {
         "ru": {
@@ -979,6 +1151,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "标签在卡片和行上的外观。页面只保留它的名称。"
+          }
+        }
+      }
+    },
+    "In points, from 8 to 40.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В пунктах, от 8 до 40."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Punkt, von 8 bis 40."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En puntos, de 8 a 40."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポイント単位、8〜40。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以磅为单位，从 8 到 40。"
+          }
+        }
+      }
+    },
+    "Its Own Login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой вход"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene Anmeldung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su propio inicio de sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独自のログイン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己的登录"
           }
         }
       }
@@ -1085,6 +1326,40 @@
         }
       }
     },
+    "Log in once per account; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите один раз в каждый аккаунт; потом выбирайте аккаунт при запуске агента. Расход и лимиты по аккаунтам — в Окно › Расход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal pro Account anmelden; danach beim Start eines Agenten den Account wählen. Nutzung und Limits pro Account stehen unter Fenster › Nutzung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión una vez por cuenta; después elige la cuenta al iniciar un agente. El uso y los límites por cuenta aparecen en Ventana › Uso."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントごとに一度ログインすると、以降はエージェントの起動時にアカウントを選べます。アカウントごとの使用量と制限は「ウインドウ」›「使用量」に表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个账户登录一次；之后启动智能体时选取账户。各账户的用量和限额显示在“窗口 › 用量”中。"
+          }
+        }
+      }
+    },
     "Move Out of Archive": {
       "localizations": {
         "ru": {
@@ -1153,6 +1428,40 @@
         }
       }
     },
+    "Needs the GitHub CLI: `brew install gh`": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен GitHub CLI: `brew install gh`"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benötigt die GitHub-CLI: `brew install gh`"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requiere GitHub CLI: `brew install gh`"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub CLIが必要です: `brew install gh`"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要 GitHub CLI：`brew install gh`"
+          }
+        }
+      }
+    },
     "New Tag": {
       "localizations": {
         "ru": {
@@ -1217,6 +1526,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建标签…"
+          }
+        }
+      }
+    },
+    "No Accounts Yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аккаунтов пока нет"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Accounts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay cuentas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだアカウントがありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有账户"
           }
         }
       }
@@ -2071,6 +2414,40 @@
         }
       }
     },
+    "See Structure": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видеть структуру"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Struktur sehen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver la estructura"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構造を見る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看结构"
+          }
+        }
+      }
+    },
     "Show All Artifacts": {
       "localizations": {
         "ru": {
@@ -2135,6 +2512,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "来源"
+          }
+        }
+      }
+    },
+    "Spaces and tabs at the ends of lines go when the file saves.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробелы и табуляции в концах строк убираются при сохранении файла."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerzeichen und Tabs am Zeilenende verschwinden beim Sichern der Datei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios y tabulaciones al final de las líneas se quitan al guardar el archivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルの保存時に行末のスペースとタブを削除します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件存储时去除行尾的空格和制表符。"
+          }
+        }
+      }
+    },
+    "Switch Account…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить аккаунт…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account wechseln …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de cuenta…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを切り替え…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换账户…"
           }
         }
       }
@@ -2337,6 +2783,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "同步…"
+          }
+        }
+      }
+    },
+    "Tab types spaces. A file’s own indentation and its .editorconfig come first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab вводит пробелы. Сначала учитываются отступы файла и .editorconfig."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab fügt Leerzeichen ein. Die eigene Einrückung einer Datei und ihre .editorconfig haben Vorrang."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab escribe espacios. La sangría propia del archivo y su .editorconfig tienen prioridad."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabキーでスペースを入力します。ファイル自体のインデントと.editorconfigが優先されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab 键输入空格。文件自身的缩进及其 .editorconfig 优先。"
           }
         }
       }
@@ -2677,6 +3158,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消固定"
+          }
+        }
+      }
+    },
+    "Up to date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя версия"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuell"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已是最新"
           }
         }
       }
@@ -3893,6 +4408,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "套餐限额上方的机器列表。"
+          }
+        }
+      }
+    },
+    "While Agents Work lets the screen sleep; Always keeps it on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Пока работают агенты» даёт экрану уснуть; «Всегда» держит его включённым."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Während Agenten arbeiten“ lässt den Bildschirm ruhen; „Immer“ hält ihn an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Mientras trabajan los agentes» deja que la pantalla se apague; «Siempre» la mantiene encendida."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「エージェントの作業中」は画面のスリープを許可し、「常に」は画面もオンのままにします。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“智能体工作时”允许屏幕睡眠；“始终”会让屏幕保持开启。"
           }
         }
       }
@@ -35796,40 +36346,6 @@
         }
       }
     },
-    "Ghostty config": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Конфигурация Ghostty"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ghostty-Konfiguration"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configuración de Ghostty"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ghosttyの設定"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ghostty 配置"
-          }
-        }
-      }
-    },
     "Git": {
       "extractionState": "manual",
       "shouldTranslate": false
@@ -36999,41 +37515,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏命令"
-          }
-        }
-      }
-    },
-    "Hold finished agents while I type": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Придерживать баннеры, пока я печатаю"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fertige Agenten zurückhalten, während ich tippe"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retener los agentes terminados mientras escribo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "入力中は完了したエージェントを保留"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我输入时暂缓显示已完成的智能体"
           }
         }
       }
@@ -40545,40 +41026,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "日志已拷贝"
-          }
-        }
-      }
-    },
-    "Log in once per profile; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Войдите один раз для каждого профиля; потом выбирайте аккаунт при запуске агента. Расход и лимиты по аккаунтам — в Окно › Расход."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einmal pro Profil anmelden; danach beim Start eines Agenten den Account wählen. Nutzung und Limits pro Account stehen unter Fenster › Nutzung."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inicia sesión una vez por perfil; después elige la cuenta al iniciar un agente. El uso y los límites por cuenta aparecen en Ventana › Uso."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プロファイルごとに一度ログインすると、以降はエージェントの起動時にアカウントを選べます。アカウントごとの使用量と制限は「ウインドウ」›「使用量」に表示されます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每个描述文件登录一次；之后启动智能体时选取账户。各账户的用量和限额显示在“窗口 › 用量”中。"
           }
         }
       }
@@ -45473,6 +45920,40 @@
         }
       }
     },
+    "The CPU and memory each running session uses show here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь видно, сколько процессора и памяти занимает каждая запущенная сессия."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier steht, wie viel CPU und Speicher jede laufende Sitzung braucht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí se ve cuánta CPU y memoria usa cada sesión en ejecución."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行中の各セッションが使う CPU とメモリがここに表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里显示每个正在运行的会话占用的 CPU 和内存。"
+          }
+        }
+      }
+    },
     "No Settings Match “%@”": {
       "localizations": {
         "ru": {
@@ -48147,40 +48628,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "上一个组"
-          }
-        }
-      }
-    },
-    "Profile name": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Имя профиля"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profilname"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombre del perfil"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プロファイル名"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "描述文件名称"
           }
         }
       }
@@ -66329,40 +66776,6 @@
         }
       }
     },
-    "A file, an agent or a command: %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Файл, агент или команда: %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Datei, ein Agent oder ein Befehl: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un archivo, un agente o un comando: %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ファイル、エージェント、コマンド：%@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件、智能体或命令：%@"
-          }
-        }
-      }
-    },
     "Commit & Push, Amend…": {
       "localizations": {
         "ru": {
@@ -69990,40 +70403,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索"
-          }
-        }
-      }
-    },
-    "Search chats, tabs, files and commands": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чаты, вкладки, файлы и команды"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chats, Tabs, Dateien und Befehle durchsuchen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar chats, pestañas, archivos y comandos"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "チャット、タブ、ファイル、コマンドを検索"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索对话、标签页、文件和命令"
           }
         }
       }
@@ -76596,6 +76975,40 @@
         }
       }
     },
+    "↑↓ Select    ↩ Open    ⇧↩ Open in a Split    > Commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Выбрать    ↩ Открыть    ⇧↩ Открыть справа    > Команды"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Auswählen    ↩ Öffnen    ⇧↩ In geteiltem Bereich öffnen    > Befehle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ Seleccionar    ↩ Abrir    ⇧↩ Abrir en división    > Comandos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ 選択    ↩ 開く    ⇧↩ 分割して開く    > コマンド"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑↓ 选择    ↩ 打开    ⇧↩ 在拆分视图中打开    > 命令"
+          }
+        }
+      }
+    },
     "Recently Used": {
       "localizations": {
         "ru": {
@@ -79605,40 +80018,6 @@
         }
       }
     },
-    "Pull requests, issues and CI runs show here once this project’s git has a remote on GitHub.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull request’ы, issues и прогоны CI появятся здесь, когда у git этого проекта будет удалённый репозиторий на GitHub."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull Requests, Issues und CI-Läufe erscheinen hier, sobald das git dieses Projekts ein Remote auf GitHub hat."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las pull requests, issues y ejecuciones de CI aparecen aquí cuando el git de este proyecto tiene un remoto en GitHub."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このプロジェクトのgitにGitHubのリモートがあれば、プルリクエスト、Issue、CIの実行がここに表示されます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此项目的 git 在 GitHub 上有远程仓库后，拉取请求、议题和 CI 运行会显示在这里。"
-          }
-        }
-      }
-    },
     "Used by New Agent. More agents are in the Agent Catalog.": {
       "localizations": {
         "ru": {
@@ -82456,37 +82835,37 @@
         }
       }
     },
-    "The button is hidden. Settings › Window brings it back.": {
+    "The button is hidden. Settings › Appearance › Window brings it back.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кнопка скрыта. Вернуть можно в Настройки › Окно."
+            "value": "Кнопка скрыта. Вернуть можно в Настройки › Оформление › Окно."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Taste ist ausgeblendet. „Einstellungen › Fenster“ blendet sie wieder ein."
+            "value": "Die Taste ist ausgeblendet. „Einstellungen › Erscheinungsbild › Fenster“ blendet sie wieder ein."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El botón está oculto. Ajustes › Ventana lo recupera."
+            "value": "El botón está oculto. Ajustes › Aspecto › Ventana lo recupera."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ボタンは非表示です。「設定 › ウインドウ」で戻せます。"
+            "value": "ボタンは非表示です。「設定 › 外観 › ウインドウ」で戻せます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按钮已隐藏。可在“设置 › 窗口”中恢复。"
+            "value": "按钮已隐藏。可在“设置 › 外观 › 窗口”中恢复。"
           }
         }
       }
@@ -94419,40 +94798,6 @@
         }
       }
     },
-    "Find a Database": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Найти базу"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datenbank suchen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar una base de datos"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "データベースを検索"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查找数据库"
-          }
-        }
-      }
-    },
     "Find a field": {
       "localizations": {
         "ru": {
@@ -97339,6 +97684,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "属于"
+          }
+        }
+      }
+    },
+    "Passed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пройдено"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestanden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成功"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过"
           }
         }
       }
@@ -111351,74 +111730,6 @@
         }
       }
     },
-    "%lld skills": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скиллов: %lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Skills"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld habilidades"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld個のスキル"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 个技能"
-          }
-        }
-      }
-    },
-    "%lld servers": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "серверов: %lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Server"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld servidores"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld個のサーバ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 个服务器"
-          }
-        }
-      }
-    },
     "1 server isn’t signed in": {
       "localizations": {
         "ru": {
@@ -123219,40 +123530,6 @@
         }
       }
     },
-    "No Profiles Yet": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Профилей пока нет"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Profile"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no hay perfiles"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "まだプロファイルがありません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有配置文件"
-          }
-        }
-      }
-    },
     "Agents use their own login.": {
       "localizations": {
         "ru": {
@@ -123763,7 +124040,7 @@
         }
       }
     },
-    "In a New Group": {
+    "In a new group": {
       "localizations": {
         "ru": {
           "stringUnit": {
@@ -145588,106 +145865,6 @@
         }
       }
     },
-    "%lld chats in 7 days": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld chat in 7 days"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld chats in 7 days"
-                }
-              }
-            }
-          }
-        },
-        "ru": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld чат за 7 дней"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld чата за 7 дней"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld чатов за 7 дней"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld чата за 7 дней"
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Chat in 7 Tagen"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Chats in 7 Tagen"
-                }
-              }
-            }
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld chat en 7 días"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld chats en 7 días"
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7日間で%lld件のチャット"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7 天内 %lld 个对话"
-          }
-        }
-      }
-    },
     "%lld chats near a full context": {
       "localizations": {
         "en": {
@@ -145884,40 +146061,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个对话需要你"
-          }
-        }
-      }
-    },
-    "chats today: %lld · projects: %lld": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "чатов сегодня: %lld · проектов: %lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chats heute: %lld · Projekte: %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "chats hoy: %lld · proyectos: %lld"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日のチャット: %lld · プロジェクト: %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日对话：%lld · 项目：%lld"
           }
         }
       }
@@ -149622,6 +149765,612 @@
           "stringUnit": {
             "state": "translated",
             "value": "将 %@ 作为项目添加到 Kelp 并在其中打开此文件"
+          }
+        }
+      }
+    },
+    "%lld chats · %lld projects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@chats@ · %#@projects@"
+          },
+          "substitutions": {
+            "chats": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg chat"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg chats"
+                    }
+                  }
+                }
+              }
+            },
+            "projects": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg project"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg projects"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@chats@ · %#@projects@"
+          },
+          "substitutions": {
+            "chats": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg чат"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg чата"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg чатов"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg чата"
+                    }
+                  }
+                }
+              }
+            },
+            "projects": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg проект"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg проекта"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg проектов"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg проекта"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@chats@ · %#@projects@"
+          },
+          "substitutions": {
+            "chats": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Chat"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Chats"
+                    }
+                  }
+                }
+              }
+            },
+            "projects": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Projekt"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Projekte"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@chats@ · %#@projects@"
+          },
+          "substitutions": {
+            "chats": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg chat"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg chats"
+                    }
+                  }
+                }
+              }
+            },
+            "projects": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg proyecto"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg proyectos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld件のチャット · %2$lldプロジェクト"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个对话 · %2$lld 个项目"
+          }
+        }
+      }
+    },
+    "Chats from the last 7 days show up here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся чаты за последние 7 дней."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats der letzten 7 Tage erscheinen hier."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí aparecen los chats de los últimos 7 días."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去7日間のチャットがここに表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 7 天的对话会显示在这里。"
+          }
+        }
+      }
+    },
+    "CI runs show here once this project has a remote on GitHub.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прогоны CI появятся здесь, когда у этого проекта будет удалённый репозиторий на GitHub."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI-Läufe erscheinen hier, sobald dieses Projekt ein Remote auf GitHub hat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las ejecuciones de CI aparecen aquí cuando este proyecto tiene un remoto en GitHub."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロジェクトにGitHubのリモートがあれば、CIの実行がここに表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此项目在 GitHub 上有远程仓库后，CI 运行会显示在这里。"
+          }
+        }
+      }
+    },
+    "Pull requests and GitHub issues show here once this project has a remote on GitHub. Linear and Jira work without one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’ы и issues с GitHub появятся здесь, когда у этого проекта будет удалённый репозиторий на GitHub. Linear и Jira работают и без него."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Requests und GitHub-Issues erscheinen hier, sobald dieses Projekt ein Remote auf GitHub hat. Linear und Jira funktionieren auch ohne."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pull requests y las issues de GitHub aparecen aquí cuando este proyecto tiene un remoto en GitHub. Linear y Jira funcionan sin él."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロジェクトにGitHubのリモートがあれば、プルリクエストとGitHubのIssueがここに表示されます。LinearとJiraはリモートなしで使えます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此项目在 GitHub 上有远程仓库后，拉取请求和 GitHub 议题会显示在这里。Linear 和 Jira 无需远程仓库即可使用。"
+          }
+        }
+      }
+    },
+    "Integrations…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интеграции…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrationen…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integraciones…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連携…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "集成…"
+          }
+        }
+      }
+    },
+    "Changed from its default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличается от значения по умолчанию"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Standard geändert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiado respecto al valor por omisión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルトから変更済み"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已不同于默认值"
+          }
+        }
+      }
+    },
+    "Remove the account “%@”?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить аккаунт «%@»?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account „%@“ entfernen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar la cuenta «%@»?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント“%@”を削除しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除账户“%@”？"
+          }
+        }
+      }
+    },
+    "Reveal Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать папку"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner zeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar carpeta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダを表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示文件夹"
+          }
+        }
+      }
+    },
+    "Logged in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход выполнен"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesión iniciada"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン済み"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已登录"
+          }
+        }
+      }
+    },
+    "Not logged in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход не выполнен"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht angemeldet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin sesión iniciada"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未ログイン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未登录"
+          }
+        }
+      }
+    },
+    "No Sites Yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайтов пока нет"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Websites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay sitios"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトはまだありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有网站"
+          }
+        }
+      }
+    },
+    "When an agent needs your login on a site, its row asks you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда агенту понадобится ваш вход на сайте, его строка спросит вас."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Braucht ein Agent Ihre Anmeldung auf einer Website, fragt seine Zeile Sie."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando un agente necesite tu inicio de sesión en un sitio, su fila te lo preguntará."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントがサイトであなたのログインを必要とすると、その行が尋ねます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当智能体需要你在某个网站的登录时，它的行会询问你。"
           }
         }
       }

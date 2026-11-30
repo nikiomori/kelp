@@ -22,17 +22,12 @@ enum Forge {
         }
     }
 
-    /// No remote on GitHub isn't an error. This returns an empty state that says so in the person's language, and what
-    /// changes it.
-    static func noRemote(_ message: String?) -> (title: String, text: String)? {
-        guard message == GitHub.noRemote else { return nil }
-        return (
-            String(localized: "No GitHub Remote"),
-            String(
-                localized: "Pull requests, issues and CI runs show here once this project’s git has a remote on GitHub."
-            )
-        )
-    }
+    /// No remote on GitHub isn't an error: the panel says so, and what changes it (`EmptyStateView.showForge`).
+    static func noRemote(_ message: String?) -> Bool { message == GitHub.noRemote }
+
+    /// What a panel says when the project has no GitHub remote: its line, the command that adds one, and the button
+    /// that helps. Try Again isn't offered, because nothing changes until a remote is added.
+    typealias NoRemote = (text: String, fix: String?, button: NSButton?)
 
     /// The setup that installs `cli`, which is gh or glab.
     static func install(_ cli: String) -> Setup {
@@ -112,14 +107,16 @@ enum Forge {
 extension Forge {
     /// True for a failure that a later read may not have (the network, a timeout), so the rows read before stay on
     /// show under it. A tool to set up or a missing remote is a state, which takes the list's place.
-    static func passing(_ error: String) -> Bool { setup(for: error) == nil && noRemote(error) == nil }
+    static func passing(_ error: String) -> Bool { setup(for: error) == nil && !noRemote(error) }
 }
 
 extension EmptyStateView {
     /// Shows a forge's `error` instead of the list: gh or glab to set up (on `setupButton`, then Check Again), no
-    /// GitHub remote, or `failed` with `hint` or the error's words. Returns the setup, for the button to run.
+    /// GitHub remote (`noRemote`), or `failed` with `hint` or the error's words. Returns the setup, for the button to
+    /// run.
     func showForge(
-        _ error: String, failed: String, hint: String? = nil, setupButton: NSButton, checkAgain: NSButton
+        _ error: String, failed: String, hint: String? = nil, noRemote: Forge.NoRemote, setupButton: NSButton,
+        checkAgain: NSButton
     ) -> Forge.Setup? {
         let setup = Forge.setup(for: error)
         setupButton.isHidden = setup == nil
@@ -130,8 +127,10 @@ extension EmptyStateView {
                 setup.state, symbol: "terminal",
                 text: setup.note + " " + String(localized: "It runs in a terminal tab; then Try Again."),
                 buttons: [setupButton, checkAgain])
-        } else if let quiet = Forge.noRemote(error) {
-            show(quiet.title, symbol: "network", text: quiet.text, buttons: [checkAgain])
+        } else if Forge.noRemote(error) {
+            show(
+                String(localized: "No GitHub Remote"), symbol: "network", text: noRemote.text, fix: noRemote.fix,
+                buttons: noRemote.button.map { [$0] } ?? [])
         } else {
             showError(failed, text: hint ?? error, buttons: [checkAgain])
         }

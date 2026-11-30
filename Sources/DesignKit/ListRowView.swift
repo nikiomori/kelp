@@ -1,11 +1,13 @@
 import AppKit
+import SwiftUI
 
 /// A cell that shows something while the pointer is over its row (VS Code's inline actions).
 @MainActor
 public protocol Hoverable: AnyObject { func setHover(_ on: Bool) }
 
-/// A row of an inspector list. It draws the system's selection colour on a rounded rect inset 6 from the sides and 1
-/// from its neighbours, and passes the pointer on to a `Hoverable` cell. The selection pill is the sidebar's alone.
+/// A row of an inspector list. It draws the system's selection colour on a rounded rect (continuous corners, as its
+/// hover's) inset 6 from the sides and 1 from its neighbours, and passes the pointer on to a `Hoverable` cell. The
+/// selection pill is the sidebar's alone.
 /// A palette's row (Spotlight's) asks for its own inset and corner, a fixed selection colour that stays emphasised in a
 /// panel that isn't key, the pointer even while another window has the keyboard, and which rows light up at all.
 /// Rows that belong together sit on a `Card`, the sidebar's look for a project: one quiet shape under all of them.
@@ -36,7 +38,7 @@ public final class ListRowView: NSTableRowView {
     private let lights: (ListRowView) -> Bool
 
     public init(
-        inset: CGFloat = 6, radius: CGFloat = Metrics.radiusSM, selection: NSColor? = nil,
+        inset: CGFloat = Metrics.rowPlateInset, radius: CGFloat = Metrics.radiusSM, selection: NSColor? = nil,
         tracking: NSTrackingArea.Options = .activeInKeyWindow, lights: @escaping (ListRowView) -> Bool = { _ in true }
     ) {
         self.inset = inset
@@ -139,7 +141,10 @@ public final class ListRowView: NSTableRowView {
         (selection
             ?? (isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
             .setFill()
-        NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
+        // On the hover's continuous corners, so a chosen row and the one under the pointer are one shape.
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.addPath(RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: pill).cgPath)
+        context.fillPath()
     }
 
     /// The shape of the selection and of the pointer's highlight; on a card, it sits 4 pt inside the card.

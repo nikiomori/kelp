@@ -35,7 +35,6 @@ struct SettingRow: View {
 
     private var marked: some View {
         control
-            .help(spec.key)
             .contextMenu {
                 Button(language == nil ? "Reset to Default" : "Use the Value for All Files") { put(nil) }.disabled(
                     !changed)
@@ -56,10 +55,10 @@ struct SettingRow: View {
             Text(loc(spec.title))
             if let help = spec.help ?? spec.description { HelpMark(text: loc(help)) }
             if changed {
-                // Grey, as StateDot is: in Settings the shape tells the state, and accent isn't for marks. It grows
-                // with the title beside it.
-                Circle().fill(.secondary).frame(width: TextSize.of(Metrics.gap), height: TextSize.of(Metrics.gap))
-                    .accessibilityLabel("Changed")
+                // The changed dot, grey as StateDot is: in Settings the shape tells the state, and accent isn't for
+                // marks. Hovering it or VoiceOver says what it means.
+                let said = String(localized: "Changed from its default")
+                DotIcon().help(said).accessibilityElement(children: .ignore).accessibilityLabel(said)
             }
         }
     }
@@ -93,13 +92,12 @@ struct SettingRow: View {
                 HStack(spacing: Metrics.gap) {
                     TextField("", value: value, format: .number).textFieldStyle(.roundedBorder).multilineTextAlignment(
                         .trailing
-                    ).frame(width: 56)
+                    ).frame(width: Metrics.numberField)
                     Stepper("", value: value, in: spec.bounds ?? -.greatestFiniteMagnitude ... .greatestFiniteMagnitude)
                         .labelsHidden()
                 }
                 .help(
-                    spec.bounds.map { String(localized: "From \(Int($0.lowerBound)) to \(Int($0.upperBound))") }
-                        ?? spec.key
+                    spec.bounds.map { String(localized: "From \(Int($0.lowerBound)) to \(Int($0.upperBound))") } ?? ""
                 )
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
@@ -108,17 +106,14 @@ struct SettingRow: View {
         case .enum where spec.look == .pictures:
             let options = Self.shown(Self.options(spec), string() ?? "")
             let grid = PictureGrid(
-                key: spec.key, options: options,
+                key: spec.key, name: loc(spec.title), options: options,
                 selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) }),
-                label: { Self.label(spec.key, $0, app) }, inline: options.count <= PictureGrid.inRow)
-            if grid.inline {
-                // Two or three choices sit beside the title, as a menu would, with the title at their top edge.
-                LabeledContent {
-                    grid.alignmentGuide(.firstTextBaseline) { $0[.top] }
-                } label: {
-                    title.alignmentGuide(.firstTextBaseline) { $0[.top] }
-                }
-                .padding(.vertical, Metrics.gapWide)
+                label: { Self.label(spec.key, $0, app) },
+                beside: options.count <= PictureGrid.inRow ? AnyView(title) : nil)
+            if grid.beside != nil {
+                // Two or three choices sit beside the title, as a menu would, with the title at their top edge, in
+                // the columns of the theme grid above.
+                grid.padding(.vertical, Metrics.gapWide)
             } else {
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     title
@@ -175,10 +170,9 @@ struct SettingRow: View {
         case .string, .unknown:
             // Centred on each other, as the number row is: by baseline, the title rode above the field's text.
             LabeledContent {
-                SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc)).frame(
-                    width: 220
-                )
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
+                SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc))
+                    .settingFieldWidth()
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             } label: {
                 title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }
@@ -198,11 +192,12 @@ struct SettingRow: View {
     }
 
     /// Returns an option value made readable. It uses the name the code declaring the setting gives (themes, agents:
-    /// `SettingChoices`), else the label in its declaration (`SettingSpec.labels`), else the value capitalized.
-    static func label(_ key: String, _ value: String, _ app: AppModel) -> String {
+    /// `SettingChoices`), else the label in its declaration (`SettingSpec.labels`), else the value capitalized. A
+    /// label is data, as a title is, so it's looked up in the user's language when shown.
+    static func label(_ key: String, _ value: String, _ app: AppModel, in bundle: Bundle = .main) -> String {
         let spec = app.extensions.specs[key]
         if let name = spec?.choices?.name { return name(value) }
-        return spec?.labels?[value] ?? loc(value.prefix(1).uppercased() + value.dropFirst())
+        return loc(spec?.labels?[value] ?? value.prefix(1).uppercased() + value.dropFirst(), in: bundle)
     }
 
     static let monospaced: [String] = NSFontManager.shared.availableFontFamilies.filter { fam in
@@ -229,16 +224,13 @@ private struct RelaunchRow: View {
     }
 }
 
-/// A text setting, saved when editing ends (↩ or leaving the field), like a Mac preference, not on every keystroke.
-/// A change arriving from elsewhere (the CLI, an agent) shows unless the field is being edited.
+/// A text setting, saved when editing ends (`CommitField`).
 private struct SettingTextField: View {
     let key: String
     var language: String?
     @Environment(AppModel.self) private var app
     private var store: SettingsStore { app.settings }
     var placeholder: String?
-    @State private var draft = ""
-    @FocusState private var editing: Bool
     init(key: String, language: String? = nil, placeholder: String? = nil) {
         self.key = key
         self.language = language
@@ -246,24 +238,16 @@ private struct SettingTextField: View {
     }
 
     var body: some View {
-        // Bordered, as the number fields are, because borderless in a grouped form an empty field (Branch prefix)
-        // didn't show at all.
-        TextField("", text: $draft, prompt: placeholder.map { Text($0) })
-            .textFieldStyle(.roundedBorder)
-            .focused($editing)
-            .onSubmit(commit)
-            .onAppear { draft = store.string(key, language: language) ?? "" }
-            .onDisappear(perform: commit)   // saves when the window closed while typing
-            .onChange(of: editing) { _, now in if !now { commit() } }
-            .onChange(of: store.string(key, language: language)) { _, stored in if !editing { draft = stored ?? "" } }
+        CommitField(
+            "", text: Binding(get: { store.string(key, language: language) ?? "" }, set: save),
+            prompt: placeholder.map { Text($0) })
     }
 
-    private func commit() {
-        guard draft != store.string(key, language: language) ?? "" else { return }
+    private func save(_ text: String) {
         if let language {
-            store.setOwn(key, .string(draft), language: language)
+            store.setOwn(key, .string(text), language: language)
         } else {
-            store.set(key, .string(draft))
+            store.set(key, .string(text))
         }
     }
 }

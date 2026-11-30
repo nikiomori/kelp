@@ -49,8 +49,7 @@ final class HistoryWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
         table.dataSource = self
         table.delegate = self
-        table.rowHeight = TextSize.of(Metrics.row)
-        table.style = .inset
+        table.dataTable()
         table.target = self
         table.doubleAction = #selector(resume)
         table.setDraggingSourceOperationMask(.copy, forLocal: false)
@@ -166,8 +165,7 @@ final class HistoryWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                     String(localized: "No Conversations Match “\(query)”"), symbol: "magnifyingglass",
                     buttons: [showAll])
             }
-            table.usesAlternatingRowBackgroundColors = !rows.isEmpty   // stripes with nothing on them read as a list still to come
-            table.reloadData()
+            table.reloadRows()
             selectionChanged()
         }
     }

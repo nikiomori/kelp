@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 
 @testable import BuiltinAgents
+@testable import BuiltinDatabases
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
@@ -175,9 +176,9 @@ extension AppOfItsOwn {
     #expect(fades(panel.foot))
 }
 
-/// The Filter field stands a gap under the panel's bar, and the summary under it at its own height, however the column
-/// shares out its height: a list under them that asks for more room than there is (a long one), or for less, takes
-/// it from its own share or the rest, never from the gap or the summary.
+/// The Filter row stands right under the panel's bar, as tall as it, and the summary under it at its own height,
+/// however the column shares out its height: a list under them that asks for more room than there is (a long one), or
+/// for less, takes it from its own share or the rest, never from the filter's row or the summary.
 @MainActor @Test(arguments: [2000, 0] as [CGFloat])
 func theSkillsFilterAndSummaryKeepTheirRoom(listWants: CGFloat) throws {
     let panel = AddonsPanel(app: AppModel(builtins: Builtins.all))
@@ -185,17 +186,37 @@ func theSkillsFilterAndSummaryKeepTheirRoom(listWants: CGFloat) throws {
     defer { offScreen(window) }
     let filter = try #require(all(NSSearchField.self, in: panel.view).first)
     let header = try #require(all(Bar.self, in: panel.view).first)
+    let row = try #require(sequence(first: filter as NSView, next: \.superview).first { $0 is Bar })
     let list = try #require(panel.table.enclosingScrollView)
-    filter.superview?.isHidden = false   // as a list that came back shows them
+    row.isHidden = false   // as a list that came back shows them
     panel.weight.isHidden = false
     let wish = list.heightAnchor.constraint(equalToConstant: listWants)
     wish.priority = .defaultLow + 1
     wish.isActive = true
     panel.view.layoutSubtreeIfNeeded()
-    let bar = panel.view.convert(header.bounds, from: header), field = panel.view.convert(filter.bounds, from: filter)
-    #expect(abs(bar.minY - field.maxY - Metrics.gap) < 0.5, "\(bar.minY - field.maxY) between the bar and the filter")
+    let bar = panel.view.convert(header.bounds, from: header), under = panel.view.convert(row.bounds, from: row)
+    #expect(abs(bar.minY - under.maxY) < 0.5, "\(bar.minY - under.maxY) between the bar and the filter's row")
+    #expect(abs(under.height - bar.height) < 0.5, "\(under.height) for the filter's row, \(bar.height) for the bar")
     let summary = panel.weight
     #expect(abs(summary.frame.height - summary.fittingSize.height) < 0.5, "\(summary.frame) for \(summary.fittingSize)")
+}
+
+/// Every field that narrows a list says "Filter" and sits in its row as Databases' does: the same size, the same
+/// height of row, the same inset.
+@MainActor @Test func theSkillsFilterSitsAsDatabasesDoes() throws {
+    func looks(_ vc: NSViewController) throws -> [CGFloat] {
+        let window = inWindow(vc)
+        defer { offScreen(window) }
+        let field = try #require(all(NSSearchField.self, in: vc.view).first)
+        let row = try #require(sequence(first: field as NSView, next: \.superview).first { $0 is Bar })
+        row.isHidden = false
+        vc.view.layoutSubtreeIfNeeded()
+        #expect(field.placeholderString == "Filter")
+        let at = row.convert(field.bounds, from: field)
+        return [field.font?.pointSize ?? 0, row.frame.height, at.minX, at.height]
+    }
+    let app = AppModel(builtins: Builtins.all)
+    #expect(try looks(AddonsPanel(app: app)) == looks(DatabasesPanel(app: app)))
 }
 
 /// A task's ▶ and ⋯ follow the list's row under the pointer, which asks again as the list scrolls, as every list row's
@@ -280,4 +301,18 @@ func aSectionsRowEndsWhereARowsActionsDo(detail: Bool, end: CGFloat) throws {
     let icon = try #require(all(NSImageView.self, in: row).first)
     #expect(icon.alignmentRect(forFrame: icon.frame).width == Metrics.appIcon)
     #expect(icon.symbolConfiguration == .chrome(Metrics.iconSmall))
+}
+
+/// A panel's wait and its empty state stand in the same place, so the words don't jump when the wait gives way to
+/// "No Databases": Databases put its empty state over its filter's bar, and its wait under it.
+@MainActor @Test(arguments: ["databases", "artifacts"])
+func aPanelsWaitAndEmptyStateStandInOnePlace(panel: String) throws {
+    let app = AppModel(builtins: Builtins.all)
+    let vc: NSViewController = panel == "databases" ? DatabasesPanel(app: app) : ArtifactsPanel(app: app)
+    let window = inWindow(vc)
+    defer { offScreen(window) }
+    vc.view.layoutSubtreeIfNeeded()
+    let wait = try #require(all(LoadingView.self, in: vc.view).first)
+    let empty = try #require(all(EmptyStateView.self, in: vc.view).first)
+    #expect(vc.view.convert(wait.bounds, from: wait) == vc.view.convert(empty.bounds, from: empty))
 }

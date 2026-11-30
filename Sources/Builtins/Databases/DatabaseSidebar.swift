@@ -9,6 +9,7 @@ import KelpKit
 /// finds items by name, and a table by its columns too.
 @MainActor
 final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+    private static let narrowest: CGFloat = 180   // the least the column is dragged to
     enum Row {
         case section(String, count: Int, open: Bool)
         case table(DatabaseSchema.Table), function(String), migration(DatabaseMigrations.Migration)
@@ -22,12 +23,12 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
     let part = CapsuleSegments(
         labels: [String(localized: "Items"), String(localized: "Queries"), String(localized: "History")],
         name: String(localized: "Show"))
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     let list = KeyTable()
     private let empty = EmptyStateView()
     /// The section a click just folded or opened, whose new chevron turns from where it pointed.
     private var turning: String?
-    private let schemaPicker = NSPopUpButton()
+    private let schemaPicker = PointerPopUpButton()
     private var rows: [Row] = []
     private var folded: Set<String> = [String(localized: "Functions")]
     private let app: AppModel
@@ -61,8 +62,6 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         part.controlSize = .small
         part.target = self
         part.action = #selector(partChanged)
-        search.placeholderString = String(localized: "Search")
-        search.controlSize = .small
         search.delegate = self
         let scroll = list.plainList("s")
         list.dataSource = self
@@ -82,7 +81,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             askToForget(query)
         }
         list.setDraggingSourceOperationMask(.copy, forLocal: false)
-        schemaPicker.controlSize = .small
+        schemaPicker.isStandard = true
         schemaPicker.target = self
         schemaPicker.action = #selector(schemaPicked)
         let add = IconButton(.symbol("square.and.pencil"), tip: String(localized: "New Query")) { [weak self] in
@@ -96,7 +95,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             top: Metrics.gap, left: Metrics.gapWide, bottom: Metrics.gap, right: Metrics.gapWide)
         let foot = NSStackView(views: [schemaPicker, NSView()])   // shown only when the database has other schemas
         foot.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gap, bottom: 0, right: Metrics.gap)
-        foot.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.statusBar + 4)).isActive = true
+        foot.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.statusBar)).isActive = true
         foot.isHidden = true
         let column = NSStackView(views: [top, find, scroll, foot])
         column.orientation = .vertical
@@ -105,7 +104,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         view.pin(column)
         empty.place(in: view, under: find)
         // The column is as wide as the user drags it. The tab's split keeps that width per Mac, 280 until then.
-        view.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        view.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.narrowest).isActive = true
     }
 
     // MARK: What it lists
@@ -230,9 +229,9 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             note.toolTip = String(localized: "\(DatabaseMigrations.count(left)) not applied")
             note.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
             let heading = SectionHeading(title, count: count, open: open, trailing: left > 0 ? [note] : [])
-            if turning == title, let chevron = heading.chevron {   // turns from where it pointed once laid out
+            if turning == title {
                 turning = nil
-                Task { chevron.turn(from: open ? .pi / 2 : -.pi / 2) }
+                heading.turn()
             }
             return heading
         case .table(let table):
@@ -267,7 +266,8 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             return twoLines(symbol("doc.text"), query.name, query.sql)
         case .run(let run):
             let who = run.session.flatMap(app.session)
-            let icon = NSImageView(image: who.flatMap { app.catalog.icon($0.agent, size: 14) } ?? .symbol("person"))
+            let icon = NSImageView(
+                image: who.flatMap { app.catalog.icon($0.agent, size: Metrics.tileRow) } ?? .symbol("person"))
             icon.contentTintColor = .secondaryLabelColor
             let first = run.sql.split(whereSeparator: \.isNewline).joined(separator: " ")
             return twoLines(

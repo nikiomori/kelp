@@ -53,10 +53,9 @@ extension FileTab {
         let app = app
         bar.onServers = { [weak self] button in
             guard let self, let language else { return }
-            let popover = NSPopover()
-            popover.behavior = .transient
-            popover.contentViewController = NSHostingController(
-                rootView: FileServers(app: app, language: language, root: root, file: url.lastPathComponent))
+            let popover = Popover.make(
+                NSHostingController(
+                    rootView: FileServers(app: app, language: language, root: root, file: url.lastPathComponent)))
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
         track(owner: self) { [weak self] in

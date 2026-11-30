@@ -201,17 +201,14 @@ extension DiffViewController {
     /// A file's row in the list: its letter and counts, and its folder only when the whole folder fits.
     func fileRow(_ row: Int) -> NSView {
         let diff = diffs[row]
-        // The same letters and colours as in Source Control and Files. A long name loses its middle, not its counts.
-        let (letter, color) = changes.first { $0.path == diff.path }?.badge ?? (" ", .labelColor)
-        let short = NSMutableAttributedString(
-            string: letter + "  ",
-            attributes: [.font: NSFont.ui(TextSize.micro, weight: .bold), .foregroundColor: color])
+        // The same letters and colours as in Source Control and Files, in their column, so the names line up. A long
+        // name loses its middle, not its counts.
+        let letter = GitLetter(changes.first { $0.path == diff.path }?.badge.0 ?? "")
         // The name, then its folder in grey, shown only when all of it fits, because a cut folder ("So…") says nothing.
         let dir = (diff.path as NSString).deletingLastPathComponent
-        short.append(
-            NSAttributedString(
-                string: (diff.path as NSString).lastPathComponent + "  ",
-                attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.labelColor]))
+        let short = NSMutableAttributedString(
+            string: (diff.path as NSString).lastPathComponent + "  ",
+            attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.labelColor])
         let full = NSMutableAttributedString(attributedString: short)
         if !dir.isEmpty {
             full.append(
@@ -233,8 +230,9 @@ extension DiffViewController {
             labelWithAttributedString: GitFolders.changes(added: diff.additions, removed: diff.deletions))
         counts.setContentHuggingPriority(.required, for: .horizontal)
         counts.setContentCompressionResistancePriority(.required, for: .horizontal)
-        if viewed.has(diff) { nameLabel.alphaValue = 0.55 }   // a file marked viewed is dimmed, as GitHub dims it
-        let row = NSStackView(views: [nameLabel, counts])
+        // A file marked viewed is dimmed, as GitHub dims it.
+        if viewed.has(diff) { for part in [letter, nameLabel] as [NSView] { part.alphaValue = 0.55 } }
+        let row = NSStackView(views: [letter, nameLabel, counts])
         row.distribution = .fill   // the room goes to the name, and the counts stand in a column at the end
         row.spacing = 6
         row.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 6)
@@ -246,7 +244,7 @@ extension DiffViewController {
     /// the next one's begin. Bold text alone on the page didn't mark that place.
     func fileBand(_ path: String, added: Int, removed: Int) -> NSView {
         let icon = NSImageView(image: app.fileIcons.image((path as NSString).lastPathComponent))
-        icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
         let name = NSTextField.label(path, font: .ui(TextSize.row, weight: .medium), truncation: .byTruncatingHead)
         let stack = FillStack(views: [
             icon, name, NSTextField(labelWithAttributedString: GitFolders.changes(added: added, removed: removed))

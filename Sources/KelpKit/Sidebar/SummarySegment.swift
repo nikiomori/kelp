@@ -7,7 +7,7 @@ import DesignKit
 @MainActor
 final class SummarySegment: PointerControl {
     let kind: SummaryKind
-    private let mark = StatusMark(size: 12)
+    private let mark = StatusMark(.row)
     private let label = NSTextField(labelWithString: "")
     /// The word after a peek's name, such as "done". It stays whole while the name gives way.
     private let verb = NSTextField(labelWithString: "")

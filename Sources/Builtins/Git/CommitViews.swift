@@ -7,6 +7,7 @@ import KelpKit
 /// A commit's row in the graph. Its views are made once, and `show` sets everything it shows, because the outline
 /// hands a row that scrolled away to the commit scrolling in.
 final class CommitCell: NSTableCellView, Hoverable {
+    private static let markColumn: CGFloat = 13   // a commit's mark
     static let id = NSUserInterfaceItemIdentifier("scm.commit")
     private let subject = NSTextField(labelWithString: ""), up = NSImageView(), graph = GraphView()
     /// The red "!" before the words of a breaking change ("feat!:").
@@ -52,7 +53,7 @@ final class CommitCell: NSTableCellView, Hoverable {
         // The mark has one colour in the list, so the subjects lead; the card under the pointer shows the type's own.
         mark.symbolConfiguration = .chrome(Metrics.iconSmall)
         mark.contentTintColor = .secondaryLabelColor
-        mark.widthAnchor.constraint(equalToConstant: 13).isActive = true
+        mark.widthAnchor.constraint(equalToConstant: Self.markColumn).isActive = true
         scope.font = .ui(TextSize.caption)
         scope.textColor = .secondaryLabelColor
         scope.lineBreakMode = .byTruncatingTail

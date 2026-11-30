@@ -214,12 +214,7 @@ extension ArtifactBar {
     /// ⋯ › Keyboard Shortcuts: what the keys do on a page, a canvas or a motion page, in a popover from ⋯, since
     /// none of them shows on the page.
     func showKeys() {
-        let content = NSViewController()
-        content.view = keysView()
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = content
-        popover.show(relativeTo: more.bounds, of: more, preferredEdge: .minY)
+        Popover.make(keysView()).show(relativeTo: more.bounds, of: more, preferredEdge: .minY)
     }
 
     /// The keys, by where they work.
@@ -273,22 +268,17 @@ extension ArtifactBar {
         grid.rowSpacing = Metrics.gapTight
         grid.columnSpacing = Metrics.gapWide
         for (title, rows) in sections {
-            let heading = grid.addRow(with: [
-                NSTextField.label(title, font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
-            ])
+            let heading = grid.addRow(with: [NSTextField.sectionTitle(title)])
             heading.mergeCells(in: NSRange(location: 0, length: 2))
             heading.topPadding = grid.numberOfRows == 1 ? 0 : Metrics.gapWide
             for (keys, what) in rows {
                 grid.addRow(with: [
-                    NSTextField.label(keys, font: .uiDigits(TextSize.row), color: .secondaryLabelColor),
+                    NSTextField.keyHint(keys),
                     NSTextField.label(what, font: .ui(TextSize.row))
                 ])
             }
         }
-        let box = NSView()
-        let m = Metrics.inset
-        box.pin(grid, inset: NSEdgeInsets(top: m, left: m, bottom: m, right: m))
-        box.frame.size = NSSize(width: Metrics.popoverWidth, height: box.fittingSize.height)
-        return box
+        grid.widthAnchor.constraint(equalToConstant: Metrics.popoverWidth).isActive = true   // the text column
+        return grid
     }
 }

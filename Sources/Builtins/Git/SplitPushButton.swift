@@ -7,12 +7,14 @@ import KelpKit
 /// do it, but takes no accent tint.
 @MainActor
 final class SplitPushButton: NSButton {
+    private static let arrowSize = CGSize(width: 26, height: 22)   // the menu half of the button
+    private static let dividerHeight: CGFloat = 16   // the line between the two halves
     /// Opens the menu, with its own target and action.
     let arrow = PointerButton(frame: .zero)
     private let divider = NSView()
     private var keyWatch: [NSObjectProtocol] = []
     private let glow = EdgeGlow(radius: Metrics.radiusSM, spread: 4, strength: 0.7)
-    private let ring = StatusMark(size: 12)
+    private let ring = StatusMark(.row)
     /// What the button's action is doing. The state shows as light along the button's edge, as on a tab or a pane, and
     /// the words on the button say which state it is. A ring turns in the capsule while the action runs.
     enum Work { case none, running, done, failed }
@@ -83,10 +85,12 @@ final class SplitPushButton: NSButton {
         NSLayoutConstraint.activate([
             arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             arrow.centerYAnchor.constraint(equalTo: centerYAnchor),
-            arrow.widthAnchor.constraint(equalToConstant: 26), arrow.heightAnchor.constraint(equalToConstant: 22),
+            arrow.widthAnchor.constraint(equalToConstant: Self.arrowSize.width),
+            arrow.heightAnchor.constraint(equalToConstant: Self.arrowSize.height),
             divider.trailingAnchor.constraint(equalTo: arrow.leadingAnchor, constant: -2),
             divider.centerYAnchor.constraint(equalTo: centerYAnchor),
-            divider.widthAnchor.constraint(equalToConstant: 1), divider.heightAnchor.constraint(equalToConstant: 16),
+            divider.widthAnchor.constraint(equalToConstant: Metrics.hairline),
+            divider.heightAnchor.constraint(equalToConstant: Self.dividerHeight),
             ring.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.inset),
             ring.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])

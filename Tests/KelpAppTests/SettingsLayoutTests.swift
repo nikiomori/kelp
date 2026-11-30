@@ -2,8 +2,10 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
+@testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import EditorKit
 @testable import KelpApp
@@ -112,4 +114,133 @@ func theEditorSampleFitsItsCard(scrollers: NSScroller.Style) throws {
     let fields = views(NSTextField.self, in: laidOut(ProfilesSettings().environment(m))).filter(\.isEditable)
     #expect(fields.count == 3)
     #expect(fields.allSatisfy { $0.isBezeled && $0.bezelStyle == .roundedBezel })
+}
+
+/// `view`'s picture, and its colour at a point of `view` (flipped, as a hosting view is).
+@MainActor private func picture(_ view: NSView) throws -> (NSPoint) -> NSColor? {
+    let shot = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: shot)
+    let scale = CGFloat(shot.pixelsWide) / view.bounds.width
+    return { shot.colorAt(x: Int($0.x * scale), y: Int($0.y * scale))?.usingColorSpace(.sRGB) }
+}
+
+@MainActor private func differ(_ a: NSColor?, _ b: NSColor?) -> Bool {
+    guard let a, let b else { return true }
+    return abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent)
+        + abs(a.blueComponent - b.blueComponent) > 0.06
+}
+
+/// Settings › Agent Catalog's Provider Presets is a bordered pull-down, as Reset to Default… beside it is, with its
+/// edge on the column of the titles above (Command, Arguments, Environment). A form's Menu drew borderless, its title
+/// 12 pt in from theirs.
+@MainActor @Test func providerPresetsLinesUpWithTheTitles() throws {
+    let m = settingsModel()
+    let claude = try #require(m.catalog.all.first { $0.id == Session.claudeAgent && !$0.providers.isEmpty })
+    let page = laidOut(Form { AgentsSettings(app: m).launch(claude) }.formStyle(.grouped).environment(m))
+    let presets = try #require(views(NSPopUpButton.self, in: page).first { $0.itemTitles.first == "Provider Presets" })
+    let edge = try #require(presets.superview).convert(presets.alignmentRect(forFrame: presets.frame), to: page)
+    let command = try #require(views(NSTextField.self, in: page).first { $0.isEditable })
+    let row = command.convert(command.bounds, to: page)
+    let color = try picture(page)
+    // The bezel starts at its edge: just inside, it isn't the card behind it.
+    #expect(differ(color(NSPoint(x: edge.minX + 3, y: edge.midY)), color(NSPoint(x: edge.minX - 3, y: edge.midY))))
+    // The Command title's first ink, from inside the card's margin, is at the same x.
+    let card = color(NSPoint(x: edge.minX - 3, y: row.midY))
+    let ink = try #require(
+        stride(from: edge.minX - 8, to: row.minX, by: 0.5).first { x in
+            stride(from: row.minY, to: row.maxY, by: 0.5).contains { differ(color(NSPoint(x: x, y: $0)), card) }
+        })
+    #expect(abs(ink - edge.minX) <= 2, "title at \(ink), presets at \(edge.minX)")
+}
+
+/// A picture setting's two or three tiles beside its title sit in the last columns of the five-column grids above and
+/// below it (Text size and Tab width under Color theme). At a fixed width of their own they landed about 20 pt off.
+@MainActor @Test(arguments: [600, 900] as [CGFloat])
+func tilesBesideATitleSitInTheGridsColumns(width: CGFloat) throws {
+    let m = settingsModel()
+    func grid(_ options: [String], beside: AnyView?) -> PictureGrid {
+        PictureGrid(
+            key: "test.look", name: "Look", options: options, selection: .constant(options[0]), label: { $0 },
+            art: { AnyView(Probe(name: $0)) }, beside: beside)
+    }
+    let page = laidOut(
+        VStack(spacing: 0) {
+            grid(["a", "b", "c", "d", "e"], beside: nil)
+            grid(["x", "y", "z"], beside: AnyView(Text(verbatim: "Text size")))
+            grid(["v", "w"], beside: AnyView(Text(verbatim: "Tab height")))
+        }
+        .environment(m), width: width)
+    let probes = views(ProbeView.self, in: page)
+    func span(_ name: String) throws -> ClosedRange<CGFloat> {
+        let probe = try #require(probes.first { $0.name == name })
+        let frame = probe.convert(probe.bounds, to: page)
+        return (frame.minX.rounded()...frame.maxX.rounded())
+    }
+    #expect(try ["x", "y", "z"].map(span) == ["c", "d", "e"].map(span))
+    #expect(try ["v", "w"].map(span) == ["d", "e"].map(span))
+}
+
+/// A tile's picture as a view of its own, to find where the tile is.
+private struct Probe: NSViewRepresentable {
+    let name: String
+    func makeNSView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.name = name
+        return view
+    }
+    func updateNSView(_ view: ProbeView, context: Context) {}
+}
+
+private final class ProbeView: NSView {
+    var name = ""
+}
+
+/// Types `text` at the end of `field`, as the keyboard would, a key at a time.
+@MainActor private func type(_ text: String, into field: NSTextField) throws {
+    #expect(field.window?.makeFirstResponder(field) == true)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.moveToEndOfDocument(nil)
+    for key in text { editor.insertText(String(key), replacementRange: editor.selectedRange()) }
+}
+
+/// Settings › Phone's address is saved once editing ends (↩ or leaving the field), as a text row of Settings is, not
+/// on every key; and it is bordered as they are.
+@MainActor @Test func thePhonesAddressIsSavedWhenEditingEnds() throws {
+    let m = settingsModel()
+    m.settings.set(SettingKeys.phoneVia, "address")
+    defer { m.settings.set(SettingKeys.phoneVia, nil) }
+    let host = laidOut(Form { PhoneSettings(app: m) }.formStyle(.grouped).environment(m))
+    let field = try #require(views(NSTextField.self, in: host).filter(\.isEditable).first)
+    #expect(field.isBezeled)
+    try type("https://mac.test", into: field)
+    settle(host)
+    #expect(m.settings[SettingKeys.phoneAddress] == "")
+    host.window?.makeFirstResponder(nil)
+    settle(host)
+    #expect(m.settings[SettingKeys.phoneAddress] == "https://mac.test")
+}
+
+/// Settings › Profiles' Name, Commit name and Commit email go to settings.json once editing ends, not on every key.
+@MainActor @Test(arguments: [0, 1, 2])
+func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
+    let rig = try await AppRig(files: [:])
+    defer { rig.done() }
+    var home = Profile.personal
+    home.name = "Home"
+    _ = try await rig.client.call(SettingsSet(key: SettingKeys.kelpProfiles.key, value: .array([.from(home)])))
+    let host = laidOut(ProfilesSettings().environment(rig.app))
+    let window = try #require(host.window)   // kept while the test awaits
+    func fields() -> [NSTextField] {
+        host.layoutSubtreeIfNeeded()
+        return views(NSTextField.self, in: host).filter(\.isEditable)
+    }
+    try await waitFor { fields().first?.stringValue == "Home" }   // the profiles were read
+    let field = try #require(fields().dropFirst(index).first)
+    func saved() -> JSONValue? { rig.app.settings.value(SettingKeys.kelpProfiles.key) }
+    let before = saved()
+    try type("x", into: field)
+    settle(host)
+    #expect(field.stringValue.hasSuffix("x") && saved() == before)
+    window.makeFirstResponder(nil)
+    try await waitFor { saved() != before }
 }

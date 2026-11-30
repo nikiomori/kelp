@@ -1,11 +1,15 @@
 import AppKit
 
-/// An option named in a character or two ("Aa", ".*"), filled while on: a search's options.
+/// An option named in a character or two ("Aa", ".*"), on as an icon button that toggles is (`IconButton.isOn`): on
+/// the chosen grey with its words in the label's colour: a search's options.
 public final class TextToggle: PointerButton {
     public var isOn = false {
         didSet {
-            restFill = isOn ? .fillSelected : nil
+            guard isOn != oldValue else { return }
+            onPlate = isOn
+            contentTintColor = .controlLabel(on: isOn)
             setAccessibilityValue(isOn)   // VoiceOver hears on or off, not only the fill
+            crossfade()
         }
     }
 
@@ -13,6 +17,7 @@ public final class TextToggle: PointerButton {
         super.init(frame: .zero)
         self.title = title
         font = .uiMono(TextSize.caption)
+        contentTintColor = .controlLabel(on: false)
         toolTip = tip
         setAccessibilityLabel(tip)
         setAccessibilityRole(.checkBox)

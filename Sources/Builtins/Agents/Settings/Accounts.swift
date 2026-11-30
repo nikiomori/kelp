@@ -40,39 +40,52 @@ enum Accounts {
             Banner.show(AppModel.message(error), style: .error)
         }
     }
+    /// Whether the agent has logged in to the account in `dir`: Codex keeps its login in auth.json, and Claude Code
+    /// names the account in .claude.json (the secret itself is in the keychain). Other agents don't say.
+    nonisolated static func loggedIn(agent: String, dir: String) -> Bool {
+        let folder = URL(fileURLWithPath: dir)
+        switch agent {
+        case Session.codexAgent:
+            return FileManager.default.fileExists(atPath: folder.appendingPathComponent("auth.json").path)
+        case Session.claudeAgent:
+            let config = FileManager.default.contents(atPath: folder.appendingPathComponent(".claude.json").path)
+            return config.map { String(decoding: $0, as: UTF8.self).contains("\"oauthAccount\"") } ?? false
+        default: return false
+        }
+    }
 }
 
+/// The accounts, as rows like the other lists of Settings: the account's name, its agent and whether it is logged in,
+/// and a ⋯ menu with what can be done to it. A new one is added under them.
 struct AccountsSettings: View {
+    private static let nameField: CGFloat = 110   // a new account's name
     let app: AppModel
     init(app: AppModel) { self.app = app }
     @State private var profiles: [AccountProfile] = []
     /// True once the profiles were read. Until then, or when the read failed, nothing is saved, so no list overwrites
     /// the one in settings.json.
     @State private var loaded = false
-    @State private var selection: AccountProfile.ID?
     @State private var newName = ""
     @State private var newAgent = Session.claudeAgent
+    /// The accounts logged in, and those whose folder is there yet, read off the main thread as the list changes.
+    @State private var loggedIn: Set<String> = []
+    @State private var made: Set<String> = []
 
     var body: some View {
         TitledSection("Accounts") {
             if profiles.isEmpty {
-                EmptyState(String(localized: "No Profiles Yet"), symbol: "person.2", lifted: false) {
+                EmptyState(String(localized: "No Accounts Yet"), symbol: "person.2", lifted: false) {
                     Text("Agents use their own login.")
                 }
-            } else {
-                Table(profiles, selection: $selection) {
-                    TableColumn("Name", value: \.name)
-                    TableColumn("Agent") { Text(app.catalog.name($0.agent)) }.width(100)
-                    TableColumn("Config folder", value: \.dir)
-                }
             }
+            ForEach(profiles) { row($0) }
             HStack {
                 Picker("Agent", selection: $newAgent) {
                     ForEach(app.catalog.all.filter(\.profiles), id: \.id) { Text($0.name).tag($0.id) }
                 }.labelsHidden().fixedSize()
-                TextField("Profile name", text: $newName, prompt: Text("Profile name")).labelsHidden().textFieldStyle(
+                TextField("Account name", text: $newName, prompt: Text("Account name")).labelsHidden().textFieldStyle(
                     .roundedBorder
-                ).frame(minWidth: 110)
+                ).frame(minWidth: Self.nameField)
                 Button("Add") {
                     let name = newName.trimmingCharacters(in: .whitespaces)
                     guard !name.isEmpty else { return }
@@ -83,12 +96,9 @@ struct AccountsSettings: View {
                     Accounts.save(app, profiles)
                 }
                 .disabled(!loaded || newName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Spacer()
-                Button("Log In…") { login() }.disabled(selection == nil)
-                Button("Remove…") { remove() }.disabled(!loaded || selection == nil)
             }
             Text(
-                "Log in once per profile; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage."
+                "Log in once per account; afterwards pick the account when starting an agent. Usage and limits per account show in Window › Usage."
             )
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
@@ -97,11 +107,42 @@ struct AccountsSettings: View {
             profiles = read
             loaded = true
         }
+        .task(id: profiles) {
+            let list = profiles
+            (loggedIn, made) = await Task.detached {
+                (
+                    Set(list.filter { Accounts.loggedIn(agent: $0.agent, dir: $0.dir) }.map(\.id)),
+                    Set(list.filter { FileManager.default.fileExists(atPath: $0.dir) }.map(\.id))
+                )
+            }.value
+        }
     }
 
-    /// Opens the agent in the selected profile, so the user can run the agent's login flow once.
-    private func login() {
-        guard let profile = profiles.first(where: { $0.id == selection }) else { return }
+    private func row(_ profile: AccountProfile) -> some View {
+        let state =
+            loggedIn.contains(profile.id)
+            ? String(localized: "Logged in") : String(localized: "Not logged in")
+        return HStack(spacing: Metrics.gap) {
+            VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                Text(verbatim: profile.name)
+                Text(verbatim: "\(app.catalog.name(profile.agent)) · \(state)")
+                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: Metrics.gap)
+            MoreMenu {
+                Button("Log In…") { login(profile) }
+                Button("Reveal Folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: profile.dir)])
+                }
+                .disabled(!made.contains(profile.id))   // made at the first login
+                Divider()
+                Button("Remove…") { remove(profile) }.disabled(!loaded)
+            }
+        }
+    }
+
+    /// Opens the agent in the profile, so the user can run the agent's login flow once.
+    private func login(_ profile: AccountProfile) {
         guard let wid = app.workbench.workspaceId else {
             Banner.show(String(localized: "Open a chat to log in to \(profile.name) there."))
             return
@@ -120,13 +161,12 @@ struct AccountsSettings: View {
         }
     }
 
-    /// Makes Kelp forget the profile. The profile's folder, with the login in it, stays where it is.
-    private func remove() {
-        guard let profile = profiles.first(where: { $0.id == selection }) else { return }
+    /// Makes Kelp forget the account. Its folder, with the login in it, stays where it is.
+    private func remove(_ profile: AccountProfile) {
         Task {
             guard
                 await confirm(
-                    String(localized: "Remove the profile “\(profile.name)”?"),
+                    String(localized: "Remove the account “\(profile.name)”?"),
                     detail: String(localized: "Its login stays in \(profile.dir)."), action: String(localized: "Remove")
                 )
             else { return }

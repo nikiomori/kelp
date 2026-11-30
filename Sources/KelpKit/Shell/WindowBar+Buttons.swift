@@ -1,9 +1,31 @@
-// The window bar's buttons: Keep Mac Awake, Back and Forward, Side by Side, the pull request's mark.
+// The window bar's buttons: the chips, Keep Mac Awake, Back and Forward, Side by Side, the pull request's mark.
 import AppKit
 import Core
 import DesignKit
 
 extension WindowBar {
+    // The branch glyph's slot in the chip; the least room between the project's name and the buttons.
+    static let glyphSlot: CGFloat = 13, nameRoom: CGFloat = 12
+    // The search's widest and narrowest. The awake button keeps one width: its three cups differ, and the search
+    // mustn't shift.
+    static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120, awakeWidth: CGFloat = 28
+
+    /// Makes an action chip (`PointerButton`): a worded button's plate, resting on the grey, a step darker under the
+    /// pointer and dipping when clicked, instead of AppKit's outline.
+    static func chip(_ symbol: String?) -> NSButton {
+        let button = PointerButton(frame: .zero)
+        button.padding = chipPadding
+        button.restFill = .fillRest   // an action chip rests on the grey, as a worded button does
+        button.heightAnchor.constraint(equalToConstant: TextSize.barCapsule).isActive = true
+        button.font = .ui(TextSize.row)
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        if let symbol {
+            button.image = .symbol(symbol, "", size: 10)   // a glyph 13 points tall
+            button.symbolConfiguration = .chrome(Metrics.iconSmall)
+        }
+        return button
+    }
     /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
     /// sidebar, where the names roll up. Another project's icon then comes in.
     /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.
@@ -27,6 +49,7 @@ extension WindowBar {
             self?.profileIcon.isHidden = profile == nil
             self?.profileIcon.image = profile?.avatar
             self?.profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
+            self?.profileIcon.setAccessibilityLabel(self?.profileIcon.toolTip)
         }
     }
 
@@ -88,11 +111,11 @@ extension WindowBar {
     }
 
     /// Adds the item to a title-bar button's right-click menu that hides the button by turning its setting off.
-    /// Settings › Window turns it back on.
+    /// Settings › Appearance › Window turns it back on.
     static func addHide(to menu: NSMenu, _ setting: Setting<Bool>, _ app: AppModel) {
         menu.add(String(localized: "Hide Button")) {
             app.settings.set(setting, false)
-            Banner.show(String(localized: "The button is hidden. Settings › Window brings it back."))
+            Banner.show(String(localized: "The button is hidden. Settings › Appearance › Window brings it back."))
         }
     }
 
@@ -121,7 +144,7 @@ extension WindowBar {
 
     /// Shows the side-by-side button. While the workspace shows its agents side by side, the symbol is filled. A click
     /// shows them as tabs in one pane, and back. It appears only with two agents or more, and a right-click hides it
-    /// (Settings › Window brings it back).
+    /// (Settings › Appearance › Window brings it back).
     /// When on, it is the filled symbol, as the Keep Mac Awake cup shows it, with no colour: nothing waits for you
     /// there. When off, it is only the outline.
     func showSideBySide(_ on: Bool) {

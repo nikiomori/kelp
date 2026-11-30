@@ -112,7 +112,7 @@ extension SyncPopover {
         menu.addBranches(info) { [weak self] branch, create in
             self?.switchBranch(GitSwitch(id: wid, branch: branch, create: create ? true : nil))
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: name.bounds.height + 4), in: name)
+        name.popUpMenuBelow(menu)
     }
 
     private func switchBranch(_ request: GitSwitch) {

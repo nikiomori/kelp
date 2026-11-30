@@ -68,8 +68,10 @@ extension SidebarCell {
             ])
         }
         NSLayoutConstraint.activate([
-            slot.widthAnchor.constraint(equalToConstant: 16), slot.heightAnchor.constraint(equalToConstant: 16),
-            action.widthAnchor.constraint(equalToConstant: 16), action.heightAnchor.constraint(equalToConstant: 16)
+            slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            action.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            action.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         addTrackingArea(
             NSTrackingArea(

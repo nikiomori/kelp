@@ -10,6 +10,9 @@ import KelpKit
 /// own row. A database's badge sits under its card's icon, and its name under the card's name.
 @MainActor
 struct DatabasePanelRows {
+    private static let iconColumn: CGFloat = 19   // a row's icon column, as wide as the badges under it
+    private static let agentIcon = Metrics.tileRow   // the agent's icon on a session's row
+    private static let chevronColumn: CGFloat = 12   // a fold's chevron
     let panel: DatabasesPanel
     var app: AppModel { panel.app }
 
@@ -18,22 +21,20 @@ struct DatabasePanelRows {
         switch heading {
         case .asks: return SectionHeading(String(localized: "Asks"))
         case .library(let count):
-            return turned(
-                SectionHeading(String(localized: "All My Databases"), count: count, open: libraryOpen), libraryOpen,
-                key)
+            return turned(SectionHeading(String(localized: "All My Databases"), count: count, open: libraryOpen), key)
         case .activity(let count):
             let who = only.flatMap { app.session($0) }.map { app.catalog.name($0.agent) } ?? String(localized: "all")
             return turned(
                 SectionHeading(String(localized: "Activity"), count: count, open: activityOpen, trailing: [small(who)]),
-                activityOpen, key)
+                key)
         }
     }
 
     /// Turns the chevron of the heading just folded or opened from where it was.
-    private func turned(_ heading: SectionHeading, _ open: Bool, _ key: String) -> SectionHeading {
-        if panel.turning == key, let chevron = heading.chevron {
+    private func turned(_ heading: SectionHeading, _ key: String) -> SectionHeading {
+        if panel.turning == key {
             panel.turning = nil
-            Task { chevron.turn(from: open ? .pi / 2 : -.pi / 2) }
+            heading.turn()
         }
         return heading
     }
@@ -41,7 +42,8 @@ struct DatabasePanelRows {
     /// An agent's waiting question: the agent's icon, what it would change, the statement, and Allow / Deny in the row.
     func asks(_ run: DatabaseRun) -> NSView {
         let session = run.session.flatMap(app.session)
-        let icon = NSImageView(image: app.catalog.icon(session?.agent, size: 14) ?? .symbol("exclamationmark.bubble"))
+        let icon = NSImageView(
+            image: app.catalog.icon(session?.agent, size: Metrics.tileRow) ?? .symbol("exclamationmark.bubble"))
         let what =
             run.changed.map { String(localized: "Change \($0) rows in \(run.database)") }
             ?? String(localized: "Run a change in \(run.database)")
@@ -167,7 +169,7 @@ struct DatabasePanelRows {
     func projectHead(count: Int) -> NSView {
         let icon = projectIcon(size: 16)
         let slot = NSStackView(views: [icon])
-        slot.widthAnchor.constraint(equalToConstant: 19).isActive = true   // the column of the badges under it
+        slot.widthAnchor.constraint(equalToConstant: Self.iconColumn).isActive = true
         let name = NSTextField.label(projectTitle, font: .ui(TextSize.row))
         let views = [slot, name, NSView()] + (count > 0 ? [capsule(count)] : [])   // with none, the last row says so
         return line(views, inset: Self.inCard, trailing: Self.inCard)
@@ -177,10 +179,10 @@ struct DatabasePanelRows {
     /// says that agents in this project reach no database until it uses one.
     func use(empty: Bool) -> NSView {
         let icon = NSImageView(image: .symbol("plus"))
-        icon.symbolConfiguration = .chrome(Metrics.iconSmall + 2)
+        icon.symbolConfiguration = .chrome(Metrics.iconPoint)
         icon.contentTintColor = empty ? .themeAccent : .secondaryLabelColor
         let slot = NSStackView(views: [icon])
-        slot.widthAnchor.constraint(equalToConstant: 19).isActive = true
+        slot.widthAnchor.constraint(equalToConstant: Self.iconColumn).isActive = true
         let said = NSTextField.label(
             String(localized: "Use a Database…"), font: .ui(TextSize.row),
             color: empty ? .themeAccent : .secondaryLabelColor)
@@ -204,13 +206,13 @@ struct DatabasePanelRows {
     /// the colour too.
     func group(_ name: String, count: Int, open: Bool, color: ProjectColor? = nil) -> NSView {
         let folder = NSImageView(image: .symbol(color == nil ? "folder" : "folder.fill"))
-        folder.symbolConfiguration = .chrome(Metrics.iconSmall + 2)
+        folder.symbolConfiguration = .chrome(Metrics.iconPoint)
         folder.contentTintColor = color?.color ?? .secondaryLabelColor
         let fold = chevron(open, for: DatabasesPanel.Row.group(name, count: count).key)
         fold.contentTintColor = .secondaryLabelColor
         fold.isHidden = true
         let slot = NSStackView(views: [folder, fold])
-        slot.widthAnchor.constraint(equalToConstant: 19).isActive = true
+        slot.widthAnchor.constraint(equalToConstant: Self.iconColumn).isActive = true
         let title = NSTextField.label(name, font: .ui(TextSize.row))
         let row = line([slot, title, NSView(), capsule(count)], inset: Self.inCard, trailing: Self.inCard)
         (row as? HoverRow)?.hovered = [fold]
@@ -294,9 +296,10 @@ struct DatabasePanelRows {
 
     func ran(_ run: DatabaseRun) -> NSView {
         let session = run.session.flatMap(app.session)
-        let icon = NSImageView(image: session.flatMap { app.catalog.icon($0.agent, size: 14) } ?? .symbol("person"))
+        let icon = NSImageView(
+            image: session.flatMap { app.catalog.icon($0.agent, size: Self.agentIcon) } ?? .symbol("person"))
         icon.contentTintColor = .secondaryLabelColor
-        icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        icon.widthAnchor.constraint(equalToConstant: Self.agentIcon).isActive = true
         let sql = NSTextField.label(oneLine(run.sql), font: .uiMono(TextSize.caption))
         sql.toolTip = [run.sql, run.error].compactMap { $0 }.joined(separator: "\n\n")
         let end = NSTextField.label(Self.outcome(run), font: .uiDigits(TextSize.caption), color: Self.color(run.state))
@@ -311,7 +314,7 @@ struct DatabasePanelRows {
         let image = NSImageView(image: .symbol(open ? "chevron.down" : "chevron.right"))
         image.symbolConfiguration = .chrome(Metrics.iconTiny)
         image.contentTintColor = .secondaryLabelColor
-        image.widthAnchor.constraint(equalToConstant: 12).isActive = true
+        image.widthAnchor.constraint(equalToConstant: Self.chevronColumn).isActive = true
         if panel.turning == key {
             panel.turning = nil
             Task { image.turn(from: open ? .pi / 2 : -.pi / 2) }

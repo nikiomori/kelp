@@ -140,8 +140,8 @@ final class OverviewSourceList: NSObject, NSTableViewDataSource, NSTableViewDele
     private func icon(_ source: OverviewSource) -> NSView {
         let view = NSImageView()
         view.imageScaling = .scaleProportionallyUpOrDown
-        view.widthAnchor.constraint(equalToConstant: 16).isActive = true
-        view.heightAnchor.constraint(equalToConstant: 16).isActive = true
+        view.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
+        view.heightAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
         if case .project(let repo) = source, let path = model.app.repo(repo)?.path {
             ProjectIcon.show(path, in: view, app: model.app)
             return view
@@ -149,7 +149,7 @@ final class OverviewSourceList: NSObject, NSTableViewDataSource, NSTableViewDele
         if case .tag(let tag) = source, let emoji = model.styles[tag]?.emoji {
             let label = NSTextField.label(emoji, font: .ui(TextSize.row))
             label.alignment = .center
-            label.widthAnchor.constraint(equalToConstant: 16).isActive = true
+            label.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
             return label
         }
         let symbol: String =

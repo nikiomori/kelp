@@ -251,11 +251,8 @@ struct UsageView: View {
     /// on the main actor).
     nonisolated static func percent(_ used: Double) -> String { "\(Int((used * 100).rounded()))%" }
 
-    /// A limit's bar: orange from 70 %, red from 90 %.
-    static func tint(_ share: Double) -> Color { share >= 0.9 ? .red : share >= 0.7 ? .orange : .secondary }
-
-    /// The percent beside the bar, at the same steps but in the text shades, which keep 4.5:1 on a light window where
-    /// the system's red and orange don't.
+    /// The percent beside the bar (`MeterBar.tint`), at the same steps but in the text shades, which keep 4.5:1 on a
+    /// light window where the system's red and orange don't.
     static func textTint(_ share: Double) -> Color {
         share >= 0.9 ? .textRed : share >= 0.7 ? .textOrange : .primary
     }

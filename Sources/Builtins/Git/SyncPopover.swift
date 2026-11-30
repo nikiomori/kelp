@@ -8,7 +8,7 @@ import KelpKit
 /// in Source Control.
 @MainActor
 final class SyncPopover: NSViewController {
-    static let width: CGFloat = 320, shown = 6   // as wide as the commit card, another popover of commits
+    static let width = Metrics.popoverWide, shown = 6   // as wide as the commit card, another popover of commits
     /// How far a link line and a text button reach past the words' edge, as the pad that greys in under the pointer.
     /// So their words keep to the same edge as every other line.
     static let bleed: CGFloat = 4
@@ -89,13 +89,8 @@ final class SyncPopover: NSViewController {
 
         // The popover's one action, shown in words alone in the accent colour (macOS 26's primary tint, and the bezel
         // colour before it).
-        primary.bezelStyle = .push
+        NSButton.primary(primary)
         primary.controlSize = .regular   // a rounded rectangle, as Commit in the panel, because large is a capsule
-        if #available(macOS 26, *) {
-            primary.tintProminence = .primary
-        } else {
-            primary.bezelColor = .controlAccentColor
-        }
 
         note.font = .ui(TextSize.row)
         note.maximumNumberOfLines = 4

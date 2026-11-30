@@ -283,7 +283,48 @@ func aTaskMovedToAPageWithNoHeadingNamesItsInbox(names: TaskListNames?, heading:
         .appendingPathComponent("notes/doc.md")
     try FileManager.default.createDirectory(at: notes.deletingLastPathComponent(), withIntermediateDirectories: true)
     try "# Notes\n".write(to: notes, atomically: true, encoding: .utf8)
-    let moved = try TaskChange(path: task.path, task: TaskRef(task.task), move: notes.path, names: names).handle(p.store)
+    let moved = try TaskChange(path: task.path, task: TaskRef(task.task), move: notes.path, names: names).handle(
+        p.store)
     #expect(moved?.section == heading)
     #expect(try String(contentsOf: notes, encoding: .utf8).contains("## \(heading)\n- [ ] Search chats"))
+}
+
+/// A page that is a link to another (as an editor saves it, through the link) keeps its link when a task on it
+/// changes: the change goes into the page it points at.
+@Test(arguments: ["tick", "add", "remove", "move"])
+func aLinkedPageKeepsItsLink(change: String) throws {
+    let p = try project()
+    defer { try? FileManager.default.removeItem(at: p.root) }
+    let base = p.root.appendingPathComponent(".kelp/artifacts"), fm = FileManager.default
+    let real = base.appendingPathComponent("real/doc.md"), link = base.appendingPathComponent("linked/doc.md")
+    try fm.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try "# Plan\n\n## Steps\n- [ ] Index transcripts\n".write(to: real, atomically: true, encoding: .utf8)
+    try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "../real/doc.md")
+    let step = TaskRef(try #require(TaskLines.parse(try String(contentsOf: link, encoding: .utf8)).first))
+    switch change {
+    case "tick": _ = try TaskChange(path: link.path, task: step, state: .done).handle(p.store)
+    case "add": _ = try TaskAdd(repoId: p.repo.id, path: link.path, text: "Search chats").handle(p.store)
+    case "remove": _ = try TaskChange(path: link.path, task: step, remove: true).handle(p.store)
+    default: _ = try TaskChange(path: link.path, task: step, move: link.path, under: "Later").handle(p.store)
+    }
+    #expect(try fm.destinationOfSymbolicLink(atPath: link.path) == "../real/doc.md")
+    let text = try String(contentsOf: real, encoding: .utf8)
+    let want = [
+        "tick": "- [x] Index transcripts", "add": "- [ ] Search chats", "move": "## Later\n- [ ] Index transcripts"
+    ]
+    #expect(want[change].map { text.contains($0) } ?? !text.contains("Index transcripts"), "\(text)")
+}
+
+/// A task moved to another heading of its own page, the page spelled another way (through /private, as the folder
+/// really is), stays on it once.
+@Test func aTaskMovedWithinItsPageSpelledAnotherWayStays() throws {
+    let p = try project()
+    defer { try? FileManager.default.removeItem(at: p.root) }
+    let made = try TaskAdd(repoId: p.repo.id, text: "Search chats").handle(p.store)
+    let real = Paths.realNearest(made.path)
+    try #require(real != made.path)   // the temporary folder is a link (/var to /private/var)
+    _ = try TaskChange(path: made.path, task: TaskRef(made.task), move: real, under: "Later").handle(p.store)
+    let tasks = try TaskList(repoId: p.repo.id).handle(p.store).first { $0.isList == true }?.tasks
+    #expect(tasks?.map { [$0.text, $0.section] } == [["Search chats", "Later"]])
 }

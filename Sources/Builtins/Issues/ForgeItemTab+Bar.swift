@@ -70,7 +70,7 @@ extension ForgeItemTab {
         more.onClick = { [weak self, weak more] in
             guard let self, let more else { return }
             let menu = issueMenu ? self.issueMoreMenu() : self.prMoreMenu()
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + 4), in: more)
+            more.popUpMenuBelow(menu)
         }
         return more
     }
@@ -146,12 +146,7 @@ private final class MainActionButton: NSButton {
         self.init(frame: .zero)
         self.title = title
         self.run = run
-        bezelStyle = .push
-        if #available(macOS 26, *) {
-            tintProminence = .primary
-        } else {
-            bezelColor = .controlAccentColor
-        }
+        NSButton.primary(self)
         target = self
         action = #selector(fire)
     }

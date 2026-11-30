@@ -237,6 +237,9 @@ final class PreviewModel {
 }
 
 struct PathPreviewView: View {
+    private static let numberColumn: CGFloat = 34   // a line's number
+    private static let imageLargest = CGSize(width: 360, height: 240)   // the most a picture's preview takes
+    private static let width: CGFloat = 520   // the preview's card
     let model: PreviewModel
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -252,13 +255,14 @@ struct PathPreviewView: View {
                 }
             }
             if let img = model.image {
-                Image(nsImage: img).resizable().scaledToFit().frame(maxWidth: 360, maxHeight: 240)
+                Image(nsImage: img).resizable().scaledToFit().frame(
+                    maxWidth: Self.imageLargest.width, maxHeight: Self.imageLargest.height)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(model.lines) { line in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(line.number.map(String.init) ?? "").foregroundStyle(.tertiary).frame(
-                                width: 34, alignment: .trailing)
+                                width: Self.numberColumn, alignment: .trailing)
                             Text(line.mark == " " ? line.text : "\(line.mark) \(line.text)").lineLimit(1)
                                 .truncationMode(.tail)
                                 .foregroundStyle(
@@ -275,6 +279,6 @@ struct PathPreviewView: View {
             Text("⌘-click to open · ⌥⌘-click shows it in the Finder").font(.ui(TextSize.caption)).foregroundStyle(
                 .tertiary)
         }
-        .padding(12).frame(width: 520, alignment: .leading)
+        .padding(Metrics.inset).frame(width: Self.width, alignment: .leading)
     }
 }

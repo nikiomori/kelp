@@ -47,24 +47,18 @@ enum ForgeRows {
         } else if pr.reviewDecision == "APPROVED" {
             said.append(word(String(localized: "approved")))
         }
-        // The checks as drawn symbols: passed and running are quiet grey; only a failure has a colour.
-        let checks = pr.checks, size = TextSize.caption
-        if checks.failed > 0 {
-            said.append(.signed("xmark.circle.fill", checks.failed, size: size, color: .textRed))
-        } else if checks.pending > 0 {
-            said.append(.signed("circle.dotted", nil, size: size, color: .secondaryLabelColor))
-        } else if checks.passed > 0 {
-            said.append(.signed("checkmark.circle.fill", nil, size: size, color: .secondaryLabelColor))
-        }
+        // The checks in one mark (`CheckMark`): passed and running are quiet grey; only a failure has a colour.
+        let check = CheckMark.State(pr.checks).map { ($0, $0 == .failed ? pr.checks.failed : nil) }
+        var tail: NSAttributedString?
         if let task {
             let mark = NSMutableAttributedString(
-                attributedString: .signed("checklist", nil, size: size, color: .secondaryLabelColor))
+                attributedString: .signed("checklist", nil, size: TextSize.caption, color: .secondaryLabelColor))
             mark.append(word(" " + task))
-            said.append(mark)
+            tail = mark
         }
         return ForgeRowCell(
             symbol: symbol(pr), tint: .pullRequest(state: pr.state, draft: pr.isDraft), title: pr.title,
-            meta: joined(said), branch: worktree, unseen: unseen)
+            meta: joined(said), check: check, tail: tail, branch: worktree, unseen: unseen)
     }
 
     /// A merged and a closed pull request each have a shape of their own, so neither is told from an open one by its
@@ -132,6 +126,8 @@ enum ForgeRows {
 /// One pull request or issue in the list.
 @MainActor
 final class ForgeRowCell: NSView {
+    /// A pull request's checks: their mark, and how many failed.
+    typealias Check = (state: CheckMark.State, count: Int?)
     private let name: NSTextField
 
     /// A wrapping label wraps at the width it was last told, so it is told again once the row has its own width.
@@ -142,7 +138,11 @@ final class ForgeRowCell: NSView {
         super.layout()
     }
 
-    init(symbol: String, tint: NSColor, title: String, meta: NSAttributedString, branch: Bool, unseen: Bool) {
+    /// `meta` is the line under the title; a pull request's `check` follows it, then its `tail` (the task it is of).
+    init(
+        symbol: String, tint: NSColor, title: String, meta: NSAttributedString, check: Check? = nil,
+        tail: NSAttributedString? = nil, branch: Bool, unseen: Bool
+    ) {
         let icon = NSImageView(image: .symbol(symbol))
         icon.symbolConfiguration = .chrome(Metrics.iconLarge)
         icon.contentTintColor = tint
@@ -153,16 +153,17 @@ final class ForgeRowCell: NSView {
         name.cell?.truncatesLastVisibleLine = true   // it wraps by word, and an ellipsis ends the second line
         name.isSelectable = false
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let words = NSMutableAttributedString(attributedString: meta)
-        words.addAttributes(
-            [.font: NSFont.ui(TextSize.caption)], range: NSRange(location: 0, length: words.length))
-        words.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: words.length)) { value, range, _ in
-            if value == nil { words.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range) }
+        var line: [NSView] = [Self.caption(meta)]
+        if let check {
+            let mark = CheckMark(check.state)
+            line.append(mark)
+            if let count = check.count {
+                let failed = NSTextField.label("\(count)", font: .uiDigits(TextSize.caption), color: .textRed)
+                failed.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+                line.append(failed)
+            }
         }
-        let sub = NSTextField(labelWithAttributedString: words)
-        sub.lineBreakMode = .byTruncatingTail
-        sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        var line: [NSView] = [sub]
+        if let tail { line.append(Self.caption(tail)) }
         if branch {
             let mark = NSImageView(image: .symbol("arrow.triangle.branch", size: Metrics.iconSmall))
             mark.symbolConfiguration = .chrome(Metrics.iconSmall)
@@ -171,7 +172,7 @@ final class ForgeRowCell: NSView {
             line.insert(mark, at: 0)
         }
         let under = NSStackView(views: line)
-        under.spacing = 4
+        under.spacing = Metrics.gapTight
         let text = NSStackView(views: [name, under])
         text.orientation = .vertical
         text.alignment = .leading
@@ -196,4 +197,18 @@ final class ForgeRowCell: NSView {
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// A part of the line under the title: caption, in its words' colours or the caption's grey, giving way first.
+    private static func caption(_ text: NSAttributedString) -> NSTextField {
+        let words = NSMutableAttributedString(attributedString: text)
+        let all = NSRange(location: 0, length: words.length)
+        words.addAttributes([.font: NSFont.ui(TextSize.caption)], range: all)
+        words.enumerateAttribute(.foregroundColor, in: all) { value, range, _ in
+            if value == nil { words.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range) }
+        }
+        let label = NSTextField(labelWithAttributedString: words)
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }
 }

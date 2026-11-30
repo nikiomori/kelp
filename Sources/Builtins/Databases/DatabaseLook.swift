@@ -139,9 +139,9 @@ enum DatabaseLook {
         // A `FillStack`, because the grey fill is black on light and white on dark: it reads the fill in the chip's own
         // appearance, where a layer's colour set once keeps the one the chip was built in.
         let chip = FillStack(views: [label])
-        let (side, top) = (Metrics.gap, Metrics.lineGap)
+        let (side, top) = (Metrics.gapTight, Metrics.lineGap)
         chip.edgeInsets = NSEdgeInsets(top: top, left: side, bottom: top, right: side)
-        chip.fill = production ? .fillTint(.systemRed) : .fillHover
+        chip.fill = production ? .fillTint(.systemRed) : .fillRest
         chip.layer?.cornerRadius = Metrics.radiusXS
         chip.toolTip = title(stage) + ": " + meaning(stage)
         chip.setHuggingPriority(.required, for: .horizontal)   // as big as its word, wherever it sits

@@ -106,14 +106,10 @@ extension FilesPanel {
 /// is made once, and `show` sets everything it shows, because the outline reuses rows it set aside.
 final class FileRowCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("files.row")
-    private let name = NSTextField(labelWithString: ""), icon = NSImageView(), badge = NSTextField(labelWithString: "")
-    /// The mark of a folder with changes inside: a 6 pt dot, drawn, in place of the letter a file has.
-    static let changesDot = "●", dotSide: CGFloat = 6
-    private let dot = NSImageView(
-        image: NSImage(size: NSSize(width: FileRowCell.dotSide, height: FileRowCell.dotSide), flipped: false) { rect in
-            NSBezierPath(ovalIn: rect).fill()
-            return true
-        })
+    private let name = NSTextField(labelWithString: ""), icon = NSImageView(), badge = GitLetter()
+    /// The mark of a folder with changes inside: the changed `Dot`, in place of the letter a file has.
+    static let changesDot = "●"
+    private let dot = Dot()
 
     init() {
         super.init(frame: .zero)
@@ -122,7 +118,6 @@ final class FileRowCell: NSTableCellView {
         // The name gives way, not its git letter.
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         name.font = .ui(TextSize.row)
-        dot.image?.isTemplate = true   // tinted by `contentTintColor`
         for subview in [icon, name, badge, dot] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
@@ -132,7 +127,8 @@ final class FileRowCell: NSTableCellView {
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: Metrics.gap),
             name.centerYAnchor.constraint(equalTo: centerYAnchor),
             badge.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 4),
@@ -152,13 +148,10 @@ final class FileRowCell: NSTableCellView {
         icon.image = image
         icon.alphaValue = dimmed ? 0.5 : 1
         let isDot = mark?.0 == Self.changesDot
-        // The dot stands where the letter would, so the badge keeps its width as a space.
-        badge.stringValue = isDot ? " " : mark?.0 ?? ""
-        badge.textColor = mark?.1
-        badge.font = .ui(TextSize.micro, weight: .bold)
+        // The dot stands where the letter would, in the letter's column. The letter says its word to VoiceOver.
+        badge.letter = isDot ? "" : mark?.0 ?? ""
         dot.isHidden = !isDot
-        dot.contentTintColor = mark?.1
-        // VoiceOver reads a bare "M" as a letter, so the letter says its word.
-        badge.setAccessibilityLabel(isDot ? String(localized: "Has changes") : mark.flatMap { gitLetterWord($0.0) })
+        dot.color = mark?.1 ?? .secondaryLabelColor
+        if isDot { badge.setAccessibilityLabel(String(localized: "Has changes")) }
     }
 }

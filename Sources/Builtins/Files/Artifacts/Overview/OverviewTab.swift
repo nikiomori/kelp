@@ -38,7 +38,7 @@ final class OverviewController: NSViewController {
     let list: OverviewTable
     private let quickLook = OverviewQuickLook()
     private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     private lazy var views = CapsuleSegments(
         labels: [String(localized: "Grid"), String(localized: "List")], name: String(localized: "View"), target: self,
         action: #selector(viewChosen))
@@ -60,22 +60,18 @@ final class OverviewController: NSViewController {
     private var asList: Bool { Self.defaults.bool(forKey: Self.listKey) }
 
     override func loadView() {
-        let title = NSTextField.label(OverviewTab.title, font: .ui(TextSize.body, weight: .semibold))
         facts.lineBreakMode = .byTruncatingTail
         facts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        search.placeholderString = String(localized: "Search")
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searched)
-        search.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true
         views.controlSize = .small
         views.selectedSegment = asList ? 1 : 0
         let sync = TextButton(String(localized: "Sync…")) { [weak self] in
             if let model = self?.model { OverviewSync.ask(model) }
         }
         sync.toolTip = String(localized: "Save the pages on claude.ai whole on this Mac, to open without the network")
-        let bar = Bar.content([title, facts], [sync, search, views])
+        let bar = Bar.content([facts], [sync, search, views])
 
         let sourceScroll = sources.table.plainList("s")
         let rule = NSBox()
@@ -104,11 +100,12 @@ final class OverviewController: NSViewController {
             sourceScroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
             sourceScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             sourceScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sourceScroll.widthAnchor.constraint(equalToConstant: 210),
+            sourceScroll.widthAnchor.constraint(equalToConstant: Metrics.sourceList),
             rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
             rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),
-            rule.widthAnchor.constraint(equalToConstant: 1),   // a line: unsized, it took the pages' room
+            // A line: unsized, it took the pages' room.
+            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
             bars.topAnchor.constraint(equalTo: bar.bottomAnchor),
             bars.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
             bars.trailingAnchor.constraint(equalTo: root.trailingAnchor),

@@ -6,6 +6,8 @@ import WorkbenchKit
 /// One row of the sidebar. `update()` re-reads the model, so a status change doesn't rebuild the outline.
 @MainActor
 final class SidebarCell: NSTableCellView {
+    /// How far a row's content (a project's icon first) stands in from the cell's edge.
+    static let lead: CGFloat = 2
     let node: SidebarController.Node
     weak var owner: SidebarController?
     let app: AppModel
@@ -21,7 +23,7 @@ final class SidebarCell: NSTableCellView {
     let title = RowLabel(labelWithString: "")
     /// The label on the right. It shows how long ago the state changed ("4m"), or, on a project's row, what needs you.
     let trailing = RowLabel(labelWithString: "")
-    let mark = StatusMark(size: 12)
+    let mark = StatusMark(.row)
     /// The logo of the chat's agent, with the chat's state in its corner. It sits in the slot where the status mark
     /// would be (when Agent icons is set to Always), so the name starts where the project's name does, just as it
     /// would with the mark alone.
@@ -162,8 +164,8 @@ final class SidebarCell: NSTableCellView {
             let button = Self.newChatButton { [weak owner] in owner?.newChat(id) }
             add = button   // shown on hover, like Finder's sidebar
             icon.imageScaling = .scaleProportionallyUpOrDown
-            icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
             fillSlot(icon)
             slot.wantsLayer = true
             glow.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
@@ -187,7 +189,8 @@ final class SidebarCell: NSTableCellView {
             title.font = .ui(TextSize.body)
             glyph.imageScaling = .scaleProportionallyUpOrDown
             NSLayoutConstraint.activate([
-                glyph.widthAnchor.constraint(equalToConstant: 12), glyph.heightAnchor.constraint(equalToConstant: 12)
+                glyph.widthAnchor.constraint(equalToConstant: Metrics.mark),
+                glyph.heightAnchor.constraint(equalToConstant: Metrics.mark)
             ])
             glyph.alphaValue = 0.75
             chip.isHidden = true
@@ -197,7 +200,7 @@ final class SidebarCell: NSTableCellView {
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
             layout(row: [slot, title, muted, glyph, chip, family, markButton, stack, changes, pr, ci, trailing])
             addAsk()
-        case .host, .parked: break   // these are a server's header (ServerCards) and a ParkedHeader
+        case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // The name takes the room up to what's on the right. There are no spacer views, because their spacing on both
@@ -217,7 +220,7 @@ final class SidebarCell: NSTableCellView {
         changes.action = #selector(openChanges)
         pr.action = #selector(openPR)
         ci.action = #selector(openCI)
-        ci.image = CIMarkSlot.room(12)
+        ci.image = CIMarkSlot.room()
         ci.imagePosition = .imageOnly
         ci.addSubview(ciMark.view)
         NSLayoutConstraint.activate([
@@ -251,7 +254,7 @@ final class SidebarCell: NSTableCellView {
         let centerY = rowStack.centerYAnchor.constraint(equalTo: centerYAnchor)
         rowY = centerY
         NSLayoutConstraint.activate([
-            rowStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            rowStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.lead),
             rowStack.trailingAnchor.constraint(equalTo: trailingAnchor), centerY
         ])
     }
@@ -414,7 +417,7 @@ extension SidebarCell {
     fileprivate static func newChatButton(_ action: @escaping () -> Void) -> IconButton {
         let button = IconButton(.symbol("plus"), tip: String(localized: "New Chat"), action: action)
         button.isHidden = true
-        button.symbolConfiguration = .chrome(Metrics.iconSmall)
+        button.size = .row
         button.tints = (.tertiaryLabelColor, .secondaryLabelColor)
         button.linesUpDrawn = true
         // A fixed square, whatever room the row's stack had left when the button appeared on hover (without this it

@@ -69,11 +69,13 @@ enum Make {
     return menu
 }
 
-/// Make on the start page, in the foot of the field it fills: a small grey chip for each kind. A chip only puts a line
-/// in the field, so it weighs no more than the words it adds. The chips keep their whole width and wrap onto another
-/// row when the field is too narrow for them (AppKit's stack views don't wrap), so the field grows by a row.
+/// Make on the start page, in the foot of the field it fills: a "Make" caption, then a small grey chip for each kind,
+/// so the row reads "Make a Doc, a Review…". A chip only puts a line in the field, so it weighs no more than the words
+/// it adds. The chips keep their whole width and wrap onto another row when the field is too narrow for them (AppKit's
+/// stack views don't wrap), shared out evenly over the rows, so none ends alone on a line; the field grows by a row.
 @MainActor
 final class MakeChips: NSView {
+    let caption = NSTextField.label(String(localized: "Make"), font: .ui(TextSize.caption), color: .secondaryLabelColor)
     let chips: [TextButton]
     init(pick: @escaping (Make.Kind) -> Void) {
         chips = Make.kinds.map { kind in
@@ -84,28 +86,57 @@ final class MakeChips: NSView {
             return chip
         }
         super.init(frame: .zero)
-        chips.forEach(addSubview)
+        items.forEach(addSubview)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+    private var items: [NSView] { [caption] + chips }
 
-    /// Each chip's frame at `width`: in order, a gap apart, starting a new row (a gap below) where the next wouldn't
-    /// fit.
-    private func frames(_ width: CGFloat) -> [NSRect] {
-        var origin = NSPoint.zero, rowHeight: CGFloat = 0
-        return chips.map { chip in
-            let size = chip.fittingSize   // a TextButton's own height, as tall as the page's other worded plates
-            if origin.x > 0, origin.x + size.width > width {
-                origin = NSPoint(x: 0, y: origin.y + rowHeight + Metrics.gap)
-                rowHeight = 0
-            }
-            defer {
-                origin.x += size.width + Metrics.gap
-                rowHeight = max(rowHeight, size.height)
-            }
-            return NSRect(origin: origin, size: size)
+    /// The items' indices in rows at `width`, a gap apart: as many rows as wrapping them in order takes, and of those
+    /// layouts the one in the narrowest width, which shares the items out most evenly.
+    static func rows(_ widths: [CGFloat], in width: CGFloat) -> [[Int]] {
+        let count = wrapped(widths, in: width).count
+        guard count > 1 else { return wrapped(widths, in: width) }
+        var (low, high) = (widths.max() ?? 0, width)   // the narrowest width that still takes `count` rows
+        while high - low > 1 {
+            let middle = ((low + high) / 2).rounded()
+            if wrapped(widths, in: middle).count > count { low = middle } else { high = middle }
         }
+        return wrapped(widths, in: high)
+    }
+
+    /// The items in order, a row taking those that fit in `width`.
+    private static func wrapped(_ widths: [CGFloat], in width: CGFloat) -> [[Int]] {
+        var rows: [[Int]] = [], used: CGFloat = 0
+        for (index, item) in widths.enumerated() {
+            if let row = rows.last, !row.isEmpty, used + Metrics.gap + item <= width {
+                rows[rows.count - 1].append(index)
+                used += Metrics.gap + item
+            } else {
+                rows.append([index])
+                used = item
+            }
+        }
+        return rows
+    }
+
+    /// Each item's frame at `width`: its row's items a gap apart and centred on the row's line, rows a gap apart.
+    private func frames(_ width: CGFloat) -> [NSRect] {
+        let sizes = items.map(\.fittingSize)   // a chip is a TextButton's own height, as the page's other plates
+        var frames = [NSRect](repeating: .zero, count: sizes.count), top: CGFloat = 0
+        for row in Self.rows(sizes.map(\.width), in: width) {
+            let height = row.map { sizes[$0].height }.max() ?? 0
+            var left: CGFloat = 0
+            for index in row {
+                let size = sizes[index]
+                frames[index] = NSRect(
+                    x: left, y: top + ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
+                left += size.width + Metrics.gap
+            }
+            top += height + Metrics.gap
+        }
+        return frames
     }
 
     override var intrinsicContentSize: NSSize {
@@ -121,6 +152,6 @@ final class MakeChips: NSView {
 
     override func layout() {
         super.layout()
-        for (chip, frame) in zip(chips, frames(bounds.width)) { chip.frame = frame }
+        for (item, frame) in zip(items, frames(bounds.width)) { item.frame = frame }
     }
 }

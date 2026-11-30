@@ -118,6 +118,9 @@ package enum Banner {
 /// One banner: the icon (an agent's, or the info or warning sign), what happened and where, the text, and its buttons.
 @MainActor
 private final class BannerCard: NSView {
+    private static let width = Metrics.bannerWidth
+    /// Where the words wrap: the card's width less its insets, the icon, the ✕ and the gaps between them.
+    static let lineWidth = Metrics.bannerWidth - 88
     let stays: Bool
     /// True once the banner is on its way out.
     private(set) var leaving = false
@@ -150,8 +153,8 @@ private final class BannerCard: NSView {
             symbol.imageScaling = .scaleProportionallyUpOrDown
         }
         NSLayoutConstraint.activate([
-            symbol.widthAnchor.constraint(equalToConstant: icon == nil ? 16 : 24),
-            symbol.heightAnchor.constraint(equalToConstant: icon == nil ? 16 : 24)
+            symbol.widthAnchor.constraint(equalToConstant: icon == nil ? Metrics.iconSlot : Metrics.bannerIcon),
+            symbol.heightAnchor.constraint(equalToConstant: icon == nil ? Metrics.iconSlot : Metrics.bannerIcon)
         ])
         var lines: [NSView] = []
         if let title {
@@ -160,7 +163,7 @@ private final class BannerCard: NSView {
             heading.font = .ui(TextSize.body, weight: .semibold)
             heading.maximumNumberOfLines = 2
             heading.cell?.truncatesLastVisibleLine = true
-            heading.preferredMaxLayoutWidth = 252
+            heading.preferredMaxLayoutWidth = Self.lineWidth
             lines.append(heading)
         }
         if let subtitle, !subtitle.isEmpty {
@@ -175,7 +178,7 @@ private final class BannerCard: NSView {
         body.textColor = title == nil ? .labelColor : .secondaryLabelColor
         body.isSelectable = true
         body.maximumNumberOfLines = title == nil ? 0 : 3
-        body.preferredMaxLayoutWidth = 252   // the card's 340 less its insets, the icon, the ✕ and the gaps between them
+        body.preferredMaxLayoutWidth = Self.lineWidth
         body.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)   // keeps the words, not a sliver
         lines.append(body)
         let words = NSStackView(views: lines)
@@ -213,9 +216,9 @@ private final class BannerCard: NSView {
                 top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.insetTrailing))
         // Every banner has one width, given up only to a narrower editor area. Otherwise a stack could squeeze a
         // banner down to its icon.
-        let width = padded.widthAnchor.constraint(equalToConstant: 340)
+        let width = padded.widthAnchor.constraint(equalToConstant: Self.width)
         width.priority = .init(NSLayoutConstraint.Priority.required.rawValue - 1)
-        NSLayoutConstraint.activate([width, padded.widthAnchor.constraint(lessThanOrEqualToConstant: 340)])
+        NSLayoutConstraint.activate([width, padded.widthAnchor.constraint(lessThanOrEqualToConstant: Self.width)])
         buttons?.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true   // puts the button at the right edge
         pin(FloatingCard.ground(padded, radius: Metrics.radiusLG))
         addTrackingArea(
@@ -265,7 +268,7 @@ private final class BannerCard: NSView {
         leaving = true
         leaveAt = nil
         NSAnimationContext.runAnimationGroup({
-            $0.duration = Motion.duration(Motion.slow)
+            $0.duration = Motion.duration(Motion.leave)
             $0.timingFunction = CAMediaTimingFunction(name: .easeIn)   // what leaves eases in, what comes eases out
             animator().alphaValue = 0
         }) { [weak self] in

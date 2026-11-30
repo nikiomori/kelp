@@ -17,6 +17,7 @@ func diskUsageTab(uri: String, app: AppModel, sizes: DiskSizes) -> KelpKit.TabCo
 }
 
 struct DiskUsageView: View {
+    private static let listWidth: CGFloat = 340   // the list beside the map
     let app: AppModel, repoId: String, sizes: DiskSizes
     @State private var chosen: Set<String> = []
     @State private var trashing = false
@@ -41,7 +42,7 @@ struct DiskUsageView: View {
                             items: measured.items, root: root, host: host, chosen: $chosen, trash: trash,
                             trashing: trashing
                         )
-                        .frame(width: 340)
+                        .frame(width: Self.listWidth)
                         Divider()
                         DiskMap(items: measured.items, root: root, chosen: $chosen).padding(Metrics.gap)
                     }
@@ -132,7 +133,7 @@ struct DiskList: View {
                                 Spacer()
                                 Text(DiskNames.size(these.bytes)).monospacedDigit()
                             }
-                            .font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
+                            .sectionTitle()
                             // As `SectionHeading`: on the row's bottom, 4 pt over it, its words at the rows' 12.
                             .padding(.horizontal, Metrics.gap).padding(.bottom, 4)
                             .frame(height: TextSize.of(Metrics.rowSection), alignment: .bottom)
@@ -157,7 +158,7 @@ struct DiskList: View {
                     .buttonStyle(.borderedProminent).disabled(picked.isEmpty || trashing)
                     .help(host.map(DiskNames.aside) ?? "")
             }
-            .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.panelHeader + Metrics.gapWide))
+            .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.contentBar))   // a foot's height
         }
     }
 
@@ -204,19 +205,15 @@ struct DiskRow: View {
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
             } label: {
-                Image(systemName: "folder").font(.symbol())   // magnifyingglass is Find in Kelp
+                Image(systemName: "folder")   // magnifyingglass is Find in Kelp
             }
-            .buttonStyle(PointerButtonStyle()).help(String(localized: "Reveal in Finder"))
-            .accessibilityLabel(String(localized: "Reveal in Finder"))
+            .buttonStyle(IconButtonStyle(String(localized: "Reveal in Finder")))
             .opacity(hovering && local ? 1 : 0).disabled(!local)
         }
         .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.rowTwoLine))
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusSM)
-                .fill(Color(nsColor: hovering ? .fillHover : .clear))
-        )
+        .rowPlate(hovered: hovering)
         .contentShape(Rectangle())
-        .animation(Motion.reduced ? nil : .easeOut(duration: Motion.fast), value: hovering)   // the fill and the button
+        .animation(.hover(hovering), value: hovering)   // the Reveal button comes and goes as the plate does
         .onHover { hovering = $0 }
     }
 }

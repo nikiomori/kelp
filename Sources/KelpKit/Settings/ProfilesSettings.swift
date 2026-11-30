@@ -48,9 +48,11 @@ struct ProfilesSettings: View {
     }
 
     @ViewBuilder private func form(_ profile: Binding<Profile>) -> some View {
-        // The fields are bordered, as Settings' text rows are: borderless, a name read as fixed text.
+        // The fields are bordered, as Settings' text rows are (`CommitField`): borderless, a name read as fixed text.
         TitledSection("Profile") {
-            TextField("Name", text: profile.name).textFieldStyle(.roundedBorder)
+            // Each field saves when editing ends, and is the selected profile's own, so a click on another tile
+            // saves what was typed to the one it was typed for.
+            SettingField("Name", text: profile.name).id(profile.wrappedValue.id)
             Picker("Color", selection: profile.color) {
                 Text("Automatic").tag(String?.none)
                 ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
@@ -63,7 +65,7 @@ struct ProfilesSettings: View {
         TitledSection("Agents") {
             ForEach(app.catalog.all.filter(\.profiles), id: \.id) { agent in
                 Picker(agent.name, selection: Self.account(profile, agent.id)) {
-                    Text("Its own login").tag(String?.none)
+                    Text("Its Own Login").tag(String?.none)
                     ForEach(accounts[agent.id] ?? [], id: \.self) { Text($0).tag(String?.some($0)) }
                 }
             }
@@ -71,14 +73,15 @@ struct ProfilesSettings: View {
                 .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
         TitledSection("Git and GitHub") {
-            TextField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
-                .textFieldStyle(.roundedBorder)
-            TextField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
-                .textFieldStyle(.roundedBorder)
+            SettingField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
+                .id(profile.wrappedValue.id)
+            SettingField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
+                .id(profile.wrappedValue.id)
             LabeledContent("GitHub") {
+                let row = Self.gitHubRow(github)
                 HStack(spacing: Metrics.gapWide) {
-                    Text(Self.said(github)).foregroundStyle(.secondary)
-                    Button("Log In…") { login(profile.wrappedValue) }
+                    Text(row.said).foregroundStyle(.secondary)
+                    if let button = row.button { Button(button) { login(profile.wrappedValue) } }
                 }
             }
         }
@@ -125,11 +128,16 @@ struct ProfilesSettings: View {
         }
     }
 
-    /// What `profile.github` says, for the GitHub row.
-    static func said(_ status: GitHubStatus.Result?) -> String {
-        guard let status else { return "" }
-        guard status.installed else { return String(localized: "GitHub CLI isn’t installed") }
-        return status.user.map { String(localized: "Signed in as \($0)") } ?? String(localized: "Not signed in")
+    /// What the GitHub row says for `profile.github` (the install command in code face), and its button, which runs
+    /// `gh auth login`: none without gh. Before the status is known, the row offers Log In… alone.
+    static func gitHubRow(_ status: GitHubStatus.Result?) -> (said: AttributedString, button: String?) {
+        let logIn = String(localized: "Log In…")
+        guard let status else { return ("", logIn) }
+        guard status.installed else {
+            return (AttributedString(localized: "Needs the GitHub CLI: `brew install gh`"), nil)
+        }
+        guard let user = status.user else { return (AttributedString(localized: "Not signed in"), logIn) }
+        return (AttributedString(localized: "Signed in as \(user)"), String(localized: "Switch Account…"))
     }
 
     /// An optional text field of the profile as a field's text: empty is none.

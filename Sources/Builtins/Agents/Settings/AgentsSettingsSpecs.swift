@@ -65,7 +65,9 @@ extension Builtins {
                         "When an agent starts another with kelp, the other’s result or question comes to it as input."
                 ),
                 s(
-                    SettingKeys.keepAwake, "Keep Mac awake", .enum, options: ["agents", "always", "off"],
+                    SettingKeys.keepAwake, "Keep Mac awake", .enum,
+                    "While Agents Work lets the screen sleep; Always keeps it on.",
+                    options: ["agents", "always", "off"],
                     labels: [
                         "agents": String(localized: "While Agents Work"), "always": String(localized: "Always"),
                         "off": String(localized: "Never")
@@ -207,10 +209,11 @@ extension Builtins {
                         $0 == "0" ? String(localized: "Off") : String(localized: "\($0) Seconds")
                     }, requires: SettingKeys.onFinish.key),
                 s(
-                    SettingKeys.onError, "When an agent fails", .enum, options: ["off", "banner", "sound"],
+                    SettingKeys.onError, "When an agent fails", .enum, "Every failure, however short the turn.",
+                    options: ["off", "banner", "sound"],
                     labels: alerts, look: .segments, icon: ("xmark", NSColor(hex: 0xFF3B30))),
                 s(
-                    SettingKeys.holdBanners, "Hold finished agents while I type", .boolean,
+                    SettingKeys.holdBanners, "Hold finished agents while you type", .boolean,
                     "They come as one when you stop; questions come at once.",
                     help:
                         "A finished or failed agent’s banner waits until you stop typing in Kelp for 20 seconds, then they come as one. Questions come at once."
@@ -274,7 +277,7 @@ extension Builtins {
             id: "terminal", title: "Terminal", icon: "terminal",
             specs: [
                 s(SettingKeys.terminalFontFamily, "Font", .font, "Default: the theme’s / Ghostty’s font."),
-                s(SettingKeys.terminalFontSize, "Font size", .number, range: [8, 40]),
+                s(SettingKeys.terminalFontSize, "Font size", .number, "In points, from 8 to 40.", range: [8, 40]),
                 s(
                     SettingKeys.cursorStyle, "Cursor style", .enum, options: ["block", "bar", "underline"],
                     look: .pictures, choices: SettingChoices(picture: SettingSamples.cursor)),

@@ -226,7 +226,17 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // with each profile's avatar and name (`Profile.title`, `avatar`).
     // +2: where a file belongs (`FileHome` and its `project`), read by the Files built-in's tab and by Mini Kelp.
     // +2: the keys on caps (`Keycaps`, its `stringValue`), which Quick Entry's hint draws as Quick Open's foot does.
-    #expect(declared == 429, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: a text field that saves when editing ends (`CommitField`, its `init` and `body`), for Settings' text rows,
+    // Profiles' fields and the Phone built-in's address alike.
+    // +5: an agent's face (`AgentFace`: its init, mark, image and cut), so the agents on a page draw their state as the
+    // sidebar does, cut ring and all.
+    // −2 +4: `Keycaps` moved to DesignKit, public, and a check's mark (`CheckMark`, its `State`, `state` and `init`),
+    // the one CI Runs, Issues, the Overview board and pull requests show, which needs the agents' ring (`StatusMark`).
+    // −3: `CommitField` moved to DesignKit, public, beside the one width every Settings page gives it (`SettingField`).
+    // +8: the marks' one look in the built-ins: the check's mark in SwiftUI (`CheckIcon`, its init and its two
+    // representable methods) and from a pull request's checks (`CheckMark.State(_:)`), a status mark's place
+    // (`StatusMark.Role`), and a person's circle on the tiles' hues (`IconTile`, `person`) for a commit's author.
+    #expect(declared == 444, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -294,8 +304,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 372, "lines over 120: \(over120)")
-    #expect(over120 >= 372, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 367, "lines over 120: \(over120)")
+    #expect(over120 >= 367, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -751,6 +761,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Shell/WorkspaceActions+OpenIn.swift": (1, "whether Open In was handed a file or a folder"),
         "KelpKit/Shell/ProjectIcon.swift": (1, "a project's icon, shown (a remote one's from the copy kelpd keeps)"),
         "KelpKit/Shared/FrameWriter.swift": (1, "a recording or a video written over the file it was asked to go to"),
+        "Builtins/Agents/Settings/Accounts.swift": (
+            3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
+        ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
@@ -896,7 +909,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     exactly(try matches(#"\.font\(\.system\(size"#, in: chromeDirs), 0, "system font sizes")
     exactly(try matches(#"cornerRadius( =|:) *[0-9]"#, in: chromeDirs), 0, "corner radii")
     exactly(try matches(#"systemFont\(ofSize"#, in: chromeDirs), 4, "system fonts at a size")   // a tile's letters
-    exactly(try matches(#"xRadius: *[0-9]"#, in: chromeDirs), 5, "drawn radii")   // icon tiles
+    exactly(try matches(#"xRadius: *[0-9]"#, in: chromeDirs), 2, "drawn radii")   // a colourful icon's, a theme swatch
     exactly(
         try matches(#"\.ui(Mono|Digits)?\(\d"#, in: chromeDirs + ["Sources/DesignKit", "Sources/EditorKit"]), 0,
         "text sizes")
@@ -916,10 +929,20 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        213, "gaps and insets")
+        174, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]
+    // A view's width or height typed as a number, anywhere outside DesignKit: a SwiftUI frame or column, a constraint
+    // to a constant. A measure several places share is a token in `Metrics`; one view's own is a named constant
+    // beside it. 0 and 1 aren't sizes (a constraint set later, a line), and the settings' pictures are drawings.
+    let outside = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
+        .filter { $0 != "DesignKit" && !$0.hasPrefix(".") }.map { "Sources/" + $0 }
+    let sizes = try matches(
+        #"(\.frame\([^)]*?(?:[wW]idth|[hH]eight): *|\.width\(|[eE]qualToConstant: *)(?:[2-9]|[1-9]\d+)\b"#,
+        in: outside)
+    // The two left: the commit agent's note logo.
+    exactly(sizes.filter { path in !pictures.contains { path.contains($0) } }, 2, "sizes")
     let alphas = try matches(#"withAlphaComponent\(0?\.[0-9]|\.opacity\(0?\.[0-9]"#, in: appDirs)
     exactly(alphas.filter { path in !pictures.contains { path.contains($0) } }, 18, "opacities")
     // The editor's too: a fold's plate and its dots.

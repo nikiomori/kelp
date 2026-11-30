@@ -64,14 +64,9 @@ struct UsageGroupTable: NSViewRepresentable {
             scroll.documentView = list
             scroll.drawsBackground = false
             list.backgroundColor = .clear
-            list.style = .inset
-            list.usesAlternatingRowBackgroundColors = true
-            list.rowSizeStyle = .custom
-            list.rowHeight = TextSize.of(Metrics.row)
             list.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
             for column in Column.allCases { list.addTableColumn(table.made(column)) }
-            list.autosaveName = table.autosave
-            list.autosaveTableColumns = true
+            list.dataTable(autosave: table.autosave)
             list.dataSource = self
             list.delegate = self
             list.sortDescriptors = [NSSortDescriptor(key: table.order.by.rawValue, ascending: table.order.ascending)]
@@ -85,7 +80,7 @@ struct UsageGroupTable: NSViewRepresentable {
                 stamp = table.stamp
                 ids = table.ids
                 filling = true
-                list.reloadData()
+                list.reloadRows()
                 filling = false
             }
             // The page's choice and the table's are one: a project cleared elsewhere leaves no row chosen.
@@ -103,7 +98,7 @@ struct UsageGroupTable: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { ids.count }
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { table?.selected != nil }
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-            UsageAgentTable.QuietRow()
+            QuietRow()
         }
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !filling, let selected = table?.selected else { return }

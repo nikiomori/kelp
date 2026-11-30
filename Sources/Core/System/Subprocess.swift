@@ -211,15 +211,20 @@ public enum Subprocess {
     /// to whatever is left, all before it returns. It is for a process about to exec or exit, which could never send a
     /// later SIGKILL (`killLater`).
     public static func stopTreeNow(_ pid: pid_t, grace: TimeInterval = 2) {
-        let born = tree(pid).map { ($0, started($0)) }
+        stopTreeNow(pid, grace: grace, startOf: started)
+    }
+
+    static func stopTreeNow(_ pid: pid_t, grace: TimeInterval, startOf: (pid_t) -> UInt64?) {
+        let born = tree(pid).map { ($0, startOf($0)) }
         for (child, _) in born.reversed() { kill(child, SIGTERM) }
         // A process on its way out no longer reports its start time, but it still answers kill(0) until it is a
-        // zombie, so it isn't gone yet.
+        // zombie, so it isn't gone yet. One whose start couldn't be read at first is known by kill(0) alone.
+        // Limit: such a pid, freed and given to a new process within these few seconds, would be killed too.
         func left() -> [pid_t] {
             born.compactMap { child, start in
-                guard start != nil, !isZombie(child) else { return nil }
-                let now = started(child)
-                return now == start || (now == nil && kill(child, 0) == 0) ? child : nil
+                guard !isZombie(child) else { return nil }
+                if let start, let now = startOf(child) { return now == start ? child : nil }
+                return kill(child, 0) == 0 ? child : nil
             }
         }
         let end = Date().addingTimeInterval(grace)

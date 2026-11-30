@@ -9,6 +9,7 @@ import KelpKit
 /// the column list turns that row into a WHERE clause of its own. Apply (↩) reads the rows again with the filter.
 @MainActor
 final class DatabaseFilters: NSObject, NSTextFieldDelegate {
+    private static let valueWidth: CGFloat = 160   // the least a filter's value field (and its second one) narrows to
     struct Rule: Equatable {
         var on = true, column = "", op = Condition.equal, value = ""
         /// Where between ends.
@@ -41,7 +42,7 @@ final class DatabaseFilters: NSObject, NSTextFieldDelegate {
     private var rules: [Rule] = [Rule()]
     private var columns: [String] = []
     private var engine: DatabaseInfo.Engine = .sqlite
-    private let any = NSPopUpButton()
+    private let any = PointerPopUpButton()
     var onApply: (String) -> Void = { _ in }
 
     override init() {
@@ -51,7 +52,7 @@ final class DatabaseFilters: NSObject, NSTextFieldDelegate {
         view.spacing = Metrics.gap
         view.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
         any.addItems(withTitles: [String(localized: "Match All"), String(localized: "Match Any")])
-        any.controlSize = .small
+        any.isStandard = true
         any.setAccessibilityLabel(String(localized: "Conditions to Match"))
         view.isHidden = true
     }
@@ -133,8 +134,8 @@ final class DatabaseFilters: NSObject, NSTextFieldDelegate {
         on.tag = index
         on.state = rule.on ? .on : .off
         on.setAccessibilityLabel(String(localized: "Use This Condition"))
-        let column = NSPopUpButton()
-        column.controlSize = .small
+        let column = PointerPopUpButton()
+        column.isStandard = true
         column.addItems(withTitles: columns + [Self.raw])
         column.selectItem(withTitle: rule.column.isEmpty ? (columns.first ?? Self.raw) : rule.column)
         if rule.column.isEmpty { rules[index].column = column.titleOfSelectedItem ?? Self.raw }
@@ -142,8 +143,8 @@ final class DatabaseFilters: NSObject, NSTextFieldDelegate {
         column.tag = index
         column.target = self
         column.action = #selector(columnPicked(_:))
-        let op = NSPopUpButton()
-        op.controlSize = .small
+        let op = PointerPopUpButton()
+        op.isStandard = true
         op.addItems(withTitles: Condition.allCases.map(\.title))
         op.selectItem(withTitle: rule.op.title)
         op.setAccessibilityLabel(String(localized: "Condition"))
@@ -189,8 +190,8 @@ final class DatabaseFilters: NSObject, NSTextFieldDelegate {
         let row = NSStackView(views: views)
         row.spacing = Metrics.gap
         value.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        value.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
-        to.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+        value.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.valueWidth).isActive = true
+        to.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.valueWidth).isActive = true
         return row
     }
 

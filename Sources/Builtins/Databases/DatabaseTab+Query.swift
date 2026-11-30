@@ -9,6 +9,8 @@ import KelpKit
 /// shows the plan. What is typed is kept for the database (`db.draft/…`), so it is still there when the tab opens
 /// again.
 extension DatabaseTab {
+    private static let editorShortest: CGFloat = 60   // the least the query's editor shrinks to
+    private static let gridShortest: CGFloat = 80   // and its results' grid
     /// Builds the editor above the rows, with a divider between them for the user to drag. The editor stays as tall
     /// as the user left it, kept per Mac like the tab's other split.
     func buildEditor() -> NSView {
@@ -24,8 +26,8 @@ extension DatabaseTab {
         for pane in [editor.view, grid.area] { rows.addArrangedSubview(pane) }
         rows.setHoldingPriority(.init(260), forSubviewAt: 0)
         rows.setHoldingPriority(.init(200), forSubviewAt: 1)
-        editor.view.heightAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
-        grid.area.heightAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
+        editor.view.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.editorShortest).isActive = true
+        grid.area.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.gridShortest).isActive = true
         // The split starts from its panes' frames, as the tab's own split does, so the editor is 160 tall until it's
         // dragged.
         editor.view.setFrameSize(NSSize(width: 800, height: 160))

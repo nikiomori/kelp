@@ -52,7 +52,7 @@ extension DatabaseTab {
         let library =
             app.latest(DatabasesEvent.self, address.worktree)?.library?.contains { $0.name == db.name } ?? false
         DatabaseMenu.fill(menu, db, app: app, worktreeId: address.worktree, library: library)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: capsuleBox.bounds.height + 4), in: capsuleBox)
+        capsuleBox.popUpMenuBelow(menu)
     }
 
     /// What the tab shows now: "orders · shop", "Query · shop", or the database alone for an agent's run.

@@ -90,7 +90,7 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
     private func showMore() {
         let menu = NSMenu()
         menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + Metrics.lineGap * 2), in: more)
+        more.popUpMenuBelow(menu)
     }
 
     /// A toolbar action: the first in words on the grey plate (`TextButton`: a worded button has no symbol), the

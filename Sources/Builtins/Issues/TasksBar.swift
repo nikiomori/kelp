@@ -36,10 +36,18 @@ extension TasksViewController {
         return bar
     }
 
+    /// A separator's own tag is 0, Pull Requests' tag: one between the sources gets none of theirs, or picking Pull
+    /// Requests by its tag chose the separator, and the popup drew its title dimmed, as a disabled control's.
+    func addSourceSeparator() {
+        let line = NSMenuItem.separator()
+        line.tag = -1
+        source.menu?.addItem(line)
+    }
+
     func showMore() {
         let menu = NSMenu()
         menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + 4), in: more)
+        more.popUpMenuBelow(menu)
     }
 }
 
@@ -71,12 +79,22 @@ extension TasksViewController {
         failureBar.show(nil)
         status.stringValue = ""
         // The source stays, because Linear and Jira need no remote.
-        filter.isHidden = src.needsRemote && Forge.noRemote(message) != nil
+        filter.isHidden = src.needsRemote && Forge.noRemote(message)
         showList(false)
         let failed = String(localized: "Couldn’t Load the List")
         if src.needsRemote {
             setup = emptyView.showForge(
-                message, failed: failed, hint: src.connectHint, setupButton: setupButton, checkAgain: checkAgain)
+                message, failed: failed, hint: src.connectHint,
+                noRemote: (
+                    String(
+                        localized:
+                            "Pull requests and GitHub issues show here once this project has a remote on GitHub. Linear and Jira work without one."
+                    ), nil,
+                    // Linear and Jira still work without a remote: this opens where they are connected.
+                    ClosureButton(title: String(localized: "Integrations…")) { [weak self] in
+                        self?.app.workbench.open("settings:integrations")
+                    }
+                ), setupButton: setupButton, checkAgain: checkAgain)
         } else {
             // Linear and Jira are only listed once connected, so a failed read is the network or the token: its own
             // words, and Try Again.

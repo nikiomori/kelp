@@ -54,7 +54,7 @@ import Testing
 
 /// The mark of an agent cut short and not looked at yet turns back instead of sleeping.
 @MainActor @Test func theMarkOfAnAgentCutShortIsItsOwn() {
-    let mark = StatusMark(size: 12)
+    let mark = StatusMark(.row)
     mark.status = .paused
     let asleep = mark.toolTip
     var cut = Session(cwd: "/tmp", command: "claude", agent: "claude", status: .paused, unread: true)

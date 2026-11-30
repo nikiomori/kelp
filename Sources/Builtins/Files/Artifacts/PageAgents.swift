@@ -73,25 +73,22 @@ final class PageAgentsView: NSStackView {
 
     private func face(_ session: Session) -> NSView {
         let side = Metrics.iconMenu
-        let logo = session.agent.flatMap { app.catalog.icon($0, size: side) } ?? .symbol("person.crop.circle")
         let app = self.app, id = session.id
-        let button = PointerButton(image: logo) { app.workbench.focus(session: id) }
+        let button = PointerButton { app.workbench.focus(session: id) }
         button.isBordered = false
-        button.imageScaling = .scaleProportionallyUpOrDown
         button.widthAnchor.constraint(equalToConstant: side).isActive = true
         button.heightAnchor.constraint(equalToConstant: side).isActive = true
         let what = PageAgents.line([session], app)?.text ?? ""
         button.toolTip = "\(what) · «\(session.title)». " + String(localized: "Click to go to the chat.")
         button.setAccessibilityLabel(String(localized: "\(what): go to the chat"))
-        let mark = StatusMark(size: 8)
-        mark.status = session.status
-        mark.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(mark)
-        NSLayoutConstraint.activate([
-            mark.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 2),
-            mark.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: 2),
-            mark.widthAnchor.constraint(equalToConstant: 8), mark.heightAnchor.constraint(equalToConstant: 8)
-        ])
+        // The logo with its state cut into its corner, as the sidebar draws an agent: dots, dashes, a pie or a clock
+        // when the chat's state says so.
+        let face = AgentFace(side: side)
+        face.image = session.agent.flatMap { app.catalog.icon($0, size: side) } ?? .symbol("person.crop.circle")
+        face.mark.status = session.status
+        face.mark.follow(session)
+        face.cut()
+        button.addSubview(face)
         return button
     }
 }

@@ -22,8 +22,9 @@ extension CommandsBar {
     }
 
     private func showOutput(_ command: AgentCommand, row: Int) {
-        popover.contentViewController = CommandOutput(command)
-        popover.show(relativeTo: table.rect(ofRow: row), of: table, preferredEdge: .minY)
+        popover?.close()
+        popover = Popover.make(CommandOutput(command))
+        popover?.show(relativeTo: table.rect(ofRow: row), of: table, preferredEdge: .minY)
     }
 
     /// Opens the rows of a statement the agent ran with `kelp db query` in the database's tab. The statement is the

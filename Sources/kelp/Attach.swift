@@ -82,6 +82,11 @@ enum Attach {
         }
         winch.cancel()
         restore()
+        // In a Kelp pane the terminal ends with the attach, and the pane's bar says the session ended: the cursor goes,
+        // so the screen left is the program's own. A terminal of the user's own goes on to its shell and keeps it.
+        if ProcessInfo.processInfo.environment["KELP_PANE"] != nil {
+            _ = "\u{1B}[?25l".withCString { Darwin.write(1, $0, strlen($0)) }
+        }
         exit(0)
     }
 }

@@ -10,6 +10,7 @@ import SwiftUI
 /// and waits over the hours. Beside them, Needs Attention lists what holds the work up (`Insight`). "7 Days" sums the
 /// week instead: by day, by project, and the longest waits.
 struct OverviewView: View {
+    private static let insightsWidth: CGFloat = 260   // the insights' column
     let app: AppModel
     @State private var model: OverviewModel
     @State private var week = false
@@ -33,15 +34,19 @@ struct OverviewView: View {
             // Until the first read is in, the stages and the day aren't known: the board would show its chats in the
             // wrong columns, and the week today's figures.
             LoadingPage(String(localized: "Reading the history…"), until: model.loaded) {
-                ScrollView {
-                    // Redrawn each minute, because the day's lines grow and the waits get longer while nothing else
-                    // changes.
-                    TimelineView(.periodic(from: .now, by: 60)) { _ in
-                        Group {
-                            if week { OverviewWeek(model: model) } else { today(cards) }
+                if chats(cards).isEmpty {
+                    empty
+                } else {
+                    ScrollView {
+                        // Redrawn each minute, because the day's lines grow and the waits get longer while nothing
+                        // else changes.
+                        TimelineView(.periodic(from: .now, by: 60)) { _ in
+                            Group {
+                                if week { OverviewWeek(model: model) } else { today(cards) }
+                            }
+                            .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -49,7 +54,7 @@ struct OverviewView: View {
         .fontDesign(app.themes.chromeDesign)
         .watchingPlans(app)
         // The history and the turns are read again whenever a chat's status changes, the last read cancelled.
-        .task(id: "\(week)|\(stamp)") { if reads { await model.load(since: start) } }
+        .task(id: "\(week)|\(model.stamp)") { if reads { await model.load(since: start) } }
         .onAppear { model.follow(cards) }
         .onChange(of: cards.map(\.id)) { model.follow(cards) }
         .onDisappear {
@@ -58,8 +63,6 @@ struct OverviewView: View {
         }
     }
 
-    /// Changes whenever a chat's status does.
-    private var stamp: String { app.sessions.map { "\($0.id)\($0.status.rawValue)" }.joined() }
     private var start: Date {
         let today = model.today
         return week ? Calendar.current.date(byAdding: .day, value: -6, to: today) ?? today : today
@@ -67,8 +70,7 @@ struct OverviewView: View {
 
     private func bar(_ cards: [OverviewCard]) -> some View {
         ContentBar {
-            Text("Agents Overview").font(.ui(TextSize.body, weight: .semibold))
-            Text(facts(cards)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+            Text(Self.facts(chats(cards))).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             Segments(
                 labels: [String(localized: "Today"), String(localized: "7 Days")], name: String(localized: "Period"),
@@ -82,41 +84,59 @@ struct OverviewView: View {
         }
     }
 
-    private func facts(_ cards: [OverviewCard]) -> String {
-        if week { return String(localized: "\(model.lines.count) chats in 7 days") }
-        let projects = Set(cards.map(\.project)).count
-        return String(localized: "chats today: \(cards.count) · projects: \(projects)")
+    /// The project of each chat the period shows: today's cards, or the week's chats.
+    private func chats(_ cards: [OverviewCard]) -> [String] {
+        week ? model.lines.keys.compactMap(model.project(of:)) : cards.map(\.project)
     }
 
-    @ViewBuilder private func today(_ cards: [OverviewCard]) -> some View {
-        if cards.isEmpty {
-            EmptyState(String(localized: "No Chats Today"), symbol: "rectangle.3.group", lifted: false) {
-                Text("Chats you start or talk to today show up here.")
+    /// The header's facts: how many chats in how many projects, as Artifacts counts its pages; nothing when there are
+    /// none, which the page says itself.
+    static func facts(_ projects: [String]) -> String {
+        projects.isEmpty ? "" : String(localized: "\(projects.count) chats · \(Set(projects).count) projects")
+    }
+
+    /// A period with no chats: centred in the page, as Artifacts', Tasks' and History's empty states are. The week's
+    /// keeps the line of a read that failed over it.
+    private var empty: some View {
+        VStack(spacing: 0) {
+            if week, let failed = model.failed {
+                FailureLine(failed) { Task { await model.load(since: start) } }
+                    .padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.pageTop)
             }
-            .padding(.top, Metrics.blockGap)
-        } else {
-            let insights = model.insights(cards)
-            HStack(alignment: .top, spacing: Metrics.blockGap) {
-                VStack(alignment: .leading, spacing: Metrics.blockGap) {
-                    if let failed = model.failed {
-                        FailureLine(failed) { Task { await model.load(since: start) } }
-                    }
-                    OverviewPlate(stats: todayStats(cards))
-                    let hours = model.hours(cards)
-                    section(
-                        String(localized: "Stages"),
-                        String(localized: "the column is where the work is; the mark is what the agent does")
-                    ) {
-                        OverviewBoard(cards: cards, hours: hours, app: app) { quickLook.show($0, app: app) }
-                    }
-                    section(String(localized: "Day"), nil, legend: true) {
-                        OverviewDay(cards: cards.filter { !$0.line.spans.isEmpty }, hours: hours, app: app)
-                    }
+            if week {
+                EmptyState(String(localized: "No Chats in 7 Days"), symbol: "rectangle.3.group") {
+                    Text("Chats from the last 7 days show up here.")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !insights.isEmpty {
-                    InsightsColumn(insights: insights, app: app).frame(width: 260)
+            } else {
+                EmptyState(String(localized: "No Chats Today"), symbol: "rectangle.3.group") {
+                    Text("Chats you start or talk to today show up here.")
                 }
+            }
+        }
+    }
+
+    private func today(_ cards: [OverviewCard]) -> some View {
+        let insights = model.insights(cards)
+        return HStack(alignment: .top, spacing: Metrics.blockGap) {
+            VStack(alignment: .leading, spacing: Metrics.blockGap) {
+                if let failed = model.failed {
+                    FailureLine(failed) { Task { await model.load(since: start) } }
+                }
+                OverviewPlate(stats: todayStats(cards))
+                let hours = model.hours(cards)
+                section(
+                    String(localized: "Stages"),
+                    String(localized: "the column is where the work is; the mark is what the agent does")
+                ) {
+                    OverviewBoard(cards: cards, hours: hours, app: app) { quickLook.show($0, app: app) }
+                }
+                section(String(localized: "Day"), nil, legend: true) {
+                    OverviewDay(cards: cards.filter { !$0.line.spans.isEmpty }, hours: hours, app: app)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !insights.isEmpty {
+                InsightsColumn(insights: insights, app: app).frame(width: Self.insightsWidth)
             }
         }
     }

@@ -36,7 +36,7 @@ struct CardView: View {
             }
             ForEach(Array(model.agents.enumerated()), id: \.element.id) { index, agent in
                 if let screen = model.heading(at: index) {
-                    Text(screen).font(.ui(TextSize.caption, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(screen).sectionTitle()
                         .lineLimit(1)
                 }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
@@ -236,7 +236,7 @@ struct ContextLine: View {
         let share = min(1, Double(used) / Double(max(1, window)))
         let level = ContextMeter.level(.init(used: used, window: window))
         HStack(spacing: Metrics.gap) {
-            ContextPie(usage: .init(used: used, window: window)).frame(width: 12, height: 12)
+            ContextPie(usage: .init(used: used, window: window)).frame(width: Metrics.mark, height: Metrics.mark)
             Text("Context \(Int(share * 100))% · \(used / 1000)k of \(window / 1000)k tokens").font(
                 .ui(TextSize.caption).monospacedDigit()
             ).foregroundStyle(Color(nsColor: ContextMeter.textColor(level)))
@@ -270,7 +270,7 @@ struct OwnBranch: View {
         let commits = model.app.gitState.ownWork(branch.id)?.commits ?? 0
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: Metrics.gap) {
-                Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                Image(systemName: "arrow.triangle.branch").font(.symbol()).foregroundStyle(.secondary)
                 Text(branch.branch).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: Metrics.gapWide)
                 Button("Changes") {   // on the chat's screen, as its row's mark opens them: the branch has no row

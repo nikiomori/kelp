@@ -1,2 +1,6 @@
 # Tests known to fail under load, each with why. CI runs every test once and retries none: a test that fails there is
 # a bug, in the code or in what the test waits for. One goes here only while its cause is being fixed, and comes off with it.
+DaemonTests aProgramThatNeverTouchesItsTerminalStillGetsTheHangup: once under TSan (run 46260632705) the program was
+#   still alive at PTYTests.swift:323 after its terminal closed; whether the hang-up came late or not at all isn't known.
+DaemonTests theTickerRestartsOneOutdatedClaudeCodeARound: once (run 46259131383) the restarts weren't [true, true,
+#   false] at AgentUpdateTests.swift:66; the ticker's rounds and the test's reads may interleave under load.

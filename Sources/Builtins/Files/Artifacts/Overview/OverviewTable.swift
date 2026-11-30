@@ -28,15 +28,10 @@ final class OverviewTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         table.backgroundColor = .clear
-        table.style = .inset
-        table.usesAlternatingRowBackgroundColors = true
-        table.rowSizeStyle = .custom
-        table.rowHeight = TextSize.of(Metrics.row)
         table.allowsColumnReordering = false
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         for column in Column.allCases { table.addTableColumn(made(column)) }
-        table.autosaveName = "ArtifactsOverview"   // the widths someone dragged: a view preference of this Mac
-        table.autosaveTableColumns = true
+        table.dataTable(autosave: "ArtifactsOverview")
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -78,7 +73,7 @@ final class OverviewTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func sort() {
         guard let by = table.sortDescriptors.first, let key = by.key, let column = Column(rawValue: key) else {
             pages = given
-            return table.reloadData()
+            return table.reloadRows()
         }
         let model = self.model
         let value: (OverviewPage) -> String = {
@@ -96,7 +91,7 @@ final class OverviewTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             if order == .orderedSame { return a.offset < b.offset }
             return (order == .orderedAscending) == by.ascending
         }.map(\.element)
-        table.reloadData()
+        table.reloadRows()
     }
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) { sort() }
 

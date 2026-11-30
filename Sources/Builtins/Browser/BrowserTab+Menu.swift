@@ -46,7 +46,7 @@ extension BrowserTab {
             withTitle: String(localized: "Inspect: right-click the page › Inspect Element"), action: nil,
             keyEquivalent: "")
         tip.isEnabled = false
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        sender.popUpMenuBelow(menu)
     }
 
     func copyScreenshot() {

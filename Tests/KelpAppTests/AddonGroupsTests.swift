@@ -164,7 +164,7 @@ private func pluginSkill(_ plugin: String, _ name: String, tokens: Int? = nil) -
         !AddonGroups.lines([offOne, offTwo], toggled: []).contains { if case .unsigned = $0 { true } else { false } })
 }
 
-/// The weight: a headline of the whole, its parts biggest first; the counts while weights aren't known.
+/// The weight: a headline of the whole, its parts biggest first; nothing while weights aren't known.
 @Test func addonWeightParts() {
     let items = [
         skill("a", .yours, tokens: 2500), pluginSkill("sales", "x", tokens: 9600), server("c", .yours, tokens: 5700),
@@ -176,7 +176,9 @@ private func pluginSkill(_ plugin: String, _ name: String, tokens: Int? = nil) -
             .init(part: .servers, tokens: 5700), .init(part: .other, tokens: 2500)
         ])
     #expect(AddonGroups.headline(items, chat: true) == "38.4k tokens before the first word")
-    #expect(AddonGroups.headline(items, chat: false) == "2 skills · 2 servers")
+    // No weights, no headline: the counts are on the sections' headings already.
+    #expect(AddonGroups.headline(items, chat: false) == nil)
+    #expect(AddonGroups.headline([server("d", .yours)], chat: true) == nil)
     #expect(AddonGroups.weight([server("d", .yours)]).isEmpty)
     #expect(AddonGroups.countAndTokens(7, 480) == "7 · 0.5k" && AddonGroups.countAndTokens(7, nil) == "7")
     #expect(AddonGroups.countAndTokens(3, 2300) == "3 · 2.3k" && AddonGroups.countAndTokens(1, 980) == "1 · 1k")
@@ -259,4 +261,17 @@ private func pluginSkill(_ plugin: String, _ name: String, tokens: Int? = nil) -
     memory.loaded = nil
     memory.check?.tokens = 5_100
     #expect(AddonGroups.behind(memory) == nil)
+}
+
+/// A group's line shows where its items come from only where its name doesn't already say just that: "Kelp" needs no
+/// "Kelp's own" leaf, an agent's group and "Yours" keep theirs, and a plugin's line has its switch instead.
+@Test(arguments: [
+    (AddonGroup(kind: .skill, source: .kelp), false), (AddonGroup(kind: .skill, source: .project), false),
+    (AddonGroup(kind: .skill, source: .plugin), false), (AddonGroup(kind: .skill, source: .agent), false),
+    (AddonGroup(kind: .skill, source: .yours), true), (AddonGroup(kind: .server, source: .account), true),
+    (AddonGroup(kind: .skill, source: .kelp, agent: "codex"), true),
+    (AddonGroup(kind: .skill, source: .plugin, plugin: "sales"), false), (AddonGroup(kind: .server, source: nil), false)
+])
+func aGroupShowsItsSourceOnlyWhereItsNameDoesnt(group: AddonGroup, shows: Bool) {
+    #expect(group.showsSource == shows)
 }

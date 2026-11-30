@@ -2,36 +2,38 @@ import AppKit
 import DesignKit
 
 /// A tile that starts an agent: its icon, its name and how full its plan is (a bar and the share, with the reset in
-/// the tooltip). The default agent's tile has an accent outline and its shortcut in the corner. It highlights on hover.
+/// the tooltip), in the tile's middle. The default agent's tile is marked by its shortcut in the corner, its border the
+/// same as the others': an accent outline read as a second keyboard focus. It highlights on hover.
 @MainActor
 final class AgentTile: PointerControl {
-    private let isDefault: Bool
     private let name: String
     private let icon: NSView
     private let bar = PlanBar()
     private let amount = NSTextField(labelWithString: " ")
-    /// Where a click starts the agent, under its name (`offerNewGroup`); blank on the other tiles, so all are as tall.
+    /// Where a click starts the agent, over the tile's bottom inset while the pointer is on the tile (`offerNewGroup`);
+    /// blank otherwise. It takes no line of its own, so a resting tile's icon and name stand in its middle.
     private let caption = NSTextField(labelWithString: " ")
     private var badge: NewGroupBadge?
+    /// Whether the badge says a click starts the agent in a new group (⌘ held on the tile).
+    private var newGroup = false
     /// What a click and a ⌘-click do, for the tooltip.
     private var actions: String?
 
-    convenience init(image: NSImage?, title: String, key: String?, isDefault: Bool, action: @escaping () -> Void) {
+    convenience init(image: NSImage?, title: String, key: String?, action: @escaping () -> Void) {
         let icon = NSImageView(image: image ?? NSImage())
         icon.symbolConfiguration = .chrome(Metrics.iconMenu)
         icon.contentTintColor = .secondaryLabelColor   // symbols only; real icons keep their colors
-        self.init(icon: icon, title: title, key: key, isDefault: isDefault, action: action)
+        self.init(icon: icon, title: title, key: key, action: action)
     }
 
-    /// The tile for the remaining agents, showing their first icons overlapping.
+    /// The tile for the remaining agents, showing their first icons side by side.
     convenience init(stack images: [NSImage?], title: String, action: @escaping () -> Void) {
         let icons = NSStackView(views: images.map { NSImageView(image: $0 ?? NSImage()) })
-        icons.spacing = -4
-        self.init(icon: icons, title: title, key: nil, isDefault: false, action: action)
+        icons.spacing = Metrics.iconGap
+        self.init(icon: icons, title: title, key: nil, action: action)
     }
 
-    private init(icon: NSView, title: String, key: String?, isDefault: Bool, action: @escaping () -> Void) {
-        self.isDefault = isDefault
+    private init(icon: NSView, title: String, key: String?, action: @escaping () -> Void) {
         self.icon = icon
         name = title
         super.init(frame: .zero)
@@ -51,24 +53,36 @@ final class AgentTile: PointerControl {
         amount.textColor = .secondaryLabelColor
         bar.alphaValue = 0
         amount.alphaValue = 0
-        let column = NSStackView(views: [icon, label, caption, bar, amount])
+        let column = NSStackView(views: [icon, label, bar, amount])
         column.detachesHiddenViews = true
         column.orientation = .vertical
         column.spacing = Metrics.gap
-        column.setCustomSpacing(Metrics.lineGap, after: label)
         column.setCustomSpacing(Metrics.iconGap, after: bar)
-        column.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.gapWide, bottom: Metrics.gapWide, right: Metrics.gapWide)
-        pin(column)
+        // In the tile's middle, however tall its row makes it, as far in at the top as at the bottom, where the caption
+        // comes over the inset: a caption's line and a gap.
+        let edge = ceil(caption.fittingSize.height) + Metrics.gap
+        column.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
+        column.setHuggingPriority(.required, for: .vertical)   // its content's height, in the tile's middle
+        for part in [column, caption] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(part)
+        }
         NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: trailingAnchor),
+            column.centerYAnchor.constraint(equalTo: centerYAnchor),
+            column.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: edge),
+            heightAnchor.constraint(equalTo: column.heightAnchor, constant: edge + edge).withPriority(
+                NSLayoutConstraint.Priority.defaultLow.rawValue),
             icon.heightAnchor.constraint(equalToConstant: Metrics.iconEmpty),
-            label.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor, constant: -2 * Metrics.gapWide)
+            label.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor, constant: -2 * Metrics.gapWide),
+            caption.centerXAnchor.constraint(equalTo: centerXAnchor),
+            caption.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Metrics.gap),
+            caption.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Metrics.gapWide)
         ])
         if icon is NSImageView { icon.widthAnchor.constraint(equalToConstant: Metrics.iconEmpty).isActive = true }
-        if let key {
-            let keyLabel = NSTextField(labelWithString: key)
-            keyLabel.font = .ui(TextSize.caption)   // a key hint, as the Open and Run rows show theirs
-            keyLabel.textColor = .secondaryLabelColor
+        if let key {   // the default agent's shortcut, which marks its tile
+            let keyLabel = NSTextField.keyHint(key)
             keyLabel.translatesAutoresizingMaskIntoConstraints = false
             addSubview(keyLabel)
             NSLayoutConstraint.activate([
@@ -82,26 +96,36 @@ final class AgentTile: PointerControl {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Says under the name that a click starts the agent in this folder, and while the pointer is on the tile with ⌘
+    /// While the pointer is on the tile, says under the name that a click starts the agent in this folder, and with ⌘
     /// held, that a click starts it in a new group: the new-group badge fades into the icon's corner and the line
-    /// changes.
+    /// changes. The tooltip and VoiceOver say both all the time.
     func offerNewGroup() {
         let badge = NewGroupBadge(size: Metrics.iconPoint)
         badge.pin(to: icon, side: Metrics.iconEmpty, in: self)
-        badge.onShow = { [weak self] in self?.showPlace(newGroup: $0) }
+        badge.onShow = { [weak self] in
+            self?.newGroup = $0
+            self?.showPlace()
+        }
         self.badge = badge
-        showPlace(newGroup: false)
         actions = String(localized: "New \(name)") + "\n" + String(localized: "⌘-click: in a new group")
         toolTip = actions
+        setAccessibilityHelp(actions)
     }
-    private func showPlace(newGroup: Bool) {
+    /// What the caption says: where a click starts the agent, only while the pointer is on the tile.
+    static func place(hovering: Bool, newGroup: Bool) -> String {
+        !hovering ? " " : newGroup ? String(localized: "In a new group") : String(localized: "In this folder")
+    }
+    private func showPlace() {
+        let text = badge == nil ? " " : Self.place(hovering: hovering, newGroup: newGroup)
+        guard caption.stringValue != text else { return }
         if window != nil { caption.crossfade() }
-        caption.stringValue = newGroup ? String(localized: "In a New Group") : String(localized: "In this folder")
+        caption.stringValue = text
         caption.textColor = newGroup ? .labelColor : .secondaryLabelColor
     }
     override func showPointer(hovering: Bool, pressed: Bool) {
         super.showPointer(hovering: hovering, pressed: pressed)
         badge?.pointed = hovering
+        showPlace()
     }
 
     /// Whether the tile keeps room under the name for a plan. While no agent on show has a plan, the tiles are only as
@@ -133,8 +157,8 @@ final class AgentTile: PointerControl {
     override func updateLayer() {
         layer?.cornerRadius = Metrics.radiusXL
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = isDefault ? 1.5 : 1
-        layer?.borderColor = (isDefault ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
+        layer?.borderWidth = Metrics.hairline
+        layer?.borderColor = NSColor.separatorColor.cgColor
     }
 
 }
@@ -150,7 +174,8 @@ private final class PlanBar: NSView {
         layer?.addSublayer(fill)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var intrinsicContentSize: NSSize { NSSize(width: 56, height: 3) }
+    override var intrinsicContentSize: NSSize { Self.size }
+    private static let size = NSSize(width: 56, height: 3)   // a thin bar under the tile's name
     func show(_ note: AgentNote?) {
         used = min(note?.used ?? 0, 1)
         color = note?.color ?? .secondaryLabelColor

@@ -11,6 +11,7 @@ import TerminalKit
 /// card instead, floating clear of the window's edges.
 @MainActor
 final class MainWindowController: NSWindowController, NSWindowDelegate {
+    private static let edge: CGFloat = 4   // where the pointer rests at the side to bring a hidden panel
     /// The app this window shows. It is handed to the window's panels and editor areas.
     let app: AppModel
     let editors: EditorHost
@@ -111,6 +112,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: root.view.topAnchor),
             bar.heightAnchor.constraint(equalToConstant: WindowBar.height),
+            // The search sits at the window's centre, whichever side panels show (`WindowBar.centred`).
+            bar.search.centerXAnchor.constraint(equalTo: root.view.centerXAnchor).withPriority(WindowBar.centred),
             bar.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: editors.view.trailingAnchor),
             // The bar is as tall as the title bar, so the traffic lights and the toggles share a centre line. The
@@ -129,12 +132,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             inspectorToggle.trailingAnchor.constraint(equalTo: root.view.trailingAnchor, constant: -10),
             inspectorToggle.centerYAnchor.constraint(equalTo: sidebarToggle.centerYAnchor),
             left.edge.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
-            left.edge.widthAnchor.constraint(equalToConstant: 4),
+            left.edge.widthAnchor.constraint(equalToConstant: Self.edge),
             // From the window's top: with the sidebar away, its corner is where the traffic lights were.
             left.edge.topAnchor.constraint(equalTo: root.view.topAnchor),
             left.edge.bottomAnchor.constraint(equalTo: root.view.bottomAnchor),
             right.edge.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
-            right.edge.widthAnchor.constraint(equalToConstant: 4),
+            right.edge.widthAnchor.constraint(equalToConstant: Self.edge),
             right.edge.topAnchor.constraint(equalTo: bar.bottomAnchor),
             right.edge.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
         ])

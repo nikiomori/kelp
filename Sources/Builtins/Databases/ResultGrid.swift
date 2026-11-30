@@ -274,7 +274,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         field.identifier = nil
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let follow = IconButton(.symbol("arrow.forward"), tip: String(localized: "Open the Row It Refers To")) {}
-        follow.symbolConfiguration = .chrome(Metrics.iconTiny)
+        follow.size = .row
         let cell = NSStackView(views: [field, follow])
         cell.identifier = Self.keyCellId
         cell.spacing = 2

@@ -5,6 +5,8 @@ import SwiftUI
 /// The first-run welcome's three choices: the theme, the text size and the agent a new chat starts. Each applies as
 /// it's picked and uses the same tiles as Settings, where it can be changed later. The welcome's buttons lead on.
 struct WelcomeSetup: View {
+    private static let width: CGFloat = 560   // the five theme cards in one row
+    private static let agentIcon: CGFloat = 30   // an agent's icon on its card
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -14,28 +16,30 @@ struct WelcomeSetup: View {
             choice("Theme") { ThemeGallery(selection: binding(SettingKeys.theme), kelpOnly: true) }
             choice("Text size") {
                 PictureGrid(
-                    key: SettingKeys.textSize.key, options: ["normal", "large", "larger"],
+                    key: SettingKeys.textSize.key, name: String(localized: "Text size"),
+                    options: ["normal", "large", "larger"],
                     selection: binding(SettingKeys.textSize),
                     label: { SettingRow.label(SettingKeys.textSize.key, $0, app) })
             }
             if !agents.isEmpty {
                 choice("Default agent") {
                     PictureGrid(
-                        key: SettingKeys.defaultAgent.key, options: agents,
+                        key: SettingKeys.defaultAgent.key, name: String(localized: "Default agent"), options: agents,
                         selection: binding(SettingKeys.defaultAgent),
                         label: { app.catalog.name($0) },
                         art: { id in
                             AnyView(
                                 Group {
-                                    if let img = app.catalog.icon(id, size: 30) {
-                                        Image(nsImage: img).resizable().frame(width: 30, height: 30)
+                                    if let img = app.catalog.icon(id, size: Self.agentIcon) {
+                                        Image(nsImage: img).resizable().frame(
+                                            width: Self.agentIcon, height: Self.agentIcon)
                                     }
                                 })
                         })
                 }
             }
         }
-        .frame(width: 560)   // the five theme cards in one row
+        .frame(width: Self.width)
     }
 
     /// The agents to offer: one row at most, with the chosen one first, instead of a wall of every agent installed

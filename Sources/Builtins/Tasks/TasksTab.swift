@@ -38,7 +38,7 @@ final class TasksController: NSViewController {
         labels: [String(localized: "List"), String(localized: "Board")], name: String(localized: "View"), target: self,
         action: #selector(viewChosen))
     private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    private let search = NSSearchField()
+    private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     private lazy var failureBar = FailureBar { [weak self] in self?.readAgain() }
     private lazy var proposals = TaskProposalBar(model: model)
     let empty = EmptyStateView()
@@ -60,22 +60,18 @@ final class TasksController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        let title = NSTextField.label(TasksTab.title, font: .ui(TextSize.body, weight: .semibold))
         facts.lineBreakMode = .byTruncatingTail
         facts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        search.placeholderString = String(localized: "Search")
-        search.controlSize = .small
-        search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searched)
-        search.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true
         let write = TextButton(String(localized: "New Task…")) { [weak self] in
             guard let self else { return }
             model.app.part { QuickEntry(app: model.app) }.show(repo: model.currentProject)
         }
         write.toolTip = String(localized: "Write a task down (⌃⌥⌘T from anywhere)")
         views.controlSize = .small
-        let bar = Bar.content([title, facts], [write, search, views])
+        let bar = Bar.content([facts], [write, search, views])
 
         let sourceScroll = sources.table.plainList("s")
         let rule = NSBox()
@@ -107,11 +103,11 @@ final class TasksController: NSViewController {
             sourceScroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
             sourceScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             sourceScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sourceScroll.widthAnchor.constraint(equalToConstant: 210),
+            sourceScroll.widthAnchor.constraint(equalToConstant: Metrics.sourceList),
             rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
             rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),
-            rule.widthAnchor.constraint(equalToConstant: 1),
+            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
             bars.topAnchor.constraint(equalTo: bar.bottomAnchor),
             bars.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
             bars.trailingAnchor.constraint(equalTo: root.trailingAnchor),

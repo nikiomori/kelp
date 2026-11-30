@@ -9,6 +9,8 @@ import KelpKit
 /// pages on its site.
 @MainActor
 final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
+    private static let runsShortest: CGFloat = 200   // the least the runs' list shrinks to
+    private static let logShortest: CGFloat = 120   // and the log under it
     let app: AppModel
     init(app: AppModel) {
         self.app = app
@@ -105,10 +107,9 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         outline.menu?.delegate = self
         outline.target = self
         outline.action = #selector(rowClicked)
-        setupButton.bezelStyle = .push
+        NSButton.primary(setupButton)
         setupButton.target = self
         setupButton.action = #selector(runSetup)
-        if #available(macOS 26, *) { setupButton.tintProminence = .primary }
 
         let bottom = jobPane.view
 
@@ -122,9 +123,9 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         let stack = stacked(top, history, split)
         empty.place(in: stack, under: top)
         loading.place(in: stack, under: top)
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.runsShortest).isActive = true
         bottom.isHidden = true
-        logPane = (bottom, bottom.heightAnchor.constraint(greaterThanOrEqualToConstant: 120), split)
+        logPane = (bottom, bottom.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.logShortest), split)
         view = stack
         track(owner: self) { [app] in
             app.workbench.workspaceId
@@ -160,7 +161,7 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
 
     @objc private func showPages() {
         guard let pages else { return }
-        Forge.menu(pages).popUp(positioning: nil, at: NSPoint(x: 0, y: webButton.bounds.height + 4), in: webButton)
+        webButton.popUpMenuBelow(Forge.menu(pages))
     }
 
     private func showMore() {
@@ -168,7 +169,7 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Refresh"), action: #selector(refreshPressed), keyEquivalent: "")
             .target = self
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+        button.popUpMenuBelow(menu)
     }
 
     @objc private func refreshPressed() { reload() }
@@ -300,8 +301,11 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
     private func show(note text: String?, detail: String? = nil, failed: Bool = false) {
         if failed, let text {
             setup = empty.showForge(
-                text, failed: String(localized: "Couldn’t Read the Runs"), setupButton: setupButton,
-                checkAgain: checkAgain)
+                text, failed: String(localized: "Couldn’t Read the Runs"),
+                noRemote: (
+                    String(localized: "CI runs show here once this project has a remote on GitHub."),
+                    "git remote add origin <url>", nil
+                ), setupButton: setupButton, checkAgain: checkAgain)
         } else {
             setup = nil
             empty.show(text, symbol: "checkmark.seal", text: detail)

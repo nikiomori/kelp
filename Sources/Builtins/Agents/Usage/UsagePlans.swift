@@ -167,7 +167,9 @@ private struct PlanCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: Metrics.gapWide) {
-                if let icon = app.catalog.icon(row.id) { Image(nsImage: icon).frame(width: 16, height: 16) }
+                if let icon = app.catalog.icon(row.id) {
+                    Image(nsImage: icon).frame(width: Metrics.iconSlot, height: Metrics.iconSlot)
+                }
                 Text(row.fullName).font(.ui(TextSize.body, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: Metrics.gap)
                 if let at = row.readAt {

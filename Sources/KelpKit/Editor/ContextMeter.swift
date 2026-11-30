@@ -59,7 +59,8 @@ final class ContextMeter: NSView {
         }
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 12), heightAnchor.constraint(equalToConstant: 12)
+            widthAnchor.constraint(equalToConstant: Metrics.mark),
+            heightAnchor.constraint(equalToConstant: Metrics.mark)
         ])
     }
     required init?(coder: NSCoder) { fatalError() }

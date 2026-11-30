@@ -7,6 +7,7 @@ import Observation
 /// (with Cancel), Show in Finder once made, or why it failed.
 @MainActor
 enum MotionExports {
+    private static let dot: CGFloat = 8   // an export's dot
     @Observable
     final class Item {
         let url: URL
@@ -22,8 +23,7 @@ enum MotionExports {
     /// The list's views: a title and a row for each.
     static func list(_ items: [Item]) -> [NSView] {
         guard !items.isEmpty else { return [] }
-        let title = NSTextField.label(
-            String(localized: "Recent"), font: .ui(TextSize.caption, weight: .semibold), color: .secondaryLabelColor)
+        let title = NSTextField.sectionTitle(String(localized: "Recent"))
         return [title] + items.prefix(5).map(row)
     }
 
@@ -39,7 +39,8 @@ enum MotionExports {
         let row = NSStackView(views: [dot, name, NSView(), how, act])
         row.spacing = Metrics.gap
         NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 8), dot.heightAnchor.constraint(equalToConstant: 8)
+            dot.widthAnchor.constraint(equalToConstant: Self.dot),
+            dot.heightAnchor.constraint(equalToConstant: Self.dot)
         ])
         track(owner: row) {
             Values(item.progress, item.failure, item.verdict)

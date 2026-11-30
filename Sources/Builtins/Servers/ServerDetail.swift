@@ -65,7 +65,7 @@ struct ServerDetail: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)   // every reading as tall as the tallest
-        .background(RoundedRectangle(cornerRadius: Metrics.radiusMD).fill(Color(nsColor: .fillRest)))
+        .groupCard()
     }
 
     private var load: String {
@@ -142,9 +142,7 @@ private struct Meter: View {
                 // Two caption lines tall, and taller with Text size, as the numbers over it grow.
                 Trend(points: trend, strained: ServerReading.strained(share ?? 0)).frame(height: TextSize.of(28))
             } else if let share {
-                ProgressView(value: min(1, share)).progressViewStyle(.linear).controlSize(.small)
-                    .tint(ServerReading.strained(share) ? ServerReading.strainedColor : .secondary).padding(
-                        .top, Metrics.gapWide)
+                MeterBar(share: share, tint: MeterBar.tint(share)).padding(.top, Metrics.gapWide)
             }
             Spacer(minLength: 0)
             if let foot {

@@ -57,7 +57,7 @@ struct ServerView: View {
             Spacer(minLength: 8)
             Button(String(localized: "Terminal")) { ServerActions.runOnServer(app, host) }
             Button("htop") { ServerActions.openHtop(app, host) }
-            Menu {
+            MoreMenu {
                 Button(String(localized: "Add Project on \(host)…")) { app.workbench.addProject(onServer: host) }
                 if stats?.connected == true {
                     Button(String(localized: "Disconnect…")) { ServerActions.disconnectServer(app, host) }
@@ -66,11 +66,7 @@ struct ServerView: View {
                 Button(String(localized: "Copy Host")) {
                     copyText(host)
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.symbol())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-            .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
         }
     }
 
@@ -79,18 +75,12 @@ struct ServerView: View {
         let error = stats?.error
         return EmptyState(
             error == nil ? String(localized: "Not Connected to \(host)") : String(localized: "Can’t Reach \(host)"),
-            symbol: error == nil ? "server.rack" : "exclamationmark.triangle"
+            symbol: error == nil ? "server.rack" : "exclamationmark.triangle", fix: error
         ) {
-            VStack(spacing: 8) {
-                Text(
-                    error == nil
-                        ? String(localized: "Kelp connects when you ask: it doesn’t dial a machine by itself.")
-                        : String(localized: "Check that the machine is on and on this network, then try again."))
-                if let error {
-                    Text(error).font(.ui(TextSize.caption).monospaced()).foregroundStyle(.secondary).textSelection(
-                        .enabled)
-                }
-            }
+            Text(
+                error == nil
+                    ? String(localized: "Kelp connects when you ask: it doesn’t dial a machine by itself.")
+                    : String(localized: "Check that the machine is on and on this network, then try again."))
         } actions: {
             Button(error == nil ? String(localized: "Connect") : String(localized: "Try Again")) { dial() }
                 .keyboardShortcut(.defaultAction)

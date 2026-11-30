@@ -72,8 +72,17 @@ struct ThemeGallery: View {
         }
         var system = ThemeCard(auto)
         system.id = "auto"
-        system.name = "Match System"
+        system.name = Self.name(following: "auto") ?? ""
         return [system, ghostty(base: ThemeCard(auto))]
+    }
+
+    /// The name of a theme that follows something, on its card and in the setting's choices alike; nil for any other.
+    static func name(following id: String) -> String? {
+        switch id {
+        case "auto": String(localized: "Match System")
+        case "ghostty": String(localized: "Ghostty")
+        default: nil
+        }
     }
 
     /// The colours of your Ghostty config, as the terminal will show them, with the Kelp theme's colours for what the
@@ -82,7 +91,7 @@ struct ThemeGallery: View {
         let config = GhosttyConfig.load()
         var card = base
         card.id = "ghostty"
-        card.name = "Ghostty"
+        card.name = Self.name(following: "ghostty") ?? ""
         card.background = config?.background.flatMap { Color(hex: $0) } ?? base.background
         card.foreground = config?.foreground.flatMap { Color(hex: $0) } ?? base.foreground
         card.lines = base.lines.enumerated().map { i, line in config?.palette[i + 1].flatMap { Color(hex: $0) } ?? line

@@ -15,8 +15,8 @@ struct IntegrationsSettings: View {
     @State private var bitbucket = Connection()
     @State private var connecting: Account?
 
-    /// What a service with credentials of its own says about itself.
-    private struct Connection {
+    /// What a service with credentials of its own says about itself: "Checking…" until its status is read.
+    struct Connection: Equatable {
         var status = String(localized: "Checking…"), on = false
     }
 
@@ -35,24 +35,35 @@ struct IntegrationsSettings: View {
             }
         }
         .sheet(item: $connecting) { a in ConnectSheet(account: a) { try await connect(a, $0) } }
+        // Read as decoration, each on its own: a slow or failed read says so on its row, never in a banner.
         .task {
-            let linearStatus = await app.call(LinearStatus())
-            linear = Connection(
-                status: linearStatus?.connected == true
-                    ? String(localized: "Connected as \(linearStatus?.name ?? "")") : off,
-                on: linearStatus?.connected == true)
-            let jiraStatus = await app.call(JiraStatus())
-            let inJira = String(localized: "Connected to \(jiraStatus?.site ?? "") as \(jiraStatus?.name ?? "")")
-            jira = Connection(status: jiraStatus?.connected == true ? inJira : off, on: jiraStatus?.connected == true)
-            let bitbucketStatus = await app.call(BitbucketStatus())
-            bitbucket = Connection(
-                status: bitbucketStatus?.connected == true ? String(localized: "Credentials saved") : off,
-                on: bitbucketStatus?.connected == true)
-            await check()
+            let status = await app.quiet(LinearStatus())
+            linear = Self.connection(status?.connected, String(localized: "Connected as \(status?.name ?? "")"))
         }
+        .task {
+            let status = await app.quiet(JiraStatus())
+            jira = Self.connection(
+                status?.connected,
+                String(localized: "Connected to \(status?.site ?? "") as \(status?.name ?? "")"))
+        }
+        .task {
+            bitbucket = Self.connection(
+                await app.quiet(BitbucketStatus())?.connected, String(localized: "Credentials saved"))
+        }
+        .task { await check() }
     }
 
-    private var off: String { String(localized: "Not connected") }
+    private static var off: String { String(localized: "Not connected") }
+
+    /// A service's row for whether it's `connected`, saying `said` when it is. A status that couldn't be read (no
+    /// daemon, or the read failed) says so, not "Not connected", which it may not be.
+    static func connection(_ connected: Bool?, _ said: String) -> Connection {
+        switch connected {
+        case nil: Connection(status: String(localized: "Couldn’t check"))
+        case false?: Connection(status: off)
+        case true?: Connection(status: said, on: true)
+        }
+    }
 
     /// What gh or glab can do now, and the button that sets it up in a terminal tab.
     struct CLIState { var status = String(localized: "Checking…"), on = false, setup: Forge.Setup? }
@@ -104,13 +115,13 @@ struct IntegrationsSettings: View {
         switch account {
         case .jira:
             if await app.call(JiraSetCredentials(site: "", email: "", token: "")) != nil {
-                jira = Connection(status: off)
+                jira = Connection(status: Self.off)
             }
         case .bitbucket:
             if await app.call(BitbucketSetCredentials(user: "", token: "")) != nil {
-                bitbucket = Connection(status: off)
+                bitbucket = Connection(status: Self.off)
             }
-        case .linear: if await app.call(LinearSetKey(key: "")) != nil { linear = Connection(status: off) }
+        case .linear: if await app.call(LinearSetKey(key: "")) != nil { linear = Connection(status: Self.off) }
         }
     }
 
@@ -139,8 +150,8 @@ struct IntegrationsSettings: View {
             if let user = status.user { return CLIState(status: String(localized: "Signed in as \(user)"), on: true) }
             return CLIState(status: String(localized: "Not signed in"), setup: Forge.signIn(cli))
         }
-        gh = state(await app.call(GitHubStatus()), "gh")
-        glab = state(await app.call(GitLabStatus()), "glab")
+        async let github = app.quiet(GitHubStatus()), gitlab = app.quiet(GitLabStatus())
+        (gh, glab) = await (state(github, "gh"), state(gitlab, "glab"))
     }
 }
 
@@ -186,7 +197,7 @@ private struct ConnectSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        VStack(alignment: .leading, spacing: Metrics.inset) {   // a sheet's blocks stand apart as SheetForm's
             Text("Connect \(account.title)").font(.ui(TextSize.body, weight: .semibold))
             Form {
                 ForEach(values.indices, id: \.self) { index in

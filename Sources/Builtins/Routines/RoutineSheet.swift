@@ -37,13 +37,14 @@ final class RoutineForm {
 }
 
 struct RoutineFormView: View {
+    private static let promptHeight: CGFloat = 72   // the prompt's field
     @Bindable var form: RoutineForm
     let agents: [(id: String, name: String)]
     let editing: Bool
     let end: (NSApplication.ModalResponse) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        VStack(alignment: .leading, spacing: Metrics.inset) {   // a sheet's blocks stand apart as SheetForm's
             Text(editing ? String(localized: "Edit Routine") : String(localized: "New Routine")).font(
                 .ui(TextSize.body, weight: .semibold))
             Text("An agent on a schedule: at its time it starts with this prompt, in a group of its own.")
@@ -77,7 +78,7 @@ struct RoutineFormView: View {
                 prompt: Text("The agent’s default")
             )
             .formField(Text("Model"))
-            TextEditor(text: $form.routine.prompt).font(.ui(TextSize.body)).frame(height: 72)
+            TextEditor(text: $form.routine.prompt).font(.ui(TextSize.body)).frame(height: Self.promptHeight)
                 .overlay(RoundedRectangle(cornerRadius: Metrics.radiusSM).stroke(Color(nsColor: .separatorColor)))
                 .accessibilityLabel(Text("Prompt"))
                 .formField(Text("Prompt"))

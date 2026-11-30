@@ -132,3 +132,29 @@ extension OneAtATime {
         #expect(panel.parent == nil && panel.alphaValue == 0)
     }
 }
+
+extension OneAtATime {
+    /// Quick Open is as tall as its rows, up to its tallest, past which the list scrolls; it grows and shrinks from its
+    /// top edge, so the field never moves.
+    @Test func quickOpenIsAsTallAsItsRowsAndItsFieldStaysPut() throws {
+        let rig = Palette(reduced: true)
+        defer { rig.done() }
+        let open = rig.open, panel = open.panel!
+        let scroll = try #require(open.table.enclosingScrollView)
+        func fieldTop() -> CGFloat { panel.convertToScreen(open.field.convert(open.field.bounds, to: nil)).maxY }
+        func rows(_ count: Int) -> [QuickOpen.Item] {
+            (0..<count).map { QuickOpen.Item(kind: "File", icon: "", title: "file \($0)", detail: "", action: {}) }
+        }
+        open.setRows(rows(40), grouped: false)
+        let top = panel.frame.maxY, field = fieldTop()
+        #expect(panel.frame.height == QuickOpen.tallest)
+        for count in [2, 0, 40, 2] {
+            open.setRows(rows(count), grouped: false)
+            panel.contentView?.layoutSubtreeIfNeeded()
+            let list = count == 0 ? 0 : open.table.rect(ofRow: count - 1).maxY
+            #expect(panel.frame.maxY == top && fieldTop() == field, "\(count) rows")
+            if count < 40 { #expect(scroll.frame.height == list, "\(count) rows: all shown, nothing under them") }
+            else { #expect(panel.frame.height == QuickOpen.tallest && scroll.frame.height < list) }
+        }
+    }
+}

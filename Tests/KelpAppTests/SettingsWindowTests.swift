@@ -5,6 +5,7 @@ import SwiftUI
 import Testing
 
 @testable import BuiltinAgents
+@testable import BuiltinIssues
 @testable import KelpApp
 @testable import KelpKit
 
@@ -89,6 +90,73 @@ import Testing
     #expect(SettingRow.label(SettingKeys.databaseAccess.key, "ask", m) == "Read, Ask to Change")
     #expect(SettingRow.label(SettingKeys.textSize.key, "large", m) == "Large")   // not named: its value, capitalized
     #expect(sections.flatMap(\.specs).map(\.title).filter { $0.contains("(") } == [])
+}
+
+/// Kelp's strings (Resources/Localizable.xcstrings) by English text, and the catalog compiled into a folder of
+/// `<locale>.lproj`s, as the app's Resources hold them.
+@MainActor private func catalog() throws -> (strings: [String: [String: String]], compiled: URL) {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    let file = root.appendingPathComponent("Resources/Localizable.xcstrings")
+    let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    let entries = try #require(json["strings"] as? [String: [String: Any]])
+    let strings = entries.mapValues { entry in
+        ((entry["localizations"] as? [String: [String: Any]]) ?? [:]).compactMapValues {
+            ($0["stringUnit"] as? [String: Any])?["value"] as? String
+        }
+    }
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-strings-\(UUID().uuidString)")
+    let compile = Process()
+    compile.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+    compile.arguments = ["xcstringstool", "compile", file.path, "--output-directory", out.path]
+    try compile.run()
+    compile.waitUntilExit()
+    #expect(compile.terminationStatus == 0)
+    return (strings, out)
+}
+
+/// An option is named in the user's language, as its row's title is, however its declaration writes the label:
+/// Databases' "Agents may" (See Structure, Read…) and Table rows, and code suggestions' On This Mac / In the Cloud, were
+/// English in every language. The themes that follow something too, one name on the card and in the setting's choices.
+/// The Language row names each language in its own words.
+@MainActor @Test(arguments: ["ru", "de", "es", "ja", "zh-Hans"])
+func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
+    let (m, sections) = allSections()
+    let (strings, compiled) = try catalog()
+    defer { try? FileManager.default.removeItem(at: compiled) }
+    let bundle = try #require(Bundle(path: compiled.appendingPathComponent("\(locale).lproj").path))
+    var checked = 0
+    for spec in sections.flatMap(\.specs) where spec.choices?.name == nil && spec.key != SettingKeys.language.key {
+        for value in (spec.labels ?? [:]).keys.sorted() {
+            let english = SettingRow.label(spec.key, value, m)
+            // A count (80%, After 4 Hours) is formatted where it's declared, from a key of its own.
+            guard !english.contains(where: \.isNumber) else { continue }
+            let translated = strings[english]?[locale]
+            #expect(translated != nil, "\(spec.key)=\(value): “\(english)” has no \(locale)")
+            #expect(SettingRow.label(spec.key, value, m, in: bundle) == translated ?? english, "\(spec.key)=\(value)")
+            checked += 1
+        }
+    }
+    #expect(checked > 40, "\(checked): the labels weren't found")
+    for theme in ["auto", "ghostty"] {
+        let name = try #require(ThemeGallery.name(following: theme))
+        #expect(SettingRow.label(SettingKeys.theme.key, theme, m) == name)
+        #expect(strings[name]?[locale] != nil, "the \(theme) theme’s “\(name)” has no \(locale)")
+    }
+}
+
+/// Settings › Integrations: a service's row says what its status says, and one whose status couldn't be read (no
+/// daemon, a read that failed) says so: "Not connected" was wrong, and the read a banner.
+@MainActor @Test func anIntegrationsRowSaysWhatItsStatusSays() {
+    let rows: [(connected: Bool?, status: String, on: Bool)] = [
+        (nil, "Couldn’t check", false),
+        (false, "Not connected", false),
+        (true, "Connected as ada", true)
+    ]
+    for row in rows {
+        let shown = IntegrationsSettings.connection(row.connected, "Connected as ada")
+        #expect(shown == .init(status: row.status, on: row.on), "\(String(describing: row.connected))")
+    }
 }
 
 /// The welcome's agents: the chosen one first, the best-known after, one row (five) at most.
@@ -193,7 +261,7 @@ func aCardsTitlesStartInOneColumn(tile: Bool, tiled: Bool, shift: CGFloat) {
     func width(_ spec: SettingSpec, tiled: Bool) -> CGFloat {
         NSHostingView(rootView: SettingRow(spec: spec, tiled: tiled).environment(m)).fittingSize.width
     }
-    let plain = SettingSpec(key: "test.row", title: "Hold finished agents while I type", type: .boolean)
+    let plain = SettingSpec(key: "test.row", title: "Hold finished agents while you type", type: .boolean)
     var tiledRow = plain
     tiledRow.icon = ("bell", .systemBlue)
     #expect(width(tile ? tiledRow : plain, tiled: tiled) - width(tiledRow, tiled: true) == shift)

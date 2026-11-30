@@ -312,18 +312,16 @@ extension FileTab {
         let checked = known?.stamp
         alert.addButton(withTitle: String(localized: "Keep Mine"))
         alert.addButton(withTitle: notText ? String(localized: "Cancel") : String(localized: "Use Disk Version"))
-        // The handler holds the tab until the user answers, so closing the tab meanwhile can't lose the choice (or the
-        // edits).
-        alert.beginSheetModal(for: window) { response in   // AppKit calls this on the main thread
-            MainActor.assumeIsolated {
-                if response == .alertFirstButtonReturn {
-                    self.lastSaved = disk
-                    Task { _ = await self.serially { await self.write(checked: checked) } }
-                } else if !notText {
-                    editor.setText(disk)
-                    self.saved(disk, at: self.edits)
-                    self.markdown?.textChanged()
-                }
+        // The task holds the tab until the user answers, so closing the tab meanwhile can't lose the choice (or the
+        // edits). The sheet goes on the tab's own window, which may not be the front one.
+        Task {
+            if await runSheet(alert, on: window) == .alertFirstButtonReturn {
+                lastSaved = disk
+                _ = await serially { await self.write(checked: checked) }
+            } else if !notText {
+                editor.setText(disk)
+                saved(disk, at: edits)
+                markdown?.textChanged()
             }
         }
     }

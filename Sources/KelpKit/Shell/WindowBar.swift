@@ -16,12 +16,12 @@ final class WindowBar: NSView {
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
     let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's avatar (`placeProfile`)
-    private let name = NSTextField(labelWithString: "")
+    let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
-    private let folder = WindowBar.chip(nil), branch = WindowBar.chip("arrow.triangle.branch"),
+    let folder = WindowBar.chip(nil), branch = WindowBar.chip("arrow.triangle.branch"),
         pr = WindowBar.chip("arrow.triangle.pull")
-    private let search: SearchPill
+    let search: SearchPill
     /// The tools to the right of the search: the run parts (`ProjectRuns.bar`), the cup, and side by side.
     private let tools = NSStackView()
     private var runParts: [any WindowBarItem] = []
@@ -44,7 +44,7 @@ final class WindowBar: NSView {
     private var fetchTrouble: (said: String, mark: String?)? {
         app.workbench.mainWorkspaceId.flatMap { app.extensions.all.branch?.fetch($0) }
     }
-    private let popover = NSPopover()
+    private var popover: NSPopover?
     private var closedAt = Date.distantPast
 
     /// The workspace on screen. It is nil over a page, because the project and branch would be those of the workspace
@@ -57,10 +57,13 @@ final class WindowBar: NSView {
     /// The CI mark is centred on the glyph's slot (the chip's padding, then 13 pt), or on the room left at the end of
     /// the title (12 pt).
     private lazy var ciAtStart = ciMark.view.centerXAnchor.constraint(
-        equalTo: branch.leadingAnchor, constant: Self.chipPadding + 13 / 2)
+        equalTo: branch.leadingAnchor, constant: Self.chipPadding + Self.glyphSlot / 2)
     private lazy var ciAtEnd = ciMark.view.centerXAnchor.constraint(
-        equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + 12 / 2))
-    static let chipPadding: CGFloat = 6
+        equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + CIMarkSlot.side / 2))
+    static let chipPadding = Metrics.gap
+    /// How firmly the search keeps to the window's centre: over the names' hold on their width and the search's on its
+    /// own, under the window's size.
+    static let centred: Float = 490
     /// The CI mark and its place, from the CI built-in (`FolderCI`). Without that built-in the chip shows no CI.
     private var ci: (state: CIRuns.State, atEnd: Bool)? { badgeFolder.flatMap { app.extensions.all.ci?.chip($0.id) } }
     /// The branch's pull request, from the CI built-in (`FolderCI`). Without that built-in there is no PR chip.
@@ -82,6 +85,7 @@ final class WindowBar: NSView {
         // A branch's name has no end to its length: past this the chip cuts it in the middle, so the search stays in
         // the centre of a window of ordinary width.
         branch.widthAnchor.constraint(lessThanOrEqualToConstant: Self.branchMost).isActive = true
+        branch.setContentCompressionResistancePriority(.init(350), for: .horizontal)
         folder.target = self
         folder.action = #selector(folderMenu)
         folder.toolTip = String(localized: "Open In, Reveal in Finder, Copy Path")
@@ -97,7 +101,6 @@ final class WindowBar: NSView {
         }
         context.setViews([profileIcon, icon, name, folder, branch, pr], in: .leading)
         context.spacing = Metrics.iconGap
-        context.setCustomSpacing(Metrics.gap, after: icon)
         context.setCustomSpacing(Metrics.gap, after: name)
         context.setCustomSpacing(Metrics.gapWide, after: folder)
         awake.target = self
@@ -123,27 +126,29 @@ final class WindowBar: NSView {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
-        // When room is short, the search leaves the centre first, then narrows. Only then does the path shorten, and
-        // then the name. All of these sit below the window's own size (500), so a long path or name truncates instead
-        // of widening the window.
-        let wide = search.widthAnchor.constraint(equalToConstant: 280)
-        wide.priority = .init(250)
+        // The search stays at the window's centre (`centred`, which the window holds it to; the bar's own centre
+        // until then). When room is short, the path shortens first, then the branch, then the name; only then does
+        // the search narrow, and it leaves the centre last. All of these sit below the window's own size (500), so a
+        // long path or name truncates instead of widening the window.
+        let wide = search.widthAnchor.constraint(equalToConstant: Self.searchWidest)
+        wide.priority = .init(480)
         let center = search.centerXAnchor.constraint(equalTo: centerXAnchor)
         center.priority = .init(200)
         NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             context.centerYAnchor.constraint(equalTo: centerYAnchor),
             search.centerYAnchor.constraint(equalTo: centerYAnchor),
             wide, center,
-            search.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
-            search.widthAnchor.constraint(lessThanOrEqualToConstant: 280),
-            nav.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -6),
+            search.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.searchNarrowest),
+            search.widthAnchor.constraint(lessThanOrEqualToConstant: Self.searchWidest),
+            nav.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -Metrics.gap),
             nav.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: 12),
-            tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: 6),
+            nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: Self.nameRoom),
+            tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: Metrics.gap),
             tools.centerYAnchor.constraint(equalTo: centerYAnchor),
-            awake.widthAnchor.constraint(equalToConstant: 28),   // the three cups differ in width; the search mustn't shift
-            tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -48)   // clear of the inspector toggle
+            awake.widthAnchor.constraint(equalToConstant: Self.awakeWidth),
+            tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.toggleRoom)
         ])
         followModel()
         placeProfile()
@@ -229,22 +234,6 @@ final class WindowBar: NSView {
         return title
     }
 
-    /// Makes a capsule that greys in under the pointer and springs when clicked (`PointerButton`), instead of AppKit's
-    /// outline.
-    static func chip(_ symbol: String?) -> NSButton {
-        let button = PointerButton(frame: .zero)
-        button.radius = nil
-        button.padding = chipPadding
-        button.font = .ui(TextSize.row)
-        button.imagePosition = .imageLeading
-        button.imageHugsTitle = true
-        if let symbol {
-            button.image = .symbol(symbol, "", size: 10)   // a glyph 13 points tall
-            button.symbolConfiguration = .chrome(Metrics.iconSmall)
-        }
-        return button
-    }
-
     private func update() {
         guard let worktree else {
             context.isHidden = true
@@ -256,6 +245,8 @@ final class WindowBar: NSView {
         if let up, !name.isHidden, !group.isEmpty, group != name.stringValue { name.roll(up: up, switching: true) }
         name.stringValue = group
         name.isHidden = name.stringValue.isEmpty
+        // The name, or the folder's chip, whose plate shows at rest, stands `gap` after the icon.
+        context.setCustomSpacing(Metrics.gap, after: icon)
         // Show the project's folder name, as Xcode and Finder name a project, also on a branch. A branch folder's own
         // name tells no more than the branch's first word, and the chip beside it shows the real branch. The whole
         // path is in the tooltip and the menu.
@@ -292,7 +283,7 @@ final class WindowBar: NSView {
             }
         }
         menu.add(String(localized: "Copy Path")) { WorkspaceActions.copyPath(path) }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: folder.bounds.height + 4), in: folder)
+        folder.popUpMenuBelow(menu)
     }
 
     /// Shows the branch, what is left to pull (in the text's colour: news, not a call) and to push (in the accent: what
@@ -324,7 +315,7 @@ final class WindowBar: NSView {
             inPlace = ci != nil && !atEnd && running == nil
         if atEnd {
             let room = NSTextAttachment()
-            room.image = CIMarkSlot.room(12)
+            room.image = CIMarkSlot.room()
             title.append(NSAttributedString(string: " "))
             title.append(NSAttributedString(attachment: room))
         }
@@ -346,7 +337,7 @@ final class WindowBar: NSView {
             running != nil
             ? .symbol("arrow.up.arrow.down", running ?? "")   // Pull's and Push's arrows, the git family's
             : inPlace
-                ? CIMarkSlot.room(13)
+                ? CIMarkSlot.room(Self.glyphSlot)
                 : .symbol("arrow.triangle.branch", "", size: 10)
         // VoiceOver hears the counts the tooltip shows, so a zero isn't said either.
         let branchWords = [String(localized: "Branch \(info.current ?? "HEAD")")] + parts.dropFirst()
@@ -354,16 +345,18 @@ final class WindowBar: NSView {
     }
 
     @objc private func branchClicked() {
-        if popover.isShown {
+        if let popover, popover.isShown {
             popover.performClose(nil)
             return
         }
         // Within 0.25 s of the popover closing, this click is the one that closed it.
         guard let wid = worktree?.id, Date().timeIntervalSince(closedAt) > 0.25 else { return }
+        // The built-in's view closes the popover it is in, so the popover is made before its content.
+        let popover = Popover.make(NSViewController())
         guard let vc = app.extensions.all.branch?.popover(wid, popover) else { return }
-        popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = vc
+        self.popover = popover
         popover.show(relativeTo: branch.bounds, of: branch, preferredEdge: .maxY)
     }
 
