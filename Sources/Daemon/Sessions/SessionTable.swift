@@ -52,18 +52,18 @@ final class SessionTable: Sendable {
     }
     /// Takes `id` out of the table (paused, deleted) and returns what was there.
     func remove(_ id: String) -> LiveSession? { table.withLock { $0.live.removeValue(forKey: id) } }
-    /// Takes `ls` out only if it is still the one there and `ok` says so, both checked under the same lock.
-    func remove(_ ls: LiveSession, if ok: (LiveSession) -> Bool = { _ in true }) -> Bool {
-        table.withLockUnchecked { state in   // `ok` runs here, never later
+    /// Takes `ls` out only if it is still the one there.
+    func remove(_ ls: LiveSession) -> Bool {
+        table.withLock { state in
             let id = ls.snapshot.id
-            guard state.live[id] === ls, ok(ls) else { return false }
+            guard state.live[id] === ls else { return false }
             state.live[id] = nil
             return true
         }
     }
 
-    /// `remove(_:if:)` for an idle pause: takes the session out and marks it `lettingGo` in one step, so input never
-    /// finds it in neither place.
+    /// `remove(_:)` for an idle pause, when `ok` says so (checked under the same lock): takes the session out and marks
+    /// it `lettingGo` in one step, so input never finds it in neither place.
     func letGo(_ ls: LiveSession, if ok: (LiveSession) -> Bool) -> Bool {
         table.withLockUnchecked { state in
             let id = ls.snapshot.id
