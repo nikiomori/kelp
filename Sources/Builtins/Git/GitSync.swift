@@ -53,6 +53,16 @@ enum GitSync {
         }
     }
 
+    /// A pull that stopped on conflicts is work for the agent: it is offered to it, and the answer is true. Any other
+    /// failure is left to the caller.
+    static func offerConflicts(_ app: AppModel, _ error: String, _ ops: [GitRemoteOp.Step], _ wid: String) -> Bool {
+        guard ops.contains(.pull), error.lowercased().contains("conflict") else { return false }
+        GitFix(app).offer(
+            error, recipe: "resolveConflicts", worktree: wid,
+            vars: ["base": String(localized: "the remote branch"), "files": String(localized: "see git status")])
+        return true
+    }
+
     /// Whether git refused a push because the remote has commits this branch lacks (the fix is to pull first).
     static func isRejected(_ error: String) -> Bool {
         ["[rejected]", "Updates were rejected", "fetch first", "non-fast-forward"].contains { error.contains($0) }

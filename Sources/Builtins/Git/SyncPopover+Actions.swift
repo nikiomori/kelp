@@ -56,14 +56,11 @@ extension SyncPopover {
     /// A pull that stopped on conflicts is work for the agent (and for Source Control). Any other failure says why,
     /// here.
     private func failed(_ error: String, ops: [GitRemoteOp.Step]) {
-        guard ops.contains(.pull), error.lowercased().contains("conflict") else {
+        guard GitSync.offerConflicts(app, error, ops, wid) else {
             result = (Self.summary(error), true, GitSync.isRejected(error))
             return
         }
         popover?.performClose(nil)
-        GitFix(app).offer(
-            error, recipe: "resolveConflicts", worktree: wid,
-            vars: ["base": String(localized: "the remote branch"), "files": String(localized: "see git status")])
         app.workbench.showPanel("git.changes")
     }
 

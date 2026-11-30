@@ -38,14 +38,7 @@ extension SourceControlController {
                 // why.
                 if ops == [.push] {
                     GitFix(app).offer(error, recipe: "fixPush", worktree: wid)
-                } else if ops.contains(.pull), error.lowercased().contains("conflict") {
-                    GitFix(app).offer(
-                        error, recipe: "resolveConflicts", worktree: wid,
-                        vars: [
-                            "base": String(localized: "the remote branch"),
-                            "files": String(localized: "see git status")
-                        ])
-                } else {
+                } else if !GitSync.offerConflicts(app, error, ops, wid) {
                     Banner.show(error, style: .error)
                 }
             }
@@ -187,15 +180,17 @@ extension SourceControlController {
         }
     }
 
+    /// Pulls, and pushes what is ahead; with several repositories, pulls and pushes each that has something to move
+    /// (the daemon skips the others). A branch with no upstream is published.
     @objc func sync() {
-        if repos != nil { return syncSeveral() }
-        guard let info, !busy else { return }
-        if info.upstream == nil {
-            remote([.push], done: String(localized: "Published \(info.current ?? "HEAD")"))
-            return
+        if repos == nil {
+            guard let info, !busy else { return }
+            if info.upstream == nil {
+                return remote([.push], done: String(localized: "Published \(info.current ?? "HEAD")"))
+            }
         }
-        guard let wid = worktreeId else { return }
-        let ops: [GitRemoteOp.Step] = (info.ahead ?? 0) > 0 ? [.pull, .push] : [.pull]
+        guard let wid = worktreeId, !busy else { return }
+        let ops: [GitRemoteOp.Step] = repos != nil || (info?.ahead ?? 0) > 0 ? [.pull, .push] : [.pull]
         Task {
             let error = await GitSync.run(app, wid, ops, title: String(localized: "Syncing…"))
             if let error { Banner.show(error, style: .error) }
