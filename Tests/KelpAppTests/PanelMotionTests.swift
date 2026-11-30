@@ -171,7 +171,7 @@ extension AppOfItsOwn {
     defer { offScreen(window) }
     #expect(panel.foot.isHidden)
     #expect(all(NSBox.self, in: panel.foot).contains { $0.boxType == .separator })
-    panel.showFoot(true)
+    panel.foot.slide(hidden: false)
     #expect(!panel.foot.isHidden)
     #expect(fades(panel.foot))
 }

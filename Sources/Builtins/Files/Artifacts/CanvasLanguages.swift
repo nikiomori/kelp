@@ -6,11 +6,8 @@ import Foundation
 /// Arabic or Hebrew would. Check runs again in that view, so what it cuts off is found. A mark made in it remembers it
 /// (`language`) and tells the agent. Edit puts the boards back as they are first, since it writes what they show.
 enum CanvasLanguages {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, M = window.kelpMarks; if (!K) return;
           if (document.body.matches('.kelp-motion-page, .kelp-dash')) return;
           const accents = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', c: 'ç', n: 'ñ', s: 'ś', y: 'ý', A: 'Á', E: 'É',

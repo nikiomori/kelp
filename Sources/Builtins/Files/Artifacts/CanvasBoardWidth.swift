@@ -7,11 +7,8 @@ import Foundation
 /// each board at those widths too, after drawing it as it is: text cut off and content wider than the board, said
 /// with the width ("boards/A.html @390: …"), which `kelp artifact check --width 390` picks out.
 enum CanvasBoardWidth {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, M = window.kelpMarks; if (!K) return;
           // A motion page's stage and a dashboard have a size of their own to keep.
           if (document.body.matches('.kelp-motion-page, .kelp-dash')) return;

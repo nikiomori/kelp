@@ -6,11 +6,8 @@ import Foundation
 /// class is shared: a change by hand goes to every element of that class on every board (`like` on the style
 /// messages). A mark gets the same choice in the marks column (`kelpCanvas.hooks.likeOf`).
 enum CanvasLayers {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, props = window.kelpProps; if (!K || !props) return;
           const name = e => e.getAttribute('data-title') || e.getAttribute('data-id') || e.tagName.toLowerCase()
             + (e.classList[0] ? '.' + e.classList[0] : '');

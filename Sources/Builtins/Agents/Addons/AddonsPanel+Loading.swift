@@ -3,20 +3,17 @@ import Core
 import DesignKit
 import KelpKit
 
-/// How the panel shows a read that is under way. A quick answer shows nothing. Past `Self.quiet`, a spinner takes the
-/// place of the chat's agent logo (on a first read, Loading takes the list's place), and the list is dimmed while it
-/// belongs to another chat. The spinner stays for at least `Self.held`, so it doesn't flicker. The answer crossfades in
-/// for another chat, and for the same chat a few rows that came or went move the others.
+/// How the panel shows a read that is under way, by the latency rule (`whileSlow`). A quick answer shows nothing. Past
+/// a second, a spinner takes the place of the chat's agent logo (on a first read, Loading takes the list's place), and
+/// the list is dimmed while it belongs to another chat. The spinner stays for at least `LoadingView.held`, so it
+/// doesn't flicker. The answer crossfades in for another chat, and for the same chat a few rows that came or went move
+/// the others.
 extension AddonsPanel {
-    static let quiet: Duration = .seconds(1)
-    static let held = LoadingView.held
-
-    /// Starts showing the read, but only once it has taken longer than `quiet`. `stale` means what is on screen
-    /// belongs to another chat or workspace.
+    /// Starts showing the read, but only once it has taken a second. `stale` means what is on screen belongs to
+    /// another chat or workspace.
     func beginBusy(stale: Bool) {
         busy?.cancel()
-        busy = Task { [weak self] in
-            do { try await Task.sleep(for: Self.quiet) } catch { return }
+        busy = whileSlow { [weak self] in
             guard let self else { return }
             busySince = .now
             if addons == nil {
@@ -32,10 +29,7 @@ extension AddonsPanel {
     /// Once the read has shown, waits out the rest of `held`, so the spinner doesn't flicker.
     func settle() async {
         busy?.cancel()
-        guard let since = busySince else { return }
-        let left = Self.held - Date.now.timeIntervalSince(since)
-        guard left > 0 else { return }
-        do { try await Task.sleep(for: .seconds(left)) } catch { return }   // a newer read cancelled this one
+        await held(since: busySince)
     }
 
     func endBusy() {

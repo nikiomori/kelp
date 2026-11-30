@@ -187,18 +187,6 @@ final class LSPManager {
     /// Returns once everything queued is on its way.
     func sent() async { await withCheckedContinuation { c in outbox.async { c.resume() } } }
 
-    /// Returns completions at a 1-based position, or none when the server can't say. Failures stay quiet, because
-    /// completions are offered while typing.
-    func completion(root: String, path: String, line: Int, column: Int) async -> [CodeCompletion] {
-        await app.quiet(LSPCompletion(root: root, path: path, line: line, column: column)) ?? []
-    }
-    func definition(root: String, path: String, line: Int, column: Int) async -> CodeLocation? {
-        await app.quiet(LSPDefinition(root: root, path: path, line: line, column: column)) ?? nil
-    }
-    func symbol(root: String, path: String, line: Int) async -> String? {
-        await app.quiet(LSPSymbol(root: root, path: path, line: line)) ?? nil
-    }
-
     /// Reports a missing server once per command and launch. The banner's button runs the server's `install` in a
     /// terminal tab.
     private func reportMissing(_ server: LanguageSpec.Server) {

@@ -86,12 +86,9 @@ final class HistoryWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         window.toolbarStyle = .unifiedCompact
         window.titleVisibility = .hidden   // the search needs the room; the title stays in the Window menu
         // A failed read over rows already listed keeps them, with a line over them saying so.
-        let content = NSStackView(views: [failure, sv])
-        content.orientation = .vertical
+        let content = bars(failure, sv)
         content.distribution = .fill
-        content.spacing = 0
         failure.setHuggingPriority(.defaultHigh, for: .vertical)
-        for view in [failure, sv] { view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true }
         window.contentView = content
         empty.place(in: content, under: table.headerView)   // under the columns' titles, not over them
         loading.place(in: content, under: table.headerView)

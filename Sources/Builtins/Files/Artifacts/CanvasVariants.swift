@@ -4,11 +4,8 @@ import Foundation
 /// click (Variations ×3…, Duplicate, Remove), and a board with variations (`"variant"` in canvas.json) and each of them
 /// get Keep and Three More Like This in theirs. Each goes to the tab as a message.
 enum CanvasVariants {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas; if (!K) return;
           const frames = [...document.querySelectorAll('.frame')];
           const boardOf = fr => fr.querySelector('iframe')?.dataset.board;

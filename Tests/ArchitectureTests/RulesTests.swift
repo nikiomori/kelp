@@ -272,7 +272,7 @@ import Testing
 /// count is a ceiling that holds both ways.
 @Test func emptyCatchesAreCounted() throws {
     let ceilings = [
-        "Daemon": 39, "Core": 17, "Builtins": 33, "KelpKit": 6, "DesignKit": 6, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
+        "Daemon": 39, "Core": 17, "Builtins": 31, "KelpKit": 6, "DesignKit": 6, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
         "Agents": 1, "LSPKit": 1, "GitKit": 1, "Integrations": 1
     ]
     let modules = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)

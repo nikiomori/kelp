@@ -137,6 +137,18 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     #expect(ghost?.layer?.animation(forKey: "opacity")?.duration == Motion.fast)
 }
 
+/// A bar that comes or goes fades as it does; asked for the state it is already in, it stays as it is, unfaded.
+@MainActor @Test(arguments: [(false, true, true), (true, false, true), (true, true, false), (false, false, false)])
+func aBarFadesOnlyWhenItComesOrGoes(wasHidden: Bool, hidden: Bool, fades: Bool) {
+    let bar = NSView()
+    bar.isHidden = wasHidden
+    let window = onScreen(bar)
+    defer { offScreen(window) }
+    bar.slide(hidden: hidden)
+    #expect(bar.isHidden == hidden)
+    #expect((bar.layer?.animation(forKey: kCATransition) != nil) == fades)
+}
+
 extension OneAtATime {
     /// What a wait shows stays up for a moment (`held`, shortened here), so an answer right behind it doesn't make it
     /// blink. A wait that showed nothing holds no answer up.

@@ -107,14 +107,15 @@ extension MarkdownTab {
                     let edit =
                         CanvasEdit.source(tweaks: built.tweaks, before: built.before, labels: labels)
                         + CanvasPresent.source(labels: labels)
-                        + CanvasAnchors.source(labels: anchors) + CanvasBoardStates.source
-                        + CanvasVariants.source(labels: variantLabels)
+                        + MarkdownTab.labeled(CanvasAnchors.body, anchors) + CanvasBoardStates.source
+                        + MarkdownTab.labeled(CanvasVariants.body, variantLabels)
                     let byHand =
                         CanvasEditMode.source(tokens: built.tokens, labels: editLabels)
-                        + CanvasLayers.source(labels: layerLabels) + CanvasEditMore.source(labels: layerLabels)
+                        + MarkdownTab.labeled(CanvasLayers.body, layerLabels)
+                        + CanvasEditMore.source(labels: layerLabels)
                     let handles =
                         CanvasHandles.source(animated: animatedNote, turned: turnedNote) + CanvasEditBar.source
-                        + CanvasCrop.source(labels: cropLabels) + CanvasTypeOver.source
+                        + MarkdownTab.labeled(CanvasCrop.body, cropLabels) + CanvasTypeOver.source
                     let dash = canvasView.dashboard ? [DashboardPage.source(noSource: noSource)] : []
                     return (
                         built.html,

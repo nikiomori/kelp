@@ -67,8 +67,7 @@ extension ArtifactActions {
                 let when = Date(timeIntervalSince1970: old.modified ?? old.created)
                 versions.add(when.formatted(date: .abbreviated, time: .shortened)) { open(old) }
             }
-            menu.addItem(withTitle: String(localized: "Earlier Versions"), action: nil, keyEquivalent: "").submenu =
-                versions
+            menu.add(String(localized: "Earlier Versions"), submenu: versions)
         }
         if let session = item.session.flatMap(app.session), session.status != .exited {
             menu.add(String(localized: "Show the Chat That Made It")) { app.workbench.focus(session: session.id) }
@@ -106,7 +105,7 @@ extension ArtifactActions {
         }
         if !keeping.allTags.isEmpty { tags.addItem(.separator()) }
         tags.add(String(localized: "New Tag…"), keeping.newTag)
-        menu.addItem(withTitle: String(localized: "Tags"), action: nil, keyEquivalent: "").submenu = tags
+        menu.add(String(localized: "Tags"), submenu: tags)
     }
 
     /// Export ›, with what the page's own ⋯ exports. The page opens beside to be drawn, and is written where the user

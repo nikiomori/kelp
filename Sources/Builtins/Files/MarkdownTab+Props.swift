@@ -90,7 +90,7 @@ extension MarkdownTab {
                 item.attributedTitle = NSAttributedString(string: family, attributes: [.font: face])
             }
         }
-        menu.addItem(withTitle: String(localized: "On This Mac"), action: nil, keyEquivalent: "").submenu = mac
+        menu.add(String(localized: "On This Mac"), submenu: mac)
         menu.add(String(localized: "Add Font…")) { [weak self] in self?.addFont(element) }
     }
 

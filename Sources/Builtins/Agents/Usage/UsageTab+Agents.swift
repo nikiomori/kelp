@@ -121,12 +121,7 @@ extension UsageReportView {
             case .tokens: { ($0.usage?.tokens ?? -1) < ($1.usage?.tokens ?? -1) }
             case .cost: { ($0.usage?.cost ?? -1) < ($1.usage?.cost ?? -1) }
             }
-        let places = Dictionary(lines.enumerated().map { ($1.id, $0) }) { a, _ in a }
-        return lines.sorted { left, right in
-            let (first, second) = order.ascending ? (left, right) : (right, left)
-            if before(first, second) { return true }
-            return before(second, first) ? false : (places[left.id] ?? 0) < (places[right.id] ?? 0)
-        }
+        return lines.sorted { order.ascending ? before($0, $1) : before($1, $0) }
     }
 
     /// A row's cells in the columns' order. While the logs are still read, grey placeholders stand in for the figures,

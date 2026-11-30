@@ -64,10 +64,7 @@ final class WorkMapController: NSViewController {
         scroll.backgroundColor = .textBackgroundColor
         tree.onActivate = { [weak self] in self?.activate($0) }
         tree.onHover = { [weak self] node, rect in self?.hover(node, rect) }
-        let column = NSStackView(views: [header, scroll])
-        column.orientation = .vertical
-        column.spacing = 0
-        for part in column.arrangedSubviews { part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        let column = bars(header, scroll)
         let root = NSView()
         root.pin(column)
         empty.place(in: root, under: header)

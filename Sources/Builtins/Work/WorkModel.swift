@@ -103,12 +103,14 @@ final class WorkModel {
         return (root as NSString).lastPathComponent
     }
 
+    /// The session's workspace on this Mac.
+    private var workspace: Worktree? {
+        session.flatMap(app.session)?.worktreeId.flatMap { id in app.worktrees.first { $0.id == id } }
+    }
+
     /// The project's folder on this Mac: the session's workspace (a remote one's local folder, not the host's path),
     /// else the work's root.
-    var localRoot: String? {
-        session.flatMap(app.session)?.worktreeId.flatMap { id in app.worktrees.first { $0.id == id }?.path }
-            ?? work?.root
-    }
+    var localRoot: String? { workspace?.path ?? work?.root }
 
     /// Where a project file is on this Mac: under the worktree it was touched in, when it was.
     func path(of place: AgentWork.Place) -> String? {
@@ -124,12 +126,11 @@ final class WorkModel {
     func open(_ place: AgentWork.Place, diff: Bool) {
         guard let session = session.flatMap(app.session), let workspace = session.worktreeId else { return }
         let file = path(of: place)
-        guard diff, showsDiff, let work else {
-            return _ = file.map { app.workbench.openBeside(TabURI.file($0), in: workspace) }
-        }
+        let beside = { [app] in _ = file.map { app.workbench.openBeside(TabURI.file($0), in: workspace) } }
+        guard diff, showsDiff, let work else { return beside() }
         guard let turn, work.turns.indices.contains(turn), turn < work.turns.count - 1 else {
             if let uri = diffURI(place, mark: nil) { return app.workbench.open(uri) }
-            return _ = file.map { app.workbench.openBeside(TabURI.file($0), in: workspace) }
+            return beside()
         }
         // An earlier turn's: the snapshot Kelp took when it began names it to the diff tab.
         let start = work.turns[turn].at, end = work.turns[turn + 1].at, id = session.id
@@ -138,9 +139,7 @@ final class WorkModel {
             // The oldest in the turn's window, as the daemon takes it for the turn's command changes.
             let mark = marks.last { $0.at >= start.addingTimeInterval(-5) && $0.at < end }
             // No snapshot of that turn: the file as it is.
-            guard let mark, let uri = self.diffURI(place, mark: mark) else {
-                return _ = file.map { app.workbench.openBeside(TabURI.file($0), in: workspace) }
-            }
+            guard let mark, let uri = self.diffURI(place, mark: mark) else { return beside() }
             app.workbench.open(uri)
         }
     }
@@ -183,9 +182,7 @@ final class WorkModel {
         switch place.kind {
         case .web: !place.name.contains(" ")
         case .tool: true
-        case .outside, .own:
-            work?.root
-                == session.flatMap(app.session)?.worktreeId.flatMap { id in app.worktrees.first { $0.id == id } }?.path
+        case .outside, .own: work?.root == workspace?.path
         default: false
         }
     }
@@ -201,8 +198,6 @@ final class WorkModel {
         case .tool: app.workbench.showPanel("addons")
         case .outside, .own:
             // A host's folder isn't on this Mac: its work's root is the host's path, not the workspace's folder here.
-            let workspace = session.flatMap(app.session)?.worktreeId.flatMap { id in app.worktrees.first { $0.id == id }
-            }
             guard let root = work?.root, root == workspace?.path else { return }
             let path = place.name.hasPrefix("~") ? NSHomeDirectory() + place.name.dropFirst() : place.name
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])

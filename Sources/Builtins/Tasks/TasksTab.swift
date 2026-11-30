@@ -84,13 +84,9 @@ final class TasksController: NSViewController {
         boardLoading.place(in: content)
         let root = NSView()
         // The bars over the rows are as tall as what they say, and take no room while hidden.
-        let bars = NSStackView(views: [failureBar, proposals])
-        bars.orientation = .vertical
-        bars.spacing = 0
-        bars.detachesHiddenViews = true
+        let bars = DesignKit.bars(failureBar, proposals)
         // With both bars hidden it takes no height, so the rows start at the top.
         bars.setHuggingPriority(.required, for: .vertical)
-        for part in [failureBar, proposals] { part.widthAnchor.constraint(equalTo: bars.widthAnchor).isActive = true }
         for part in [bar, sourceScroll, rule, bars, content] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
@@ -162,9 +158,7 @@ final class TasksController: NSViewController {
         sources.show(rows)
         let sections = TaskViews.sections(
             rows, model.source, find: model.find, projectName: model.projectName,
-            day: { day in
-                TaskRows.day(day)
-            })
+            day: { DaySections.title($0, now: Date()) })
         // Until the tab shows, the lines aren't asked for: no list says it's empty yet.
         let waiting = (model.waiting || !shown) && rows.isEmpty
         views.selectedSegment = model.board ? 1 : 0

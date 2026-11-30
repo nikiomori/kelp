@@ -17,15 +17,10 @@ extension FilesPanel {
 
     @objc private func showMore(_ sender: NSButton) {
         let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: "New Folder…"), action: #selector(newFolder), keyEquivalent: "")
-            .target =
-            self
-        menu.addItem(
-            withTitle: String(localized: "New from Template…"), action: #selector(newFromTemplate), keyEquivalent: ""
-        ).target = self
+        menu.add(String(localized: "New Folder…")) { [weak self] in self?.newFolder() }
+        menu.add(String(localized: "New from Template…")) { [weak self] in self?.newFromTemplate() }
         menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: "Collapse All"), action: #selector(collapseAll), keyEquivalent: "")
-            .target = self
+        menu.add(String(localized: "Collapse All")) { [weak self] in self?.collapseAll() }
         sender.popUpMenuBelow(menu)
     }
 

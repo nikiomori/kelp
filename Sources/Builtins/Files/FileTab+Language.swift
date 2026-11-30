@@ -73,8 +73,8 @@ extension FileTab {
         Task {
             let slow = whileSlow { bar?.showFinding() }
             await lspCaughtUp()
-            let found = await LSPManager.of(app).definition(
-                root: projectRoot, path: filePath, line: line, column: column)
+            let found =
+                await app.quiet(LSPDefinition(root: projectRoot, path: filePath, line: line, column: column)) ?? nil
             slow.cancel()
             await bar?.found()
             guard let loc = found else {
@@ -107,8 +107,7 @@ extension FileTab {
         if template.contains("${symbol}") {
             await lspCaughtUp()
             symbol =
-                await LSPManager.of(app).symbol(root: root, path: path, line: line)
-                ?? editor?.wordAtCursor ?? ""
+                (await app.quiet(LSPSymbol(root: root, path: path, line: line)) ?? nil) ?? editor?.wordAtCursor ?? ""
         }
         let inside = Paths.relative(path, to: root), relative = inside ?? path
         // A remote project's command runs on its host, so its paths are the host's paths.
