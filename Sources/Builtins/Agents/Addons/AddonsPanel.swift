@@ -101,22 +101,6 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         view = root
     }
 
-    /// The foot comes in and goes as `FailureBar` does: the list over it gives way and takes the room back (in two
-    /// thirds of the time), instead of jumping a bar's height.
-    func showFoot(_ on: Bool) {
-        guard foot.isHidden == on else { return }
-        foot.crossfade()
-        let host = view.window?.contentView
-        host?.layoutSubtreeIfNeeded()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = host == nil ? 0 : Motion.duration(on ? Motion.base : Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: on ? .easeOut : .easeIn)
-            ctx.allowsImplicitAnimation = true
-            foot.isHidden = !on
-            host?.layoutSubtreeIfNeeded()
-        }
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         track(owner: self) { [weak self] in
@@ -238,7 +222,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         let behind = items.contains { AddonGroups.behind($0) != nil }
         footNote.stringValue = AddonGroups.footNote(gone: gone)
         footNote.toolTip = gone.isEmpty ? nil : gone.joined(separator: "\n")
-        showFoot(shownChat != nil && (!gone.isEmpty || behind || items.contains(where: AddonGroups.waits)))
+        foot.slide(hidden: !(shownChat != nil && (!gone.isEmpty || behind || items.contains(where: AddonGroups.waits))))
         relist(settling: places)
     }
 

@@ -38,7 +38,7 @@ final class CIStatusRow: PointerControl {
         guard
             let run = latest.first(where: \.failed) ?? latest.first(where: { $0.status != "completed" }) ?? latest.first
         else {
-            showLine(false)
+            slide(hidden: true)
             return
         }
         let failing = run.failed
@@ -68,23 +68,7 @@ final class CIStatusRow: PointerControl {
             .joined(separator: "\n") + (place.isEmpty ? "" : "\n" + place)
             + String(localized: "\n\nClick to open CI Runs") + "\n" + CIRunLook.clickTip(run.url)
         setAccessibilityLabel([head, place].filter { !$0.isEmpty }.joined(separator: ", "))
-        showLine(true)
-    }
-
-    /// The line comes in and goes as `FailureBar` does: the changes under it slide down to make room and back up (in
-    /// two thirds of the time), instead of jumping a line when gh answers.
-    private func showLine(_ on: Bool) {
-        guard isHidden == on else { return }
-        crossfade()
-        let host = window?.contentView
-        host?.layoutSubtreeIfNeeded()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = host == nil ? 0 : Motion.duration(on ? Motion.base : Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: on ? .easeOut : .easeIn)
-            ctx.allowsImplicitAnimation = true
-            isHidden = !on
-            host?.layoutSubtreeIfNeeded()
-        }
+        slide(hidden: false)   // the changes under it make room, instead of jumping a line when gh answers
     }
 
     // The row is one click target, labels included.

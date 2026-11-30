@@ -35,6 +35,22 @@ extension NSView {
         layer?.add(transition, forKey: "crossfade")
     }
 
+    /// Hides or shows a bar in a stack view: it fades, and what is under it slides down to make room and back up when
+    /// it goes (in two thirds of the time), instead of jumping its height at once. Off screen it just changes.
+    public func slide(hidden: Bool) {
+        guard isHidden != hidden else { return }
+        crossfade()
+        let host = window?.contentView
+        host?.layoutSubtreeIfNeeded()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = host == nil ? 0 : Motion.duration(hidden ? Motion.fast : Motion.base)
+            ctx.timingFunction = CAMediaTimingFunction(name: hidden ? .easeIn : .easeOut)
+            ctx.allowsImplicitAnimation = true
+            isHidden = hidden
+            host?.layoutSubtreeIfNeeded()
+        }
+    }
+
     /// Slides what the view shows next in over what it showed, from the right (`forward`) or the left, as a list of
     /// another place comes in; under Reduce Motion the new content just shows. Call it right before swapping the
     /// content.
