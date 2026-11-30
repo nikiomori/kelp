@@ -261,20 +261,17 @@ enum TurnMenu {
 @MainActor
 final class Flash {
     private(set) var lit: Set<String> = []
-    private var timer: Timer?
+    private let out = Debounce()
 
     /// Lights `ids` (none with Reduce Motion), and calls `changed` now and when they go out.
     func start(_ ids: Set<String>, changed: @escaping @MainActor () -> Void) {
-        timer?.invalidate()
+        out.cancel()
         lit = Motion.reduced ? [] : ids
         changed()
         guard !lit.isEmpty else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: Motion.flash, repeats: false) { [weak self] _ in
-            // A timer scheduled on the main run loop fires on the main thread.
-            MainActor.assumeIsolated {
-                self?.lit = []
-                changed()
-            }
+        out.after(Motion.flash) { [weak self] in
+            self?.lit = []
+            changed()
         }
     }
 }
