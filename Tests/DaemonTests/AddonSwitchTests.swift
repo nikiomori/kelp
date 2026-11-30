@@ -108,6 +108,17 @@ import Testing
     }
 }
 
+/// Dropping a flag drops its value with it, every time it appears; a flag without a value, or with another value, stays.
+@Test(arguments: [
+    (["claude", "-c", "x", "--go", "-c", "x"], ["claude", "--go"]),
+    (["claude", "-c", "y", "-c"], ["claude", "-c", "y", "-c"]),
+    (["-c", "-c", "x"], ["-c"]),
+    ([String](), [String]())
+])
+func droppingAFlagTakesItsValue(argv: [String], left: [String]) {
+    #expect(SessionSetup.dropping(argv) { $0 == "-c" && $1 == "x" } == left)
+}
+
 /// A server's entry is read back for editing; only a skill of the person's own is moved or linked.
 @Test func entriesAreReadBackAndOnlyOwnSkillsMove() async throws {
     let w = try await world()
