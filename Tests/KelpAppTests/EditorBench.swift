@@ -97,6 +97,8 @@ extension OneAtATime {
             }
             var typing = 0.0
             let keys = 40
+            // All the main thread spent, the work between the timed calls too (a tree let go, a debounced backup).
+            let cpu0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             for _ in 0..<keys {
                 parsed = false
                 let k0 = Date()
@@ -106,11 +108,12 @@ extension OneAtATime {
                 for _ in 0..<400 where !parsed { try await Task.sleep(for: .milliseconds(5)) }
                 await drained()
             }
+            let cpu = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpu0) / 1e6 / Double(keys)
             print(
                 String(
                     format:
-                        "BENCH typing %@: %.2f ms a key on the main thread (keystroke and its pass %.2f, parse's coloring %.2f); opened in %.0f ms",
-                    name, (typing + parsing) / Double(keys), typing / Double(keys), parsing / Double(keys), open))
+                        "BENCH typing %@: %.2f ms a key on the main thread (keystroke and its pass %.2f, parse's coloring %.2f; main-thread CPU %.2f); opened in %.0f ms",
+                    name, (typing + parsing) / Double(keys), typing / Double(keys), parsing / Double(keys), cpu, open))
         }
     }
 

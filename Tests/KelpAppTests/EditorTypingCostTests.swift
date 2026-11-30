@@ -39,6 +39,26 @@ extension OneAtATime {
         #expect(try await waitFor(10) { e.highlighter?.waiting == false && e.colored != nil })
     }
 
+    /// In a long file the tree a parse replaces is freed on the parse's queue: freeing a 5 MB file's tree on the main
+    /// thread took most of a key's time there. It is still held while the new tree colors the screen, and goes after.
+    @Test func aLongFilesOldTreeIsFreedOffTheMainThread() async throws {
+        let line = "let value = 1 // one\n", lines = SyntaxHighlighter.syncLimit * 6 / 5 / line.utf16.count
+        let e = shown(String(repeating: line, count: lines), "freed.swift")
+        let h = try #require(e.highlighter)
+        #expect(try await waitFor(10) { !h.waiting && h.tree != nil })
+        weak var old = h.tree
+        var heldWhenColored: Bool?
+        let colors = h.parsed
+        h.parsed = {
+            heldWhenColored = old != nil
+            colors?()
+        }
+        e.textView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(try await waitFor(10) { heldWhenColored != nil })
+        #expect(heldWhenColored == true)
+        #expect(try await waitFor(10) { old == nil })   // freed, not kept
+    }
+
     /// The same look again (a setting read back, a tab's own wrap at open) leaves the text's attributes alone: they went
     /// over the whole of a 5 MB file each time.
     @Test func theSameLookAgainTouchesNoText() {
