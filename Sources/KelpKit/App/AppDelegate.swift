@@ -9,11 +9,13 @@ import WorkbenchKit
 /// Runs the app with these built-in extensions. The app's target lists them, so KelpKit names none. Never returns.
 @MainActor
 package func runApp(builtins: [Builtin]) -> Never {
+    launchMark("main")
     // Holding a key repeats it (j in vim, ← in an agent's prompt) instead of opening the accent picker, as in Terminal.
     UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
     // Kelp has its own tabs, so AppKit's window tabbing ("Show Tab Bar", "Merge All Windows") is turned off.
     NSWindow.allowsAutomaticWindowTabbing = false
     let delegate = AppDelegate(builtins: builtins)   // makes the app (`AppModel`) and hands it down
+    launchMark("model")
     NSApplication.shared.delegate = delegate
     NSApplication.shared.run()
     exit(0)
@@ -41,12 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let app = self.app
+        launchMark("didFinishLaunching")
         NSApp.setActivationPolicy(.regular)
         Self.watchHangs()
         LatinShortcuts.install()
         app.extensions.reload()
+        launchMark("extensions")
         app.themes.follow()
         main = MainWindowController(app: app)
+        launchMark("window made")
         // Started for a file from Finder, Kelp shows only that file's Mini window, and nothing else wakes until the
         // main window is asked for (`revealMain`).
         let miniOnly = (pendingOpens ?? []).contains(where: Self.isFile)
@@ -79,15 +84,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.extensions.watch()
         Task {
             await app.daemon.connect()
+            launchMark("connected")
             await app.noProject.ensure()   // connecting reloaded extensions, so disabled and allowed ones are known
             app.availability.refresh(force: true)
             if !miniOnly { await restoreWorkspaces() }
+            launchMark("restored")
             app.updates.sayInstalled()
             let early = pendingOpens ?? []
             pendingOpens = nil
             if !early.isEmpty { application(NSApp, open: early) }
         }
         NSApp.activate()
+        launchMark("launched")
         // Snapshots and the input they drive (KELP_CLICK, KELP_TYPE…) exist only in a debug build. In a release, any
         // program the user runs could start the real app and have it click its own Trust button.
         #if DEBUG

@@ -15,6 +15,7 @@ extension AppDelegate {
             app.settings.loaded
         } changed: { [weak self] loaded in
             guard loaded else { return }
+            launchMark("settings")
             DispatchQueue.main.async {
                 self?.showMain()
                 Self.afterFirstPaint(ThemeManager.warmTerminals)
@@ -26,7 +27,12 @@ extension AppDelegate {
         }
     }
 
-    func showMain() { if main.window?.isVisible != true { main.showWindow(nil) } }
+    func showMain() {
+        guard main.window?.isVisible != true else { return }
+        main.showWindow(nil)
+        launchMark("shown")
+        Self.afterFirstPaint { launchMark("first paint") }
+    }
 
     /// Runs `work` on the next turn, once Core Animation has committed what's on screen now (Core Animation's own
     /// observer runs before this one).

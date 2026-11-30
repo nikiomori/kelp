@@ -9,6 +9,7 @@
 # (median 66): 11 s and 120 ms, which the slowest run still keeps a quarter under. A local run under load may need
 # KELP_LAUNCH_BUDGET_MS / KELP_SWITCH_BUDGET_MS raised.
 set -eu
+export KELP_LAUNCH_TIMES=1   # each scene's log says when each step of its launch came
 out=${1:-/tmp/kelp-ui}
 mkdir -p "$out"
 home=$(mktemp -d /tmp/kui.XXXX)   # short: the daemon's socket path must fit in 104 bytes
@@ -43,7 +44,7 @@ scene() {
         exit 1
     fi
     took=$(($(now_ms) - started))
-    echo "$name: ok ($took ms)"
+    echo "$name: ok ($took ms) $(grep '^LAUNCH' "$out/$name.log" | sed 's/^LAUNCH //' | tr '\n' ',' )"
 }
 # Added by the app, as Add Project does: CI runs this as a launchd job, which the daemon holds to an agent's rules.
 scene start KELP_SNAPSHOT_SHEET="project=$repo"
