@@ -107,8 +107,7 @@ extension FileTab {
         if template.contains("${symbol}") {
             await lspCaughtUp()
             symbol =
-                await app.quiet(LSPSymbol(root: root, path: path, line: line)) ?? nil
-                ?? editor?.wordAtCursor ?? ""
+                (await app.quiet(LSPSymbol(root: root, path: path, line: line)) ?? nil) ?? editor?.wordAtCursor ?? ""
         }
         let inside = Paths.relative(path, to: root), relative = inside ?? path
         // A remote project's command runs on its host, so its paths are the host's paths.
