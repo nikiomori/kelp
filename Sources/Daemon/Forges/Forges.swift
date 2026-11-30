@@ -37,42 +37,43 @@ final class Forges: Sendable {
 
     static let linearKeyAccount = "linear-api-key"
 
-    /// The Linear client, or nil without an account. A keychain that can't be read now (because it is locked) throws,
-    /// with the reason.
-    var linear: LinearClient? {
-        get throws { try Keychain.find(Self.linearKeyAccount).map(LinearClient.init(apiKey:)) }
-    }
-
     /// Jira / Bitbucket credentials: one JSON blob each in the keychain.
     static let jiraAccount = "jira", bitbucketAccount = "bitbucket"
-    var jira: JiraClient? {
-        get throws {
-            guard let secret = try Keychain.find(Self.jiraAccount),
-                let fields = Log.store.attempt(
-                    "reading Jira's keychain item",
-                    { try JSONDecoder().decode([String: String].self, from: Data(secret.utf8)) }),
-                let site = fields["site"], let email = fields["email"], let token = fields["token"]
-            else { return nil }
-            return JiraClient(site: site, email: email, token: token)
-        }
-    }
-    var bitbucket: BitbucketClient? {
-        get throws {
-            guard let secret = try Keychain.find(Self.bitbucketAccount),
-                let fields = Log.store.attempt(
-                    "reading Bitbucket's keychain item",
-                    { try JSONDecoder().decode([String: String].self, from: Data(secret.utf8)) }),
-                let user = fields["user"], let token = fields["token"]
-            else { return nil }
-            return BitbucketClient(user: user, token: token)
-        }
-    }
     /// These read the keychain off the cooperative pool, because a locked login keychain can keep a caller waiting.
     /// Each returns nil when there is no account. A keychain that can't be read throws, so the failure isn't taken for
     /// "add credentials".
-    func linearClient() async throws -> LinearClient? { try await offloads.run { [self] in try linear } }
-    func jiraClient() async throws -> JiraClient? { try await offloads.run { [self] in try jira } }
-    func bitbucketClient() async throws -> BitbucketClient? { try await offloads.run { [self] in try bitbucket } }
+    func linearClient() async throws -> LinearClient? {
+        try await offloads.run { try Keychain.find(Self.linearKeyAccount).map(LinearClient.init(apiKey:)) }
+    }
+    func jiraClient() async throws -> JiraClient? {
+        guard let fields = try await fields(Self.jiraAccount, of: "Jira"),
+            let site = fields["site"], let email = fields["email"], let token = fields["token"]
+        else { return nil }
+        return JiraClient(site: site, email: email, token: token)
+    }
+    func bitbucketClient() async throws -> BitbucketClient? {
+        guard let fields = try await fields(Self.bitbucketAccount, of: "Bitbucket"),
+            let user = fields["user"], let token = fields["token"]
+        else { return nil }
+        return BitbucketClient(user: user, token: token)
+    }
+    /// The Bitbucket client and the workspace/repo slug of a folder whose repo is on Bitbucket. Without either it
+    /// throws `bitbucketNeedsCredentials`.
+    func bitbucket(_ path: String) async throws -> (client: BitbucketClient, slug: (workspace: String, repo: String)) {
+        guard let slug = try await offloads.run({ BitbucketClient.slug(cwd: path) }),
+            let client = try await bitbucketClient()
+        else { throw Self.bitbucketNeedsCredentials }
+        return (client, slug)
+    }
+    /// A keychain item's JSON fields, or nil without the item (or when it doesn't read as fields, which is logged).
+    private func fields(_ account: String, of name: String) async throws -> [String: String]? {
+        try await offloads.run {
+            guard let secret = try Keychain.find(account) else { return nil }
+            return Log.store.attempt(
+                "reading \(name)'s keychain item",
+                { try JSONDecoder().decode([String: String].self, from: Data(secret.utf8)) })
+        }
+    }
     /// Reads a client for work that runs on its own (an issue moved along with its PR). A keychain failure is logged,
     /// and the result is nil.
     private func client<C>(_ name: String, _ read: () async throws -> C?) async -> C? {
