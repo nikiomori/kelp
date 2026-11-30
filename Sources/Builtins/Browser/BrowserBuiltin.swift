@@ -78,12 +78,8 @@ extension Builtins {
         _ app: AppModel, _ id: String, _ title: String, when: @escaping @MainActor (BrowserTab) -> Bool = { _ in true },
         _ run: @escaping @MainActor (BrowserTab) -> Void
     ) -> CommandSpec {
-        CommandSpec(
-            id: id, title: title,
-            enabled: { (app.workbench.focusedContent as? BrowserTab).map { when($0.shownPage) } ?? false }
-        ) { _ in
-            guard let tab = app.workbench.focusedContent as? BrowserTab else { return NSSound.beep() }
-            run(tab.shownPage)
-        }
+        .front(
+            id: id, title: title, target: { (app.workbench.focusedContent as? BrowserTab)?.shownPage }, when: when,
+            run: run)
     }
 }

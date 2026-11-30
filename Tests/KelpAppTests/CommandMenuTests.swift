@@ -321,3 +321,15 @@ extension OneAtATime {
         #expect(bench.needingYouTarget() == nil && title() == "Show Agent Needing You")
     }
 }
+
+/// A command for what is in front is offered while something is there and `when` holds for it, and runs on it; with
+/// nothing in front it doesn't run.
+@MainActor @Test func aCommandForWhatIsInFrontRunsOnIt() {
+    for (front, holds, offered) in [(nil, true, false), (7, false, false), (7, true, true)] as [(Int?, Bool, Bool)] {
+        var ran: [Int] = []
+        let spec = CommandSpec.front(id: "t", title: "T", target: { front }, when: { _ in holds }) { ran.append($0) }
+        #expect(spec.enabled?() == offered)
+        spec.run([:])
+        #expect(ran == (front.map { [$0] } ?? []))
+    }
+}

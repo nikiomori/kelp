@@ -56,13 +56,10 @@ extension Builtins {
         _ app: AppModel, _ id: String, _ title: String, when: @escaping @MainActor (String) -> Bool = { _ in true },
         _ run: @escaping @MainActor (String) -> Void
     ) -> CommandSpec {
-        @MainActor func front() -> String? {
+        let front: @MainActor () -> String? = {
             guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "host" else { return nil }
             return TabURI.body(uri)
         }
-        return CommandSpec(id: id, title: title, enabled: { front().map { when($0) } ?? false }) { _ in
-            guard let host = front() else { return NSSound.beep() }
-            run(host)
-        }
+        return .front(id: id, title: title, target: front, when: when, run: run)
     }
 }

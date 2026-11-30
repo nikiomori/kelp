@@ -87,14 +87,11 @@ extension Builtins {
         _ app: AppModel, _ id: String, _ title: String, when: @escaping @MainActor (VMInfo) -> Bool = { _ in true },
         _ run: @escaping @MainActor (VMInfo) -> Void
     ) -> CommandSpec {
-        @MainActor func front() -> VMInfo? {
+        let front: @MainActor () -> VMInfo? = {
             guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "vm" else { return nil }
             return Machines.machineList(app).first { $0.machine.name == TabURI.body(uri) }
         }
-        return CommandSpec(id: id, title: title, enabled: { front().map { when($0) } ?? false }) { _ in
-            guard let info = front() else { return NSSound.beep() }
-            run(info)
-        }
+        return .front(id: id, title: title, target: front, when: when, run: run)
     }
 }
 

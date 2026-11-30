@@ -134,18 +134,12 @@ extension Builtins {
         _ app: AppModel, _ id: String, _ title: String, _ key: String? = nil,
         shown: @escaping @MainActor (DatabaseTab) -> NSView, _ run: @escaping @MainActor (DatabaseTab) -> Void
     ) -> CommandSpec {
-        CommandSpec(
-            id: id, title: title, key: key,
-            enabled: {
-                (app.workbench.focusedContent as? DatabaseTab).map {
-                    let button = shown($0)
-                    return !button.isHiddenOrHasHiddenAncestor && (button as? NSControl)?.isEnabled != false
-                } ?? false
-            }
-        ) { _ in
-            guard let tab = app.workbench.focusedContent as? DatabaseTab else { return NSSound.beep() }
-            run(tab)
-        }
+        .front(
+            id: id, title: title, key: key, target: { app.workbench.focusedContent as? DatabaseTab },
+            when: {
+                let button = shown($0)
+                return !button.isHiddenOrHasHiddenAncestor && (button as? NSControl)?.isEnabled != false
+            }, run: run)
     }
 }
 
