@@ -75,7 +75,8 @@ extension DiffViewController {
         guard let root = app.worktree(worktreeId)?.path else { return }
         app.workbench.open(TabURI.file(root + "/" + path, line: line))
     }
-    private func fileOp<M: RPCMethod>(_ method: M) {
+    /// Asks the daemon for `method`, then shows the diff again.
+    func fileOp<M: RPCMethod>(_ method: M) {
         Task {
             await app.call(method)
             await load()
@@ -89,7 +90,7 @@ extension DiffViewController {
         guard rows.indices.contains(row) else { return }
         if let (path, line) = shownLine(row) { return lineItems(menu, row, path, line) }
         guard case .comment(let comment) = rows[row] else { return }
-        func state(_ title: String, _ s: String) { menu.add(title) { [weak self] in self?.setComment(comment.id, s) } }
+        func state(_ title: String, _ s: String) { menu.add(title) { [weak self] in self?.fileOp(CommentSetState(id: comment.id, state: s)) } }
         if comment.state != .resolved { state(String(localized: "Mark Resolved"), "resolved") }
         if comment.state != .open { state(String(localized: "Reopen"), "open") }
     }
@@ -149,14 +150,6 @@ extension DiffViewController {
         let numbers = shown.filter { $0.0 == file }.compactMap(\.1.newLine)
         guard let first = numbers.min(), let last = numbers.max() else { return nil }
         return (file, first...last)
-    }
-
-    private func setComment(_ id: String, _ state: String) {
-        let set = CommentSetState(id: id, state: state)
-        Task {
-            await app.call(set)
-            await load()
-        }
     }
 
     /// The agent that findings go to (`FileActions.pickAgent`). It is never a reviewer, because findings go to the
