@@ -34,14 +34,9 @@ enum NodeTree {
     static func nodes(
         project: WorkNode, outside: [AgentWork.Place], opened: Set<String>, budget: Int = budget
     ) -> [MapNode] {
-        var strict = false
-        var out = build(project, outside: outside, opened: opened, strict: false)
+        let loose = build(project, outside: outside, opened: opened, strict: false)
         // Past the budget, read-only folders fold whatever their size, and edited folders keep only their edits.
-        if out.filter(isLeaf).count > budget {
-            strict = true
-            out = build(project, outside: outside, opened: opened, strict: strict)
-        }
-        return out
+        return loose.filter(isLeaf).count > budget ? build(project, outside: outside, opened: opened, strict: true) : loose
     }
 
     private static func isLeaf(_ node: MapNode) -> Bool {
@@ -126,7 +121,6 @@ enum NodeTree {
         CGPoint]
     {
         var children: [String: [String]] = [:], depth: [String: Int] = [:]
-        let byId = Dictionary(nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for node in nodes { if let parent = node.parent { children[parent, default: []].append(node.id) } }
         func setDepth(_ id: String, _ level: Int) {
             guard depth[id] == nil else { return }   // a cycle can't be, but must not overflow the stack if it were
@@ -157,7 +151,7 @@ enum NodeTree {
             return mid
         }
         for top in children[agentId] ?? [] {
-            if byId[top]?.id == outsideId { y += step / 2 }
+            if top == outsideId { y += step / 2 }
             _ = place(top)
         }
         let tops = (children[agentId] ?? []).compactMap { at[$0]?.y }
