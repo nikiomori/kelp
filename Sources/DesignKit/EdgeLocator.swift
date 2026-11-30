@@ -18,7 +18,9 @@ public final class EdgeLocator: PointerControl {
     public private(set) var arrowName = ""
     private var pending: Edge?
     let wait = Debounce()
-    private let glass = FloatingCard.capsuleGlass(radius: EdgeLocator.height / 2)
+    /// The glass, made the first time the capsule shows: every list has a locator that mostly never shows, and a glass
+    /// view takes about a millisecond and a SwiftUI graph of its own to make.
+    private(set) var glass: NSView?
     /// The grey the pointer brings, over the glass and under the icons, because a fill behind the glass wouldn't show.
     private let sheen = NSView()
     private let icon = NSImageView()
@@ -31,7 +33,6 @@ public final class EdgeLocator: PointerControl {
         sheen.wantsLayer = true
         sheen.layer?.cornerRadius = Self.height / 2
         sheen.layer?.cornerCurve = .continuous
-        pin(glass)
         pin(sheen)
         icon.imageScaling = .scaleProportionallyUpOrDown
         arrow.symbolConfiguration = .chrome(Metrics.iconSmall)
@@ -107,6 +108,17 @@ public final class EdgeLocator: PointerControl {
     }
 
     private func show(at edge: Edge) {
+        if glass == nil {
+            let made = FloatingCard.capsuleGlass(radius: Self.height / 2)
+            made.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(made, positioned: .below, relativeTo: sheen)   // under the sheen and the icons, as it was
+            NSLayoutConstraint.activate([
+                made.topAnchor.constraint(equalTo: topAnchor), made.bottomAnchor.constraint(equalTo: bottomAnchor),
+                made.leadingAnchor.constraint(equalTo: leadingAnchor),
+                made.trailingAnchor.constraint(equalTo: trailingAnchor)
+            ])
+            glass = made
+        }
         places.values.forEach(NSLayoutConstraint.deactivate)
         NSLayoutConstraint.activate(places[edge] ?? [])
         self.edge = edge
