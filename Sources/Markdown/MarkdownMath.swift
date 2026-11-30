@@ -7,6 +7,11 @@ import Foundation
 /// Limit: code is skipped when fenced or in backticks, not when indented by four spaces.
 struct MarkdownMath {
     private(set) var formulas: [(tex: String, display: Bool)] = []
+    /// The three ways a formula opens at a `$`, made once a page and only for a page with a `$`: a regex literal is
+    /// parsed again each time it's evaluated, and each `$` of the page tried all three.
+    private lazy var backticked = /\$`([^`]+)`\$/
+    private lazy var displayed = /\$\$(.+?)\$\$/
+    private lazy var inlined = /\$((?:\\.|[^\\$])+?)\$(?!\d)/
 
     /// Returns `md` with each formula replaced by a mark. A `$$` block keeps its line count (blank lines after its
     /// mark) for `marking`.
@@ -97,11 +102,11 @@ struct MarkdownMath {
 
     /// Reads a formula opening at `chars[start]` (a `$`): its TeX, whether it is `$$`, and where the text goes on.
     /// `$…$` opens before a non-space and closes after a non-space, not before a digit, so "$5 and $6" stays money.
-    private func formula(_ chars: [Character], at start: Int) -> (String, Bool, Int)? {
+    private mutating func formula(_ chars: [Character], at start: Int) -> (String, Bool, Int)? {
         let text = String(chars[start...])
-        if let match = text.prefixMatch(of: /\$`([^`]+)`\$/) { return (String(match.1), false, start + match.0.count) }
-        if let match = text.prefixMatch(of: /\$\$(.+?)\$\$/) { return (String(match.1), true, start + match.0.count) }
-        guard let match = text.prefixMatch(of: /\$((?:\\.|[^\\$])+?)\$(?!\d)/),
+        if let match = text.prefixMatch(of: backticked) { return (String(match.1), false, start + match.0.count) }
+        if let match = text.prefixMatch(of: displayed) { return (String(match.1), true, start + match.0.count) }
+        guard let match = text.prefixMatch(of: inlined),
             match.1.first?.isWhitespace == false, match.1.last?.isWhitespace == false
         else { return nil }
         return (String(match.1), false, start + match.0.count)
