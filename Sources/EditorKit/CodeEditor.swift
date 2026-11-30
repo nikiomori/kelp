@@ -117,9 +117,9 @@ public final class CodeEditor: NSObject {
     let language: CodeLanguage
     /// The editor's own undo manager, so ⌘Z undoes this file's edits, not the last edit in whichever tab.
     private let undo = UndoManager()
-    /// The latest edit, piece by piece, as the old text had it: where in its line each piece began, and what it took
-    /// out and put in. Nil when the edit wasn't described (an undo's, or text set from disk).
-    public private(set) var lastEdit: [(column: Int, removed: String, inserted: String)]?
+    /// The latest edit, piece by piece from the bottom, as the old text had it. Nil when the edit wasn't described (an
+    /// undo's, or text set from disk).
+    public private(set) var lastEdit: [EditPiece]?
     /// True while setting text that was on disk, so there is no change event and the line count is already known.
     private var loading = false
     private var described = false
@@ -361,7 +361,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
     func willReplace(_ ranges: [NSRange], with texts: [String]) {
         if !loading { nextEditWillReplace(ranges, with: texts) }
         let string = textView.string as NSString
-        var pieces: [(column: Int, removed: String, inserted: String)] = []
+        var pieces: [EditPiece] = []
         // Goes from the bottom, so each edit's offsets still hold for the next.
         for (range, replacement) in zip(ranges, texts).reversed() {
             highlighter?.willReplace(range, with: replacement, in: string, lines: &lineIndex)
@@ -369,7 +369,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
             lineCount += replacement.utf16.lazy.filter { $0 == 10 }.count - removed.utf16.lazy.filter { $0 == 10 }.count
             marked = marked.compactMap { Self.moved($0, by: range, to: (replacement as NSString).length) }
             let lineStart = lineIndex.start(ofLine: lineIndex.line(at: range.location, in: string), in: string) ?? 0
-            pieces.append((range.location - lineStart, removed, replacement))
+            pieces.append((range.location, range.location - lineStart, removed, replacement))
         }
         lastEdit = pieces
         described = true

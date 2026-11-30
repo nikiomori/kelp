@@ -64,13 +64,21 @@ private let twoConflicts = """
     #expect(e.text.contains("||||||| base") && !bar.bar.isHidden)
 }
 
-/// A keystroke reads the file for conflicts again only when there are some, or it could make or break a marker line: a
-/// marker's character or a line break in it, or within a line's first eight characters (they tell a marker).
+/// A keystroke reads the file for conflicts again only when there are some, or it could make a marker line: a marker's
+/// character or a line break in it, or a line it left within its first eight characters (they tell a marker) that now
+/// reads as one. Typing at the start of an ordinary line reads nothing more than that line.
 @MainActor @Test func aKeystrokeLooksForConflictsOnlyWhereItCouldMakeOne() {
-    #expect(!ConflictBar.couldMark((column: 20, removed: "", inserted: "a")))
-    #expect(ConflictBar.couldMark((column: 20, removed: "", inserted: "=")))
-    #expect(ConflictBar.couldMark((column: 20, removed: "\r\n", inserted: "")))
-    #expect(ConflictBar.couldMark((column: 3, removed: "x", inserted: "")))
+    let text = "let a\n<<<<<<< ours\n" as NSString
+    for (piece, at, marks) in [
+        ((location: 20, column: 20, removed: "", inserted: "a"), 2, false),
+        ((location: 20, column: 20, removed: "", inserted: "="), 2, true),
+        ((location: 20, column: 20, removed: "\r\n", inserted: ""), 2, true),
+        ((location: 3, column: 3, removed: "x", inserted: ""), 3, false),   // in "let a"
+        ((location: 0, column: 0, removed: "x", inserted: ""), 6, true),   // "x<<<<<<< ours" lost its x
+        ((location: 9, column: 9, removed: "", inserted: "s"), 15, false)   // past the eighth character
+    ] as [(CodeEditor.EditPiece, Int, Bool)] {
+        #expect(ConflictBar.couldMark(piece, in: text, at: at) == marks, "\(piece)")
+    }
     let e = CodeEditor(
         text: "x<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> feature\n", url: URL(fileURLWithPath: "/c.txt"))
     let bar = ConflictBar(editor: e)
@@ -81,4 +89,12 @@ private let twoConflicts = """
     e.textView.replace([NSRange(location: 0, length: 1)], with: [""])   // the x before the marker goes: a conflict
     bar.edited(e.lastEdit)
     #expect(!bar.bar.isHidden)
+    // Two carets: what the upper one took out moves the lower one's line up, and it is still found there.
+    let two = CodeEditor(
+        text: String(repeating: "a", count: 30) + "\nx<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> f\n",
+        url: URL(fileURLWithPath: "/d.txt"))
+    let twoBar = ConflictBar(editor: two)
+    two.textView.replace([NSRange(location: 0, length: 30), NSRange(location: 31, length: 1)], with: ["", ""])
+    twoBar.edited(two.lastEdit)
+    #expect(!twoBar.bar.isHidden)
 }

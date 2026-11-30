@@ -69,17 +69,27 @@ final class ConflictBar {
     }
 
     /// Called after a keystroke. It reads the conflicts again only when there are conflicts to follow, or when the edit
-    /// could have made or broken a marker line, because otherwise each keystroke would read all of a 5 MB file.
-    func edited(_ edit: [(column: Int, removed: String, inserted: String)]?) {
-        guard conflicts.isEmpty, let edit, !edit.contains(where: Self.couldMark) else { return refresh() }
+    /// could have made a marker line, because otherwise each keystroke would read all of a 5 MB file.
+    func edited(_ edit: [CodeEditor.EditPiece]?) {
+        guard conflicts.isEmpty, let edit, let editor else { return refresh() }
+        let text = editor.text as NSString
+        var shift = 0   // what the pieces above added, as they run from the bottom
+        for piece in edit.reversed() {
+            if Self.couldMark(piece, in: text, at: piece.location + shift) { return refresh() }
+            shift += piece.inserted.utf16.count - piece.removed.utf16.count
+        }
     }
 
-    /// Returns whether one piece of an edit can change which lines are conflict markers. A marker line is recognised by
-    /// its first eight characters, so a piece further along the line matters only if it holds a marker character or a
-    /// line break.
-    static func couldMark(_ piece: (column: Int, removed: String, inserted: String)) -> Bool {
-        piece.column <= 8
-            || [piece.removed, piece.inserted].contains { $0.contains { $0.isNewline || "<|=>".contains($0) } }
+    /// Returns whether one piece of an edit, now at `location` of `text`, could have made a marker line: a marker's
+    /// character or a line break in what it took out or put in, or, within a line's first eight characters (they tell
+    /// a marker), a line that now reads as one.
+    static func couldMark(_ piece: CodeEditor.EditPiece, in text: NSString, at location: Int) -> Bool {
+        if [piece.removed, piece.inserted].contains(where: { $0.contains { $0.isNewline || "<|=>".contains($0) } }) {
+            return true
+        }
+        guard piece.column <= 8 else { return false }
+        guard location <= text.length else { return true }   // the edit isn't where it says: read it all
+        return MergeConflict.marker(text, text.lineRange(for: NSRange(location: location, length: 0))) != nil
     }
 
     /// Updates the label to the conflict the caret is at.

@@ -60,7 +60,7 @@ struct MergeConflict: Equatable {
     }
 
     /// Returns "<", "|", "=" or ">" when the line is that marker, and nil otherwise.
-    private static func marker(_ string: NSString, _ line: NSRange) -> Character? {
+    static func marker(_ string: NSString, _ line: NSRange) -> Character? {
         guard line.length >= 7 else { return nil }
         let head = string.substring(with: NSRange(location: line.location, length: 7))
         guard let first = head.first, ["<", "|", "=", ">"].contains(first), head.allSatisfy({ $0 == first }) else {

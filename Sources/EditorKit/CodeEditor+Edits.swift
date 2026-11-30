@@ -3,6 +3,9 @@ import AppKit
 /// VS Code's editing commands. Their keys are on the Selection menu and are on only while an editor has the focus
 /// (`focused`). A key the shell uses too (⌘D, ⌘[ ⌘]) reaches the editor first, through the file tab (EditorBox).
 extension CodeEditor {
+    /// One piece of an edit (`lastEdit`): where it began, in the text and in its line, and what it took out and put in.
+    public typealias EditPiece = (location: Int, column: Int, removed: String, inserted: String)
+
     /// The editor whose text view has the focus in the key window.
     public static var focused: CodeEditor? {
         all.allObjects.first { editor in
