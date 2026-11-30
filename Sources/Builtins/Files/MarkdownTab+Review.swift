@@ -51,4 +51,9 @@ extension MarkdownTab {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do { return String(decoding: try encoder.encode(value), as: UTF8.self) } catch { return "null" }
     }
+
+    /// A page script's `body` run with its labels as `L`.
+    nonisolated static func labeled(_ body: String, _ labels: [String: String]) -> String {
+        "(function (L) {\n" + body + "\n})(\(js(labels)));"
+    }
 }

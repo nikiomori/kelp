@@ -6,11 +6,8 @@ import Foundation
 /// dragged or typed), Spring (a bounce) or Wiggle (a count and a size), and tiles of ready ones. Spring and wiggle are
 /// written as CSS `linear()`, sampled, so the page needs no script. A choice goes to the tab as `ease`.
 enum CanvasMotionKeys {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, props = window.kelpProps; if (!K || !props || !window.kelpMotion) return;
           let curve = null;   // { id, at } while the curve is open
           const presets = [['Linear', 'linear'], ['Out', 'ease-out'], ['In Out', 'ease-in-out'],

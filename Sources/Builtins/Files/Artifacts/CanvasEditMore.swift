@@ -6,10 +6,10 @@ import Foundation
 /// (`attribute`), layout as styles, both by hand like any change in Edit.
 enum CanvasEditMore {
     static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));" + CanvasTokens.source(labels: labels)
-            + CanvasAccess.source(labels: labels) + CanvasBoardWidth.source(labels: labels)
-            + CanvasLinks.source(labels: labels) + CanvasLanguages.source(labels: labels) + CanvasObjects.source
-            + CanvasCharts.source(labels: labels) + CanvasData.source(labels: labels)
+        MarkdownTab.labeled(body, labels) + CanvasTokens.source(labels: labels)
+            + CanvasAccess.source(labels: labels) + MarkdownTab.labeled(CanvasBoardWidth.body, labels)
+            + CanvasLinks.source(labels: labels) + MarkdownTab.labeled(CanvasLanguages.body, labels) + CanvasObjects.source
+            + MarkdownTab.labeled(CanvasCharts.body, labels) + MarkdownTab.labeled(CanvasData.body, labels)
             + CanvasMulti.source(labels: labels)
     }
 

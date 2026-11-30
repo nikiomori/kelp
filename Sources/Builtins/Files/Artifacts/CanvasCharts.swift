@@ -4,11 +4,8 @@ import Foundation
 /// its menu (`kelpChartNumbers`), sends its rows (`chartData`); once they are saved, the agent is asked to draw it
 /// again from them.
 enum CanvasCharts {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas; if (!K) return;
           const numbers = (board, chart) => {
             const table = chart?.querySelector('table'); if (!table) return false;

@@ -55,7 +55,7 @@ extension MarkdownTab {
     /// The scripts a motion page is drawn with: Kelp's player at the frame rate chosen, back at the time it showed.
     func motionScripts(at: Double) -> [String] {
         [
-            MotionPage.source(fps: motionStudio.fps), CanvasMotionKeys.source(labels: motionKeyLabels),
+            MotionPage.source(fps: motionStudio.fps), MarkdownTab.labeled(CanvasMotionKeys.body, motionKeyLabels),
             "window.kelpMotion?.seek(\(at))"
         ]
     }

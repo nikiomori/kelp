@@ -5,11 +5,8 @@ import Foundation
 /// Again takes the next click on an element as the mark's new target, its note and its history kept. Built on
 /// `CanvasEdit`'s hooks (`kelpCanvas.hooks`).
 enum CanvasAnchors {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, M = window.kelpMarks; if (!K || !K.hooks || !M) return;
           const hooks = K.hooks, where = hooks.where, draw = hooks.draw;
           let repointing = null;

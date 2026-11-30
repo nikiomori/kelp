@@ -4,11 +4,8 @@ import Foundation
 /// chosen (text, or a picture's address). Once drawn, the page asks for the files (`rowsNeed`) and Kelp gives their
 /// rows (`kelpSetRows`). Edit's From Data chooses the table (`rowsTable`), the column (`rowsField`) and the row shown.
 enum CanvasData {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, props = window.kelpProps; if (!K) return;
           let rows = {}, at = 1;   // each file's rows (names first), and the row shown
           const kept = new Map();   // what an element showed before a row was put in it

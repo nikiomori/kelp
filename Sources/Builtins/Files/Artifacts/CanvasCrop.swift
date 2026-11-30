@@ -5,11 +5,8 @@ import Foundation
 /// moves the cut over the picture. A bar under it offers Free, 16:9, 1:1, 4:5 and Reset; Esc or ↩ ends. What shows is
 /// the element's `clip-path: inset(top right bottom left)` in percent, written once the crop ends (`styles`).
 enum CanvasCrop {
-    static func source(labels: [String: String]) -> String {
-        "(function (L) {\n" + body + "\n})(\(MarkdownTab.js(labels)));"
-    }
-
-    private static let body = """
+    /// Its script, `L` its labels (`MarkdownTab.labeled`).
+    static let body = """
           const K = window.kelpCanvas, props = window.kelpProps; if (!K || !props) return;
           const layer = K.el('div', 'kelp-crop');
           layer.style.display = 'none';
