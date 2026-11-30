@@ -49,14 +49,7 @@ extension VMService {
             remove(folder(name).file(entry))
         }
         step(vm, .starting)
-        Task.detached {
-            switch vm.kind {
-            case .macos: await self.makeMac(vm, ipsw: source)
-            case .android: await self.makeAndroid(vm)
-            case .ios: await self.makeIOS(vm)
-            case .linux: if let image = VMImage.named(vm.image) { await self.make(vm, image, raw: source) }
-            }
-        }
+        beginMaking(vm, from: source)
     }
 
     /// Ends the programs still working in the machine's folder (downloads, an installer, an emulator). They outlive the

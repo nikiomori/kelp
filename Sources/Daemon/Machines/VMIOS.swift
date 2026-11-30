@@ -37,11 +37,7 @@ extension VMService {
                         "CODE_SIGNING_ALLOWED=NO", "-quiet"
                     ], limit: 1200)
             }
-            try next(machine, .starting)
-            try await blocking {
-                try startHelper(machine)
-                try check(ask(machine.name, .init(op: .start), wait: 620))
-            }
+            try await boot(machine)
         }
     }
 

@@ -9,7 +9,7 @@ extension VMService {
     /// signed in, with Remote Login on. Then Kelp connects over SSH with that password once, to add Kelp's key, sudo
     /// without a password and a screen that never sleeps. With `given`, the user's own restore image is installed as it
     /// is and left where it is.
-    func makeMac(_ machine: VMMachine, ipsw given: URL? = nil) async {
+    func makeMac(_ machine: VMMachine, ipsw given: URL?) async {
         await making(machine) {
             var ipsw = given ?? images, version = given?.deletingPathExtension().lastPathComponent ?? ""
             if given == nil {
@@ -32,11 +32,7 @@ extension VMService {
                 _ = try run([helper, "--install", folder(machine.name).path, image.path], limit: 3600)
             }
             if given == nil { remove(ipsw) }   // Kelp's download (over 20 GB) goes; the user's own stays
-            try next(machine, .firstBoot)
-            try await blocking {
-                try startHelper(machine)
-                try check(ask(machine.name, .init(op: .start), wait: 1800))
-            }
+            try await boot(machine, .firstBoot, wait: 1800)
             try next(machine, .lettingIn)
             try await blocking {
                 try letKelpIn(machine)
