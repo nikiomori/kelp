@@ -80,16 +80,10 @@ extension TasksViewController {
             case .issue(let issue): ("#\(issue.number)  \(issue.title)", "")
             case .task(let task): (task.task.title, task.place)
             }
-        let t1 = NSTextField(labelWithString: title)
-        t1.font = .ui(TextSize.row)   // a list's row, as a pull request's in Issues & PRs
-        t1.lineBreakMode = .byTruncatingTail
-        let t2 = NSTextField(labelWithString: sub)
-        t2.font = .ui(TextSize.caption)
-        t2.textColor = .secondaryLabelColor
-        t2.lineBreakMode = .byTruncatingTail
-        // The fields give way to the stack's insets, so a title that doesn't fit is cut there, not pushed out past the
-        // line under it.
-        for field in [t1, t2] { field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        // A list's row, as a pull request's in Issues & PRs. The fields give way to the stack's insets, so a title that
+        // doesn't fit is cut there, not pushed out past the line under it.
+        let t1 = NSTextField.label(title, font: .ui(TextSize.row))
+        let t2 = NSTextField.label(sub, font: .ui(TextSize.caption), color: .secondaryLabelColor)
         let stack = NSStackView(views: [t1, t2])
         stack.orientation = .vertical
         stack.alignment = .leading
