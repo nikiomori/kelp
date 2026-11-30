@@ -407,3 +407,17 @@ extension AppOfItsOwn {
         #expect(section()?.accessibilityHelp() == "Expand")
     }
 }
+
+/// Only a pull that stopped on conflicts goes to the agent; a push's or a fetch's failure, and a pull's for another
+/// reason, are left to the caller.
+@MainActor @Test func onlyAPullStoppedOnConflictsIsOfferedToTheAgent() {
+    let app = AppModel(builtins: [])
+    for (ops, error, offered) in [
+        ([.pull], "CONFLICT (content): Merge conflict in a.txt", true),
+        ([.pull, .push], "Automatic merge failed; fix conflicts", true),
+        ([.pull], "fatal: couldn't find remote ref", false),
+        ([.push], "conflict", false), ([.fetch], "conflict", false)
+    ] as [([GitRemoteOp.Step], String, Bool)] {
+        #expect(GitSync.offerConflicts(app, error, ops, "w") == offered)
+    }
+}
