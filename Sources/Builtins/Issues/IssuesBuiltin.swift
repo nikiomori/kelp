@@ -101,9 +101,7 @@ private final class LivePanel { weak var controller: CIRunsController? }
 private func ciCommand(_ ci: LivePanel, _ id: String, _ title: String, _ what: CIRunsController.Command)
     -> CommandSpec
 {
-    CommandSpec(id: id, title: title, enabled: { ci.controller?.command(what) != nil }) { _ in
-        if let run = ci.controller?.command(what) { run() } else { NSSound.beep() }
-    }
+    .front(id: id, title: title, target: { ci.controller?.command(what) }) { $0() }
 }
 
 /// The pull request or issue in the focused tab.

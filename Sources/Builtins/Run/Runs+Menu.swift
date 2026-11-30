@@ -77,10 +77,12 @@ extension Runs {
                 return
             }
             Task {
-                row.install
-                    ? await self.start(
+                if row.install {
+                    await self.start(
                         wid, row.id, self.app.workbench.sized(RunStart(worktreeId: wid, id: row.id), split: .down))
-                    : await self.start(choice: row.id, in: wid)
+                } else {
+                    await self.start(choice: row.id, in: wid)
+                }
             }
         }
         defer {

@@ -25,7 +25,9 @@ struct DatabasePanelRows {
         case .activity(let count):
             let who = only.flatMap { app.session($0) }.map { app.catalog.name($0.agent) } ?? String(localized: "all")
             return turned(
-                SectionHeading(String(localized: "Activity"), count: count, open: activityOpen, trailing: [small(who)]),
+                SectionHeading(
+                    String(localized: "Activity"), count: count, open: activityOpen,
+                    trailing: [DatabaseSheet.small(who)]),
                 key)
         }
     }
@@ -290,7 +292,7 @@ struct DatabasePanelRows {
     /// The row under a database whose migrations aren't all applied: "2 migrations not applied", in grey, because
     /// Kelp only shows it.
     func migrations(_ count: Int) -> NSView {
-        let said = small(String(localized: "\(DatabaseMigrations.count(count)) not applied"))
+        let said = DatabaseSheet.small(String(localized: "\(DatabaseMigrations.count(count)) not applied"))
         return line([said, NSView()], inset: Self.inCard + 19 + Metrics.gap, trailing: Self.inCard)
     }
 
@@ -322,9 +324,6 @@ struct DatabasePanelRows {
         return image
     }
 
-    private func small(_ text: String) -> NSTextField {
-        NSTextField.label(text, font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    }
     /// A count on the capsule every list's section has, as Source Control's does.
     private func capsule(_ n: Int) -> CountCapsule {
         let capsule = CountCapsule()

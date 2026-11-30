@@ -134,6 +134,17 @@ package struct CommandSpec: Identifiable {
     /// Whether the command's menu item can be chosen now (Stop only while something runs); nil means always.
     let enabled: (@MainActor () -> Bool)?
     let run: @MainActor ([String: JSONValue]) -> Void
+
+    /// A command for the thing in front (`target`), enabled while there is one and `when` holds for it; with none it
+    /// beeps.
+    package static func front<T>(
+        id: String, title: String, key: String? = nil, target: @escaping @MainActor () -> T?,
+        when: @escaping @MainActor (T) -> Bool = { _ in true }, run: @escaping @MainActor (T) -> Void
+    ) -> CommandSpec {
+        CommandSpec(id: id, title: title, key: key, enabled: { target().map { when($0) } ?? false }) { _ in
+            if let thing = target() { run(thing) } else { NSSound.beep() }
+        }
+    }
 }
 
 /// One setting in Settings and settings.json.

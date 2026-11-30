@@ -168,23 +168,11 @@ final class SyncPopover: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        track(owner: self) { [weak self] in
-            self.flatMap { $0.app.latest(GitEvent.self, $0.folder) }
-        } changed: { [weak self] _ in
-            self?.update()
-        }
         track(owner: self) { [app, wid] in
-            GitSync.state(app).running[wid]
-        } changed: { [weak self] _ in
-            self?.update()
-        }
-        track(owner: self) { [weak self] in
-            self.flatMap { $0.app.latest(CIEvent.self, $0.folder) }
-        } changed: { [weak self] _ in
-            self?.update()
-        }
-        track(owner: self) { [app] in
-            app.settings[SettingKeys.ciPopover]
+            let folder = app.gitKey(wid)
+            return Values(
+                app.latest(GitEvent.self, folder), GitSync.state(app).running[wid], app.latest(CIEvent.self, folder),
+                app.settings[SettingKeys.ciPopover])
         } changed: { [weak self] _ in
             self?.update()
         }

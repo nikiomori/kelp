@@ -135,15 +135,4 @@ extension SourceControlController {
         layoutGraph()
         if changed { rebuildChanges() }
     }
-
-    /// Pulls and pushes each repository that has something to move (the daemon skips the others).
-    func syncSeveral() {
-        guard let wid = worktreeId, !busy else { return }
-        Task {
-            let error = await GitSync.run(app, wid, [.pull, .push], title: String(localized: "Syncing…"))
-            if let error { Banner.show(error, style: .error) }
-            finish(String(localized: "Synced"), ok: error == nil, quiet: true, in: wid)
-            reloadAll()
-        }
-    }
 }

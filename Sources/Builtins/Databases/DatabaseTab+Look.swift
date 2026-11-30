@@ -22,9 +22,4 @@ extension DatabaseTab {
     }
 
     private static let log = Logger.kelp("databases")
-
-    /// The order a table's rows were read in last.
-    func keptOrder(_ table: String) -> [(column: String, ascending: Bool)] {
-        keptLook(table)?.orders.map { ($0.column, $0.ascending) } ?? []
-    }
 }

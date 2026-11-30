@@ -324,33 +324,11 @@ final class GraphView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         if let through {
-            for lane in through {
-                let path = NSBezierPath()
-                path.move(to: NSPoint(x: Self.x(lane), y: 0))
-                path.line(to: NSPoint(x: Self.x(lane), y: bounds.height))
-                path.lineWidth = 1.5
-                Self.color(lane).setStroke()
-                path.stroke()
-            }
+            for lane in through { segment([lane, lane], from: 0, to: bounds.height, color: Self.color(lane)) }
             return
         }
         guard let commit else { return }
         let mid = min(bounds.height, CommitCell.lineHeight) / 2   // on the commit's words, above its branch line
-        func segment(_ lanes: [Int], from y0: CGFloat, to y1: CGFloat, color: NSColor) {
-            guard lanes.count == 2 else { return }
-            let x0 = Self.x(lanes[0]), x1 = Self.x(lanes[1]), path = NSBezierPath()
-            path.move(to: NSPoint(x: x0, y: y0))
-            if x0 == x1 {
-                path.line(to: NSPoint(x: x1, y: y1))
-            } else {
-                path.curve(
-                    to: NSPoint(x: x1, y: y1), controlPoint1: NSPoint(x: x0, y: (y0 + y1) / 2),
-                    controlPoint2: NSPoint(x: x1, y: (y0 + y1) / 2))
-            }
-            path.lineWidth = 1.5
-            color.setStroke()
-            path.stroke()
-        }
         for l in commit.top { segment(l, from: 0, to: mid, color: Self.color(l[0])) }
         for lanes in commit.bottom {
             segment(lanes, from: mid, to: bounds.height, color: Self.color(lanes.count == 2 ? lanes[1] : commit.lane))
@@ -367,5 +345,22 @@ final class GraphView: NSView {
             col.setFill()
             NSBezierPath(ovalIn: NSRect(x: center - 3.5, y: mid - 3.5, width: 7, height: 7)).fill()
         }
+    }
+
+    /// A line from `lanes[0]` at `y0` to `lanes[1]` at `y1`: straight down in one lane, curving between two.
+    private func segment(_ lanes: [Int], from y0: CGFloat, to y1: CGFloat, color: NSColor) {
+        guard lanes.count == 2 else { return }
+        let x0 = Self.x(lanes[0]), x1 = Self.x(lanes[1]), path = NSBezierPath()
+        path.move(to: NSPoint(x: x0, y: y0))
+        if x0 == x1 {
+            path.line(to: NSPoint(x: x1, y: y1))
+        } else {
+            path.curve(
+                to: NSPoint(x: x1, y: y1), controlPoint1: NSPoint(x: x0, y: (y0 + y1) / 2),
+                controlPoint2: NSPoint(x: x1, y: (y0 + y1) / 2))
+        }
+        path.lineWidth = 1.5
+        color.setStroke()
+        path.stroke()
     }
 }

@@ -27,18 +27,13 @@ extension Builtins {
     fileprivate static func artifactCommand(_ app: AppModel, _ id: String, _ title: String, key: String? = nil)
         -> CommandSpec
     {
-        let button: @MainActor () -> NSControl? = {
-            (app.workbench.focusedContent as? FileTab)?.markdown?.artifactBar?.button(for: id)
-        }
-        return CommandSpec(
+        .front(
             id: id, title: title, key: key,
-            enabled: { button().map { !$0.isHiddenOrHasHiddenAncestor && $0.isEnabled } ?? false }
-        ) { _ in
-            guard let control = button(), !control.isHiddenOrHasHiddenAncestor, control.isEnabled else {
-                return NSSound.beep()
+            target: {
+                (app.workbench.focusedContent as? FileTab)?.markdown?.artifactBar?.button(for: id)
+                    .flatMap { !$0.isHiddenOrHasHiddenAncestor && $0.isEnabled ? $0 : nil }
             }
-            control.sendAction(control.action, to: control.target)
-        }
+        ) { $0.sendAction($0.action, to: $0.target) }
     }
 
     /// View, Mark or Edit on the agent's page in front, as its bar's switch does.

@@ -26,10 +26,8 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
     var runs: [DatabaseRun] = []
     var agentName: String?
     var editable = false
-    var onEdit: (_ column: Int, _ value: String?) -> Void = { _, _ in }
-    var onFollow: (_ table: String, _ column: String, _ value: String) -> Void = { _, _, _ in }
-    var onRun: (DatabaseRun) -> Void = { _ in }
-    var onAsk: () -> Void = {}
+    /// The tab the column is in, which takes its edits and opens what is picked here.
+    weak var tab: DatabaseTab?
 
     override init() {
         super.init()
@@ -129,9 +127,9 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
 
     private func rowField(_ index: Int, _ name: String, _ value: String?, _ column: DatabaseSchema.Column?) -> NSView {
         // A long name truncates in its middle; the type stays whole at the right edge.
-        let title = small(name)
+        let title = DatabaseSheet.small(name)
         title.lineBreakMode = .byTruncatingMiddle
-        let kind = small(
+        let kind = DatabaseSheet.small(
             [column?.type.lowercased(), column?.primary == true ? "key" : nil].compactMap { $0 }
                 .joined(separator: " · "))
         kind.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -142,7 +140,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         if let target = column?.target, let value {
             let words = "\(value) → \(target.table)"
             let link = PointerButton.link(words, font: .uiMono(TextSize.caption)) { [weak self] in
-                self?.onFollow(target.table, target.column, value)
+                self?.tab?.follow(target.table, target.column, value)
             }
             link.lineBreakMode = .byTruncatingMiddle
             parts.append(link)
@@ -172,7 +170,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         let old = row.values.indices.contains(text.tag) ? row.values[text.tag] : nil
         let typed = text.stringValue
         guard typed != DatabaseDetails.readable(old) else { return }   // JSON is shown laid out, so that is no change
-        onEdit(text.tag, typed.isEmpty && old == nil ? nil : typed)
+        tab?.editFromDetails(text.tag, typed.isEmpty && old == nil ? nil : typed)
     }
 
     // MARK: Agent
@@ -185,7 +183,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         }
         for run in runs.prefix(20) {
             let sql = PointerButton(title: run.sql.split(whereSeparator: \.isNewline).joined(separator: " ")) {
-                [weak self] in self?.onRun(run)
+                [weak self] in Task { await self?.tab?.leave(to: .run(run.id)) }
             }
             sql.font = .uiMono(TextSize.caption)
             sql.lineBreakMode = .byTruncatingTail
@@ -193,11 +191,11 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
             sql.widthAnchor.constraint(lessThanOrEqualToConstant: Self.width - 2 * Metrics.inset).isActive = true
             // A finished run's outcome ends with its time; the other states' words carry none.
             let when = run.state == .done ? "" : shortAgo(run.at) + " · "
-            add(box([small(when + DatabasePanelRows.outcome(run)), sql]))
+            add(box([DatabaseSheet.small(when + DatabasePanelRows.outcome(run)), sql]))
         }
         if let agentName {
             let ask = ClosureButton(title: String(localized: "Ask \(agentName) About This Table")) { [weak self] in
-                self?.onAsk()
+                if let tab = self?.tab, let table = tab.mode.table { tab.askAbout(table) }
             }
             ask.controlSize = .small
             add(padded(ask))
@@ -213,7 +211,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         text.font = mono ? .uiMono(TextSize.caption) : .ui(TextSize.row)
         text.isSelectable = true
         text.preferredMaxLayoutWidth = Self.width - 2 * Metrics.inset
-        return box([small(title), text])
+        return box([DatabaseSheet.small(title), text])
     }
 
     /// Views one under another, inset from the panel's edges.
@@ -231,10 +229,6 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
         box.edgeInsets = NSEdgeInsets(
             top: Metrics.gapWide, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
         return box
-    }
-
-    private func small(_ s: String) -> NSTextField {
-        .label(s, font: .ui(TextSize.caption), color: .secondaryLabelColor)
     }
 
     /// Returns JSON indented, and any other value as it is.

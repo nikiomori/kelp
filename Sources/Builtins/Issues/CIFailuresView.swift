@@ -39,9 +39,9 @@ final class CIFailuresView: NSView {
                 FailureRow(
                     failure, open: { [weak self] in self?.onOpen?(failure) },
                     fix: { [weak self] in self?.onFix?(failure) })
-            } + (report.more > 0 ? [Self.caption(String(localized: "\(report.more) more in the log"))] : [])
+            } + (report.more > 0 ? [Self.label(String(localized: "\(report.more) more in the log"))] : [])
         list.setViews(
-            (rows.isEmpty ? Self.ending(report) : Self.count(report) + rows) + (note.map { [Self.caption($0)] } ?? []),
+            (rows.isEmpty ? Self.ending(report) : Self.count(report) + rows) + (note.map { [Self.label($0)] } ?? []),
             in: .top)
         for row in list.arrangedSubviews {
             row.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -2 * Metrics.gap).isActive = true
@@ -53,7 +53,7 @@ final class CIFailuresView: NSView {
     private static func count(_ report: CIRuns.Report) -> [NSView] {
         let failed = report.failures.filter { $0.test != nil }.count + report.more
         guard failed > 0, let tests = report.tests else { return [] }
-        return [caption(String(localized: "\(failed) of \(tests) tests failed"))]
+        return [label(String(localized: "\(failed) of \(tests) tests failed"))]
     }
 
     /// "Exit 137", then what the job printed last.
@@ -64,26 +64,19 @@ final class CIFailuresView: NSView {
             $0 > 128 ? String(localized: "Exit \($0): stopped by signal \($0 - 128)") : String(localized: "Exit \($0)")
         }
         let lines = report.lastLines.isEmpty ? nil : report.lastLines.joined(separator: "\n")
-        return [head.map { caption($0) }, lines.map { mono($0, color: .secondaryLabelColor) }].compactMap { $0 }
+        return [head.map { label($0) }, lines.map { label($0, font: .uiMono(TextSize.caption)) }].compactMap { $0 }
     }
 
-    /// A grey line under a failure. A sentence wraps onto the next line rather than losing its middle; a `name` (a file
-    /// and its line) loses its middle, as in Finder.
-    fileprivate static func caption(_ text: String, name: Bool = false) -> NSTextField {
+    /// A line under a failure, grey unless `color` says. A sentence wraps onto the next line rather than losing its
+    /// middle; a `name` (a file and its line) loses its middle, as in Finder.
+    fileprivate static func label(
+        _ text: String, font: NSFont = .ui(TextSize.caption), color: NSColor = .secondaryLabelColor, name: Bool = false
+    ) -> NSTextField {
         let label = name ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
-        label.font = .ui(TextSize.caption)
-        label.textColor = .secondaryLabelColor
-        label.isSelectable = false
-        if name { label.lineBreakMode = .byTruncatingMiddle }
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return label
-    }
-
-    fileprivate static func mono(_ text: String, color: NSColor) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .uiMono(TextSize.caption)
+        label.font = font
         label.textColor = color
         label.isSelectable = false
+        if name { label.lineBreakMode = .byTruncatingMiddle }
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }
@@ -120,8 +113,8 @@ private final class FailureRow: PointerControl {
             : failure.file.map { file in ((file as NSString).lastPathComponent + (failure.line.map { ":\($0)" } ?? ""))
             } ?? failure.suite
         let body =
-            (place.map { [CIFailuresView.caption($0, name: true)] } ?? [])
-            + failure.messages.map { CIFailuresView.mono($0, color: .textRed) }
+            (place.map { [CIFailuresView.label($0, name: true)] } ?? [])
+            + failure.messages.map { CIFailuresView.label($0, font: .uiMono(TextSize.caption), color: .textRed) }
         let text = NSStackView(views: body)
         text.orientation = .vertical
         text.alignment = .leading

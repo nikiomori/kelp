@@ -89,9 +89,7 @@ extension Builtins {
         _ runs: Runs, _ id: String, _ title: String, when: @escaping @MainActor (ServedPage) -> Bool = { _ in true },
         _ act: @escaping @MainActor (ServedPage, String) -> Void
     ) -> CommandSpec {
-        CommandSpec(id: id, title: title, enabled: { runs.frontPage.map { when($0.page) } ?? false }) { _ in
-            if let front = runs.frontPage { act(front.page, front.workspace) } else { NSSound.beep() }
-        }
+        .front(id: id, title: title, target: { runs.frontPage }, when: { when($0.page) }) { act($0.page, $0.workspace) }
     }
 
     /// The file tab in front (only a file's tab has a file), or a beep when there is none.

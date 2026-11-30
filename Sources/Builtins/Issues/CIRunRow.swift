@@ -164,11 +164,7 @@ enum CIRow {
     static func line(_ mark: NSView, _ name: String, font: NSFont, color: NSColor, right: String?) -> (
         cell: NSView, time: NSTextField?
     ) {
-        let label = NSTextField(labelWithString: name)
-        label.font = font
-        label.textColor = color
-        label.lineBreakMode = .byTruncatingTail
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let label = NSTextField.label(name, font: font, color: color)
         guard let right else { return (row([mark, label]), nil) }
         let time = NSTextField(labelWithString: right)
         time.font = .uiDigits(TextSize.caption)
