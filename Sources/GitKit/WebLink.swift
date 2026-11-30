@@ -53,39 +53,29 @@ extension Git {
         let encoded = file.split(separator: "/").map {
             $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0)
         }.joined(separator: "/")
-        let base = "https://\(host)/\(repo)"
-        switch Forge.of(remote: remote) {
-        case .gitlab:
-            return "\(base)/-/blob/\(sha)/\(encoded)"
-                + (lines.map { $0.count == 1 ? "#L\($0.lowerBound)" : "#L\($0.lowerBound)-\($0.upperBound)" } ?? "")
-        case .bitbucket:
-            return "\(base)/src/\(sha)/\(encoded)"
-                + (lines.map { $0.count == 1 ? "#lines-\($0.lowerBound)" : "#lines-\($0.lowerBound):\($0.upperBound)" }
-                    ?? "")
-        case .github:
-            return "\(base)/blob/\(sha)/\(encoded)"
-                + (lines.map { $0.count == 1 ? "#L\($0.lowerBound)" : "#L\($0.lowerBound)-L\($0.upperBound)" } ?? "")
-        }
+        let (blob, line, range) =
+            switch Forge.of(remote: remote) {
+            case .gitlab: ("/-/blob", "#L", "-")
+            case .bitbucket: ("/src", "#lines-", ":")
+            case .github: ("/blob", "#L", "-L")
+            }
+        let anchor = lines.map { line + "\($0.lowerBound)" + ($0.count == 1 ? "" : range + "\($0.upperBound)") }
+        return "https://\(host)/\(repo)\(blob)/\(sha)/\(encoded)" + (anchor ?? "")
     }
 
     /// The repository's home, CI, pull/merge requests and issues on its site.
     public static func webPages(remote: String) -> GitWebPages.Pages? {
         guard let (host, repo) = webRepo(remote) else { return nil }
         let base = "https://\(host)/\(repo)", forge = Forge.of(remote: remote)
-        switch forge {
-        case .gitlab:
-            return .init(
-                forge: forge.rawValue, repo: base, ci: base + "/-/pipelines", pulls: base + "/-/merge_requests",
-                issues: base + "/-/issues")
-        case .bitbucket:
-            return .init(
-                forge: forge.rawValue, repo: base, ci: base + "/pipelines", pulls: base + "/pull-requests",
-                issues: base + "/issues")
-        case .github:
-            return .init(
-                forge: forge.rawValue, repo: base, ci: base + "/actions", pulls: base + "/pulls",
-                issues: base + "/issues")
-        }
+        let (ci, pulls) =
+            switch forge {
+            case .gitlab: ("/-/pipelines", "/-/merge_requests")
+            case .bitbucket: ("/pipelines", "/pull-requests")
+            case .github: ("/actions", "/pulls")
+            }
+        return .init(
+            forge: forge.rawValue, repo: base, ci: base + ci, pulls: base + pulls,
+            issues: base + (forge == .gitlab ? "/-/issues" : "/issues"))
     }
 
     /// `git@github.com:o/r.git`, `ssh://git@host:22/o/r`, `https://user@host/o/r.git` → (host, "o/r").
