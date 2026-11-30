@@ -54,11 +54,12 @@ enum ResultText {
     /// null; the rest are strings. A column's type says which are numbers: without one (a query's rows), a column is of
     /// numbers when every value is written as JSON writes one, so a zip code with its leading zero stays text.
     static func json(_ columns: [String], _ rows: [[String?]], types: [String?] = []) -> String {
+        let number = jsonNumber   // made once: a regex literal is parsed again each time it's evaluated
         let numbers = Set(
             columns.indices.filter { index in
                 if types.indices.contains(index), let type = types[index] { return ResultGrid.isNumber(type) }
                 let values = rows.compactMap { $0.indices.contains(index) ? $0[index] : nil }
-                return !values.isEmpty && values.allSatisfy { $0.wholeMatch(of: jsonNumber) != nil }
+                return !values.isEmpty && values.allSatisfy { $0.wholeMatch(of: number) != nil }
             })
         let objects = rows.map { row -> [String: Any] in
             var object: [String: Any] = [:]
@@ -67,8 +68,8 @@ enum ResultText {
                     object[name] = NSNull()
                     continue
                 }
-                if numbers.contains(i), let number = exactNumber(value) {
-                    object[name] = number
+                if numbers.contains(i), let exact = exactNumber(value, number) {
+                    object[name] = exact
                 } else if value.first == "{" || value.first == "[", let parsed = parsedJSON(value) {
                     object[name] = parsed
                 } else {
@@ -89,7 +90,7 @@ enum ResultText {
 
     /// The number a cell's text is, written with every digit it has, or nil for one JSON has no number for (NaN,
     /// Infinity, 1e999) or that has more digits than a decimal keeps: those stay text.
-    private static func exactNumber(_ value: String) -> NSDecimalNumber? {
+    private static func exactNumber(_ value: String, _ jsonNumber: Regex<Substring>) -> NSDecimalNumber? {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
         guard trimmed.wholeMatch(of: jsonNumber) != nil,
             trimmed.prefix(while: { $0 != "e" && $0 != "E" }).filter(\.isNumber).drop(while: { $0 == "0" }).count <= 38,

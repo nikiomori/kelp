@@ -105,6 +105,16 @@ private func db(
     #expect(ResultText.tsv(["a", "b"], [["1", nil]]) == "a\tb\n1\tNULL")
 }
 
+/// A column of numbers costs about what a column of words does to copy as JSON: each value was checked against a regex
+/// parsed again for it, twice, which made a few thousand rows take seconds.
+@MainActor @Test func manyNumbersCopyAsJSONWithoutParsingTheirPatternEach() {
+    let numbers = (0..<5_000).map { ["\($0).5"] }, words = (0..<5_000).map { ["word \($0)"] }
+    let clock = ContinuousClock()
+    let counted = clock.measure { _ = ResultText.json(["n"], numbers) }
+    let worded = clock.measure { _ = ResultText.json(["w"], words) }
+    #expect(counted < worded * 10, "\(counted) against \(worded)")
+}
+
 /// The panel's rows in order: a copy under the database it's of, a stopped one's problem and the migrations it hasn't
 /// applied under it, All My Databases
 /// by group (a folded group shows only its card), and what was found leaves out the rest.
@@ -133,7 +143,8 @@ private func db(
     }
     #expect(
         names(list.rows) == [
-            "project 2", "shop", "problem shop", "migrations shop 2", "shop_fix", "use false", "heading library(2)", "group Work 1",
+            "project 2", "shop", "problem shop", "migrations shop 2", "shop_fix", "use false", "heading library(2)",
+            "group Work 1",
             "lib loose"
         ])
     list.find = "dev"
@@ -184,7 +195,8 @@ private func db(
 /// A batch's risk shows on the card too: the daemon reads one for several statements as for one.
 @MainActor @Test func theAskCardSaysABatchsRisk() {
     let card = DatabaseAskCard(app: AppModel(), session: "s", worktree: "w")
-    let run = DatabaseRun(id: "r", database: "shop", sql: "DELETE FROM orders; DELETE FROM items", session: "s",
+    let run = DatabaseRun(
+        id: "r", database: "shop", sql: "DELETE FROM orders; DELETE FROM items", session: "s",
         at: Date(), state: .asks)
     var rows = QueryResult(id: "r", columns: [], rows: [], total: 0, ms: 0)
     rows.statements = [

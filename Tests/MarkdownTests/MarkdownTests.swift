@@ -303,6 +303,15 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
     #expect(marked.contains("data-line=\"5\""))
 }
 
+/// A page of prices renders about as fast as one without the signs: each `$` tried three regexes parsed again for it.
+@Test func manyDollarSignsRenderWithoutParsingThePatternsEach() {
+    let money = String(repeating: "It costs $5 and $10.\n\n", count: 1_000)
+    let plain = money.replacingOccurrences(of: "$", with: "USD ")
+    let clock = ContinuousClock()
+    let priced = clock.measure { _ = r(money) }, worded = clock.measure { _ = r(plain) }
+    #expect(priced < worded * 3 / 2, "\(priced) against \(worded)")
+}
+
 @Test func mathOnlyWhenThereIsAFormula() {
     #expect(MarkdownHTML.math(for: r("No math, $5.")) == nil)
     let page = MarkdownHTML.math(for: r("$x^2$"))
