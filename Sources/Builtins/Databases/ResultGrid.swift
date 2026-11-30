@@ -171,7 +171,8 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         let before = orders, was = orders.first { $0.column == name }
         if !adding { orders.removeAll { $0.column != name } }
         switch was {
-        case let order? where order.ascending: orders = orders.map { $0.column == name ? .init(column: name, ascending: false) : $0 }
+        case let order? where order.ascending:
+            orders = orders.map { $0.column == name ? .init(column: name, ascending: false) : $0 }
         case .some: orders.removeAll { $0.column == name }
         case nil: orders.append(.init(column: name, ascending: true))
         }

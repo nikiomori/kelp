@@ -25,7 +25,9 @@ struct DatabasePanelRows {
         case .activity(let count):
             let who = only.flatMap { app.session($0) }.map { app.catalog.name($0.agent) } ?? String(localized: "all")
             return turned(
-                SectionHeading(String(localized: "Activity"), count: count, open: activityOpen, trailing: [DatabaseSheet.small(who)]),
+                SectionHeading(
+                    String(localized: "Activity"), count: count, open: activityOpen,
+                    trailing: [DatabaseSheet.small(who)]),
                 key)
         }
     }

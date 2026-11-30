@@ -25,7 +25,10 @@ extension DiffViewController {
             views.insert(box, at: 0)
             let actions: [(String, @MainActor () -> Void)] = [
                 (String(localized: "Fix This One"), { [weak self] in self?.send([diffComment.id]) }),
-                (String(localized: "Dismiss"), { [weak self] in self?.fileOp(CommentSetState(id: diffComment.id, state: "resolved")) })
+                (
+                    String(localized: "Dismiss"),
+                    { [weak self] in self?.fileOp(CommentSetState(id: diffComment.id, state: "resolved")) }
+                )
             ]
             for (title, run) in actions {
                 views.append(TextButton(title) { run() })

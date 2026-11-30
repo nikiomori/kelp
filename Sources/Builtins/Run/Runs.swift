@@ -274,7 +274,7 @@ final class Runs: NSObject, NSMenuDelegate {
 
             """
         Task {
-        // The file is made only when there's none. Making one that's there fails, and it opens as it is.
+            // The file is made only when there's none. Making one that's there fails, and it opens as it is.
             _ = await app.tryCall(FilesCreate(path: path, text: keys))
             app.workbench.open(TabURI.file(path))
         }

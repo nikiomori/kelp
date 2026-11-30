@@ -90,7 +90,9 @@ extension DiffViewController {
         guard rows.indices.contains(row) else { return }
         if let (path, line) = shownLine(row) { return lineItems(menu, row, path, line) }
         guard case .comment(let comment) = rows[row] else { return }
-        func state(_ title: String, _ s: String) { menu.add(title) { [weak self] in self?.fileOp(CommentSetState(id: comment.id, state: s)) } }
+        func state(_ title: String, _ s: String) {
+            menu.add(title) { [weak self] in self?.fileOp(CommentSetState(id: comment.id, state: s)) }
+        }
         if comment.state != .resolved { state(String(localized: "Mark Resolved"), "resolved") }
         if comment.state != .open { state(String(localized: "Reopen"), "open") }
     }
