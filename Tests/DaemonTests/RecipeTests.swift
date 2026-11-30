@@ -62,7 +62,8 @@ import Testing
         Recipes.render("commitPlan", config: own, vars: vars) == "Inspect the staged changes\n\nUse ticket numbers.")
     let positioned = RepoConfig.parse("recipe.commitPlan: {messageInstructions} Inspect {scope}")
     #expect(
-        Recipes.render("commitPlan", config: positioned, vars: vars) == "Use ticket numbers. Inspect the staged changes")
+        Recipes.render("commitPlan", config: positioned, vars: vars) == "Use ticket numbers. Inspect the staged changes"
+    )
 }
 
 /// The frame can't be closed from inside in another case or spacing, and a CI check's name is framed too.

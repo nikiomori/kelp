@@ -10,7 +10,7 @@ import KelpKit
 final class AgentCommitControls {
     let logo: IconButton
     let chevron: IconButton
-    let picker = NSPopover()
+    var picker: NSPopover?
     let corner: NSStackView
     let mark = StatusMark(.row)
     let working = NSTextField(labelWithString: "")

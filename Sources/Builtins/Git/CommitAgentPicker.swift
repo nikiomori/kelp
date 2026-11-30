@@ -12,6 +12,8 @@ final class CommitAgentPicker: NSViewController {
     private var discovery: Task<Void, Never>?
     let writer = NSPopUpButton(), model = NSPopUpButton()
     private let loading = NSProgressIndicator.small()
+    /// The pop-ups' column: wide enough for a provider-qualified model ID.
+    private static let choiceWidth: CGFloat = 255
 
     init(source: SourceControlController, agents: [AgentManifest], selected: AgentManifest) {
         self.source = source
@@ -42,15 +44,15 @@ final class CommitAgentPicker: NSViewController {
             [NSTextField(labelWithString: modelLabel), model]
         ])
         grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 1).width = 255
+        grid.column(at: 1).width = Self.choiceWidth
         let edit = TextButton(String(localized: "Edit Commit Prompt…"), target: self, action: #selector(editPrompt))
         let footer = NSStackView(views: [edit, loading])
         let stack = NSStackView(views: [grid, footer])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Metrics.gapWide
-        stack.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
+        let inset = Metrics.popoverInset
+        stack.edgeInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
         view = stack
         loadModels()
         preferredContentSize = stack.fittingSize
@@ -109,10 +111,12 @@ final class CommitAgentPicker: NSViewController {
         guard let item = model.selectedItem, let source else { return }
         if item.tag == -1 {
             let initial = source.model(for: selected) ?? ""
-            source.agentUI.picker.performClose(nil)
+            source.agentUI.picker?.performClose(nil)
             Task { [selected] in
-                guard let id = await prompt(
-                    String(localized: "Model ID"), selected.name, initial: initial, action: String(localized: "Save"))
+                guard
+                    let id = await prompt(
+                        String(localized: "Model ID"), selected.name, initial: initial,
+                        action: String(localized: "Save"))
                 else { return }
                 source.chooseCommitWriter(selected, model: id.trimmingCharacters(in: .whitespacesAndNewlines))
             }
@@ -122,7 +126,7 @@ final class CommitAgentPicker: NSViewController {
     }
 
     @objc private func editPrompt() {
-        source?.agentUI.picker.performClose(nil)
+        source?.agentUI.picker?.performClose(nil)
         source?.editCommitPrompt()
     }
 }

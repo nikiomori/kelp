@@ -47,7 +47,8 @@ extension AgentsModels: Handled {
         if source == .kiro, read(["whoami"]) == nil { return [] }
         guard let args = source.args else {
             guard let home = AgentHome.dir(agent, env: env),
-                let settings = Data(head: 4 << 20, of: home.appendingPathComponent("settings.json")) else { return [] }
+                let settings = Data(head: 4 << 20, of: home.appendingPathComponent("settings.json"))
+            else { return [] }
             return Self.choices(source.models(settings))
         }
         guard let data = read(args, input: source.input) else { return [] }
@@ -75,7 +76,8 @@ extension AgentsModels: Handled {
         return models.compactMap { raw in
             let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !id.isEmpty, !id.hasPrefix("-"), id.rangeOfCharacter(from: .controlCharacters) == nil,
-                seen.insert(id).inserted else { return nil }
+                seen.insert(id).inserted
+            else { return nil }
             return id
         }
     }
@@ -95,8 +97,10 @@ enum AgentModelDiscovery: String {
         case .cursor: ["--list-models"]
         case .codex: ["debug", "models"]
         case .claude:
-            ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-             "--no-session-persistence", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#]
+            [
+                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                "--no-session-persistence", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#
+            ]
         case .copilot: ["config", "model"]
         case .fx: ["models", "--json"]
         case .auggie: ["model", "list", "--json"]
@@ -127,7 +131,8 @@ enum AgentModelDiscovery: String {
         case .claude:
             for line in lines() {
                 guard let result = catalogJSON(Data(line.utf8))?["response"], result["request_id"]?.string == "models",
-                    let models = result["response"]?["models"]?.array else { continue }
+                    let models = result["response"]?["models"]?.array
+                else { continue }
                 return models.compactMap { $0["value"]?.string }.filter { $0 != "default" }
             }
             return []
@@ -174,7 +179,8 @@ enum AgentModelDiscovery: String {
             if self == .gemini, case .object(let aliases)? = settings?["modelConfigs"]?["customAliases"] {
                 result += aliases.keys.sorted()
             } else if let provider = settings?["security"]?["auth"]?["selectedType"]?.string,
-                let rows = settings?["modelProviders"]?[provider]?.array {
+                let rows = settings?["modelProviders"]?[provider]?.array
+            {
                 result += rows.compactMap { $0["imageOnly"]?.bool == true ? nil : $0["id"]?.string }
             }
             return result
@@ -193,7 +199,8 @@ enum AgentModelDiscovery: String {
         if let accounts {
             for line in String(decoding: accounts, as: UTF8.self).split(whereSeparator: \.isNewline) {
                 guard let match = line.wholeMatch(of: /([\w.-]+) \([1-9][0-9]* credentials?\):/),
-                    String(match.1) != provider, let rows = catalog[String(match.1)]?["models"]?.array else { continue }
+                    String(match.1) != provider, let rows = catalog[String(match.1)]?["models"]?.array
+                else { continue }
                 models += rows.compactMap { $0.string.map { "\(match.1):\($0)" } }
             }
         }

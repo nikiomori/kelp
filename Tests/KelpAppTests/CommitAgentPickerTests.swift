@@ -11,7 +11,8 @@ extension OneAtATime {
         let source = SourceControlController(app: rig.app)
         rig.show(source, 320, 700)
         let prefix = UUID().uuidString
-        let writer = AgentManifest(id: prefix, name: "Review", command: "review", modelFlag: "--model", models: ["fast"])
+        let writer = AgentManifest(
+            id: prefix, name: "Review", command: "review", modelFlag: "--model", models: ["fast"])
         let fixed = AgentManifest(id: prefix + "-fixed", name: "Fixed", command: "fixed")
         let defaults = UserDefaults.standard, previous = defaults.object(forKey: "scm.commitAgent")
         defer {
@@ -25,7 +26,7 @@ extension OneAtATime {
             control.selectItem(at: index)
             _ = control.sendAction(control.action, to: control.target)
         }
-        #expect(picker.model.titleOfSelectedItem == "local/small") // saved, not in suggestions
+        #expect(picker.model.titleOfSelectedItem == "local/small")   // saved, not in suggestions
         if let folder = ProcessInfo.processInfo.environment["KELP_SHOT"] {
             let view = picker.view
             view.layoutSubtreeIfNeeded()
@@ -40,7 +41,7 @@ extension OneAtATime {
         choose(picker.writer, 0)
         #expect(picker.model.titleOfSelectedItem == "fast")
         #expect(defaults.string(forKey: "scm.commitAgent") == writer.id)
-        choose(picker.model, 0) // explicit Default, not the first model
+        choose(picker.model, 0)   // explicit Default, not the first model
         #expect(source.model(for: writer) == nil)
         #expect(source.agentCommits.isEmpty)
     }

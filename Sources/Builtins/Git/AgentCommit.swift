@@ -62,11 +62,10 @@ extension SourceControlController {
 
     /// Choosing a writer is a preference; only the logo (or its shortcut) asks it to write.
     @objc func agentMenu() {
-        let popover = agentUI.picker
-        if popover.isShown { return popover.performClose(nil) }
+        if let shown = agentUI.picker, shown.isShown { return shown.performClose(nil) }
         guard let selected = lastAgent else { return }
-        popover.behavior = .transient
-        popover.contentViewController = CommitAgentPicker(source: self, agents: commitAgents, selected: selected)
+        let popover = Popover.make(CommitAgentPicker(source: self, agents: commitAgents, selected: selected))
+        agentUI.picker = popover
         let button = agentUI.chevron
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
     }

@@ -187,7 +187,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         // An old override for the same binary inherits newly supported flags. A replacement program might instead
         // interpret those arguments as a prompt.
         let modelPreset = preset?.command == (command as NSString).lastPathComponent ? preset : nil
-        modelFlag = try container.contains(.modelFlag)
+        modelFlag =
+            try container.contains(.modelFlag)
             ? container.decodeIfPresent(String.self, forKey: .modelFlag) : modelPreset?.modelFlag
         models = try container.decodeIfPresent([String].self, forKey: .models) ?? modelPreset?.models ?? []
         effortArgs = try container.decodeIfPresent([String: [String]].self, forKey: .effortArgs) ?? [:]

@@ -75,9 +75,11 @@ func hooklessCodex() throws -> AgentManifest {
 }
 
 @Test func commitModelLaunchSelectors() throws {
-    for (agent, prefix) in [("omp", ["omp"]), ("hermes", ["hermes"]), ("grok", ["grok"]),
-                            ("aider", ["aider"]), ("auggie", ["auggie"]), ("goose", ["goose", "session"]),
-                            ("kiro", ["kiro-cli", "chat"])] {
+    for (agent, prefix) in [
+        ("omp", ["omp"]), ("hermes", ["hermes"]), ("grok", ["grok"]),
+        ("aider", ["aider"]), ("auggie", ["auggie"]), ("goose", ["goose", "session"]),
+        ("kiro", ["kiro-cli", "chat"])
+    ] {
         let manifest = try #require(AgentManifest.presets.first { $0.id == agent })
         #expect(manifest.argv(model: "provider/model name") == prefix + ["--model", "provider/model name"])
         #expect(manifest.argv(model: nil) == [prefix[0]])
