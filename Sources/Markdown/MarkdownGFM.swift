@@ -55,6 +55,7 @@ extension HTMLWriter {
     func sanitize(_ raw: String) -> String {
         let chars = Array(raw)
         var out = "", pos = 0
+        let entityName = /&(#[0-9]{1,7}|#x[0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/   // made once, not at each &
         while pos < chars.count {
             switch chars[pos] {
             case "<":
@@ -76,7 +77,7 @@ extension HTMLWriter {
                 let semicolon = chars[pos...].prefix(34).firstIndex(of: ";")
                 let entity = semicolon.map { String(chars[pos...$0]) }
                 if let entity,
-                    entity.wholeMatch(of: /&(#[0-9]{1,7}|#x[0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/) != nil
+                    entity.wholeMatch(of: entityName) != nil
                 {
                     out += entity
                     pos += entity.count
@@ -120,6 +121,8 @@ extension HTMLWriter {
         var lines = md.split(separator: "\n", omittingEmptySubsequences: false).map { MarkdownHTML.detab(String($0)) }
         func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
         var fence: Character?, i = 0
+        // Made once: a regex literal is parsed again each time it's evaluated, and this one was, on every line.
+        let definition = /\[\^([^\]\s]+)\]:[ \t]?/
         while i < lines.count {
             let text = lines[i].drop { $0 == " " || $0 == ">" }
             if let mark = text.first, mark == "`" || mark == "~", text.prefix(while: { $0 == mark }).count >= 3 {
@@ -129,7 +132,7 @@ extension HTMLWriter {
                     fence = nil
                 }
             } else if fence == nil, indent(lines[i]) < 4,
-                let match = lines[i].dropFirst(indent(lines[i])).prefixMatch(of: /\[\^([^\]\s]+)\]:[ \t]?/)
+                let match = lines[i].dropFirst(indent(lines[i])).prefixMatch(of: definition)
             {
                 var end = i + 1
                 while end < lines.count,

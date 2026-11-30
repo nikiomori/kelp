@@ -353,6 +353,16 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
     #expect(r("a\n<div>b</div>").contains("<p>a</p>\n<div>b</div>"))   // a block tag ends a paragraph
 }
 
+/// Looking for footnote definitions costs a page a small part of its render: a regex parsed again on every line made it
+/// nearly half of it.
+@Test func footnotesAreLookedForWithoutParsingThePatternEachLine() {
+    let page = String(repeating: "Some words of a paragraph, as a spec has them.\n\n", count: 1_000)
+    var writer = HTMLWriter()
+    let clock = ContinuousClock()
+    let notes = clock.measure { _ = writer.takeNotes(page) }, render = clock.measure { _ = r(page) }
+    #expect(notes * 5 < render, "\(notes) against \(render)")
+}
+
 @Test func footnotes() {
     let h = r("Claim[^src] and another[^2].\n\n[^2]: Second.\n[^src]: The source,\n    with more.\n\nAfter.")
     #expect(h.contains(##"Claim<sup class="footnote-ref"><a href="#fn-1" id="fnref-1">1</a></sup>"##))
