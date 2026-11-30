@@ -66,6 +66,21 @@ public enum ShellTouches {
         return seen
     }
 
+    /// Returns the words of `args` that are neither a flag nor the value of a flag in `valued` (`-A 3`, `-i key`).
+    static func operands(_ args: [String], valued: Set<String>) -> [String] {
+        var words: [String] = [], skip = false
+        for arg in args {
+            if skip {
+                skip = false
+            } else if arg.hasPrefix("-") {
+                skip = valued.contains(arg)
+            } else {
+                words.append(arg)
+            }
+        }
+        return words
+    }
+
     private static func touches(verb: String, args: [String], piped: Bool = false) -> [Touch] {
         let paths = args.filter { !$0.hasPrefix("-") && looksLikePath($0) && isPlainPath($0) }
         switch verb {
@@ -83,16 +98,7 @@ public enum ShellTouches {
                 + globs(args)
         case "sed":
             // The first word that isn't a flag is the script, unless -e (or -f) gave it: then the word after each is.
-            var words: [String] = [], skip = false
-            for arg in args where !arg.isEmpty {
-                if skip {
-                    skip = false
-                } else if arg.hasPrefix("-") {
-                    skip = arg == "-e" || arg == "-f"
-                } else {
-                    words.append(arg)
-                }
-            }
+            let words = operands(args.filter { !$0.isEmpty }, valued: ["-e", "-f"])
             let given = args.contains("-e") || args.contains("-f")
             let files = (given ? words[...] : words.dropFirst()).filter {
                 looksLikePath($0) && isPlainPath($0)
@@ -111,16 +117,7 @@ public enum ShellTouches {
             let valued: Set = [
                 "-A", "-B", "-C", "-m", "-e", "-f", "-g", "-t", "-T", "--type", "--glob", "--max-count", "-E"
             ]
-            var rest: [String] = [], skip = false
-            for arg in args {
-                if skip {
-                    skip = false
-                } else if arg.hasPrefix("-") {
-                    skip = valued.contains(arg) && !(verb == "grep" && arg == "-E")
-                } else {
-                    rest.append(arg)
-                }
-            }
+            var rest = operands(args, valued: verb == "grep" ? valued.subtracting(["-E"]) : valued)
             if !args.contains("-e"), !args.contains("-f"), !rest.isEmpty { rest.removeFirst() }
             let targets = rest.filter(isPlainPath), globbed = globs(rest)
             if targets.isEmpty && !globbed.isEmpty { return globbed }
@@ -144,17 +141,7 @@ public enum ShellTouches {
             let valued: Set = [
                 "-i", "-p", "-l", "-o", "-F", "-J", "-b", "-c", "-D", "-E", "-L", "-R", "-S", "-W", "-w", "-m"
             ]
-            var skip = false
-            for arg in args {
-                if skip {
-                    skip = false
-                } else if arg.hasPrefix("-") {
-                    skip = valued.contains(arg)
-                } else {
-                    return [.host(hostPart(arg), verb: verb)]
-                }
-            }
-            return []
+            return operands(args, valued: valued).first.map { [.host(hostPart($0), verb: verb)] } ?? []
         case "scp", "rsync", "sftp":
             return args.compactMap { arg -> Touch? in
                 guard !arg.hasPrefix("-"), let colon = arg.firstIndex(of: ":"), !arg.hasPrefix("/") else { return nil }

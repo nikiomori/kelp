@@ -70,6 +70,19 @@ func aShellCommandSaysWhatItTouched(command: String, touches: [ShellTouches.Touc
     #expect(ShellTouches.parse(command) == touches)
 }
 
+@Test(
+    "A command's operands leave out its flags and their values",
+    arguments: [
+        (["-n", "1p", "a.txt"], [], ["1p", "a.txt"]),
+        (["-e", "s/a/b/", "a.txt"], ["-e"], ["a.txt"]),
+        (["-A", "3", "pat", "src"], ["-A"], ["pat", "src"]),
+        (["-i", "key", "-p", "22", "box", "ls"], ["-i", "-p"], ["box", "ls"]),
+        (["-e"], ["-e"], [])
+    ] as [([String], Set<String>, [String])])
+func aCommandsOperands(args: [String], valued: Set<String>, operands: [String]) {
+    #expect(ShellTouches.operands(args, valued: valued) == operands)
+}
+
 private func line(_ object: [String: Any]) -> String {
     String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
 }
