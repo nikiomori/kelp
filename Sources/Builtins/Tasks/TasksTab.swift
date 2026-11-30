@@ -158,9 +158,7 @@ final class TasksController: NSViewController {
         sources.show(rows)
         let sections = TaskViews.sections(
             rows, model.source, find: model.find, projectName: model.projectName,
-            day: { day in
-                TaskRows.day(day)
-            })
+            day: { DaySections.title($0, now: Date()) })
         // Until the tab shows, the lines aren't asked for: no list says it's empty yet.
         let waiting = (model.waiting || !shown) && rows.isEmpty
         views.selectedSegment = model.board ? 1 : 0

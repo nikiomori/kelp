@@ -140,7 +140,7 @@ enum TaskActions {
             }
             // A task from an issue carries someone else's words: the brief waits on the line for the person's Return.
             starter.newAgent(
-                agent, prompt: brief(line, row.page, goal: goal, slash: agent == Session.claudeAgent),
+                agent, prompt: TaskLines.brief(line, page: row.page.path, goal: goal, slash: agent == Session.claudeAgent),
                 draft: line.issue != nil, env: ["KELP_TASK": id],
                 args: plan && agent == Session.claudeAgent ? ["--permission-mode", "plan"] : nil
             ) { session in
@@ -153,18 +153,6 @@ enum TaskActions {
     static func screen(_ app: AppModel, _ repo: String) -> String? {
         let path = app.repo(repo)?.path
         return app.worktrees.first { $0.repoId == repo && $0.path == path && !$0.archived }?.id
-    }
-
-    /// What the agent is told (`TaskLines.brief`).
-    static func brief(_ task: TaskLine, _ page: TaskPage, goal: String? = nil, slash: Bool = false) -> String {
-        TaskLines.brief(task, page: page.path, goal: goal, slash: slash)
-    }
-
-    /// Adds a task to the project's list (its inbox unless `under` names a heading), as the person writes it.
-    static func add(
-        _ app: AppModel, repo: String, text: String, under: String? = nil, issue: String? = nil, chat: String? = nil
-    ) async -> TaskAdd.Result? {
-        await app.call(TaskAdd(repoId: repo, under: under, text: text, issue: issue, chat: chat, names: .localized))
     }
 
     /// The task's menu, the same in every list.

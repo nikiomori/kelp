@@ -137,9 +137,9 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
         let place = places[picked], app = self.app
         Task {
             let text = code.map { "\(words) (`\($0)`)" } ?? words
-            guard let made = await TaskActions.add(app, repo: place.repo, text: text, under: place.under) else {
-                return
-            }
+            // Its inbox unless the place names a heading, as the person writes it.
+            let add = TaskAdd(repoId: place.repo, under: place.under, text: text, names: .localized)
+            guard let made = await app.call(add) else { return }
             code = nil
             field.stringValue = ""
             panel?.floatAway()

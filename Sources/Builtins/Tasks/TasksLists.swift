@@ -168,8 +168,6 @@ final class TaskRows: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMe
         _ = table.plainList("t", in: scroll)
     }
 
-    static func day(_ time: Double) -> String { DaySections.title(time, now: Date()) }
-
     func show(_ sections: [(title: String, rows: [TaskRow])]) {
         let chosen = self.chosen?.id
         rows = sections.flatMap { s in [Row.heading(s.title, s.rows.count)] + s.rows.map(Row.task) }
