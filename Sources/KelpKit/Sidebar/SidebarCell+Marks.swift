@@ -270,9 +270,11 @@ extension SidebarCell {
         let gap = rowStack.spacing
         // A project's + counts at rest too, so the pointer changes only where the marks stand, not which of them show:
         // counted only while it showed, a logo dropped out under the pointer.
-        if let add, add.isHidden { room -= add.fittingSize.width + gap }
-        func take(_ badge: NSView, _ has: Bool, _ need: CGFloat) {
-            let show = has && (room >= need + gap || badge === spelling)
+        if let add, add.isHidden { room -= width(of: add) + gap }
+        // A badge's width is asked for only when the row has the badge, as working it out takes a button's layout.
+        func take(_ badge: NSView, _ has: Bool, _ need: @autoclosure () -> CGFloat) {
+            guard has else { return rowStack.setVisibilityPriority(.notVisible, for: badge) }
+            let need = need(), show = room >= need + gap || badge === spelling
             if show { room -= need + gap }
             rowStack.setVisibilityPriority(show ? .mustHold : .notVisible, for: badge)
         }
