@@ -97,13 +97,9 @@ final class FindBar: NSView, NSSearchFieldDelegate {
     /// while the bar was open.
     func textChanged() {
         guard isOpen else { return }
-        researching?.cancel()
-        // Runs on the main queue.
-        let again = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.search(moving: false) } }
-        researching = again
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: again)
+        research.after(0.15) { [weak self] in self?.search(moving: false) }
     }
-    private var researching: DispatchWorkItem?
+    private let research = Debounce()
 
     func flip(_ option: WritableKeyPath<FindOptions, Bool>) {
         options[keyPath: option].toggle()
