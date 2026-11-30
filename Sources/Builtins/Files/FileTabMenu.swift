@@ -82,7 +82,8 @@ extension FileTab {
         codeEditor.onDefinition = { [weak self] in self?.jumpToDefinition(beside: $0) }   // ⌘-click, ⌥⌘-click
         codeEditor.completionProvider = { [weak self] line, col in
             await self?.lspCaughtUp()
-            return await LSPManager.of(app).completion(root: projectRoot, path: filePath, line: line, column: col)
+            // None when the server can't say. Failures stay quiet, because completions are offered while typing.
+            return await app.quiet(LSPCompletion(root: projectRoot, path: filePath, line: line, column: col)) ?? []
         }
         codeEditor.hoverProvider = { [weak self] line, col in
             guard app.settings[SettingKeys.hover] else { return nil }
