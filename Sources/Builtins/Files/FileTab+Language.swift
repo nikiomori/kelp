@@ -73,7 +73,8 @@ extension FileTab {
         Task {
             let slow = whileSlow { bar?.showFinding() }
             await lspCaughtUp()
-            let found = await app.quiet(LSPDefinition(root: projectRoot, path: filePath, line: line, column: column)) ?? nil
+            let found =
+                await app.quiet(LSPDefinition(root: projectRoot, path: filePath, line: line, column: column)) ?? nil
             slow.cancel()
             await bar?.found()
             guard let loc = found else {

@@ -8,7 +8,8 @@ enum CanvasEditMore {
     static func source(labels: [String: String]) -> String {
         MarkdownTab.labeled(body, labels) + CanvasTokens.source(labels: labels)
             + CanvasAccess.source(labels: labels) + MarkdownTab.labeled(CanvasBoardWidth.body, labels)
-            + CanvasLinks.source(labels: labels) + MarkdownTab.labeled(CanvasLanguages.body, labels) + CanvasObjects.source
+            + CanvasLinks.source(labels: labels) + MarkdownTab.labeled(CanvasLanguages.body, labels)
+            + CanvasObjects.source
             + MarkdownTab.labeled(CanvasCharts.body, labels) + MarkdownTab.labeled(CanvasData.body, labels)
             + CanvasMulti.source(labels: labels)
     }

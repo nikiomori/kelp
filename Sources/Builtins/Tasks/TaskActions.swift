@@ -140,7 +140,8 @@ enum TaskActions {
             }
             // A task from an issue carries someone else's words: the brief waits on the line for the person's Return.
             starter.newAgent(
-                agent, prompt: TaskLines.brief(line, page: row.page.path, goal: goal, slash: agent == Session.claudeAgent),
+                agent,
+                prompt: TaskLines.brief(line, page: row.page.path, goal: goal, slash: agent == Session.claudeAgent),
                 draft: line.issue != nil, env: ["KELP_TASK": id],
                 args: plan && agent == Session.claudeAgent ? ["--permission-mode", "plan"] : nil
             ) { session in

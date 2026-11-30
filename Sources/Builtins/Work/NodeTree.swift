@@ -36,7 +36,8 @@ enum NodeTree {
     ) -> [MapNode] {
         let loose = build(project, outside: outside, opened: opened, strict: false)
         // Past the budget, read-only folders fold whatever their size, and edited folders keep only their edits.
-        return loose.filter(isLeaf).count > budget ? build(project, outside: outside, opened: opened, strict: true) : loose
+        return loose.filter(isLeaf).count > budget
+            ? build(project, outside: outside, opened: opened, strict: true) : loose
     }
 
     private static func isLeaf(_ node: MapNode) -> Bool {

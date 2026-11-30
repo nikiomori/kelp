@@ -111,7 +111,8 @@ extension MarkdownTab {
                         + MarkdownTab.labeled(CanvasVariants.body, variantLabels)
                     let byHand =
                         CanvasEditMode.source(tokens: built.tokens, labels: editLabels)
-                        + MarkdownTab.labeled(CanvasLayers.body, layerLabels) + CanvasEditMore.source(labels: layerLabels)
+                        + MarkdownTab.labeled(CanvasLayers.body, layerLabels)
+                        + CanvasEditMore.source(labels: layerLabels)
                     let handles =
                         CanvasHandles.source(animated: animatedNote, turned: turnedNote) + CanvasEditBar.source
                         + MarkdownTab.labeled(CanvasCrop.body, cropLabels) + CanvasTypeOver.source
