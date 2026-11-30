@@ -25,6 +25,13 @@ final class SyntaxHighlighter {
     var waiting: Bool { applied < asked }
     /// Called when a parse done on the worker's queue came in, so the text is colored again.
     var parsed: (() -> Void)?
+    /// What the last parse on the main thread changed: the ranges of the new text whose syntax differs from the tree
+    /// before. Nil when it can't tell (a parse from scratch, or one on the worker's queue, which keeps its own).
+    var changed: [NSRange]? { background ? nil : worker.changed }
+    /// The ranges to color again at the next pass (`CodeEditor.recolorChanged`), in the text as it is now.
+    var dirty: [NSRange]?
+    /// How many characters were colored, for tests.
+    private(set) var coloredCharacters = 0
     /// Longer texts parse off the main thread so typing never waits for tree-sitter (5 MB took 2 s from scratch). Their
     /// colors catch up a moment later.
     static let syncLimit = 100_000
@@ -87,11 +94,13 @@ final class SyntaxHighlighter {
     }
 
     /// Colors `range` (the visible part, mostly) from the tree, and the languages inside it (a Markdown paragraph's
-    /// inline marks, a fenced block, `<script>` in HTML) from their own.
-    func color(_ range: NSRange, in tv: NSTextView) {
+    /// inline marks, a fenced block, `<script>` in HTML) from their own. Returns where those languages were, whole.
+    @discardableResult
+    func color(_ range: NSRange, in tv: NSTextView) -> [NSRange] {
         // An empty range colors nothing: tree-sitter reads an end of 0 as no end and would query the whole text (a
         // hidden or zero-width editor's screen, 220 ms in a 2 MB Markdown file).
-        guard range.length > 0, let lm = tv.layoutManager, let tree, let root = tree.rootNode else { return }
+        guard range.length > 0, let lm = tv.layoutManager, let tree, let root = tree.rootNode else { return [] }
+        coloredCharacters += range.length
         let string = tv.string as NSString
         let text: SwiftTreeSitter.Predicate.TextProvider = { piece, _ in
             NSMaxRange(piece) <= string.length ? string.substring(with: piece) : nil
@@ -101,8 +110,10 @@ final class SyntaxHighlighter {
         let matches = Array(cursor.resolve(with: .init(textProvider: text)))
         lm.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
         paint(matches.highlights(), at: 0, within: range, lm)
-        for inj in matches.compactMap({ $0.injection(with: text) })
-        where NSIntersectionRange(inj.range, range).length > 0 {
+        let injections = matches.compactMap({ $0.injection(with: text) }).filter {
+            NSIntersectionRange($0.range, range).length > 0
+        }
+        for inj in injections {
             // A block is parsed whole, here on the main thread, so a block past this size keeps the outer grammar's
             // colors.
             guard inj.range.length <= Self.injectedLimit else { continue }
@@ -119,6 +130,7 @@ final class SyntaxHighlighter {
             paint(found, at: inj.range.location, within: range, lm)
         }
         colorBrackets(range, in: string, lm)
+        return injections.map(\.range)
     }
 
     /// The narrowest highlight over the character at `index` ("keyword.return", "comment"), or nil for none or while a
@@ -209,6 +221,8 @@ private final class Worker: @unchecked Sendable {
     private var tree: MutableTree?
 
     func setLanguage(_ language: Language) -> Bool { parser.reads(language) }
+    /// What the last parse changed, in UTF-16 of its text (`SyntaxHighlighter.changed`); nil after one from scratch.
+    private(set) var changed: [NSRange]?
 
     /// Applies the edits to the last tree (nil edits mean from scratch), parses the text, and returns a copy of the
     /// tree for the main thread. Returns nil without parsing when a newer text waits.
@@ -216,6 +230,7 @@ private final class Worker: @unchecked Sendable {
         let string = text.string
         if let edits, let tree { for edit in edits { tree.edit(edit) } } else { tree = nil }
         guard latest.withLock({ $0 <= generation }) else { return nil }
+        let old = tree
         tree = parser.parse(
             tree: tree,
             readBlock: { byte, _ in
@@ -225,6 +240,14 @@ private final class Worker: @unchecked Sendable {
                 string.getCharacters(&chars, range: NSRange(location: at, length: chars.count))
                 return chars.withUnsafeBytes { Data($0) }
             })
+        // Old first: tree-sitter compares the edited old tree with the new one (bytes are UTF-16, so two a character).
+        changed = old.flatMap { old in
+            tree.map { new in
+                old.changedRanges(from: new).map {
+                    NSRange(location: Int($0.bytes.lowerBound) / 2, length: Int($0.bytes.count) / 2)
+                }
+            }
+        }
         return tree?.copy()
     }
 }

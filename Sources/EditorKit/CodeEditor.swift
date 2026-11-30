@@ -325,6 +325,7 @@ public final class CodeEditor: NSObject {
     /// main thread and every step of a scroll or of a panel sliding in comes through here.
     func colorVisible() {
         guard let highlighter, textView.layoutManager != nil, textView.textContainer != nil else { return }
+        recolorChanged(highlighter)
         let screen = textView.visibleRect
         let shown = textView.characters(in: screen)
         if let colored, NSIntersectionRange(colored, shown).length == shown.length { return }
@@ -388,9 +389,8 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
             editedFrom = min(editedFrom ?? editedRange.location, editedRange.location)
             if !loading { shiftChangeMarks(from: editedRange.location) }
             highlighter?.parse(textView.string as NSString, described: described)
-            // A described edit's parse on its way colors the text when it's in (`parsed`), and the old colors moved
-            // with the edit.
-            if !described || highlighter?.waiting != true { colored = nil }
+            // The old colors moved with the edit; a parse on its way colors the text when it's in (`parsed`).
+            if !described || highlighter?.waiting != true { willRecolor(editedRange, delta, described: described) }
             described = false
             gutter?.needsDisplay = true
             scrolled()   // after the edit is laid out, the gutter's width too (resizing it in here broke the layout)
