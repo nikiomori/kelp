@@ -1,0 +1,23 @@
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 2667c51..9dbccab 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -4151,6 +4151,18 @@ pub fn resize(
+     if (self.screens.get(.alternate)) |alt| alt: {
+         const err: ResizeError = resize: {
+             tw.check(.alternate_screen) catch |err| break :resize err;
++
++            // Kelp: a full-screen program's screen keeps its top when it
++            // loses rows, as xterm's does: the rows past the new bottom go.
++            // Shrinking keeps the cursor's rows and pushes the top off, so a
++            // program that redraws only what changed (Claude Code) left the
++            // rows it drew once blank or shifted. Cleared, the rows below are
++            // trimmed as trailing blank rows instead.
++            if (opts.rows < alt.pages.rows) {
++                if (alt.cursor.y >= opts.rows) alt.cursorAbsolute(alt.cursor.x, opts.rows - 1);
++                alt.clearRows(.{ .active = .{ .y = opts.rows } }, null, false);
++            }
++
+             alt.resize(.{
+                 .cols = opts.cols,
+                 .rows = opts.rows,

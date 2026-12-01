@@ -646,3 +646,36 @@ func aScrollSettlesWhenTheGestureEnds(phase: NSEvent.Phase, momentum: NSEvent.Ph
     v.scrollWheel(with: click)   // a wheel's click steps, edges and all
     #expect(v.layer?.mask == nil)
 }
+
+/// A full-screen program's screen keeps its top when the pane loses rows and gets them back (a bar showing and hiding
+/// under it): the rows past the bottom are cut, nothing moves up. Ghostty pushed the top off to keep the cursor's row,
+/// so Claude Code, which redraws only what changed, left its input box's lines and mode line blank
+/// (scripts/ghostty-patches/0004).
+@Test @MainActor func aFullScreenProgramKeepsItsTopThroughAResize() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let draw =
+        #"printf '\033[?1049h'; r=$(tput lines); i=1; while [ $i -le $r ]; do printf '\033[%d;1Hrow%02d' $i $i; "#
+        + #"i=$((i+1)); done; printf '\033[%d;3H' $((r-3)); sleep 20"#
+    let script = tmp().appendingPathComponent("kelp-rows-\(UUID().uuidString).sh")
+    try draw.write(to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = NSView(frame: w.contentLayoutRect)
+    v.frame = w.contentView?.bounds ?? .zero
+    w.contentView?.addSubview(v)
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    let rows = { v.visibleText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
+    #expect(try await waitFor(15) { rows().filter { $0.hasPrefix("row") }.count == v.gridSize?.rows })
+    let all = try #require(v.gridSize?.rows), height = v.frame.height
+    v.setFrameSize(NSSize(width: v.frame.width, height: height - 50))   // a few rows fewer
+    #expect(try await waitFor(5) { rows().count < all })   // the screen itself, resized on Ghostty's IO thread
+    #expect(rows().first == "row01")
+    v.setFrameSize(NSSize(width: v.frame.width, height: height))
+    #expect(try await waitFor(5) { v.gridSize?.rows == all })   // the rows back are blank: the text leaves them out
+    #expect(rows().first == "row01")
+}
