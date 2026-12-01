@@ -31,7 +31,9 @@ final class SyncPopover: NSViewController {
         button.imagePosition = .noImage
         return button
     }()
-    lazy var primary = ClosureButton(title: "") { [weak self] in self.map { $0.sync($0.primaryOps) } }
+    lazy var primary = ClosureButton(title: "") { [weak self] in
+        self.map { $0.publishes ? $0.publish() : $0.sync($0.primaryOps) }
+    }
     lazy var commit = ClosureButton(title: String(localized: "Commit")) { [weak self] in self?.commitPressed() }
     let busy = NSProgressIndicator.small(), note = NSTextField(wrappingLabelWithString: ""), status = NSStackView()
     let outgoing = NSStackView(), incoming = NSStackView(), ci = NSStackView(), files = NSStackView()
@@ -54,6 +56,8 @@ final class SyncPopover: NSViewController {
     var listKey = ""
     var result: (text: String, failed: Bool, rejected: Bool)?
     var primaryOps: [GitRemoteOp.Step] = []
+    /// Whether the primary button is Publish to GitHub, for a repository with no remote.
+    var publishes = false
     var showIncoming = false, committing = false
 
     init(app: AppModel, worktree: String) {

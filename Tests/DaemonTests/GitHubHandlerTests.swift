@@ -46,6 +46,9 @@ private let fakeGh: (log: String, script: String) = {
         "comments":[{"author":{"login":"ada"},"body":"Seen it","createdAt":"2026-10-21T10:00:00Z"}]}';;
           "api --paginate") echo '[[{"path":"a.swift","line":3,"original_line":3,"body":"nit","user":{"login":"amy"},"html_url":"https://github.com/o/r/pull/7#r1"}]]';;
           "api user") case "$GH_CONFIG_DIR" in */profiles/*) echo work-ada;; *) echo ada;; esac;;
+          "api user/orgs") printf 'acme-labs\nacme-tools\n';;
+          "repo create") case "$3" in */taken) echo "GraphQL: Name already exists on this account (createRepository)" >&2; exit 1;; esac
+                         git -C "$6" remote add origin "https://github.com/$3.git" && echo "https://github.com/$3";;
           *) echo "unexpected: $*" >&2; exit 1;;
         esac
         """
@@ -347,4 +350,26 @@ private let fakeGlab: String = {
     #expect(prs.first?["number"]?.int == 7)
     let ran = ghLog().filter { $0.hasPrefix("GH_REPO=o/r in ") && $0.contains(": pr list") }
     #expect(!ran.isEmpty && !ran.contains { $0.contains(" in " + repo.path) }, "not in its folder here")
+}
+
+/// Publish to GitHub: the owners are the account gh is signed in to, then its organisations. The repository is created
+/// from the workspace's folder, as its origin, and pushed; a name taken says so in a sentence, and a repository that has
+/// a remote by then is refused before gh runs.
+@Test func aRepositoryWithNoRemoteIsPublishedThroughGh() async throws {
+    let r = try await rig()
+    defer { r.d.stop() }
+    let wt = try await firstWorkspace(r)
+    #expect(try await r.c.call(GitHubOwners(worktreeId: wt.id)) == ["ada", "acme-labs", "acme-tools"])
+    #expect(try await r.c.call(GitBranches(id: wt.id)).unpublished != nil)
+    await #expect {
+        _ = try await r.c.call(GitHubRepoCreate(worktreeId: wt.id, owner: "ada", name: "taken", visibility: .private))
+    } throws: {
+        "\($0)".contains("ada/taken already exists on GitHub.")
+    }
+    let made = GitHubRepoCreate(worktreeId: wt.id, owner: "acme-labs", name: "notes", visibility: .public)
+    #expect(try await r.c.call(made) == "https://github.com/acme-labs/notes")
+    let create = calls(r).last { $0.hasPrefix("repo create acme-labs/notes") } ?? ""
+    #expect(create.contains(" --public --source ") && create.hasSuffix(" --remote origin --push"))
+    #expect(try await r.c.call(GitBranches(id: wt.id)).unpublished == nil)
+    await #expect { _ = try await r.c.call(made) } throws: { "\($0)".contains("already has a remote") }
 }

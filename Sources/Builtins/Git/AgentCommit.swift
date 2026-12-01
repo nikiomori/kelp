@@ -270,9 +270,9 @@ extension SourceControlController {
             let all = plans[wid] == nil
             var pushed = false
             if all, push {
-                let refused = await GitSync.run(app, wid, [.push])
+                let refused: String?
+                (pushed, refused) = await GitSync.push(app, wid)
                 if let refused { GitFix(app).offer(refused, recipe: "fixPush", worktree: wid) }
-                pushed = refused == nil
             }
             end(wid)
             finish(

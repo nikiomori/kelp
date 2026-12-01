@@ -9,7 +9,8 @@ import DesignKit
 /// pointer stays (and shows its ✕) until the pointer leaves.
 @MainActor
 package enum Banner {
-    package enum Style { case info, error }
+    /// `done` says that what the user asked for went through (a green check).
+    package enum Style { case info, error, done }
     /// The identifier of the editor area's card, in whose corner banners sit (EditorHost sets it).
     static let anchor = NSUserInterfaceItemIdentifier("kelp.editorCard")
     private static var stack: NSStackView?
@@ -143,9 +144,13 @@ private final class BannerCard: NSView {
         self.stays = stays
         super.init(frame: .zero)
         let symbol = NSImageView(
-            image: icon ?? .symbol(style == .error ? "exclamationmark.triangle.fill" : "info.circle.fill"))
+            image: icon
+                ?? .symbol(
+                    style == .error
+                        ? "exclamationmark.triangle.fill" : style == .done ? "checkmark.circle" : "info.circle.fill"))
         // What the user asked for failed, so the sign is red: orange stays for what waits for them.
-        symbol.contentTintColor = style == .error ? .systemRed : .secondaryLabelColor
+        symbol.contentTintColor =
+            style == .error ? .systemRed : style == .done ? .systemGreen : .secondaryLabelColor
         if icon == nil {   // a symbol drawn at its size and the chrome's weight, not a stretched regular one
             symbol.symbolConfiguration = .chrome(Metrics.iconLarge)
             symbol.imageScaling = .scaleNone
