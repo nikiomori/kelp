@@ -28,16 +28,16 @@ final class FileRowExtras {
     }
 
     /// The size a row shows ("3.7 MB"), or nil: a file of 1 MB or more, a folder of 100 MB or more that the disk
-    /// measure sized (`items`, with paths under `root`).
+    /// measure sized (`items`, with paths under `root`). The measure's paths have their links resolved (/tmp is
+    /// /private/tmp), so `root` is resolved the same way.
     static func size(
         of path: String, folder: Bool, files: [String: Int], items: [RepoDiskUsage.Item]?, root: String
     ) -> String? {
-        let bytes =
-            folder
-            ? items?.first { $0.what != .files && $0.path == root + "/" + path }.map(\.bytes).flatMap {
-                $0 >= bigFolder ? $0 : nil
-            }
-            : files[path].flatMap { $0 >= FilesBig.bigFile ? $0 : nil }
+        guard folder else { return files[path].flatMap { $0 >= FilesBig.bigFile ? DiskNames.size($0) : nil } }
+        let full = (Paths.real(root) ?? root) + "/" + path
+        let bytes = items?.first { $0.what != .files && $0.path == full }.map(\.bytes).flatMap {
+            $0 >= bigFolder ? $0 : nil
+        }
         return bytes.map { DiskNames.size($0) }
     }
 }
