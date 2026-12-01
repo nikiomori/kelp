@@ -335,7 +335,9 @@ extension FilesList: Handled {
 extension FilesBig: Handled {
     static let agents = AgentAccess.reads
     func handle(_ scm: SourceControl) throws -> Result {
-        try ProjectFiles.big(scm.folder(id), smallest: Self.bigFile, remotes: scm.remotes)
+        let folder = try scm.folder(id)
+        if let host = HostFiles.of(folder, scm.remotes) { return try host.big(smallest: Self.bigFile) }
+        return try ProjectFiles.big(folder, smallest: Self.bigFile, remotes: scm.remotes)
     }
 }
 extension FilesIgnored: Handled {

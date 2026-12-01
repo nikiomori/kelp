@@ -27,8 +27,8 @@ final class FileRowExtras {
         }
     }
 
-    /// The size a row shows ("3.7 MB"), or nil: a file of 1 MB or more, a folder of 100 MB or more that the disk measure
-    /// sized (`items`, with paths under `root`).
+    /// The size a row shows ("3.7 MB"), or nil: a file of 1 MB or more, a folder of 100 MB or more that the disk
+    /// measure sized (`items`, with paths under `root`).
     static func size(
         of path: String, folder: Bool, files: [String: Int], items: [RepoDiskUsage.Item]?, root: String
     ) -> String? {

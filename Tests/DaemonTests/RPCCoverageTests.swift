@@ -213,6 +213,35 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
     await #expect(throws: (any Error).self) { _ = try await r.c.call(FilesIgnored(id: r.wt.id, folder: "../")) }
 }
 
+/// The Files panel's sizes: the listed files of 1 MB or more (not one git ignores), and one file's size and time,
+/// through the daemon here and through the scripts a host runs, run here in sh.
+@Test func bigFilesAndAFilesSizeAreAskedOfTheDaemon() async throws {
+    let r = try await rig()
+    defer { r.d.stop() }
+    try write(r, ".gitignore", "out/\n")
+    try FileManager.default.createDirectory(atPath: r.wt.path + "/out", withIntermediateDirectories: true)
+    for (path, bytes) in [
+        ("big.bin", 1_000_000), ("small.bin", 999_999), ("my file.bin", 2_000_000), ("out/x.bin", 3_000_000)
+    ] {
+        FileManager.default.createFile(atPath: r.wt.path + "/" + path, contents: Data(count: bytes))
+    }
+    let want = ["big.bin": 1_000_000, "my file.bin": 2_000_000]
+    #expect(try await r.c.call(FilesBig(id: r.wt.id)) == want)
+    let when = Date(timeIntervalSince1970: 1_700_000_000), file = r.wt.path + "/it's.bin"
+    FileManager.default.createFile(atPath: file, contents: Data(count: 6))
+    try FileManager.default.setAttributes([.modificationDate: when], ofItemAtPath: file)
+    #expect(try await r.c.call(FilesStat(path: file)) == FilesStat.Result(bytes: 6, modified: when))
+    await #expect(throws: (any Error).self) { _ = try await r.c.call(FilesStat(path: r.wt.path + "/out")) }
+    func sh(_ script: String) throws -> String {
+        let out = try Subprocess.run(
+            ["/bin/sh", "-c", script], cwd: r.wt.path, env: ProcessInfo.processInfo.environment, timeLimit: 30)
+        return String(decoding: out.stdout, as: UTF8.self)
+    }
+    #expect(HostFiles.sizes(try sh(HostFiles.bigScript(r.wt.path, smallest: FilesBig.bigFile))) == want)
+    #expect(HostFiles.info(printed: try sh(HostFiles.infoScript(file))) == FilesStat.Result(bytes: 6, modified: when))
+    #expect(HostFiles.info(printed: try sh(HostFiles.infoScript(r.wt.path + "/out"))) == nil)
+}
+
 private func session(_ r: Rig, _ command: String) async throws -> Session {
     try await r.c.call(
         "session.create", .obj(["worktreeId": .string(r.wt.id), "command": .string(command)]), as: Session.self)

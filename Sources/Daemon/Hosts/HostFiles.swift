@@ -67,6 +67,54 @@ struct HostFiles {
                 + #"d="$b/$(date +%s)-$$"; mkdir "$d" && t="$d/$(basename -- "$f")" && mv -- "$f" "$t""#)
     }
 
+    /// The files git lists in the project of `smallest` bytes or more (`files.big`): `find` picks them out of git's
+    /// list there, and `wc -c` sizes the few it finds.
+    /// Limit: a folder outside git lists nothing, and a path starting with "-" is skipped by `find`.
+    func big(smallest: Int) throws -> [String: Int] {
+        Self.sizes(String(decoding: try remote.run(Self.bigScript(remote.path, smallest: smallest)), as: UTF8.self))
+    }
+
+    /// A file's size and modification time (`files.stat`), from `wc -c` and `date -r`, which GNU and BSD both have.
+    func info(_ path: String) throws -> FilesStat.Result {
+        let out = try remote.run(Self.infoScript(try there(path)), timeLimit: 30)
+        guard let info = Self.info(printed: String(decoding: out, as: UTF8.self)) else {
+            throw RPCError.invalidParams("It isn't a file on \(remote.host).")
+        }
+        return info
+    }
+
+    /// The script behind `big`: "bytes<TAB>path" for each file git lists in `path` of `smallest` bytes or more.
+    static func bigScript(_ path: String, smallest: Int) -> String {
+        let size = #"for f; do printf '%s\t%s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done"#
+        let pick =
+            #"[ $# -gt 0 ] && find "$@" -prune -type f -size +\#(smallest - 1)c -exec sh -c "# + ShellQuote.word(size)
+            + " sh {} +"
+        return "cd \(RemoteHost.cdArg(path)) && git ls-files -z --cached --others --exclude-standard "
+            + "| xargs -0 sh -c \(ShellQuote.word(pick)) sh; true"
+    }
+
+    /// Reads "bytes<TAB>path" lines.
+    static func sizes(_ lines: String) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for line in lines.split(separator: "\n") {
+            let fields = line.split(separator: "\t", maxSplits: 1)
+            guard fields.count == 2, let bytes = Int(fields[0]) else { continue }
+            out[String(fields[1])] = bytes
+        }
+        return out
+    }
+
+    /// The script behind `info`: "bytes seconds", or nothing for what isn't a regular file.
+    static func infoScript(_ path: String) -> String {
+        "f=\(ShellQuote.word(path)); [ -f \"$f\" ] || exit 0; "
+            + #"printf '%s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$(date -r "$f" +%s)""#
+    }
+    static func info(printed: String) -> FilesStat.Result? {
+        let fields = printed.split(whereSeparator: \.isWhitespace).compactMap { Int($0) }
+        guard fields.count == 2 else { return nil }
+        return .init(bytes: fields[0], modified: Date(timeIntervalSince1970: Double(fields[1])))
+    }
+
     /// Runs `script`, which leaves the path it made in `$t`, and returns that path as named on this Mac.
     private func run(_ script: String, stdin: Data? = nil) throws -> String {
         do {

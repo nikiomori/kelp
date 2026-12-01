@@ -155,7 +155,9 @@ final class FileRowCell: NSTableCellView, Hoverable {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Shows a row. `dimmed` is for what git ignores, which is drawn dimmed as VS Code does.
-    func show(_ text: String, icon image: NSImage, badge mark: (String, NSColor)?, dimmed: Bool, size bytes: String? = nil) {
+    func show(
+        _ text: String, icon image: NSImage, badge mark: (String, NSColor)?, dimmed: Bool, size bytes: String? = nil
+    ) {
         name.stringValue = text
         size.stringValue = bytes ?? ""
         beforeSize.constant = bytes == nil ? 0 : -Metrics.gapTight

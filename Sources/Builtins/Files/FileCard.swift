@@ -94,8 +94,10 @@ final class FileCard {
     private func editor(_ target: Target) async -> String? {
         let own = Self.ownWorktree(target.worktree.path)
         var edits: [Edit] = []
-        for chat in app.sessions where chat.worktreeId == target.worktree.id && chat.isChat && Session.isAgent(chat.agent)
-        {
+        let chats = app.sessions.filter {
+            $0.worktreeId == target.worktree.id && $0.isChat && Session.isAgent($0.agent)
+        }
+        for chat in chats {
             guard let work = await app.quiet(SessionWork(id: chat.id, whole: true)) ?? nil,
                 let at = Self.lastEdit(work, path: target.path, worktree: own)
             else { continue }
@@ -155,7 +157,9 @@ final class FileCard {
         let line = NSMutableAttributedString(
             string: letter,
             attributes: [.font: NSFont.ui(TextSize.micro, weight: .bold), .foregroundColor: NSColor.gitLetter(letter)])
-        let plain: [NSAttributedString.Key: Any] = [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.labelColor]
+        let plain: [NSAttributedString.Key: Any] = [
+            .font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.labelColor
+        ]
         if let lines = facts.lines, lines.added + lines.removed > 0 {
             line.append(NSAttributedString(string: " ", attributes: plain))
             line.append(GitFolders.changes(added: lines.added, removed: lines.removed))
@@ -203,6 +207,7 @@ final class FileCardView: NSStackView {
     }
 
     private func caption(_ text: String) -> NSTextField {
-        NSTextField.label(text, font: .ui(TextSize.caption), color: .secondaryLabelColor, truncation: .byTruncatingMiddle)
+        NSTextField.label(
+            text, font: .ui(TextSize.caption), color: .secondaryLabelColor, truncation: .byTruncatingMiddle)
     }
 }
