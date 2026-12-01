@@ -209,7 +209,15 @@ final class FileCardView: NSStackView {
             lines.append(field)
         }
         lines += FileCard.also(facts).map(caption)
-        for line in lines { addArrangedSubview(line) }
+        for line in lines {
+            addArrangedSubview(line)
+            // A stack keeps its side insets only at its hugging priority (250), the same as a label's give, so a card
+            // sized to fit ended at its widest line's last letter. The trailing inset is required here, and a line gives
+            // way only to the card's widest.
+            line.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.popoverInset)
+                .isActive = true
+        }
     }
 
     private func caption(_ text: String) -> NSTextField {

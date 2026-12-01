@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import Testing
 
@@ -153,4 +154,20 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
     ] as [(String, String?)])
 @MainActor func theWorktreeANameStandsFor(path: String, name: String?) {
     #expect(FileCard.ownWorktree(path) == name)
+}
+
+/// The card keeps its inset on both sides of its widest line, so text never runs into the edge.
+@Test @MainActor func theCardKeepsItsInsetOnBothSides() {
+    var facts = FileCard.Facts(path: "README.md", also: [])
+    facts.bytes = 7
+    facts.modified = Date().addingTimeInterval(-360)
+    let card = FileCardView(facts)
+    card.setFrameSize(card.fittingSize)
+    card.layoutSubtreeIfNeeded()
+    for line in card.arrangedSubviews {
+        let text = line.alignmentRect(forFrame: line.frame)
+        #expect(text.minX >= Metrics.popoverInset - 0.5)
+        #expect(text.maxX <= card.bounds.width - Metrics.popoverInset + 0.5)
+        #expect(text.width >= line.intrinsicContentSize.width - 0.5)   // whole, not cut to make room
+    }
 }
