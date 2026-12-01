@@ -24,6 +24,12 @@ extension SyncPopover: NSTextFieldDelegate {
 extension SyncPopover {
     // MARK: actions
 
+    /// Publish to GitHub's sheet goes on the window, so the popover makes way for it.
+    func publish() {
+        popover?.performClose(nil)
+        Task { [app, wid] in _ = await PublishSheet.run(app, wid) }
+    }
+
     func sync(_ ops: [GitRemoteOp.Step]) {
         guard GitSync.state(app).running[wid] == nil else { return }
         let before = app.latest(GitEvent.self, folder)?.branches

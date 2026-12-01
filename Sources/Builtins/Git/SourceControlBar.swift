@@ -49,7 +49,8 @@ final class SourceControlBar {
 
     func update(_ info: BranchInfo?, changes: Int, busy: Bool) {
         let up = info?.upstream, ahead = info?.ahead ?? 0, behind = info?.behind ?? 0
-        let publish = up == nil && info?.current != nil && !(info?.remote.isEmpty ?? true)
+        let unpublished = info?.unpublished != nil
+        let publish = up == nil && info?.current != nil && (!(info?.remote.isEmpty ?? true) || unpublished)
         pull.isEnabled = !busy && up != nil
         show("arrow.down", behind, behind > 0 ? .labelColor : .secondaryLabelColor, on: pull)
         pull.toolTip =
@@ -61,17 +62,19 @@ final class SourceControlBar {
             ?? String(localized: "Pull (no upstream)")
         push.isEnabled = !busy && (publish || (up != nil && ahead > 0))
         show(
-            publish ? "arrow.up.to.line" : "arrow.up", ahead, ahead > 0 || publish ? .emphasis : .secondaryLabelColor,
-            on: push)
+            publish ? "arrow.up.to.line" : "arrow.up", unpublished ? 0 : ahead,
+            ahead > 0 || publish ? .emphasis : .secondaryLabelColor, on: push)
         let pushTip = up.map {
             ahead > 0
                 ? keys.hint(String(localized: "Push \(ahead) to \($0)"), "git.push")
                 : String(localized: "Nothing to push to \($0)")
         }
         push.toolTip =
-            publish
-            ? keys.hint(String(localized: "Publish Branch"), "git.push")
-            : pushTip ?? keys.hint(String(localized: "Push"), "git.push")
+            unpublished
+            ? keys.hint(String(localized: "Publish to GitHub"), "git.push")
+            : publish
+                ? keys.hint(String(localized: "Publish Branch"), "git.push")
+                : pushTip ?? keys.hint(String(localized: "Push"), "git.push")
         // VoiceOver hears the tooltip's words ("Push 37 to origin/main"): the title is a picture and a number.
         for button in [pull, push] { button.setAccessibilityLabel(button.toolTip) }
     }

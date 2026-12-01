@@ -11,21 +11,23 @@ extension SyncPopover {
         let was = view.window == nil ? nil : root.fittingSize
         let info = app.latest(GitEvent.self, folder)?.shownBranches, running = GitSync.state(app).running[wid]?.title
         let ahead = info?.ahead ?? 0, behind = info?.behind ?? 0, published = info?.upstream != nil
-        let hasRemote = published || !(info?.remote.isEmpty ?? true)
+        let hasRemote = published || !(info?.remote.isEmpty ?? true), unpublished = info?.unpublished
         name.attributedTitle = NSAttributedString(
             string: info?.current ?? info?.head ?? "HEAD",
             attributes: [.font: NSFont.ui(TextSize.heading, weight: .semibold), .foregroundColor: NSColor.labelColor])
         name.image = .symbol("chevron.down", String(localized: "Switch Branch"))
         name.isEnabled = info != nil && running == nil
         state.attributedStringValue = line(
-            Self.standing(upstream: info?.upstream, ahead: ahead, behind: behind, hasRemote: hasRemote)
+            Self.standing(
+                upstream: info?.upstream, ahead: ahead, behind: behind, hasRemote: hasRemote, unpublished: unpublished)
                 + (unsynced?.fetched.map { " · " + Self.fetched(Date(timeIntervalSince1970: $0)) } ?? ""))
 
         fetch.isHidden = !hasRemote
         fetch.isEnabled = running == nil
+        publishes = unpublished != nil
         showPrimary(
-            ahead: ahead, behind: behind, published: published, possible: hasRemote && info?.current != nil,
-            running: running)
+            ahead: ahead, behind: behind, published: published,
+            possible: (hasRemote || publishes) && info?.current != nil, running: running)
         showStatus(running)
         loadLists(info)
         showLists(ahead: ahead, behind: behind, published: published)
@@ -52,7 +54,12 @@ extension SyncPopover {
     }
 
     /// Where the branch stands, in one line.
-    private static func standing(upstream: String?, ahead: Int, behind: Int, hasRemote: Bool) -> String {
+    static func standing(upstream: String?, ahead: Int, behind: Int, hasRemote: Bool, unpublished: Int?) -> String {
+        if let unpublished {
+            return unpublished == 1
+                ? String(localized: "Not on GitHub yet · 1 commit")
+                : String(localized: "Not on GitHub yet · \(unpublished) commits")
+        }
         guard let upstream else {
             return hasRemote
                 ? String(localized: "Not on a remote yet") : String(localized: "No remote — add one in Source Control")
@@ -100,10 +107,12 @@ extension SyncPopover {
     /// The one sync that matters now, full width; none when there's nothing to move. A rejected push turns it into
     /// the fix.
     private func showPrimary(ahead: Int, behind: Int, published: Bool, possible: Bool, running: String?) {
-        let (title, ops) = Self.action(
-            ahead: ahead, behind: behind, published: published, rejected: result?.rejected == true)
+        let (title, ops) =
+            publishes
+            ? (String(localized: "Publish to GitHub"), [])
+            : Self.action(ahead: ahead, behind: behind, published: published, rejected: result?.rejected == true)
         primaryOps = ops
-        primary.isHidden = !possible || ops.isEmpty
+        primary.isHidden = !possible || (ops.isEmpty && !publishes)
         let text = running ?? title
         primary.title = text
         primary.font = .ui(TextSize.body)   // a push button's own weight, as Commit in the panel

@@ -337,9 +337,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         self.messageScroll = messageScroll
         commitMenu.add(String(localized: "Commit & Push")) { [weak self] in self?.commit(push: true, amend: false) }
         commitMenu.add(String(localized: "Commit (Amend)")) { [weak self] in self?.commit(push: false, amend: true) }
-        syncMenu.add(String(localized: "Push")) { [weak self] in
-            self?.remote([.push], done: String(localized: "Pushed"))
-        }
+        syncMenu.add(String(localized: "Push")) { [weak self] in self?.pushPressed() }
         pullItem = syncMenu.add(String(localized: "Pull")) { [weak self] in self?.pullPressed() }
         // The panel's main action, in the accent colour while there's something to commit (macOS 26's primary tint).
         // It has words alone, as macOS's push buttons do, because a ✓ or an arrow before them only crowded the title.
@@ -440,7 +438,11 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         cb.toolTip =
             plan != nil
             ? String(localized: "Make the commits one by one, each with only its files (⌘↩ in a card)")
-            : next == nil ? what : info?.upstream.map { String(localized: "Pull from and push to \($0)") }
+            : next == nil
+                ? what
+                : info?.unpublished != nil
+                    ? String(localized: "Create the repository on GitHub and push “\(branch)” to it")
+                    : info?.upstream.map { String(localized: "Pull from and push to \($0)") }
         // While the button says what it's doing or did, it reads as lit, not switched off, and does nothing when
         // pressed.
         let saying = syncing != nil || confirmed != nil
@@ -451,7 +453,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         if worktreeId.map({ agentCommits[$0] != nil }) == true { cb.isEnabled = false }
         cb.arrow.isEnabled = !saying && cb.isEnabled
         bar.update(info, changes: changes.count, busy: busy)
-        cb.primary = idle && !changes.isEmpty
+        // Publish to GitHub is the one way on for a repository with no remote, so it's lit as Commit is.
+        cb.primary = (idle && !changes.isEmpty) || (next != nil && !saying && info?.unpublished != nil)
         agentUI.corner.alphaValue = busy || changes.isEmpty ? 0.4 : 1   // nothing to write about, or a commit going in
         agentUI.logo.isEnabled = !busy && !changes.isEmpty
     }
@@ -472,10 +475,14 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     }
 
     /// With nothing to commit, the button offers what's left, as in VS Code: sync the commits the remote doesn't have
-    /// yet (or pull the ones it has), or publish a branch with no upstream.
+    /// yet (or pull the ones it has), publish a branch with no upstream, or publish a repository with no remote to
+    /// GitHub.
     private var nextStep: String? {
         guard let info, info.current != nil else { return nil }
-        guard info.upstream != nil else { return info.remote.isEmpty ? nil : String(localized: "Publish Branch") }
+        guard info.upstream != nil else {
+            if info.unpublished != nil { return String(localized: "Publish to GitHub") }
+            return info.remote.isEmpty ? nil : String(localized: "Publish Branch")
+        }
         let ahead = info.ahead ?? 0, behind = info.behind ?? 0
         return ahead + behind > 0 ? String(localized: "Sync Changes") : nil
     }

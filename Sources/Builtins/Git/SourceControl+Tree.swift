@@ -89,11 +89,10 @@ extension SourceControlController {
         if settling, view.window != nil { graphOutline.crossfade(Motion.base) }
         let before = Self.flat(graphRoots)
         var rows = Rows(graphNodes)
-        let remote = !(info?.remote.isEmpty ?? true)
         let out = commits.indices.map { index in
             let commit = commits[index], hash = commit.hash
             let look = Node.Look.commit(
-                commit, head: hash.hasPrefix(info?.head ?? "\u{0}"), pushed: remote ? !unpushed.contains(hash) : nil,
+                commit, head: hash.hasPrefix(info?.head ?? "\u{0}"), pushed: pushed(hash),
                 lands: landing[hash], arrives: arriving[hash])
             let node = rows.node(hash, .commit(index), look: look)
             let lanes = Array(Set(commit.bottom.compactMap(\.last))).sorted()
@@ -321,9 +320,14 @@ extension SourceControlController {
         }
     }
 
+    /// On the remote or not: nil with no remote branch to tell; false for all when there's no remote at all.
+    private func pushed(_ hash: String) -> Bool? {
+        info?.unpublished != nil ? false : info?.remote.isEmpty ?? true ? nil : !unpushed.contains(hash)
+    }
+
     private func commitCell(_ outline: NSOutlineView, _ commit: GraphCommit) -> CommitCell {
         let cell = outline.makeView(withIdentifier: CommitCell.id, owner: nil) as? CommitCell ?? CommitCell()
-        let pushed: Bool? = info?.remote.isEmpty ?? true ? nil : !unpushed.contains(commit.hash)
+        let pushed = pushed(commit.hash)
         cell.show(
             commit, graphWidth: Self.graphWidth(commit), isHead: commit.hash.hasPrefix(info?.head ?? "\u{0}"),
             pushed: pushed, landsAfter: landing[commit.hash], arrivesAfter: arriving[commit.hash])
