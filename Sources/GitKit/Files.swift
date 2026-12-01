@@ -40,6 +40,45 @@ extension ProjectFiles {
         return files
     }
 
+    /// Returns the listed files (`list`) of `smallest` bytes or more, as relative path → bytes (`files.big`). Here each
+    /// listed file is looked at once (a stat, no reading). On a host, `find` picks them out of git's list there, and
+    /// `wc -c` sizes the few it finds.
+    /// Limit: on a host, a folder outside git lists nothing, and a path starting with "-" is skipped by `find`.
+    public static func big(_ root: String, smallest: Int, remotes: Remotes) throws -> [String: Int] {
+        if let host = remotes.of(root) {
+            return sizes(String(decoding: try host.run(bigScript(host.path, smallest: smallest), timeLimit: 60), as: UTF8.self))
+        }
+        var out: [String: Int] = [:]
+        for path in try list(root, remotes: remotes) {
+            var info = stat()
+            guard lstat(root + "/" + path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size >= smallest
+            else { continue }
+            out[path] = Int(info.st_size)
+        }
+        return out
+    }
+
+    /// The script for sh on a host behind `big`: "bytes<TAB>path" for each file git lists of `smallest` bytes or more.
+    static func bigScript(_ path: String, smallest: Int) -> String {
+        let size = #"for f; do printf '%s\t%s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done"#
+        let pick =
+            #"[ $# -gt 0 ] && find "$@" -prune -type f -size +\#(smallest - 1)c -exec sh -c "# + ShellQuote.word(size)
+            + " sh {} +"
+        return "cd \(RemoteHost.cdArg(path)) && git ls-files -z --cached --others --exclude-standard "
+            + "| xargs -0 sh -c \(ShellQuote.word(pick)) sh; true"
+    }
+
+    /// Reads "bytes<TAB>path" lines.
+    static func sizes(_ lines: String) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for line in lines.split(separator: "\n") {
+            let fields = line.split(separator: "\t", maxSplits: 1)
+            guard fields.count == 2, let bytes = Int(fields[0]) else { continue }
+            out[String(fields[1])] = bytes
+        }
+        return out
+    }
+
     /// Returns the first `limit` paths that git ignores (`files.ignored`). A folder ignored whole is one entry ending
     /// with "/", and isn't opened (.build/, node_modules/). With `folder` set to one of those, this returns what's in
     /// it, one level deep, read from the folder.

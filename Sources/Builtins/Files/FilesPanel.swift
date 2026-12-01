@@ -70,6 +70,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
     /// Badges that change while the panel is hidden are redrawn when it shows.
     private lazy var whenShown = WhenShown(view)
     var worktree: Worktree?
+    private(set) lazy var extras = FileRowExtras(app: app)   // the rows' sizes and the file card
     var root: String { worktree?.path ?? "/" }
 
     override func loadView() {
@@ -146,6 +147,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         } changed: { [weak self] in
             self?.badges($0)
         }
+        followSizes()
         track(owner: self) {
             app.fileIcons.revision
         } changed: { [weak self] _ in
@@ -206,7 +208,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         }
     }
 
-    private func reloadIcons() {
+    func reloadIcons() {
         outline.reloadData(forRowIndexes: IndexSet(0..<outline.numberOfRows), columnIndexes: [0])
     }
 

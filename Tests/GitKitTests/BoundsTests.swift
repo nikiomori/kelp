@@ -30,3 +30,21 @@ import Testing
     #expect(try ProjectFiles.list(repo, limit: 3, remotes: .none).count == 3)
     #expect(try ProjectFiles.list(repo, remotes: .none).count == 7)   // f.txt and .env too
 }
+
+/// `files.big` lists the files git lists of 1 MB or more, not smaller ones nor what git ignores; the script a host runs
+/// finds the same, run here in sh.
+@Test func theBigFilesAreTheListedOnesOfAMegabyteOrMore() throws {
+    let repo = try tempRepo()
+    try FileManager.default.createDirectory(atPath: repo + "/out", withIntermediateDirectories: true)
+    let files = [("big.bin", 1_000_000), ("small.bin", 999_999), ("my file.bin", 2_000_000), ("out/x.bin", 3_000_000)]
+    for (path, bytes) in files {
+        FileManager.default.createFile(atPath: repo + "/" + path, contents: Data(count: bytes))
+    }
+    try "out/\n".write(toFile: repo + "/.gitignore", atomically: true, encoding: .utf8)
+    let want = ["big.bin": 1_000_000, "my file.bin": 2_000_000]
+    #expect(try ProjectFiles.big(repo, smallest: FilesBig.bigFile, remotes: .none) == want)
+    let printed = try Subprocess.run(
+        ["/bin/sh", "-c", ProjectFiles.bigScript(repo, smallest: FilesBig.bigFile)], cwd: repo,
+        env: ProcessInfo.processInfo.environment, timeLimit: 30)
+    #expect(ProjectFiles.sizes(String(decoding: printed.stdout, as: UTF8.self)) == want)
+}

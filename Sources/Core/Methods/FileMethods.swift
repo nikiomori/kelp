@@ -141,6 +141,30 @@ public struct FilesList: RPCMethod {
     public var id: String
     public init(id: String) { self.id = id }
 }
+/// Returns the files of `files.list` that are 1 MB or more (`bigFile`), as relative path → bytes. The Files panel shows
+/// their size on their row.
+public struct FilesBig: InternalMethod {
+    public static let name = "files.big"
+    public typealias Result = [String: Int]
+    /// The smallest file listed, in bytes (1 MB as Finder counts it).
+    public static let bigFile = 1_000_000
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+/// Returns a file's size and when it was last modified, on this Mac or on a remote project's host. It fails when the
+/// path isn't a regular file.
+public struct FilesStat: InternalMethod {
+    public static let name = "files.stat"
+    public struct Result: Codable, Sendable, Equatable {
+        public var bytes: Int, modified: Date
+        public init(bytes: Int, modified: Date) {
+            self.bytes = bytes
+            self.modified = modified
+        }
+    }
+    public var path: String
+    public init(path: String) { self.path = path }
+}
 /// Lists what git ignores in the project (.build/, .env…) as relative paths. A folder ignored as a whole ends with "/"
 /// and isn't opened. With `folder` (one of those folders), it lists what is in it, one level deep, with its folders
 /// ending in "/".

@@ -233,3 +233,22 @@ import Testing
     #expect(try await saving.value.conflict?.text == "- [x] a\n")
     #expect(try String(contentsOfFile: page, encoding: .utf8) == "- [x] a\n")
 }
+
+/// `files.stat` gives a file's size and modification time, here and through the script a host runs (run here in sh),
+/// and refuses what isn't a file.
+@Test func aFilesSizeAndTimeAreTheSameHereAndOnAHost() throws {
+    let dir = tmp().path, file = dir + "/it's a.txt", when = Date(timeIntervalSince1970: 1_700_000_000)
+    try "hello\n".write(toFile: file, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.modificationDate: when], ofItemAtPath: file)
+    let want = FilesStat.Result(bytes: 6, modified: when)
+    #expect(try FileService(remotes: .none).info(file) == want)
+    #expect(throws: (any Error).self) { try FileService(remotes: .none).info(dir) }
+    func onHost(_ path: String) throws -> FilesStat.Result? {
+        let out = try Subprocess.run(
+            ["/bin/sh", "-c", FileService.infoScript(path)], cwd: dir, env: ProcessInfo.processInfo.environment,
+            timeLimit: 30)
+        return FileService.info(printed: String(decoding: out.stdout, as: UTF8.self))
+    }
+    #expect(try onHost(file) == want)
+    #expect(try onHost(dir) == nil)
+}

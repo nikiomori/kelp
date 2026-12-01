@@ -86,6 +86,36 @@ struct FileService: Sendable {
         return .init(stamp: stamp)
     }
 
+    /// A file's size and modification time (`files.stat`). On a host, `wc -c` and `date -r` are asked, which GNU and
+    /// BSD both have.
+    func info(_ path: String) throws -> FilesStat.Result {
+        let path = try absolute(path)
+        if let located = remotes.containing(path) {
+            let out = try located.remote.run(Self.infoScript(located.remotePath), timeLimit: 30)
+            guard let info = Self.info(printed: String(decoding: out, as: UTF8.self)) else {
+                throw RPCError.invalidParams("It isn't a file on \(located.remote.host).")
+            }
+            return info
+        }
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw RPCError.invalidParams("It isn't a file.")
+        }
+        return .init(
+            bytes: (attributes[.size] as? Int) ?? 0, modified: attributes[.modificationDate] as? Date ?? Date())
+    }
+
+    /// The script for sh on a host behind `info`: "bytes seconds", or nothing for what isn't a regular file.
+    static func infoScript(_ path: String) -> String {
+        "f=\(ShellQuote.word(path)); [ -f \"$f\" ] || exit 0; "
+            + #"printf '%s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$(date -r "$f" +%s)""#
+    }
+    static func info(printed: String) -> FilesStat.Result? {
+        let fields = printed.split(whereSeparator: \.isWhitespace).compactMap { Int($0) }
+        guard fields.count == 2 else { return nil }
+        return .init(bytes: fields[0], modified: Date(timeIntervalSince1970: Double(fields[1])))
+    }
+
     func move(_ pairs: [FileMove], unique: Bool) -> FilesMove.Result {
         let (done, error) = each(pairs) { pair in
             if let host = try onHost(pair.from, pair.to) {
@@ -337,6 +367,10 @@ extension FilesMove: Handled {
 }
 extension FilesTrash: Handled { func handle(_ files: FileService) throws -> Result { files.trash(paths) } }
 extension FilesCopy: Handled { func handle(_ files: FileService) throws -> Result { files.copy(paths, into: into) } }
+extension FilesStat: Handled {
+    static let agents = AgentAccess.reads
+    func handle(_ files: FileService) throws -> Result { try files.info(path) }
+}
 extension FilesFetch: Handled {
     static let agents = AgentAccess.reads
     func handle(_ files: FileService) throws -> String { try files.fetch(path) }
@@ -354,6 +388,6 @@ extension FilesCreate: Handled {
 extension Methods {
     static let fileMethods: [any Answered.Type] = [
         FilesRead.self, FilesWrite.self, FilesMove.self, FilesTrash.self, FilesCopy.self, FilesFetch.self,
-        RepoIcon.self, FilesCreate.self
+        RepoIcon.self, FilesCreate.self, FilesStat.self
     ]
 }

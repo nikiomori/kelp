@@ -332,6 +332,12 @@ extension FilesList: Handled {
         try ProjectFiles.list(scm.folder(id), remotes: scm.remotes)
     }
 }
+extension FilesBig: Handled {
+    static let agents = AgentAccess.reads
+    func handle(_ scm: SourceControl) throws -> Result {
+        try ProjectFiles.big(scm.folder(id), smallest: Self.bigFile, remotes: scm.remotes)
+    }
+}
 extension FilesIgnored: Handled {
     static let agents = AgentAccess.reads
     func handle(_ scm: SourceControl) throws -> Result {
@@ -356,7 +362,7 @@ extension Methods {
         GitDiscardHunk.self,
         GitUndoDiscard.self,
         GitRemoteOp.self, GitFetchQuietly.self, GitStash.self, GitWebURL.self, GitWebPages.self, FilesList.self,
-        FilesIgnored.self,
+        FilesIgnored.self, FilesBig.self,
         FilesSearch.self
     ]
 }

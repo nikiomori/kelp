@@ -2660,6 +2660,22 @@
         ],
         "type" : "object"
       },
+      "FilesStat.Result" : {
+        "properties" : {
+          "bytes" : {
+            "type" : "integer"
+          },
+          "modified" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "bytes",
+          "modified"
+        ],
+        "type" : "object"
+      },
       "FilesWrite.Conflict" : {
         "properties" : {
           "stamp" : {
@@ -9885,6 +9901,30 @@
       "x-internal" : true
     },
     {
+      "description" : "Returns the files of `files.list` that are 1 MB or more (`bigFile`), as relative path → bytes. The Files panel shows their size on their row.",
+      "name" : "files.big",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "additionalProperties" : {
+            "type" : "integer"
+          },
+          "type" : "object"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Copies each path into folder `into`, as Finder's \"name copy.ext\" when the name is taken. It returns the copies made, and why the next one failed.",
       "name" : "files.copy",
       "paramStructure" : "by-name",
@@ -10137,6 +10177,27 @@
           "type" : "array"
         }
       }
+    },
+    {
+      "description" : "Returns a file's size and when it was last modified, on this Mac or on a remote project's host. It fails when the path isn't a regular file.",
+      "name" : "files.stat",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/FilesStat.Result"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Moves each path to the Trash, stopping at the first that fails. It returns where each went (`to`), so ⌘Z can move it back.",
