@@ -110,9 +110,11 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         (
             [("Codex", "A", 30.0), ("Claude Code", "B", 20.0), ("Claude Code", "C", 10.0)],
             "edited by Codex in A and 2 more"
-        )
-    ] as [([(String, String, Double)], String?)])
-@MainActor func theCardNamesTheLatestChat(edits: [(String, String, Double)], said: String?) {
+        ),
+        ([("Claude Code", nil, 10.0)], "edited by Claude Code"),   // a chat nobody named
+        ([("Codex", "Release script", 10.0), ("Claude Code", nil, 20.0)], "edited by Claude Code and 1 more")
+    ] as [([(String, String?, Double)], String?)])
+@MainActor func theCardNamesTheLatestChat(edits: [(String, String?, Double)], said: String?) {
     let list = edits.map { FileCard.Edit(agent: $0.0, chat: $0.1, at: Date(timeIntervalSince1970: $0.2)) }
     #expect(FileCard.editedBy(list) == said)
 }

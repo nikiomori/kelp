@@ -101,7 +101,7 @@ final class FileCard {
             guard let work = await app.quiet(SessionWork(id: chat.id, whole: true)) ?? nil,
                 let at = Self.lastEdit(work, path: target.path, worktree: own)
             else { continue }
-            edits.append(Edit(agent: app.catalog.name(chat.agent), chat: app.catalog.displayName(chat), at: at))
+            edits.append(Edit(agent: app.catalog.name(chat.agent), chat: chat.title.isEmpty ? nil : chat.title, at: at))
         }
         return Self.editedBy(edits)
     }
@@ -109,7 +109,9 @@ final class FileCard {
     // MARK: what the lines say
 
     struct Edit: Equatable {
-        var agent: String, chat: String, at: Date
+        /// `chat` is the chat's title, nil when nobody named it (Kelp's fallback, "Claude Code 2", would only repeat
+        /// the agent).
+        var agent: String, chat: String?, at: Date
     }
 
     /// When `work` last edited `path`, or nil if it never did. A path the agent wrote in a Claude Code worktree under
@@ -129,13 +131,17 @@ final class FileCard {
         }
     }
 
-    /// "edited by Codex in Release script", the latest chat named, "and 1 more" for the others.
+    /// "edited by Codex in Release script", the latest chat named, "and 1 more" for the others; an untitled chat names
+    /// only its agent ("edited by Claude Code").
     static func editedBy(_ edits: [Edit]) -> String? {
         guard let last = edits.max(by: { $0.at < $1.at }) else { return nil }
         let others = edits.count - 1
-        return others == 0
-            ? String(localized: "edited by \(last.agent) in \(last.chat)")
-            : String(localized: "edited by \(last.agent) in \(last.chat) and \(others) more")
+        switch (last.chat, others) {
+        case (let chat?, 0): return String(localized: "edited by \(last.agent) in \(chat)")
+        case (let chat?, _): return String(localized: "edited by \(last.agent) in \(chat) and \(others) more")
+        case (nil, 0): return String(localized: "edited by \(last.agent)")
+        case (nil, _): return String(localized: "edited by \(last.agent) and \(others) more")
+        }
     }
 
     /// "Resources · 3.7 MB · modified 2m ago"; a file at the root has no folder in front.
