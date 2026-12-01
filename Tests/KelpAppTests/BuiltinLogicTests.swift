@@ -39,6 +39,26 @@ import os
     #expect(FileNode.find("src/nope.swift", in: tree) == nil)
 }
 
+/// Finder's .DS_Store stays out of the tree while git ignores it; one git tracks shows, as any changed file would.
+@MainActor
+@Test(arguments: [
+    (paths: ["a.txt"], ignored: [".DS_Store"], shown: ["a.txt"]),   // ignored at the top
+    (paths: ["src/a.swift"], ignored: ["src/.DS_Store"], shown: ["src", "src/a.swift"]),   // ignored in a folder
+    (paths: [".DS_Store", "a.txt"], ignored: [], shown: [".DS_Store", "a.txt"]),   // tracked
+    (paths: ["a.txt"], ignored: [".DS_Store.txt"], shown: [".DS_Store.txt", "a.txt"])   // only the exact name
+])
+func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: [String]) {
+    func all(_ nodes: [FileNode]) -> [String] { nodes.flatMap { [$0.path] + all($0.children ?? []) } }
+    #expect(all(FileNode.tree(paths, ignored: ignored)) == shown)
+}
+
+/// An ignored folder opened in the tree leaves out its .DS_Store too.
+@MainActor @Test func anOpenedIgnoredFolderLeavesOutDSStore() {
+    let build = FileNode(name: ".build", path: ".build", dir: true, ignored: true)
+    build.read([".build/.DS_Store", ".build/debug/", ".build/x.o"])
+    #expect(build.children?.map(\.name) == ["debug", "x.o"])
+}
+
 /// The list puts first the PR of the branch on screen, then what waits for your review, yours, the rest; a single
 /// part needs no heading.
 @MainActor @Test func pullRequestsComeInTheOrderYouActOnThem() {
