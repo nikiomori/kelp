@@ -31,6 +31,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     private var hovered: NSRect?
     private var clickTaken = false
     let scrollIndicator = ScrollIndicator()
+    private var glide: ScrollGlide?   // made at the first scroll
     private let sizeBadge = SizeBadge()
     var shownGrid: (cols: Int, rows: Int)?
     private var placedAt = Date.distantFuture
@@ -118,6 +119,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        glide?.stop()
         updateSize()
         placedAt = window == nil ? .distantFuture : Date()
         if let observer = occlusionObserver {
@@ -157,6 +159,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     /// The scroll position along the right edge, and "120 × 40" in the middle while the pane is being resized.
     private func layoutOverlays() {
         scrollIndicator.frame = NSRect(x: bounds.width - 9, y: 2, width: 7, height: max(0, bounds.height - 4))
+        glide?.layout()
         guard let grid = gridSize else { return }
         defer { shownGrid = grid }
         // Not when it first appears or a tab is switched to: only a resize of a terminal already on screen.
@@ -406,15 +409,19 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         guard let surface else { return }
         var deltaX = event.scrollingDeltaX, deltaY = event.scrollingDeltaY
         let precise = event.hasPreciseScrollingDeltas
-        if precise {
-            deltaX *= 2
-            deltaY *= 2
+        if precise {   // points to pixels: the text moves as far as the finger, on a Retina screen or a 1× one
+            let scale = window?.backingScaleFactor ?? 2
+            deltaX *= scale
+            deltaY *= scale
         }
         let phases: [(NSEvent.Phase, Int32)] = [
             (.began, 1), (.stationary, 2), (.changed, 3), (.ended, 4), (.cancelled, 5), (.mayBegin, 6)
         ]
         let momentum = phases.first { $0.0 == event.momentumPhase }?.1 ?? 0
         ghostty_surface_mouse_scroll(surface, deltaX, deltaY, (precise ? 1 : 0) | (momentum << 1))
+        if precise, glide == nil { glide = ScrollGlide(self) }
+        // The scrollback glides; a program given the wheel, or a screen with no scrollback, gets steps.
+        glide?.scrolled(event, surface: surface, glides: ghostty_surface_scroll_glides(surface))
         refreshLink()   // another word is under the pointer now
     }
     public override func pressureChange(with event: NSEvent) {

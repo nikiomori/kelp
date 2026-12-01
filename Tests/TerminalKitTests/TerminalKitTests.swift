@@ -526,3 +526,123 @@ let wrappedRows = [
     }
     #expect(shown.isEmpty)
 }
+
+/// Where a scroll that stopped part of a row past one eases to: the nearer row, either way.
+@Test(arguments: [
+    (0.0, 0.0), (5.0, 0.0), (16.9, 0.0), (17.0, 34.0), (30.0, 34.0), (-5.0, 0.0), (-17.0, -34.0), (-33.0, -34.0)
+])
+func aScrollSettlesOnTheNearerRow(offset: Double, row: Double) {
+    #expect(ScrollGlide.target(offset: offset, cell: 34) == row)
+}
+
+/// When a gesture's end settles the view: a lifted finger waits for momentum, momentum's end settles at once, a device
+/// that says nothing of phases waits for a pause, and a moving finger never.
+@Test(
+    arguments: [
+        (NSEvent.Phase.changed, NSEvent.Phase(), nil),
+        (.began, [], nil),
+        (.ended, [], ScrollGlide.momentumWait),
+        (.cancelled, [], ScrollGlide.momentumWait),
+        ([], .changed, nil),
+        ([], .ended, 0),
+        ([], [], ScrollGlide.restWait)
+    ] as [(NSEvent.Phase, NSEvent.Phase, TimeInterval?)])
+func aScrollSettlesWhenTheGestureEnds(phase: NSEvent.Phase, momentum: NSEvent.Phase, delay: TimeInterval?) {
+    #expect(ScrollGlide.settleDelay(phase: phase, momentum: momentum) == delay)
+}
+
+/// The ease starts where the scroll stopped, ends on the row, and covers most of the way early.
+@Test func theSettleEasesOntoTheRow() {
+    #expect(ScrollGlide.eased(from: 10, to: 34, at: 0) == 10)
+    #expect(ScrollGlide.eased(from: 10, to: 34, at: 1) == 34)
+    #expect(ScrollGlide.eased(from: 10, to: 34, at: 0.5) > 22)
+}
+
+/// A trackpad scroll glides: Ghostty draws the part of a row past the whole rows it moved (patch 0003), none past the
+/// top of the scrollback, and a wheel's clicks still step with nothing left over.
+@Test @MainActor func aTrackpadScrollKeepsThePartOfARow() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let v = GhosttyTerminalView(command: "/bin/sh -c 'seq 1 300; sleep 20'", cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    let top = { Int(v.visibleText.split(separator: "\n").first ?? "") ?? 0 }
+    #expect(try await waitFor(15) { v.visibleText.contains("300") })
+    let before = top(), row = Double(ghostty_surface_size(surface).cell_height_px)
+    ghostty_surface_mouse_scroll(surface, 0, 1.25 * row, ScrollGlide.preciseFlag)
+    #expect(top() == before - 1)
+    #expect(ghostty_surface_scroll_offset(surface) == 0.25 * row)
+    ghostty_surface_mouse_scroll(surface, 0, 1000 * row, ScrollGlide.preciseFlag)   // past the top
+    #expect(ghostty_surface_scroll_glides(surface))
+    #expect(!v.visibleText.contains("300"))
+    ghostty_surface_mouse_scroll(surface, 0, 0.25 * row, ScrollGlide.preciseFlag)   // at the top: no row comes
+    #expect(ghostty_surface_scroll_offset(surface) == 0)
+    ghostty_surface_mouse_scroll(surface, 0, -0.5, 0)   // a wheel's click: whole rows only
+    #expect(ghostty_surface_scroll_offset(surface) == 0)
+    #expect(!ghostty_surface_scroll_glides(surface))
+}
+
+/// A program that takes the mouse gets the wheel and draws its own screen: nothing of a row is drawn past it.
+@Test @MainActor func aProgramThatTakesTheMouseDoesntGlide() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let v = GhosttyTerminalView(
+        command: #"/bin/sh -c 'seq 1 300; printf "\033[?1000h\033[?1006hready"; sleep 20'"#, cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    #expect(try await waitFor(15) { ghostty_surface_mouse_captured(surface) })
+    let row = Double(ghostty_surface_size(surface).cell_height_px)
+    ghostty_surface_mouse_scroll(surface, 0, 1.25 * row, ScrollGlide.preciseFlag)
+    #expect(ghostty_surface_scroll_offset(surface) == 0)
+    #expect(!ghostty_surface_scroll_glides(surface))
+}
+
+/// A swipe that stops part of a row along eases onto the nearer row once the finger lifts, so the text lines up with
+/// the rows a click selects. While it moves the top and bottom rows fade (a mask), and at rest they don't.
+@Test(arguments: [(0.25, 1), (0.75, 2)])
+@MainActor func aLiftedFingerSettlesOnARow(rows: Double, moved: Int) async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let v = GhosttyTerminalView(command: "/bin/sh -c 'seq 1 300; sleep 20'", cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    let top = { Int(v.visibleText.split(separator: "\n").first ?? "") ?? 0 }
+    #expect(try await waitFor(15) { v.visibleText.contains("300") })
+    let before = top(), row = Double(ghostty_surface_size(surface).cell_height_px) / w.backingScaleFactor
+    let points = (1 + rows) * row
+    func swipe(_ dy: Double, _ phase: Int64) throws -> NSEvent {
+        let e = try #require(
+            CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0))
+        e.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
+        e.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: dy)
+        e.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)   // kCGScrollPhase: 1 began, 4 ended
+        return try #require(NSEvent(cgEvent: e))
+    }
+    v.scrollWheel(with: try swipe(points, 1))
+    #expect(ghostty_surface_scroll_offset(surface) != 0)   // between two rows while the finger is down
+    #expect(v.layer?.mask != nil)
+    v.scrollWheel(with: try swipe(0, 4))
+    #expect(try await waitFor(5) { ghostty_surface_scroll_offset(surface) == 0 })
+    #expect(top() == before - moved)
+    #expect(try await waitFor(5) { v.layer?.mask == nil })
+    let click = try #require(
+        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)
+            .flatMap(NSEvent.init(cgEvent:)))
+    v.scrollWheel(with: click)   // a wheel's click steps, edges and all
+    #expect(v.layer?.mask == nil)
+}
