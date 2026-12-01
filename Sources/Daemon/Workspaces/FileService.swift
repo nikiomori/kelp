@@ -349,7 +349,6 @@ extension FilesMove: Handled {
 extension FilesTrash: Handled { func handle(_ files: FileService) throws -> Result { files.trash(paths) } }
 extension FilesCopy: Handled { func handle(_ files: FileService) throws -> Result { files.copy(paths, into: into) } }
 extension FilesStat: Handled {
-    static let agents = AgentAccess.reads
     func handle(_ files: FileService) throws -> Result { try files.info(path) }
 }
 extension FilesFetch: Handled {
