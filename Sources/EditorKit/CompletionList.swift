@@ -32,20 +32,11 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.level = .popUpMenu
-        let column = NSTableColumn(identifier: .init("c"))
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.style = .plain
-        table.backgroundColor = .clear
-        table.intercellSpacing = .zero
+        let scroll = table.plainList("c")
         table.dataSource = self
         table.delegate = self
         table.target = self
         table.action = #selector(clicked)
-        let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         let card = FloatingCard(scroll, radius: Metrics.radiusMD)
         doc.font = .ui(TextSize.caption)

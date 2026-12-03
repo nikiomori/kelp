@@ -34,24 +34,12 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
         search.sendsSearchStringImmediately = false   // each search reads the versions again
         search.target = self
         search.action = #selector(reload)
-        let field = NSStackView(views: [search, subtitle])
-        field.orientation = .vertical
-        field.alignment = .leading
-        field.spacing = Metrics.lineGap
+        let field = NSStackView.column([search, subtitle], spacing: Metrics.lineGap)
         field.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
-        let column = NSTableColumn()
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.style = .plain
+        let scroll = table.plainList("v")
         table.rowHeight = TextSize.of(Metrics.rowTwoLine)
-        table.intercellSpacing = .zero
-        table.backgroundColor = .clear
         table.dataSource = self
         table.delegate = self
-        let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
         restore.keyEquivalent = "\r"
         restore.controlSize = .small
         let foot = Bar.foot([], [chat, restore])
