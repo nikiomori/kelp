@@ -28,12 +28,10 @@ extension Builtins {
             // does once that row scrolled out. No key of its own.
             cmd("view.revealCurrentGroup", "Reveal Current Group") { app.workbench.window?.sidebar.revealCurrent() },
             // Moves the screen you're on into a window of its own. The window's close button puts it back.
-            CommandSpec(
-                id: "workbench.ownWindow", title: "Open in Own Window",
-                enabled: { app.workbench.workspaceId != nil && !app.workbench.inOwnWindow(app.workbench.workspaceId) }
-            ) { _ in
-                if let id = app.workbench.workspaceId { app.workbench.moveToOwnWindow(id) }
-            },
+            .front(
+                id: "workbench.ownWindow", title: "Open in Own Window", target: { app.workbench.workspaceId },
+                when: { !app.workbench.inOwnWindow($0) }
+            ) { app.workbench.moveToOwnWindow($0) },
             CommandSpec(
                 id: "workbench.saveTemplate", title: "Save Layout as Template…",
                 enabled: { !app.workbench.tabURIs.isEmpty }
@@ -145,52 +143,57 @@ extension Builtins {
     /// The commands on what is in front: the focused tab's neighbours, the chat of that tab, the group on screen, its
     /// folder and its project. Each does what a right-click does (on the tab, on the window bar's folder, on the row
     /// in the sidebar), so the menu bar, the palette and a key of your own reach it too. None has a key of its own,
-    /// and each is unavailable while there is no such thing in front.
+    /// and each is unavailable while there is no such thing in front (run anyway, as `kelp run` can, it beeps).
     private static func frontCommands(_ app: AppModel) -> [CommandSpec] {
         let agents = AgentActions(app), workspaces = WorkspaceActions(app)
-        // A command on what `find` returns, unavailable while that is nothing or `when` says no.
-        func on<Thing>(
-            _ find: @escaping @MainActor (AppModel) -> Thing?, _ id: String, _ title: String,
-            when: @escaping @MainActor (Thing) -> Bool = { _ in true }, _ run: @escaping @MainActor (Thing) -> Void
-        ) -> CommandSpec {
-            CommandSpec(id: id, title: title, enabled: { find(app).map { when($0) } ?? false }) { _ in
-                if let thing = find(app) { run(thing) }
-            }
-        }
         return [
-            on({ tabsBesideFocused($0) }, "editor.closeOtherTabs", "Close Other Tabs") {
+            .front(id: "editor.closeOtherTabs", title: "Close Other Tabs", target: { tabsBesideFocused(app) }) {
                 app.workbench.editor?.closeTabs($0)
             },
-            on({ tabsBesideFocused($0, toRight: true) }, "editor.closeTabsToRight", "Close Tabs to the Right") {
-                app.workbench.editor?.closeTabs($0)
-            },
-            on({ $0.workbench.editor?.worktree }, "workspace.copyPath", "Copy Project Path") {
+            .front(
+                id: "editor.closeTabsToRight", title: "Close Tabs to the Right",
+                target: { tabsBesideFocused(app, toRight: true) }
+            ) { app.workbench.editor?.closeTabs($0) },
+            .front(id: "workspace.copyPath", title: "Copy Project Path", target: { app.workbench.editor?.worktree }) {
                 WorkspaceActions.copyPath($0.path)
             },
-            on(chatInFront, "agents.rename", "Rename Chat…") { agents.rename($0.id) },
-            on(chatInFront, "agents.markUnread", "Mark Chat as Unread", when: { !$0.unread }) {
-                agents.markUnread($0.id)
+            .front(id: "agents.rename", title: "Rename Chat…", target: { chatInFront(app) }) { agents.rename($0.id) },
+            .front(
+                id: "agents.markUnread", title: "Mark Chat as Unread", target: { chatInFront(app) },
+                when: { !$0.unread }
+            ) { agents.markUnread($0.id) },
+            .front(id: "agents.restart", title: "Restart Agent", target: { chatInFront(app) }) {
+                agents.restart($0.id)
             },
-            on(chatInFront, "agents.restart", "Restart Agent") { agents.restart($0.id) },
-            on(chatInFront, "agents.fork", "Fork Chat", when: { agents.canFork($0.id) }) { agents.fork($0.id) },
-            on(chatInFront, "agents.copyContext", "Copy Chat Context") { agents.copyContext($0.id) },
-            on(groupInFront, "workspace.renameGroup", "Rename Group…") { renameInSidebar(app, $0.id) },
-            on(groupInFront, "workspace.archiveGroup", "Archive Group") { workspaces.archive($0) },
+            .front(
+                id: "agents.fork", title: "Fork Chat", target: { chatInFront(app) }, when: { agents.canFork($0.id) }
+            ) { agents.fork($0.id) },
+            .front(id: "agents.copyContext", title: "Copy Chat Context", target: { chatInFront(app) }) {
+                agents.copyContext($0.id)
+            },
+            .front(id: "workspace.renameGroup", title: "Rename Group…", target: { groupInFront(app) }) {
+                renameInSidebar(app, $0.id)
+            },
+            .front(id: "workspace.archiveGroup", title: "Archive Group", target: { groupInFront(app) }) {
+                workspaces.archive($0)
+            },
             // Only a group in a worktree of its own has a folder and branch to delete, as its heading's menu has it.
-            on(
-                groupInFront, "workspace.deleteGroup", "Delete Folder & Branch…",
+            .front(
+                id: "workspace.deleteGroup", title: "Delete Folder & Branch…", target: { groupInFront(app) },
                 when: { $0.path != app.repo($0.repoId)?.path }
             ) { workspaces.delete($0) },
             // A project whose folder is missing can only be located or removed, as its row's menu has it.
-            on(
-                projectInFront, "workspace.renameProject", "Rename Project…",
+            .front(
+                id: "workspace.renameProject", title: "Rename Project…", target: { projectInFront(app) },
                 when: { !app.missingFolders.contains($0.path) }
             ) { renameInSidebar(app, $0.id, project: true) },
-            on(
-                projectInFront, "workspace.removeCleanWorktrees", "Remove Clean Worktrees…",
+            .front(
+                id: "workspace.removeCleanWorktrees", title: "Remove Clean Worktrees…", target: { projectInFront(app) },
                 when: { !app.missingFolders.contains($0.path) && WorkspaceActions.cleansWorktrees($0) }
             ) { workspaces.removeCleanWorktrees($0) },
-            on(projectInFront, "workspace.removeProject", "Remove Project…") { workspaces.removeProject($0) }
+            .front(id: "workspace.removeProject", title: "Remove Project…", target: { projectInFront(app) }) {
+                workspaces.removeProject($0)
+            }
         ]
     }
 

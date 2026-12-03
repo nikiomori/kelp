@@ -8,9 +8,9 @@ import DesignKit
 @MainActor
 extension NSMenu {
     /// Adds the choices in this menu, under `heading`.
-    package func addChoices(_ setting: Setting<String>, _ app: AppModel, heading: String, tryOn: Bool = true) {
+    package func addChoices(_ setting: Setting<String>, _ app: AppModel, heading: String) {
         addItem(.sectionHeader(title: heading))
-        addChoiceItems(setting, app, tryOn: tryOn)
+        addChoiceItems(setting, app, tryOn: true)
     }
 
     /// Adds the choices in a submenu of their own.

@@ -24,7 +24,7 @@ extension MainWindowController {
         side.autoHide = on
         followLights()   // the lights and the toggle move with the column, from its first frame
         if inFocusMode { side.closedBefore = on }
-        if peeking === side { stopPeek() }
+        if peeking === side { endPeek(animated: false) }
         guard !inFocusMode else { return place() }
         if on {
             floatWidths()
@@ -212,6 +212,8 @@ extension MainWindowController {
         panel.union(edge).contains(point)
             || cards.contains { $0.insetBy(dx: -2 * Metrics.gapWide, dy: -2 * Metrics.gapWide).contains(point) }
     }
+    /// Closes the peeking panel. When the panels change for good (focus mode, auto-hide switched) it goes at once,
+    /// not `animated`.
     func endPeek(animated: Bool = true) {
         if let monitor = peekMoves {
             NSEvent.removeMonitor(monitor)
@@ -222,9 +224,6 @@ extension MainWindowController {
         side.floater.slide(in: false, animated: animated, carrying: side === left && hides(left) ? lights : [])
         followLights()
     }
-    /// Called when the panels change for good (focus mode, auto-hide switched), so the peeking panel goes at
-    /// once.
-    func stopPeek() { endPeek(animated: false) }
     func togglePeek(_ side: Side) {
         if peeking === side { endPeek() } else { peek(side) }
     }

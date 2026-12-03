@@ -319,7 +319,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// Leaves focus mode when quitting, so the panels come back first. Otherwise the split's autosave would start the
     /// next launch wrong.
     func leaveFocusMode() {
-        stopPeek()
+        endPeek(animated: false)
         guard inFocusMode else { return }
         inFocusMode = false
         place()
@@ -331,7 +331,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func toggleFocusMode() {
-        stopPeek()
+        endPeek(animated: false)
         if inFocusMode {
             inFocusMode = false
             land(sides.map { ($0, $0.closedBefore) })

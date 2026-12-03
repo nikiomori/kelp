@@ -7,8 +7,7 @@ import DesignKit
 /// (`ExtensionTrust`).
 @MainActor
 enum ExtensionReview {
-    static func approve(_ folder: URL, manifest shown: JSONValue? = nil, allowing: Bool = false) async -> Bool {
-        let manifest = shown ?? ExtensionTrust.manifest(folder)
+    static func approve(_ folder: URL, manifest: JSONValue, allowing: Bool = false) async -> Bool {
         let (commands, pages) = ExtensionFiles.commandsIn(manifest)
         let lines = commands + pages.map { String(localized: "\($0) — a web page, which can run any command") }
         let name = manifest["name"]?.string ?? folder.lastPathComponent

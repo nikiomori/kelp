@@ -46,20 +46,6 @@ extension SidebarCell {
         return view
     }
 
-    /// Sets the mark in the face's corner to say what the row's mark would.
-    func showFace(_ session: Session) {
-        let faceMark = face.mark
-        faceMark.status = mark.status
-        faceMark.unread = mark.unread
-        faceMark.limited = mark.limited
-        faceMark.interrupted = mark.interrupted
-        faceMark.compacting = mark.compacting
-        faceMark.waitsForCommand = mark.waitsForCommand
-        faceMark.guessed = mark.guessed
-        faceMark.progress = mark.progress
-        face.cut()
-    }
-
     /// VoiceOver reads the row as one sentence: "Fix login, needs your input, Asks: may I run npm test?, Atlas, now",
     /// not its mark, name, line and time one by one.
     func speak(_ session: Session) {
