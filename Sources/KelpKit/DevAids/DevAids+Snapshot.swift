@@ -178,8 +178,8 @@ extension NSView {
 
 #if DEBUG
     extension NSWindow {
-        /// KELP_SNAPSHOT_KEY: every window but a panel answers `isKeyWindow` with yes, so what Kelp draws differently in
-        /// the window in front (the sidebar's chosen row, the shown profile's plate) shows as the user sees it. A
+        /// KELP_SNAPSHOT_KEY: every window but a panel answers `isKeyWindow` with yes, so what Kelp draws differently
+        /// in the window in front (the sidebar's chosen row, the shown profile's plate) shows as the user sees it. A
         /// snapshot's app stays in the background, where no window is key, and making it active would take the keys.
         static func drawnAsKey() {
             guard let real = class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.isKeyWindow)),
