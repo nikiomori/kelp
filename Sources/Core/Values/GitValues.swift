@@ -63,11 +63,6 @@ public struct FileChange: Codable, Sendable, Equatable {
 /// A file with both staged and unstaged edits is in two sections. A conflicted file is only in the first.
 public struct ChangeGroups: Equatable, Sendable {
     public var merge: [FileChange], staged: [FileChange], changes: [FileChange]
-    public init(merge: [FileChange], staged: [FileChange], changes: [FileChange]) {
-        self.merge = merge
-        self.staged = staged
-        self.changes = changes
-    }
 }
 
 extension Array where Element == FileChange {

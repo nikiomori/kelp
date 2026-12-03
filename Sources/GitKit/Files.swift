@@ -148,12 +148,12 @@ extension ProjectFiles {
         }
     }
 
-    /// Returns the first `limit` matches. What rg or git grep print past `searchOutput` bytes is read and dropped.
-    /// `replacing` is for the search box, which runs a search at each pause in the typing and stops the search before
-    /// it in the same folder (its rg).
+    /// Returns the first `searchLimit` matches. What rg or git grep print past `searchOutput` bytes is read and
+    /// dropped. `replacing` is for the search box, which runs a search at each pause in the typing and stops the search
+    /// before it in the same folder (its rg).
     public static func search(
         _ root: String, query: String, regex: Bool = false, caseSensitive: Bool = false, wholeWord: Bool = false,
-        limit: Int = searchLimit, replacing: Bool = false, remotes: Remotes
+        replacing: Bool = false, remotes: Remotes
     ) throws -> [SearchMatch] {
         guard !query.isEmpty else { return [] }
         var args: [String], output: (data: Data, truncated: Bool)
@@ -191,10 +191,10 @@ extension ProjectFiles {
         }
         let found = parseGrep(
             Git.wholeEntries(output, 0x0A),
-            limit: limit)
-        // Output cut off before `limit` matches means lines that long (git grep has no column limit), which are past
-        // showing anyway.
-        guard !output.truncated || found.count >= limit else {
+            limit: searchLimit)
+        // Output cut off before `searchLimit` matches means lines that long (git grep has no column limit), which are
+        // past showing anyway.
+        guard !output.truncated || found.count >= searchLimit else {
             throw GitError.refused("Too much matched to show: search for something longer.")
         }
         return found

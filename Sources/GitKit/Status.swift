@@ -17,12 +17,9 @@ extension Git {
                 separator: " ", maxSplits: entry.hasPrefix("2") ? 9 : (entry.hasPrefix("u") ? 10 : 8),
                 omittingEmptySubsequences: false)
             switch entry.first {
-            case "1" where fields.count >= 9:
+            case "1" where fields.count >= 9, "2" where fields.count >= 10:   // the path is the last field
                 let xy = Array(fields[1]).map(String.init)
-                out.append(FileChange(path: String(fields[8]), index: xy[0], worktree: xy[1]))
-            case "2" where fields.count >= 10:
-                let xy = Array(fields[1]).map(String.init)
-                out.append(FileChange(path: String(fields[9]), index: xy[0], worktree: xy[1]))
+                out.append(FileChange(path: String(fields[fields.count - 1]), index: xy[0], worktree: xy[1]))
             case "u" where fields.count >= 11:
                 out.append(FileChange(path: String(fields[10]), index: "U", worktree: "U"))
             case "?":

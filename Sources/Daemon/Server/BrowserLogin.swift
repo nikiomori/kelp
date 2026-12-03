@@ -31,7 +31,7 @@ extension BrowserRelay {
         guard asks.permissions.deniedLogins.withLock({ $0[session]?.contains(site) != true }) else { throw denied }
         let home = settings.store.url.deletingLastPathComponent()   // the agents of this home, the user's own too
         let agent = AgentManifest.load(dir: Paths.agents(in: home)).first { $0.id == ls.snapshot.agent }?.name
-        let question = Self.question(agent: agent ?? "the agent", site: site)
+        let question = AgentSites.question(agent: agent ?? "the agent", site: site)
         let answer = await asks.permissions.waitForKelp(
             ls, question: question, within: UIBrowserAsk.wait, asker: asker, run: AgentSites.run(site))
         guard answer == "allow" else {
@@ -54,7 +54,4 @@ extension BrowserRelay {
         settings.changedBeforeReply()   // the app hears the site is allowed before it opens the page
         return .string(site)
     }
-
-    /// What the agent's row asks. Allow keeps the site in Settings › Browser.
-    static func question(agent: String, site: String) -> String { AgentSites.question(agent: agent, site: site) }
 }

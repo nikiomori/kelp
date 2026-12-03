@@ -133,7 +133,7 @@ import Testing
         2026-11-24T05:44:37.596+0300  up 996897  done → hibernated
         """
     let since = try #require(ISO8601DateFormatter().date(from: "2026-11-24T01:40:00Z"))
-    let changes = StatusTrail.changes(trail, since: since)
+    let changes = StatusTrail.changes(StatusTrail.changes(trail), since: since)
     #expect(changes.map(\.status) == [.working, .done, .paused])
     #expect(changes.first?.at == since)
     #expect(changes.last?.at == ISO8601DateFormatter().date(from: "2026-11-24T02:44:37Z")?.addingTimeInterval(0.596))

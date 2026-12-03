@@ -13,7 +13,7 @@ extension UsageGet: Handled {
         if let cached, cachedTokens == true || Date().timeIntervalSince(cached.at) < 60, force != true {
             return usage.withLimits(cached.value)
         }
-        let roots = usage.agentRoots()
+        let roots = usage.conversations.roots()
         var claude: [Claude] = [], codex: [Codex] = []
         let names = ["Default"] + usage.settings[SettingKeys.accounts].compactMap { $0["name"]?.string }
         for (index, root) in roots.claude.enumerated() where FileManager.default.fileExists(atPath: root.path) {
@@ -138,7 +138,7 @@ extension AgentUsage {
 extension HistoryList: Handled {
     static let agents = AgentAccess.reads
     func handle(_ usage: AgentUsage) throws -> [AgentSessionInfo] {
-        let roots = usage.agentRoots(), key = roots.claude + roots.codex
+        let roots = usage.conversations.roots(), key = roots.claude + roots.codex
         var all: [AgentSessionInfo]
         if query?.isEmpty == false, let read = usage.historyRead.withLock({ $0[key] }),
             Date().timeIntervalSince(read.at) < 60

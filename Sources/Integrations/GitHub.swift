@@ -361,9 +361,10 @@ extension GitHub {
         }
     }
 
-    static func tail(_ text: String, bytes: Int = 12_288) -> String {
-        guard text.utf8.count > bytes else { return text }
-        let cut = String(decoding: text.utf8.suffix(bytes), as: UTF8.self)
+    /// The last 12 KB of `text`, from a line's start.
+    static func tail(_ text: String) -> String {
+        guard text.utf8.count > 12_288 else { return text }
+        let cut = String(decoding: text.utf8.suffix(12_288), as: UTF8.self)
         return "…\n" + (cut.firstIndex(of: "\n").map { String(cut[cut.index(after: $0)...]) } ?? cut)
     }
 }

@@ -2,8 +2,6 @@ import Core
 import Foundation
 
 extension Main {
-    static let browserUsage = BrowserWords.usage
-
     /// `browser <action>` drives a page tab in the app, beside the agent's terminal (`UIBrowser`). With no action, the
     /// actions come from stdin, one per line, each answered under its own line, until one fails.
     static func browser(_ sub: String?, _ c: RPCClient) async throws {
@@ -12,7 +10,7 @@ extension Main {
         if sub == "--json" { sub = args.isEmpty ? nil : args.removeFirst() }
         let workspace = try await IDE.workspace(cwd: FileManager.default.currentDirectoryPath, client: c)?.id
         guard let sub else {
-            guard isatty(0) == 0 else { fail("usage: kelp " + browserUsage) }
+            guard isatty(0) == 0 else { fail("usage: kelp " + BrowserWords.usage) }
             while let read = readLine() {
                 let line = read.trimmingCharacters(in: .whitespaces)
                 if line.isEmpty || line.hasPrefix("#") { continue }
@@ -36,7 +34,7 @@ extension Main {
     static func browse(_ sub: String, js: String? = nil, _ client: RPCClient, _ workspace: String?, json: Bool)
         async throws
     {
-        guard let action = BrowserAction(rawValue: sub) else { fail("usage: kelp " + browserUsage) }
+        guard let action = BrowserAction(rawValue: sub) else { fail("usage: kelp " + BrowserWords.usage) }
         if action == .ask, args.isEmpty { fail("browser ask <what the user should do on the page, then hand it back>") }
         var params = js.map { ["js": .string($0)] } ?? browserParams(action)
         if action == .ask { params["text"] = .string(args.joined(separator: " ")) }

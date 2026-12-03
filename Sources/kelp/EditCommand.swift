@@ -12,9 +12,7 @@ extension Main {
         let path = URL(fileURLWithPath: name).standardizedFileURL.path, done = path + Prompts.done
         let fm = FileManager.default
         if fm.fileExists(atPath: done) { try fm.removeItem(atPath: done) }
-        let session = ProcessInfo.processInfo.environment["KELP_SESSION"]
-        let worktree =
-            session == nil ? nil : try await client.call(SessionList()).first { $0.id == session }?.worktreeId
+        let worktree = try await IDE.ownWorkspace(client: client)
         let shown = try await client.call(
             UIOpen(uri: "prompt:" + Prompts.uriBody(path), focus: true, worktreeId: worktree))
         guard shown.delivered > 0 else { fail("Kelp's window isn't open") }

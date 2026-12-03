@@ -58,11 +58,10 @@ public enum VMKind: String, Sendable, CaseIterable {
     /// Whether Mac folders are shared into the machine: a project at its own path, and the exchange folder
     /// (`VMInfo.files`). Android and iOS machines take files through adb and simctl instead.
     public var sharesFolders: Bool { self == .linux || self == .macos }
-    /// The memory the machine may be given, in GB: up to half the Mac's (`macGiB`), and at least what it needs (4 for
-    /// macOS).
-    public func memoryRange(macGiB: Int = Int(ProcessInfo.processInfo.physicalMemory >> 30)) -> ClosedRange<Int> {
+    /// The memory the machine may be given, in GB: up to half the Mac's, and at least what it needs (4 for macOS).
+    public func memoryRange() -> ClosedRange<Int> {
         let least = self == .macos ? 4 : 1
-        return least...max(least, macGiB / 2)
+        return least...max(least, Int(ProcessInfo.processInfo.physicalMemory >> 30) / 2)
     }
 }
 

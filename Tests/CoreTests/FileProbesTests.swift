@@ -15,7 +15,6 @@ import Testing
 
     #expect(String(contentsIfAny: file) == "0123456789")
     #expect(Data(head: 3, of: file) == Data("012".utf8))
-    #expect(Data(head: 3, of: file, from: 8) == Data("89".utf8))
     #expect(Data(tail: 4, of: file) == Data("6789".utf8))
     #expect(Data(tail: 40, of: file) == Data("0123456789".utf8))
     #expect(Data(contentsIfAny: missing) == nil && String(contentsIfAny: missing) == nil)

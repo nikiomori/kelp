@@ -136,9 +136,7 @@ struct DuckDBRun: DatabaseRunner {
         try DatabaseEngines.checked(
             out, name: (path as NSString).lastPathComponent, timeout: "duckdb took more than \(Int(timeout)) s."
         ) { DatabaseEngines.failure($0, readOnly: "read-only mode", client: "duckdb") }
-        return String(decoding: out.stdout, as: UTF8.self).components(separatedBy: marker + "\n").dropLast().map {
-            $0
-        }
+        return Array(String(decoding: out.stdout, as: UTF8.self).components(separatedBy: marker + "\n").dropLast())
     }
 
     /// The duckdb command line for the file, read-only for a read.

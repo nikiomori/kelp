@@ -5,13 +5,10 @@ import Foundation
 // the run.
 
 extension Databases {
-    /// Returns who is asking (`Store.agent(origin:)`): nil for the user, and otherwise the agent's session to ask.
-    func agent(origin: String?) -> String?? { store.agent(origin: origin) }
-
     /// Runs a statement for the user or an agent. `asker` is the program the call came from (the agent's
     /// `kelp db query`), and a question that program waits on ends when the program ends.
     func query(_ databaseQuery: DatabaseQuery, origin: String?, asker pid: pid_t? = nil) async throws -> QueryResult {
-        let asker = agent(origin: origin), forAgent = asker != nil
+        let asker = store.agent(origin: origin), forAgent = asker != nil
         let (wid, name) = (databaseQuery.worktreeId, databaseQuery.database)
         // This runs off the pool, because a remote project's databases are read on its host and reached through a
         // forwarded port.

@@ -9,11 +9,6 @@ import Foundation
 public enum Captions {
     public struct Cue: Equatable, Sendable {
         public var start: Double, end: Double, text: String
-        public init(start: Double, end: Double, text: String) {
-            self.start = start
-            self.end = end
-            self.text = text
-        }
     }
 
     public static let looks = ["box", "plain", "outline", "highlight", "bold", "pill", "serif", "quiet"],

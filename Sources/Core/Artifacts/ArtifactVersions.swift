@@ -41,10 +41,8 @@ extension Artifacts {
     }
 
     public static func savedJSON(_ names: [Int: String]) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let keyed = Dictionary(uniqueKeysWithValues: names.map { (String($0.key), $0.value) })
-        return String(decoding: try encoder.encode(keyed), as: UTF8.self) + "\n"
+        return String(decoding: try JSONEncoder.pretty.encode(keyed), as: UTF8.self) + "\n"
     }
 
     /// The versions kept: the last `keptVersions`, and any the user saved.

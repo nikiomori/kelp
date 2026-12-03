@@ -20,12 +20,6 @@ public struct ProgramError: Error, CustomStringConvertible, Sendable {
     /// checkout:" keeps the line after it.
     public var message: String { Self.firstSentence(stderr) ?? description }
 
-    public init(program: String, status: Int32, stderr: String) {
-        self.program = program
-        self.status = status
-        self.stderr = stderr
-    }
-
     /// Returns what a program said on stderr as one sentence for people, or nil when it said nothing.
     public static func firstSentence(_ stderr: String) -> String? {
         let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter {

@@ -19,10 +19,6 @@ public struct PublishedPage: Codable, Equatable, Sendable {
 
     public struct Edit: Codable, Equatable, Sendable {
         public var old: String, new: String
-        public init(old: String, new: String) {
-            self.old = old
-            self.new = new
-        }
     }
 }
 

@@ -38,116 +38,105 @@ struct SQLiteRun: DatabaseRunner {
     /// Each call is stopped when its time runs out (`interrupt`, from another thread), so a runaway join or UPDATE
     /// doesn't keep its slot or outlast the call that waits for it. SQLite undoes a statement it stops.
     func read(_ sql: String, timeout: TimeInterval) async throws -> DatabaseRows {
-        let path = try DatabaseEngines.path(connection)
-        return try await off.run {
-            try Self.run {
-                let queue = try Self.open(path, readOnly: true)
-                return try Self.stopped(queue, after: timeout) {
-                    try queue.read { db in
-                        let statement = try db.makeStatement(sql: sql)
-                        guard statement.isReadonly else { throw DatabaseFailure.change }
-                        return try Self.rows(statement)
-                    }
+        try await onFile(readOnly: true) { queue in
+            try Self.stopped(queue, after: timeout) {
+                try queue.read { db in
+                    let statement = try db.makeStatement(sql: sql)
+                    guard statement.isReadonly else { throw DatabaseFailure.change }
+                    return try Self.rows(statement)
                 }
             }
         }
     }
 
     func trial(_ sql: String) async throws -> DatabaseRows {
-        let path = try DatabaseEngines.path(connection)
-        return try await off.run {
-            try Self.run {
-                var result = DatabaseRows()
-                let queue = try Self.open(path, readOnly: false)
-                try Self.stopped(queue, after: DatabaseEngines.readTimeout) {
-                    try queue.inDatabase { db in
-                        try db.inTransaction {
-                            let statement = try db.makeStatement(sql: SQLText.returning(sql) ?? sql)
-                            result = try Self.rows(statement)
-                            result.changed = db.changesCount
-                            return .rollback
-                        }
+        try await onFile(readOnly: false) { queue in
+            var result = DatabaseRows()
+            try Self.stopped(queue, after: DatabaseEngines.readTimeout) {
+                try queue.inDatabase { db in
+                    try db.inTransaction {
+                        let statement = try db.makeStatement(sql: SQLText.returning(sql) ?? sql)
+                        result = try Self.rows(statement)
+                        result.changed = db.changesCount
+                        return .rollback
                     }
                 }
-                return result
             }
+            return result
         }
     }
 
     /// Handles `allowed` as the Postgres runner does (`PostgresWire.write`), so it commits only if that many rows
     /// changed.
     func write(_ sql: String, allowed: Int?) async throws -> DatabaseRows {
-        let path = try DatabaseEngines.path(connection)
-        return try await off.run {
-            try Self.run {
-                let queue = try Self.open(path, readOnly: false)
-                return try Self.stopped(queue, after: DatabaseEngines.writeTimeout) {
-                    guard let allowed else {
-                        return try queue.inDatabase { db in
-                            var result = try Self.rows(try db.makeStatement(sql: sql))
-                            result.changed = db.changesCount
-                            return result
-                        }
-                    }
-                    var result = DatabaseRows()
-                    try queue.inTransaction { db in
-                        result = try Self.rows(try db.makeStatement(sql: sql))
+        try await onFile(readOnly: false) { queue in
+            try Self.stopped(queue, after: DatabaseEngines.writeTimeout) {
+                guard let allowed else {
+                    return try queue.inDatabase { db in
+                        var result = try Self.rows(try db.makeStatement(sql: sql))
                         result.changed = db.changesCount
-                        return result.changed == allowed ? .commit : .rollback
+                        return result
                     }
-                    guard result.changed == allowed else { throw DatabaseEngines.notAsAllowed(result.changed, allowed) }
-                    return result
                 }
+                var result = DatabaseRows()
+                try queue.inTransaction { db in
+                    result = try Self.rows(try db.makeStatement(sql: sql))
+                    result.changed = db.changesCount
+                    return result.changed == allowed ? .commit : .rollback
+                }
+                guard result.changed == allowed else { throw DatabaseEngines.notAsAllowed(result.changed, allowed) }
+                return result
             }
         }
     }
 
     func apply(_ statements: [String]) async throws -> Int {
-        let path = try DatabaseEngines.path(connection)
-        return try await off.run {
-            try Self.run {
-                var changed = 0
-                let queue = try Self.open(path, readOnly: false)
-                try Self.stopped(queue, after: DatabaseEngines.writeTimeout) {
-                    try queue.inTransaction { db in
-                        for sql in statements {
-                            try db.execute(sql: sql)
-                            changed += db.changesCount
-                        }
-                        return .commit
+        try await onFile(readOnly: false) { queue in
+            var changed = 0
+            try Self.stopped(queue, after: DatabaseEngines.writeTimeout) {
+                try queue.inTransaction { db in
+                    for sql in statements {
+                        try db.execute(sql: sql)
+                        changed += db.changesCount
                     }
+                    return .commit
                 }
-                return changed
             }
+            return changed
         }
     }
 
     /// Runs the statements in one transaction. A read reports no count (nil), and every other statement reports the
     /// rows it and its triggers changed.
     func batch(_ statements: [String], keep: @escaping @Sendable ([Int?]) -> Bool) async throws -> [Int?] {
-        let path = try DatabaseEngines.path(connection)
-        return try await off.run {
-            try Self.run {
-                var changed: [Int?] = []
-                let queue = try Self.open(path, readOnly: false)
-                try Self.stopped(queue, after: DatabaseEngines.writeTimeout) {
-                    try queue.inTransaction { db in
-                        for sql in statements {
-                            let statement = try db.makeStatement(sql: sql)
-                            guard !statement.isReadonly else {
-                                changed.append(nil)
-                                continue
-                            }
-                            let before = db.totalChangesCount
-                            try statement.execute()
-                            changed.append(db.totalChangesCount - before)
+        try await onFile(readOnly: false) { queue in
+            var changed: [Int?] = []
+            try Self.stopped(queue, after: DatabaseEngines.writeTimeout) {
+                try queue.inTransaction { db in
+                    for sql in statements {
+                        let statement = try db.makeStatement(sql: sql)
+                        guard !statement.isReadonly else {
+                            changed.append(nil)
+                            continue
                         }
-                        return keep(changed) ? .commit : .rollback
+                        let before = db.totalChangesCount
+                        try statement.execute()
+                        changed.append(db.totalChangesCount - before)
                     }
+                    return keep(changed) ? .commit : .rollback
                 }
-                return changed
             }
+            return changed
         }
+    }
+
+    /// Opens the file in a slot off the caller's thread and runs `body` on it, a GRDB error in the database's own
+    /// words.
+    private func onFile<T: Sendable>(readOnly: Bool, _ body: @escaping @Sendable (DatabaseQueue) throws -> T)
+        async throws -> T
+    {
+        let path = try DatabaseEngines.path(connection)
+        return try await off.run { try Self.run { try body(try Self.open(path, readOnly: readOnly)) } }
     }
 
     static func stopped<T>(_ queue: DatabaseQueue, after timeout: TimeInterval, _ body: () throws -> T) throws -> T {
@@ -183,48 +172,44 @@ struct SQLiteRun: DatabaseRunner {
     }
 
     func schema() async throws -> DatabaseSchema {
-        let path = try DatabaseEngines.path(connection)
-        return try await off.run {
-            try Self.run {
-                let queue = try Self.open(path, readOnly: true)
-                let until = Date().addingTimeInterval(counting)
-                return try queue.read { db in
-                    let views = Set(
-                        try String.fetchAll(
-                            db, sql: "SELECT name FROM sqlite_master WHERE type = 'view' AND name NOT LIKE 'sqlite_%'"))
-                    let names = try String.fetchAll(
-                        db,
-                        sql:
-                            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
-                            + " AND name NOT LIKE 'sqlite_%' ORDER BY name"
-                    )
-                    return DatabaseSchema(
-                        tables: try names.map { name in
-                            let view = views.contains(name)   // a view has no keys or indexes of its own
-                            let keys = view ? [] : try db.foreignKeys(on: name)
-                            let all = try db.columns(in: name)
-                            // An INTEGER PRIMARY KEY is the rowid, so it is never NULL, with or without NOT NULL (a
-                            // key of another type can be NULL)
-                            let rowid = all.filter { $0.primaryKeyIndex > 0 }.count == 1
-                            let columns = all.map { column in
-                                DatabaseSchema.Column(
-                                    name: column.name, type: column.type,
-                                    nullable: !column.isNotNull
-                                        && !(rowid && column.primaryKeyIndex > 0
-                                            && column.type.uppercased() == "INTEGER"),
-                                    primary: column.primaryKeyIndex > 0,
-                                    references: Self.reference(keys, column.name))
-                            }
-                            let count = try Self.counted(queue, db, name, until: until)
-                            return DatabaseSchema.Table(
-                                name: name, rows: count, columns: columns,
-                                indexes: view
-                                    ? []
-                                    : try db.indexes(on: name).map {
-                                        "\($0.name) (\($0.columns.joined(separator: ", ")))"
-                                    }, kind: view ? "view" : nil)
-                        })
-                }
+        try await onFile(readOnly: true) { queue in
+            let until = Date().addingTimeInterval(counting)
+            return try queue.read { db in
+                let views = Set(
+                    try String.fetchAll(
+                        db, sql: "SELECT name FROM sqlite_master WHERE type = 'view' AND name NOT LIKE 'sqlite_%'"))
+                let names = try String.fetchAll(
+                    db,
+                    sql:
+                        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
+                        + " AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                )
+                return DatabaseSchema(
+                    tables: try names.map { name in
+                        let view = views.contains(name)   // a view has no keys or indexes of its own
+                        let keys = view ? [] : try db.foreignKeys(on: name)
+                        let all = try db.columns(in: name)
+                        // An INTEGER PRIMARY KEY is the rowid, so it is never NULL, with or without NOT NULL (a
+                        // key of another type can be NULL)
+                        let rowid = all.filter { $0.primaryKeyIndex > 0 }.count == 1
+                        let columns = all.map { column in
+                            DatabaseSchema.Column(
+                                name: column.name, type: column.type,
+                                nullable: !column.isNotNull
+                                    && !(rowid && column.primaryKeyIndex > 0
+                                        && column.type.uppercased() == "INTEGER"),
+                                primary: column.primaryKeyIndex > 0,
+                                references: Self.reference(keys, column.name))
+                        }
+                        let count = try Self.counted(queue, db, name, until: until)
+                        return DatabaseSchema.Table(
+                            name: name, rows: count, columns: columns,
+                            indexes: view
+                                ? []
+                                : try db.indexes(on: name).map {
+                                    "\($0.name) (\($0.columns.joined(separator: ", ")))"
+                                }, kind: view ? "view" : nil)
+                    })
             }
         }
     }
