@@ -54,3 +54,14 @@ public func bars(_ views: NSView...) -> NSStackView {
     for view in views { view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
     return column
 }
+
+extension NSStackView {
+    /// `views` top to bottom, lined up on their leading edges, `spacing` apart.
+    public static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        return stack
+    }
+}

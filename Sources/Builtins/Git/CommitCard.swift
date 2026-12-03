@@ -158,10 +158,7 @@ final class CommitCardView: NSView {
         rows.append(Self.meta(commit, avatar: avatar))
         rows.append(Self.footer(commit, details: commitDetails))
         rows.append(actions())
-        let stack = NSStackView(views: rows)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.gapWide
+        let stack = NSStackView.column(rows, spacing: Metrics.gapWide)
         stack.setCustomSpacing(10, after: line)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)   // a popover's 12

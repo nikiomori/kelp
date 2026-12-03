@@ -238,13 +238,11 @@ struct AddonRows {
         let warning = NSImageView(image: .symbol(symbol, String(localized: "Needs a look")))
         warning.symbolConfiguration = .chrome(Metrics.iconSmall)
         warning.contentTintColor = mark
-        let words = NSStackView(views: [
-            NSTextField.label(title, font: .ui(TextSize.row)),
-            NSTextField.label(detail, font: .ui(TextSize.caption), color: color)
-        ])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Metrics.lineGap
+        let words = NSStackView.column(
+            [
+                NSTextField.label(title, font: .ui(TextSize.row)),
+                NSTextField.label(detail, font: .ui(TextSize.caption), color: color)
+            ], spacing: Metrics.lineGap)
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         guard buttonsUnder else { return line([warning, words, NSView()] + buttons, inset: Metrics.inset) }
         // The buttons get a third line of their own, so a narrow panel has room for both the words and the buttons.

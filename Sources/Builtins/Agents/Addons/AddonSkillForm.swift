@@ -19,10 +19,7 @@ final class AddonSkillForm: NSObject, NSTextFieldDelegate {
         field.delegate = self
         shared.title = String(localized: "Only in \(project)")
         shared.font = .ui(TextSize.row)
-        let column = NSStackView(views: [field, shared])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = Metrics.gap
+        let column = NSStackView.column([field, shared], spacing: Metrics.gap)
         column.translatesAutoresizingMaskIntoConstraints = false
         column.widthAnchor.constraint(equalToConstant: Metrics.alertAccessory).isActive = true
         field.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true

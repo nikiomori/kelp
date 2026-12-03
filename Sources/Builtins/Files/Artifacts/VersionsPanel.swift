@@ -133,10 +133,7 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
             color: name == nil ? .secondaryLabelColor : .labelColor)
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let cell = NSStackView(views: [top, label])
-        cell.orientation = .vertical
-        cell.alignment = .leading
-        cell.spacing = 0
+        let cell = NSStackView.column([top, label], spacing: 0)
         cell.edgeInsets = NSEdgeInsets(
             top: Metrics.gapTight, left: Metrics.inset, bottom: Metrics.gapTight, right: Metrics.inset)
         top.widthAnchor.constraint(equalTo: cell.widthAnchor, constant: -2 * Metrics.inset).isActive = true

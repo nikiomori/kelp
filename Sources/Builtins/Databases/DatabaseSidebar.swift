@@ -278,10 +278,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         let title = NSTextField.label(top, font: mono ? .uiMono(TextSize.caption) : .ui(TextSize.row))
         let detail = NSTextField.label(
             under, font: mono ? .ui(TextSize.caption) : .uiMono(TextSize.caption), color: .secondaryLabelColor)
-        let words = NSStackView(views: [title, detail])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Metrics.lineGap
+        let words = NSStackView.column([title, detail], spacing: Metrics.lineGap)
         let row = line([icon, words, NSView()], inset: Metrics.inset)
         row.toolTip = top + "\n" + under
         return row

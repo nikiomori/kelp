@@ -344,10 +344,7 @@ final class StripTip {
             field.maximumNumberOfLines = field === agents ? Self.listed + 1 : 1
             field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.fieldWidest).isActive = true
         }
-        let stack = NSStackView(views: [name, agents])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 2
+        let stack = NSStackView.column([name, agents], spacing: 2)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.gap, left: Metrics.gapWide + 2, bottom: Metrics.gap, right: Metrics.gapWide + 2)
         let made = StripPanel.floating(stack, radius: Metrics.radiusMD, fullScreen: true)

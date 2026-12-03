@@ -73,7 +73,7 @@ final class DatabaseSheet: NSObject, NSTextFieldDelegate {
         let project = app.projectName(app.worktree(worktreeId)?.repoId) ?? String(localized: "this project")
         let lead = Self.small(
             String(localized: "Databases in \(project)’s files are listed already. Add any other here."))
-        let heading = NSStackView(views: [Self.mark(), Self.column([title, lead], spacing: Metrics.lineGap)])
+        let heading = NSStackView(views: [Self.mark(), NSStackView.column([title, lead], spacing: Metrics.lineGap)])
         heading.spacing = Metrics.gapWide
         heading.alignment = .centerY
 
@@ -319,14 +319,6 @@ final class DatabaseSheet: NSObject, NSTextFieldDelegate {
     static func small(_ text: String) -> NSTextField {
         .label(text, font: .ui(TextSize.caption), color: .secondaryLabelColor)
     }
-
-    static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        return stack
-    }
 }
 
 /// A row of "Found on This Mac": the app's own icon (or a symbol), a name over a detail, and an action on click.
@@ -354,7 +346,7 @@ final class FoundRow: PointerControl {
             end = chevron
         }
         let stack = NSStackView(
-            views: [image, DatabaseSheet.column([name, under], spacing: Metrics.lineGap), NSView(), end])
+            views: [image, NSStackView.column([name, under], spacing: Metrics.lineGap), NSView(), end])
         stack.spacing = Metrics.gapWide
         stack.alignment = .centerY
         stack.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gap, bottom: 0, right: Metrics.gapWide)

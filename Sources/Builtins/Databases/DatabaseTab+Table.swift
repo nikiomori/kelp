@@ -288,10 +288,7 @@ extension DatabaseTab {
         indexesText.font = .uiMono(TextSize.caption)
         indexesText.isSelectable = true
         indexesText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let words = NSStackView(views: [title, indexesText])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Metrics.lineGap
+        let words = NSStackView.column([title, indexesText], spacing: Metrics.lineGap)
         words.edgeInsets = NSEdgeInsets(
             top: Metrics.gap, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
         let line = NSBox()

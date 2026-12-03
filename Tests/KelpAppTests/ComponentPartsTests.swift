@@ -334,3 +334,20 @@ func aGroupCardRestsAndNeverHovers(hairline: Bool) {
     strip.tracksAlways = true
     #expect(strip.trackingAreas.count == 1 && strip.trackingAreas.first?.options.contains(.activeAlways) == true)
 }
+
+/// A column puts its views one under another, `spacing` apart, on their leading edges.
+@MainActor @Test func aColumnLinesItsViewsUpOnTheLeadingEdge() {
+    let views = [NSSize(width: 40, height: 10), NSSize(width: 20, height: 20)].map { size in
+        let view = NSView()
+        view.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        view.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+        return view
+    }
+    let column = NSStackView.column(views, spacing: 3)
+    column.frame.size = column.fittingSize
+    column.layoutSubtreeIfNeeded()
+    #expect(column.frame.size == NSSize(width: 40, height: 33))
+    #expect(views.allSatisfy { $0.frame.minX == 0 })
+    let (first, second) = (views[0].frame, views[1].frame)
+    #expect(column.isFlipped ? second.minY - first.maxY == 3 : first.minY - second.maxY == 3)
+}

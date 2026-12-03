@@ -292,10 +292,7 @@ public struct SectionList: NSViewRepresentable {
             let under = NSTextField(labelWithAttributedString: words)
             under.lineBreakMode = .byTruncatingTail
             under.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let text = NSStackView(views: [title, under])
-            text.orientation = .vertical
-            text.alignment = .leading
-            text.spacing = Metrics.lineGap
+            let text = NSStackView.column([title, under], spacing: Metrics.lineGap)
             text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return text
         }
