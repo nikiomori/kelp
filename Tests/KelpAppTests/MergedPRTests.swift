@@ -58,3 +58,22 @@ private func pr(_ n: Int, _ state: String) -> GitHub.PullRequest {
     #expect(slot.view.subviews.first?.isHidden == true)
     #expect(m.extensions.all.ci?.mark().show(nil, false) == 0)   // with no state the mark takes no room
 }
+
+/// The CI mark shows the agents' orange ◎ only while a run waits for someone's approval. A failed, running or passed
+/// mark has none round it, also once it is in a window, where a ring told to wait would show itself again.
+@MainActor @Test func aCIMarkHasTheOrangeRingOnlyWhileARunWaits() {
+    _ = NSApplication.shared
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [.titled], backing: .buffered, defer: true)
+    let rows: [(CIRuns.State, Bool)] = [(.waiting, true), (.failed, false), (.running, false), (.passed, false)]
+    for (state, ring) in rows {
+        let mark = CIMark()
+        mark.state = .waiting   // as a row's mark was before its run failed, passed or went on
+        mark.state = state
+        window.contentView?.addSubview(mark)
+        let shown = mark.subviews.compactMap { $0 as? StatusMark }.filter { !$0.isHidden }
+        #expect(shown.isEmpty == !ring, "\(state)")
+        mark.removeFromSuperview()
+    }
+    withExtendedLifetime(window) {}
+}
