@@ -7859,36 +7859,36 @@
         }
       }
     },
-    "Measuring…": {
+    "Measuring disk use…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Измеряем…"
+            "value": "Измеряю место на диске…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gemessen …"
+            "value": "Speicherbelegung wird gemessen …"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Midiendo…"
+            "value": "Midiendo el uso del disco…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "測定中…"
+            "value": "ディスク使用量を計測中…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在测量…"
+            "value": "正在测量磁盘使用情况…"
           }
         }
       }
