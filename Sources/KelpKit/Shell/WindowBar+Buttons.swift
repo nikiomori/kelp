@@ -6,9 +6,8 @@ import DesignKit
 extension WindowBar {
     // The branch glyph's slot in the chip; the least room between the project's name and the buttons.
     static let glyphSlot: CGFloat = 13, nameRoom: CGFloat = 12
-    // The search's widest and narrowest. The awake button keeps one width: its three cups differ, and the search
-    // mustn't shift.
-    static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120, awakeWidth: CGFloat = 28
+    // The search's widest and narrowest.
+    static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120
 
     /// Makes an action chip (`PointerButton`): a worded button's plate, resting on the grey, a step darker under the
     /// pointer and dipping when clicked, instead of AppKit's outline.
@@ -78,10 +77,10 @@ extension WindowBar {
             ? "hidden" : mode == "agents" && working ? "working" : mode
     }
 
-    /// Shows the cup to the right of the search, which is always there so the switch can be found. It is empty while
-    /// the Mac may sleep, steaming while agents keep it awake, and filled while it's on for good. It takes no colour,
-    /// because nothing waits for you there. A click is Keep Mac Awake (also in the Tools menu), and a right-click picks
-    /// the mode or hides the cup.
+    /// Shows the cup to the right of the search, which is always there so the switch can be found. It is one cup that
+    /// only gains parts (`Glyph`): empty while the Mac may sleep, steaming while agents keep it awake, and filled and
+    /// orange while it's on for good, the one state that doesn't end by itself and keeps the screen on. A click is Keep
+    /// Mac Awake (also in the Tools menu), and a right-click picks the mode or hides the cup.
     func showAwake(_ mode: String) {
         let app = self.app
         awake.isHidden = mode == "hidden"
@@ -93,9 +92,10 @@ extension WindowBar {
                     "cup.and.heat.waves",
                     String(localized: "The Mac stays awake while agents work. Click to keep it awake always")
                 )
-            default: ("cup.and.saucer", String(localized: "The Mac can sleep. Click to keep it awake"))
+            default: ("cup", String(localized: "The Mac can sleep. Click to keep it awake"))
             }
         awake.image = NSImage.symbol(symbol, String(localized: "Keep Mac Awake"))
+        awake.contentTintColor = mode == "always" ? .systemOrange : nil
         awake.toolTip = tip
         let menu = NSMenu()
         for (choice, title) in [
@@ -146,7 +146,7 @@ extension WindowBar {
     /// shows them as tabs in one pane, and back. It appears only with two agents or more, and a right-click hides it
     /// (Settings › Appearance › Window brings it back).
     /// When on, it is the filled symbol, as the Keep Mac Awake cup shows it, with no colour: nothing waits for you
-    /// there. When off, it is only the outline.
+    /// there (the cup alone is orange when on, as it never ends by itself). When off, it is only the outline.
     func showSideBySide(_ on: Bool) {
         sideBySide.image = NSImage.symbol(
             on ? "rectangle.split.3x1.fill" : "rectangle.split.3x1", String(localized: "Agents Side by Side"))

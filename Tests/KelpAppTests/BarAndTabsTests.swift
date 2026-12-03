@@ -88,7 +88,7 @@ extension OneAtATime {
 
 extension OneAtATime {
     /// The title bar's buttons are the squares icon buttons are in every other bar, Back and Forward two of them
-    /// `iconGap` apart; the cup keeps the width that stops the search moving when it changes, on the same height.
+    /// `iconGap` apart. The cup is one in each of its states, so the search doesn't move when it changes.
     @Test func theTitleBarsButtonsAreTheSquaresOfEveryBar() {
         _ = testHome
         let bar = WindowBar(app: AppModel(builtins: []))
@@ -96,13 +96,29 @@ extension OneAtATime {
         bar.layoutSubtreeIfNeeded()
         let square = IconButton(.symbol("gear", "Settings"), tip: "Settings") {}.fittingSize
         let toggle = NSButton.titlebar("sidebar.left", "Sidebar", tip: "Show or hide the sidebar")
-        let cases: [(name: String, size: NSSize)] = [
+        var cases: [(name: String, size: NSSize)] = [
             ("Back", bar.back.frame.size), ("Forward", bar.forward.frame.size),
             ("Side by Side", bar.sideBySide.fittingSize), ("panel toggle", toggle.fittingSize)
         ]
+        for mode in ["off", "working", "always"] {
+            bar.showAwake(mode)
+            cases.append(("cup, \(mode)", bar.awake.fittingSize))
+        }
         for item in cases { #expect(item.size == square, "\(item.name)") }
         #expect(bar.forward.frame.minX - bar.back.frame.maxX == Metrics.iconGap)
-        #expect(bar.awake.frame.height == square.height && bar.awake.frame.width > square.width)
+    }
+
+    /// The cup is orange only while the Mac stays awake for good, the one state that doesn't end by itself; else it
+    /// is in the title bar's label colour.
+    @Test(
+        arguments: [
+            ("always", NSColor.systemOrange), ("working", nil), ("agents", nil), ("off", nil)
+        ] as [(String, NSColor?)])
+    func theCupIsOrangeOnlyWhileAwakeForGood(mode: String, tint: NSColor?) {
+        _ = testHome
+        let bar = WindowBar(app: AppModel(builtins: []))
+        bar.showAwake(mode)
+        #expect(bar.awake.contentTintColor == tint)
     }
 
     /// A full strip scrolled under a pointer that stays still: the tab that went from under it loses its hover (fill

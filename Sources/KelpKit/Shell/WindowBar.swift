@@ -28,7 +28,7 @@ final class WindowBar: NSView {
     let app: AppModel
     let back = NSButton.titlebar("chevron.left", String(localized: "Back"), tip: "")
     let forward = NSButton.titlebar("chevron.right", String(localized: "Forward"), tip: "")
-    let awake = NSButton.titlebar("cup.and.saucer", String(localized: "Keep Mac Awake"), tip: "")
+    let awake = NSButton.titlebar("cup", String(localized: "Keep Mac Awake"), tip: "")
     let sideBySide = NSButton.titlebar("rectangle.split.3x1", String(localized: "Agents Side by Side"), tip: "")
     /// The branch chip's data: the on-screen workspace's git state, as the daemon pushes it (ChangedFiles watches it).
     private var info: BranchInfo? { event?.shownBranches }
@@ -104,7 +104,6 @@ final class WindowBar: NSView {
         context.setCustomSpacing(Metrics.gap, after: name)
         context.setCustomSpacing(Metrics.gapWide, after: folder)
         awake.target = self
-        awake.setContentHuggingPriority(.defaultLow, for: .horizontal)   // wider than its square (below)
         awake.action = #selector(toggleAwake)
         sideBySide.target = self
         sideBySide.action = #selector(toggleSideBySide)
@@ -147,7 +146,6 @@ final class WindowBar: NSView {
             nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: Self.nameRoom),
             tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: Metrics.gap),
             tools.centerYAnchor.constraint(equalTo: centerYAnchor),
-            awake.widthAnchor.constraint(equalToConstant: Self.awakeWidth),
             tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.toggleRoom)
         ])
         followModel()

@@ -18,6 +18,27 @@ func svgPathDrawsWhatABrowserDraws(data: String, bounds: NSRect) {
     #expect(abs(drawn.width - bounds.width) < 0.01 && abs(drawn.height - bounds.height) < 0.01)
 }
 
+/// The Keep Mac Awake cup is one cup in each state: a state only adds to the one before (steam, then the filled body),
+/// so every point the earlier state inks, the later inks too, and it inks more.
+@Test(arguments: [("cup", "cup.and.heat.waves"), ("cup.and.heat.waves", "cup.and.heat.waves.fill")])
+func theAwakeCupOnlyGainsParts(earlier: String, later: String) throws {
+    func ink(_ name: String) throws -> [Bool] {
+        let image = try #require(Glyph.image(name, size: 17))
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 68, pixelsHigh: 68, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: 68, height: 68))
+        NSGraphicsContext.restoreGraphicsState()
+        return (0..<68 * 68).map { (rep.colorAt(x: $0 % 68, y: $0 / 68)?.alphaComponent ?? 0) > 0.5 }
+    }
+    let before = try ink(earlier), after = try ink(later)
+    #expect(zip(before, after).allSatisfy { !$0 || $1 })
+    #expect(after.filter { $0 }.count > before.filter { $0 }.count)
+}
+
 /// Every glyph is drawn, and inside its 16-point grid: a typo in its path data would draw nothing or run off it.
 @Test func everyGlyphDrawsInsideItsGrid() {
     for (name, data) in Glyph.shapes {
