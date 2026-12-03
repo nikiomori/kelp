@@ -24,7 +24,10 @@ extension FilesPanel {
         cell.show(
             node.name,
             icon: app.fileIcons.image(node.name, folder: node.children != nil, expanded: tree.isItemExpanded(node)),
-            badge: badge, dimmed: badge == nil && node.ignored)
+            badge: badge, dimmed: badge == nil && node.ignored, size: size(node))
+        cell.onHover = { [weak self, weak cell, weak node] on in
+            if let self, let cell { hover(on ? node : nil, over: cell) }
+        }
         return cell
     }
     /// Reads an ignored folder's files only when the folder opens, because node_modules can hold 100k.
@@ -102,14 +105,20 @@ extension FilesPanel {
     }
 }
 
-/// The row for a file or folder: its icon, its name and git's status letter (a dot on a folder that holds a change). It
-/// is made once, and `show` sets everything it shows, because the outline reuses rows it set aside.
-final class FileRowCell: NSTableCellView {
+/// The row for a file or folder: its icon, its name, the size of a big one, and git's status letter (a dot on a folder
+/// that holds a change). It is made once, and `show` sets everything it shows, because the outline reuses rows it set
+/// aside. It tells `onHover` when the pointer comes and goes, for the file's card.
+final class FileRowCell: NSTableCellView, Hoverable {
     static let id = NSUserInterfaceItemIdentifier("files.row")
     private let name = NSTextField(labelWithString: ""), icon = NSImageView(), badge = GitLetter()
     /// The mark of a folder with changes inside: the changed `Dot`, in place of the letter a file has.
     static let changesDot = "●"
     private let dot = Dot()
+    private let size = NSTextField.label("", font: .uiDigits(TextSize.caption), color: .secondaryLabelColor)
+    /// The name's room up to the size, with a gap only while there is a size.
+    private lazy var beforeSize = name.trailingAnchor.constraint(lessThanOrEqualTo: size.leadingAnchor)
+    var onHover: (Bool) -> Void = { _ in }
+    func setHover(_ on: Bool) { onHover(on) }
 
     init() {
         super.init(frame: .zero)
@@ -118,7 +127,10 @@ final class FileRowCell: NSTableCellView {
         // The name gives way, not its git letter.
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         name.font = .ui(TextSize.row)
-        for subview in [icon, name, badge, dot] as [NSView] {
+        // The size stays whole; the name gives way first.
+        size.setContentCompressionResistancePriority(.required, for: .horizontal)
+        size.setContentHuggingPriority(.required, for: .horizontal)
+        for subview in [icon, name, size, badge, dot] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -132,6 +144,8 @@ final class FileRowCell: NSTableCellView {
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: Metrics.gap),
             name.centerYAnchor.constraint(equalTo: centerYAnchor),
             badge.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 4),
+            size.trailingAnchor.constraint(equalTo: badge.leadingAnchor, constant: -Metrics.gapTight),
+            size.firstBaselineAnchor.constraint(equalTo: name.firstBaselineAnchor), beforeSize,
             badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.inset),
             badge.centerYAnchor.constraint(equalTo: centerYAnchor),
             dot.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
@@ -141,8 +155,12 @@ final class FileRowCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Shows a row. `dimmed` is for what git ignores, which is drawn dimmed as VS Code does.
-    func show(_ text: String, icon image: NSImage, badge mark: (String, NSColor)?, dimmed: Bool) {
+    func show(
+        _ text: String, icon image: NSImage, badge mark: (String, NSColor)?, dimmed: Bool, size bytes: String? = nil
+    ) {
         name.stringValue = text
+        size.stringValue = bytes ?? ""
+        beforeSize.constant = bytes == nil ? 0 : -Metrics.gapTight
         name.isEditable = false   // the row may have been renamed in place before
         name.textColor = dimmed ? .secondaryLabelColor : .labelColor
         icon.image = image

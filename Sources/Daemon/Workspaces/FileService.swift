@@ -86,6 +86,17 @@ struct FileService: Sendable {
         return .init(stamp: stamp)
     }
 
+    /// A file's size and modification time (`files.stat`), here or on a remote project's host.
+    func info(_ path: String) throws -> FilesStat.Result {
+        if let host = try onHost(path) { return try host.info(try absolute(path)) }
+        let attributes = try FileManager.default.attributesOfItem(atPath: try absolute(path))
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw RPCError.invalidParams("It isn't a file.")
+        }
+        return .init(
+            bytes: (attributes[.size] as? Int) ?? 0, modified: attributes[.modificationDate] as? Date ?? Date())
+    }
+
     func move(_ pairs: [FileMove], unique: Bool) -> FilesMove.Result {
         let (done, error) = each(pairs) { pair in
             if let host = try onHost(pair.from, pair.to) {
@@ -337,6 +348,9 @@ extension FilesMove: Handled {
 }
 extension FilesTrash: Handled { func handle(_ files: FileService) throws -> Result { files.trash(paths) } }
 extension FilesCopy: Handled { func handle(_ files: FileService) throws -> Result { files.copy(paths, into: into) } }
+extension FilesStat: Handled {
+    func handle(_ files: FileService) throws -> Result { try files.info(path) }
+}
 extension FilesFetch: Handled {
     static let agents = AgentAccess.reads
     func handle(_ files: FileService) throws -> String { try files.fetch(path) }
@@ -354,6 +368,6 @@ extension FilesCreate: Handled {
 extension Methods {
     static let fileMethods: [any Answered.Type] = [
         FilesRead.self, FilesWrite.self, FilesMove.self, FilesTrash.self, FilesCopy.self, FilesFetch.self,
-        RepoIcon.self, FilesCreate.self
+        RepoIcon.self, FilesCreate.self, FilesStat.self
     ]
 }

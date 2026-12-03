@@ -40,6 +40,19 @@ extension ProjectFiles {
         return files
     }
 
+    /// Returns the listed files (`list`) of `smallest` bytes or more, as relative path → bytes (`files.big`), each
+    /// looked at once (a stat, no reading). A remote project's are found on its host (`HostFiles.big`).
+    public static func big(_ root: String, smallest: Int, remotes: Remotes) throws -> [String: Int] {
+        var out: [String: Int] = [:]
+        for path in try list(root, remotes: remotes) {
+            var info = stat()
+            guard lstat(root + "/" + path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size >= smallest
+            else { continue }
+            out[path] = Int(info.st_size)
+        }
+        return out
+    }
+
     /// Returns the first `limit` paths that git ignores (`files.ignored`). A folder ignored whole is one entry ending
     /// with "/", and isn't opened (.build/, node_modules/). With `folder` set to one of those, this returns what's in
     /// it, one level deep, read from the folder.
