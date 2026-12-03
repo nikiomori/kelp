@@ -14,11 +14,12 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     private weak var app: AppModel?
     /// The sidebar's side of the header: the fold, and the plate that the card's look puts under the icon.
     private let row: ServerRow
-    private let title = NSTextField(labelWithString: "")
+    /// Regular, as every name in this column: semibold means news.
+    private let title = NSTextField.label("", font: .ui(TextSize.body))
     private let word = NSTextField(labelWithString: "")
     /// The meters at the right, or why there are none.
     private let meters = NSStackView()
-    private let note = NSTextField(labelWithString: "")
+    private let note = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let cpu = Meter("cpu", String(localized: "CPU")), ram = Meter("memorychip", String(localized: "Memory"))
     private let disk = Meter("internaldrive", String(localized: "Disk"))
     private let glyph = NSImageView(image: .symbol("server.rack"))
@@ -39,14 +40,8 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         plate.wantsLayer = true
         plate.layer?.cornerRadius = Metrics.radiusSM
         plate.layer?.borderWidth = Metrics.hairline
-        title.font = .ui(TextSize.body)   // regular, as every name in this column: semibold means news
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         title.setContentHuggingPriority(.init(2), for: .horizontal)
         word.font = .uiDigits(TextSize.caption)
-        note.font = .ui(TextSize.caption)
-        note.textColor = .secondaryLabelColor
-        note.lineBreakMode = .byTruncatingTail
         note.setContentCompressionResistancePriority(.init(240), for: .horizontal)   // yields before the server's name
         meters.setViews([cpu, ram, disk, note], in: .leading)
         meters.spacing = Metrics.gap

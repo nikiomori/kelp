@@ -148,31 +148,21 @@ final class ActivityController: NSViewController, NSTableViewDataSource, NSTable
             image: (session.isTerminal ? NSImage.symbol("terminal") : app.catalog.icon(session.agent))
                 ?? NSImage())
         if session.isTerminal { icon.symbolConfiguration = .chrome() }   // the symbols' one weight, beside the logos
-        let name = NSTextField(
-            labelWithString: session.isTerminal
+        let name = NSTextField.label(
+            session.isTerminal
                 ? (session.title.isEmpty ? String(localized: "Terminal") : session.title)
-                : app.catalog.displayName(session))
-        name.font = .ui(TextSize.row)
-        name.lineBreakMode = .byTruncatingTail
-        let place = NSTextField(
-            labelWithString: [
-                model.worktree(session.worktreeId)?.displayName, String(localized: "\(entry.processes) processes")
-            ]
-            .compactMap { $0 }.joined(separator: " · "))
-        place.font = .ui(TextSize.caption)
-        place.textColor = .secondaryLabelColor
-        place.lineBreakMode = .byTruncatingTail
-        let text = NSStackView(views: [name, place])
-        text.orientation = .vertical
-        text.alignment = .leading
-        text.spacing = Metrics.lineGap
+                : app.catalog.displayName(session), font: .ui(TextSize.row))
+        let place = NSTextField.label(
+            [model.worktree(session.worktreeId)?.displayName, String(localized: "\(entry.processes) processes")]
+                .compactMap { $0 }.joined(separator: " · "), font: .ui(TextSize.caption), color: .secondaryLabelColor)
+        let text = NSStackView.column([name, place], spacing: Metrics.lineGap)
         let cost = NSTextField(labelWithString: "\(Self.percent(entry.cpu))\n\(bytes(entry.memory))")
         cost.font = .uiDigits(TextSize.caption)
         cost.alignment = .right
         cost.textColor = .secondaryLabelColor   // grey even when busy: orange is for what waits for you; the number says it
         let tip = String(localized: "Stop \(name.stringValue) (ends its processes)")
         let stop = IconButton(.symbol("stop.fill"), tip: tip) { AgentActions(app).stop([session.id]) }
-        for x in [name, place, text] { x.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let cell = ActivityCell(views: [icon, text, NSView(), cost, stop])
         cell.spacing = Metrics.gapWide
         cell.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.insetTrailing)
