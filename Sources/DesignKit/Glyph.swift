@@ -4,8 +4,9 @@ import AppKit
 /// pull request with their commits as rings, a list with rings, CI's check in a ring, the window's buttons and the
 /// Settings sections. `NSImage.symbol` and `SymbolIcon` hand them out under the names they replace, so every use
 /// (inspector, window bar, menus, Settings) gets them. They are SVG path data on a 16-point grid, stroked with
-/// 1.3-point round lines and never filled, as templates, so they tint as symbols do. The same data draws them on the
-/// design canvas, so what was picked there is what Kelp draws.
+/// 1.3-point round lines, as templates, so they tint as symbols do. Only a glyph that is on fills a part (`fills`), as
+/// an SF symbol's .fill does. The same data draws them on the design canvas, so what was picked there is what Kelp
+/// draws.
 public enum Glyph {
     public static func image(_ name: String, size: CGFloat) -> NSImage? {
         guard let data = shapes[name] else { return nil }
@@ -15,6 +16,12 @@ public enum Glyph {
             path.lineWidth = 1.3 * rect.width / 16
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
+            if let part = fills[name] {
+                let fill = NSBezierPath(svg: part)
+                fill.transform(using: AffineTransform(scale: rect.width / 16))
+                NSColor.black.setFill()
+                fill.fill()
+            }
             NSColor.black.setStroke()
             path.stroke()
             return true
@@ -145,8 +152,20 @@ public enum Glyph {
         a1.5 1.5 0 0 1 -1.5 -1.5v-1.5a1.5 1.5 0 0 1 1.5 -1.5zM4.5 4.75h.01M4.5 11.25h.01
         """,
         // Extensions: a puzzle piece.
-        "puzzlepiece.extension": "M2.5 5h3a1.5 1.5 0 1 1 3 0h3v2.5a1.5 1.5 0 1 1 0 3V13.5h-9z"
+        "puzzlepiece.extension": "M2.5 5h3a1.5 1.5 0 1 1 3 0h3v2.5a1.5 1.5 0 1 1 0 3V13.5h-9z",
+        // Keep Mac Awake: one cup that only gains parts, never another cup. The Mac can sleep: the cup alone. Agents
+        // keep it awake: steam rises above it, where the cup stays. Awake for good: the cup is filled too.
+        "cup": cupBody + cupRim,
+        "cup.and.heat.waves": cupBody + cupRim + steam,
+        "cup.and.heat.waves.fill": cupBody + cupRim + steam
     ]
+    /// The parts a glyph fills under its line: the awake cup's body, as it is on for good.
+    static let fills = ["cup.and.heat.waves.fill": cupBody]
+    // A bowl with an oval rim, as tall and wide as the SF cup it stands for; its handle and the rim's near edge; two
+    // waves of steam (three ran together at 14 pt).
+    private static let cupBody = "M1 7c0-.9 2.35-1.5 5.25-1.5s5.25.6 5.25 1.5v1c0 3.6-2.35 6.25-5.25 6.25S1 11.6 1 8z"
+    private static let cupRim = "M1 7c0 .9 2.35 1.5 5.25 1.5s5.25-.6 5.25-1.5M11.5 7.25h1a2.2 2.2 0 0 1 0 4.4h-1.4"
+    private static let steam = "M4.75 .5c-.6.55-.6 1.2 0 1.75s.6 1.2 0 1.75M7.75 .5c-.6.55-.6 1.2 0 1.75s.6 1.2 0 1.75"
 }
 
 /// SF Symbol image helper used by tabs and menus; the names Kelp draws itself get its own drawing (Glyph).
