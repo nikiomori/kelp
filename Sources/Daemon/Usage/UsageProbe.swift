@@ -5,8 +5,10 @@ import Foundation
 import os
 
 /// Reads plan limits as the agents themselves show them in `/usage` (Claude Code, Grok, Antigravity, Kimi, Copilot,
-/// Cursor). A hidden copy of the agent opens that screen now and then and quits, so no tokens are spent and Kelp never
-/// touches their credentials.
+/// Cursor, oh-my-pi). A hidden copy of the agent opens that screen now and then and quits, so no tokens are spent and
+/// Kelp never touches their credentials.
+/// Limit: pi has no such screen, so a ChatGPT plan used only in pi shows no limits (reading pi's saved login would
+/// touch its credentials).
 extension AgentUsage {
     struct PlanProbe: Sendable {
         let agent: String, command: String, every: TimeInterval
@@ -104,7 +106,12 @@ extension AgentUsage {
             answersTrust: true),
         PlanProbe(
             agent: "cursor", command: "cursor-agent", every: 1800, ready: { $0.contains("build anything") },
-            shown: { $0.contains("Included") && $0.contains("% used") }, parse: LimitScreens.parseCursorUsage)
+            shown: { $0.contains("Included") && $0.contains("% used") }, parse: LimitScreens.parseCursorUsage),
+        // A ChatGPT plan used in oh-my-pi is its own login, which Codex's app server doesn't know. `--redact` keeps
+        // the account's email and id out of what a failed probe saw (probe/omp.txt).
+        PlanProbe(
+            agent: "omp", command: "omp", every: 1800, parse: { LimitScreens.parseOmpUsage($0) },
+            printArgs: ["usage", "--json", "--redact", "--provider", "openai-codex"])
     ]
 
     /// Settings › Show plan limits.
