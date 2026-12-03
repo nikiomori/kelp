@@ -44,10 +44,8 @@ enum EditorConfig {
         switch key {
         case "indent_style": editorRules.insertSpaces = value == "space" ? true : value == "tab" ? false : nil
         case "indent_size", "tab_width": if let size = Int(value), size > 0 { editorRules.tabSize = size }
-        case "trim_trailing_whitespace":
-            editorRules.trimTrailingWhitespace = value == "true" ? true : value == "false" ? false : nil
-        case "insert_final_newline":
-            editorRules.insertFinalNewline = value == "true" ? true : value == "false" ? false : nil
+        case "trim_trailing_whitespace": editorRules.trimTrailingWhitespace = Bool(value)
+        case "insert_final_newline": editorRules.insertFinalNewline = Bool(value)
         default: break
         }
     }

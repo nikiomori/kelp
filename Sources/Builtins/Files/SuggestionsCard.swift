@@ -79,12 +79,12 @@ struct SuggestionsCard: View {
     }
 
     private func pullCard(_ pull: Suggestions.Pull) -> some View {
-        let bytes = { (count: Int) in ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file) }
+        let size = { bytes($0, file: true) }
         return Group {
             title(String(localized: "Getting \(Suggestions.shortName(pull.model))"))
             Text("Ollama downloads it into its own folder.").foregroundStyle(.secondary)
             ProgressView(value: Double(pull.completed), total: Double(max(pull.total, 1)))
-            Text(pull.total == 0 ? String(localized: "Starting…") : "\(bytes(pull.completed)) / \(bytes(pull.total))")
+            Text(pull.total == 0 ? String(localized: "Starting…") : "\(size(pull.completed)) / \(size(pull.total))")
                 .font(.ui(TextSize.caption)).monospacedDigit().foregroundStyle(.secondary)
             HStack {
                 Spacer()

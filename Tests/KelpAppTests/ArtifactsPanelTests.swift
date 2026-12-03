@@ -26,10 +26,10 @@ import Testing
     calendar.timeZone = .current
     let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 9, hour: 11, minute: 40)) ?? Date()
     func at(_ hoursAgo: Double) -> Double { now.timeIntervalSince1970 - hoursAgo * 3600 }
-    #expect(ArtifactsPanel.section(at(1), now: now, calendar: calendar) == "Today")
-    #expect(ArtifactsPanel.section(at(14), now: now, calendar: calendar) == "Yesterday")
-    #expect(ArtifactsPanel.section(at(72), now: now, calendar: calendar) == "Previous 7 Days")
-    #expect(ArtifactsPanel.section(at(24 * 9), now: now, calendar: calendar) == "Earlier")
+    #expect(DaySections.title(at(1), now: now, calendar: calendar) == "Today")
+    #expect(DaySections.title(at(14), now: now, calendar: calendar) == "Yesterday")
+    #expect(DaySections.title(at(72), now: now, calendar: calendar) == "Previous 7 Days")
+    #expect(DaySections.title(at(24 * 9), now: now, calendar: calendar) == "Earlier")
 
     func page(_ title: String, _ hoursAgo: Double) -> ArtifactItem {
         ArtifactItem(slug: title + "\(hoursAgo)", type: "page", title: title, created: at(hoursAgo), target: title)

@@ -121,12 +121,7 @@ extension MarkdownTab {
 
     /// Copies font `file` beside the page, adds its @font-face, and sets the element's font to it.
     private func bringFont(_ file: URL, family: String, _ element: (board: String, id: String)) async {
-        let folder = url.deletingLastPathComponent().path
-        guard let copied = await app.call(FilesCopy(paths: [file.path], into: folder)) else { return }
-        guard let path = copied.made.first else {
-            return Banner.show(copied.error ?? String(localized: "Couldn’t copy the font."), style: .error)
-        }
-        let name = (path as NSString).lastPathComponent
+        guard let name = await copyBeside(file, failed: String(localized: "Couldn’t copy the font.")) else { return }
         let edit = { (_: String) in HandEdit(board: element.board, id: element.id, what: "font", from: nil, to: family)
         }
         rewrite(element.board, edit: edit) { source in

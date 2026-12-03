@@ -1,6 +1,6 @@
 import AppKit
-import DesignKit
 import Core
+import DesignKit
 import KelpKit
 
 /// ⌘C and ⌘V on a canvas's or motion page's chosen element, as in any editor: an element copied goes in after the
@@ -33,9 +33,8 @@ extension MarkdownTab {
             if BoardEdit.element(source, id: id)?.lowercased().hasPrefix("<img") == true {
                 return await setImage(board, id, to: file)   // the chosen image takes the picture
             }
-            let folder = url.deletingLastPathComponent().path
-            guard let made = await app.call(FilesCopy(paths: [file.path], into: folder))?.made.first else { return }
-            let name = (made as NSString).lastPathComponent, width = Int(image.size.width)
+            guard let name = await copyBeside(file) else { return }
+            let width = Int(image.size.width)
             put(
                 #"<img data-id="picture" src="\#(name)" style="width: \#(width)px; max-width: 100%">"#, on: board,
                 after: id)
@@ -82,9 +81,7 @@ extension MarkdownTab {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.image]
             guard await runSheet(panel) == .OK, let picked = panel.url, let self else { return }
-            let folder = url.deletingLastPathComponent().path
-            guard let made = await app.call(FilesCopy(paths: [picked.path], into: folder))?.made.first else { return }
-            let name = (made as NSString).lastPathComponent
+            guard let name = await copyBeside(picked) else { return }
             put(#"<img data-id="picture" src="\#(name)" style="max-width: 100%">"#, on: board, after: id)
         }
     }

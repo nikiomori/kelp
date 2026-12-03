@@ -11,14 +11,7 @@ extension MarkdownTab {
     /// The place kept for this page: its zoom (nil: fitted) and how far down it was.
     var keptPlace: (zoom: Double?, y: Double) {
         let kept = placeKey.flatMap { app.uiState[$0] }
-        let number = { (v: JSONValue?) -> Double? in
-            switch v {
-            case .double(let number)?: number
-            case .int(let whole)?: Double(whole)
-            default: nil
-            }
-        }
-        return (number(kept?["zoom"]), number(kept?["y"]) ?? 0)
+        return (kept?["zoom"]?.number, kept?["y"]?.number ?? 0)
     }
 
     /// The canvas zoomed by its capsule or keys: kept for the next drawing and the next opening.

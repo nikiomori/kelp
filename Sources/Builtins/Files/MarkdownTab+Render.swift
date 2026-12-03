@@ -60,7 +60,7 @@ extension MarkdownTab {
                 accent = NSColor.controlAccentColor.hexString
             }
             // Kelp's own page takes the Mac's accent, as the window around it does (Graphite is grey there too).
-            let symbols = PageSymbols.script()
+            let symbols = PageSymbols.script
             let ownAccent = "document.documentElement.style.setProperty('--k-accent', '\(accent)');" + symbols
             let kind = self.page, sendTo = pageAuthor?.title, labels = canvasLabels, columnLabels = markColumnLabels
             let motion = kind == .motion ? motionScripts(at: motionStudio.at) : []

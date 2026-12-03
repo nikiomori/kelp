@@ -195,16 +195,24 @@ extension MarkdownTab {
 
     /// Copies `file` into the page's folder (as "name copy.png" when the name is taken) and sets image `id`'s `src`.
     func setImage(_ board: String, _ id: String, to file: URL) async {
-        let folder = url.deletingLastPathComponent().path
-        guard let copied = await app.call(FilesCopy(paths: [file.path], into: folder)) else { return }
-        guard let path = copied.made.first else {
-            return Banner.show(copied.error ?? String(localized: "Couldn’t copy the picture."), style: .error)
-        }
-        let name = (path as NSString).lastPathComponent
+        guard let name = await copyBeside(file, failed: String(localized: "Couldn’t copy the picture.")) else { return }
         let edit = { (source: String) in
             HandEdit(board: board, id: id, what: "src", from: Self.attribute(source, id: id, "src"), to: name)
         }
         rewrite(board, edit: edit) { BoardEdit.setAttribute($0, id: id, name: "src", value: name) }
+    }
+
+    /// Copies `file` into the page's folder (as "name copy.png" when the name is taken) and returns its name there.
+    /// When nothing was made, it says why in a banner (`failed` when the daemon gives no reason), or nothing without
+    /// `failed`.
+    func copyBeside(_ file: URL, failed: String? = nil) async -> String? {
+        let folder = url.deletingLastPathComponent().path
+        guard let copied = await app.call(FilesCopy(paths: [file.path], into: folder)) else { return nil }
+        guard let path = copied.made.first else {
+            if let failed { Banner.show(copied.error ?? failed, style: .error) }
+            return nil
+        }
+        return (path as NSString).lastPathComponent
     }
 
     /// The value of attribute `name` in element `id`'s opening tag.

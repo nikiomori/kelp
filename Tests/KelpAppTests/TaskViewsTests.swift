@@ -145,3 +145,13 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     }
     #expect(seen == [[], .shift, .command])
 }
+
+/// The values a list's sources are made of come most frequent first, then by name.
+@Test(arguments: [
+    ([String](), [String]()),
+    (["kelp", "site", "kelp"], ["kelp", "site"]),
+    (["b", "a", "c", "a", "b"], ["a", "b", "c"])
+])
+func valuesComeByCount(_ values: [String], _ ordered: [String]) {
+    #expect(values.byCount() == ordered)
+}

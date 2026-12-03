@@ -57,12 +57,7 @@ extension MarkdownTab {
     /// Copies `file` beside the motion page and adds it as its own clip from `time`, centred on `at` in the stage's
     /// points (its middle when nil).
     func addMedia(_ file: URL, at: (Double, Double)?, time: Double) async {
-        let folder = url.deletingLastPathComponent().path
-        guard let copied = await app.call(FilesCopy(paths: [file.path], into: folder)) else { return }
-        guard let path = copied.made.first else {
-            return Banner.show(copied.error ?? String(localized: "Couldn’t copy the file."), style: .error)
-        }
-        let name = (path as NSString).lastPathComponent
+        guard let name = await copyBeside(file, failed: String(localized: "Couldn’t copy the file.")) else { return }
         guard !name.contains(where: { "\"<>&".contains($0) }) else {
             return Banner.show(String(localized: "Rename “\(name)” without quotes or < > &, then drop it again."))
         }

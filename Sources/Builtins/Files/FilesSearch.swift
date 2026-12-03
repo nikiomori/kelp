@@ -7,8 +7,7 @@ import Quartz
 @MainActor
 extension FilesPanel {
     // MARK: search
-    func showContentResults(_ on: Bool) { showResults(on) }
-    private func showResults(_ on: Bool) {
+    func showResults(_ on: Bool) {
         // The tree and the results take each other's place in a fade, once per switch, not per key.
         if results.scroll.isHidden == on { results.scroll.superview?.crossfade() }
         results.scroll.isHidden = !on
@@ -70,7 +69,7 @@ extension FilesPanel {
         searchBy(name: false)
         search.stringValue = ""
         results.show(found, errors: errors)
-        showContentResults(true)
+        showResults(true)
         noResults.show(nil)
         replaceRow.isHidden = true   // a server's list is changed through Rename, not Replace
     }

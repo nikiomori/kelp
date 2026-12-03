@@ -75,11 +75,9 @@ enum OverviewPages {
     static func counts(
         _ pages: [OverviewPage], _ sources: [OverviewSource], pinned: Set<String>, busy: Set<String> = []
     ) -> [OverviewSource: Int] {
-        var counts: [OverviewSource: Int] = [:]
-        for source in sources {
-            counts[source] = pages.count(where: { belongs($0, to: source, pinned: pinned, busy: busy) })
-        }
-        return counts
+        Dictionary(
+            sources.map { s in (s, pages.count { belongs($0, to: s, pinned: pinned, busy: busy) }) },
+            uniquingKeysWith: { $1 })
     }
 
     /// The last agent's change still to undo, newer than `seen` (when the user closed the bar): what the latest chat
@@ -95,16 +93,10 @@ enum OverviewPages {
 
     /// The projects and kinds that have pages, most pages first, so the column lists only sources with something in
     /// them.
-    static func projects(_ pages: [OverviewPage]) -> [String] { byCount(pages.map(\.repo)) }
-    static func kinds(_ pages: [OverviewPage]) -> [String] { byCount(pages.map(\.item.type)) }
+    static func projects(_ pages: [OverviewPage]) -> [String] { pages.map(\.repo).byCount() }
+    static func kinds(_ pages: [OverviewPage]) -> [String] { pages.map(\.item.type).byCount() }
     static func tags(_ pages: [OverviewPage]) -> [String] {
-        byCount(pages.filter { $0.item.archived != true }.flatMap { $0.item.tags ?? [] })
-    }
-
-    private static func byCount(_ keys: [String]) -> [String] {
-        var counts: [String: Int] = [:]
-        for key in keys { counts[key, default: 0] += 1 }
-        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+        pages.filter { $0.item.archived != true }.flatMap { $0.item.tags ?? [] }.byCount()
     }
 
     /// The pages in sections: the pinned first (unless the list is the pinned ones), then by day as the panel groups
@@ -116,7 +108,7 @@ enum OverviewPages {
         var sections: [(title: String, pages: [OverviewPage])] = []
         if !lead.isEmpty { sections.append((String(localized: "Pinned"), lead)) }
         for page in shown where !lead.contains(page) {
-            let title = ArtifactsPanel.section(page.time, now: now, calendar: calendar)
+            let title = DaySections.title(page.time, now: now, calendar: calendar)
             if sections.last?.title == title {
                 sections[sections.count - 1].pages.append(page)
             } else {

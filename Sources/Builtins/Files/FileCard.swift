@@ -53,8 +53,6 @@ final class FileCard {
         }
     }
 
-    func close() { card.close() }
-
     /// What a stat and git's diff of the file say. Who edited it is read after the card is up (`show`).
     private func facts(_ target: Target) async -> Facts {
         var facts = Facts(path: target.path, also: target.also)

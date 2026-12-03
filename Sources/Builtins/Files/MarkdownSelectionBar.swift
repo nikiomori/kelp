@@ -10,7 +10,7 @@ final class MarkdownSelectionBar: NSView {
     init(target: AnyObject, items: [(symbol: String, tip: String, action: Selector)]) {
         super.init(frame: .zero)
         for item in items {
-            row.addArrangedSubview(MarkdownTab.toolButton(item.symbol, item.tip, item.action, target: target))
+            row.addArrangedSubview(IconButton(.symbol(item.symbol), tip: item.tip, target: target, action: item.action))
         }
         row.spacing = Metrics.iconGap
         // The buttons stand as far from the card's edge as from each other, as a segmented capsule's do.

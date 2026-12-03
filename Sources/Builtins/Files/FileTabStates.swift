@@ -27,10 +27,6 @@ extension FileTab {
         return bars(crumbs, trust)
     }
 
-    /// Whether the project isn't trusted to run this file's language server or formatter (Trust This Project acts
-    /// only then).
-    var restricted: Bool { !remote && LSPManager.of(app).restricts(root, language) }
-
     /// Trusts the file's project to run its language servers and formatters, as the trust bar's Trust does.
     func trustProject() {
         Task { [app, root] in await LSPManager.of(app).trust(root) }

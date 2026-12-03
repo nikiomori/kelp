@@ -142,9 +142,14 @@ public enum TaskViews {
 
     /// The tags in use on open lines, most used first.
     public static func tags(_ rows: [TaskRow]) -> [String] {
-        var counts: [String: Int] = [:]
-        for row in rows where row.task.state == .open { for t in row.tags { counts[t, default: 0] += 1 } }
-        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+        rows.filter { $0.task.state == .open }.flatMap(\.tags).byCount()
+    }
+}
+
+extension Sequence<String> {
+    /// Each value once, the most frequent first, then by name: a list's projects, kinds or tags.
+    public func byCount() -> [String] {
+        Dictionary(map { ($0, 1) }, uniquingKeysWith: +).sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 }
 
