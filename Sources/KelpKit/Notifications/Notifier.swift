@@ -260,8 +260,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // Kelp continues this failed session by itself, so it gets no banner.
         if session.status == .error, session.continueAt != nil, session.limitHit == nil { return }
         // No banner for a done status guessed from the screen (the row says it's a guess; a banner would claim it), or
-        // for a parked session, which stays out of the way until it asks for something.
-        if session.status == .done, session.guessed == true || app.arrangement.isParked(session.id) { return }
+        // for a parked session or a run of Kelp's own chores, which stay out of the way until they ask for something.
+        let away = app.arrangement.isParked(session.id) || session.worktreeId.map(app.choreGroups.contains) == true
+        if session.status == .done, session.guessed == true || away { return }
         let turn = NotifyRule.turn(session, after: old)
         // What the agent said with this change (a permission request, an error) is shown instead of its last reply.
         if session.status != .done, !session.summary.isEmpty, session.summary != old?.summary {

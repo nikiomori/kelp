@@ -174,7 +174,7 @@ final class RoutinePick {
     func front(_ app: AppModel) -> Routine? {
         guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "routines" else { return nil }
         let repoId = TabURI.body(uri)
-        let list = app.latest(RoutinesEvent.self)?.routines.filter { $0.repoId == repoId } ?? []
+        let list = app.latest(RoutinesEvent.self)?.routines(of: repoId) ?? []
         return list.first { $0.id == chosen[repoId] } ?? list.first
     }
 

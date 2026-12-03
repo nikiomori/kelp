@@ -123,7 +123,8 @@ final class AgentStrip {
     /// Builds the strip's state. Sessions on a muted row stay off the strip, as they stay off banners, and so do the
     /// sessions put off with Later.
     private static func state(_ app: AppModel, putOff: Set<String>) -> State {
-        let shown = app.worktrees.filter { !$0.archived }.map { worktree in
+        let chores = app.choreGroups   // Kelp's own, in no list: what they ask comes through Needs You
+        let shown = app.worktrees.filter { !$0.archived && !chores.contains($0.id) }.map { worktree in
             (
                 id: worktree.id,
                 name: app.groupName(worktree) ?? app.projectName(worktree.repoId) ?? worktree.displayName,

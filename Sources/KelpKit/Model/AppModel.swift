@@ -156,9 +156,18 @@ package final class AppModel {
     @ObservationIgnored private var refreshAgain = false
 
     /// Returns a project's workspaces in the order they were opened (Workspace 1, 2, 3…, including older ones on their
-    /// own branch), unless the user dragged them into another order in the sidebar.
+    /// own branch), unless the user dragged them into another order in the sidebar. The groups of Kelp's own chores
+    /// aren't the project's, so they aren't among them.
     func workspaces(of repo: Repo) -> [Worktree] {
-        ordered(worktrees.filter { $0.repoId == repo.id && !$0.archived }.sorted { $0.createdAt < $1.createdAt })
+        let chores = choreGroups
+        return ordered(
+            worktrees.filter { $0.repoId == repo.id && !$0.archived && !chores.contains($0.id) }
+                .sorted { $0.createdAt < $1.createdAt })
+    }
+
+    /// The groups the runs of Kelp's own chores go in (`Routine.chore`), which no list shows.
+    package var choreGroups: Set<String> {
+        Set(latest(RoutinesEvent.self)?.routines.filter { $0.chore != nil }.compactMap(\.worktreeId) ?? [])
     }
 
     /// The projects as the sidebar lists them: by name unless dragged into another order, with No Project last.

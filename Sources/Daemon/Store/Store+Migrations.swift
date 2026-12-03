@@ -317,6 +317,9 @@ extension Store {
         migrator.registerMigration("session.kelpProfile") { db in   // the Kelp profile it runs under
             try db.alter(table: "session") { t in t.add(column: "kelpProfile", .text) }
         }
+        migrator.registerMigration("routine.chore") { db in   // a routine Kelp keeps for itself (`Routine.chore`)
+            try db.alter(table: "routine") { t in t.add(column: "chore", .text) }
+        }
         return migrator
     }
 }

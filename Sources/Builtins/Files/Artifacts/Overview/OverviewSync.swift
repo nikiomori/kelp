@@ -6,16 +6,17 @@ import WorkbenchKit
 
 /// Sync… in Artifacts Overview: Kelp can't sign in to claude.ai, but Claude can save a page's files to disk with its
 /// artifact tools. The sheet counts the copies first; on Sync, Kelp starts a Claude chat that runs
-/// `kelp artifact sync --all`, as Tidy Up starts its own, and with the box ticked it adds a nightly routine that does
-/// the same. Limit: only Claude Code has those tools, so only it is asked.
+/// `kelp artifact sync --all`, as Tidy Up starts its own. Its box keeps the nightly sync on or off: Kelp's own chore
+/// (`Routine.artifactSync`), which belongs to no project and shows on the Overview's bar.
+/// Limit: only Claude Code has those tools, so only it is asked.
 @MainActor
 enum OverviewSync {
     static let title = "Sync artifacts"
-    static let prompt = """
-        Run `kelp artifact sync --all` and do what it says, page by page, without reading the pages into this chat. \
-        When `kelp artifact sync --check --all` says every page is whole, or what is left can't be fetched, say so in \
-        one line.
-        """
+
+    /// The pages the sync can make whole that are whole on this Mac.
+    static func whole(_ pages: [OverviewPage]) -> Int {
+        pages.count { PageCopies.syncs($0.item) && $0.item.copy == .full }
+    }
 
     static func ask(_ model: OverviewModel) {
         let pages = model.pages.filter { PageCopies.syncs($0.item) }
@@ -32,37 +33,50 @@ enum OverviewSync {
                 localized: "Kelp can't sign in to claude.ai: a Claude chat saves the rest to disk and checks them.")
         alert.informativeText = counts + " " + next
         let nightly = NSButton(
-            checkboxWithTitle: String(localized: "Then keep them in sync every night (a routine)"), target: nil,
+            checkboxWithTitle: String(localized: "Then keep them in sync every night"), target: nil,
             action: nil)
-        nightly.state = .on
-        if short > 0 {
-            alert.accessoryView = nightly
-            alert.addButton(withTitle: String(localized: "Sync \(short) Pages"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-        } else {
-            alert.addButton(withTitle: String(localized: "OK"))
-        }
+        let chore = Self.chore(model.app)
+        // Ticked while the nightly sync is on, and for a first sync; unticking it turns the sync off.
+        nightly.state = chore.map(\.enabled) ?? (short > 0) ? .on : .off
+        alert.accessoryView = nightly
+        alert.addButton(withTitle: short > 0 ? String(localized: "Sync \(short) Pages") : String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         Task {
-            guard await runSheet(alert) == .alertFirstButtonReturn, short > 0 else { return }
-            await start(model.app, nightly: nightly.state == .on)
+            guard await runSheet(alert) == .alertFirstButtonReturn else { return }
+            if short > 0 { await start(model.app) }
+            await keep(model.app, nightly: nightly.state == .on)
         }
     }
 
-    /// Starts the chat in the project on screen (else the first), and the routine when asked.
-    private static func start(_ app: AppModel, nightly: Bool) async {
-        guard let worktree = app.worktree(app.workbench.workspaceId) ?? app.worktrees.first(where: { !$0.archived })
-        else { return }
+    /// The nightly sync, wherever it was asked for: there's one for the Mac.
+    static func chore(_ app: AppModel) -> Routine? {
+        app.latest(RoutinesEvent.self)?.routines.first { $0.chore == .artifactSync }
+    }
+
+    /// Starts the chat in the project on screen (else the first).
+    private static func start(_ app: AppModel) async {
+        guard let worktree = here(app) else { return }
         let create = app.workbench.sized(
-            SessionCreate(worktreeId: worktree.id, agent: Session.claudeAgent, prompt: prompt, title: title))
+            SessionCreate(
+                worktreeId: worktree.id, agent: Session.claudeAgent, prompt: Routine.artifactSyncPrompt, title: title))
         guard let session = await app.call(create) else { return }
         app.upsert(session)
         app.workbench.open(TabURI.session(session.id))
-        guard nightly, let known = await app.call(RoutineList()),
-            !known.routines.contains(where: { $0.prompt == prompt })
-        else { return }
-        let routine = Routine(
-            name: title, repoId: worktree.repoId, agent: Session.claudeAgent, prompt: prompt, every: .daily,
-            time: 3 * 60)
-        await app.call(RoutineSet(routine: routine))
+    }
+
+    /// Turns the nightly sync on or off, adding it, kept in the project on screen, the first time.
+    private static func keep(_ app: AppModel, nightly: Bool) async {
+        guard let known = await app.call(RoutineList()) else { return }
+        if var chore = known.routines.first(where: { $0.chore == .artifactSync }) {
+            guard chore.enabled != nightly else { return }
+            chore.enabled = nightly
+            await app.call(RoutineSet(routine: chore))
+        } else if nightly, let worktree = here(app) {
+            await app.call(RoutineSet(routine: .artifactSync(repoId: worktree.repoId)))
+        }
+    }
+
+    private static func here(_ app: AppModel) -> Worktree? {
+        app.worktree(app.workbench.workspaceId) ?? app.worktrees.first(where: { !$0.archived })
     }
 }

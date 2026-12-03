@@ -4771,6 +4771,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "chore" : {
+            "$ref" : "#/components/schemas/Routine.Chore",
+            "description" : "The chore it is when Kelp keeps it for itself rather than for its project; nil for a project's routine. A chore's group shows in no list and on no Routines tab, and its agent is paused once a run is done."
+          },
           "createdAt" : {
             "format" : "seconds-since-2001",
             "type" : "number"
@@ -4829,6 +4833,13 @@
           "weekday"
         ],
         "type" : "object"
+      },
+      "Routine.Chore" : {
+        "description" : "What Kelp itself keeps on a schedule.",
+        "enum" : [
+          "artifactSync"
+        ],
+        "type" : "string"
       },
       "Routine.Every" : {
         "enum" : [

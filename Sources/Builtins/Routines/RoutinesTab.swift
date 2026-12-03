@@ -15,6 +15,11 @@ func routinesTab(uri: String, app: AppModel) -> KelpKit.TabContent {   // not Sw
         RoutinesView(app: app, repoId: TabURI.body(uri)))
 }
 
+extension RoutinesEvent {
+    /// A project's routines, as its Routines tab lists them. Kelp's own chores aren't the project's.
+    func routines(of repoId: String) -> [Routine] { routines.filter { $0.repoId == repoId && $0.chore == nil } }
+}
+
 struct RoutinesView: View {
     let app: AppModel, repoId: String
     private var pick: RoutinePick { app.part { RoutinePick() } }   // shared with the commands
@@ -27,7 +32,7 @@ struct RoutinesView: View {
     /// Whether the daemon has said what routines there are: until then, none isn't "No Routines".
     private var read: Bool { app.latest(RoutinesEvent.self) != nil }
 
-    var routines: [Routine] { app.latest(RoutinesEvent.self)?.routines.filter { $0.repoId == repoId } ?? [] }
+    var routines: [Routine] { app.latest(RoutinesEvent.self)?.routines(of: repoId) ?? [] }
     var runs: [Routine.Run] { app.latest(RoutinesEvent.self)?.runs ?? [] }
 
     var body: some View {
