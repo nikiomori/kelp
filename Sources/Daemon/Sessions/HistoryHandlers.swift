@@ -37,11 +37,8 @@ extension Methods {
 }
 
 extension StatusTrail {
-    /// The status changes in a trail's lines ("<time>  up <n>  idle → working  hook: …") from `since` on, with the
-    /// status the session had at `since` first. Lines of hooks and other notes are skipped.
-    static func changes(_ text: String, since: Date) -> [SessionHistory.Change] { changes(changes(text), since: since) }
-
-    /// Every status change in a trail's lines, oldest first.
+    /// Every status change in a trail's lines ("<time>  up <n>  idle → working  hook: …"), oldest first. Lines of hooks
+    /// and other notes are skipped.
     static func changes(_ text: String) -> [SessionHistory.Change] {
         let time = ISO8601DateFormatter()
         time.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

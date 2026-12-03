@@ -106,6 +106,6 @@ extension Databases {
 extension DatabaseDiff: AsyncHandled {
     static let agents = AgentAccess.acts
     func handle(_ dbs: Databases) async throws -> DatabaseComparison {
-        try await dbs.compare(worktreeId, database, agent: dbs.agent(origin: Sessions.asker) != nil)
+        try await dbs.compare(worktreeId, database, agent: dbs.store.agent(origin: Sessions.asker) != nil)
     }
 }

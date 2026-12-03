@@ -54,19 +54,16 @@ public final class Daemon: Sendable {
 
     public convenience init(root: URL) throws { try self.init(root: root, store: nil) }
 
-    /// `store` is a database this process has open already, when a failed update took its sessions back.
-    convenience init(root: URL, store: Store?) throws {
-        try self.init(root: root, store: store, lspDelays: (retry: 30, idle: 60))
-    }
-
     /// Turns on kelpd's strict mode: a caller counts as the user only when Kelp can tell (`Callers.session(running:)`);
     /// every other caller, leftovers of kelpd's own programs included, is held to an agent's rules. A test's daemon
     /// doesn't call this, because its process is the test's.
     public func strict() { callers.strict.withLock { $0 = true } }
 
-    /// `lspDelays` says how soon a broken language server is started again, and how long a server with no open file
-    /// keeps running (tests shorten them).
-    init(root: URL, store: Store?, lspDelays: (retry: TimeInterval, idle: TimeInterval)) throws {
+    /// `store` is a database this process has open already, when a failed update took its sessions back. `lspDelays`
+    /// says how soon a broken language server is started again, and how long a server with no open file keeps running
+    /// (tests shorten them).
+    init(root: URL, store: Store?, lspDelays: (retry: TimeInterval, idle: TimeInterval) = (retry: 30, idle: 60)) throws
+    {
         // A client that hangs up mid-write should fail only that write. SIGPIPE would end the whole process (kelpd, or
         // a test that hosts a daemon).
         signal(SIGPIPE, SIG_IGN)
@@ -175,7 +172,9 @@ public final class Daemon: Sendable {
                 Calendar.current.date(byAdding: .day, value: -89, to: Calendar.current.startOfDay(for: Date()))
                 ?? Date()
             _ = agentUsage.usageIndex.rows(
-                roots: agentUsage.agentRoots().claude.filter { FileManager.default.fileExists(atPath: $0.path) },
+                roots: agentUsage.conversations.roots().claude.filter {
+                    FileManager.default.fileExists(atPath: $0.path)
+                },
                 since: since)
         }
         let listenFD: Int32

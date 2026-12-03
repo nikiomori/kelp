@@ -9,7 +9,7 @@ extension DatabaseList: Handled {
     // It may not look at another project's databases.
     static let agents = AgentAccess.acts
     func handle(_ dbs: Databases) throws -> [DatabaseInfo] {
-        let agent = dbs.agent(origin: Sessions.asker) != nil
+        let agent = dbs.store.agent(origin: Sessions.asker) != nil
         return try dbs.connections(worktreeId).map(\.database).filter { !agent || $0.agentAccess != .hidden }
     }
 }
@@ -17,7 +17,7 @@ extension DatabaseList: Handled {
 extension DatabaseSchemaRead: AsyncHandled {
     static let agents = AgentAccess.acts
     func handle(_ dbs: Databases) async throws -> DatabaseSchema {
-        try await dbs.schema(worktreeId, database, table: table, agent: dbs.agent(origin: Sessions.asker) != nil)
+        try await dbs.schema(worktreeId, database, table: table, agent: dbs.store.agent(origin: Sessions.asker) != nil)
     }
 }
 

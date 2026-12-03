@@ -45,7 +45,7 @@ func aLoginQuestionNamesItsSite(question: String, site: String?) {
     let wt = try await firstWorkspace(w)
     let agent = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "bot"))
     let relay = BrowserRelay.of(w.d), permissions = w.d.sessions.permissions
-    let question = BrowserRelay.question(agent: "Bot", site: "x.com")   // its own name, from its file
+    let question = AgentSites.question(agent: "Bot", site: "x.com")   // its own name, from its file
     /// Whether kelpd waits on the question now, with the row saying it. Not the row alone: after an answer it may
     /// still show the question before.
     func asked() throws -> Bool {

@@ -81,9 +81,6 @@ final class AgentUsage: Sendable {
         }
     }
 
-    /// Where the agents keep their conversations, including those of account profiles (`Conversations.roots`).
-    func agentRoots() -> (claude: [URL], codex: [URL]) { conversations.roots() }
-
     func recordLimits(_ readings: [LimitScreens.Reading]) {
         let now = Date().timeIntervalSince1970
         claudeLimits.withLock {
@@ -99,7 +96,7 @@ final class AgentUsage: Sendable {
     /// only per session, which aren't read.
     typealias AgentRow = (agent: String, row: UsageIndex.Row)
     func agentRows(since: Date) -> [AgentRow] {
-        let roots = agentRoots(), exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
+        let roots = conversations.roots(), exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
         var out: [AgentRow] = usageIndex.rows(roots: roots.claude.filter(exists), since: since).map {
             (Session.claudeAgent, $0)
         }
@@ -143,7 +140,7 @@ final class AgentUsage: Sendable {
     /// Limit: an older model with the opt-in that never went past 200k on this Mac reads as 200k until it does.
     func contextWindow(model: String, peak: Int) -> Int {
         if Self.nativeMillion(model) { return 1_000_000 }
-        var long = longContextModels.withLock { $0 } ?? Self.longContextModels(in: agentRoots().claude)
+        var long = longContextModels.withLock { $0 } ?? Self.longContextModels(in: conversations.roots().claude)
         if peak > 200_000 { long.insert(model) }
         longContextModels.withLock { [long] in $0 = long }
         return long.contains(model) ? 1_000_000 : 200_000
@@ -160,15 +157,15 @@ final class AgentUsage: Sendable {
         return major >= 5 || (parts[1] == "opus" && major == 4 && (7..<100).contains(minor))
     }
 
-    /// Models past 200k tokens at the end of the `count` newest transcripts.
-    static func longContextModels(in roots: [URL], count: Int = 20) -> Set<String> {
+    /// Models past 200k tokens at the end of the 20 newest transcripts.
+    static func longContextModels(in roots: [URL]) -> Set<String> {
         let all: [URL] = roots.flatMap { root -> [URL] in
             (FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
         }
         let files = all.filter { $0.pathExtension == "jsonl" }.map {
             ($0, FileManager.default.modified($0.path) ?? .distantPast)
         }
-        let newest = files.sorted { $0.1 > $1.1 }.prefix(count).map(\.0)
+        let newest = files.sorted { $0.1 > $1.1 }.prefix(20).map(\.0)
         return Set(newest.compactMap { ClaudeContext.usage(transcript: $0) }.filter { $0.peak > 200_000 }.map(\.model))
     }
 

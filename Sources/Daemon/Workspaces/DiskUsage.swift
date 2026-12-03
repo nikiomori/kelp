@@ -144,10 +144,8 @@ struct DiskUsage: Sendable {
                 throw RPCError.internalError(
                     "\(what) wasn't measured: \((error as? ProgramError)?.message ?? error.rpcMessage)")
             }
-            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
-                guard let tab = line.firstIndex(of: "\t"), let kb = Int(line[..<tab]) else { continue }
-                out[String(line[line.index(after: tab)...])] = kb * 1024
-            }
+            let kb = HostFiles.sizes(String(decoding: data, as: UTF8.self))   // du's "kB<tab>path" lines
+            out.merge(kb.mapValues { $0 * 1024 }) { $1 }
         }
         return out
     }
