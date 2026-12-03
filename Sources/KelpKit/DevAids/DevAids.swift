@@ -7,6 +7,7 @@ import WorkbenchKit
 /// Developer aids driven by environment variables. They do nothing in normal use.
 ///   KELP_SNAPSHOT=/x.png  render the window to a PNG and quit (no screen-recording permission needed)
 ///   KELP_SNAPSHOT_WORKTREE / _OPEN / _INSPECTOR / _SIZE / _SHEET / _WINDOW / _DELAY / _UPDATE  set the scene first
+///   KELP_SNAPSHOT_KEY=1  draw Kelp's windows as the key one (a snapshot's app stays in the background)
 extension AppDelegate {
     /// KELP_HANG_WATCH=1: logs every main-thread stall over 150 ms (what users feel as freezes).
     static func watchHangs() {
@@ -40,6 +41,7 @@ extension AppDelegate {
         func snapshotLater(_ path: String) {
             let env = ProcessInfo.processInfo.environment
             if env["KELP_SNAPSHOT_DARK"] == nil { NSApp.appearance = NSAppearance(named: .aqua) }   // cacheDisplay mixes appearances otherwise
+            if env["KELP_SNAPSHOT_KEY"] != nil { NSWindow.drawnAsKey() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [self] in
                 main.window?.setFrame(NSRect(x: 80, y: 80, width: 1440, height: 900), display: true)
                 main.window?.contentView?.layoutSubtreeIfNeeded()
@@ -77,6 +79,9 @@ extension AppDelegate {
                     }
                 }
                 driveInput(env)
+                if env["KELP_SNAPSHOT_KEY"] != nil, let window = main.window {   // views drawn before the swap redraw
+                    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+                }
                 switch env["KELP_SNAPSHOT_WINDOW"] {
                 case "history": app.extensions.command("agents.history")?.run([:])
                 case "settings":
