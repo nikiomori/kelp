@@ -2,21 +2,21 @@ import Core
 import DesignKit
 import SwiftUI
 
-/// The background of a part, by its group: hatched grey for what rebuilds, a darker grey for what to check, and the
-/// faintest grey for what stays. It uses greys only, because colour in Kelp means state, and none of this is state.
+/// The background of a part, by its group: the accent hatched for what rebuilds, a darker grey for what to check, and
+/// the faintest grey for what stays. Only what can go at no cost is in colour, so the eye finds the space to free.
 struct DiskFill: View {
     let group: DiskGroup
     var body: some View {
         switch group {
         case .rebuilds:
             Canvas { context, size in
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(nsColor: .fillRest)))
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(nsColor: .reclaimGround)))
                 var lines = Path()
                 for x in stride(from: -size.height, to: size.width, by: 7) {
                     lines.move(to: CGPoint(x: x, y: size.height))
                     lines.addLine(to: CGPoint(x: x + size.height, y: 0))
                 }
-                context.stroke(lines, with: .color(Color(nsColor: .fillSelected)), lineWidth: 2)
+                context.stroke(lines, with: .color(Color(nsColor: .reclaimStripe)), lineWidth: 2)
             }
         case .check: Color(nsColor: .fillSelected)
         case .leftAlone: Color(nsColor: .fillRest)
@@ -25,8 +25,9 @@ struct DiskFill: View {
 }
 
 /// The groups side by side, each as wide as its share of the space, so the bar pictures the project. The group
-/// headings in the list serve as its legend.
+/// headings in the list serve as its legend. When a new measure lands, the parts slide to their new widths.
 struct DiskBar: View {
+    static let gap = Metrics.lineGap   // between two parts
     let items: [RepoDiskUsage.Item]
 
     /// Whether there are two groups or more to set side by side: one group alone is a bar with nothing to compare.
@@ -34,20 +35,25 @@ struct DiskBar: View {
         DiskGroup.allCases.count { items.of($0).bytes > 0 } > 1
     }
 
+    /// Each group that takes space and its width in a bar `width` wide: the parts and the gaps between them fill it,
+    /// and a sliver stays wide enough to see.
+    static func parts(_ items: [RepoDiskUsage.Item], width: CGFloat) -> [(group: DiskGroup, width: CGFloat)] {
+        let groups = DiskGroup.allCases.filter { items.of($0).bytes > 0 }
+        let room = width - gap * CGFloat(max(groups.count - 1, 0)), total = Double(max(items.bytes, 1))
+        return groups.map { ($0, max(gap, room * Double(items.of($0).bytes) / total)) }
+    }
+
     var body: some View {
-        let total = Double(max(items.bytes, 1))
         GeometryReader { geo in
-            HStack(spacing: 1) {
-                ForEach(DiskGroup.allCases, id: \.self) { group in
-                    let share = Double(items.of(group).bytes) / total
-                    if share > 0 {
-                        DiskFill(group: group)
-                            .frame(width: max(2, (geo.size.width - 2) * share))
-                            .clipShape(Capsule())
-                    }
+            HStack(spacing: Self.gap) {
+                ForEach(Self.parts(items, width: geo.size.width), id: \.group) { part in
+                    DiskFill(group: part.group).frame(width: part.width).clipShape(Capsule())
                 }
             }
         }
+        .animation(
+            Motion.reduced ? nil : .easeOut(duration: Motion.duration(Motion.appear)),
+            value: DiskGroup.allCases.map { items.of($0).bytes })
     }
 }
 

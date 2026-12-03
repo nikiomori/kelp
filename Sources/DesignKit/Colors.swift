@@ -106,6 +106,10 @@ extension NSColor {
     public static let agentEditMark = NSColor.systemBlue
     public static let agentEdited = appearanceTint(.systemBlue, light: 0.38, dark: 0.55)
     public static let agentEditedFolder = appearanceTint(.systemBlue, light: 0.16, dark: 0.24)
+    /// Space that can be freed at no cost (Disk Usage's "Safe to remove"), hatched in the accent so the eye finds it:
+    /// the ground, and the stripes drawn over it.
+    public static let reclaimGround = appearanceTint(.themeAccent, light: 0.2, dark: 0.28)
+    public static let reclaimStripe = appearanceTint(.themeAccent, light: 0.62, dark: 0.65)
     private static func appearanceTint(_ color: NSColor, light: CGFloat, dark: CGFloat) -> NSColor {
         NSColor(name: nil) { appearance in
             var resolved = color
