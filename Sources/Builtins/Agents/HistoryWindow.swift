@@ -18,7 +18,9 @@ final class HistoryWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private let fullText = NSButton(
         checkboxWithTitle: String(localized: "Search inside conversations"), target: nil, action: nil)
     private let status = NSTextField(labelWithString: "")
-    private let resumeB = NSButton(), copyB = NSButton()
+    private lazy var resumeB = NSButton(title: String(localized: "Resume"), target: self, action: #selector(resume))
+    private lazy var copyB = NSButton(
+        title: String(localized: "Copy Resume Command"), target: self, action: #selector(copyCommand))
     private let empty = EmptyStateView(), loading = LoadingView(rows: true, rowHeight: Metrics.row)
     private var rows: [AgentSessionInfo] = []
     /// The app whose conversations it lists and resumes.
@@ -61,15 +63,8 @@ final class HistoryWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         searchItem.preferredWidthForSearchField = 280
         fullText.target = self
         fullText.action = #selector(searchChanged)
-        resumeB.title = String(localized: "Resume")
-        resumeB.target = self
-        resumeB.action = #selector(resume)
-        resumeB.bezelStyle = .push
+        for b in [resumeB, copyB] { b.bezelStyle = .push }
         resumeB.keyEquivalent = "\r"
-        copyB.title = String(localized: "Copy Resume Command")
-        copyB.target = self
-        copyB.action = #selector(copyCommand)
-        copyB.bezelStyle = .push
         selectionChanged()
         status.textColor = .secondaryLabelColor
         status.font = .uiDigits(TextSize.caption)

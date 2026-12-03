@@ -49,7 +49,9 @@ final class LimitStrip: NSView {
     private let app: AppModel, id: String
     private let title = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
     private let handOff = NSComboButton(title: "", menu: NSMenu(), target: nil, action: nil)
-    private let later = NSButton(), cancel = NSButton()
+    private lazy var later = NSButton(title: "", target: self, action: #selector(laterTapped))
+    private lazy var cancel = NSButton(
+        title: String(localized: "Cancel"), target: self, action: #selector(cancelTapped))
     private var taker: String?
     private var dismissed: Date?   // the limit hit that ✕ put away; the next hit shows again
     private var watchingPlans = false
@@ -87,19 +89,10 @@ final class LimitStrip: NSView {
         }
         detail.lineBreakMode = .byWordWrapping   // a sentence isn't cut in the middle: it takes a second line
         detail.maximumNumberOfLines = 2
-        let words = NSStackView(views: [title, detail])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Metrics.lineGap
+        let words = NSStackView.column([title, detail], spacing: Metrics.lineGap)
         handOff.target = self
         handOff.action = #selector(handOffTapped)
-        later.bezelStyle = .push
-        later.target = self
-        later.action = #selector(laterTapped)
-        cancel.bezelStyle = .push
-        cancel.title = String(localized: "Cancel")
-        cancel.target = self
-        cancel.action = #selector(cancelTapped)
+        for b in [later, cancel] { b.bezelStyle = .push }
         let close = IconButton(.symbol("xmark"), tip: String(localized: "Dismiss")) { [weak self] in
             self?.dismissed = self?.app.session(self?.id ?? "")?.limitHit?.at
             self?.update()
