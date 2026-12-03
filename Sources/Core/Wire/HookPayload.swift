@@ -30,11 +30,6 @@ public struct SessionHook: InternalMethod {
     public struct PageTouch: Codable, Sendable, Equatable {
         public var file: String?, service: String?
         public var doing: SessionPage.Doing
-        public init(file: String? = nil, service: String? = nil, doing: SessionPage.Doing) {
-            self.file = file
-            self.service = service
-            self.doing = doing
-        }
     }
     /// When the hook ran, on the clock of this boot. Hooks arrive out of order when the agent doesn't wait for one (a
     /// Notification) or when kelpd was away, and a late hook says nothing about now.

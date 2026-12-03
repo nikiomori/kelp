@@ -121,12 +121,6 @@ public struct VMDetail: Codable, Sendable, Equatable {
         public var pid: Int, seconds: Int
         public var session: String?
         public var command: String
-        public init(pid: Int, seconds: Int, session: String?, command: String) {
-            self.pid = pid
-            self.seconds = seconds
-            self.session = session
-            self.command = command
-        }
     }
 }
 

@@ -73,14 +73,6 @@ public enum GitHub {
         /// `bucket` is gh's category of `state`: pass, fail, pending, skipping, cancel.
         public var name: String, state: String, bucket: String, workflow: String, link: String
         public var runId: Int?
-        public init(name: String, state: String, bucket: String, workflow: String, link: String, runId: Int? = nil) {
-            self.name = name
-            self.state = state
-            self.bucket = bucket
-            self.workflow = workflow
-            self.link = link
-            self.runId = runId
-        }
     }
     public struct ReviewComment: Codable, Sendable, Equatable {
         /// `path` and `line` are nil for top-level review bodies.
@@ -159,11 +151,6 @@ public enum GitHub {
 public struct LinearUser: Codable, Sendable, Equatable {
     public var id: String, name: String
     public var email: String?
-    public init(id: String, name: String, email: String? = nil) {
-        self.id = id
-        self.name = name
-        self.email = email
-    }
 }
 public struct LinearTeam: Codable, Sendable, Equatable {
     public var id: String, key: String, name: String
