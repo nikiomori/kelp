@@ -1100,6 +1100,10 @@
             },
             "type" : "array"
           },
+          "unpublished" : {
+            "description" : "The commits on the branch when the repository has no remote at all: what Publish to GitHub sends. nil when it has a remote, or no commit yet.",
+            "type" : "integer"
+          },
           "upstream" : {
             "type" : "string"
           }
@@ -3148,6 +3152,13 @@
           "url"
         ],
         "type" : "object"
+      },
+      "GitHubRepoCreate.Visibility" : {
+        "enum" : [
+          "private",
+          "public"
+        ],
+        "type" : "string"
       },
       "GitHubStatus.Result" : {
         "properties" : {
@@ -11406,6 +11417,30 @@
       }
     },
     {
+      "description" : "Returns who can own a new GitHub repository made from workspace `worktreeId`'s project: the account gh is signed in to, then its organisations. Fails as gh does when it isn't installed or signed in.",
+      "name" : "github.owners",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Pushes, opens the PR (a draft with `draft`) and links it. The title and body come from the commits unless given.",
       "name" : "github.pr-create",
       "paramStructure" : "by-name",
@@ -11610,6 +11645,48 @@
           "type" : "array"
         }
       }
+    },
+    {
+      "description" : "Creates the GitHub repository `owner`/`name` from workspace `worktreeId`'s repository, which has no remote yet, adds it as origin and pushes the branch. Returns the repository's page.",
+      "name" : "github.repo-create",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "owner",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "visibility",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/GitHubRepoCreate.Visibility"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns the review comments of `pr`, or else of the workspace's own PR.",

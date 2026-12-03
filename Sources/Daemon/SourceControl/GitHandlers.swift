@@ -364,6 +364,6 @@ extension Methods {
         GitUndoDiscard.self,
         GitRemoteOp.self, GitFetchQuietly.self, GitStash.self, GitWebURL.self, GitWebPages.self, FilesList.self,
         FilesIgnored.self, FilesBig.self,
-        FilesSearch.self
+        FilesSearch.self, GitHubOwners.self, GitHubRepoCreate.self
     ]
 }

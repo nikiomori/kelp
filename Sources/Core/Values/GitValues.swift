@@ -246,6 +246,9 @@ public struct BranchInfo: Codable, Sendable, Equatable {
     public var ahead: Int?
     public var behind: Int?
     public var merging: Bool
+    /// The commits on the branch when the repository has no remote at all: what Publish to GitHub sends. nil when it
+    /// has a remote, or no commit yet.
+    public var unpublished: Int?
     public init(
         current: String?, head: String?, local: [String], remote: [String], upstream: String? = nil, ahead: Int? = nil,
         behind: Int? = nil, merging: Bool

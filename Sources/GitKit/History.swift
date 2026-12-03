@@ -181,6 +181,12 @@ extension Git {
         {
             info.ahead = count
         }
+        // With no remote at all, the whole branch is still to publish. `git remote` runs only without remote branches.
+        if info.remote.isEmpty, info.head != nil, try run(["remote"], cwd: path, remotes: remotes).isEmpty,
+            let count = Int(try line(["rev-list", "--count", "HEAD"], cwd: path, remotes: remotes))
+        {
+            info.unpublished = count
+        }
         info.merging = isMerging(path, remotes: remotes)
         return info
     }
@@ -360,6 +366,9 @@ extension Git {
         case .push:
             let branch = try currentBranch(path, remotes: remotes)
             let hasUpstream = succeeds(["rev-parse", "--abbrev-ref", "@{upstream}"], cwd: path, remotes: remotes)
+            if !hasUpstream, try run(["remote"], cwd: path, remotes: remotes).isEmpty {
+                throw GitError.refused("No remote yet: publish it in Source Control, or gh repo create")
+            }
             try run(hasUpstream ? ["push"] : ["push", "-u", "origin", branch], cwd: path, remotes: remotes)
         }
     }

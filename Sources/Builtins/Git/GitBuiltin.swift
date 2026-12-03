@@ -185,6 +185,10 @@ private func remote(
         return
     }
     Task {
+        if op == .push, await app.quiet(GitBranches(id: workspace))?.unpublished != nil {
+            _ = await PublishSheet.run(app, workspace)   // no remote yet: publishing is the push, and says how it went
+            return
+        }
         if let error = await GitSync.run(app, workspace, [op]) {
             Banner.show(error, style: .error)
         } else {

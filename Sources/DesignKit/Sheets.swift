@@ -21,6 +21,10 @@ public func runSheet(_ alert: NSAlert, on window: NSWindow? = nil) async -> NSAp
 /// `sheetParent?.endSheet(_:returnCode:)`. Returns `.abort` when there's no window to put it on.
 @MainActor
 public func runSheet(_ sheet: NSWindow) async -> NSApplication.ModalResponse {
+    // `runSheet(panel)` comes here, not to the save panel's runSheet, because Swift picks the overload that needs no
+    // default argument. A save or open panel put up as a plain sheet is never started: it shows, but takes no click
+    // and never ends.
+    if let panel = sheet as? NSSavePanel { return await runSheet(panel, on: nil) }
     guard let window = sheetWindow else { return .abort }
     return await withCheckedContinuation { c in window.beginSheet(sheet) { c.resume(returning: $0) } }
 }

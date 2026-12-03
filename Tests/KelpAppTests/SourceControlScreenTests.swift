@@ -188,6 +188,26 @@ extension AppOfItsOwn {
         }
     }
 
+    /// A repository with no remote, nothing to commit: the button offers Publish to GitHub, lit as Commit is, the
+    /// header's push arrow publishes too (with no count), and every commit in the graph is marked not pushed yet.
+    @Test func aRepositoryWithNoRemoteOffersPublishToGitHub() async throws {
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 320, 700)
+        vc.followWatches()
+        #expect(try await waitFor { !vc.commits.isEmpty && vc.info?.unpublished == 1 })
+        let button = try #require(vc.commitButton)
+        #expect(button.title == "Publish to GitHub" && button.primary && button.counts.isEmpty)
+        #expect(vc.bar.push.isEnabled && vc.bar.push.toolTip?.hasPrefix("Publish to GitHub") == true)
+        #expect(vc.bar.push.title.filter(\.isNumber).isEmpty)
+        let graph = vc.graphOutline
+        let cell = try #require(
+            (0..<graph.numberOfRows).lazy.compactMap { graph.view(atColumn: 0, row: $0, makeIfNecessary: true) }
+                .compactMap { $0 as? CommitCell }.first)
+        #expect(cell.accessibilityHelp()?.contains("Not pushed yet") == true)
+    }
+
     /// Back on a workspace seen before, its changes and graph show at once, before git is read again: switching used
     /// to read the whole graph each time.
     @Test func aWorkspaceShownAgainShowsItsGraphAtOnce() async throws {
@@ -250,7 +270,8 @@ extension AppOfItsOwn {
         let rig = try await AppRig(files: ["kept.txt": "a\n"])
         defer { rig.done() }
         rig.show(SourceControlController(app: rig.app), 320, 700)   // the failure's banner needs a window
-        try rig.write("kept.txt", "b\n")   // no remote to push to
+        try rig.git("remote", "add", "origin", rig.root.appendingPathComponent("gone").path)   // nowhere to push to
+        try rig.write("kept.txt", "b\n")
         let r = await GitCommit.run(rig.app, rig.workspace.id, message: "m", push: true, amend: false)
         #expect(r.committed && !r.pushed)
     }

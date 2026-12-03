@@ -526,3 +526,13 @@ private func run(_ n: Int, _ conclusion: String?, minutes: Int = 10, workflow: S
     #expect(!CIRuns.Report(failures: [a]).failsLike(CIRuns.Report(failures: [a, b])))
     #expect(!CIRuns.Report().failsLike(CIRuns.Report()))
 }
+
+/// Only a name GitHub takes reaches `gh repo create`: one that reads as an option, or holds a space or a slash, is
+/// refused before gh runs.
+@Test(arguments: [
+    ("kelp-notes", true), ("my.app_2", true), ("acme-labs", true), ("-rf", false), ("", false), ("my app", false),
+    ("a/b", false), ("café", false)
+])
+func aRepositoryNameIsOneGitHubTakes(name: String, takes: Bool) {
+    #expect(GitHub.isName(name) == takes)
+}

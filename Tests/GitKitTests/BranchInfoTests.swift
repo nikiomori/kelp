@@ -16,7 +16,8 @@ import Testing
         try Git.run(["commit", "-qm", name], cwd: dir, remotes: .none)
     }
     func short(_ ref: String) throws -> String {
-        try Git.run(["rev-parse", "--short", ref], cwd: repo, remotes: .none).trimmingCharacters(in: .whitespacesAndNewlines)
+        try Git.run(["rev-parse", "--short", ref], cwd: repo, remotes: .none).trimmingCharacters(
+            in: .whitespacesAndNewlines)
     }
 
     // Even with origin, then 2 ahead and 1 behind.
@@ -116,7 +117,9 @@ import Testing
 
 @Test func theBranchOfAReftableRepository() throws {
     let d = tmp().path
-    guard (try? Git.run(["init", "-q", "-b", "trunk", "--ref-format=reftable"], cwd: d, remotes: .none)) != nil else { return }   // git before 2.45
+    guard (try? Git.run(["init", "-q", "-b", "trunk", "--ref-format=reftable"], cwd: d, remotes: .none)) != nil else {
+        return
+    }   // git before 2.45
     #expect(try String(contentsOfFile: d + "/.git/HEAD", encoding: .utf8).contains(".invalid"))   // the stub the fast path must not believe
     try Git.run(["commit", "-q", "--allow-empty", "-m", "i"], cwd: d, remotes: .none)
     #expect(try Git.currentBranch(d, remotes: .none) == "trunk")
@@ -131,4 +134,25 @@ import Testing
     try "gitdir: \(gitDir)\n".write(toFile: d + "/feature/.git", atomically: true, encoding: .utf8)
     try "ref: refs/heads/feature/x\n".write(toFile: gitDir + "/HEAD", atomically: true, encoding: .utf8)
     #expect(try Git.currentBranch(d + "/feature", remotes: .none) == "feature/x")
+}
+
+/// A repository with no remote at all counts the commits Publish to GitHub would send, and a push says to publish it
+/// rather than git's "'origin' does not appear to be a git repository". A remote ends it, even one with no branch yet,
+/// and an empty repository has nothing to publish.
+@Test func aRepositoryWithNoRemoteIsUnpublished() throws {
+    let repo = try tempRepo()
+    try "x".write(toFile: repo + "/x", atomically: true, encoding: .utf8)
+    try Git.run(["add", "x"], cwd: repo, remotes: .none)
+    try Git.run(["commit", "-qm", "x"], cwd: repo, remotes: .none)
+    #expect(try Git.branches(repo, remotes: .none).unpublished == 2)
+    #expect {
+        try Git.remote(repo, .push, remotes: .none)
+    } throws: {
+        "\($0)" == "No remote yet: publish it in Source Control, or gh repo create"
+    }
+    try Git.run(["remote", "add", "origin", tmp().path], cwd: repo, remotes: .none)
+    #expect(try Git.branches(repo, remotes: .none).unpublished == nil)
+    let empty = tmp().path
+    try Git.run(["init", "-q", "-b", "main"], cwd: empty, remotes: .none)
+    #expect(try Git.branches(empty, remotes: .none).unpublished == nil)
 }

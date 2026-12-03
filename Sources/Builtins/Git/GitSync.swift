@@ -45,6 +45,14 @@ enum GitSync {
         return nil
     }
 
+    /// Pushes the branch, or, when the repository has no remote yet, asks to publish it to GitHub instead
+    /// (`PublishSheet`). Returns whether it went out, and git's reason when it refused.
+    static func push(_ app: AppModel, _ wid: String) async -> (pushed: Bool, refused: String?) {
+        if await app.quiet(GitBranches(id: wid))?.unpublished != nil { return (await PublishSheet.run(app, wid), nil) }
+        let refused = await run(app, wid, [.push])
+        return (refused == nil, refused)
+    }
+
     static func title(_ op: GitRemoteOp.Step) -> String {
         switch op {
         case .push: String(localized: "Pushing…")

@@ -19,12 +19,17 @@ final class FileNode: NSObject, @unchecked Sendable {
         unread = ignored && dir
     }
 
+    /// Whether an ignored path stays out of the tree: Finder's `.DS_Store`, which Finder itself never shows. One that
+    /// git tracks or lists as untracked is in the listing's paths, not its ignored ones, and shows with its letter.
+    static func hidden(_ ignoredPath: String) -> Bool { (ignoredPath as NSString).lastPathComponent == ".DS_Store" }
+
     /// Builds a sorted tree, folders first, from relative paths and the paths git ignores. In `ignored`, as
     /// `files.ignored` lists it, a folder ends with "/".
     static func tree(_ paths: [String], ignored: [String] = []) -> [FileNode] {
         let root = FileNode(name: "", path: "", dir: true)
         var dirs: [String: FileNode] = ["": root]
-        for (path, isIgnored) in paths.lazy.map({ ($0, false) }) + ignored.lazy.map({ ($0, true) }) {
+        let shownIgnored = ignored.lazy.filter { !hidden($0) }.map { ($0, true) }
+        for (path, isIgnored) in paths.lazy.map({ ($0, false) }) + shownIgnored {
             let parts = path.split(separator: "/").map(String.init), dir = path.hasSuffix("/")
             var parent = root, acc = ""
             for (index, part) in parts.enumerated() {
@@ -50,7 +55,7 @@ final class FileNode: NSObject, @unchecked Sendable {
     /// Fills this ignored folder with its files, as `files.ignored` lists them (each path from the root).
     func read(_ entries: [String]) {
         unread = false
-        children = entries.map { entry in
+        children = entries.filter { !Self.hidden($0) }.map { entry in
             FileNode(
                 name: (entry as NSString).lastPathComponent, path: String(entry.dropLast(entry.hasSuffix("/") ? 1 : 0)),
                 dir: entry.hasSuffix("/"), ignored: true)

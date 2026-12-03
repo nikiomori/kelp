@@ -185,6 +185,7 @@ extension SourceControlController {
     @objc func sync() {
         if repos == nil {
             guard let info, !busy else { return }
+            if info.unpublished != nil { return publish() }
             if info.upstream == nil {
                 return remote([.push], done: String(localized: "Published \(info.current ?? "HEAD")"))
             }
@@ -199,9 +200,15 @@ extension SourceControlController {
         }
     }
 
+    /// Publishes a repository with no remote to GitHub (`PublishSheet`), which says how it went.
+    func publish() {
+        guard let wid = worktreeId else { return }
+        Task { if await PublishSheet.run(app, wid) { reloadAll() } }
+    }
+
     func pullPressed() { remote([.pull], done: String(localized: "Pulled")) }
     func fetchPressed() { remote([.fetch], done: nil) }
-    /// Pushes, or publishes a branch with no upstream.
+    /// Pushes, or publishes a branch with no upstream, or a repository with no remote.
     func pushPressed() {
         if info?.upstream == nil {
             sync()
