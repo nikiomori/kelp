@@ -67,26 +67,63 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     return menu
 }
 
-/// The avatars are round: the art's corners, which the tile's rounded square fills, stay clear.
-@MainActor @Test func theAvatarsAreRound() throws {
+/// A profile's avatar is round wherever it shows (the title bar, menus, Settings), with its initials or with its icon:
+/// the art's corners, which a project's rounded square fills, stay clear.
+@MainActor @Test(arguments: [nil, "briefcase"]) func aProfilesAvatarIsRound(symbol: String?) throws {
+    var profile = Profile(id: "p", name: "Side Project")
+    profile.symbol = symbol
+    let side = 32
+    let rep = try #require(
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    profile.avatar.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+    NSGraphicsContext.restoreGraphicsState()
+    func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+    #expect(alpha(side / 2, side / 2) > 0)
+    #expect([alpha(3, 3), alpha(side - 4, 3), alpha(3, side - 4), alpha(side - 4, side - 4)] == [0, 0, 0, 0])
+}
+
+/// In the switcher an avatar is the profile's icon or initials alone, for the button to colour. The shown one is white
+/// on a plate of its profile's colour and the others are in their colours; behind another window the plate goes grey
+/// and the shown one's icon takes its colour back.
+@MainActor @Test(arguments: [true, false]) func theShownProfileStandsOnAPlateOfItsColour(front: Bool) throws {
+    _ = testHome
+    let app = AppModel(builtins: [])
+    var briefcase = work
+    briefcase.symbol = "briefcase"
+    app.settings.apply(try saved([briefcase]))
+    let row = ProfileRow(app: app)
+    // Never shown, so never in front: a row in no window counts as in front.
+    let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+    if !front { window.contentView?.addSubview(row) }
+    defer { withExtendedLifetime(window) {} }
+    #expect(row.avatars.map { $0.image?.isTemplate } == [true, true])   // Personal's initials, Work's briefcase
+    #expect(row.avatars.map { $0.contentTintColor == .white } == [front, false])
+    let personal = try #require(app.arrangement.profiles.first)
+    var plate: CGColor?
+    row.effectiveAppearance.performAsCurrentDrawingAppearance {
+        plate = (front ? personal.hue.ink(false) : NSColor.fillSelected).cgColor
+    }
+    #expect(row.plate.backgroundColor == plate)
+}
+
+/// The shown profile's name follows the avatars, cut short in a narrow sidebar, and left out when not even its first
+/// letter fits beside the "+".
+@MainActor @Test(arguments: [(280, "whole"), (124, "cut"), (96, "none")])
+func theShownProfilesNameFollowsTheAvatars(width: CGFloat, shows: String) throws {
     _ = testHome
     let app = AppModel(builtins: [])
     app.settings.apply(try saved([work]))
     let row = ProfileRow(app: app)
-    let side = 32
-    for avatar in row.avatars {
-        let rep = try #require(
-            NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        try #require(avatar.image).draw(in: NSRect(x: 0, y: 0, width: side, height: side))
-        NSGraphicsContext.restoreGraphicsState()
-        func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
-        #expect(alpha(side / 2, side / 2) > 0)
-        #expect([alpha(3, 3), alpha(side - 4, 3), alpha(3, side - 4), alpha(side - 4, side - 4)] == [0, 0, 0, 0])
-    }
+    row.frame = NSRect(x: 0, y: 0, width: width, height: 40)
+    row.layoutSubtreeIfNeeded()
+    #expect(row.name.stringValue == "Personal")
+    let whole = row.name.frame.width >= row.name.intrinsicContentSize.width
+    #expect((row.name.isHidden ? "none" : whole ? "whole" : "cut") == shows)
+    #expect(row.name.frame.maxX <= row.add.alignmentRect(forFrame: row.add.frame).minX)
 }
 
 extension OneAtATime {
@@ -99,6 +136,7 @@ extension OneAtATime {
             vc.refresh()
             #expect(listed(vc) == ["p:r1", "p:r2"])
             #expect(vc.profileRow.isHidden)
+            #expect(!vc.outline.endsAtLastRow)   // the list keeps its air over the blocks
             let items = try menu(vc, o, row: 0)
             #expect(items.item(withTitle: "Profile") == nil)
             vc.app.workbench.mainWorkspaceId = "w2"
@@ -131,6 +169,7 @@ extension OneAtATime {
         }
         #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [true, false])
+        #expect(row.name.stringValue == "Personal")
         #expect(plated() == [true, false])
         #expect(row.plate.cornerRadius == row.plate.bounds.height / 2)   // a round plate
         let before = places(), avatars = row.avatars
@@ -143,6 +182,7 @@ extension OneAtATime {
         #expect(row.avatars == avatars)
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [false, true])
         #expect(plated() == [false, true])
+        #expect(row.name.stringValue == "Work")   // the name follows the list
         #expect(places() == before)
         let items = try menu(vc, o, row: 0)
         let profiles = try #require(items.item(withTitle: "Profile")?.submenu)
@@ -256,19 +296,31 @@ extension OneAtATime {
         }
     }
 
-    /// The avatars' capsule starts where the list's cards do, half way between the room above it and below it.
+    /// The avatars' capsule starts where the list's cards do. Under a list scrolled to its end, the room over the
+    /// capsule, from the last card, is the room under it, to the line that starts the blocks, and both are the step
+    /// between two cards. The "+" stands in the blocks' column: its glyph ends a wide gap in from the edge, as theirs.
     @Test func theAvatarsStandOnTheSidebarsGrid() async throws {
-        let (repos, worktrees) = twoProjects()
+        let repos = (0..<30).map { Repo(id: "r\($0)", name: "P\($0)", path: tmp().path) }
+        let worktrees = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
         let (vc, o, window) = try sidebar(
             repos, worktrees, profiles: [work], settings: [SettingKeys.projectColor.key: .string("card")])
         defer { withExtendedLifetime(window) {} }
         await turn()
+        window.setContentSize(NSSize(width: 280, height: 600))   // the controller shrank it to its own size, none
         vc.view.layoutSubtreeIfNeeded()
-        let card = try #require(o.subviews.first { $0 is ProjectCard })
-        let capsule = vc.view.convert(vc.profileRow.capsule.bounds, from: vc.profileRow.capsule)
-        let row = vc.view.convert(vc.profileRow.bounds, from: vc.profileRow)
-        #expect(capsule.minX == vc.view.convert(card.bounds, from: card).minX)
-        #expect(capsule.minY - row.minY == row.maxY - capsule.maxY)
+        let clip = vc.scroll.contentView
+        clip.scroll(to: NSPoint(x: 0, y: o.frame.height - clip.bounds.height))   // to the list's end
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0; vc.placeCards() }, completionHandler: nil)   // at rest
+        let cards = o.subviews.filter { $0 is ProjectCard }.map { vc.view.convert($0.bounds, from: $0) }
+            .sorted { $0.minY > $1.minY }
+        let row = vc.profileRow, last = try #require(cards.last)
+        let capsule = vc.view.convert(row.capsule.bounds, from: row.capsule)
+        let line = vc.view.convert(row.bounds, from: row).minY
+        #expect(capsule.minX == last.minX)
+        let step = cards[cards.count - 2].minY - last.maxY
+        #expect([last.minY - capsule.maxY, capsule.minY - line] == [step, step])
+        #expect(row.add.alignmentRect(forFrame: row.add.frame).maxX == row.bounds.maxX - Metrics.gapWide)
+        #expect(vc.outline.endsAtLastRow)
     }
 
     /// The avatars stand straight under the list, over every block of the sidebar (Machines, the plan limits) and the
@@ -288,7 +340,8 @@ extension OneAtATime {
         for block in blocks.dropFirst() { #expect(vc.view.convert(block.bounds, from: block).maxY <= row.minY) }
     }
 
-    /// On a switch the plate glides from the avatar it marked; under Reduce Motion it jumps there.
+    /// On a switch the plate glides from the avatar it marked, blending into the next profile's colour; under Reduce
+    /// Motion it jumps there in that colour.
     @Test func thePlateGlidesOrJumpsUnderReduceMotion() async throws {
         for reduced in [false, true] {
             let (repos, worktrees) = twoProjects()
@@ -306,6 +359,7 @@ extension OneAtATime {
             await turn()
             #expect(row.plate.frame == row.capsule.convert(row.avatars[1].bounds, from: row.avatars[1]), "\(reduced)")
             #expect((row.plate.animation(forKey: "glide") != nil) == !reduced, "\(reduced)")
+            #expect((row.plate.animation(forKey: "blend") != nil) == !reduced, "\(reduced)")
         }
     }
 }

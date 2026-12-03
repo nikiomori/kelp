@@ -7,7 +7,7 @@ extension ProjectColor {
 
     /// The colour for text or a mark. It is at least 4.5:1 against the sidebar's window background in light mode, and
     /// 3.5–4.7:1 in dark mode, like the tiles' letters.
-    package var color: NSColor { .dynamic(light: hue.ink(false), dark: hue.ink(true)) }
+    package var color: NSColor { hue.color }
 
     /// One shade between the light and dark ones, for both appearances, because a view's shadow keeps the colour it
     /// was set with.

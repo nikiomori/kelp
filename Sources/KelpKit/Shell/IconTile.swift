@@ -107,7 +107,7 @@ package enum IconTile {
     }
 
     /// The hue a name always gets.
-    private static func hue(_ name: String) -> Hue {
+    static func hue(_ name: String) -> Hue {
         hues[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % hues.count]
     }
 
@@ -135,6 +135,8 @@ package enum IconTile {
         func ink(_ dark: Bool) -> NSColor {
             NSColor(hex: dark ? self.dark : light)
         }
+        /// The letter's colour in whichever appearance it's drawn in.
+        var color: NSColor { .dynamic(light: ink(false), dark: ink(true)) }
         func tint(_ dark: Bool) -> NSColor {
             gray
                 ? (dark ? NSColor.white.withAlphaComponent(0.1) : NSColor.black.withAlphaComponent(0.08))
