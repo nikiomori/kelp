@@ -270,7 +270,7 @@ struct AddonRows {
         return stack
     }
 
-    private func mark(_ addon: Addon) -> NSImageView {
+    private func mark(_ addon: Addon) -> NSView {
         let symbol =
             switch addon.kind {
             case .skill: "doc.text"
@@ -278,10 +278,7 @@ struct AddonRows {
             case .instructions: "text.alignleft"
             case .plugin: "puzzlepiece.extension"
             }
-        let image = NSImageView(image: .symbol(symbol, size: Metrics.iconSmall))
-        image.symbolConfiguration = .chrome(Metrics.iconSmall)
-        image.contentTintColor = .secondaryLabelColor
-        return image
+        return SectionList.symbol(symbol)()
     }
 
     // MARK: Parts

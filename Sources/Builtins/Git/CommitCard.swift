@@ -182,9 +182,7 @@ final class CommitCardView: NSView {
     private static func header(_ subject: CommitSubject, merge: Bool, unpushed: Bool, pull: String?) -> NSView? {
         var views: [NSView] = []
         if let mark = CommitCell.mark(subject, merge: merge) {
-            let icon = NSImageView(image: .symbol(mark, size: Metrics.iconSmall))
-            icon.symbolConfiguration = .chrome(Metrics.iconSmall)
-            icon.contentTintColor = .secondaryLabelColor
+            let icon = SectionList.symbol(mark)()
             let kind =
                 subject.type.map { [$0, subject.scope].compactMap { $0 }.joined(separator: " · ") }
                 ?? String(localized: "Merge commit")
