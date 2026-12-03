@@ -73,48 +73,13 @@ final class OverviewController: NSViewController {
         sync.toolTip = String(localized: "Save the pages on claude.ai whole on this Mac, to open without the network")
         let bar = Bar.content([facts], [sync, search, views])
 
-        let sourceScroll = sources.table.plainList("s")
-        let rule = NSBox()
-        rule.boxType = .separator
         let content = NSView()
         for scroll in [grid.scroll, list.scroll] { content.pin(scroll) }
         empty.place(in: content)
         loading.place(in: content)
         // The bars over the pages are as tall as what they say, and take no room while hidden.
-        let bars = NSStackView(views: [failureBar, changeBar])
-        bars.orientation = .vertical
-        bars.spacing = 0
-        bars.detachesHiddenViews = true
-        for bar in [failureBar, changeBar] { bar.widthAnchor.constraint(equalTo: bars.widthAnchor).isActive = true }
-        // Laid out by hand, edge to edge: the bar on top, the sources at their width on the left, the bars and the
-        // pages taking the rest. Stacks' gravity left the pages a sliver wide or a few rows tall.
-        let root = NSView()
-        for part in [bar, sourceScroll, rule, bars, content] as [NSView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(part)
-        }
-        NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: root.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            sourceScroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            sourceScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sourceScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sourceScroll.widthAnchor.constraint(equalToConstant: Metrics.sourceList),
-            rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),
-            // A line: unsized, it took the pages' room.
-            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
-            bars.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            bars.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
-            bars.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            content.topAnchor.constraint(equalTo: bars.bottomAnchor),
-            content.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
-            content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            content.bottomAnchor.constraint(equalTo: root.bottomAnchor)
-        ])
-        view = root
+        let bars = DesignKit.bars(failureBar, changeBar)
+        view = sourceLayout(bar: bar, sources: sources.table.plainList("s"), bars: bars, content: content)
 
         grid.onOpen = { [weak self] in self?.open($0) }
         grid.collection.onReturn = { [weak self] in if let page = self?.grid.selected { self?.open(page) } }
@@ -271,14 +236,11 @@ final class OverviewController: NSViewController {
             }, keeping: model.keeping(page))
         // A project's task list is also the Tasks tab's: a way there from its card.
         if page.item.slug == "tasks", page.item.type == Artifacts.Kind.doc.rawValue {
-            menu.insertItem(.separator(), at: 1)
-            let open = NSMenuItem(title: String(localized: "Open in Tasks"), action: nil, keyEquivalent: "")
-            menu.insertItem(open, at: 1)
             let app = model.app
-            let target = ClosureTarget { app.extensions.run("tasks.show", [:]) }
-            open.target = target
-            open.representedObject = target   // what keeps it: target is weak
-            open.action = #selector(ClosureTarget.fire)
+            let open = menu.add(String(localized: "Open in Tasks")) { app.extensions.run("tasks.show", [:]) }
+            menu.removeItem(open)
+            menu.insertItem(open, at: 1)
+            menu.insertItem(.separator(), at: 2)
         }
     }
 }

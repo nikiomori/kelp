@@ -73,46 +73,17 @@ final class TasksController: NSViewController {
         views.controlSize = .small
         let bar = Bar.content([facts], [write, search, views])
 
-        let sourceScroll = sources.table.plainList("s")
-        let rule = NSBox()
-        rule.boxType = .separator
         let content = NSView()
         content.pin(list.scroll)
         content.pin(board.scroll)
         empty.place(in: content)
         loading.place(in: content)
         boardLoading.place(in: content)
-        let root = NSView()
         // The bars over the rows are as tall as what they say, and take no room while hidden.
         let bars = DesignKit.bars(failureBar, proposals)
         // With both bars hidden it takes no height, so the rows start at the top.
         bars.setHuggingPriority(.required, for: .vertical)
-        for part in [bar, sourceScroll, rule, bars, content] as [NSView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(part)
-        }
-        // By hand, edge to edge, as Artifacts Overview is: the bar on top, the lists at their width on the left.
-        NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: root.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            sourceScroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            sourceScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sourceScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sourceScroll.widthAnchor.constraint(equalToConstant: Metrics.sourceList),
-            rule.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            rule.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            rule.leadingAnchor.constraint(equalTo: sourceScroll.trailingAnchor),
-            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
-            bars.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            bars.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
-            bars.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            content.topAnchor.constraint(equalTo: bars.bottomAnchor),
-            content.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
-            content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            content.bottomAnchor.constraint(equalTo: root.bottomAnchor)
-        ])
-        view = root
+        view = sourceLayout(bar: bar, sources: sources.table.plainList("s"), bars: bars, content: content)
     }
 
     override func viewDidLoad() {

@@ -7,85 +7,28 @@ import KelpKit
 /// All and the Logbook, then each project with tasks and each tag. A row says how many it holds; Waiting for You says
 /// it in orange.
 @MainActor
-final class TaskSourceList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    enum Row: Equatable {
-        case heading(String)
-        case source(TaskSource)
-        var source: TaskSource? { if case .source(let s) = self { s } else { nil } }
-    }
-
-    let table = KeyTable()
+final class TaskSourceList: SourceList<TaskSource> {
     private let model: TasksModel
-    private(set) var rows: [Row] = []
-    private var counts: [TaskSource: Int] = [:]
 
     init(model: TasksModel) {
         self.model = model
-        super.init()
-        table.dataSource = self
-        table.delegate = self
-        table.setAccessibilityLabel(String(localized: "Lists"))
+        super.init(label: String(localized: "Lists"), chosen: { model.source }, choose: { model.source = $0 })
     }
 
     static let fixed: [TaskSource] = [.inbox, .now, .waiting, .all, .journal]
 
     func show(_ tasks: [TaskRow]) {
-        let projects = Self.byCount(tasks.filter { TaskSource.all.holds($0) }.map(\.repo))
+        let projects = tasks.filter { TaskSource.all.holds($0) }.map(\.repo).byCount()
         let tags = TaskViews.tags(tasks)
         var next = Self.fixed.map(Row.source)
         if !projects.isEmpty {
             next += [.heading(String(localized: "Projects"))] + projects.map { .source(.project($0)) }
         }
         if !tags.isEmpty { next += [.heading(String(localized: "Tags"))] + tags.map { .source(.tag($0)) } }
-        counts = TaskViews.counts(tasks, next.compactMap(\.source))
-        rows = next
-        table.reloadData()
-        if let at = rows.firstIndex(of: .source(model.source)) {
-            if table.selectedRow != at { table.selectRowIndexes([at], byExtendingSelection: false) }
-        } else {
-            table.deselectAll(nil)
-        }
+        show(next, counts: TaskViews.counts(tasks, next.compactMap(\.source)))
     }
 
-    private static func byCount(_ keys: [String]) -> [String] {
-        var counts: [String: Int] = [:]
-        for key in keys { counts[key, default: 0] += 1 }
-        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
-    }
-
-    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let heading = rows[row].source == nil
-        return ListRowView(lights: { _ in !heading })
-    }
-    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { rows[row].source != nil }
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        TextSize.of(rows[row].source == nil ? Metrics.rowSection : Metrics.row)
-    }
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard rows.indices.contains(table.selectedRow), let source = rows[table.selectedRow].source,
-            source != model.source
-        else { return }
-        model.source = source
-    }
-
-    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        switch rows[row] {
-        case .heading(let text): return SectionHeading(text)
-        case .source(let source): return cell(source)
-        }
-    }
-
-    private func cell(_ source: TaskSource) -> NSView {
-        let name = NSTextField.label(title(source), font: .ui(TextSize.row))
-        name.lineBreakMode = .byTruncatingTail
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let count = counts[source] ?? 0, waits = source == .waiting && count > 0
-        let number = NSTextField.label(
-            count > 0 && source != .journal ? "\(count)" : "",
-            font: .uiDigits(TextSize.caption, weight: waits ? .semibold : .regular),
-            color: waits ? .textOrange : .secondaryLabelColor)
-        number.setContentCompressionResistancePriority(.required, for: .horizontal)
+    override func view(for source: TaskSource) -> NSView {
         let icon = NSImageView()
         if case .project(let repo) = source, let path = model.app.repo(repo)?.path {
             ProjectIcon.show(path, in: icon, app: model.app)
@@ -95,12 +38,7 @@ final class TaskSourceList: NSObject, NSTableViewDataSource, NSTableViewDelegate
             icon.contentTintColor = .secondaryLabelColor
         }
         icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
-        let row = NSStackView(views: [icon, name, NSView(), number])
-        row.spacing = Metrics.gap
-        row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        row.setAccessibilityElement(true)
-        row.setAccessibilityLabel(count > 0 ? "\(title(source)), \(count)" : title(source))
-        return row
+        return cell(icon, title(source), source, waits: source == .waiting, number: source != .journal)
     }
 
     func title(_ source: TaskSource) -> String {
