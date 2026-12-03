@@ -72,10 +72,7 @@ final class Runs: NSObject, NSMenuDelegate {
     /// .kelp.yaml's test, else the tests the files define. Without either, it uses the focused file's language's
     /// command.
     func run(_ name: String) {
-        guard let wid = app.workbench.workspaceId else {
-            NSSound.beep()
-            return
-        }
+        guard let wid = app.workbench.workspaceId else { return NSSound.beep() }
         watch()
         Task { [weak self] in
             guard let self, let info = await load(wid, asked: true) else { return }
@@ -128,10 +125,7 @@ final class Runs: NSObject, NSMenuDelegate {
     /// Run File / Test at Cursor: the file's language's `run` / `test`, run like the project's commands. Languages
     /// come from extensions the user installed, so there's no trust question.
     func runFile(_ tab: TabContent, _ name: String) {
-        guard let wid = app.workbench.workspaceId else {
-            NSSound.beep()
-            return
-        }
+        guard let wid = app.workbench.workspaceId else { return NSSound.beep() }
         watch()
         Task {
             guard let cmd = await tab.command(name) else { return }
@@ -259,10 +253,7 @@ final class Runs: NSObject, NSMenuDelegate {
 
     /// Opens the project's .kelp.yaml in a tab, starting one with the keys it knows if there isn't one.
     func edit() {
-        guard let worktree = app.worktree(app.workbench.workspaceId) else {
-            NSSound.beep()
-            return
-        }
+        guard let worktree = app.worktree(app.workbench.workspaceId) else { return NSSound.beep() }
         let path = (app.repo(worktree.repoId)?.path ?? worktree.path) + "/.kelp.yaml"
         let keys = """
             # Kelp's Run menu runs these in the workspace's folder (Kelp asks before the first run).

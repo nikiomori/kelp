@@ -22,7 +22,6 @@ struct MachineView: View {
     let app: AppModel, name: String
     private var info: VMInfo? { Machines.machineList(app).first { $0.machine.name == name } }
     private var detail: VMDetail? { app.latest(MachineEvent.self, name)?.detail }
-    /// The list hasn't come for over a second, so the tab says it reads it (`whileSlow`'s rule).
 
     var body: some View {
         VStack(spacing: 0) {

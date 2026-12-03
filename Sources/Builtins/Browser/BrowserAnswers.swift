@@ -58,32 +58,19 @@ extension BrowserTab {
             return (text, names)
         case .find(let query):
             let keep = kept(body, children: 20) { $0.localizedCaseInsensitiveContains(query) }
-            var reply = String(lines.first ?? "")
-            if !keep.contains(true) {
-                reply += "\nNothing on the page mentions \"\(query)\"."
-            } else {
-                for (line, kept) in zip(body, keep) where kept {
-                    reply += "\n"
-                    reply.append(contentsOf: line)
-                }
-            }
-            return (reply, names)
+            let found = zip(body, keep).compactMap { $1 ? $0 : nil }
+            let said = found.isEmpty ? "Nothing on the page mentions \"\(query)\"." : found.joined(separator: "\n")
+            return (String(lines.first ?? "") + "\n" + said, names)
         case .page:
             var reply = body.prefix(shownLines).joined(separator: "\n")
             if body.count > shownLines { reply += "\n… \(body.count - shownLines) more lines: snapshot shows them" }
             return (reply, names)
         case .fresh:
-            let keep = kept(body) { $0.hasSuffix(" [new]") }
-            var reply = "", count = 0
-            for (line, kept) in zip(body, keep) where kept {
-                if count < shownLines {
-                    if count > 0 { reply += "\n" }
-                    reply.append(contentsOf: line)
-                }
-                count += 1
-            }
-            if count > shownLines { reply += "\n… \(count - shownLines) more: snapshot shows them" }
-            return (count == 0 ? nil : reply, names)
+            let fresh = zip(body, kept(body) { $0.hasSuffix(" [new]") }).compactMap { $1 ? $0 : nil }
+            guard !fresh.isEmpty else { return (nil, names) }
+            var reply = fresh.prefix(shownLines).joined(separator: "\n")
+            if fresh.count > shownLines { reply += "\n… \(fresh.count - shownLines) more: snapshot shows them" }
+            return (reply, names)
         }
     }
 

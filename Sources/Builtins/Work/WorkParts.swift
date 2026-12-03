@@ -168,20 +168,12 @@ final class OutsideChips: NSView {
     /// The places that didn't fit, as a menu: each does what its chip would.
     @objc private func showRest() {
         let menu = NSMenu()
-        for (index, place) in rest.enumerated() {
-            let item = NSMenuItem(title: place.name, action: #selector(openRest(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.image = .symbol(WorkSummary.symbol(place.kind))
-            item.isEnabled = opens(place)
-            menu.addItem(item)
+        for place in rest {
+            menu.add(place.name, symbol: WorkSummary.symbol(place.kind)) { [weak self] in self?.onOpen(place) }
+                .isEnabled = opens(place)
         }
         menu.autoenablesItems = false
         menu.popUp(positioning: nil, at: NSPoint(x: more.frame.minX, y: more.frame.maxY), in: self)
-    }
-
-    @objc private func openRest(_ item: NSMenuItem) {
-        if rest.indices.contains(item.tag) { onOpen(rest[item.tag]) }
     }
 
     private final class Chip: NSControl {

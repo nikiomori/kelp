@@ -24,10 +24,7 @@ extension Builtins {
                     }
                 },
                 cmd("routines.new", "New Routine…") {
-                    guard let repo = app.worktree(app.workbench.workspaceId)?.repoId else {
-                        NSSound.beep()
-                        return
-                    }
+                    guard let repo = app.worktree(app.workbench.workspaceId)?.repoId else { return NSSound.beep() }
                     Task {
                         guard let routine = await RoutineSheet.run(app, repoId: repo),
                             await app.call(RoutineSet(routine: routine)) != nil
