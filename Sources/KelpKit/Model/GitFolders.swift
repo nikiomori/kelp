@@ -131,6 +131,10 @@ package final class GitFolders {
                 NSAttributedString(
                     string: (result.length > 0 ? " " : "") + text, attributes: [.font: font, .foregroundColor: color]))
         }
+        // Styled text drops a label's line break mode: without its own, "+3600 −412" wrapped in a narrow row.
+        let tail = NSMutableParagraphStyle()
+        tail.lineBreakMode = .byTruncatingTail
+        result.addAttribute(.paragraphStyle, value: tail, range: NSRange(location: 0, length: result.length))
         return result
     }
 }

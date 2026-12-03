@@ -20,6 +20,8 @@ final class CommitCard {
     var onAction: (@MainActor (GraphCommit, CommitCardView.Action) -> Void)?
     /// The commit's menu, which a right-click on the card opens (Copy Message among it); on its words, their own menu.
     var menu: (@MainActor (GraphCommit) -> NSMenu)?
+    /// The remote branches, whose labels get a cloud.
+    var remotes: Set<String> = []
 
     init() {
         card.onClose = { [weak self] in self?.shown = nil }
@@ -27,7 +29,7 @@ final class CommitCard {
 
     /// Called when the pointer came onto or left a commit's row. A card already up moves to another row only once the
     /// pointer rests there: the card is taller than a row, and the way to its buttons crosses other rows.
-    func hover(_ on: Bool, commit graphCommit: GraphCommit, pushed: Bool?, over row: NSView) {
+    func hover(_ on: Bool, commit graphCommit: GraphCommit, pushed: Bool?, place: CommitPlace, over row: NSView) {
         guard on else {
             card.closeSoon(unlessInside: true)   // on the way to the card, or in it: it stays
             return
@@ -40,7 +42,7 @@ final class CommitCard {
         card.open(patientWhileShown: true) { [weak self] in
             let loaded = await loading.value
             guard !Task.isCancelled, let self, row.window != nil else { return }
-            self.show(graphCommit, details: loaded, pushed: pushed, over: row)
+            self.show(graphCommit, details: loaded, pushed: pushed, place: place, over: row)
         }
     }
 
@@ -54,11 +56,12 @@ final class CommitCard {
     }
 
     private func show(
-        _ commit: GraphCommit, details commitDetails: CommitDetails?, pushed: Bool?, over row: NSView
+        _ commit: GraphCommit, details commitDetails: CommitDetails?, pushed: Bool?, place: CommitPlace,
+        over row: NSView
     ) {
         let email = commitDetails?.email.lowercased() ?? ""
         let view = CommitCardView(
-            commit, details: commitDetails, pushed: pushed, picture: pictures[email])
+            commit, details: commitDetails, pushed: pushed, place: place, remotes: remotes, picture: pictures[email])
         view.onInside = { [weak self] inside in
             if inside { self?.card.cancel() } else { self?.card.closeSoon(unlessInside: true) }
         }
@@ -97,7 +100,8 @@ final class CommitCardView: NSView {
     let avatar = NSImageView()
 
     init(
-        _ commit: GraphCommit, details commitDetails: CommitDetails?, pushed: Bool?, picture: NSImage?
+        _ commit: GraphCommit, details commitDetails: CommitDetails?, pushed: Bool?, place: CommitPlace = .branch,
+        remotes: Set<String> = [], picture: NSImage?
     ) {
         super.init(frame: .zero)
         let size = TextSize.of(18)
@@ -112,7 +116,9 @@ final class CommitCardView: NSView {
         ])
         let subject = CommitSubject(commit.subject)
         var rows: [NSView] = []
-        if let head = Self.header(subject, merge: commit.parents.count > 1, unpushed: pushed == false) {
+        if let head = Self.header(
+            subject, merge: commit.parents.count > 1, unpushed: pushed == false, pull: CommitCell.pullWords(place))
+        {
             rows.append(head)
         }
         let title = Self.text(
@@ -140,10 +146,9 @@ final class CommitCardView: NSView {
         let line = NSBox()
         line.boxType = .separator
         rows.append(line)
-        let refs = CommitCell.labels(commit.refs)
+        let refs = CommitCell.labels(commit.refs, remotes: remotes)
         if !refs.isEmpty {
-            let badges = NSStackView(
-                views: refs.prefix(4).map { Badge(text: $0.0, color: $0.1, strong: $0.2) } + [NSView()])
+            let badges = NSStackView(views: refs.prefix(4).map(Badge.init) + [NSView()])
             badges.spacing = 4
             rows.append(badges)
         }
@@ -179,9 +184,9 @@ final class CommitCardView: NSView {
     override func mouseEntered(with event: NSEvent) { onInside?(true) }
     override func mouseExited(with event: NSEvent) { onInside?(false) }
 
-    /// The header: the type's mark, "fix · daemon" and "↑ Not pushed yet". Nil for a plain subject that's on the
-    /// remote.
-    private static func header(_ subject: CommitSubject, merge: Bool, unpushed: Bool) -> NSView? {
+    /// The header: the type's mark, "fix · daemon" and "↑ Not pushed yet", or "↓ On origin, not pulled yet" (`pull`).
+    /// Nil for a plain subject that's on the remote and in the branch.
+    private static func header(_ subject: CommitSubject, merge: Bool, unpushed: Bool, pull: String?) -> NSView? {
         var views: [NSView] = []
         if let mark = CommitCell.mark(subject, merge: merge) {
             let icon = NSImageView(image: .symbol(mark, size: Metrics.iconSmall))
@@ -199,6 +204,12 @@ final class CommitCardView: NSView {
             up.symbolConfiguration = .chrome(Metrics.iconTiny)
             up.contentTintColor = .secondaryLabelColor
             views += [NSView(), up, label(String(localized: "Not pushed yet"), font: .ui(TextSize.caption))]
+        }
+        if let pull {
+            let down = NSImageView(image: .symbol("arrow.down"))
+            down.symbolConfiguration = .chrome(Metrics.iconTiny)
+            down.contentTintColor = .secondaryLabelColor
+            views += [NSView(), down, label(pull, font: .ui(TextSize.caption))]
         }
         guard !views.isEmpty else { return nil }
         let row = NSStackView(views: views)

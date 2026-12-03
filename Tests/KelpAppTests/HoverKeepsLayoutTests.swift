@@ -35,11 +35,12 @@ import Testing
     return view
 }
 
-/// The words and marks of a row, past its hover actions.
+/// The words and marks a row shows, past its hover actions. A hidden one isn't seen, wherever its frame was left.
 @MainActor private func marks(_ root: NSView) -> (root: NSView, views: [NSView]) {
     let actions = all(root).compactMap { $0 as? HoverActions }
     let views = all(root).filter { view in
-        (view is NSTextField || view is NSImageView) && !actions.contains { view.isDescendant(of: $0) }
+        (view is NSTextField || view is NSImageView) && !view.isHiddenOrHasHiddenAncestor
+            && !actions.contains { view.isDescendant(of: $0) }
     }
     return (root, views)
 }
@@ -132,6 +133,41 @@ import Testing
     for change in changes() {
         let off = change.frames(false), on = change.frames(true)
         #expect(!off.isEmpty, "\(change.name)")
-        #expect(off == on, "\(change.name)")
+        #expect(off == on, "\(change.name): \(off) → \(on)")
+    }
+}
+
+/// In a narrow panel a changed file's row gives its name the room at rest: three buttons' room kept there left it four
+/// letters. Under the pointer the buttons come in where the folder was, and the name still starts where it did. A
+/// section's counts and its buttons take turns the same way.
+@MainActor @Test func aFileRowGivesItsNameTheRoomUntilThePointerComes() throws {
+    let actions = ["arrow.up.forward.app", "arrow.uturn.backward", "plus"].map { RowAction($0, $0) {} }
+    let file = FileCell()
+    file.frame = NSRect(x: 0, y: 0, width: 220, height: Metrics.row)
+    file.show(
+        FileChange(path: "src/styles/colors.css", index: ".", worktree: "M"), icon: NSImage(),
+        letter: ("M", .textOrange), indent: SectionCell.indent, actions: actions)
+    let section = SectionCell()
+    section.frame = NSRect(x: 0, y: 0, width: 220, height: Metrics.rowSection)
+    section.show(
+        title: "Changes", count: 64, expanded: true, actions: actions,
+        detail: GitFolders.changes(added: 3600, removed: 412))
+    let cases: [(cell: NSView & Hoverable, words: String, gives: String?)] = [
+        (file, "colors.css", "src/styles"), (section, "+3600 −412", "+3600 −412")
+    ]
+    for row in cases {
+        row.cell.layoutSubtreeIfNeeded()
+        let words = try #require(all(row.cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == row.words })
+        let buttons = try #require(all(row.cell).compactMap { $0 as? HoverActions }.first)
+        #expect(words.frame.width >= words.intrinsicContentSize.width - 0.5, "\(row.words) is cut: \(words.frame)")
+        #expect(buttons.isHidden, "\(row.words)")
+        let start = words.convert(words.bounds, to: row.cell).minX
+        row.cell.setHover(true)
+        row.cell.layoutSubtreeIfNeeded()
+        #expect(!buttons.isHidden, "\(row.words)")
+        let gives = all(row.cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == row.gives }
+        #expect(gives?.isHidden == true, "\(row.words)")
+        if row.cell === file { #expect(words.convert(words.bounds, to: row.cell).minX == start) }
+        row.cell.setHover(false)
     }
 }

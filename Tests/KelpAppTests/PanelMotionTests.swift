@@ -232,19 +232,24 @@ func theSkillsFilterAndSummaryKeepTheirRoom(listWants: CGFloat) throws {
 }
 
 /// A section's row that ends on its hover actions ends them at a bar's inset, as a list row's actions do; one that
-/// ends on words ends them at the panel's inset.
-@MainActor @Test(arguments: [(detail: false, end: Metrics.insetTrailing), (detail: true, end: Metrics.inset)])
-func aSectionsRowEndsWhereARowsActionsDo(detail: Bool, end: CGFloat) throws {
+/// ends on words ends them at the panel's inset. Under the pointer the actions take the place of the counts.
+@MainActor @Test(
+    arguments: [
+        (detail: false, hover: true, end: Metrics.insetTrailing), (detail: true, hover: false, end: Metrics.inset),
+        (detail: true, hover: true, end: Metrics.insetTrailing)
+    ])
+func aSectionsRowEndsWhereARowsActionsDo(detail: Bool, hover: Bool, end: CGFloat) throws {
     let cell = SectionCell()
     cell.show(
         title: "Changes", count: 2, expanded: true, actions: [RowAction("plus", "Stage All") {}],
         detail: detail ? NSAttributedString(string: "+1 −2") : nil)
     cell.frame = NSRect(x: 0, y: 0, width: 300, height: 28)
+    cell.setHover(hover)
     cell.layoutSubtreeIfNeeded()
     let last: NSView =
-        detail
-        ? try #require(all(NSTextField.self, in: cell).first { $0.stringValue == "+1 −2" })
-        : try #require(all(IconButton.self, in: cell).first)
+        hover
+        ? try #require(all(IconButton.self, in: cell).first)
+        : try #require(all(NSTextField.self, in: cell).first { $0.stringValue == "+1 −2" })
     let frame = last.alignmentRect(forFrame: cell.convert(last.bounds, from: last))
     #expect(abs(cell.bounds.maxX - frame.maxX - end) < 0.5, "\(cell.bounds.maxX - frame.maxX)")
 }

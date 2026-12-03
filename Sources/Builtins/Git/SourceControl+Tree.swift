@@ -85,15 +85,16 @@ extension SourceControlController {
     /// With `settling` (a commit's files opened or closed by a click), the graph fades into its new rows, and when a
     /// few come or go the commits under them travel, as a fold of the changes does.
     func rebuildGraph(settling: Bool = false) {
-        let places = settling ? graphOutline.rowPlaces(graphKey) : [:]
+        let rowPlaces = settling ? graphOutline.rowPlaces(graphKey) : [:]
         if settling, view.window != nil { graphOutline.crossfade(Motion.base) }
+        readPlaces()
         let before = Self.flat(graphRoots)
         var rows = Rows(graphNodes)
         let out = commits.indices.map { index in
             let commit = commits[index], hash = commit.hash
             let look = Node.Look.commit(
                 commit, head: hash.hasPrefix(info?.head ?? "\u{0}"), pushed: pushed(hash),
-                lands: landing[hash], arrives: arriving[hash])
+                place: standing[hash] ?? .branch, lands: landing[hash], arrives: arriving[hash])
             let node = rows.node(hash, .commit(index), look: look)
             let lanes = Array(Set(commit.bottom.compactMap(\.last))).sorted()
             node.children =
@@ -107,11 +108,22 @@ extension SourceControlController {
         graphRoots = out
         let was = Set(before.compactMap(graphName)), now = Set(Self.flat(out).compactMap(graphName))
         var redrawn = false
-        graphOutline.reloadSettling(from: places, came: now.subtracting(was), gone: was.subtracting(now), graphKey) {
+        graphOutline.reloadSettling(from: rowPlaces, came: now.subtracting(was), gone: was.subtracting(now), graphKey) {
             redrawn = show(graphOutline, was: before, rows.redrawn)
         }
         if redrawn { card.close() }   // the card's row was drawn again
         layoutGraph()
+    }
+
+    /// Reads where each commit stands to the branch checked out (`Git.places`): a pull brings it from the upstream's
+    /// remote, or it is another branch's. The remote branches' labels get a cloud.
+    private func readPlaces() {
+        let split = Git.places(commits, head: info?.head ?? "", upstream: info?.upstream)
+        let remote = String(info?.upstream?.prefix { $0 != "/" } ?? "")
+        standing = Dictionary(uniqueKeysWithValues: split.incoming.map { ($0, CommitPlace.incoming(from: remote)) })
+        for hash in split.elsewhere { standing[hash] = .elsewhere }
+        remoteRefs = Set(info?.remote ?? [])
+        card.remotes = remoteRefs
     }
 
     /// Shows the outline after a rebuild and returns whether any row was drawn again. When the rows are the same and
@@ -148,79 +160,6 @@ extension SourceControlController {
         mutating func note(_ text: String) -> Node { node("n \(text)", .note(text)) }
     }
 
-    /// The graph is a pane of its own under the changes, as in VS Code, so a long list of changes never pushes it out
-    /// of sight. Its header folds it, and dragging the header sizes it.
-    func layoutGraph() {
-        let has = !commits.isEmpty && !empty.showing, open = has && !collapsed.contains(Section.graph.rawValue)
-        graphBar.isHidden = !has
-        graphBar.expanded = open
-        graphOutline.enclosingScrollView?.isHidden = !open
-        barHeight?.constant = has ? GraphBar.height : 0
-        // At most half the screen, so a height saved while the window was being stretched stays out.
-        let saved = UserDefaults.standard.object(forKey: "scm.graphHeight") as? CGFloat
-        graphHeight?.constant = min(saved ?? 0, (NSScreen.main?.visibleFrame.height ?? 800) / 2)
-        graphHeight?.isActive = open && saved != nil
-        changesHug?.isActive = open   // the changes are as tall as their rows; the graph has the rest
-        changesCap?.isActive = false
-        fitChanges()
-        graphClosed?.isActive = !open
-    }
-
-    /// Gives the changes their rows' height, up to what leaves the graph its least: the height it was dragged to, or
-    /// else half the room the two lists share. The graph takes the rest. Worked out from the lists' room as it stands,
-    /// so it never asks the window to grow. The changes keep at least their rows' height, up to 80 pt (`changesRoom`).
-    /// When `moving` (a few rows came or went), the changes grow or shrink to their new height and the graph moves with
-    /// them, rather than jump by a row.
-    func fitChanges(moving: Bool = false) {
-        guard changesMoving == 0 || moving else { return }   // each step of a move lays the panel out again
-        var wanted: [(NSLayoutConstraint?, CGFloat)] = [(changesRoom, min(80, changesRows))]
-        if changesHug?.isActive == true, let fit = changesFit() { wanted.append((changesHug, fit)) }
-        let changed = wanted.compactMap { constraint, value in
-            constraint.flatMap { abs($0.constant - value) > 0.5 ? ($0, value) : nil }
-        }
-        guard !changed.isEmpty else { return }
-        guard moving, view.window?.isVisible == true, !Motion.reduced else {
-            for (constraint, value) in changed { constraint.constant = value }
-            return
-        }
-        let grows = changesRows > outline.enclosingScrollView?.frame.height ?? 0
-        changesMoving += 1
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = grows ? Motion.appear : Motion.base   // what leaves goes in less time than what comes takes
-            ctx.timingFunction = CAMediaTimingFunction(name: grows ? .easeOut : .easeIn)
-            for (constraint, value) in changed { constraint.animator().constant = value }
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {   // AppKit runs it on the main thread
-                guard let self else { return }
-                self.changesMoving -= 1
-                if self.changesMoving == 0 { self.fitChanges() }   // what changed while it moved
-            }
-        }
-    }
-
-    /// The changes' height: their rows', up to what leaves the graph its least, the height it was dragged to or else
-    /// half the room the two lists share.
-    private func changesFit() -> CGFloat? {
-        guard let changes = outline.enclosingScrollView, let graph = graphOutline.enclosingScrollView else {
-            return nil
-        }
-        let both = changes.frame.height + graph.frame.height
-        guard both > 0 else { return nil }
-        let saved = graphHeight?.isActive == true ? graphHeight?.constant : nil   // the dragged height
-        let least = min(saved ?? both / 2, max(0, both - 80))
-        return max(min(changesRows, both - least), min(80, changesRows))
-    }
-
-    func resizeGraph(by dy: CGFloat) {
-        guard let gh = graphHeight, graphClosed?.isActive == false, let changes = outline.enclosingScrollView,
-            let graph = graphOutline.enclosingScrollView
-        else { return }
-        gh.constant = min(max(60, graph.frame.height + dy), changes.frame.height + graph.frame.height - 80)
-        gh.isActive = true
-        fitChanges()   // the changes still hug their rows: dragging never opens empty room
-        UserDefaults.standard.set(gh.constant, forKey: "scm.graphHeight")
-    }
-
     func toggle(_ section: Section) {
         if collapsed.contains(section.rawValue) {
             collapsed.remove(section.rawValue)
@@ -250,7 +189,8 @@ extension SourceControlController {
         switch (item as? Node)?.kind {
         case .section?, .note?, .repo?: TextSize.of(Metrics.rowSection)
         case .commit(let index)?:
-            commits.indices.contains(index) ? CommitCell.height(commits[index].refs) : CommitCell.lineHeight
+            commits.indices.contains(index)
+                ? CommitCell.height(commits[index].refs, remotes: remoteRefs) : CommitCell.lineHeight
         default: TextSize.of(Metrics.row)
         }
     }
@@ -327,13 +267,14 @@ extension SourceControlController {
 
     private func commitCell(_ outline: NSOutlineView, _ commit: GraphCommit) -> CommitCell {
         let cell = outline.makeView(withIdentifier: CommitCell.id, owner: nil) as? CommitCell ?? CommitCell()
-        let pushed = pushed(commit.hash)
+        let pushed = pushed(commit.hash), place = standing[commit.hash] ?? .branch
         cell.show(
             commit, graphWidth: Self.graphWidth(commit), isHead: commit.hash.hasPrefix(info?.head ?? "\u{0}"),
-            pushed: pushed, landsAfter: landing[commit.hash], arrivesAfter: arriving[commit.hash])
+            pushed: pushed, landsAfter: landing[commit.hash], arrivesAfter: arriving[commit.hash], place: place,
+            remotes: remoteRefs)
         cell.pulse(syncing?.push == true)
         cell.onHover = { [weak self, weak cell] on in
-            if let self, let cell { self.card.hover(on, commit: commit, pushed: pushed, over: cell) }
+            if let self, let cell { self.card.hover(on, commit: commit, pushed: pushed, place: place, over: cell) }
         }
         return cell
     }

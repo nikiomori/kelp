@@ -41,7 +41,7 @@ public final class Bar: NSView {
     }
 
     private init(height: CGFloat, gap: CGFloat, insets: (CGFloat, CGFloat), lineOnTop: Bool = false) {
-        stack = NSStackView()
+        stack = BarStack()
         stack.distribution = .fill
         stack.spacing = gap
         stack.alignment = .centerY
@@ -80,13 +80,6 @@ public final class Bar: NSView {
         if sizesControls { (leading + trailing).forEach(Self.small) }
         // Its icon buttons end their glyphs on the bar's insets, as its words do.
         for case let button as IconButton in leading + trailing { button.linesUpDrawn = true }
-        // Icon buttons side by side get less spacing, because their 22 pt squares already hold them apart: the squares
-        // stand `iconGap` apart, and the stack spaces their glyphs (`alignmentRectInsets`).
-        for (left, right) in zip(stack.arrangedSubviews, stack.arrangedSubviews.dropFirst())
-        where left is IconButton && right is IconButton {
-            stack.setCustomSpacing(
-                Metrics.iconGap + left.alignmentRectInsets.right + right.alignmentRectInsets.left, after: left)
-        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -109,5 +102,21 @@ public final class Bar: NSView {
         guard push || plain, let control = view as? NSControl else { return }
         control.controlSize = .small
         control.font = .ui(TextSize.caption)
+    }
+}
+
+/// A bar's row. Icon buttons side by side get less spacing, because their 22 pt squares already hold them apart: the
+/// squares stand `iconGap` apart, and the stack spaces their glyphs (`alignmentRectInsets`). It is measured at each
+/// layout, because a glyph moves when its button's title changes after the bar is made: measured once, while Pull and
+/// Push were still empty, their arrows ended up 2 pt apart and their squares overlapped.
+@MainActor
+private final class BarStack: NSStackView {
+    override func layout() {
+        for (left, right) in zip(arrangedSubviews, arrangedSubviews.dropFirst())
+        where left is IconButton && right is IconButton {
+            let gap = Metrics.iconGap + left.alignmentRectInsets.right + right.alignmentRectInsets.left
+            if customSpacing(after: left) != gap { setCustomSpacing(gap, after: left) }
+        }
+        super.layout()
     }
 }

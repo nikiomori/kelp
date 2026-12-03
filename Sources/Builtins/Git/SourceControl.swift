@@ -34,7 +34,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         /// What a file's or a commit's row shows. A rebuild draws again only the rows whose look changed.
         enum Look: Equatable {
             case file(FileChange, shared: [String], commit: Int?)
-            case commit(GraphCommit, head: Bool, pushed: Bool?, lands: Double?, arrives: Double?)
+            case commit(GraphCommit, head: Bool, pushed: Bool?, place: CommitPlace, lands: Double?, arrives: Double?)
             case commitFile(FileChange, lanes: [Int])
         }
         var kind: Kind
@@ -60,8 +60,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     let graphBar = GraphBar()
     var graphHeight: NSLayoutConstraint?, graphClosed: NSLayoutConstraint?, barHeight: NSLayoutConstraint?
     /// Until the user drags the divider, the changes are as tall as their rows, up to half the panel, and the open
-    /// graph follows right under them, because a gap there looked like something still loading. The changes keep at
-    /// least their rows' height, up to 80 pt.
+    /// graph follows right under them, because a gap there looked like something still loading. Dragged, it stays
+    /// where it was let go. The changes keep at least their rows' height, up to 80 pt.
     var changesHug: NSLayoutConstraint?, changesCap: NSLayoutConstraint?, changesRoom: NSLayoutConstraint?
     /// How tall the changes' rows are, for `fitChanges`.
     var changesRows: CGFloat = 0
@@ -96,6 +96,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     var repoBranches: [String: BranchInfo] = [:]
     var commits: [GraphCommit] = []
     var unpushed = Set<String>()
+    /// Where each commit stands to the branch checked out, and the remote branches, as the last rebuild read them.
+    var standing: [String: CommitPlace] = [:], remoteRefs = Set<String>()
     /// Commits that just reached the remote, and when each one lands, oldest first as they left.
     var landing: [String: Double] = [:]
     /// Commits just made or pulled, which come into the graph one after another (hash: when).
@@ -193,7 +195,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         let scroll = list(outline), graphScroll = list(graphOutline)
         followGraphKeys()
         graphBar.onToggle = { [weak self] in self?.toggle(.graph) }
-        graphBar.onResize = { [weak self] in self?.resizeGraph(by: $0) }
+        graphBar.onResize = { [weak self] in self?.resizeGraph(top: $0) }
         graphBar.onRefresh = { [weak self] in Task { await self?.refreshGraph() } }
 
         let root = NSView()

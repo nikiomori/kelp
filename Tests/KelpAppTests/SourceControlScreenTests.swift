@@ -24,6 +24,7 @@ import Testing
     for s in v.subviews where !s.isHidden { out += texts(s) }
     return out
 }
+@MainActor private func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
 @MainActor private func outlines(in v: NSView) -> [NSOutlineView] {
     (v as? NSOutlineView).map { [$0] } ?? v.subviews.flatMap(outlines)
 }
@@ -276,6 +277,22 @@ extension AppOfItsOwn {
         #expect(r.committed && !r.pushed)
     }
 
+    /// A narrow inspector truncates what doesn't fit (the commit message's hint with the branch in it) instead of clipping
+    /// the panel's right edge: the commit button's menu, the counts, the graph's labels.
+    @Test func sourceControlFitsANarrowInspector() async throws {
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        try rig.write("kept.txt", "b\n")
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 260, 700)
+        vc.followWatches()
+        #expect(try await waitFor { texts(vc.view).contains(where: { $0.hasPrefix("Message") }) })
+        vc.view.layoutSubtreeIfNeeded()
+        #expect(vc.view.fittingSize.width <= 260, "\(vc.view.fittingSize.width)")
+    }
+}
+
+extension OneAtATime {
     /// Less room for the lists (a shorter window, or a CI strip coming in above them) never grows the window: the
     /// graph's dragged height gives way first. It was held over the window's own size, so a panel in its floater set
     /// the window's content past the window's top, and the bar and the panels' tops went with it.
@@ -301,24 +318,9 @@ extension AppOfItsOwn {
         #expect(vc.view.bounds.height == 600, "the window stayed \(vc.view.bounds.height) tall")
     }
 
-    /// A narrow inspector truncates what doesn't fit (the commit message's hint with the branch in it) instead of clipping
-    /// the panel's right edge: the commit button's menu, the counts, the graph's labels.
-    @Test func sourceControlFitsANarrowInspector() async throws {
-        let rig = try await AppRig(files: ["kept.txt": "a\n"])
-        defer { rig.done() }
-        try rig.write("kept.txt", "b\n")
-        let vc = SourceControlController(app: rig.app)
-        rig.show(vc, 260, 700)
-        vc.followWatches()
-        #expect(try await waitFor { texts(vc.view).contains(where: { $0.hasPrefix("Message") }) })
-        vc.view.layoutSubtreeIfNeeded()
-        #expect(vc.view.fittingSize.width <= 260, "\(vc.view.fittingSize.width)")
-    }
-}
-
-extension OneAtATime {
-    /// A few changes take their rows' height and the graph follows right under them, not half the panel down; also
-    /// once the graph was dragged to a height of its own (200), which it keeps as its least.
+    /// A few changes take their rows' height and the graph follows right under them, not half the panel down. Once the
+    /// graph was dragged to a height of its own (200), it keeps that height, and the changes have the rest, as in VS
+    /// Code: held to their rows, they put the divider back under them.
     @Test(arguments: [nil, 200] as [CGFloat?]) func theGraphFollowsAShortListOfChanges(dragged: CGFloat?) async throws {
         let kept = ["scm.graphHeight", "scm.collapsed"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
         defer { for (key, value) in kept { UserDefaults.standard.set(value, forKey: key) } }   // the process's: put back
@@ -336,9 +338,54 @@ extension OneAtATime {
         vc.view.layoutSubtreeIfNeeded()
         let changes = try #require(outline.enclosingScrollView),
             rows = outline.rect(ofRow: outline.numberOfRows - 1).maxY
-        #expect(abs(changes.frame.height - rows) < 1, "\(changes.frame.height) for \(rows) of rows")
         let below = try #require(graph.enclosingScrollView).frame
-        #expect(below.height > vc.view.bounds.height / 2, "\(below) in \(vc.view.bounds), changes \(changes.frame)")   // the room left
+        if let dragged {
+            #expect(abs(below.height - dragged) < 1, "\(below) for \(dragged), changes \(changes.frame)")
+            #expect(changes.frame.height > rows + 100, "\(changes.frame.height) for \(rows) of rows")
+        } else {
+            #expect(abs(changes.frame.height - rows) < 1, "\(changes.frame.height) for \(rows) of rows")
+            #expect(below.height > vc.view.bounds.height / 2, "\(below) in \(vc.view.bounds), changes \(changes.frame)")
+        }
+    }
+
+    /// The divider over the graph goes where the pointer takes it, below a short list of changes too, and stays there:
+    /// held to the changes' rows, it sprang back under them. Up, it stops under their rows, and coming back it is under
+    /// the pointer again, not as far from it as the pointer went past.
+    @Test func theGraphsDividerStaysWhereItIsLetGo() async throws {
+        let kept = ["scm.graphHeight", "scm.collapsed"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        defer { for (key, value) in kept { UserDefaults.standard.set(value, forKey: key) } }
+        for (key, _) in kept { UserDefaults.standard.removeObject(forKey: key) }
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        try rig.write("kept.txt", "b\n")
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 320, 800)
+        vc.followWatches()
+        let outline = try #require(outlines(in: vc.view).first), graph = try #require(outlines(in: vc.view).last)
+        #expect(try await waitFor { !(outline.numberOfRows < 2 || graph.numberOfRows < 1) })
+        let window = try #require(vc.view.window)
+        window.setContentSize(NSSize(width: 320, height: 800))
+        vc.view.layoutSubtreeIfNeeded()
+        let bar = vc.graphBar
+        func top() -> CGFloat { bar.convert(bar.bounds, to: nil).maxY }
+        // How far the pointer moves from where it took the bar, and how far the bar's top goes.
+        let from = top() - 5
+        let cases: [(move: CGFloat, goes: CGFloat)] = [(-150, -150), (-40, -40), (200, 0), (-100, -100)]
+        func press(_ type: NSEvent.EventType, _ y: CGFloat) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: 100, y: y), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        bar.mouseDown(with: try press(.leftMouseDown, from))
+        for row in cases {
+            bar.mouseDragged(with: try press(.leftMouseDragged, from + row.move))
+            vc.view.layoutSubtreeIfNeeded()
+            #expect(abs(top() - (from + 5 + row.goes)) < 1, "moved \(row.move): the bar's top is at \(top())")
+        }
+        bar.mouseUp(with: try press(.leftMouseUp, from - 100))
+        vc.reloadAll()   // a change on disk lays the panel out again
+        #expect(try await waitFor { abs(top() - (from - 95)) < 1 }, "the bar's top is at \(top())")
     }
 
     /// When many changes become a few, the list shrinks to them in the window as it is: the window keeps its parts'
@@ -374,9 +421,66 @@ extension OneAtATime {
 /// A commit's branches and tags lead its line in the graph: the first (HEAD's branch first), then how many more, their
 /// names in that badge's tooltip.
 @MainActor @Test func aCommitsLineLeadsWithItsFirstBranchAndHowManyMore() {
-    let v = CommitCell.badges(["origin/feat", "tag: v1", "HEAD -> main"])
+    let v = CommitCell.badges(["origin/feat", "tag: v1", "HEAD -> main"], remotes: ["origin/feat"])
     #expect(v.count == 2 && v[0].toolTip == "main" && v[1].toolTip == "origin/feat\nv1")
-    #expect(CommitCell.badges([]).isEmpty && CommitCell.badges(["tag: v1"]).count == 1)
+    #expect(CommitCell.badges([], remotes: []).isEmpty && CommitCell.badges(["tag: v1"], remotes: []).count == 1)
+}
+
+/// Styled words in a narrow row stay on one line, cut short: a deleted file's struck-through name and a section's line
+/// counts wrapped over three lines, because styled text drops a field's line break mode.
+@MainActor @Test func styledWordsStayOnOneLineInANarrowRow() throws {
+    let file = FileCell()
+    file.show(
+        FileChange(path: "Sources/Polish/Accessibility.swift", index: "D", worktree: "."), icon: NSImage(),
+        letter: ("D", .systemRed), indent: SectionCell.indent, actions: [])
+    let section = SectionCell()
+    section.show(
+        title: "Changes", count: 64, expanded: true, actions: [],
+        detail: GitFolders.changes(added: 3600, removed: 412))
+    let fields = [(file, "Accessibility.swift"), (section, "+3600 −412")].compactMap { cell, words in
+        all(cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == words }
+    }
+    #expect(fields.count == 2)
+    for field in fields {
+        let cell = try #require(field.cell)
+        let wide = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: 1000, height: 1000)).height
+        let narrow = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: 30, height: 1000)).height
+        #expect(narrow == wide, "\(field.stringValue): \(narrow) tall for \(wide)")
+    }
+}
+
+/// A commit's row says where it stands to the branch checked out: one a pull would bring is blue, with an arrow down
+/// that says from where; another branch's, which neither a pull nor a push moves, is grey.
+@MainActor @Test func aCommitsRowSaysWhetherAPullBringsIt() {
+    let commit = GraphCommit(
+        hash: "abc1234", parents: [], author: "a", date: 0, subject: "Fix login redirect", refs: [], lane: 0, top: [],
+        bottom: [])
+    let cases: [(place: CommitPlace, said: String?, color: NSColor)] = [
+        (.branch, nil, .labelColor), (.incoming(from: "origin"), "On origin, not pulled yet", .textBlue),
+        (.elsewhere, nil, .secondaryLabelColor)
+    ]
+    for row in cases {
+        let cell = CommitCell()
+        cell.show(commit, graphWidth: 14, isHead: false, pushed: true, place: row.place)
+        let marks = all(cell).compactMap { $0 as? NSImageView }.filter { !$0.isHidden && $0.toolTip != nil }
+        #expect(marks.map(\.toolTip) == (row.said.map { [$0] } ?? []), "\(row.place)")
+        let subject = all(cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == "Fix login redirect" }
+        #expect(subject?.textColor == row.color, "\(row.place)")
+    }
+}
+
+/// A remote's branch is one the list of remote branches names, and its label has a cloud; a local branch with a slash
+/// in its name is still this Mac's, in the colour of the branches you can work on.
+@MainActor @Test func aRemoteBranchIsToldByTheRemotesNotByItsSlash() {
+    let remotes: Set = ["origin/main", "origin/dependabot/x-net"]
+    let cases: [(ref: String, remote: Bool, color: NSColor)] = [
+        ("wfix5/all", false, .emphasis), ("origin/dependabot/x-net", true, .secondaryLabelColor),
+        ("main", false, .emphasis), ("tag: v1", false, .secondaryLabelColor)
+    ]
+    for row in cases {
+        let label = CommitCell.labels([row.ref], remotes: remotes).first
+        #expect(label?.remote == row.remote && label?.color == row.color, "\(row.ref)")
+    }
 }
 
 /// VoiceOver reads a changed file's letter as a word, in Source Control's list and in Files' tree: a bare "M" is read

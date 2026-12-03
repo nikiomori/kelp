@@ -17,6 +17,7 @@ struct RowAction {
 final class GraphBar: NSView {
     /// A section's row, and the line over it.
     static var height: CGFloat { TextSize.of(Metrics.rowSection) + 1 }
+    /// `onResize` gets where the bar's top should be, a height in the window.
     var onToggle: (() -> Void)?, onResize: ((CGFloat) -> Void)?, onRefresh: (() -> Void)?
     var expanded = true {
         didSet {
@@ -90,18 +91,19 @@ final class GraphBar: NSView {
     }
     override func accessibilityValue() -> Any? { expanded }
 
-    private var start: CGFloat = 0, last: CGFloat = 0, dragged = false
+    /// Where the drag started, and how far under the bar's top the pointer took it. The bar follows the pointer, not
+    /// the distance it moved, so after a limit stopped it, it waits under the pointer rather than drifting from it.
+    private var start: CGFloat = 0, grab: CGFloat = 0, dragged = false
     override func mouseDown(with event: NSEvent) {
         start = event.locationInWindow.y
-        last = start
+        grab = convert(bounds, to: nil).maxY - start
         dragged = false
     }
     override func mouseDragged(with event: NSEvent) {
         let pointerY = event.locationInWindow.y
         dragged = dragged || (expanded && abs(pointerY - start) > 3)
         guard dragged else { return }
-        onResize?(pointerY - last)
-        last = pointerY
+        onResize?(pointerY + grab)
     }
     override func mouseUp(with event: NSEvent) {
         guard !dragged else { return }

@@ -35,22 +35,6 @@ public enum Git {
             return rest == "index" || rest == "HEAD" || rest == "info/exclude"
         }
     }
-
-    /// Returns the commits that no remote branch has. Topological order lists a commit before its ancestors, so one
-    /// pass down from the tips of the remote branches marks everything they reach, and whatever is left is local only.
-    /// With no remotes, nothing is marked.
-    public static func unpushed(_ commits: [GraphCommit], remotes: Set<String>) -> Set<String> {
-        guard !remotes.isEmpty else { return [] }
-        var pushed = Set<String>(), out = Set<String>()
-        for commit in commits {
-            if pushed.contains(commit.hash) || commit.refs.contains(where: remotes.contains) {
-                pushed.formUnion(commit.parents)
-            } else {
-                out.insert(commit.hash)
-            }
-        }
-        return out
-    }
 }
 
 public struct FileChange: Codable, Sendable, Equatable {
