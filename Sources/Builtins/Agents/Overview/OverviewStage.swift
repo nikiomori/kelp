@@ -4,10 +4,9 @@ import Foundation
 /// Where a chat's work stands on the Agents Overview's board. The stage follows what the chat made, not what its agent
 /// does now, so a card moves only forward: an agent asking is a mark on its card, not a column of its own. The one way
 /// back is a chat that works again, as on a review comment: it is at work once more.
-enum OverviewStage: Int, CaseIterable, Comparable {
+/// Stages compare in the order they're listed (Swift's synthesized `Comparable`).
+enum OverviewStage: CaseIterable, Comparable {
     case working, review, pullRequest, done
-
-    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 
     /// What the stage is worked out from. `turnFiles` are the files the chat's last turn changed; `dirty` the files of
     /// its folder not committed yet.

@@ -46,7 +46,8 @@ extension DiffViewController {
                     app.workbench.sized(
                         SessionCreate(
                             worktreeId: wid, agent: manifest.id, model: model, prompt: prompt,
-                            title: Self.reviewTitle(manifest.name)
+                            // Its `SessionRole.reviewer`, not the title, keeps findings from going to it.
+                            title: String(localized: "Review: \(manifest.name)")
                         ).started(as: .reviewer), split: .right))
             else { return }
             app.upsert(session)
@@ -56,9 +57,6 @@ extension DiffViewController {
                 localized: "\(manifest.name) is reviewing; its findings show here as it leaves them")
         }
     }
-
-    /// The reviewer's tab title. Its `SessionRole.reviewer`, not the title, is what keeps findings from going to it.
-    static func reviewTitle(_ agent: String) -> String { String(localized: "Review: \(agent)") }
 
     /// What the diff shows, in words and as the command that prints it, for the reviewer to read.
     func reviewScope(_ wid: String) -> (String, String) {

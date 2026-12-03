@@ -125,10 +125,7 @@ extension Runs {
     /// runs now said under its name. It shows with what's known, and the files are read again for next time (at once
     /// if nothing is known yet).
     func choose(from button: NSView? = nil) {
-        guard let wid = app.workbench.workspaceId else {
-            NSSound.beep()
-            return
-        }
+        guard let wid = app.workbench.workspaceId else { return NSSound.beep() }
         Task { [weak self] in
             guard let self else { return }
             if state.found[wid] == nil { await detect(wid) } else { Task { await self.detect(wid) } }

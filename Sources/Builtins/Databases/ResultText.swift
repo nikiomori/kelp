@@ -109,7 +109,7 @@ enum ResultText {
             (value ?? "NULL").replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
         }
         let head = "| " + columns.map(cell).joined(separator: " | ") + " |"
-        let rule = "|" + columns.map { _ in " --- |" }.joined()
+        let rule = "|" + String(repeating: " --- |", count: columns.count)
         return ([head, rule] + rows.map { "| " + $0.map(cell).joined(separator: " | ") + " |" }).joined(separator: "\n")
     }
 

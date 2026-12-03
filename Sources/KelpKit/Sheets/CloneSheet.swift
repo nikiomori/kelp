@@ -95,14 +95,11 @@ final class CloneSheet: SheetController, NSTextFieldDelegate {
     /// Picks a folder to clone into in an open panel: anywhere above or below the last one, or a new one.
     @objc private func pick() {
         guard let window else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = String(localized: "Choose")
-        panel.directoryURL = parent
-        panel.beginSheetModal(for: window) { [self] response in
-            guard response == .OK, let url = panel.url else { return }
+        Task {
+            guard
+                let url = await chooseFolder(
+                    prompt: String(localized: "Choose"), from: parent, canCreate: true, on: window)
+            else { return }
             parent = url
             destEdited = false
             fill()

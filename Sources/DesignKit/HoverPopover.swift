@@ -83,8 +83,7 @@ public final class HoverPopover {
                     // ⌘C with words selected in the card copies them, and the card stays. The card is never key, so
                     // the key goes to the window under it, and Edit › Copy would copy what that window has selected.
                     if copy, let words = self?.selectedWords() {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(words, forType: .string)
+                        copyText(words)
                         return true
                     }
                     self?.close()   // typing elsewhere closes it

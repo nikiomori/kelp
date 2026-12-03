@@ -14,7 +14,7 @@ extension SourceControlController {
     /// Where a commit goes: the repositories with staged files, or, with nothing staged anywhere, those with changes.
     var committing: [String] {
         let staged = changes.filter { $0.staged && !$0.conflicted }
-        return Array(Set((staged.isEmpty ? changes : staged).map { Self.repo(of: $0.path) })).sorted()
+        return Set((staged.isEmpty ? changes : staged).map { Self.repo(of: $0.path) }).sorted()
     }
 
     /// The header's words: the branch every repository is on and how many there are, or how many branches.

@@ -49,7 +49,7 @@ extension StripPlaceTests {
         #expect(Floater.carries(close) && close.alphaValue == 1)
         #expect(try await waitFor(5) { close.isHidden })
         main.peek(main.left)
-        main.stopPeek()
+        main.endPeek(animated: false)
         #expect(close.isHidden && !Floater.carries(close))
         main.toggleSidebarPanel()
         #expect(try await waitFor(5) { main.sidebar.view.isDescendant(of: split) })

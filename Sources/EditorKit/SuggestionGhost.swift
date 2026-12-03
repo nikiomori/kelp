@@ -56,11 +56,6 @@ final class GhostTextView: NSView {
 }
 
 extension CodeEditor {
-    /// Shows `ghost`'s text at its place, or takes the gray text away.
-    func showGhost(_ ghost: (text: String, at: Int)?) {
-        suggestion.view = placeGhost(suggestion.view, ghost)
-    }
-
     /// Draws `ghost`'s text at its place in `view` (made when there's none), in `color` on `tint` (gray on nothing when
     /// not given), making room under its line for its further lines; nil hides it. The room is one for both: gray text
     /// and an edit offered never show together.

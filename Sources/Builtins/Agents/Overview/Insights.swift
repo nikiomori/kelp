@@ -91,7 +91,7 @@ struct Insight: Equatable, Identifiable {
         let live = chats.filter { $0.stage != .done && !$0.uncommitted.isEmpty }
         for (index, first) in live.enumerated() {
             for second in live[(index + 1)...] where second.folder == first.folder {
-                if let file = first.uncommitted.intersection(second.uncommitted).sorted().first {
+                if let file = first.uncommitted.intersection(second.uncommitted).min() {
                     return (file, first, second)
                 }
             }

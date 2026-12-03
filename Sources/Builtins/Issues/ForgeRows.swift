@@ -12,23 +12,16 @@ enum ForgeRows {
     static func sections(_ prs: [GitHub.PullRequest], viewer: String?, branch: String?) -> [(
         String?, [GitHub.PullRequest]
     )] {
-        var here: [GitHub.PullRequest] = [], review: [GitHub.PullRequest] = []
-        var mine: [GitHub.PullRequest] = [], rest: [GitHub.PullRequest] = []
-        for pr in prs {
-            if pr.headRefName == branch {
-                here.append(pr)
-            } else if let viewer, pr.reviewRequests?.contains(viewer) == true {
-                review.append(pr)
-            } else if pr.author == viewer {
-                mine.append(pr)
-            } else {
-                rest.append(pr)
-            }
+        let part = Dictionary(grouping: prs) { pr -> Int in
+            if pr.headRefName == branch { return 0 }
+            if let viewer, pr.reviewRequests?.contains(viewer) == true { return 1 }
+            return pr.author == viewer ? 2 : 3
         }
-        let parts: [(String, [GitHub.PullRequest])] = [
-            (String(localized: "This Branch"), here), (String(localized: "Waiting for Your Review"), review),
-            (String(localized: "Yours"), mine), (String(localized: "Others"), rest)
-        ].filter { !$0.1.isEmpty }
+        let titles = [
+            String(localized: "This Branch"), String(localized: "Waiting for Your Review"), String(localized: "Yours"),
+            String(localized: "Others")
+        ]
+        let parts = titles.indices.compactMap { i in part[i].map { (titles[i], $0) } }
         return parts.count == 1 ? [(nil, parts[0].1)] : parts.map { ($0.0, $0.1) }
     }
 

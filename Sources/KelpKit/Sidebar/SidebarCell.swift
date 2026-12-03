@@ -353,10 +353,13 @@ final class SidebarCell: NSTableCellView {
             showIcon(session)
             title.stringValue = app.catalog.displayName(session)
             title.font = .ui(TextSize.body, weight: session.isNews ? .semibold : .regular)
-            mark.status = session.shownStatus
-            mark.unread = session.unread
-            mark.follow(session)
-            showFace(session)
+            // The face's corner mark says what the row's mark says.
+            for m in [mark, face.mark] {
+                m.status = session.shownStatus
+                m.unread = session.unread
+                m.follow(session)
+            }
+            face.cut()
             // How long an agent has waited for you is worth the room. How long the others have been working isn't, so
             // the name gets the room. A chat with no project that works in a folder you picked shows that folder's
             // name (the chat's own folders are only dates).

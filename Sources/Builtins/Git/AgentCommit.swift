@@ -81,7 +81,7 @@ extension SourceControlController {
         let hint = message.string.trimmingCharacters(in: .whitespacesAndNewlines)
         agentCommits[wid] = AgentCommit(
             agentId: manifest.id, agent: manifest.name, hint: hint,
-            files: all ? changes.count : changes.filter(\.staged).count)
+            files: all ? changes.count : changes.count(where: \.staged))
         plans[wid] = nil
         notes[wid] = nil
         showAgentCommit()
@@ -269,11 +269,7 @@ extension SourceControlController {
             }
             let all = plans[wid] == nil
             var pushed = false
-            if all, push {
-                let refused: String?
-                (pushed, refused) = await GitSync.push(app, wid)
-                if let refused { GitFix(app).offer(refused, recipe: "fixPush", worktree: wid) }
-            }
+            if all, push { pushed = await GitSync.push(app, wid) }
             end(wid)
             finish(
                 push ? String(localized: "Pushed") : String(localized: "Committed"), ok: push ? pushed : all,

@@ -96,7 +96,7 @@ extension SourceControlController {
                 commit, head: hash.hasPrefix(info?.head ?? "\u{0}"), pushed: pushed(hash),
                 place: standing[hash] ?? .branch, lands: landing[hash], arrives: arriving[hash])
             let node = rows.node(hash, .commit(index), look: look)
-            let lanes = Array(Set(commit.bottom.compactMap(\.last))).sorted()
+            let lanes = Set(commit.bottom.compactMap(\.last)).sorted()
             node.children =
                 openCommits.contains(hash)
                 ? (commitFiles[hash] ?? []).map {

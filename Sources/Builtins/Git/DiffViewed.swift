@@ -53,8 +53,8 @@ extension DiffViewController {
         if single != nil {
             return diffs.isEmpty ? String(localized: "No changes") : GitFolders.changes(added: add, removed: del).string
         }
-        let left = diffs.filter { !viewed.has($0) }.count
-        let open = notes.saved.filter { $0.state == .open }.count
+        let left = diffs.count { !viewed.has($0) }
+        let open = notes.saved.count { $0.state == .open }
         return String(localized: "\(diffs.count) files") + "  \(GitFolders.changes(added: add, removed: del).string)"
             + (left < diffs.count ? "  ·  " + String(localized: "\(left) of \(diffs.count) left") : "")
             + (open > 0 ? "  ·  " + String(localized: "\(open) open comments") : "")

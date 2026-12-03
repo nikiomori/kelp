@@ -2,15 +2,9 @@ import AppKit
 import DesignKit
 import KelpKit
 
-/// The panel's bar: what it lists (source and filter as title words) and ⋯ with Refresh, with the last action's word
-/// under it.
+/// The panel's bar: what it lists (source and filter as title words) and ⋯ with Refresh.
 extension TasksViewController {
     func makeBar() -> NSView {
-        status.textColor = .secondaryLabelColor
-        status.font = .ui(TextSize.caption)
-        status.lineBreakMode = .byWordWrapping
-        status.maximumNumberOfLines = 3
-        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // Popups that read as the panel's title words, not as two buttons the width of the panel.
         for c in [source, filter] {
             c.controlSize = .small
@@ -19,21 +13,9 @@ extension TasksViewController {
             c.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
         filter.font = .ui(TextSize.row)
-        // An inspector panel: its bar (what it lists, ⋯), the last action's word under it, and the list over the
-        // details.
-        let controls = Bar.panel([source, filter], [more])
-        status.isHidden = true
-        // The failure line keeps its own room over it, as under every panel's header.
-        let top = failureBar.under(controls)
-        let bar = NSStackView(views: [top, status])
-        bar.orientation = .vertical
-        bar.spacing = 6
-        top.widthAnchor.constraint(equalTo: bar.widthAnchor).isActive = true
-        // Without this width, the status wraps to no width.
-        status.widthAnchor.constraint(equalTo: bar.widthAnchor, constant: -2 * Metrics.inset).isActive = true
-        // As tall as its views, over the split's holding, or the list gets no height.
-        bar.setHuggingPriority(.defaultHigh, for: .vertical)
-        return bar
+        // An inspector panel: its bar (what it lists, ⋯) over the list and the details. The failure line keeps its own
+        // room under it, as under every panel's header.
+        return failureBar.under(Bar.panel([source, filter], [more]))
     }
 
     /// A separator's own tag is 0, Pull Requests' tag: one between the sources gets none of theirs, or picking Pull
@@ -77,7 +59,6 @@ extension TasksViewController {
         lines = []
         listed = nil
         failureBar.show(nil)
-        status.stringValue = ""
         // The source stays, because Linear and Jira need no remote.
         filter.isHidden = src.needsRemote && Forge.noRemote(message)
         showList(false)
@@ -118,7 +99,6 @@ extension TasksViewController {
         filter.isHidden = false
         // A list empty because of the filter isn't the same as empty, so say which and offer the way back.
         let narrowed = rows.isEmpty && filterIndex > 0 && src.none != nil
-        status.stringValue = ""
         let chosen = filter.titleOfSelectedItem ?? ""
         let why = narrowed ? String(localized: "Nothing in “\(chosen)”") : src.none ?? String(localized: "Nothing Here")
         showAll.isHidden = !narrowed
@@ -163,9 +143,4 @@ extension TasksViewController {
             showLoading()
         }
     }
-}
-
-/// A label that takes no room while it says nothing.
-final class StatusLine: NSTextField {
-    override var stringValue: String { didSet { isHidden = stringValue.isEmpty } }
 }

@@ -21,8 +21,6 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     let split = NSSplitView()
     private var dividerPlaced = false
     let filter = PointerPopUpButton()
-    /// What an action just did ("Merged #12"). The line shows only while it says something.
-    let status = StatusLine(labelWithString: "")
     /// With no rows, the list gives way to this, in the middle, with the button that helps (show all, sign in).
     let emptyView = EmptyStateView()
     let loadingView = LoadingView(rows: true)

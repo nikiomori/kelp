@@ -8,20 +8,19 @@ import Core
 @MainActor
 package enum Notifications {
     /// Shows a built-in's notification under the shell's rules: it is held while you type, and becomes a banner in Kelp
-    /// (with `action` as its button) when macOS notifications are turned off. `id` identifies it, so a notification
+    /// when macOS notifications are turned off. `id` identifies it, so a notification
     /// added again under the same id may show silently. `goingOn` lists the sessions the notification is about; its
     /// Continue button (on the macOS banner or on Kelp's own banner) tells each of them to go on.
     package static func notifyUser(
-        _ app: AppModel, _ id: String, _ content: UNNotificationContent,
-        action: (title: String, run: @MainActor () -> Void)? = nil, goingOn ids: [String] = []
+        _ app: AppModel, _ id: String, _ content: UNNotificationContent, goingOn ids: [String] = []
     ) {
         guard let first = ids.first, let told = content.mutableCopy() as? UNMutableNotificationContent else {
-            return app.notifier?.postAlert(id, content, action: action) ?? ()
+            return app.notifier?.postAlert(id, content, action: nil) ?? ()
         }
         told.categoryIdentifier = Notifier.goOnCategory
         told.userInfo["session"] = first
         told.userInfo["sessions"] = ids
-        app.notifier?.postAlert(id, told, action: action ?? (String(localized: "Continue"), { goOn(app, ids) }))
+        app.notifier?.postAlert(id, told, action: (String(localized: "Continue"), { goOn(app, ids) }))
     }
 
     /// Handles Continue on a `goingOn` notification. It sends "continue" to each session in `ids` that is still done

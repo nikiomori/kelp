@@ -88,7 +88,11 @@ final class SessionTab: TabContent {
                     String(localized: "Stop \(app.catalog.displayName(session))?"), detail: detail,
                     action: String(localized: "Stop Agent"), destructive: true)
             else { return false }
-        } else if session?.isTerminal == true, let program = await busy(app, sid) {
+        } else if session?.isTerminal == true,
+            // The program in the terminal's foreground. When the daemon doesn't answer within 2 s, the tab closes as if
+            // nothing ran.
+            let program = await app.quiet(SessionBusy(id: sid), timeout: 2) ?? nil
+        {
             guard
                 await confirm(
                     String(localized: "Stop “\(program)”?"),
@@ -98,11 +102,5 @@ final class SessionTab: TabContent {
         }
         Task { await app.call(SessionKill(id: sid)) }
         return true
-    }
-
-    /// Returns the program running in the foreground of a terminal, which decides whether the tab asks before it
-    /// closes. When the daemon doesn't answer within 2 s, the tab closes as if nothing ran.
-    private static func busy(_ app: AppModel, _ sid: String) async -> String? {
-        await app.quiet(SessionBusy(id: sid), timeout: 2) ?? nil
     }
 }
