@@ -14,7 +14,8 @@ extension EditorArea {
         for tab in layout.allTabs where TabURI.scheme(tab.uri) == "session" {
             let sid = TabURI.body(tab.uri)
             let session = app.session(sid)
-            if let other = session?.worktreeId, other != workspaceId {   // moved to another workspace, so its tab goes
+            // Moved to another workspace, so its tab goes; a chore's chat, which opens where you are, stays.
+            if let other = session?.worktreeId, other != workspaceId, !app.choreGroups.contains(other) {
                 contents[tab.id] = nil
                 layout.remove(tab.id)
                 changed = true

@@ -237,7 +237,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // representable methods) and from a pull request's checks (`CheckMark.State(_:)`), a status mark's place
     // (`StatusMark.Role`), and a person's circle on the tiles' hues (`IconTile`, `person`) for a commit's author.
     // +1: a command for the thing in front (`CommandSpec.front`), which seven built-ins wrote each their own way.
-    #expect(declared == 445, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: the groups of Kelp's own chores (`AppModel.choreGroups`), which the Dock strip leaves out as the sidebar does.
+    #expect(declared == 446, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

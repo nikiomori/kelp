@@ -38,6 +38,10 @@ final class OverviewController: NSViewController {
     let list: OverviewTable
     private let quickLook = OverviewQuickLook()
     private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
+    /// The nightly sync's mark, and the button to its chat, while it works, asks or failed (`OverviewSyncLine`).
+    private let syncMark = StatusMark(.row)
+    private lazy var showChat = TextButton(String(localized: "Show Chat")) { [weak self] in self?.showSyncChat() }
+    private var syncChat: String?
     private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
     private lazy var views = CapsuleSegments(
         labels: [String(localized: "Grid"), String(localized: "List")], name: String(localized: "View"), target: self,
@@ -71,7 +75,9 @@ final class OverviewController: NSViewController {
             if let model = self?.model { OverviewSync.ask(model) }
         }
         sync.toolTip = String(localized: "Save the pages on claude.ai whole on this Mac, to open without the network")
-        let bar = Bar.content([facts], [sync, search, views])
+        syncMark.isHidden = true
+        showChat.isHidden = true
+        let bar = Bar.content([syncMark, facts], [showChat, sync, search, views])
 
         let content = NSView()
         for scroll in [grid.scroll, list.scroll] { content.pin(scroll) }
@@ -114,6 +120,11 @@ final class OverviewController: NSViewController {
         } changed: { [weak self] _ in
             self?.reload()
         }
+        track(owner: self, now: false) { [model] in
+            model.app.latest(RoutinesEvent.self) as RoutinesEvent?
+        } changed: { [weak self] _ in
+            self?.reload()
+        }
         track(owner: self) { [model] in
             model.pictures.images.count
         } changed: { [weak self] _ in
@@ -143,9 +154,23 @@ final class OverviewController: NSViewController {
     private func reload() {
         let pages = model.pages
         let projects = Set(pages.map(\.repo)).count
+        let routines: RoutinesEvent? = model.app.latest(RoutinesEvent.self)
+        let sync =
+            pages.isEmpty
+            ? nil
+            : OverviewSyncLine.of(
+                routines?.routines.first { $0.chore == .artifactSync }, runs: routines?.runs ?? [],
+                whole: OverviewSync.whole(pages))
         facts.stringValue =
             pages.isEmpty
-            ? "" : String(localized: "\(pages.count) pages · \(projects) projects")
+            ? ""
+            : ([String(localized: "\(pages.count) pages · \(projects) projects")] + [sync?.words].compactMap { $0 })
+                .joined(separator: " · ")
+        facts.toolTip = sync?.why.flatMap { $0.isEmpty ? nil : $0 }
+        syncMark.status = sync?.status
+        syncMark.isHidden = sync?.status == nil
+        syncChat = sync?.chat
+        showChat.isHidden = syncChat == nil
         sources.show(pages)
         let shown = OverviewPages.shown(
             pages, in: model.source, pinned: model.pinned, busy: model.busy, find: model.find, words: model.words)
@@ -163,6 +188,11 @@ final class OverviewController: NSViewController {
         }
         let title = waiting ? nil : emptyTitle(pages: pages, shown: shown)
         empty.show(title, symbol: "doc.richtext", text: emptyText(pages: pages))
+    }
+
+    /// Opens the nightly sync's chat where you are: it is Kelp's own chore, in no group on the list.
+    private func showSyncChat() {
+        if let syncChat { model.app.workbench.focus(session: syncChat) }
     }
 
     private func emptyTitle(pages: [OverviewPage], shown: [OverviewPage]) -> String? {

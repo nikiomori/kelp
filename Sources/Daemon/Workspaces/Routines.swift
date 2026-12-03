@@ -25,6 +25,9 @@ final class Routines: Sendable {
 
     /// Starts the clock. `workspaces` makes a routine's workspace at its first run.
     func start(workspaces: Workspaces) {
+        queue.async { [weak self, weak workspaces] in   // before the clock's first tick, on its queue
+            if let workspaces { self?.adoptArtifactSync(workspaces) }
+        }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 2, repeating: 10)
         timer.setEventHandler { [weak self, weak workspaces] in
@@ -54,7 +57,7 @@ final class Routines: Sendable {
         }
     }
 
-    private func changed() {
+    func changed() {
         guard let event = Log.store.attempt("reading routines", { try list() }) else { return }
         clients.notify(event)
     }
@@ -179,6 +182,7 @@ final class Routines: Sendable {
         let workspace = try workspaces.createWorkspace(in: repo)
         let worktree = try store.update(Worktree.self, workspace.id) { $0.note = routine.name } ?? workspace
         try store.update(Routine.self, routine.id) { $0.worktreeId = worktree.id }
+        if routine.chore != nil { changed() }   // at once, so its group never shows in a list
         return worktree
     }
 
@@ -233,6 +237,7 @@ final class Routines: Sendable {
         }
         guard updated != run else { return false }
         try store.save(updated)
+        putAway(updated)
         return true
     }
 
@@ -277,6 +282,8 @@ extension RoutineSet: AsyncHandled {
                 throw RPCError.refused("A routine is the user's to add: tell them `kelp routine add` makes one.")
             }
             try routines.check(routine)   // the user isn't asked about a routine that can't be saved
+            // A chore shows in no list, and the user sees every routine an agent adds.
+            guard routine.chore == nil else { throw RPCError.refused("Only Kelp keeps chores.") }
             guard routine.name.count <= Self.asked.name, routine.prompt.count <= Self.asked.prompt else {
                 throw RPCError.invalidParams(
                     "The user reads all of an agent's routine before allowing it: a name of up to \(Self.asked.name) "

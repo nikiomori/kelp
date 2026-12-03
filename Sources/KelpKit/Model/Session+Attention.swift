@@ -37,8 +37,11 @@ struct AttentionQueue {
     init(_ app: AppModel) { self.app = app }
 
     var sessions: [Session] {
-        app.sessions
+        let chores = app.choreGroups
+        return app.sessions
             .filter(\.wantsYou)   // what the summary counts, including a paused agent's unread result
+            // A chore's result is put away, not looked at; only its question or failure is for you.
+            .filter { $0.shownStatus != .done || $0.worktreeId.map(chores.contains) != true }
             .filter { $0.parent == nil || $0.shownStatus != .done }   // a child's result goes to its parent, not you
             .filter { app.worktree($0.worktreeId).map { !$0.archived } == true }   // in a workspace on the sidebar (an archived one isn't loaded)
             .sorted { Self.order($0) < Self.order($1) }

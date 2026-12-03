@@ -25,12 +25,21 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     /// Due times up to this date are handled: run, missed, or from before the routine was on.
     public var checked: Date
     public var createdAt: Date
+    /// The chore it is when Kelp keeps it for itself rather than for its project; nil for a project's routine. A
+    /// chore's group shows in no list and on no Routines tab, and its agent is paused once a run is done.
+    public var chore: Chore?
+
+    /// What Kelp itself keeps on a schedule.
+    public enum Chore: String, Codable, Sendable, CaseIterable {
+        /// Saves the pages on claude.ai whole on this Mac every night (Artifacts Overview's Sync…).
+        case artifactSync
+    }
 
     public init(
         id: String = "", name: String, repoId: String, agent: String, model: String? = nil, prompt: String,
         every: Every = .weekdays,
         time: Int = 9 * 60, weekday: Int = 2, enabled: Bool = true, onWake: Bool = true, worktreeId: String? = nil,
-        checked: Date = Date(), createdAt: Date = Date()
+        checked: Date = Date(), createdAt: Date = Date(), chore: Chore? = nil
     ) {
         self.id = id
         self.name = name
@@ -46,7 +55,21 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
         self.worktreeId = worktreeId
         self.checked = checked
         self.createdAt = createdAt
+        self.chore = chore
     }
+
+    /// The nightly artifact sync, kept in `repoId` (the project on screen when it was asked for): Claude Code at 3:00,
+    /// since only its artifact tools can read claude.ai.
+    public static func artifactSync(repoId: String) -> Routine {
+        Routine(
+            name: "Sync artifacts", repoId: repoId, agent: Session.claudeAgent, prompt: artifactSyncPrompt,
+            every: .daily, time: 3 * 60, chore: .artifactSync)
+    }
+    public static let artifactSyncPrompt = """
+        Run `kelp artifact sync --all` and do what it says, page by page, without reading the pages into this chat. \
+        When `kelp artifact sync --check --all` says every page is whole, or what is left can't be fetched, say so in \
+        one line.
+        """
 
     /// One run: the agent's session, and how it went.
     public struct Run: Codable, Sendable, Equatable, Identifiable {

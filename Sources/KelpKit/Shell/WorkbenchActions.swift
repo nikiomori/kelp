@@ -158,8 +158,13 @@ extension Workbench {
 
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
-        if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }
-        app.arrangement.followProfile(workspace: session.worktreeId, chat: session)
+        // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
+        if let wid = session.worktreeId, app.choreGroups.contains(wid) {
+            open(TabURI.session(id))
+        } else {
+            if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }
+            app.arrangement.followProfile(workspace: session.worktreeId, chat: session)
+        }
         window?.editors.current?.focus(session: id)
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
         // it).
