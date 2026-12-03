@@ -89,7 +89,7 @@ public struct PointerCardStyle: ButtonStyle {
 extension View {
     /// Dips the view by `Motion.pressDip` while `pressed` and springs it back, as Kelp's AppKit controls do. Under
     /// Reduce Motion it stays still.
-    fileprivate func pressDip(_ pressed: Bool) -> some View { modifier(PressDip(pressed: pressed)) }
+    public func pressDip(_ pressed: Bool) -> some View { modifier(PressDip(pressed: pressed)) }
 }
 
 private struct PressDip: ViewModifier {

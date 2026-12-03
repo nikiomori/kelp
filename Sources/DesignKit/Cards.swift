@@ -67,7 +67,6 @@ public struct ChoiceCardStyle: ButtonStyle {
 
     private struct Card: View {
         let configuration: Configuration, ground: Color, hovered: Bool
-        @State private var size = CGSize.zero
         @Environment(\.isFocused) private var focused
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
@@ -85,13 +84,7 @@ public struct ChoiceCardStyle: ButtonStyle {
                 }
                 .contentShape(shape)
                 .focusEffectDisabled()   // the ring above follows the corners; the system's is a rectangle here
-                .scaleEffect(pressed && !Motion.reduced ? Motion.pressDip(size) : 1)
-                .animation(Motion.reduced ? nil : .pressSpring, value: pressed)
-                .onGeometryChange(for: CGSize.self) {
-                    $0.size
-                } action: {
-                    size = $0
-                }
+                .pressDip(pressed)
         }
     }
 }
