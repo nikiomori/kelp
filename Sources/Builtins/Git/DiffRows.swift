@@ -81,7 +81,7 @@ enum DiffRows {
                 } else {
                     for l in h.lines { rows.append(.line(file: fi, l)) }
                 }
-                prevEnd = h.newStart + h.lines.filter { $0.newLine != nil }.count
+                prevEnd = h.newStart + h.lines.count { $0.newLine != nil }
             }
         }
         return rows

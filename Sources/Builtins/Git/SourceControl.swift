@@ -410,7 +410,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         let plan = worktreeId.flatMap { plans[$0] }
         let next = changes.isEmpty && plan == nil ? (repos == nil ? nextStep : severalNext) : nil
         // What a commit takes: the staged files, or all of them when none are staged.
-        let files = changes.filter { $0.staged && !$0.conflicted }.count
+        let files = changes.count { $0.staged && !$0.conflicted }
         let count = files > 0 ? files : changes.count
         let make = plan.map { String(localized: "Make \($0.commits.count) Commits") }
         cb.say(

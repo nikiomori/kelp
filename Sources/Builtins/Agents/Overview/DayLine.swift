@@ -55,7 +55,7 @@ struct DayLine: Equatable {
         guard step > 0, to > from else { return [] }
         let worked = lines.flatMap { $0.spans.filter { $0.kind == .worked } }
         return stride(from: from, to: to, by: step).map { at in
-            worked.filter { $0.from < at.addingTimeInterval(step) && $0.to > at }.count
+            worked.count { $0.from < at.addingTimeInterval(step) && $0.to > at }
         }
     }
 

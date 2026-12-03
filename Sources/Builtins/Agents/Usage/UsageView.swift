@@ -270,7 +270,8 @@ struct UsageView: View {
             row.readAt = usage.plansReadAt?[agent.id].map { Date(timeIntervalSince1970: $0) }
             switch agent.id {
             case Session.claudeAgent:
-                row.lines = Self.claude(usage)
+                // From its /usage screen or else from the percentages a session printed.
+                row.lines = lines(usage.plans?[Session.claudeAgent] ?? usage.claudeLimits ?? [])
                 if row.readAt == nil {
                     row.readAt = usage.claudeLimits?.compactMap(\.observedAt).max().map {
                         Date(timeIntervalSince1970: $0)
@@ -315,11 +316,6 @@ struct UsageView: View {
                     : kind.hasPrefix("week · ")
                         ? String(localized: "Week, \(String(kind.dropFirst(7)))")
                         : kind.prefix(1).uppercased() + kind.dropFirst()
-    }
-
-    /// The lines for Claude Code, from its /usage screen or else from the percentages a session printed.
-    private static func claude(_ usage: UsageGet.Result) -> [Line] {
-        lines(usage.plans?[Session.claudeAgent] ?? usage.claudeLimits ?? [])
     }
 
     private static func codex(_ usage: UsageGet.Result) -> [Line] {

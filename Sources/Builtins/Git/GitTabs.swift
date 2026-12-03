@@ -250,8 +250,6 @@ enum GitCommit {
         }
         guard push else { return (true, false) }
         // The app's one way to push: the branch chip says "Pushing…", and CI is looked for.
-        let (pushed, refused) = await GitSync.push(app, wid)
-        if let refused { GitFix(app).offer(refused, recipe: "fixPush", worktree: wid) }
-        return (true, pushed)
+        return (true, await GitSync.push(app, wid))
     }
 }
