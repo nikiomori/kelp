@@ -17,10 +17,8 @@ enum AddonSheetParts {
         let line = text(about, .ui(TextSize.caption), .secondaryLabelColor)
         line.lineBreakMode = .byWordWrapping
         line.maximumNumberOfLines = 2
-        let column = NSStackView(views: [text(title, mono ? .uiMono(TextSize.row) : .ui(TextSize.body)), line])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = Metrics.lineGap
+        let column = NSStackView.column(
+            [text(title, mono ? .uiMono(TextSize.row) : .ui(TextSize.body)), line], spacing: Metrics.lineGap)
         return column
     }
 
@@ -44,10 +42,7 @@ enum AddonSheetParts {
             }
             parts.append(row)
         }
-        let stack = NSStackView(views: parts)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 0
+        let stack = NSStackView.column(parts, spacing: 0)
         for part in parts { part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         let ground = NSBox()
         ground.boxType = .custom

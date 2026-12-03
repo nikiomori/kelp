@@ -32,7 +32,7 @@ final class CIJobPane: NSObject {
     private lazy var tryAgain = ClosureButton(title: String(localized: "Try Again")) { [weak self] in
         if let self, let shown, let worktree { show(shown.job, run: shown.run, in: worktree) }
     }
-    private let title = NSTextField(labelWithString: "")
+    private let title = NSTextField.label("", font: .ui(TextSize.row, weight: .medium))
     private lazy var mode = CapsuleSegments(
         labels: [String(localized: "Failure"), String(localized: "Log")], name: String(localized: "Show"),
         target: self, action: #selector(modeChanged))
@@ -68,9 +68,6 @@ final class CIJobPane: NSObject {
         log.textContainerInset = NSSize(width: Metrics.gap, height: Metrics.gap)
         log.drawsBackground = false
         logScroll.drawsBackground = false
-        title.font = .ui(TextSize.row, weight: .medium)
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         mode.controlSize = .small
         mode.selectedSegment = 0
         failures.onOpen = { [weak self] in self?.open($0) }

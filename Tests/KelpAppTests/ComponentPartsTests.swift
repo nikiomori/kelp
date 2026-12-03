@@ -314,3 +314,49 @@ func aGroupCardRestsAndNeverHovers(hairline: Bool) {
     card.updateTrackingAreas()
     #expect(card.trackingAreas.isEmpty)
 }
+
+/// A pointer area comes with the view, over its visible rect, and stays the only one when AppKit asks again (a scroll
+/// or a move calls `updateTrackingAreas`); a Dock-strip control's follows the pointer while Kelp is behind.
+@MainActor @Test func aPointerAreaComesWithTheViewAndStaysOne() {
+    let rows: [(view: NSView, active: NSTrackingArea.Options)] = [
+        (PointerButton(), .activeInActiveApp), (PointerControl(), .activeInActiveApp),
+        (PointerPopUpButton(), .activeInActiveApp), (ListRowView(tracking: .activeAlways), .activeAlways)
+    ]
+    for row in rows {
+        for _ in 0..<2 {
+            let mine = row.view.trackingAreas.filter { $0.owner === row.view }
+            #expect(mine.count == 1)
+            #expect(mine.allSatisfy { $0.options.isSuperset(of: [.mouseEnteredAndExited, .inVisibleRect, row.active]) })
+            row.view.updateTrackingAreas()
+        }
+    }
+    let strip = PointerControl()
+    strip.tracksAlways = true
+    #expect(strip.trackingAreas.count == 1 && strip.trackingAreas.first?.options.contains(.activeAlways) == true)
+}
+
+/// A column puts its views one under another, `spacing` apart, on their leading edges.
+@MainActor @Test func aColumnLinesItsViewsUpOnTheLeadingEdge() {
+    let views = [NSSize(width: 40, height: 10), NSSize(width: 20, height: 20)].map { size in
+        let view = NSView()
+        view.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        view.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+        return view
+    }
+    let column = NSStackView.column(views, spacing: 3)
+    column.frame.size = column.fittingSize
+    column.layoutSubtreeIfNeeded()
+    #expect(column.frame.size == NSSize(width: 40, height: 33))
+    #expect(views.allSatisfy { $0.frame.minX == 0 })
+    let (first, second) = (views[0].frame, views[1].frame)
+    #expect(column.isFlipped ? second.minY - first.maxY == 3 : first.minY - second.maxY == 3)
+}
+
+/// Off screen a slide just moves the constraint, and says when it's done (the breadcrumbs hide then).
+@MainActor @Test func aSlideOffScreenMovesAtOnce() async {
+    let view = NSView()
+    let height = view.heightAnchor.constraint(equalToConstant: 0)
+    height.isActive = true
+    await withCheckedContinuation { done in height.slide(to: 24, in: view) { done.resume() } }
+    #expect(height.constant == 24)
+}

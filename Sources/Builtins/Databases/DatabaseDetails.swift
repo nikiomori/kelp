@@ -216,10 +216,7 @@ final class DatabaseDetails: NSObject, NSSearchFieldDelegate, NSTextFieldDelegat
 
     /// Views one under another, inset from the panel's edges.
     private func box(_ views: [NSView]) -> NSStackView {
-        let box = NSStackView(views: views)
-        box.orientation = .vertical
-        box.alignment = .leading
-        box.spacing = Metrics.lineGap
+        let box = NSStackView.column(views, spacing: Metrics.lineGap)
         box.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
         return box
     }

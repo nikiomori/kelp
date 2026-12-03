@@ -17,7 +17,6 @@ final class SidebarRowView: NSTableRowView {
     private var keyWatch: [NSObjectProtocol] = []
     /// True while the pointer is over the row, which then fades in the pill's shape in hover grey before any click.
     private var hovering = false { didSet { if hovering != oldValue { showHover() } } }
-    private var area: NSTrackingArea?
     /// The hover pill sits over the card the row draws and under the cell, as a layer so it fades instead of switching.
     private let hoverLayer = CAShapeLayer()
 
@@ -27,6 +26,7 @@ final class SidebarRowView: NSTableRowView {
         clipsToBounds = true   // a row that is closing up (SidebarController.toggle) hides what no longer fits
         hoverLayer.opacity = 0
         layer?.insertSublayer(hoverLayer, at: 0)
+        trackPointer(.activeInActiveApp)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -153,10 +153,6 @@ final class SidebarRowView: NSTableRowView {
             // The cell's grey text turns a step lighter on the pill.
             for case let cell as SidebarCell in subviews { cell.selected = isSelected }
         }
-    }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInActiveApp)
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }

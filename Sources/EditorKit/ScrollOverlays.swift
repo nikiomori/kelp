@@ -126,9 +126,9 @@ final class StickyLines: NSView {
     /// A line that goes to its scope when clicked, so it takes the hover grey as a row does.
     private final class StickyRow: NSView {
         var onClick: (() -> Void)?
-        private var tracking: NSTrackingArea?
         init(_ label: NSTextField, indent: CGFloat, height: CGFloat) {
             super.init(frame: .zero)
+            trackPointer(.activeInKeyWindow)
             label.translatesAutoresizingMaskIntoConstraints = false
             addSubview(label)
             NSLayoutConstraint.activate([
@@ -139,10 +139,6 @@ final class StickyLines: NSView {
             ])
         }
         required init?(coder: NSCoder) { fatalError("not from a nib") }
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            tracking = retracked(tracking, .activeInKeyWindow)
-        }
         override func mouseEntered(with event: NSEvent) { fadeBackground(to: .fillHover) }
         override func mouseExited(with event: NSEvent) { fadeBackground(to: nil) }
         /// Pressed, it darkens and dips at once; let go, it springs back, and over it goes to its scope.

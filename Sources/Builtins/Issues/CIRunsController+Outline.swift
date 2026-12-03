@@ -130,9 +130,7 @@ extension CIRunsController {
     /// The title, then `CIRunMeta`: which run, how long, and when. The tooltip has the whole title, because a commit's
     /// first line rarely fits, and the commit, which a narrow panel cuts.
     private func runRow(_ run: CIRuns.Run) -> NSView {
-        let title = NSTextField(labelWithString: run.title)
-        title.font = .ui(TextSize.row)
-        title.lineBreakMode = .byTruncatingTail
+        let title = NSTextField.label(run.title, font: .ui(TextSize.row))
         // What tells runs apart: the workflow only when there are several, and the event only when it isn't a push.
         let several = Set(allRuns.map(\.workflow)).count > 1
         let usual = run.finished ? nil : CIRuns.typicalSeconds(allRuns, workflow: run.workflow)
@@ -140,11 +138,8 @@ extension CIRunsController {
             run, extras: [several ? run.workflow : nil, run.event == "push" ? nil : run.event].compactMap { $0 },
             usual: usual,
             clock: clock)
-        let text = NSStackView(views: [title, meta])
-        text.orientation = .vertical
-        text.alignment = .leading
-        text.spacing = Metrics.lineGap
-        for part in [title, meta, text] { part.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        let text = NSStackView.column([title, meta], spacing: Metrics.lineGap)
+        for part in [meta, text] { part.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
         meta.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
         let cell = CIRow.row([CIRunLook.mark(run.status, run.conclusion), text])
         cell.toolTip = [run.title, [run.workflow, run.shortSHA].compactMap { $0 }.joined(separator: " · ")].joined(

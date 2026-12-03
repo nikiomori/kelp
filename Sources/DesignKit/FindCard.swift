@@ -37,10 +37,7 @@ public final class FindCard: NSView, NSSearchFieldDelegate {
         let done = TextButton(String(localized: "Done"), target: self, action: #selector(close))
         let row = NSStackView(views: leading + [field, count] + trailing + [steps, done])
         row.spacing = Metrics.gap
-        let rows = NSStackView(views: [row] + (below.map { [$0] } ?? []))
-        rows.orientation = .vertical
-        rows.alignment = .leading
-        rows.spacing = Metrics.gap
+        let rows = NSStackView.column([row] + (below.map { [$0] } ?? []), spacing: Metrics.gap)
         rows.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: Metrics.gap, bottom: Metrics.gap, right: Metrics.gap)
         pin(FloatingCard(rows, radius: Metrics.radiusMD))
         // In a narrow pane the field gives way first, down to half its width, before the card runs past the edge.

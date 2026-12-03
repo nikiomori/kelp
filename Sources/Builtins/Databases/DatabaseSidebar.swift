@@ -229,7 +229,7 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
             }
             return heading
         case .table(let table):
-            let icon = symbol(table.kind == "view" ? "eye" : "tablecells")
+            let icon = SectionList.symbol(table.kind == "view" ? "eye" : "tablecells")()
             let name = NSTextField.label(
                 table.name.split(separator: ".").last.map(String.init) ?? table.name, font: .uiMono(TextSize.caption))
             name.lineBreakMode = .byTruncatingMiddle   // "cadaster_lan…_2021": these names differ at their ends
@@ -242,22 +242,26 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         case .function(let name):
             let label = NSTextField.label(name, font: .uiMono(TextSize.caption))
             label.lineBreakMode = .byTruncatingMiddle
-            return line([symbol("function"), label, NSView()], inset: Metrics.inset + Metrics.indentStep)
+            return line([SectionList.symbol("function")(), label, NSView()], inset: Metrics.inset + Metrics.indentStep)
         case .migration(let migration):   // ✓ applied, ○ not yet: Kelp only shows them
             let label = NSTextField.label(
                 [Self.day(migration.id), migration.name].filter { !$0.isEmpty }.joined(separator: " "),
                 font: .uiMono(TextSize.caption))
             label.lineBreakMode = .byTruncatingTail   // the day reads first, the name gives way
             label.toolTip = "\(migration.id) \(migration.name)"
-            let mark = symbol(migration.applied ? "checkmark.circle" : "circle")
+            let mark = SectionList.symbol(migration.applied ? "checkmark.circle" : "circle")()
             mark.toolTip = migration.applied ? String(localized: "Applied") : String(localized: "Not applied")
             return line([mark, label, NSView()], inset: Metrics.inset + Metrics.indentStep)
         case .newQuery:
             return line(
-                [symbol("plus"), NSTextField.label(String(localized: "New Query"), font: .ui(TextSize.row)), NSView()],
+                [
+                    SectionList.symbol("plus")(),
+                    NSTextField.label(String(localized: "New Query"), font: .ui(TextSize.row)),
+                    NSView()
+                ],
                 inset: Metrics.inset)
         case .saved(let query):
-            return twoLines(symbol("doc.text"), query.name, query.sql)
+            return twoLines(SectionList.symbol("doc.text")(), query.name, query.sql)
         case .run(let run):
             let who = run.session.flatMap(app.session)
             let icon = NSImageView(
@@ -274,14 +278,11 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         }
     }
 
-    private func twoLines(_ icon: NSImageView, _ top: String, _ under: String, mono: Bool = false) -> NSView {
+    private func twoLines(_ icon: NSView, _ top: String, _ under: String, mono: Bool = false) -> NSView {
         let title = NSTextField.label(top, font: mono ? .uiMono(TextSize.caption) : .ui(TextSize.row))
         let detail = NSTextField.label(
             under, font: mono ? .ui(TextSize.caption) : .uiMono(TextSize.caption), color: .secondaryLabelColor)
-        let words = NSStackView(views: [title, detail])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Metrics.lineGap
+        let words = NSStackView.column([title, detail], spacing: Metrics.lineGap)
         let row = line([icon, words, NSView()], inset: Metrics.inset)
         row.toolTip = top + "\n" + under
         return row
@@ -293,13 +294,6 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         stack.edgeInsets = NSEdgeInsets(top: 0, left: inset, bottom: 0, right: Metrics.inset)
         return stack
     }
-    private func symbol(_ name: String) -> NSImageView {
-        let icon = NSImageView(image: .symbol(name, size: Metrics.iconSmall))
-        icon.symbolConfiguration = .chrome(Metrics.iconSmall)
-        icon.contentTintColor = .secondaryLabelColor
-        return icon
-    }
-
     // MARK: Clicks
 
     /// A click opens a table in the tab itself, in place of the one shown; a double click keeps it in a tab of its own.

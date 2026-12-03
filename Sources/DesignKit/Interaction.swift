@@ -5,10 +5,10 @@ import AppKit
 /// fills still change, at once.
 @MainActor
 extension NSView {
-    /// The body of `updateTrackingAreas`: `old` goes, and a new area over the visible rect takes its place, reporting
-    /// enter and exit.
-    public func retracked(_ old: NSTrackingArea?, _ active: NSTrackingArea.Options) -> NSTrackingArea {
-        if let old { removeTrackingArea(old) }
+    /// Adds an area reporting enter and exit (and what `active` adds) over the visible rect, which AppKit keeps on
+    /// that rect as the view moves and resizes: called once, from the view's init.
+    @discardableResult
+    public func trackPointer(_ active: NSTrackingArea.Options) -> NSTrackingArea {
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, active], owner: self)
         addTrackingArea(area)
         return area
@@ -296,7 +296,6 @@ extension CALayer {
     }
 }
 
-/// What `leaveGhost` leaves: only a picture, and clicks go through it.
 @MainActor
 extension NSTableView {
     /// Makes this a panel's list: one column as wide as the table (an outline's own column), no header and no fill, in

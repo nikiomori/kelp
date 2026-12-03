@@ -238,13 +238,11 @@ struct AddonRows {
         let warning = NSImageView(image: .symbol(symbol, String(localized: "Needs a look")))
         warning.symbolConfiguration = .chrome(Metrics.iconSmall)
         warning.contentTintColor = mark
-        let words = NSStackView(views: [
-            NSTextField.label(title, font: .ui(TextSize.row)),
-            NSTextField.label(detail, font: .ui(TextSize.caption), color: color)
-        ])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = Metrics.lineGap
+        let words = NSStackView.column(
+            [
+                NSTextField.label(title, font: .ui(TextSize.row)),
+                NSTextField.label(detail, font: .ui(TextSize.caption), color: color)
+            ], spacing: Metrics.lineGap)
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         guard buttonsUnder else { return line([warning, words, NSView()] + buttons, inset: Metrics.inset) }
         // The buttons get a third line of their own, so a narrow panel has room for both the words and the buttons.
@@ -272,7 +270,7 @@ struct AddonRows {
         return stack
     }
 
-    private func mark(_ addon: Addon) -> NSImageView {
+    private func mark(_ addon: Addon) -> NSView {
         let symbol =
             switch addon.kind {
             case .skill: "doc.text"
@@ -280,10 +278,7 @@ struct AddonRows {
             case .instructions: "text.alignleft"
             case .plugin: "puzzlepiece.extension"
             }
-        let image = NSImageView(image: .symbol(symbol, size: Metrics.iconSmall))
-        image.symbolConfiguration = .chrome(Metrics.iconSmall)
-        image.contentTintColor = .secondaryLabelColor
-        return image
+        return SectionList.symbol(symbol)()
     }
 
     // MARK: Parts

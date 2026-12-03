@@ -47,10 +47,7 @@ final class CommitAgentPicker: NSViewController {
         grid.column(at: 1).width = Self.choiceWidth
         let edit = TextButton(String(localized: "Edit Commit Prompt…"), target: self, action: #selector(editPrompt))
         let footer = NSStackView(views: [edit, loading])
-        let stack = NSStackView(views: [grid, footer])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.gapWide
+        let stack = NSStackView.column([grid, footer], spacing: Metrics.gapWide)
         let inset = Metrics.popoverInset
         stack.edgeInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
         view = stack

@@ -34,24 +34,12 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
         search.sendsSearchStringImmediately = false   // each search reads the versions again
         search.target = self
         search.action = #selector(reload)
-        let field = NSStackView(views: [search, subtitle])
-        field.orientation = .vertical
-        field.alignment = .leading
-        field.spacing = Metrics.lineGap
+        let field = NSStackView.column([search, subtitle], spacing: Metrics.lineGap)
         field.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
-        let column = NSTableColumn()
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.style = .plain
+        let scroll = table.plainList("v")
         table.rowHeight = TextSize.of(Metrics.rowTwoLine)
-        table.intercellSpacing = .zero
-        table.backgroundColor = .clear
         table.dataSource = self
         table.delegate = self
-        let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
         restore.keyEquivalent = "\r"
         restore.controlSize = .small
         let foot = Bar.foot([], [chat, restore])
@@ -133,10 +121,7 @@ final class VersionsPanel: NSView, NSTableViewDataSource, NSTableViewDelegate, N
             color: name == nil ? .secondaryLabelColor : .labelColor)
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let cell = NSStackView(views: [top, label])
-        cell.orientation = .vertical
-        cell.alignment = .leading
-        cell.spacing = 0
+        let cell = NSStackView.column([top, label], spacing: 0)
         cell.edgeInsets = NSEdgeInsets(
             top: Metrics.gapTight, left: Metrics.inset, bottom: Metrics.gapTight, right: Metrics.inset)
         top.widthAnchor.constraint(equalTo: cell.widthAnchor, constant: -2 * Metrics.inset).isActive = true

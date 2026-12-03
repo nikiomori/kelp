@@ -81,3 +81,15 @@ extension NSScrollView {
         return scroll
     }
 }
+
+extension NSTextView {
+    /// Plain text in `font`, with undo and without smart quotes or dashes: what is typed is what is kept.
+    public func plain(font: NSFont, inset: NSSize) {
+        isRichText = false
+        self.font = font
+        textContainerInset = inset
+        allowsUndo = true
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+    }
+}

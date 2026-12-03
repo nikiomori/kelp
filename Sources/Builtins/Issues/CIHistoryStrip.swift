@@ -10,7 +10,7 @@ import KelpKit
 final class CIHistoryStrip: NSView {
     var onPick: ((CIRuns.Run) -> Void)?
     private let marks = NSStackView()
-    private let words = NSTextField(labelWithString: "")
+    private let words = NSTextField.label("", font: .uiDigits(TextSize.caption), color: .secondaryLabelColor)
     private let line = NSStackView()
     private var height: NSLayoutConstraint?
     /// "passed on #177", and "#177" for a panel too narrow for the words; the tooltip keeps the words.
@@ -19,10 +19,6 @@ final class CIHistoryStrip: NSView {
     init() {
         super.init(frame: .zero)
         marks.spacing = Metrics.lineGap
-        words.font = .uiDigits(TextSize.caption)
-        words.textColor = .secondaryLabelColor
-        words.lineBreakMode = .byTruncatingTail
-        words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         line.setViews([marks, NSView(), words], in: .leading)
         line.spacing = Metrics.gapWide
         pin(line, inset: NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset))
@@ -35,14 +31,7 @@ final class CIHistoryStrip: NSView {
     func show(_ history: CIRuns.History?) {
         let tall = history == nil ? 0 : TextSize.of(Metrics.row)
         if tall != height?.constant {   // it opens, so the runs under it move down rather than jump
-            NSAnimationContext.runAnimationGroup { ctx in
-                // It comes at base easing out and goes in about two thirds of that, easing in.
-                ctx.duration = window == nil ? 0 : Motion.duration(tall > 0 ? Motion.base : Motion.fast)
-                ctx.timingFunction = CAMediaTimingFunction(name: tall > 0 ? .easeOut : .easeIn)
-                ctx.allowsImplicitAnimation = true
-                height?.animator().constant = tall
-                superview?.layoutSubtreeIfNeeded()
-            }
+            height?.slide(to: tall, in: superview)
         }
         guard let history else { return }
         // A ⌘-click opens the run on its site, as on the run's row (decision 112).

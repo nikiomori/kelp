@@ -35,10 +35,7 @@ final class LoginAskCard: NSView {
         head.spacing = Metrics.gap
         let buttons = NSStackView(views: [NSView(), deny, allow])
         buttons.spacing = Metrics.gapWide
-        let stack = NSStackView(views: [head, detail, buttons])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.gap
+        let stack = NSStackView.column([head, detail, buttons], spacing: Metrics.gap)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
         for view in [head, detail, buttons] {

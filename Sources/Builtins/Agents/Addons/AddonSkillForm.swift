@@ -8,29 +8,25 @@ import KelpKit
 final class AddonSkillForm: NSObject, NSTextFieldDelegate {
     private let field = NSTextField()
     private let shared = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let alert = NSAlert()
+    private let alert = NSAlert(
+        question: String(localized: "New Skill"),
+        detail: String(localized: "A SKILL.md to fill in, in the folder every agent reads skills from."),
+        action: String(localized: "Create"))
 
     init(project: String) {
         super.init()
-        alert.messageText = String(localized: "New Skill")
-        alert.informativeText = String(localized: "A SKILL.md to fill in, in the folder every agent reads skills from.")
         field.placeholderString = String(localized: "Its name, like release-notes")
         field.font = .ui(TextSize.row)
         field.delegate = self
         shared.title = String(localized: "Only in \(project)")
         shared.font = .ui(TextSize.row)
-        let column = NSStackView(views: [field, shared])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = Metrics.gap
+        let column = NSStackView.column([field, shared], spacing: Metrics.gap)
         column.translatesAutoresizingMaskIntoConstraints = false
         column.widthAnchor.constraint(equalToConstant: Metrics.alertAccessory).isActive = true
         field.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         column.layoutSubtreeIfNeeded()
         column.frame.size = column.fittingSize
         alert.accessoryView = column
-        alert.addButton(withTitle: String(localized: "Create"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
         alert.window.initialFirstResponder = field
         alert.buttons.first?.isEnabled = false
     }

@@ -164,11 +164,11 @@ final class DiffLineRowView: NSTableRowView {
         addSubview(button)
         return button
     }()
-    private var area: NSTrackingArea?
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInActiveApp)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        trackPointer(.activeInActiveApp)
     }
+    required init?(coder: NSCoder) { fatalError() }
     override func mouseEntered(with event: NSEvent) { plus.isHidden = onPlus == nil }
     override func mouseExited(with event: NSEvent) { plus.isHidden = true }
     override func layout() {

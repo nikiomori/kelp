@@ -20,10 +20,7 @@ public enum SheetForm {
     /// Stacks `parts` for a sheet `width` wide. A grid's fields, and the parts in `wide`, take the whole inside.
     public static func stack(_ parts: [NSView], wide: [NSView], width: CGFloat) -> NSStackView {
         let inside = width - 2 * Metrics.sheetInset
-        let stack = NSStackView(views: parts)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.inset
+        let stack = NSStackView.column(parts, spacing: Metrics.inset)
         stack.detachesHiddenViews = true
         let inset = Metrics.sheetInset
         stack.edgeInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)

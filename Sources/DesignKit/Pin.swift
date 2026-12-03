@@ -54,3 +54,32 @@ public func bars(_ views: NSView...) -> NSStackView {
     for view in views { view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
     return column
 }
+
+extension NSStackView {
+    /// `views` top to bottom, lined up on their leading edges, `spacing` apart.
+    public static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        return stack
+    }
+}
+
+@MainActor
+extension NSLayoutConstraint {
+    /// Moves the constant to `constant` while `host` lays out, so what is under it slides rather than jumps: growing,
+    /// over `Motion.base` easing out, and shrinking in about two thirds of that, easing in. Off screen it just changes.
+    public func slide(to constant: CGFloat, in host: NSView?, then done: (@MainActor @Sendable () -> Void)? = nil) {
+        let grows = constant > self.constant
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = host?.window == nil ? 0 : Motion.duration(grows ? Motion.base : Motion.fast)
+            ctx.timingFunction = CAMediaTimingFunction(name: grows ? .easeOut : .easeIn)
+            ctx.allowsImplicitAnimation = true
+            animator().constant = constant
+            host?.layoutSubtreeIfNeeded()
+        } completionHandler: {
+            MainActor.assumeIsolated { done?() }   // AppKit runs the completion handler on the main thread
+        }
+    }
+}

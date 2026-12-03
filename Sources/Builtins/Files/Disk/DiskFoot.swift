@@ -84,23 +84,8 @@ struct DiskFoot: View {
 /// The footer's press: while held, the row darkens to `fillSelected` at once, as a held row does, under the hover
 /// grey that fades in under the pointer, and it dips and springs back as a row does.
 private struct FootPress: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Pressed(configuration: configuration) }
-
-    private struct Pressed: View {
-        let configuration: Configuration
-        @State private var size = CGSize.zero
-        var body: some View {
-            configuration.label.background(Color(nsColor: configuration.isPressed ? .fillSelected : .clear))
-                .scaleEffect(configuration.isPressed && !Motion.reduced ? Motion.pressDip(size) : 1)
-                .animation(   // DesignKit's `pressSpring`, which is internal to it
-                    Motion.reduced ? nil : .pressSpring,
-                    value: configuration.isPressed
-                )
-                .onGeometryChange(for: CGSize.self) {
-                    $0.size
-                } action: {
-                    size = $0
-                }
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(Color(nsColor: configuration.isPressed ? .fillSelected : .clear))
+            .pressDip(configuration.isPressed)
     }
 }

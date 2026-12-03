@@ -246,7 +246,6 @@ final class LinkRow: PointerControl {
 @MainActor
 final class CommitRow: NSStackView {
     private let trailing: NSTextField, rest: String, commitHash: String
-    private var area: NSTrackingArea?
 
     init(subject: String, hash: String, trailing rest: String) {
         let words = NSTextField(labelWithString: subject)
@@ -272,6 +271,7 @@ final class CommitRow: NSStackView {
         spacing = 8
         toolTip = "\(hash) · \(rest)\n\(subject)"
         show(hovering: false)
+        trackPointer(.activeAlways)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -281,10 +281,6 @@ final class CommitRow: NSStackView {
         guard text != trailing.stringValue else { return }
         if window != nil { trailing.crossfade() }
         trailing.stringValue = text
-    }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeAlways)
     }
     override func mouseEntered(with event: NSEvent) { show(hovering: true) }
     override func mouseExited(with event: NSEvent) { show(hovering: false) }

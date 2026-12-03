@@ -6,7 +6,6 @@ import AppKit
 /// which is one of these.
 @MainActor
 open class PointerButton: NSButton {
-    private var area: NSTrackingArea?
     private var hovering = false {
         didSet {
             guard hovering != oldValue else { return }
@@ -61,6 +60,7 @@ open class PointerButton: NSButton {
         title = ""
         wantsLayer = true
         layer?.cornerCurve = .continuous
+        trackPointer(.activeInActiveApp)
     }
     required public init?(coder: NSCoder) { fatalError() }
 
@@ -129,10 +129,6 @@ open class PointerButton: NSButton {
         layer?.cornerRadius = radius ?? bounds.height / 2
     }
 
-    override open func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInActiveApp)
-    }
     override open func mouseEntered(with event: NSEvent) { hovering = true }
     override open func mouseExited(with event: NSEvent) { hovering = false }
     override open func viewDidMoveToWindow() {
@@ -236,6 +232,7 @@ open class PointerControl: NSControl {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
+        area = trackPointer(.activeInActiveApp)
     }
     required public init?(coder: NSCoder) { fatalError() }
 
@@ -244,7 +241,12 @@ open class PointerControl: NSControl {
     /// Called when the pointer comes onto the control or leaves it.
     public var onHover: ((Bool) -> Void)?
     /// Set for a control that answers the pointer even while Kelp is behind other apps (the Dock strip's).
-    public var tracksAlways = false
+    public var tracksAlways = false {
+        didSet {
+            if let area { removeTrackingArea(area) }
+            area = trackPointer(tracksAlways ? .activeAlways : .activeInActiveApp)
+        }
+    }
 
     /// What a click does: by default, it calls `onClick`.
     open func clicked() { onClick?() }
@@ -256,10 +258,6 @@ open class PointerControl: NSControl {
     }
     public func refreshPointer() { showPointer(hovering: hovering, pressed: pressed) }
 
-    override open func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, tracksAlways ? .activeAlways : .activeInActiveApp)
-    }
     override open func mouseEntered(with event: NSEvent) {
         hovering = true
         onHover?(true)

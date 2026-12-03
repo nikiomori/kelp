@@ -31,11 +31,7 @@ final class DatabaseCompareTab: KelpKit.TabContent {
         heading.lineBreakMode = .byTruncatingMiddle
         copy.isEnabled = false
         let bar = Bar.content([heading], [copy], stretching: heading)
-        let column = NSStackView(views: [bar, grid.area])
-        column.orientation = .vertical
-        column.spacing = 0
-        for part in [bar, grid.area] { part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
-        view.pin(column)
+        view.pin(bars(bar, grid.area))
         loading.place(in: grid.area)
         empty.place(in: grid.area)
         read()

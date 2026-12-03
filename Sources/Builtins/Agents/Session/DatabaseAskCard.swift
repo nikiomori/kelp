@@ -57,10 +57,7 @@ final class DatabaseAskCard: NSView {
         head.spacing = Metrics.gap
         let buttons = NSStackView(views: [showButton, NSView(), deny, allow])
         buttons.spacing = Metrics.gapWide
-        let stack = NSStackView(views: [head, riskLine, sql, preview, detail, buttons])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.gap
+        let stack = NSStackView.column([head, riskLine, sql, preview, detail, buttons], spacing: Metrics.gap)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
         for view in [head, riskLine, sql, detail, buttons] {

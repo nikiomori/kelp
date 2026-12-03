@@ -357,10 +357,7 @@ struct DatabasePanelRows {
     }
 
     private func stack(_ views: [NSView]) -> NSStackView {
-        let column = NSStackView(views: views)
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = Metrics.lineGap
+        let column = NSStackView.column(views, spacing: Metrics.lineGap)
         column.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return column
     }

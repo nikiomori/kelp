@@ -151,7 +151,7 @@ final class DatabaseImportPane: NSObject, NSTableViewDataSource, NSTableViewDele
             item.known
                 ? String(localized: "Kelp has it already")
                 : (parts + [item.note].compactMap { $0 }).joined(separator: " · "))
-        let words = DatabaseSheet.column([name, detail], spacing: Metrics.lineGap)
+        let words = NSStackView.column([name, detail], spacing: Metrics.lineGap)
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         var views: [NSView] = [check, NSImageView(image: DatabaseLook.badge(db.engine, size: 16)), words, NSView()]
         if let chip = DatabaseLook.stageChip(db) { views.append(chip) }

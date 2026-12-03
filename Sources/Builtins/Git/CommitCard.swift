@@ -104,6 +104,9 @@ final class CommitCardView: NSView {
         remotes: Set<String> = [], picture: NSImage?
     ) {
         super.init(frame: .zero)
+        // The card is never key, because it would take focus from the editor. So the pointer is tracked while the
+        // app is in the back too.
+        trackPointer(.activeAlways)
         let size = TextSize.of(18)
         avatar.image = picture ?? IconTile.person(commit.author, size: size)
         avatar.imageScaling = .scaleProportionallyUpOrDown
@@ -155,10 +158,7 @@ final class CommitCardView: NSView {
         rows.append(Self.meta(commit, avatar: avatar))
         rows.append(Self.footer(commit, details: commitDetails))
         rows.append(actions())
-        let stack = NSStackView(views: rows)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.gapWide
+        let stack = NSStackView.column(rows, spacing: Metrics.gapWide)
         stack.setCustomSpacing(10, after: line)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)   // a popover's 12
@@ -174,13 +174,6 @@ final class CommitCardView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    // The card is never key, because it would take focus from the editor. So the pointer is tracked while the app is
-    // in the back too.
-    private var area: NSTrackingArea?
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeAlways)
-    }
     override func mouseEntered(with event: NSEvent) { onInside?(true) }
     override func mouseExited(with event: NSEvent) { onInside?(false) }
 
@@ -189,9 +182,7 @@ final class CommitCardView: NSView {
     private static func header(_ subject: CommitSubject, merge: Bool, unpushed: Bool, pull: String?) -> NSView? {
         var views: [NSView] = []
         if let mark = CommitCell.mark(subject, merge: merge) {
-            let icon = NSImageView(image: .symbol(mark, size: Metrics.iconSmall))
-            icon.symbolConfiguration = .chrome(Metrics.iconSmall)
-            icon.contentTintColor = .secondaryLabelColor
+            let icon = SectionList.symbol(mark)()
             let kind =
                 subject.type.map { [$0, subject.scope].compactMap { $0 }.joined(separator: " · ") }
                 ?? String(localized: "Merge commit")

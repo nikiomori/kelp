@@ -72,13 +72,11 @@ final class PublishSheet: NSObject, NSTextFieldDelegate {
         taken.textColor = .textRed
         taken.isHidden = true
         privately.state = .on
-        let seen = NSStackView(views: [
-            choice(privately, String(localized: "You choose who can see it")),
-            choice(publicly, String(localized: "Anyone on the internet can see it"))
-        ])
-        seen.orientation = .vertical
-        seen.alignment = .leading
-        seen.spacing = Metrics.gap
+        let seen = NSStackView.column(
+            [
+                choice(privately, String(localized: "You choose who can see it")),
+                choice(publicly, String(localized: "Anyone on the internet can see it"))
+            ], spacing: Metrics.gap)
         note.font = .ui(TextSize.caption)
         note.textColor = .secondaryLabelColor
         spinner.isHidden = true
@@ -102,10 +100,7 @@ final class PublishSheet: NSObject, NSTextFieldDelegate {
         let words = NSTextField(labelWithString: line)
         words.font = .ui(TextSize.caption)
         words.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [button, words])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.lineGap
+        let stack = NSStackView.column([button, words], spacing: Metrics.lineGap)
         // The line starts where the button's title does, past its circle.
         let indent = button.cell?.titleRect(forBounds: NSRect(origin: .zero, size: button.intrinsicContentSize)).minX
         stack.setCustomSpacing(Metrics.lineGap, after: button)

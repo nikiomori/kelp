@@ -30,10 +30,7 @@ final class CommandOutput: NSViewController {
         said.textColor = agentCommand.outcome == .failed ? .textRed : .secondaryLabelColor
         said.maximumNumberOfLines = 2   // a sentence isn't cut in the middle: it takes a second line
         said.preferredMaxLayoutWidth = title.preferredMaxLayoutWidth
-        let text = NSStackView(views: [title, said])
-        text.orientation = .vertical
-        text.alignment = .leading
-        text.spacing = Metrics.lineGap
+        let text = NSStackView.column([title, said], spacing: Metrics.lineGap)
         text.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.gapWide, right: Metrics.inset)
         text.setHuggingPriority(.required, for: .vertical)

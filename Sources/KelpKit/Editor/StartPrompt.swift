@@ -31,14 +31,9 @@ final class StartPrompt: NSView, NSTextViewDelegate {
     init(placeholder: String, accessibilityLabel: String) {
         super.init(frame: .zero)
         let font = NSFont.ui(TextSize.heading)
-        text.font = font
-        text.isRichText = false
-        text.allowsUndo = true
+        text.plain(font: font, inset: .zero)
         text.drawsBackground = false
-        text.textContainerInset = .zero
         text.textContainer?.lineFragmentPadding = 0
-        text.isAutomaticQuoteSubstitutionEnabled = false
-        text.isAutomaticDashSubstitutionEnabled = false
         text.delegate = self
         text.setAccessibilityLabel(accessibilityLabel)
         scroll.documentView = text

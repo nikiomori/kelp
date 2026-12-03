@@ -33,7 +33,6 @@ public final class ListRowView: NSTableRowView {
             needsLayout = true
         }
     }
-    private var area: NSTrackingArea?
     private let inset: CGFloat, radius: CGFloat, selection: NSColor?, tracking: NSTrackingArea.Options
     private let lights: (ListRowView) -> Bool
 
@@ -47,6 +46,7 @@ public final class ListRowView: NSTableRowView {
         self.tracking = tracking
         self.lights = lights
         super.init(frame: .zero)
+        trackPointer(tracking)
     }
     public required init?(coder: NSCoder) { fatalError() }
 
@@ -66,10 +66,6 @@ public final class ListRowView: NSTableRowView {
         }
     }
 
-    override public func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, tracking)
-    }
     override public func mouseEntered(with event: NSEvent) { setHovering(true) }
     override public func mouseExited(with event: NSEvent) { setHovering(false) }
     private func setHovering(_ on: Bool) {
