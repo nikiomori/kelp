@@ -10,9 +10,9 @@ import SwiftUI
 /// is named beside the name, with the time the first resets if that is within 12 hours, and each bar has a tick where
 /// an even pace would have it by now. On hover it shows that agent's limits, each with its bar and reset. When only one
 /// row is shown, the hover card lists every agent's limits. The foot's right-click menu hides an agent's row.
-/// The numbers come from the agents' own /usage screens (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor; the
-/// daemon reads them) and from Codex's app server (or its session logs, when they are newer). Agents that don't report
-/// limits aren't listed.
+/// The numbers come from the agents' own /usage screens (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor,
+/// oh-my-pi; the daemon reads them) and from Codex's app server (or its session logs, when they are newer). Agents that
+/// don't report limits aren't listed.
 struct UsageView: View {
     struct Line: Equatable {   // `used` is a share from 0 to 1
         var label: String
