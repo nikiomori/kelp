@@ -22,8 +22,6 @@ final class TaskCell: NSView, Hoverable {
     private var hovering = false { didSet { showButtons() } }
     private var offersRun = false
     var onToggle: (_ cancel: Bool) -> Void = { _ in }
-    var onRun: () -> Void = {}
-    var onMenu: (NSView) -> Void = { _ in }
 
     init() {
         super.init(frame: .zero)
@@ -39,10 +37,6 @@ final class TaskCell: NSView, Hoverable {
         for label in [name, line, word] { label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
         word.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         face.imageScaling = .scaleProportionallyUpOrDown
-        run.target = self
-        run.action = #selector(runClicked)
-        more.target = self
-        more.action = #selector(moreClicked)
         let words = NSStackView(views: [name, line])
         words.orientation = .vertical
         words.alignment = .leading
@@ -80,11 +74,11 @@ final class TaskCell: NSView, Hoverable {
             agent: app.catalog.name(TaskActions.lastAgent(app)),
             icon: { app.catalog.icon($0, size: Metrics.iconSmall) })
         onToggle = { cancel in cancel ? TaskActions.set(app, row, .cancelled) : TaskActions.toggle(app, row) }
-        onRun = { TaskActions.run(app, row) }
-        onMenu = { view in
+        run.onClick = { TaskActions.run(app, row) }
+        more.onClick = { [weak self] in
             let menu = NSMenu()
             if let fill { fill(menu) } else { TaskActions.fill(menu, app, row) }
-            view.popUpMenuBelow(menu)
+            self?.more.popUpMenuBelow(menu)
         }
     }
 
@@ -131,8 +125,6 @@ final class TaskCell: NSView, Hoverable {
         let cancel = NSApp.currentEvent?.modifierFlags.contains(.option) == true
         onToggle(cancel)
     }
-    @objc private func runClicked() { onRun() }
-    @objc private func moreClicked() { onMenu(more) }
 
     /// In a list the row tells the cell where the pointer is (`ListRowView`), and asks again as the list scrolls under
     /// a still pointer. A board's card has no row, so there the cell follows the pointer itself.
