@@ -174,7 +174,7 @@ extension OneAtATime {
         #expect(row.plate.cornerRadius == row.plate.bounds.height / 2)   // a round plate
         let before = places(), avatars = row.avatars
         #expect(before.count == 3)   // two avatars and "+"
-        row.avatars[1].performClick(nil)
+        click(row.avatars[1])
         await turn()
         #expect(app.arrangement.shownProfile == work.id)
         #expect(listed(vc) == ["p:r2"])
@@ -220,7 +220,7 @@ extension OneAtATime {
             }
         }
         func ghosts() -> Int { list.subviews.filter { $0 is NSImageView }.count }
-        row.avatars[1].performClick(nil)
+        click(row.avatars[1])
         await turn()
         #expect(listed(vc) == ["p:r2"])
         #expect(faded() == [] && ghosts() == 0)
@@ -355,7 +355,7 @@ extension OneAtATime {
             await turn()
             vc.view.layoutSubtreeIfNeeded()
             let row = vc.profileRow
-            row.avatars[1].performClick(nil)
+            click(row.avatars[1])
             await turn()
             #expect(row.plate.frame == row.capsule.convert(row.avatars[1].bounds, from: row.avatars[1]), "\(reduced)")
             #expect((row.plate.animation(forKey: "glide") != nil) == !reduced, "\(reduced)")

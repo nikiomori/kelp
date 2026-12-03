@@ -261,6 +261,15 @@ import Testing
     #expect(count == 25, "sleeps in the tests: wait for the event instead (`waitFor`), or lower the count")
 }
 
+/// A test clicks a button with `click(_:)`, never `performClick`: its highlight runs AppKit's own event loop, after
+/// which an event from the window server stops the test's main run loop, and the test process quits there with exit
+/// code 0 and no summary. On main from 2026-11-29, a third of the one-at-a-time app tests ran neither locally nor in CI
+/// that way.
+@Test func testsClickWithoutAppKitsEventLoop() throws {
+    let found = sources(["Tests"]).filter { codeOnly($0.text).contains(".performClick(") }.map(\.path)
+    #expect(found == [], "click(_:) instead: \(found)")
+}
+
 /// A test's limit grows with its waits (`.timeLimit(minutes:)` from TestSupport): a fixed one beside waits stretched by
 /// KELP_TEST_SLOW failed CI runs whose waits all held.
 @Test func testLimitsGrowWithTheirWaits() throws {
