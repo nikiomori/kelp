@@ -182,8 +182,7 @@ extension OneAtATime {
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             let cell = try foldedRow(vc, o, width: 280)
             #expect(marks(cell).logos == 0 && marks(cell).words == "2")
-            try #require(cell.stack.subviews.compactMap { $0 as? PointerButton }.first { $0.title == "2" })
-                .performClick(nil)
+            click(try #require(cell.stack.subviews.compactMap { $0 as? PointerButton }.first { $0.title == "2" }))
             #expect(o.numberOfRows > 1)
         }
     }

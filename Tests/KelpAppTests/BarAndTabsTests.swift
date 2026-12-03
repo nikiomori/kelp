@@ -226,7 +226,8 @@ extension OneAtATime {
             button.imagePosition = .noImage
         }
         bar.layoutSubtreeIfNeeded()
-        #expect(abs(push.frame.minX - pull.frame.maxX - Metrics.iconGap) < 0.5, "\(row): \(pull.frame) \(push.frame)")
-        #expect(abs(more.frame.minX - push.frame.maxX - Metrics.iconGap) < 0.5, "\(row): \(push.frame) \(more.frame)")
+        // Within half a point, as a 1x screen (CI's) places them: 1.5 pt apart there, never overlapping.
+        #expect(abs(push.frame.minX - pull.frame.maxX - Metrics.iconGap) <= 0.5, "\(row): \(pull.frame) \(push.frame)")
+        #expect(abs(more.frame.minX - push.frame.maxX - Metrics.iconGap) <= 0.5, "\(row): \(push.frame) \(more.frame)")
     }
 }

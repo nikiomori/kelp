@@ -42,7 +42,7 @@ extension OneAtATime {
             let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
             cell.update()
             #expect(!cell.muted.isHidden)
-            cell.muted.performClick(nil)
+            click(cell.muted)
             #expect(vc.app.arrangement.mutedUntil(["r1"]) == nil)
         }
     }

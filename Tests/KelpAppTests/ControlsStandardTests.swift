@@ -35,7 +35,7 @@ extension OneAtATime {
         let caseToggle = TextToggle("Aa", tip: "Match Case") { options.toggle() }
         let rows: [(name: String, button: NSButton, turnOn: () -> Void)] = [
             ("Design Mode", browser.designButton, { browser.toggleDesign() }),
-            ("Hide Whitespace", diff.spaceToggle, { diff.spaceToggle.performClick(nil) }),
+            ("Hide Whitespace", diff.spaceToggle, { click(diff.spaceToggle) }),
             ("Match Case", caseToggle, { caseToggle.isOn = true })
         ]
         for row in rows {

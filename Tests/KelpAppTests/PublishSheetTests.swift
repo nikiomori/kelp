@@ -41,7 +41,7 @@ func theBranchPopoverSaysARepositoryIsntOnGitHub(commits: Int, line: String) {
         #expect(sheet.publish.keyEquivalent == "\r")
         let view = try #require(sheet.panel.contentView)
         #expect(texts(view).contains("Creates github.com/ada/repo, adds it as origin and pushes main."))
-        sheet.publicly.performClick(nil)
+        click(sheet.publicly)
         #expect(sheet.privately.state == .off && sheet.publicly.state == .on)
         sheet.owner.selectItem(withTitle: "acme-labs")
         sheet.owner.sendAction(sheet.owner.action, to: sheet.owner.target)

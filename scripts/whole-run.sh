@@ -1,0 +1,18 @@
+#!/bin/bash
+# Runs a test command (scripts/whole-run.sh swift test …) and fails when a test run ended before its summary. A test
+# process that quits midway with exit code 0 (its main run loop stopped: see `testsClickWithoutAppKitsEventLoop`)
+# otherwise passes, with the tests after that point never run and the failures before it untold.
+set -o pipefail
+log=$(mktemp)
+"$@" 2>&1 | tee "$log"
+status=$?
+# Whole lines only: a test's own arguments can quote them.
+started=$(grep -cE '^[^ ]+ Test run started\.' "$log")
+ended=$(grep -cE '^[^ ]+ Test run with [0-9]+ tests? ' "$log")
+rm -f "$log"
+if [ "$started" != "$ended" ]; then
+    echo "::error::$((started - ended)) of $started test runs ended before their summary:" \
+        "the tests after that point didn't run"
+    [ "$status" = 0 ] && status=1
+fi
+exit "$status"
