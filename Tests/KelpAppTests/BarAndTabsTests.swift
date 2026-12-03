@@ -194,3 +194,23 @@ extension OneAtATime {
         _ = window
     }
 }
+
+/// Pull and Push get their arrows and counts after the bar is made, and their squares still stand `iconGap` apart, as
+/// ⋯'s does after Push. Spaced once, while they were empty, the arrows stood 2 pt apart and the squares overlapped.
+@MainActor @Test func iconButtonsStayApartWhenTheirTitlesChange() {
+    let pull = IconButton(nil, tip: "Pull") {}, push = IconButton(nil, tip: "Push") {}
+    let more = IconButton(.symbol("ellipsis.circle"), tip: "More Actions") {}
+    let bar = Bar.panel([NSTextField(labelWithString: "main")], [pull, push, more])
+    bar.frame = NSRect(x: 0, y: 0, width: 300, height: Metrics.panelHeader)
+    bar.layoutSubtreeIfNeeded()
+    let cases: [(pull: Int?, push: Int?)] = [(nil, 219), (3, 12), (nil, nil)]
+    for row in cases {
+        for (button, arrow, count) in [(pull, "arrow.down", row.pull), (push, "arrow.up", row.push)] {
+            button.attributedTitle = .signed(arrow, count, size: TextSize.row, color: .labelColor)
+            button.imagePosition = .noImage
+        }
+        bar.layoutSubtreeIfNeeded()
+        #expect(abs(push.frame.minX - pull.frame.maxX - Metrics.iconGap) < 0.5, "\(row): \(pull.frame) \(push.frame)")
+        #expect(abs(more.frame.minX - push.frame.maxX - Metrics.iconGap) < 0.5, "\(row): \(push.frame) \(more.frame)")
+    }
+}

@@ -45,8 +45,8 @@ import WorkbenchKit
 
 /// A tag in the history graph is grey: orange is for what waits for you.
 @MainActor @Test func aTagInTheHistoryIsGrey() {
-    let labels = CommitCell.labels(["HEAD -> main", "tag: v1.0"])
-    #expect(labels.first { $0.0 == "v1.0" }?.1 == NSColor.secondaryLabelColor)
+    let labels = CommitCell.labels(["HEAD -> main", "tag: v1.0"], remotes: [])
+    #expect(labels.first { $0.text == "v1.0" }?.color == NSColor.secondaryLabelColor)
 }
 
 /// A review comment's row says a sent or resolved state in words, and draws no emoji or bracketed raw value.

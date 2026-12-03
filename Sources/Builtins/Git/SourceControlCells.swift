@@ -5,15 +5,21 @@ import Core
 import DesignKit
 import KelpKit
 
-/// A row's inline actions, shown under the pointer where they keep their room (`HoverActions`). A reused row shows
-/// another file's actions, so the buttons run what the row shows now, and are made again only when the buttons
+/// A row's inline actions (`HoverActions`), shown under the pointer only, where they take their room: at rest the row's
+/// words have it all, because in a narrow panel three buttons' room left a file's name four letters. A reused row
+/// shows another file's actions, so the buttons run what the row shows now, and are made again only when the buttons
 /// themselves differ.
 @MainActor
 private final class RowActions: HoverActions {
     private var actions: [RowAction] = []
+    /// Shows the actions while the pointer is on the row, and gives their room back when it goes.
+    func show(hovering on: Bool) {
+        shown = on
+        isHidden = actions.isEmpty || !on
+    }
     func show(_ new: [RowAction]) {
         defer { actions = new }
-        isHidden = new.isEmpty   // a row without actions keeps no room for them
+        isHidden = new.isEmpty || !shown
         guard new.map(\.symbol) != actions.map(\.symbol) || new.map(\.title) != actions.map(\.title) else { return }
         arrangedSubviews.forEach { $0.removeFromSuperview() }
         for index in new.indices {
@@ -52,7 +58,7 @@ final class SectionCell: NSTableCellView, Hoverable {
     private let actions = RowActions()
     private let detailField = NSTextField(labelWithString: "")
     private let heading: SectionHeading
-    private var shown = (title: "", count: Int?.none), open = true
+    private var shown = (title: "", count: Int?.none), open = true, hasDetail = false
     /// Whether the section is open. Setting it turns the chevron from what it showed.
     var expanded: Bool {
         get { open }
@@ -103,19 +109,24 @@ final class SectionCell: NSTableCellView, Hoverable {
         open = expanded
         heading.show(title, count: count, open: expanded)
         detailField.attributedStringValue = detail ?? NSAttributedString()
-        detailField.isHidden = detail == nil
+        hasDetail = detail != nil
         actions.show(rowActions)
-        // Ending on its actions, the row ends them at a bar's inset, as a list row's do; words end at the panel's.
-        heading.trailingInset = detail == nil && !rowActions.isEmpty ? Metrics.insetTrailing : Metrics.inset
         busy = false
         hovering = false
-        actions.shown = false
+        showActions(false)
         toolTip = nil
     }
     func setHover(_ on: Bool) {
         hovering = on
         guard !busy else { return }
-        actions.shown = on
+        showActions(on)
+    }
+    /// Under the pointer the actions take the place of the counts ("+120 −30"), which have the room at rest. Ending on
+    /// its actions, the row ends them at a bar's inset, as a list row's do; words end at the panel's.
+    private func showActions(_ on: Bool) {
+        actions.show(hovering: on)
+        detailField.isHidden = !hasDetail || !actions.isHidden
+        heading.trailingInset = actions.isHidden ? Metrics.inset : Metrics.insetTrailing
     }
     private var hovering = false
     /// True while the section's first action is at work (the graph's Refresh). A spinner takes its place, and stays
@@ -124,7 +135,7 @@ final class SectionCell: NSTableCellView, Hoverable {
         didSet {
             guard busy != oldValue else { return }
             (actions.arrangedSubviews.first as? IconButton)?.busy = busy
-            if !busy, !hovering { setHover(false) } else { actions.shown = true }
+            if !busy, !hovering { setHover(false) } else { showActions(true) }
         }
     }
 }
@@ -175,12 +186,16 @@ final class FileCell: NSTableCellView, Hoverable {
         alphaValue = 1   // a discarded file's row was faded out (`fadeRows`)
         path = fileChange.path
         actions.show(rowActions)
-        actions.shown = false
+        setHover(false)
         icon.image = image
         let fileName = (fileChange.path as NSString).lastPathComponent
         if letter.0 == "D" {
+            // Styled text drops the field's line break mode: without its own, a deleted file's name wrapped in the row.
+            let middle = NSMutableParagraphStyle()
+            middle.lineBreakMode = .byTruncatingMiddle
             name.attributedStringValue = NSAttributedString(
-                string: fileName, attributes: [.strikethroughStyle: 1, .font: NSFont.ui(TextSize.row)])
+                string: fileName,
+                attributes: [.strikethroughStyle: 1, .font: NSFont.ui(TextSize.row), .paragraphStyle: middle])
         } else {
             name.stringValue = fileName
         }
@@ -216,7 +231,11 @@ final class FileCell: NSTableCellView, Hoverable {
         graph.frame = NSRect(x: GraphView.leading, y: 0, width: through.width, height: max(bounds.height, 22))
         graph.needsDisplay = true
     }
-    func setHover(_ on: Bool) { actions.shown = on }
+    /// Under the pointer the row's actions come in where its folder was.
+    func setHover(_ on: Bool) {
+        actions.show(hovering: on)
+        dir.isHidden = !actions.isHidden
+    }
 }
 
 final class NoteCell: NSTableCellView {

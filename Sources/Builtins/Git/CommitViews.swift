@@ -4,12 +4,19 @@ import Core
 import DesignKit
 import KelpKit
 
+/// Where a commit stands to the branch checked out: in it, coming with a pull from `from` (a remote, "origin"), or
+/// another branch's, which neither a pull nor a push moves.
+enum CommitPlace: Equatable {
+    case branch, incoming(from: String), elsewhere
+}
+
 /// A commit's row in the graph. Its views are made once, and `show` sets everything it shows, because the outline
 /// hands a row that scrolled away to the commit scrolling in.
 final class CommitCell: NSTableCellView, Hoverable {
     private static let markColumn: CGFloat = 13   // a commit's mark
     static let id = NSUserInterfaceItemIdentifier("scm.commit")
-    private let subject = NSTextField(labelWithString: ""), up = NSImageView(), graph = GraphView()
+    private let subject = NSTextField(labelWithString: ""), up = NSImageView(), down = NSImageView()
+    private let graph = GraphView()
     /// The red "!" before the words of a breaking change ("feat!:").
     private let bang = NSTextField(labelWithString: "!"), mark = NSImageView()
     private let scope = NSTextField(labelWithString: ""), date = NSTextField(labelWithString: "")
@@ -26,8 +33,8 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// The height of the commit's line. A commit with a branch or tag has them on a second line under it.
     static var lineHeight: CGFloat { TextSize.of(Metrics.row) }
-    static func height(_ refs: [String]) -> CGFloat {
-        labels(refs).isEmpty ? lineHeight : TextSize.of(Metrics.rowTwoLine)
+    static func height(_ refs: [String], remotes: Set<String>) -> CGFloat {
+        labels(refs, remotes: remotes).isEmpty ? lineHeight : TextSize.of(Metrics.rowTwoLine)
     }
 
     /// The scope, shown while the row can spare the room. In a narrow panel the subject keeps it.
@@ -66,7 +73,11 @@ final class CommitCell: NSTableCellView, Hoverable {
         up.symbolConfiguration = .chrome(Metrics.iconTiny)
         up.contentTintColor = .secondaryLabelColor
         up.toolTip = String(localized: "Not pushed yet")
-        for view in [mark, bang, subject, NSView(), scope, up, date] { row.addArrangedSubview(view) }
+        // A commit a pull would bring gets the arrow the other way.
+        down.image = .symbol("arrow.down", String(localized: "Not pulled yet"))
+        down.symbolConfiguration = .chrome(Metrics.iconTiny)
+        down.contentTintColor = .textBlue
+        for view in [mark, bang, subject, NSView(), scope, up, down, date] { row.addArrangedSubview(view) }
         row.spacing = Metrics.gap
         row.alignment = .centerY
         row.setCustomSpacing(2, after: bang)
@@ -92,10 +103,12 @@ final class CommitCell: NSTableCellView, Hoverable {
     required init?(coder: NSCoder) { fatalError() }
 
     /// `pushed` is nil without a remote, and a commit not pushed yet has an arrow before its time. A commit that just
-    /// reached the remote (`landsAfter`) starts as it was and lands after that many seconds.
+    /// reached the remote (`landsAfter`) starts as it was and lands after that many seconds. A commit a pull would
+    /// bring is blue with an arrow down, and another branch's is grey, so the branch checked out reads first.
+    /// `remotes` are the remote branches, whose labels get a cloud.
     func show(
         _ commit: GraphCommit, graphWidth width: CGFloat, isHead: Bool, pushed: Bool?, landsAfter delay: Double? = nil,
-        arrivesAfter arrival: Double? = nil
+        arrivesAfter arrival: Double? = nil, place: CommitPlace = .branch, remotes: Set<String> = []
     ) {
         shown += 1
         let ticket = shown, parsedSubject = CommitSubject(commit.subject), unpushed = pushed == false
@@ -113,6 +126,10 @@ final class CommitCell: NSTableCellView, Hoverable {
         graphWidth?.constant = width
         subject.stringValue = parsedSubject.text
         subject.font = .ui(TextSize.row, weight: isHead ? .medium : .regular)   // 600 is kept for news
+        let pull = Self.pullWords(place)
+        subject.textColor = pull != nil ? .textBlue : place == .elsewhere ? .secondaryLabelColor : .labelColor
+        down.isHidden = pull == nil
+        down.toolTip = pull
         bang.isHidden = !parsedSubject.breaking
         let typeMark = Self.mark(parsedSubject, merge: commit.parents.count > 1)
         mark.image = typeMark.map { .symbol($0, parsedSubject.type ?? String(localized: "Merge commit")) }
@@ -125,13 +142,19 @@ final class CommitCell: NSTableCellView, Hoverable {
                 if self?.shown == ticket { self?.land() }
             }
         }
-        showBadges(commit.refs)
+        showBadges(commit.refs, remotes: remotes)
         // The card (CommitCard) shows all this to the pointer, and VoiceOver reads it here.
         let when = Date(timeIntervalSince1970: commit.date).formatted(date: .abbreviated, time: .shortened)
         setAccessibilityHelp(
             "\(commit.subject)\n\n\(commit.author) · \(when)\n\(commit.hash.prefix(10))"
                 + (commit.refs.isEmpty ? "" : "\n" + commit.refs.joined(separator: ", "))
-                + (unpushed ? "\n" + String(localized: "Not pushed yet") : ""))
+                + (unpushed ? "\n" + String(localized: "Not pushed yet") : "") + (pull.map { "\n" + $0 } ?? ""))
+    }
+
+    /// What a commit a pull would bring says: "On origin, not pulled yet". Nil for any other.
+    static func pullWords(_ place: CommitPlace) -> String? {
+        guard case .incoming(let remote) = place else { return nil }
+        return String(localized: "On \(remote), not pulled yet")
     }
 
     /// Stops what the row did for the commit it showed before: its arrival, or its arrow's landing or pulse.
@@ -144,11 +167,11 @@ final class CommitCell: NSTableCellView, Hoverable {
     }
 
     /// The branches and tags go on the second line, so the commit's own line is the same with or without them.
-    private func showBadges(_ refs: [String]) {
+    private func showBadges(_ refs: [String], remotes: Set<String>) {
         if refs != self.refs {
             self.refs = refs
             badges.forEach { $0.removeFromSuperview() }
-            badges = Self.badges(refs)
+            badges = Self.badges(refs, remotes: remotes)
             for badge in badges { refsRow.addArrangedSubview(badge) }
         }
         refsRow.isHidden = badges.isEmpty
@@ -210,45 +233,47 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// The first branch or tag, then how many more (their names in its tooltip). In the commit's line they leave the
     /// words their room.
-    static func badges(_ refs: [String]) -> [NSView] {
-        let out = labels(refs)
+    static func badges(_ refs: [String], remotes: Set<String>) -> [NSView] {
+        let out = labels(refs, remotes: remotes)
         var views: [NSView] = out.prefix(1).map {
-            let badge = Badge(text: $0.0, color: $0.1, strong: $0.2)
+            let badge = Badge($0)
             // On its own line the name has the row's width; only a name longer than that ends in "…".
             badge.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return badge
         }
         if out.count > 1 {
-            let more = Badge(text: "+\(out.count - 1)", color: .secondaryLabelColor, strong: false)
-            more.toolTip = out.dropFirst().map(\.0).joined(separator: "\n")
+            let more = Badge(RefLabel(text: "+\(out.count - 1)", color: .secondaryLabelColor))
+            more.toolTip = out.dropFirst().map(\.text).joined(separator: "\n")
             views.append(more)
         }
         return views
     }
 
-    /// Local branches and tags (HEAD's branch first). A remote ref shows only when there is no local branch of that
-    /// name. The branches in `emphasis` are drawn stronger, because with Graphite the accent's grey was the remote's
-    /// and "main" read as "origin/main".
-    static func labels(_ refs: [String]) -> [(String, NSColor, Bool)] {
-        var out: [(String, NSColor, Bool)] = []
+    /// Local branches and tags (HEAD's branch first), and the remote branches `remotes` names, with a cloud before
+    /// them. A branch with a slash is told by that list, not by the slash, which drew "wfix5/all" as a remote's. A
+    /// remote ref shows only when there is no local branch of that name. The branches in `emphasis` are drawn
+    /// stronger, because with Graphite the accent's grey was the remote's and "main" read as "origin/main".
+    static func labels(_ refs: [String], remotes: Set<String>) -> [RefLabel] {
+        var out: [RefLabel] = []
         let locals = Set(
             refs.compactMap { r -> String? in
                 if r.hasPrefix("HEAD -> ") { return String(r.dropFirst(8)) }
-                return r.hasPrefix("tag: ") || r.contains("/") || r == "HEAD" ? nil : r
+                return r.hasPrefix("tag: ") || remotes.contains(r) || r == "HEAD" ? nil : r
             })
         for ref in refs where !ref.hasSuffix("/HEAD") {   // origin/HEAD only repeats origin/main
             if ref.hasPrefix("HEAD -> ") {
-                out.insert((String(ref.dropFirst(8)), .emphasis, true), at: 0)
+                out.insert(RefLabel(text: String(ref.dropFirst(8)), color: .emphasis, strong: true), at: 0)
             } else if ref == "HEAD" {
-                out.insert(("HEAD", .emphasis, true), at: 0)
+                out.insert(RefLabel(text: "HEAD", color: .emphasis, strong: true), at: 0)
             } else if ref.hasPrefix("tag: ") {
-                out.append((String(ref.dropFirst(5)), .secondaryLabelColor, false))   // orange is for what waits for you
-            } else if ref.contains("/") {
+                // orange is for what waits for you
+                out.append(RefLabel(text: String(ref.dropFirst(5)), color: .secondaryLabelColor))
+            } else if remotes.contains(ref) {
                 if !locals.contains(String(ref.drop { $0 != "/" }.dropFirst())) {
-                    out.append((ref, .secondaryLabelColor, false))
+                    out.append(RefLabel(text: ref, color: .secondaryLabelColor, remote: true))
                 }
             } else {
-                out.append((ref, .emphasis, false))
+                out.append(RefLabel(text: ref, color: .emphasis))
             }
         }
         return out
@@ -266,40 +291,6 @@ final class CommitCell: NSTableCellView, Hoverable {
                 ? date.formatted(.dateTime.month(.abbreviated).day())
                 : date.formatted(.dateTime.month(.abbreviated).day().year())
         }
-    }
-}
-
-/// A small rounded label for a branch or tag.
-final class Badge: NSView {
-    private let text: NSAttributedString
-    private let color: NSColor
-    init(text: String, color: NSColor, strong: Bool) {
-        self.color = color
-        let middle = NSMutableParagraphStyle()
-        middle.lineBreakMode = .byTruncatingMiddle   // a branch is cut in the middle, as Finder cuts a name
-        self.text = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: NSFont.ui(TextSize.micro, weight: strong ? .semibold : .medium),
-                .foregroundColor: color, .paragraphStyle: middle
-            ])
-        super.init(frame: .zero)
-        setContentCompressionResistancePriority(.init(300), for: .horizontal)
-        toolTip = text
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    /// The chip grows with Text size, as the words in it do.
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: min(ceil(text.size().width) + 2 * Metrics.gap, 110), height: TextSize.of(16))
-    }
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.fillTint(color).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: Metrics.radiusXS, yRadius: Metrics.radiusXS).fill()
-        let width = bounds.width - 2 * Metrics.gap
-        text.draw(
-            with: NSRect(
-                x: Metrics.gap, y: (bounds.height - text.size().height) / 2, width: width, height: text.size().height),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 }
 
