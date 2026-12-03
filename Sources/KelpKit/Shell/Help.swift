@@ -58,9 +58,9 @@ package enum Help {
                 group shows the logos of the chats that are at work or wait for you, each with its mark in a corner.
 
                 **Limits** at the bottom: a ring per agent — how full its fullest limit is (orange from 70 %, red from \
-                90 %), read from the agents' own /usage (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor) and \
-                Codex’s logs. Hover or click for every limit and when it resets. Settings › Agents › Show plan limits \
-                turns it off.
+                90 %), read from the agents' own /usage (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor, \
+                oh-my-pi) and Codex’s logs. Hover or click for every limit and when it resets. Settings › Agents › \
+                Show plan limits turns it off.
                 """)
     }
 

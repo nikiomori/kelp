@@ -512,6 +512,10 @@ extension AppOfItsOwn {
     /// VoiceOver reads a section's header as a button that says whether a press expands or collapses it, as a
     /// `SectionHeading` does, and its press folds the section as a click does.
     @Test func aSectionsHeaderIsAButtonToVoiceOver() async throws {
+        // The press folds Changes in the defaults, which the tests after this one read.
+        let kept = UserDefaults.standard.object(forKey: "scm.collapsed")
+        defer { UserDefaults.standard.set(kept, forKey: "scm.collapsed") }
+        UserDefaults.standard.removeObject(forKey: "scm.collapsed")
         let rig = try await AppRig(files: ["kept.txt": "a\n"])
         defer { rig.done() }
         try rig.write("kept.txt", "b\n")

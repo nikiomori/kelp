@@ -24,6 +24,22 @@ import Testing
             && l.secondaryUsedPercent == 2)
 }
 
+/// A ChatGPT plan used in oh-my-pi is read from `omp usage --json` for that provider, which prints and quits as
+/// Claude's `-p /usage` does; what omp writes to stderr comes along and is left out.
+@Test func ompsChatGPTPlanComesFromItsUsageCommand() throws {
+    let probe = try #require(AgentUsage.planProbes.first { $0.agent == "omp" })
+    let fake = tmp().appendingPathComponent("omp")
+    try #"""
+    #!/bin/bash
+    [ "$1" = usage ] && [[ " $* " == *" --json "* && " $* " == *" --provider openai-codex "* ]] || exit 1
+    echo '{"reports":[{"limits":[{"id":"openai-codex:primary","window":{"durationMs":18000000},"amount":{"used":14,"unit":"percent"}}]}]}'
+    echo 'warning: a newer omp is out' >&2
+    """#.write(to: fake, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+    let printed = try #require(Subprocess.printed([fake.path] + probe.printArgs, path: "/usr/bin:/bin", timeout: 10))
+    #expect(probe.parse(printed) == [.init(kind: "session", percent: 14, resets: nil)])
+}
+
 /// The app server's reading is the default account's: when the default logged none, it comes first and a profile's
 /// reading stays (it used to take the profile's place).
 @Test func codexAppServerLimitsAreTheDefaultAccounts() async throws {

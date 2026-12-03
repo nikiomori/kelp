@@ -104,8 +104,8 @@ extension AppOfItsOwn {
         try #require(vc.diffs.count == 2)
         let box = vc.viewedBox(0)
         box.state = .on
-        box.performClick(nil)
-        box.performClick(nil)   // a click flips it: off, then on again
+        click(box)
+        click(box)   // a click flips it: off, then on again
         #expect(vc.status.stringValue.contains("1 of 2 left"))
         #expect(try await waitFor { !rig.app.uiState.strings(ViewedFiles.key(rig.workspace.id)).isEmpty })
         #expect(rig.app.uiState.strings(ViewedFiles.key(rig.workspace.id)).count == 1)
@@ -133,7 +133,7 @@ extension AppOfItsOwn {
             return
         }
         let button = try #require(vc.gapRow(file: f, from: from, lines: n, context: "").subviews.first as? NSButton)
-        button.performClick(nil)
+        click(button)
         #expect(
             try await waitFor { !vc.rows.contains(where: { if case .diff(.gap) = $0 { true } else { false } }) })
         #expect(!vc.rows.contains { if case .diff(.gap) = $0 { true } else { false } })
@@ -175,7 +175,7 @@ extension AppOfItsOwn {
         await vc.load()   // an agent's change read again: the card and its text stay under the line
         #expect(vc.rows[at + 1] == .draft && vc.notes.draft?.field.stringValue == "why upper case?")
         let save = try #require(buttons(in: vc.draftCard()).first { $0.keyEquivalent == "\r" })
-        save.performClick(nil)
+        click(save)
         #expect(try await waitFor { vc.rows.contains(where: { if case .comment = $0 { true } else { false } }) })
         #expect(vc.notes.draft == nil && !vc.rows.contains(.draft))
         let line = try #require(vc.rows.firstIndex { shown($0)?.text == "TWO" })   // read again: found again
@@ -260,7 +260,7 @@ extension AppOfItsOwn {
         }
         let stage = stageButtons()
         try #require(stage.count == 2, "\(stage.count) stage buttons")
-        stage[1].performClick(nil)   // the second hunk: "bottom change"
+        click(stage[1])   // the second hunk: "bottom change"
         var cached = ""
         #expect(
             try await waitFor {

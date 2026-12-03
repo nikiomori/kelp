@@ -172,7 +172,7 @@ extension OneAtATime {
                 }
                 return try #require(find(cell))
             }
-            try fold().performClick(nil)
+            click(try fold())
             #expect(o.numberOfRows == 3)   // the project and its two screens, without their chats
             let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true))   // feat/login's screen
             @MainActor func stack(_ v: NSView) -> AgentStack? {
@@ -186,10 +186,10 @@ extension OneAtATime {
             logo.layoutSubtreeIfNeeded()
             #expect(!logo.clipsToBounds)   // the state mark in the logo's corner stands out of the round fill
             vc.app.workbench.show(workspace: "w2")
-            logo.performClick(nil)
+            click(logo)
             #expect(vc.app.workbench.workspaceId == "w1")   // a logo opens its chat
             #expect(vc.app.uiState.strings("sidebar.collapsed") == ["p:r1"])   // kept for the next launch
-            try fold().performClick(nil)
+            click(try fold())
             #expect(o.numberOfRows == 4)   // its workspaces open as they were
             #expect(vc.app.uiState.strings("sidebar.collapsed").isEmpty)
         }
@@ -216,7 +216,7 @@ extension OneAtATime {
             #expect(more.frame.maxX <= logos.bounds.width)
             // The words and 2 pt on each side of them: narrower, the last digit's edge is cut.
             #expect(more.frame.width >= ceil(more.attributedTitle.size().width) + 4)
-            more.performClick(nil)
+            click(more)
             #expect(o.numberOfRows > 1)   // "+N" opens the row to show the rest
         }
     }

@@ -1,0 +1,40 @@
+import Agents
+import Core
+import Foundation
+import Testing
+
+/// `omp usage --json` with a ChatGPT login: its 5-hour and weekly windows read as Codex's do; Spark's own window and
+/// the credits cap aren't plan limits Codex shows, and a line omp wrote to stderr doesn't spoil the JSON.
+@Test func ompsChatGPTUsageParses() {
+    func limit(_ id: String, _ used: Double, _ unit: String = "percent", minutes: Int? = nil, resets: Int? = nil)
+        -> String
+    {
+        let window = [minutes.map { #""durationMs": \#($0 * 60000)"# }, resets.map { #""resetsAt": \#($0)"# }]
+        return #"{"id": "\#(id)", "window": {\#(window.compactMap { $0 }.joined(separator: ", "))}, "#
+            + #""amount": {"used": \#(used), "unit": "\#(unit)"}}"#
+    }
+    let limits = [
+        limit("openai-codex:primary", 42, minutes: 300, resets: 1_796_326_800_000),
+        limit("openai-codex:secondary", 13.5, minutes: 10080, resets: 1_796_792_400_000),
+        limit("openai-codex:spark:primary", 90, minutes: 300), limit("openai-codex:spend-cap", 7, "credits")
+    ]
+    let printed = """
+        {
+          "generatedAt": 1796298613169,
+          "reports": [{"provider": "openai-codex", "limits": [\(limits.joined(separator: ", "))]}],
+          "accountsWithoutUsage": []
+        }
+        warning: a newer omp is out
+        """
+    #expect(
+        LimitScreens.parseOmpUsage(printed, timeZone: .gmt) == [
+            .init(kind: "session", percent: 42, resets: "Dec 3 at 7:40pm"),
+            .init(kind: "week", percent: 13.5, resets: "Dec 9 at 5:00am")
+        ])
+    // Without a window's length the primary is the 5-hour one and the secondary the week, as Codex's are.
+    #expect(
+        LimitScreens.parseOmpUsage(#"{"reports": [{"limits": [\#(limit("openai-codex:secondary", 1))]}]}"#)
+            == [.init(kind: "week", percent: 1, resets: nil)])
+    #expect(LimitScreens.parseOmpUsage(#"{"reports": [], "accountsWithoutUsage": []}"#).isEmpty)   // no ChatGPT login
+    #expect(LimitScreens.parseOmpUsage("No usage data.").isEmpty)
+}

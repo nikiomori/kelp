@@ -1,10 +1,11 @@
 import Core
 import Foundation
+import os
 
 /// Reads what the agents' screens say about their plans. Claude Code prints plan usage in its UI ("You've used 80% of
 /// your weekly limit · resets Oct 20 at 5am (Europe/…)"). There's no other local source for those percentages, so
 /// sessions read them from their own output. The other agents' /usage screens (Grok, Antigravity, Kimi, Copilot,
-/// Cursor), and the limits that Cursor and Codex print when one runs out, are read here too.
+/// Cursor, oh-my-pi's ChatGPT plan), and the limits that Cursor and Codex print when one runs out, are read here too.
 public enum LimitScreens {
     /// A reading's `kind` is "weekly", "session", "5-hour", "Opus weekly" and so on. Its `observedAt` is nil when it
     /// comes from a parse.
@@ -96,12 +97,7 @@ public enum LimitScreens {
     /// and this returns it as used, like the others ("Gemini week" 91 means 9% left). The reset is written the way
     /// Claude writes one ("Oct 30 at 9:42pm", local time).
     public static func parseAntigravityUsage(_ text: String, timeZone: TimeZone = .current) -> [Reading] {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "MMM d 'at' h:mma"
-        formatter.amSymbol = "am"
-        formatter.pmSymbol = "pm"
+        let formatter = resetFormatter(timeZone)
         return text.split(whereSeparator: \.isNewline).compactMap { line in
             let cell = line.split(separator: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
             guard cell.count >= 3, cell[1].localizedCaseInsensitiveContains("remaining"), cell[2].hasSuffix("%"),
@@ -111,6 +107,48 @@ public enum LimitScreens {
             let resets = cell.count > 3 ? ISO8601DateFormatter().date(from: cell[3]).map(formatter.string) : nil
             return Reading(kind: "\(group) week", percent: bounded(100 - left), resets: resets)
         }
+    }
+
+    /// The ChatGPT plan that oh-my-pi signed in to, as `omp usage --json --provider openai-codex` prints it: a report
+    /// per account, with limits like `{"id": "openai-codex:primary", "window": {"durationMs": 18000000, "resetsAt":
+    /// 1796…}, "amount": {"used": 42, "unit": "percent"}}`. Only the 5-hour and weekly windows are read, the ones
+    /// Codex's own limits have, and they get Codex's kinds. Resets are written as Antigravity's are.
+    /// Limit: only the first account is read when omp has several ChatGPT logins.
+    public static func parseOmpUsage(_ text: String, timeZone: TimeZone = .current) -> [Reading] {
+        // Whatever omp writes to stderr comes along (`Subprocess.printed`), so the JSON is cut out. JSON that doesn't
+        // parse means omp changed what it prints, so it is logged.
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else { return [] }
+        let object =
+            Logger.kelp("agents").attempt("reading omp's usage") {
+                try JSONSerialization.jsonObject(with: Data(text[start...end].utf8))
+            } as? [String: Any]
+        guard let limits = (object?["reports"] as? [[String: Any]])?.first?["limits"] as? [[String: Any]] else {
+            return []
+        }
+        let formatter = resetFormatter(timeZone)
+        return limits.compactMap { limit in
+            guard let id = limit["id"] as? String, ["openai-codex:primary", "openai-codex:secondary"].contains(id),
+                let amount = limit["amount"] as? [String: Any], amount["unit"] as? String == "percent",
+                let used = (amount["used"] as? NSNumber)?.doubleValue
+            else { return nil }
+            let window = limit["window"] as? [String: Any]
+            let minutes = (window?["durationMs"] as? NSNumber).map { $0.doubleValue / 60000 }
+            let resets = (window?["resetsAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+            return Reading(
+                kind: UsageGet.Codex.kind(minutes: minutes, primary: id.hasSuffix("primary")),
+                percent: bounded(used), resets: resets.map(formatter.string))
+        }
+    }
+
+    /// Writes a reset time the way Claude does ("Oct 30 at 9:42pm"), which `ResetTime` reads back.
+    private static func resetFormatter(_ timeZone: TimeZone) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "MMM d 'at' h:mma"
+        formatter.amSymbol = "am"
+        formatter.pmSymbol = "pm"
+        return formatter
     }
 
     /// Kimi Code's `/usage`: under "Plan usage", rows like "5h limit  ███░…  20% used  resets in 1h" (and Weekly / Monthly).
