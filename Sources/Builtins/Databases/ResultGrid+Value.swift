@@ -65,10 +65,7 @@ extension ResultGrid {
             text, lines: max(12, text.components(separatedBy: "\n").count), width: Metrics.pageColumn)
         let view = box.documentView as? NSTextView
         view?.isEditable = editable
-        view?.isRichText = false
-        view?.isAutomaticQuoteSubstitutionEnabled = false
-        view?.isAutomaticDashSubstitutionEnabled = false
-        view?.allowsUndo = true
+        view?.plain(font: .uiMono(TextSize.caption), inset: NSSize(width: 4, height: 4))   // as `readOnly` shows it
         alert.accessoryView = box
         alert.window.initialFirstResponder = view
         guard editable else {

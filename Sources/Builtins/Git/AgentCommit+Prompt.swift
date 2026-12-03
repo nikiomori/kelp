@@ -32,11 +32,7 @@ extension SourceControlController {
             scroll.frame.size = NSSize(width: Metrics.alertAccessory, height: Metrics.alertAccessory / 2)
             scroll.borderType = .bezelBorder
             guard let text = scroll.documentView as? NSTextView else { return }
-            text.isRichText = false
-            text.allowsUndo = true
-            text.isAutomaticQuoteSubstitutionEnabled = false
-            text.isAutomaticDashSubstitutionEnabled = false
-            text.font = .ui(TextSize.row)
+            text.plain(font: .ui(TextSize.row), inset: .zero)
             text.string = CommitPromptPreference.custom() ?? RecipeRender.defaultCommitMessageInstructions
             alert.accessoryView = scroll
             alert.window.initialFirstResponder = text
