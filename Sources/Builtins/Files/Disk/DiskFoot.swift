@@ -7,7 +7,7 @@ import SwiftUI
 /// and a click opens the Disk Usage tab. It measures when it shows and the last measure is old. A remote project is
 /// measured on its host, where the files above it are read from. Without a project, the footer shows nothing.
 struct DiskFoot: View {
-    private static let bar = CGSize(width: 40, height: 6)   // the disk's bar in the foot
+    private static let barHeight: CGFloat = 6   // the disk's bar, under the words
     let app: AppModel, sizes: DiskSizes
     @State private var hovering = false
     /// Whether a measure of this Mac's disk has taken a second, after which its wait shows (the latency rule).
@@ -46,24 +46,34 @@ struct DiskFoot: View {
         }
     }
 
+    /// The size and what rebuilds on one line, and the bar under them across the footer's width. With no bar (one kind
+    /// of space, or the first measure) the line sits in the middle of the same height, so the list above stays put.
     private func label(_ items: [RepoDiskUsage.Item]?, measuring: Bool, host: String?) -> some View {
-        HStack(spacing: Metrics.gapWide) {
-            if let items {
-                if DiskBar.shows(items) { DiskBar(items: items).frame(width: Self.bar.width, height: Self.bar.height) }
-                // The size stays whole on one line in a narrow panel; what rebuilds gives way and is cut at its end.
-                Text(DiskNames.size(items.bytes)).monospacedDigit().lineLimit(1).fixedSize().layoutPriority(1)
-                Text(DiskNames.foot(items, host: host)).foregroundStyle(.secondary).lineLimit(1)
-                    .truncationMode(.tail)
-            } else if measuring {
-                LoadingLine(String(localized: "Measuring disk use…"), size: TextSize.caption)
+        VStack(spacing: Metrics.gap) {
+            HStack(spacing: Metrics.gapWide) {
+                // No spacer before the chevron: a spacer in a stack takes the stack's gap on both sides, which cut
+                // the words in a narrow panel.
+                HStack(spacing: Metrics.gapWide) {
+                    if let items {
+                        // The size stays whole in a narrow panel; what follows gives way and is cut at its end.
+                        Text(DiskNames.size(items.bytes)).font(.ui(TextSize.caption, weight: .medium)).monospacedDigit()
+                            .lineLimit(1).fixedSize().layoutPriority(1)
+                        if let words = DiskNames.foot(items, host: host) {
+                            Text(words).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        }
+                    } else if measuring {
+                        LoadingLine(String(localized: "Measuring disk use…"), size: TextSize.caption)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
+                    .opacity(hovering ? 1 : 0)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                .opacity(hovering ? 1 : 0)
+            if let items, DiskBar.shows(items) { DiskBar(items: items).frame(height: Self.barHeight) }
         }
         .font(.ui(TextSize.caption))
         .padding(.horizontal, Metrics.inset)
-        .frame(height: TextSize.of(Metrics.contentBar))
+        .frame(height: TextSize.of(Metrics.rowTwoLine))
         .background(Color(nsColor: hovering ? .fillHover : .clear))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

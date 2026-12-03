@@ -111,10 +111,12 @@ enum DiskNames {
         }
     }
 
-    /// The footer's words after the size: how much of it the next build makes again, or else whose disk it is on.
-    static func foot(_ items: [RepoDiskUsage.Item], host: String?) -> String {
+    /// The footer's words after the size: how much of it the next build makes again, or else, for a remote project, the
+    /// host whose disk it is. A project on this Mac needs no place: its size stands alone.
+    static func foot(_ items: [RepoDiskUsage.Item], host: String?) -> String? {
         let rebuilds = items.of(.rebuilds).bytes
-        return rebuilds > 0 ? String(localized: "\(size(rebuilds)) rebuilds") : place(host: host)
+        if rebuilds > 0 { return String(localized: "\(size(rebuilds)) rebuilds") }
+        return host.map { place(host: $0) }
     }
 
     /// The title of the button for the chosen parts. A host has no Trash, so there the parts are moved aside instead
