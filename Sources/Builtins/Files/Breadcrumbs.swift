@@ -53,15 +53,8 @@ final class Breadcrumbs: NSView {
             rebuild()
             // When focus mode or the setting shows or hides the bar, the file below slides into or out of the bar's
             // room, so it doesn't jump by the bar's height at once. It leaves in two thirds of the time it came in.
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = self.window == nil ? 0 : Motion.duration(on ? Motion.base : Motion.fast)
-                ctx.timingFunction = CAMediaTimingFunction(name: on ? .easeOut : .easeIn)
-                ctx.allowsImplicitAnimation = true
-                self.height?.animator().constant = on ? TextSize.of(Metrics.statusBar) : 0
-                self.superview?.layoutSubtreeIfNeeded()
-            } completionHandler: { [weak self] in
-                // AppKit runs the completion handler on the main thread.
-                MainActor.assumeIsolated { if let self, self.height?.constant == 0 { self.isHidden = true } }
+            self.height?.slide(to: on ? TextSize.of(Metrics.statusBar) : 0, in: superview) { [weak self] in
+                if let self, self.height?.constant == 0 { self.isHidden = true }
             }
         }
     }

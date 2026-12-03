@@ -176,18 +176,10 @@ extension NSView {
         ])
     }
 
-    /// Opens the slot (`height`) to its view's height, or closes it, so what is under it moves rather than jumps. It
-    /// comes over `base` easing out, and goes in about two thirds of that, easing in.
+    /// Opens the slot (`height`) to its view's height, or closes it, so what is under it moves rather than jumps.
     func reveal(_ height: NSLayoutConstraint, open: Bool) {
         let tall = open ? subviews.first?.fittingSize.height ?? 0 : 0
-        guard tall != height.constant else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = window == nil ? 0 : Motion.duration(open ? Motion.base : Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: open ? .easeOut : .easeIn)
-            ctx.allowsImplicitAnimation = true
-            height.animator().constant = tall
-            superview?.layoutSubtreeIfNeeded()
-        }
+        if tall != height.constant { height.slide(to: tall, in: superview) }
     }
 }
 

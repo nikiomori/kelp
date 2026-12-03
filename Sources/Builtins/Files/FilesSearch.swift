@@ -132,14 +132,7 @@ extension FilesPanel {
         guard top != resultsTop.constant else { return }
         // The results slide down to make room for the error line or the replace field and back up (in two thirds of
         // the time), as under a `FailureBar`, instead of jumping a row with every key of a pattern being typed.
-        let grows = top > resultsTop.constant
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = view.window == nil ? 0 : Motion.duration(grows ? Motion.base : Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: grows ? .easeOut : .easeIn)
-            ctx.allowsImplicitAnimation = true
-            resultsTop.animator().constant = top
-            view.layoutSubtreeIfNeeded()
-        }
+        resultsTop.slide(to: top, in: view)
     }
 
     /// Shows what the language servers report about the project's open files, in place of search results, errors

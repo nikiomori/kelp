@@ -35,14 +35,7 @@ final class CIHistoryStrip: NSView {
     func show(_ history: CIRuns.History?) {
         let tall = history == nil ? 0 : TextSize.of(Metrics.row)
         if tall != height?.constant {   // it opens, so the runs under it move down rather than jump
-            NSAnimationContext.runAnimationGroup { ctx in
-                // It comes at base easing out and goes in about two thirds of that, easing in.
-                ctx.duration = window == nil ? 0 : Motion.duration(tall > 0 ? Motion.base : Motion.fast)
-                ctx.timingFunction = CAMediaTimingFunction(name: tall > 0 ? .easeOut : .easeIn)
-                ctx.allowsImplicitAnimation = true
-                height?.animator().constant = tall
-                superview?.layoutSubtreeIfNeeded()
-            }
+            height?.slide(to: tall, in: superview)
         }
         guard let history else { return }
         // A ⌘-click opens the run on its site, as on the run's row (decision 112).

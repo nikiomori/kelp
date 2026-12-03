@@ -351,3 +351,12 @@ func aGroupCardRestsAndNeverHovers(hairline: Bool) {
     let (first, second) = (views[0].frame, views[1].frame)
     #expect(column.isFlipped ? second.minY - first.maxY == 3 : first.minY - second.maxY == 3)
 }
+
+/// Off screen a slide just moves the constraint, and says when it's done (the breadcrumbs hide then).
+@MainActor @Test func aSlideOffScreenMovesAtOnce() async {
+    let view = NSView()
+    let height = view.heightAnchor.constraint(equalToConstant: 0)
+    height.isActive = true
+    await withCheckedContinuation { done in height.slide(to: 24, in: view) { done.resume() } }
+    #expect(height.constant == 24)
+}
