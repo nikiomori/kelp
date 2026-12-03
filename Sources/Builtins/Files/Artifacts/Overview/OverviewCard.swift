@@ -154,11 +154,11 @@ private final class CardView: NSView {
     var hovering = false {
         didSet { if hovering != oldValue { showFill() } }
     }
-    private var area: NSTrackingArea?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        trackPointer(.activeInKeyWindow)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -176,10 +176,6 @@ private final class CardView: NSView {
         let focused = window?.firstResponder is NSCollectionView && window?.isKeyWindow == true
         layer?.borderWidth = chosen && focused ? Metrics.strokeBold : 0
         layer?.borderColor = NSColor.controlAccentColor.cgColor
-    }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInKeyWindow)
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }

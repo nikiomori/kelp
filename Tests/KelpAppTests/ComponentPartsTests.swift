@@ -314,3 +314,23 @@ func aGroupCardRestsAndNeverHovers(hairline: Bool) {
     card.updateTrackingAreas()
     #expect(card.trackingAreas.isEmpty)
 }
+
+/// A pointer area comes with the view, over its visible rect, and stays the only one when AppKit asks again (a scroll
+/// or a move calls `updateTrackingAreas`); a Dock-strip control's follows the pointer while Kelp is behind.
+@MainActor @Test func aPointerAreaComesWithTheViewAndStaysOne() {
+    let rows: [(view: NSView, active: NSTrackingArea.Options)] = [
+        (PointerButton(), .activeInActiveApp), (PointerControl(), .activeInActiveApp),
+        (PointerPopUpButton(), .activeInActiveApp), (ListRowView(tracking: .activeAlways), .activeAlways)
+    ]
+    for row in rows {
+        for _ in 0..<2 {
+            let mine = row.view.trackingAreas.filter { $0.owner === row.view }
+            #expect(mine.count == 1)
+            #expect(mine.allSatisfy { $0.options.isSuperset(of: [.mouseEnteredAndExited, .inVisibleRect, row.active]) })
+            row.view.updateTrackingAreas()
+        }
+    }
+    let strip = PointerControl()
+    strip.tracksAlways = true
+    #expect(strip.trackingAreas.count == 1 && strip.trackingAreas.first?.options.contains(.activeAlways) == true)
+}

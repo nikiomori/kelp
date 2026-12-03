@@ -23,8 +23,6 @@ public final class CapsuleSegments: NSControl {
     let thumb = NSView()
     private var hover = NSView(), leaving = NSView()
     private var hovered: Int?, pressed: Int?
-    /// The pointer's area: the only one taken down and put back, so the tool tips' own areas stay.
-    private var tracking: NSTrackingArea?
     /// The segments as VoiceOver knows them, made once per set of words, so its cursor stays on the one chosen.
     private var choices: [Choice] = []
 
@@ -40,6 +38,7 @@ public final class CapsuleSegments: NSControl {
             addSubview(part)
         }
         rebuild()
+        trackPointer([.mouseMoved, .activeInKeyWindow])
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
         setAccessibilityLabel(name)
@@ -255,15 +254,6 @@ public final class CapsuleSegments: NSControl {
 
     private func segment(at point: NSPoint) -> Int? {
         segmentRects().firstIndex { $0.contains(point) }.flatMap { isEnabled && segmentOn[$0] ? $0 : nil }
-    }
-    override public func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-            owner: self)
-        addTrackingArea(area)
-        tracking = area
     }
     override public func mouseMoved(with event: NSEvent) {
         light(segment(at: convert(event.locationInWindow, from: nil)))

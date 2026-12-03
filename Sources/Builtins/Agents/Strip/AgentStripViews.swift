@@ -119,14 +119,15 @@ final class StripRow: NSStackView {
     private var swept = CGVector.zero, flung = false
     /// Whether the pointer is on the strip, its tiles included.
     var pointerOn = false
-    private var anyApp: NSTrackingArea?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        trackPointer(.activeAlways)
+    }
+    required init?(coder: NSCoder) { fatalError() }
 
     override func mouseDown(with event: NSEvent) {
         if (window as? StripPanel)?.drag(from: event) == false { onClick?() }
-    }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        anyApp = retracked(anyApp, .activeAlways)
     }
     override func mouseEntered(with event: NSEvent) { onHover?(true) }
     override func mouseExited(with event: NSEvent) { onHover?(false) }

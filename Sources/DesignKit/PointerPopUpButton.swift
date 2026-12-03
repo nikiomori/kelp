@@ -4,7 +4,6 @@ import AppKit
 /// a `PointerButton`'s does, and its menu answers the press.
 @MainActor
 open class PointerPopUpButton: NSPopUpButton {
-    private var area: NSTrackingArea?
     private var hovering = false { didSet { if hovering != oldValue { showFill() } } }
     /// True while its menu is open.
     var menuOpen = false { didSet { if menuOpen != oldValue { showFill() } } }
@@ -19,6 +18,7 @@ open class PointerPopUpButton: NSPopUpButton {
         wantsLayer = true
         layer?.cornerRadius = Metrics.radiusSM
         layer?.cornerCurve = .continuous
+        trackPointer(.activeInActiveApp)
     }
     public convenience init() { self.init(frame: .zero, pullsDown: false) }
     required public init?(coder: NSCoder) { fatalError() }
@@ -28,10 +28,6 @@ open class PointerPopUpButton: NSPopUpButton {
         fadeBackground(to: .controlFill(rest: nil, hovering: hovering, pressed: held, enabled: isEnabled), held: held)
     }
 
-    override open func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeInActiveApp)
-    }
     override open func mouseEntered(with event: NSEvent) { hovering = true }
     override open func mouseExited(with event: NSEvent) { hovering = false }
     override open func viewDidMoveToWindow() {

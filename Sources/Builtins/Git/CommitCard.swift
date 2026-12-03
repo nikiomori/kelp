@@ -104,6 +104,9 @@ final class CommitCardView: NSView {
         remotes: Set<String> = [], picture: NSImage?
     ) {
         super.init(frame: .zero)
+        // The card is never key, because it would take focus from the editor. So the pointer is tracked while the
+        // app is in the back too.
+        trackPointer(.activeAlways)
         let size = TextSize.of(18)
         avatar.image = picture ?? IconTile.person(commit.author, size: size)
         avatar.imageScaling = .scaleProportionallyUpOrDown
@@ -174,13 +177,6 @@ final class CommitCardView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    // The card is never key, because it would take focus from the editor. So the pointer is tracked while the app is
-    // in the back too.
-    private var area: NSTrackingArea?
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        area = retracked(area, .activeAlways)
-    }
     override func mouseEntered(with event: NSEvent) { onInside?(true) }
     override func mouseExited(with event: NSEvent) { onInside?(false) }
 
