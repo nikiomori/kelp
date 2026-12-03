@@ -49,10 +49,17 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         button.bezelStyle = .push
         return button
     }()
-    private let setupButton = NSButton()
     private var setup: Forge.Setup?
-    private let webButton = IconButton(nil, tip: "", target: nil, action: nil)
-    private var moreButton: NSButton?
+    private lazy var setupButton = NSButton.primary(
+        ClosureButton(title: "") { [weak self] in
+            if let self, let setup = self.setup { Forge.run(setup, in: app) }
+        })
+    private lazy var webButton = IconButton(
+        .symbol("arrow.up.forward.square"), tip: String(localized: "Open in Browser")
+    ) { [weak self] in self?.showPages() }
+    private lazy var moreButton = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {
+        [weak self] in self?.showMore()
+    }
     var pages: GitWebPages.Pages?
     lazy var jobPane: CIJobPane = {
         let pane = CIJobPane(app: app)
@@ -63,7 +70,9 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
     /// The log's half of the split, shown once a job is picked. When empty, it took most of the height and left the
     /// runs a strip.
     private var logPane: (view: NSView, room: NSLayoutConstraint, split: NSSplitView)?
-    let workflowsButton = IconButton(nil, tip: "", target: nil, action: nil)
+    lazy var workflowsButton = IconButton(.symbol("play.fill"), tip: String(localized: "Run Workflow…")) {
+        [weak self] in self?.runWorkflow()
+    }
     var runs: [Item] = []
     /// The folder `runs` were read for: another folder's runs don't stay under this one's error.
     private var runsFor: String?
@@ -78,25 +87,10 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
     private let history = CIHistoryStrip()
 
     override func loadView() {
-        let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
-            self?.showMore()
-        }
         workflowsButton.isHidden = true
-        for (button, symbol, tip) in [
-            (workflowsButton, "play.fill", String(localized: "Run Workflow…")),
-            (webButton, "arrow.up.forward.square", String(localized: "Open in Browser"))
-        ] {
-            button.image = .symbol(symbol, tip)
-            button.toolTip = tip
-            button.setAccessibilityLabel(tip)
-            button.target = self
-        }
-        moreButton = more
-        workflowsButton.action = #selector(runWorkflow)
-        webButton.action = #selector(showPages)
         webButton.isHidden = true
         history.onPick = { [weak self] in self?.reveal($0) }
-        let header = Bar.panel([branch], [workflowsButton, webButton, more])
+        let header = Bar.panel([branch], [workflowsButton, webButton, moreButton])
 
         let scroll = outline.plainList("ci")
         outline.indentationPerLevel = 12
@@ -107,9 +101,6 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         outline.menu?.delegate = self
         outline.target = self
         outline.action = #selector(rowClicked)
-        NSButton.primary(setupButton)
-        setupButton.target = self
-        setupButton.action = #selector(runSetup)
 
         let bottom = jobPane.view
 
@@ -159,22 +150,16 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
         }
     }
 
-    @objc private func showPages() {
+    private func showPages() {
         guard let pages else { return }
         webButton.popUpMenuBelow(Forge.menu(pages))
     }
 
     private func showMore() {
-        guard let button = moreButton else { return }
         let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: "Refresh"), action: #selector(refreshPressed), keyEquivalent: "")
-            .target = self
-        button.popUpMenuBelow(menu)
+        menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
+        moreButton.popUpMenuBelow(menu)
     }
-
-    @objc private func refreshPressed() { reload() }
-
-    @objc private func runSetup() { if let setup { Forge.run(setup, in: app) } }
 
     /// When shown, the log takes about half the height and the runs keep the rest; when hidden, the runs have it all.
     private func showLogPane(_ on: Bool) {
