@@ -49,7 +49,7 @@ extension Workbench {
     /// Where the file belongs among the projects in the sidebar (not archived ones, nor No Project's chats), preferring
     /// the group on screen, then the latest seen.
     func home(of path: String) -> FileHome {
-        let projects = app.worktrees.filter { !$0.archived && !NoProject.holds(app.repo($0.repoId)) }
+        let projects = app.openWorkspaces.filter { !NoProject.holds(app.repo($0.repoId)) }
         return FileHome.of(path, in: projects, preferring: [workspaceId].compactMap { $0 } + recentWorkspaces)
     }
 

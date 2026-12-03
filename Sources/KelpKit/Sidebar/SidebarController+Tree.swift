@@ -140,7 +140,7 @@ extension SidebarController {
     /// Closes a server's page when its last project goes, and goes back to the workspace behind it.
     private func leavePage(unless hosts: Set<String>) {
         guard let page = app.workbench.page, TabURI.scheme(page) == "host", !hosts.contains(TabURI.body(page)),
-            let id = app.workbench.workspaceId ?? app.worktrees.first?.id
+            let id = app.workbench.workspaceId ?? app.openWorkspaces.first?.id
         else { return }
         app.workbench.show(workspace: id)
     }

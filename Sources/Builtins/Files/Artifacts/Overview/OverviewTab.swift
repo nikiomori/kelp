@@ -37,7 +37,7 @@ final class OverviewController: NSViewController {
     let grid: OverviewGrid
     let list: OverviewTable
     private let quickLook = OverviewQuickLook()
-    private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
+    let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     /// The nightly sync's mark, and the button to its chat, while it works, asks or failed (`OverviewSyncLine`).
     private let syncMark = StatusMark(.row)
     private lazy var showChat = TextButton(String(localized: "Show Chat")) { [weak self] in self?.showSyncChat() }
@@ -120,10 +120,12 @@ final class OverviewController: NSViewController {
         } changed: { [weak self] _ in
             self?.reload()
         }
+        // Any project's routine changing only changes the bar's line, not the pages.
         track(owner: self, now: false) { [model] in
             model.app.latest(RoutinesEvent.self) as RoutinesEvent?
         } changed: { [weak self] _ in
-            self?.reload()
+            guard let self else { return }
+            showFacts(model.pages)
         }
         track(owner: self) { [model] in
             model.pictures.images.count
@@ -153,6 +155,13 @@ final class OverviewController: NSViewController {
 
     private func reload() {
         let pages = model.pages
+        showFacts(pages)
+        sources.show(pages)
+        showPages(pages)
+    }
+
+    /// The bar's line: how many pages there are in how many projects, and how the nightly sync goes.
+    private func showFacts(_ pages: [OverviewPage]) {
         let projects = Set(pages.map(\.repo)).count
         let routines: RoutinesEvent? = model.app.latest(RoutinesEvent.self)
         let sync =
@@ -171,7 +180,10 @@ final class OverviewController: NSViewController {
         syncMark.isHidden = sync?.status == nil
         syncChat = sync?.chat
         showChat.isHidden = syncChat == nil
-        sources.show(pages)
+    }
+
+    /// Changes the lists and what's around them to match the model.
+    private func showPages(_ pages: [OverviewPage]) {
         let shown = OverviewPages.shown(
             pages, in: model.source, pinned: model.pinned, busy: model.busy, find: model.find, words: model.words)
         grid.show(OverviewPages.sections(shown, pinned: model.pinned, source: model.source, now: Date()))

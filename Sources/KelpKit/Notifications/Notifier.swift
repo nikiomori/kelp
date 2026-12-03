@@ -253,16 +253,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Called per `event.session` as it arrives, so a status that changes back within a moment still gets a banner.
     func statusChanged(_ session: Session, _ old: Session?) {
-        guard old?.status != session.status, [.done, .waiting, .error].contains(session.status), session.isChat else {
-            return
-        }
-        if Self.leftToItsParent(session) { return }
-        // Kelp continues this failed session by itself, so it gets no banner.
-        if session.status == .error, session.continueAt != nil, session.limitHit == nil { return }
-        // No banner for a done status guessed from the screen (the row says it's a guess; a banner would claim it), or
-        // for a parked session or a run of Kelp's own chores, which stay out of the way until they ask for something.
-        let away = app.arrangement.isParked(session.id) || session.worktreeId.map(app.choreGroups.contains) == true
-        if session.status == .done, session.guessed == true || away { return }
+        let away = app.arrangement.isParked(session.id) || app.isChore(session)
+        guard Self.banners(session, after: old, away: away) else { return }
         let turn = NotifyRule.turn(session, after: old)
         // What the agent said with this change (a permission request, an error) is shown instead of its last reply.
         if session.status != .done, !session.summary.isEmpty, session.summary != old?.summary {
@@ -270,6 +262,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         Task { await summarizeThenNotify(session, turn: turn) }
+    }
+
+    /// Whether a change of status gets a banner: a chat that asks, failed (unless Kelp goes on by itself) or finished,
+    /// unless its done is guessed from the screen (the row says so; a banner would claim it) or it is `away`: one that
+    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`).
+    static func banners(_ session: Session, after old: Session?, away: Bool) -> Bool {
+        guard old?.status != session.status, session.isChat, !leftToItsParent(session) else { return false }
+        if session.status == .error { return session.continueAt == nil || session.limitHit != nil }
+        return session.status == .waiting || (session.status == .done && session.guessed != true && !away)
     }
 
     /// Whether a finished subagent is left to its parent, which reads the result and goes on; the parent is the one

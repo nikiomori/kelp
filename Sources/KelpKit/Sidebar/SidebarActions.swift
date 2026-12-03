@@ -40,7 +40,7 @@ extension SidebarController {
     func moveItems(_ menu: NSMenu, chat sid: String) {
         let app = self.app
         guard let worktree = movable(sid), let repo = app.repo(worktree.repoId) else { return }
-        let own = mainWorkspace(of: repo, among: app.worktrees), list = NSMenu()
+        let own = mainWorkspace(of: repo, among: app.openWorkspaces), list = NSMenu()
         list.add(String(localized: "New Group")) { Task { await WorkspaceActions(app).newGroup(from: [sid]) } }
         if let own, own.id != worktree.id {
             list.add(String(localized: "Back to Project")) {
@@ -180,7 +180,7 @@ extension SidebarController {
             builtinItems(menu, node.kind)
             menu.add(String(localized: "New Chat")) { [weak self] in self?.newChat(id) }
             menu.add(String(localized: "New Group")) { app.workbench.newGroup(repo: id) }
-            app.workbench.addWindowItems(to: menu, workspace: mainWorkspace(of: repo, among: app.worktrees)?.id)
+            app.workbench.addWindowItems(to: menu, workspace: mainWorkspace(of: repo, among: app.openWorkspaces)?.id)
             menu.addItem(.separator())
             menu.add(String(localized: "Rename Project")) { [weak self] in self?.startRename(id, project: true) }
             colorItem(menu, id)

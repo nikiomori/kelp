@@ -132,7 +132,7 @@ extension Workbench {
 
     private func area(_ workspace: String?) -> EditorArea? {
         if let id = workspace ?? workspaceId, id != workspaceId || page != nil { show(workspace: id) }
-        if workspaceId == nil, let first = app.worktrees.first { show(workspace: first.id) }
+        if workspaceId == nil, let first = app.openWorkspaces.first { show(workspace: first.id) }
         return window?.editors.current
     }
 
@@ -159,7 +159,7 @@ extension Workbench {
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
         // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
-        if let wid = session.worktreeId, app.choreGroups.contains(wid) {
+        if app.isChore(session) {
             open(TabURI.session(id))
         } else {
             if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }

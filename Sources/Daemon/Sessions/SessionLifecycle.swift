@@ -32,12 +32,9 @@ extension Sessions {
         guard minutes > 0 else { return }
         // Only sessions a pause can bring back (`LiveSession.resumable`, known from the start, so the tick reads none).
         let all = live.all.map { ($0, $0.snapshot) }   // each record copied once, under its lock
-        let parents = Set(all.compactMap(\.1.parent))   // what their children report next would reach nobody
+        let parents = Set(all.compactMap(\.1.parent))
         let candidates = all.filter { ls, session in
-            // A pause also stops what the session left in the background, and a server someone uses isn't idle.
-            !parents.contains(session.id) && ls.resumable && [.done, .idle].contains(session.status)
-                && session.continueAt == nil && (session.background ?? []).isEmpty && !ls.isAttached
-                && ls.idleSeconds(at: now) > minutes * 60
+            ls.losesNothing(session, parents: parents) && ls.idleSeconds(at: now) > minutes * 60
         }.map { ls, _ in (ls, ls.inputs) }
         // Off the ticker: waiting for programs to exit (up to 10 s each) must not hold up status for everyone else.
         let start = pausingIdle.withLock { idle -> Bool in

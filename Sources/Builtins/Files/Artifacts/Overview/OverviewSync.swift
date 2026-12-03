@@ -43,9 +43,22 @@ enum OverviewSync {
         alert.addButton(withTitle: String(localized: "Cancel"))
         Task {
             guard await runSheet(alert) == .alertFirstButtonReturn else { return }
-            if short > 0 { await start(model.app) }
+            // While the nightly sync runs, its chat is the sync asked for: a second would write the same pages.
+            if let syncing = syncing(model.app) {
+                model.app.workbench.focus(session: syncing)
+            } else if short > 0 {
+                await start(model.app)
+            }
             await keep(model.app, nightly: nightly.state == .on)
         }
+    }
+
+    /// The chat of the nightly sync's run that works or asks now.
+    static func syncing(_ app: AppModel) -> String? {
+        guard let chore = chore(app) else { return nil }
+        return app.latest(RoutinesEvent.self)?.runs.first {
+            $0.routineId == chore.id && [.running, .asked].contains($0.outcome)
+        }?.sessionId
     }
 
     /// The nightly sync, wherever it was asked for: there's one for the Mac.
@@ -64,8 +77,9 @@ enum OverviewSync {
         app.workbench.open(TabURI.session(session.id))
     }
 
-    /// Turns the nightly sync on or off, adding it, kept in the project on screen, the first time.
-    private static func keep(_ app: AppModel, nightly: Bool) async {
+    /// Turns the nightly sync on or off, adding it the first time. Kelp keeps it in a project on this Mac, the one on
+    /// screen when it can (`Routines.home`).
+    static func keep(_ app: AppModel, nightly: Bool) async {
         guard let known = await app.call(RoutineList()) else { return }
         if var chore = known.routines.first(where: { $0.chore == .artifactSync }) {
             guard chore.enabled != nightly else { return }
@@ -76,7 +90,9 @@ enum OverviewSync {
         }
     }
 
+    /// The workspace on screen, else the first in the sidebar; never one of Kelp's own chores' groups.
     private static func here(_ app: AppModel) -> Worktree? {
-        app.worktree(app.workbench.workspaceId) ?? app.worktrees.first(where: { !$0.archived })
+        let open = app.openWorkspaces
+        return open.first { $0.id == app.workbench.workspaceId } ?? open.first
     }
 }

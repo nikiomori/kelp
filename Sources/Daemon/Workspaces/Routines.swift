@@ -12,15 +12,20 @@ final class Routines: Sendable {
     let store: Store
     let sessions: Sessions
     let clients: Clients
+    /// Where chores may run (`home`): the daemon's folder, which holds No Project's, and the remote projects.
+    let root: URL
+    let remotes: Remotes
     /// How many of a routine's latest runs keep their tabs. Older runs close when a new one starts.
     static let keepRuns = 5
-    private let queue = DispatchQueue(label: "kelp.routines")
+    let queue = DispatchQueue(label: "kelp.routines")
     private let clock = OSAllocatedUnfairLock<DispatchSourceTimer?>(initialState: nil)
 
-    init(store: Store, sessions: Sessions, clients: Clients) {
+    init(store: Store, sessions: Sessions, clients: Clients, root: URL, remotes: Remotes) {
         self.store = store
         self.sessions = sessions
         self.clients = clients
+        self.root = root
+        self.remotes = remotes
     }
 
     /// Starts the clock. `workspaces` makes a routine's workspace at its first run.
@@ -89,6 +94,7 @@ final class Routines: Sendable {
             for run in try store.db.read({ try Routine.Run.filter(Self.isOpen).fetchAll($0) }) where try follow(run) {
                 told = true
             }
+            try putAwayDone(now: now)
         }
         if told { changed() }
     }
@@ -106,8 +112,10 @@ final class Routines: Sendable {
     }
 
     /// Adds or changes a routine. A new routine, one just switched on and one with a new schedule count their due times
-    /// from now.
+    /// from now. A chore is kept in a project on this Mac (`home`), and stays a chore whatever a client leaves out.
     func set(_ new: Routine) throws -> Routine {
+        var new = new
+        if new.chore != nil, let home = try home(preferring: new.repoId) { new.repoId = home.id }
         try check(new)
         return try queue.sync {
             var routine = new
@@ -119,6 +127,7 @@ final class Routines: Sendable {
                 routine.checked = rescheduled ? Date() : old.checked
                 routine.worktreeId = old.worktreeId
                 routine.createdAt = old.createdAt
+                routine.chore = old.chore   // only Kelp makes chores, and an older client doesn't know the field
             } else {
                 (routine.id, routine.worktreeId) = (UUID().uuidString, nil)
                 (routine.checked, routine.createdAt) = (Date(), Date())
@@ -173,17 +182,16 @@ final class Routines: Sendable {
     }
 
     /// Returns the routine's own workspace in the project's folder, named after the routine. The workspace is made at
-    /// the first run, and made again if it was removed.
+    /// the first run, and made again if it was removed. A chore's comes in a project on this Mac (`home`), and the
+    /// routine names it before its record goes out, so its group never shows in a list.
     private func workspace(_ routine: Routine, workspaces: Workspaces) throws -> Worktree {
         if let id = routine.worktreeId, let worktree = try store.worktree(id), !worktree.archived { return worktree }
-        guard let repo = try store.repo(routine.repoId) else {
-            throw RPCError.invalidParams("no project \(routine.repoId)")
-        }
-        let workspace = try workspaces.createWorkspace(in: repo)
-        let worktree = try store.update(Worktree.self, workspace.id) { $0.note = routine.name } ?? workspace
-        try store.update(Routine.self, routine.id) { $0.worktreeId = worktree.id }
-        if routine.chore != nil { changed() }   // at once, so its group never shows in a list
-        return worktree
+        let repoId = try routine.chore == nil ? routine.repoId : home(preferring: routine.repoId)?.id ?? routine.repoId
+        guard let repo = try store.repo(repoId) else { throw RPCError.invalidParams("no project \(repoId)") }
+        let id = UUID().uuidString
+        try store.update(Routine.self, routine.id) { ($0.repoId, $0.worktreeId) = (repo.id, id) }
+        if routine.chore != nil { changed() }
+        return try workspaces.createWorkspace(in: repo, id: id, note: routine.name)
     }
 
     static let neverStartedAfter: TimeInterval = 1800
@@ -237,7 +245,7 @@ final class Routines: Sendable {
         }
         guard updated != run else { return false }
         try store.save(updated)
-        putAway(updated)
+        try settle(updated)
         return true
     }
 

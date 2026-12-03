@@ -3,6 +3,13 @@ import Foundation
 import GitKit
 
 extension LiveSession {
+    /// Whether pausing it now loses nothing: an agent a pause brings back, done or idle, with nobody watching, nothing
+    /// it left in the background (a pause stops that too, and a server someone uses isn't idle), and no live child
+    /// (`parents`: what a child reports next would reach nobody). `session` is its record, as the caller read it.
+    func losesNothing(_ session: Session, parents: Set<String>) -> Bool {
+        !parents.contains(session.id) && resumable && [.done, .idle].contains(session.status)
+            && session.continueAt == nil && (session.background ?? []).isEmpty && !isAttached
+    }
     var commands: [AgentCommand] { state.withLock { $0.commands } }
     /// `kelp why`: the status, where it came from, and when the agent last spoke up by itself.
     var statusWhy: String {

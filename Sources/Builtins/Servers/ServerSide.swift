@@ -170,7 +170,7 @@ struct ServerSide: View {
         row.icon = SectionList.symbol("folder")
         row.trailing = project.path
         row.click = {
-            if let workspace = mainWorkspace(of: repo, among: app.worktrees) {
+            if let workspace = mainWorkspace(of: repo, among: app.openWorkspaces) {
                 app.workbench.show(workspace: workspace.id)
             }
         }

@@ -21,7 +21,7 @@ extension QuickOpen {
                             image: TabURI.scheme(uri) == "file" ? app.fileIcons.image(title) : nil))
                 }
             }
-            for worktree in app.worktrees where !worktree.archived && app.groupName(worktree) != nil {
+            for worktree in app.openWorkspaces where app.groupName(worktree) != nil {
                 let repo = app.projectName(worktree.repoId) ?? ""
                 items.append(
                     Item(
@@ -36,7 +36,7 @@ extension QuickOpen {
                         kind: "Server", icon: "server.rack", title: host, detail: projects.joined(separator: ", "),
                         action: { app.workbench.openServer(host) }))
             }
-            for s in app.sessions where s.status != .exited && s.startedBy == nil {
+            for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) {
                 let wt = app.worktree(s.worktreeId)
                 items.append(
                     Item(
@@ -142,8 +142,10 @@ extension QuickOpen {
         let app = self.app
         let model = app
         let queue = AttentionQueue(app).sessions
-        let rest = model.sessions.filter { s in s.isChat && s.status != .exited && !queue.contains { $0.id == s.id } }
-            .sorted { ($0.statusAt ?? $0.createdAt) > ($1.statusAt ?? $1.createdAt) }
+        let rest = model.sessions.filter { s in
+            s.isChat && s.status != .exited && !model.isChore(s) && !queue.contains { $0.id == s.id }
+        }
+        .sorted { ($0.statusAt ?? $0.createdAt) > ($1.statusAt ?? $1.createdAt) }
         var out = (queue + rest).prefix(6).map { s -> Item in
             let worktree = model.worktree(s.worktreeId)
             return Item(
@@ -151,13 +153,17 @@ extension QuickOpen {
                 detail: [model.groupName(worktree), model.projectName(worktree?.repoId)].compactMap { $0 }.joined(
                     separator: " · "),
                 action: { app.workbench.focus(session: s.id) },
-                split: { app.workbench.open(TabURI.session(s.id), split: .right, workspace: s.worktreeId) },
+                // A chore's chat opens where you are: its group is in no list.
+                split: {
+                    app.workbench.open(
+                        TabURI.session(s.id), split: .right, workspace: app.isChore(s) ? nil : s.worktreeId)
+                },
                 session: s)
         }
         var seen: Set<String> = []   // lists each workspace once, at its last visit
         for id in app.workbench.history.visits.reversed()
         where id != app.workbench.workspaceId && seen.insert(id).inserted {
-            guard let worktree = model.worktree(id) else { continue }
+            guard let worktree = model.worktree(id), !model.choreGroups.contains(id) else { continue }
             out.append(
                 Item(
                     kind: "Group", icon: "arrow.triangle.branch",

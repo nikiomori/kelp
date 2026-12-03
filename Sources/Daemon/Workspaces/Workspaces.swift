@@ -35,7 +35,7 @@ final class Workspaces: Sendable {
         self.remotes = remotes
         self.sessions = sessions
         self.clients = clients
-        self.routines = Routines(store: store, sessions: sessions, clients: clients)
+        self.routines = Routines(store: store, sessions: sessions, clients: clients, root: root, remotes: remotes)
         self.commitPlans = CommitPlans(store: store)
         self.databases = Databases(
             store: store, sessions: sessions, watches: sessions.watches, remotes: remotes, offloads: sessions.offloads)
@@ -121,7 +121,7 @@ final class Workspaces: Sendable {
 
     /// Makes a new workspace in the project's folder at once, named "Workspace N" until its first prompt names it (see
     /// autoTitle).
-    func createWorkspace(in repo: Repo) throws -> Worktree {
+    func createWorkspace(in repo: Repo, id: String = UUID().uuidString, note: String? = nil) throws -> Worktree {
         // The branch is read before taking the lock, because a remote project's branch is read over ssh, and a host
         // that doesn't answer would hold up every project's sync until it timed out.
         let branch = (try? Git.currentBranch(repo.path, remotes: remotes)) ?? repo.baseBranch
@@ -131,7 +131,8 @@ final class Workspaces: Sendable {
             var number = 1
             while taken.contains("Workspace \(number)") { number += 1 }
             let worktree = Worktree(
-                repoId: repo.id, branch: branch, path: repo.path, note: "Workspace \(number)", base: branch)
+                id: id, repoId: repo.id, branch: branch, path: repo.path, note: note ?? "Workspace \(number)",
+                base: branch)
             try store.save(worktree)
             return worktree
         }
@@ -262,11 +263,11 @@ final class Workspaces: Sendable {
     }
 
     /// Archives a workspace and keeps its folder, ignored files (.env, node_modules, builds) and all. Its agents pause,
-    /// and unarchiving finds everything where it was. A project keeps at least one workspace.
+    /// and unarchiving finds everything where it was. A project keeps one workspace that isn't a chore's group.
     func archive(_ workspace: Worktree, _ repo: Repo) throws {
-        if isMain(workspace, repo),
-            try store.worktrees(repo: repo.id).filter({ isMain($0, repo) && !$0.archived }).count < 2
-        {
+        let chores = try routines.choreGroups()
+        func own(_ w: Worktree) -> Bool { isMain(w, repo) && !chores.contains(w.id) }
+        if own(workspace), try store.worktrees(repo: repo.id).filter({ own($0) && !$0.archived }).count < 2 {
             throw RPCError.invalidParams("A project keeps at least one workspace.")
         }
         try sessions.pauseSessions(of: workspace.id)
@@ -282,7 +283,9 @@ final class Workspaces: Sendable {
         _ workspace: Worktree, _ repo: Repo, force: Bool, dropCommits drop: Bool, keepBranch: Bool = false
     ) throws {
         if isMain(workspace, repo) {
-            guard try store.worktrees(repo: repo.id).filter({ isMain($0, repo) }).count > 1 else {
+            let chores = try routines.choreGroups()
+            let own = try store.worktrees(repo: repo.id).filter { isMain($0, repo) && !chores.contains($0.id) }
+            guard chores.contains(workspace.id) || own.count > 1 else {
                 throw RPCError.invalidParams("A project keeps at least one workspace; remove the project instead.")
             }
             sessions.discard(try store.sessions().filter { $0.worktreeId == workspace.id })
