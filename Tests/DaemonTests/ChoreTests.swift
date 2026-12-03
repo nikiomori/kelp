@@ -52,12 +52,13 @@ private func reached(_ outcome: Routine.Run.Outcome, _ w: World) async throws ->
     #expect(try await waitFor { try w.d.store.session(sid)?.unread == false })
     #expect(try w.d.workspaces.routines.putAwayDone(now: Date()).isEmpty)
     _ = try await w.c.call(SessionDetach(id: sid))
+    // Its record says paused once the program is gone, a moment after it leaves the running ones.
     #expect(
         try await waitFor {
             w.d.workspaces.routines.tick(workspaces: w.d.workspaces, now: Date())
-            return w.d.sessions.existing(sid) == nil
+            return try w.d.store.session(sid)?.status == .paused
         })
-    #expect(try w.d.store.session(sid)?.status == .paused)
+    #expect(w.d.sessions.existing(sid) == nil)
 }
 
 /// A chore's run whose agent sits at rest without starting on it (a login or a dialog nobody answers) fails, and the
