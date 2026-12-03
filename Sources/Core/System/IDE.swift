@@ -40,7 +40,7 @@ public enum IDE {
     }
 
     /// Returns the workspace of the session this process runs in (the one KELP_SESSION names).
-    static func ownWorkspace(client: RPCClient) async throws -> String? {
+    public static func ownWorkspace(client: RPCClient) async throws -> String? {
         guard let session = ProcessInfo.processInfo.environment["KELP_SESSION"] else { return nil }
         return try await client.call(SessionList()).first { $0.id == session }?.worktreeId
     }

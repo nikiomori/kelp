@@ -383,9 +383,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     /// Settings UI: save an override (binary, args, env…) or reset to the preset by deleting it.
     public static func saveOverride(_ manifest: AgentManifest, dir: URL) throws {
         try Paths.ensure(dir)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(manifest).write(to: dir.appendingPathComponent("\(manifest.id).json"))
+        try JSONEncoder.pretty.encode(manifest).write(to: dir.appendingPathComponent("\(manifest.id).json"))
     }
     public static func resetOverride(id: String, dir: URL) {
         FileManager.default.removeIfAny(dir.appendingPathComponent("\(id).json"))

@@ -30,13 +30,11 @@ extension Data {
         self = data
     }
 
-    /// Reads up to `count` bytes from the start of the file (or from `offset`), or returns nil when there is no such
-    /// file.
-    public init?(head count: Int, of url: URL, from offset: UInt64 = 0) {
+    /// Reads up to `count` bytes from the start of the file, or returns nil when there is no such file.
+    public init?(head count: Int, of url: URL) {
         let data = probe("reading", url.path) { () throws -> Data in
             let handle = try FileHandle(forReadingFrom: url)
             defer { handle.closeQuietly() }
-            try handle.seek(toOffset: offset)
             return try handle.read(upToCount: count) ?? Data()
         }
         guard let data else { return nil }

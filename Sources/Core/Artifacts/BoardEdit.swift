@@ -291,7 +291,8 @@ public enum BoardEdit {
         return depth == 0 ? tag.lowerBound..<at : nil
     }
 
-    static func escape(_ text: String) -> String {
+    /// The text with `&`, `<` and `>` written as entities, for HTML or XML.
+    public static func escape(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }

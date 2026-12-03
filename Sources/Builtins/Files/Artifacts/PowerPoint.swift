@@ -87,10 +87,6 @@ enum PowerPoint {
         }
     }
 
-    private static func escape(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-    }
     private static func emu(_ value: Double, _ of: Double) -> String { String(Int((value * of).rounded())) }
     private static func place(_ text: Text) -> String {
         #"<a:off x="\#(emu(text.x, 12_192_000))" y="\#(emu(text.y, 6_858_000))"/>"#
@@ -104,9 +100,9 @@ enum PowerPoint {
         let look =
             #"<a:rPr lang="en-US" sz="\#(Int((text.size * 100).rounded()))" b="\#(text.bold ? 1 : 0)" "#
             + #"i="\#(text.italic ? 1 : 0)"><a:solidFill><a:srgbClr val="\#(text.colour)"/></a:solidFill>"#
-            + #"<a:latin typeface="\#(escape(text.font))"/></a:rPr>"#
+            + #"<a:latin typeface="\#(BoardEdit.escape(text.font))"/></a:rPr>"#
         let paragraphs = text.words.split(separator: "\n", omittingEmptySubsequences: false).map {
-            #"<a:p><a:pPr algn="\#(text.align)"/><a:r>\#(look)<a:t>\#(escape(String($0)))</a:t></a:r></a:p>"#
+            #"<a:p><a:pPr algn="\#(text.align)"/><a:r>\#(look)<a:t>\#(BoardEdit.escape(String($0)))</a:t></a:r></a:p>"#
         }
         let fill = text.fill.map { #"<a:solidFill><a:srgbClr val="\#($0)"/></a:solidFill><a:ln><a:noFill/></a:ln>"# }
         let corner = Int((min(max(text.radius, 0), 0.5) * 100_000).rounded())
@@ -128,10 +124,10 @@ enum PowerPoint {
         let look =
             #"<a:rPr lang="en-US" sz="\#(Int((text.size * 100).rounded()))"><a:solidFill>"#
             + #"<a:srgbClr val="\#(text.colour)"/>"#
-            + #"</a:solidFill><a:latin typeface="\#(escape(text.font))"/></a:rPr>"#
+            + #"</a:solidFill><a:latin typeface="\#(BoardEdit.escape(text.font))"/></a:rPr>"#
         let body = rows.enumerated().map { r, row in
             let cells = (0..<columns).map { column in
-                let words = column < row.count ? escape(row[column]) : ""
+                let words = column < row.count ? BoardEdit.escape(row[column]) : ""
                 let ground =
                     r == 0 ? text.fill.map { #"<a:solidFill><a:srgbClr val="\#($0)"/></a:solidFill>"# } ?? "" : ""
                 return #"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r>\#(look)<a:t>\#(words)</a:t></a:r></a:p>"#

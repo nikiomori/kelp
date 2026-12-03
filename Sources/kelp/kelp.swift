@@ -43,7 +43,7 @@ let usage = """
       settings | settings get <key> | set <key> <json-or-text> | unset <key>
       ui state                             what the app shows: workspace, tabs, extensions, commands
       shot [file]                          the app's window as a PNG; prints where it went (a temporary file by default)
-      \(Main.browserUsage)
+      \(BrowserWords.usage)
                                            a page in a tab beside you, the user watching: snapshot lists what's on it with refs
                                            (e12) to click and type in; its own cookies unless --shared (the user's)
       run <command-id> [json-args]         run an app command (ids from `kelp ui state`)
@@ -199,13 +199,11 @@ func currentWorktree(_ client: RPCClient) async throws -> Worktree {
 /// Returns nil outside every workspace, for a command that has somewhere else to go then. A daemon that didn't answer
 /// is an error.
 func worktreeHere(_ c: RPCClient) async throws -> Worktree? {
-    if let here = try await IDE.workspace(cwd: FileManager.default.currentDirectoryPath, client: c) { return here }
+    let all = try await c.call(WorktreeList()), own = try await IDE.ownWorkspace(client: c)
     // A chat started outside its workspace's folder (a remote project's commit agent, which runs here) still belongs
     // to that workspace.
-    guard let own = ProcessInfo.processInfo.environment["KELP_SESSION"],
-        let id = try await c.call(SessionList()).first(where: { $0.id == own })?.worktreeId
-    else { return nil }
-    return try await c.call(WorktreeList()).first { $0.id == id }
+    return IDE.workspace(cwd: FileManager.default.currentDirectoryPath, among: all, own: own)
+        ?? all.first { $0.id == own }
 }
 func currentWorktreeID(_ client: RPCClient) async throws -> String { try await currentWorktree(client).id }
 func currentRepoID(_ client: RPCClient) async throws -> String {
