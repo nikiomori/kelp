@@ -22,7 +22,6 @@ final class CIMark: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         word.font = .ui(TextSize.caption, weight: .semibold)
         word.textColor = .textRed
-        waiting.status = .waiting
         for part in [check, waiting, dot, word] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
@@ -53,7 +52,9 @@ final class CIMark: NSView {
         isHidden = state == nil
         check.isHidden = state != .passed && state != .running
         check.state = state == .running ? .running : .passed
-        waiting.isHidden = state != .waiting
+        // The ring hides itself without a status, and shows itself again whenever it comes into a window or the
+        // appearance changes, so it is told a status, never hidden from here.
+        waiting.status = state == .waiting ? .waiting : nil
         dot.isHidden = state != .failed || spelled
         word.isHidden = state != .failed || !spelled
     }
