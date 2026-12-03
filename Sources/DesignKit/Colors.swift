@@ -107,27 +107,20 @@ extension NSColor {
     /// solid mark beside an edited file's name (`agentEditMark`). Blue, because amber is Source Control's "modified"
     /// and orange is kept for an agent that waits for you.
     public static let agentEditMark = NSColor.systemBlue
-    public static let agentEdited = appearanceTint(.systemBlue, light: 0.38, dark: 0.55)
-    public static let agentEditedFolder = appearanceTint(.systemBlue, light: 0.16, dark: 0.24)
+    public static let agentEdited = tint(.systemBlue, 0.38, dark: 0.55)
+    public static let agentEditedFolder = tint(.systemBlue, 0.16, dark: 0.24)
     /// Space that can be freed at no cost (Disk Usage's "Safe to remove"), hatched in the accent so the eye finds it:
     /// the ground, and the stripes drawn over it.
-    public static let reclaimGround = appearanceTint(.themeAccent, light: 0.2, dark: 0.28)
-    public static let reclaimStripe = appearanceTint(.themeAccent, light: 0.62, dark: 0.65)
-    private static func appearanceTint(_ color: NSColor, light: CGFloat, dark: CGFloat) -> NSColor {
+    public static let reclaimGround = tint(.themeAccent, 0.2, dark: 0.28)
+    public static let reclaimStripe = tint(.themeAccent, 0.62, dark: 0.65)
+    /// `color` at `alpha` (`dark` in a dark appearance, when given), read again in each appearance
+    /// (`withAlphaComponent` alone keeps the appearance it was first read in).
+    private static func tint(_ color: NSColor, _ alpha: CGFloat, dark: CGFloat? = nil) -> NSColor {
         NSColor(name: nil) { appearance in
             var resolved = color
             appearance.performAsCurrentDrawingAppearance { resolved = color.usingColorSpace(.sRGB) ?? color }
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return resolved.withAlphaComponent(isDark ? dark : light)
-        }
-    }
-    /// `color` at `alpha`, read again in each appearance (`withAlphaComponent` alone keeps the appearance it was first
-    /// read in).
-    private static func tint(_ color: NSColor, _ alpha: CGFloat) -> NSColor {
-        NSColor(name: nil) { appearance in
-            var resolved = color
-            appearance.performAsCurrentDrawingAppearance { resolved = color.usingColorSpace(.sRGB) ?? color }
-            return resolved.withAlphaComponent(alpha)
+            return resolved.withAlphaComponent(isDark ? dark ?? alpha : alpha)
         }
     }
     /// A grey that is twice as strong with Increase Contrast (System Settings › Accessibility › Display), as the

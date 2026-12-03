@@ -62,7 +62,7 @@ extension View {
     }
 
     /// A group card in SwiftUI (`GroupCard`): a block of a page on the resting grey, which never answers the pointer.
-    public func groupCard(radius: CGFloat = Metrics.radiusMD) -> some View {
-        background(Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    public func groupCard() -> some View {
+        background(Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 }

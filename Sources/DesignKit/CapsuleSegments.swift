@@ -87,7 +87,6 @@ public final class CapsuleSegments: NSControl {
         segmentOn[index] = on
         restyle()
     }
-    public func isEnabled(forSegment index: Int) -> Bool { segmentOn.indices.contains(index) && segmentOn[index] }
     public func setToolTip(_ tip: String?, forSegment index: Int) {
         guard tips.indices.contains(index) else { return }
         tips[index] = tip

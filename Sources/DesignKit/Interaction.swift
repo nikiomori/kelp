@@ -296,7 +296,6 @@ extension CALayer {
     }
 }
 
-/// What `leaveGhost` leaves: only a picture, and clicks go through it.
 @MainActor
 extension NSTableView {
     /// Makes this a panel's list: one column as wide as the table (an outline's own column), no header and no fill, in
