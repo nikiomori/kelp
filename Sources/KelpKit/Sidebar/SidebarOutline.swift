@@ -60,4 +60,17 @@ final class SidebarOutline: NSOutlineView {
     static func rest(in height: CGFloat, pad: (top: CGFloat, bottom: CGFloat), rest: CGFloat) -> CGFloat {
         rest > 0 && height - pad.top >= rest ? rest : height - pad.top - pad.bottom
     }
+
+    /// Whether the list ends at its last row's card, without the air a source list keeps under its last row (as much
+    /// as it keeps over its first). The profiles' row under the list keeps its own room, so the room over the avatars
+    /// matches the room under them. A list shorter than its scroll view still fills it, so a folder dropped anywhere
+    /// under the rows lands on it.
+    var endsAtLastRow = false { didSet { if endsAtLastRow != oldValue { tile() } } }
+    override func setFrameSize(_ newSize: NSSize) {
+        var size = newSize
+        if endsAtLastRow, numberOfRows > 0, let clip = enclosingScrollView?.contentView.bounds.height {
+            size.height = max(clip, size.height - rect(ofRow: 0).minY)
+        }
+        super.setFrameSize(size)
+    }
 }
