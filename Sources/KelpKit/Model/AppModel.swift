@@ -159,16 +159,23 @@ package final class AppModel {
     /// own branch), unless the user dragged them into another order in the sidebar. The groups of Kelp's own chores
     /// aren't the project's, so they aren't among them.
     func workspaces(of repo: Repo) -> [Worktree] {
-        let chores = choreGroups
-        return ordered(
-            worktrees.filter { $0.repoId == repo.id && !$0.archived && !chores.contains($0.id) }
-                .sorted { $0.createdAt < $1.createdAt })
+        ordered(openWorkspaces.filter { $0.repoId == repo.id }.sorted { $0.createdAt < $1.createdAt })
     }
 
     /// The groups the runs of Kelp's own chores go in (`Routine.chore`), which no list shows.
-    package var choreGroups: Set<String> {
+    var choreGroups: Set<String> {
         Set(latest(RoutinesEvent.self)?.routines.filter { $0.chore != nil }.compactMap(\.worktreeId) ?? [])
     }
+
+    /// The workspaces you can go to: not archived, and not the group of one of Kelp's own chores (`choreGroups`), which
+    /// a list, a switch or a close never lands on.
+    package var openWorkspaces: [Worktree] {
+        let chores = choreGroups
+        return worktrees.filter { !$0.archived && !chores.contains($0.id) }
+    }
+
+    /// Whether the session is a run of one of Kelp's own chores, whose chat opens where you are.
+    func isChore(_ session: Session) -> Bool { session.worktreeId.map(choreGroups.contains) == true }
 
     /// The projects as the sidebar lists them: by name unless dragged into another order, with No Project last.
     var projects: [Repo] { ordered(repos.filter { !NoProject.holds($0) }) + repos.filter(NoProject.holds) }
@@ -331,6 +338,9 @@ package final class AppModel {
         // The profiles before the workspaces, because a browser tab is built for a workspace with its project's
         // profile's logins (`profile(ofWorkspace:)`), which it keeps.
         if let bound = await profileList, bound != arrangement.projectProfiles { arrangement.projectProfiles = bound }
+        // The routines before the workspaces and chats, because which groups are Kelp's own chores (`choreGroups`)
+        // decides whether a list shows a group and where a chat's tab stays.
+        if let routines = await routineList { land(routines) }
         if let listed = await repoList {
             let merged = Self.merge(list: listed, local: repos, newer: newer())
             if merged != repos { repos = merged }
@@ -347,7 +357,6 @@ package final class AppModel {
             if merged != sessions { sessions = merged }
             for (now, was) in missed { notifier?.statusChanged(now, was) }
         }
-        if let routines = await routineList { land(routines) }
         recordEvents = [:]
         sessionEvents = [:]
     }
@@ -576,7 +585,7 @@ package final class AppModel {
     /// Returns a group's name, or nil for a project's own screen, which goes by the project's name.
     package func groupName(_ worktree: Worktree?) -> String? {
         guard let worktree else { return nil }
-        return repo(worktree.repoId).flatMap { mainWorkspace(of: $0, among: worktrees) }?.id == worktree.id
+        return repo(worktree.repoId).flatMap { mainWorkspace(of: $0, among: openWorkspaces) }?.id == worktree.id
             ? nil : worktree.displayName
     }
 

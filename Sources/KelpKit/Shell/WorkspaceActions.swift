@@ -255,7 +255,7 @@ package struct WorkspaceActions {
     /// A workspace on its own branch goes if nothing is only there, and is archived otherwise, so nothing is lost.
     func close(_ ws: [Worktree]) {
         let model = app
-        let plan = WorkspaceClosing(picked: ws, open: model.worktrees.filter { !$0.archived }, repos: model.repos),
+        let plan = WorkspaceClosing(picked: ws, open: model.openWorkspaces, repos: model.repos),
             closing = plan.ids
         guard !closing.isEmpty else {
             NSSound.beep()
@@ -289,7 +289,7 @@ package struct WorkspaceActions {
                 await UnsavedChanges.confirm(closing: closing, in: app)
             else { return }
             if let id = app.workbench.workspaceId, closing.contains(id),
-                let other = model.worktrees.first(where: { !$0.archived && !closing.contains($0.id) })
+                let other = model.openWorkspaces.first(where: { !closing.contains($0.id) })
             {
                 app.workbench.show(workspace: other.id)
             }
@@ -320,9 +320,7 @@ package struct WorkspaceActions {
     /// Shows another of the project's workspaces first when `worktree`, which is about to go, is the one on screen.
     private func stepAway(from worktree: Worktree) {
         guard app.workbench.workspaceId == worktree.id,
-            let other = app.worktrees.first(where: {
-                $0.repoId == worktree.repoId && $0.id != worktree.id && !$0.archived
-            })
+            let other = app.openWorkspaces.first(where: { $0.repoId == worktree.repoId && $0.id != worktree.id })
         else { return }
         app.workbench.show(workspace: other.id)
     }

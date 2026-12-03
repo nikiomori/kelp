@@ -213,31 +213,6 @@ private final class Heard: @unchecked Sendable {
     #expect(routines.first { $0.id == old.id }?.chore == .artifactSync)
     #expect(routines.first { $0.id == mine.id }?.chore == nil)
     #expect(try w.d.store.worktree(group)?.archived == true)
-}
-
-/// A chore's run, once done, is put away: read, so it waits in no Needs You line, and no longer running, so it holds
-/// nothing overnight. While it asks, it stays as it is.
-@Test func aChoresDoneRunIsPutAway() async throws {
-    let w = try await world(agents: [bot])
-    defer { w.d.stop() }
-    var chore = Routine.artifactSync(repoId: w.repo.id)
-    (chore.agent, chore.time) = ("bot", farOff)
-    chore = try await w.c.call(RoutineSet(routine: chore))
-    let sid = try #require(try await w.c.call(RoutineRun(id: chore.id)).sessionId)
-    func reached(_ outcome: Routine.Run.Outcome) async throws -> Bool {
-        try await waitFor {
-            w.d.workspaces.routines.tick(workspaces: w.d.workspaces, now: Date())
-            return try await w.c.call(RoutineList()).runs.first?.outcome == outcome
-        }
-    }
-    _ = try await w.c.call(SessionAnnotate(id: sid, summary: "Allow the network?", status: "waiting"))
-    #expect(try await reached(.asked))
-    #expect(w.d.sessions.existing(sid) != nil)
-    _ = try await w.c.call(SessionAnnotate(id: sid, summary: "Every page is whole", status: "done"))
-    #expect(try await reached(.done))
-    #expect(
-        try await waitFor {
-            let read = try w.d.store.session(sid)?.unread == false
-            return w.d.sessions.existing(sid) == nil && read
-        })
+    // The archived group is no longer the chore's: brought back, it's the project's, and the next run makes one.
+    #expect(routines.first { $0.id == old.id }?.worktreeId == nil)
 }

@@ -121,6 +121,7 @@ extension RepoRemove: Handled {
         let ids = Set(try workspaces.store.worktrees(repo: repo.id).map(\.id))
         workspaces.sessions.discard(try workspaces.store.sessions().filter { ids.contains($0.worktreeId ?? "") })
         let passwords = try workspaces.databases.accounts(ofRepo: repo.id)
+        try workspaces.routines.rehome(leaving: repo)   // Kelp's own chores aren't the project's to take along
         try workspaces.store.delete(repo)
         passwords.forEach(Keychain.delete)
         workspaces.notify(ChangedEvent.repo)

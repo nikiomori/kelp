@@ -12,7 +12,7 @@ enum ServerActions {
     /// The screen the server's terminal and htop open on: the screen of the server's first project.
     static func serverWorkspace(_ app: AppModel, _ host: String) -> String? {
         guard let project = app.repos.first(where: { RemoteHost.of($0.path)?.host == host }) else { return nil }
-        return mainWorkspace(of: project, among: app.worktrees)?.id
+        return mainWorkspace(of: project, among: app.openWorkspaces)?.id
     }
 
     /// Opens a terminal on the host (with nil `command`, its shell) in its project's folder, beside the server's tab.

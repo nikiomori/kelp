@@ -22,7 +22,10 @@ extension Workbench {
                 addProject()
                 return
             }
-            guard let screen = model.repo(rid).flatMap({ newChatScreen(in: $0, current: here, rows: model.worktrees) })
+            guard
+                let screen = model.repo(rid).flatMap({
+                    newChatScreen(in: $0, current: here, rows: model.openWorkspaces)
+                })
             else {
                 return
             }
@@ -67,7 +70,7 @@ extension Workbench {
     func newBranchAsking(repo: String? = nil) {
         Task {
             guard let rid = await project(repo) else { return }
-            let worktree = app.worktrees.first { $0.repoId == rid }, base = app.repo(rid)?.baseBranch ?? "main"
+            let worktree = app.openWorkspaces.first { $0.repoId == rid }, base = app.repo(rid)?.baseBranch ?? "main"
             var branches: BranchInfo?
             if let worktree { branches = await app.quiet(GitBranches(id: worktree.id)) }
             // The open PRs come from the project's watch, or else are read once. With none (gh missing, or not read

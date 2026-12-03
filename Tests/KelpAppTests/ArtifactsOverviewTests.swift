@@ -380,3 +380,27 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
     #expect(waitingRow() === before)
     withExtendedLifetime(window) {}
 }
+
+/// A routine changing, any project's, changes the bar's line and leaves the pages as they are: showing hundreds of
+/// pages again on every change of a run's state cost time and blinked their pictures.
+@MainActor @Test func aRoutineChangesOnlyTheOverviewsLine() async throws {
+    let app = AppModel(builtins: [])
+    app.repos = [Repo(id: "k", name: "Kelp", path: "/k")]
+    app.worktrees = [Worktree(id: "kw", repoId: "k", branch: "main", path: "/k", createdAt: .distantPast)]
+    app.workbench.show(workspace: "kw")
+    let controller = OverviewController(model: OverviewModel(app: app))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView = controller.view
+    controller.viewDidAppear()
+    app.land(ArtifactsEvent(worktree: "kw", items: [page("P1").item]))
+    #expect(try await waitFor(10) { controller.grid.sections.flatMap(\.pages).count == 1 })
+    controller.grid.show([])   // what showing the pages again would undo
+    var sync = Routine.artifactSync(repoId: "k")
+    sync.id = "sync"
+    app.latest(RoutinesEvent.self).byKey[""] = RoutinesEvent(routines: [sync], runs: [])
+    defer { app.latest(RoutinesEvent.self).byKey[""] = nil }
+    #expect(try await waitFor(10) { controller.facts.stringValue.contains("next at") })
+    #expect(controller.grid.sections.isEmpty)
+    withExtendedLifetime(window) {}
+}

@@ -185,7 +185,7 @@ final class CardModel {
             workspaceId = worktree.id
             agentOnly = false
             repo = nil
-            let alone = app.worktrees.filter { $0.repoId == worktree.repoId && !$0.archived }.count == 1
+            let alone = app.openWorkspaces.filter { $0.repoId == worktree.repoId }.count == 1
             muteIds = [worktree.id] + (alone ? [worktree.repoId] : [])
             server = project.flatMap { RemoteHost.of($0.path)?.host }
             folder = app.gitFolder(of: worktree.id)?.id
