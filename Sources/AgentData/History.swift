@@ -54,9 +54,9 @@ public enum ClaudeHistory {
     }
 
     /// Returns a conversation's file by its id, whichever folder it was started in, or nil if there's none.
-    public static func transcript(id: String, root: URL = defaultRoot) -> URL? {
+    public static func transcript(id: String) -> URL? {
         let names = Set([id, id.lowercased()]).map { $0 + ".jsonl" }
-        return FileManager.default.items(in: root).lazy.flatMap { folder in
+        return FileManager.default.items(in: defaultRoot).lazy.flatMap { folder in
             names.map { folder.appendingPathComponent($0) }
         }
         .first { FileManager.default.fileExists(atPath: $0.path) }

@@ -14,9 +14,9 @@ public enum LoginPath {
     /// Asks the login shell for the PATH again, after an installer has just added its folder to the profile (opencode,
     /// Grok and Kimi do), because the PATH read at launch doesn't have that folder. A read that fails or comes back
     /// empty keeps the old PATH.
-    public static func reread(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") {
+    public static func reread() {
         guard ProcessInfo.processInfo.environment["KELP_LOGIN_PATH"] == nil else { return }   // Set: nothing to read.
-        reread(shared, from: shellPath(shell: shell))
+        reread(shared, from: shellPath())
     }
 
     static func reread(_ once: Once, from shell: String?) {

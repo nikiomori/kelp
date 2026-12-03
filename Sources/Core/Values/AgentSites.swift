@@ -34,9 +34,9 @@ public enum AgentSites {
     public static func covers(_ site: String, _ host: String) -> Bool { host == site || host.hasSuffix("." + site) }
 
     /// The list with `site` added for `chat`, now. A site already there stays as it was.
-    public static func adding(_ site: String, chat: String, to list: [JSONValue], at: Date = Date()) -> [JSONValue] {
+    public static func adding(_ site: String, chat: String, to list: [JSONValue]) -> [JSONValue] {
         guard !entries(list).contains(where: { $0.site == site }) else { return list }
-        let when = JSONValue.int(Int(at.timeIntervalSince1970))
+        let when = JSONValue.int(Int(Date().timeIntervalSince1970))
         return list + [.object(["site": .string(site), "chat": .string(chat), "at": when])]
     }
 

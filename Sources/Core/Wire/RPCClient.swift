@@ -74,11 +74,11 @@ public final class RPCClient: Sendable {
         }
     }
 
-    /// Waits (up to `timeout`) until everything queued is written, so a quitting app's last change reaches the daemon.
-    public func flush(timeout: TimeInterval = 1) {
+    /// Waits (up to a second) until everything queued is written, so a quitting app's last change reaches the daemon.
+    public func flush() {
         let written = DispatchSemaphore(value: 0)
         writer.async { written.signal() }
-        _ = written.wait(timeout: .now() + timeout)
+        _ = written.wait(timeout: .now() + 1)
     }
 
     private func readLoop() {
