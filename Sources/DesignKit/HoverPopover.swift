@@ -70,8 +70,13 @@ public final class HoverPopover {
 
     /// Shows the card at this row; when it's shown already, it moves here.
     public func show(_ content: NSViewController, relativeTo rect: NSRect, of view: NSView, edge: NSRectEdge) {
+        // It opens, or moves to another row, at once and at its own size, where the pointer rests. Left to AppKit, a
+        // card already up takes the new content at the last row's size (a SwiftUI one at a size of its own) and then
+        // grows or shrinks to it on the new row, at every row the pointer passes.
+        popover.animates = false
         popover.contentViewController = content
-        popover.animates = false   // it opens at once, where the pointer rests
+        let size = content.preferredContentSize
+        popover.contentSize = size == .zero ? content.view.fittingSize : size
         popover.show(relativeTo: rect, of: view, preferredEdge: edge)
         // Once up, it grows and shrinks to what comes in (a part read later) instead of jumping to the new size.
         popover.animates = !Motion.reduced
