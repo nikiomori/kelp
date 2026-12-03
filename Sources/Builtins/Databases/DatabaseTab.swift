@@ -199,13 +199,7 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         buildAskBar()
         let foot = footBar()
         NSButton.primary(run)   // the tab's one main action
-        let center = NSStackView(views: [askBar, top, failureBar, filters.view, sqlBox, rows, indexesBox, foot])
-        center.orientation = .vertical
-        center.spacing = 0
-        center.detachesHiddenViews = true
-        for v in [askBar, top, failureBar, filters.view, sqlBox, rows, indexesBox, foot] {
-            v.widthAnchor.constraint(equalTo: center.widthAnchor).isActive = true
-        }
+        let center = bars(askBar, top, failureBar, filters.view, sqlBox, rows, indexesBox, foot)
         rows.setContentHuggingPriority(.defaultLow, for: .vertical)
         // A bar narrower than its controls cuts them at its end rather than widening the tab, so the details take
         // their width from the rows and never push the window past its size. Its labels shorten first.

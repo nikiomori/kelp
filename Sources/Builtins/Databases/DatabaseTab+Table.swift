@@ -293,10 +293,7 @@ extension DatabaseTab {
             top: Metrics.gap, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
         let line = NSBox()
         line.boxType = .separator
-        let box = NSStackView(views: [line, words])
-        box.orientation = .vertical
-        box.spacing = 0
-        for v in [line, words] { v.widthAnchor.constraint(equalTo: box.widthAnchor).isActive = true }
+        let box = bars(line, words)
         box.isHidden = true
         return box
     }

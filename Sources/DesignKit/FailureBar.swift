@@ -37,13 +37,10 @@ public final class FailureBar: NSStackView {
 
     /// The bar under a panel's header, as one view to lay out where the header was.
     public func under(_ header: NSView) -> NSView {
-        let column = NSStackView(views: [header, self])
-        column.orientation = .vertical
-        column.spacing = 0
+        let column = bars(header, self)
         // As tall as what it holds, over a list that would give it the room: stretched, it pushed the panel's empty
         // state to the bottom, which stands under it.
         column.setHuggingPriority(.defaultHigh, for: .vertical)
-        for view in [header, self] { view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
         return column
     }
 }
