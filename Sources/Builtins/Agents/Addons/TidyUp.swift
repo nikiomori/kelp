@@ -69,13 +69,13 @@ struct TidyUp {
 
     /// Undo asks first, then Kelp puts its copies back. What the agent wrote stays beside them.
     func undo(_ done: @escaping () -> Void) async {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Put the instruction files back as they were?")
-        alert.informativeText = String(
-            localized: "Kelp puts back the copies it made before Tidy Up. What the agent wrote is kept beside them.")
-        alert.addButton(withTitle: String(localized: "Undo"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        guard await runSheet(alert) == .alertFirstButtonReturn,
+        guard
+            await confirm(
+                String(localized: "Put the instruction files back as they were?"),
+                detail: String(
+                    localized:
+                        "Kelp puts back the copies it made before Tidy Up. What the agent wrote is kept beside them."),
+                action: String(localized: "Undo")),
             await app.call(AddonsTidyEnd(worktreeId: worktreeId, undo: true)) != nil
         else { return }
         done()

@@ -134,8 +134,11 @@ extension CIRunsController {
     /// Asks for the workflow's inputs in a form, then runs `gh workflow run` on this branch.
     private func dispatch(_ wf: CIRuns.Workflow) {
         guard let worktree else { return }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Run “\(wf.name)” on \(branchName)?")
+        let alert = NSAlert(
+            question: String(localized: "Run “\(wf.name)” on \(branchName)?"),
+            detail: wf.inputs.isEmpty
+                ? String(localized: "It runs on GitHub Actions.") : String(localized: "Inputs from \(wf.file):"),
+            action: String(localized: "Run"))
         var fields: [(String, NSView)] = []
         let form = NSGridView()
         form.rowAlignment = .firstBaseline
@@ -159,11 +162,6 @@ extension CIRunsController {
             form.addRow(with: [NSTextField(labelWithString: input.name + (input.required ? " *" : "")), control])
         }
         if !wf.inputs.isEmpty { alert.accessoryView = form }
-        alert.informativeText =
-            wf.inputs.isEmpty
-            ? String(localized: "It runs on GitHub Actions.") : String(localized: "Inputs from \(wf.file):")
-        alert.addButton(withTitle: String(localized: "Run"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
         Task {
             guard await runSheet(alert) == .alertFirstButtonReturn else { return }
             var inputs: [String: String] = [:]

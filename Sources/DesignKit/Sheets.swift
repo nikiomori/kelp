@@ -56,14 +56,10 @@ public func chooseFolder(
 /// Asks a one-field question (rename, go to line…).
 @MainActor
 public func prompt(_ title: String, _ info: String, initial: String = "", action: String? = nil) async -> String? {
-    let alert = NSAlert()
-    alert.messageText = title
-    alert.informativeText = info
+    let alert = NSAlert(question: title, detail: info, action: action ?? String(localized: "OK"))
     let field = accessory(NSTextField())
     field.stringValue = initial
     alert.accessoryView = field
-    alert.addButton(withTitle: action ?? String(localized: "OK"))
-    alert.addButton(withTitle: String(localized: "Cancel"))
     alert.window.initialFirstResponder = field
     return await runSheet(alert) == .alertFirstButtonReturn ? field.stringValue : nil
 }

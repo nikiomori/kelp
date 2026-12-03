@@ -10,11 +10,10 @@ extension DatabaseTab {
     func settleEdits() async -> Bool {
         grid.commitTyping()
         guard isEdited else { return true }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Do you want to save the changes you made to “\(address.name)”?")
-        alert.informativeText = String(localized: "\(grid.edits.count) changes you made aren’t saved.")
-        alert.addButton(withTitle: String(localized: "Save"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
+        let alert = NSAlert(
+            question: String(localized: "Do you want to save the changes you made to “\(address.name)”?"),
+            detail: String(localized: "\(grid.edits.count) changes you made aren’t saved."),
+            action: String(localized: "Save"))
         alert.addButton(withTitle: String(localized: "Don’t Save"))
         switch await runSheet(alert) {
         case .alertFirstButtonReturn: return await saveChanges()
