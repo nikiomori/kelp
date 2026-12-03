@@ -43,7 +43,7 @@ extension CodeEditor {
         focus()
     }
 
-    private var caretLine: Int {
+    var caretLine: Int {
         lineIndex.line(at: textView.selectedRange().location, in: textView.string as NSString)
     }
 

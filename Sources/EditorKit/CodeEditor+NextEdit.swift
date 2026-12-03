@@ -115,7 +115,7 @@ extension CodeEditor {
         guard let shown = nextEdit.shown else { return false }
         switch command {
         case #selector(NSResponder.insertTab(_:)):
-            if shown.proposal.reach.contains(cursorLine) { take(shown) } else { goTo(shown) }
+            if shown.proposal.reach.contains(caretLine) { take(shown) } else { goTo(shown) }
         case #selector(NSResponder.cancelOperation(_:)): dropNextEdit()
         default: return false
         }
@@ -125,7 +125,7 @@ extension CodeEditor {
     /// The cursor moved: the pill follows it, and an edit far from it goes.
     func nextEditSelectionChanged() {
         guard let shown = nextEdit.shown else { return }
-        let line = cursorLine, reach = shown.proposal.reach
+        let line = caretLine, reach = shown.proposal.reach
         if line < reach.lowerBound - 2 * NextEdit.half || line >= reach.upperBound + 2 * NextEdit.half {
             return dropNextEdit()
         }
@@ -141,10 +141,6 @@ extension CodeEditor {
         nextEdit.view = placeGhost(nextEdit.view, nil)
         nextEdit.pill?.isHidden = true
         nextEdit.onEvent?(false)
-    }
-
-    private var cursorLine: Int {
-        lineIndex.line(at: textView.selectedRange().location, in: textView.string as NSString)
     }
 
     /// Puts the cursor where the edit starts: the first character a line changes, or the end of the line above the
@@ -215,7 +211,7 @@ extension CodeEditor {
     /// "⇥ to line N" after the cursor's line, while the edit offered is on another.
     private func placePill() {
         let tv = textView
-        guard let shown = nextEdit.shown, !shown.proposal.reach.contains(cursorLine) else {
+        guard let shown = nextEdit.shown, !shown.proposal.reach.contains(caretLine) else {
             nextEdit.pill?.isHidden = true
             return
         }

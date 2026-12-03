@@ -76,7 +76,7 @@ extension CodeEditor {
         suggestion.task = nil
         guard suggestion.shown != nil else { return }
         suggestion.shown = nil
-        showGhost(nil)
+        suggestion.view = placeGhost(suggestion.view, nil)
         markBrackets()
     }
 
@@ -159,7 +159,7 @@ extension CodeEditor {
     private func show(_ text: String, at location: Int) {
         dropNextEdit()
         suggestion.shown = .init(text: text, at: location, length: textView.length)
-        showGhost((text, location))
+        suggestion.view = placeGhost(suggestion.view, (text, location))
         markBrackets()
     }
 
