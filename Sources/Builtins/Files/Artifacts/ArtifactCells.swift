@@ -9,15 +9,11 @@ import KelpKit
 @MainActor
 struct ArtifactCells {
     let panel: ArtifactsPanel
-    private static let symbols = [
-        "doc": "doc.text", "review": "checklist", "slides": "play.rectangle", "design": "square.grid.2x2",
-        "dashboard": "chart.bar", "proof": "checkmark.seal", "motion": "film"
-    ]
 
     /// The symbol of a kind of page, as its row and its tab show it.
-    static func symbol(_ kind: String) -> String { symbols[kind] ?? "doc.richtext" }
-
-    func heading(_ text: String) -> NSView { SectionHeading(text) }
+    static func symbol(_ kind: String) -> String {
+        Artifacts.Kind(rawValue: kind).map { ArtifactBar.look($0).symbol } ?? "doc.richtext"
+    }
 
     func item(_ item: ArtifactItem, earlier: Int) -> NSView {
         let icon = NSImageView(image: .symbol(Self.symbol(item.type)))
@@ -25,7 +21,8 @@ struct ArtifactCells {
         icon.contentTintColor = .secondaryLabelColor
         let project = panel.app.projectName(panel.app.worktree(panel.app.workbench.workspaceId)?.repoId)
         let name = NSTextField.label(
-            panel.title(item, project), font: .ui(TextSize.row, weight: panel.isNew(item) ? .semibold : .regular))
+            panel.title(item, project),
+            font: .ui(TextSize.row, weight: ArtifactSeen.isNew(item, panel.app) ? .semibold : .regular))
         var title: [NSView] = [name]
         if item.url != nil, let logo = panel.app.catalog.icon(Session.claudeAgent, size: Metrics.iconSmall) {
             // The page is on claude.ai, not a file here, so the name gets the mark of where it lives.
@@ -44,7 +41,7 @@ struct ArtifactCells {
         let top = NSStackView(views: title)
         top.spacing = Metrics.gap
         var lines: [NSView] = [top]
-        if let note = panel.note(item) {
+        if let note = ArtifactActions.note(item, panel.app) {
             lines.append(
                 NSTextField.label(
                     note.text, font: .ui(TextSize.caption), color: note.waits ? .textOrange : .secondaryLabelColor))
@@ -79,7 +76,7 @@ struct ArtifactCells {
             faces.show(agents)
             return [faces]
         }
-        if panel.writing(item) {
+        if ArtifactActions.writing(item, panel.app) {
             // The agents' working ring, still under Reduce Motion. It names its state itself ("Working"), and sets its own
             // tooltip each time it is drawn.
             let ring = StatusMark(.row)

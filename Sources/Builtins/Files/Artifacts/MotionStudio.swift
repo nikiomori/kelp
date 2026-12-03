@@ -260,9 +260,7 @@ final class MotionStudio {
     }
 
     /// Opens Export Video's popover under its button (the command does it too).
-    func openExport() { chooseExport() }
-
-    private func chooseExport() {
+    func chooseExport() {
         let popover = MotionExportPopover(exportOptions, stage: stage, recent: exports) { [weak self] options in
             guard let self else { return }
             exportOptions = options

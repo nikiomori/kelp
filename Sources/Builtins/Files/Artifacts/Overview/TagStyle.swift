@@ -113,8 +113,9 @@ final class TagCapsule: NSView {
         layer?.cornerRadius = bounds.height / 2
     }
 
-    /// A line of a page's tags, at most `most` of them and "+N" for the rest.
-    static func line(_ tags: [String], styles: [String: TagStyle], most: Int = 2) -> NSStackView {
+    /// A line of a page's tags, at most two of them and "+N" for the rest.
+    static func line(_ tags: [String], styles: [String: TagStyle]) -> NSStackView {
+        let most = 2
         var views: [NSView] = tags.prefix(most).map { TagCapsule($0, style: styles[$0]) }
         if tags.count > most {
             let more = "+\(tags.count - most)"

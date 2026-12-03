@@ -22,11 +22,6 @@ final class ArtifactCard {
     /// The place for the picture. It is a grey fill until the page is drawn, and then the page fades in.
     private lazy var picture: PictureView = {
         let view = PictureView()
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.wantsLayer = true
-        view.layer?.cornerRadius = Metrics.radiusSM
-        view.layer?.masksToBounds = true
-        view.layer?.borderWidth = Metrics.hairline
         view.widthAnchor.constraint(equalToConstant: Self.size.width).isActive = true
         view.heightAnchor.constraint(equalToConstant: Self.size.height).isActive = true
         return view
@@ -122,9 +117,19 @@ final class ArtifactCard {
     }
 }
 
-/// The picture's place on the card. Its fill and border are a layer's colours, which keep the appearance they were set
-/// in, so they are set again at the moment the Mac goes light or dark with the card up.
+/// The picture's place on the card, scaled to fit inside rounded corners and a hairline border. Its fill and border are
+/// a layer's colours, which keep the appearance they were set in, so they are set again at the moment the Mac goes
+/// light or dark with the card up.
 final class PictureView: NSImageView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        imageScaling = .scaleProportionallyUpOrDown
+        wantsLayer = true
+        layer?.cornerRadius = Metrics.radiusSM
+        layer?.masksToBounds = true
+        layer?.borderWidth = Metrics.hairline
+    }
+    required init?(coder: NSCoder) { fatalError() }
     func tint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = NSColor.fillRest.cgColor

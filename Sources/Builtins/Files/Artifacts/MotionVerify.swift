@@ -13,12 +13,10 @@ struct MotionVerify: Codable, Equatable {
     /// One line for the recent list: what it is when all is well, else what isn't.
     var summary: String {
         if !ok { return problems.joined(separator: " · ") }
-        let head = "✓ \(width)×\(height) · \(Self.number(fps)) fps · \(Self.number(duration)) s"
+        let head = "✓ \(width)×\(height) · \(MarkdownTab.seconds(fps)) fps · \(MarkdownTab.seconds(duration)) s"
         return head + (audio ? " · " + String(localized: "sound") : "")
             + (warnings.isEmpty ? "" : " · " + String(localized: "warnings: \(warnings.count)"))
     }
-
-    static func number(_ value: Double) -> String { String(format: "%g", (value * 100).rounded() / 100) }
 
     /// What a video was asked to be: its size, rate, length in seconds, and whether it has sound.
     struct Asked {
@@ -67,10 +65,12 @@ struct MotionVerify: Codable, Equatable {
             out.problems.append(String(localized: "\(out.width)×\(out.height) instead of \(width)×\(height)"))
         }
         if abs(out.fps - fps) > 0.01 {
-            out.problems.append(String(localized: "\(number(out.fps)) fps instead of \(number(fps))"))
+            out.problems.append(
+                String(localized: "\(MarkdownTab.seconds(out.fps)) fps instead of \(MarkdownTab.seconds(fps))"))
         }
         if abs(out.duration - duration) > 1.5 / fps {
-            out.problems.append(String(localized: "\(number(out.duration)) s instead of \(number(duration))"))
+            out.problems.append(
+                String(localized: "\(MarkdownTab.seconds(out.duration)) s instead of \(MarkdownTab.seconds(duration))"))
         }
         if sound, !out.audio { out.problems.append(String(localized: "No sound, though the page has some")) }
         out.ok = out.problems.isEmpty

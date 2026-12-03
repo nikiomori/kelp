@@ -72,7 +72,7 @@ final class SearchResults: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     @objc private func openClicked() {
-        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+        let row = table.actedRow
         // ⌥-click opens the line beside, in a split, as the row's Open to the Side does.
         let beside = NSApp.currentEvent?.modifierFlags.contains(.option) == true
         if matches.indices.contains(row) { open(matches[row], split: beside ? .right : nil) }

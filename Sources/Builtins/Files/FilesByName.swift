@@ -174,7 +174,7 @@ extension FilesPanel {
         results.show([])
         narrowTree()
         showSearchOptions()
-        if !name { runSearch() } else { showContentResults(false) }
+        if !name { runSearch() } else { showResults(false) }
         showReplace()
     }
 }

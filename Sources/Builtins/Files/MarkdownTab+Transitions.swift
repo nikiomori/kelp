@@ -14,7 +14,7 @@ extension MarkdownTab {
     func seamMenu(_ out: String, _ into: String) -> NSMenu? {
         let length = 0.4
         let menu = NSMenu()
-        menu.addItem(.sectionHeader(title: String(localized: "Transition \(MotionVerify.number(length)) s")))
+        menu.addItem(.sectionHeader(title: String(localized: "Transition \(Self.seconds(length)) s")))
         let now = motionStudio.scenes.first { $0.id == into }?.transition
         for transition in Self.transitions {
             menu.add(String(localized: String.LocalizationValue(transition.title))) { [weak self] in
@@ -46,14 +46,14 @@ extension MarkdownTab {
             let ease = "ease-in-out"
             var text: String? = page
             text = text.flatMap {
-                BoardEdit.setAttribute($0, id: into, name: "data-start", value: MotionVerify.number(begins - overlap))
+                BoardEdit.setAttribute($0, id: into, name: "data-start", value: Self.seconds(begins - overlap))
             }
             text = text.flatMap {
-                BoardEdit.setAttribute($0, id: into, name: "data-duration", value: MotionVerify.number(lasts + overlap))
+                BoardEdit.setAttribute($0, id: into, name: "data-duration", value: Self.seconds(lasts + overlap))
             }
             text = text.flatMap {
                 BoardEdit.setAttribute(
-                    $0, id: into, name: "data-kelp-overlap", value: overlap > 0 ? MotionVerify.number(overlap) : nil)
+                    $0, id: into, name: "data-kelp-overlap", value: overlap > 0 ? Self.seconds(overlap) : nil)
             }
             text = text.flatMap {
                 MotionPresets.set(

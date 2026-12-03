@@ -166,14 +166,9 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// An icon button for the bar and for the selection bar.
-    static func toolButton(_ sym: String, _ tip: String, _ sel: Selector, target: AnyObject) -> NSButton {
-        IconButton(.symbol(sym), tip: tip, target: target, action: sel)
-    }
-
     override func loadView() {
         func tool(_ sym: String, _ tip: String, _ sel: Selector) -> NSButton {
-            Self.toolButton(sym, tip, sel, target: self)
+            IconButton(.symbol(sym), tip: tip, target: self, action: sel)
         }
         func gap() -> NSView {
             let line = NSBox()

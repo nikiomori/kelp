@@ -204,7 +204,7 @@ extension MarkdownTab {
         (0..<Int((length * fps - 1e-9).rounded(.up))).map { Double($0) / fps }
     }
 
-    static func seconds(_ value: Double) -> String { String(format: "%g", (value * 100).rounded() / 100) }
+    nonisolated static func seconds(_ value: Double) -> String { String(format: "%g", (value * 100).rounded() / 100) }
 
     /// The page's file name, as hand edits name it.
     var pageFile: String { url.lastPathComponent }

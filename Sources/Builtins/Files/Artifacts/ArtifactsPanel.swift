@@ -205,7 +205,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         for key in order {
             guard let group = groups[key], let latest = group.first else { continue }
             let section =
-                working(key) ? String(localized: "Now") : Self.section(latest.modified ?? latest.created, now: now)
+                working(key) ? String(localized: "Now") : DaySections.title(latest.modified ?? latest.created, now: now)
             if section != heading {
                 rows.append(.heading(section))
                 heading = section
@@ -213,10 +213,6 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
             rows.append(.item(latest, earlier: Array(group.dropFirst())))
         }
         return rows
-    }
-
-    nonisolated static func section(_ time: Double, now: Date, calendar: Calendar = .current) -> String {
-        DaySections.title(time, now: now, calendar: calendar)
     }
 
     /// Returns the title without the project's name in front ("Kelp — review 232f2997" in Kelp becomes "Review
@@ -250,7 +246,6 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         guard !ArtifactSeen.started(app), !items.isEmpty else { return }
         markSeen(items.map(\.target))
     }
-    func isNew(_ item: ArtifactItem) -> Bool { ArtifactSeen.isNew(item, app) }
     private func markSeen(_ targets: [String]) {
         Task {
             guard await ArtifactSeen.mark(targets, app) else { return }
@@ -270,7 +265,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         }
         if let index, let (item, _) = self.item(at: index) {
             if table.selectedRow != index { table.selectRowIndexes([index], byExtendingSelection: false) }
-            if isNew(item) { markSeen([item.target]) }
+            if ArtifactSeen.isNew(item, app) { markSeen([item.target]) }
         } else if table.selectedRow >= 0 {
             table.deselectAll(nil)
         }
@@ -287,18 +282,15 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { item(at: row) != nil }
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard let (item, _) = item(at: row) else { return TextSize.of(Metrics.rowSection) }
-        return TextSize.of(note(item) == nil ? Metrics.row : Metrics.rowTwoLine)
+        return TextSize.of(ArtifactActions.note(item, app) == nil ? Metrics.row : Metrics.rowTwoLine)
     }
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cells = ArtifactCells(panel: self)
         switch rows[row] {
-        case .heading(let text): return cells.heading(text)
+        case .heading(let text): return SectionHeading(text)
         case .item(let item, let earlier): return cells.item(item, earlier: earlier.count)
         }
     }
-
-    func writing(_ item: ArtifactItem) -> Bool { ArtifactActions.writing(item, app) }
-    func note(_ item: ArtifactItem) -> (text: String, waits: Bool)? { ArtifactActions.note(item, app) }
 
     /// Called when the pointer rests on a row (or leaves it). The page's card shows after a moment.
     func hover(_ item: ArtifactItem?, over cell: NSView) {

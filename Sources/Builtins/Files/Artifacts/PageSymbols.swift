@@ -28,11 +28,9 @@ enum PageSymbols {
     }
 
     /// The script that adds the symbols' CSS to the page. Each symbol is also a variable (`--kelp-sym-chevron-down`)
-    /// for CSS that draws one itself (a pop-up's `::after`).
-    static func script() -> String { css }
-
-    /// Drawn once: the symbols are masks, the same in light and dark.
-    private static let css: String = {
+    /// for CSS that draws one itself (a pop-up's `::after`). Drawn once: the symbols are masks, the same in light and
+    /// dark.
+    static let script: String = {
         let masks = names.compactMap { name in
             png(name).map { (name.replacingOccurrences(of: ".", with: "-"), data: $0.base64EncodedString()) }
         }

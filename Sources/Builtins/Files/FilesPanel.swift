@@ -364,9 +364,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         outline.reloadData(forRowIndexes: rows, columnIndexes: [0])
     }
 
-    func openFile(_ rel: String, line: Int? = nil, focus: Bool = true) {
-        app.workbench.open(TabURI.file(root + "/" + rel, line: line), focus: focus)
-    }
+    func openFile(_ rel: String) { app.workbench.open(TabURI.file(root + "/" + rel)) }
     /// Says why the files couldn't be listed (a folder moved away, git refusing it), where the tree would be, instead
     /// of showing an empty tree.
     let loadError = EmptyStateView()

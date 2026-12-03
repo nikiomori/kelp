@@ -30,7 +30,7 @@ extension Builtins {
             },
             CommandSpec(
                 id: "artifacts.exportVideo", title: "Export Video…", menu: "File", enabled: { motion() != nil }
-            ) { _ in motion()?.motionStudio.openExport() },
+            ) { _ in motion()?.motionStudio.chooseExport() },
             CommandSpec(
                 id: "artifacts.export", title: "Export Page…", menu: "File", enabled: { artifactPage(app) != nil }
             ) {

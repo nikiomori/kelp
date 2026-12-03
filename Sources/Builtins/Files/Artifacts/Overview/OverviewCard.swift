@@ -29,11 +29,6 @@ final class OverviewCard: NSCollectionViewItem {
 
     override func loadView() {
         let card = CardView()
-        picture.imageScaling = .scaleProportionallyUpOrDown
-        picture.wantsLayer = true
-        picture.layer?.cornerRadius = Metrics.radiusSM
-        picture.layer?.masksToBounds = true
-        picture.layer?.borderWidth = Metrics.hairline
         picture.tint()
         kind.symbolConfiguration = .chrome()
         kind.contentTintColor = .secondaryLabelColor
