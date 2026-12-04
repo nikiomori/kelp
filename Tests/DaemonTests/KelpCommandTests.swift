@@ -181,3 +181,28 @@ func aCommandLineKelpCantReadChangesNothing(words: [String], code: Int32, says: 
     let version = try await kelp(w, ["--version"], cwd: "/").out.split(separator: "\n")
     #expect(version.count == 2 && version[0] == "kelp dev build" && version[1].hasPrefix("service "), "\(version)")
 }
+
+/// A session is its id or its title, in any case: a title several have is refused with each of them listed, and the
+/// session is named by id then. `terminal key` presses keys by name.
+@Test func kelpFindsASessionByItsTitleAndPressesKeysByName() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "feat/titles")
+    for title in ["Unit tests", "Build", "Build"] {
+        #expect(try await kelp(w, ["session", "new", "--cmd", "cat", "--title", title], cwd: wt.path).code == 0)
+    }
+    let all = try await w.c.call(SessionList())
+    let tests = try #require(all.first { $0.title == "Unit tests" }), builds = all.filter { $0.title == "Build" }
+    let sent = try await kelp(w, ["terminal", "send", "unit TESTS", "hello"], cwd: "/")
+    #expect(sent.code == 0, "\(sent.out)")
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: tests.id)).contains("hello") })
+    let twice = try await kelp(w, ["wait", "build"], cwd: "/")
+    #expect(twice.code == 3 && twice.out.hasPrefix("“build” is the title of more than one session:"), "\(twice.out)")
+    #expect(builds.allSatisfy { twice.out.contains("  \($0.id.prefix(8))  Build · ") })
+    #expect(try await kelp(w, ["terminal", "key", "Unit tests", "ctrl+c"], cwd: "/").code == 0)
+    let ended = try await kelp(w, ["wait", "unit tests", "--for", "exited", "--timeout", "20s"], cwd: "/")
+    #expect(ended.out.hasPrefix("exited"), "\(ended.out)")   // cat ended by the Ctrl+C it got
+    let bad = try await kelp(w, ["terminal", "key", builds[0].id, "ctrl+c", "hyper+x"], cwd: "/")
+    #expect(bad.code == 2 && bad.out.hasPrefix("kelp: no key “hyper+x”"))
+    #expect(try await w.c.call(SessionList()).first { $0.id == builds[0].id }?.status != .exited)   // none pressed
+}
