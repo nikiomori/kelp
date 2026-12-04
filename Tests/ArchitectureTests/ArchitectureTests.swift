@@ -767,6 +767,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/HostDrop.swift": (
+            2, "a file from this Mac dropped or pasted for a host's session, and a pasted image, copied there"
+        ),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"

@@ -11,16 +11,8 @@ enum HostKelp {
     /// web app there (`webApp`). The folder must be the user's own: on a shared host another user could make it first.
     static func setup(session: String, project: String, skill: String) -> String {
         """
-        umask 077
-        d="/tmp/kelp-$(id -u)"
-        mkdir -p "$d" 2>/dev/null
-        if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]
-        then
-          echo "$d isn't this user's own folder" >&2
-          exit 1
-        fi
-        chmod 700 "$d" && mkdir -p "$d/bin" "$d/shots" "$d/downloads" "$d/plugin/.claude-plugin" \
-          "$d/plugin/skills/kelp-browser" || exit 1
+        \(folder)
+        mkdir -p "$d/bin" "$d/shots" "$d/downloads" "$d/plugin/.claude-plugin" "$d/plugin/skills/kelp-browser" || exit 1
         cat > "$d/bin/kelp" <<'KELP_FILE_END'
         \(shim)KELP_FILE_END
         chmod 700 "$d/bin/kelp"
@@ -44,6 +36,20 @@ enum HostKelp {
         exit 0
         """
     }
+
+    /// The sh that makes Kelp's folder on the host, `$d`, only the user's own: on a shared host another user could make
+    /// it first.
+    static let folder = """
+        umask 077
+        d="/tmp/kelp-$(id -u)"
+        mkdir -p "$d" 2>/dev/null
+        if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]
+        then
+          echo "$d isn't this user's own folder" >&2
+          exit 1
+        fi
+        chmod 700 "$d" || exit 1
+        """
 
     /// Files that say a project is a web app, at the top of the project or one folder in. On a host only their names
     /// are read, not what they hold (`WebApp.found` reads that on this Mac).
