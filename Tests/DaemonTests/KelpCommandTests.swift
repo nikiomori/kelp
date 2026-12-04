@@ -96,10 +96,88 @@ private func kelp(_ w: World, _ args: [String], cwd: String) async throws -> (co
     let set = try await kelp(w, ["call", "settings.set", #"{"key":"editor.fontSize","value":17}"#], cwd: "/")
     #expect(set.code == 0, "\(set.out)")
     #expect(try await w.c.call(SettingsGet())["editor.fontSize"] == .int(17))
+    // Not for a terminal, so on one line.
     let read = try await kelp(w, ["call", "settings.get"], cwd: "/")
-    #expect(read.code == 0 && read.out.contains(#""editor.fontSize" : 17"#), "\(read.out)")
+    #expect(read.code == 0 && read.out.contains(#""editor.fontSize":17"#) && read.out.split(separator: "\n").count == 1)
     let bare = try await kelp(w, ["call", "settings.set", "17"], cwd: "/")
     #expect(bare.code == 1 && bare.out.contains("JSON object"), "\(bare.out)")
     let unknown = try await kelp(w, ["call", "no.such.method"], cwd: "/")
     #expect(unknown.code == 1 && unknown.out.hasPrefix("error:"), "\(unknown.out)")
+}
+
+/// A command line kelp can't read changes nothing: `--help` prints the command's lines, and a typo, an unknown flag or
+/// a wrong value exits 2 with them. No session is made.
+@Test(
+    arguments: [
+        (["session", "new", "--cmd", "cat", "--help"], 0, "session stop <session>"),
+        (["session", "new", "--cmd", "cat", "--splt", "down"], 2, "kelp: session has no --splt"),
+        (["session", "new", "--cmd", "cat", "--split", "left"], 2, "kelp: --split is right or down"),
+        (["sesion", "new", "--cmd", "cat"], 2, "kelp: no command “sesion”\nusage:\nsession new"),
+        (["session", "nwe", "--cmd", "cat"], 2, "kelp: no command “session nwe”\nusage:\nsession new")
+    ] as [([String], Int32, String)])
+func aCommandLineKelpCantReadChangesNothing(words: [String], code: Int32, says: String) async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "feat/typo")
+    let ran = try await kelp(w, words, cwd: wt.path)
+    #expect(ran.code == code && ran.out.contains(says), "\(ran.out)")
+    #expect(try await w.c.call(SessionList()).isEmpty)
+}
+
+/// `kelp session new` runs in the folder it's asked from, below its workspace's own; `session list` lists that
+/// workspace's sessions (`--all`: every one), and `session stop` ends them, finding every one first.
+@Test func kelpSessionsRunInTheirFolderAndStopByTheList() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "feat/web"), other = try await workspace(w, "feat/api")
+    let web = URL(fileURLWithPath: wt.path).appendingPathComponent("web")
+    try FileManager.default.createDirectory(at: web, withIntermediateDirectories: true)
+    let tail = try await kelp(w, ["session", "new", "--cmd", "cat", "--title", "Tail"], cwd: web.path)
+    let api = try await kelp(w, ["session", "new", "--cmd", "cat", "--title", "API"], cwd: other.path)
+    #expect(tail.code == 0 && api.code == 0, "\(tail.out) \(api.out)")
+    let all = try await w.c.call(SessionList())
+    let a = try #require(all.first { $0.title == "Tail" }), b = try #require(all.first { $0.title == "API" })
+    #expect(Paths.realNearest(a.cwd) == Paths.realNearest(web.path) && a.worktreeId == wt.id, "\(a.cwd)")
+    #expect(Paths.realNearest(b.cwd) == Paths.realNearest(other.path))   // its workspace's own folder, as before
+    let here = try await kelp(w, ["session", "list"], cwd: web.path)
+    #expect(here.out.contains(a.id) && !here.out.contains(b.id), "\(here.out)")
+    let every = try await kelp(w, ["session", "list", "--all"], cwd: web.path)
+    #expect(every.out.contains(a.id) && every.out.contains(b.id))
+    let wrong = try await kelp(w, ["session", "stop", String(a.id.prefix(8)), "zzzz"], cwd: "/")
+    #expect(wrong.code == 3 && wrong.out.hasPrefix("no session zzzz:\n  \(a.id.prefix(8))  Tail · "), "\(wrong.out)")
+    #expect(try await w.c.call(SessionList()).allSatisfy { $0.status != .exited })   // a wrong one stops none
+    let stopped = try await kelp(w, ["session", "stop", String(a.id.prefix(8)), String(b.id.prefix(8))], cwd: "/")
+    #expect(stopped.code == 0, "\(stopped.out)")
+    #expect(try await waitFor(10) { try await w.c.call(SessionList()).allSatisfy { $0.status == .exited } })
+}
+
+/// `kelp wait --for url` prints the first local address the session prints, as a dev server does.
+@Test func kelpWaitsForADevServersAddress() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "feat/dev")
+    let made = try await kelp(
+        w, ["session", "new", "--cmd", "sleep 1; echo '  Local:   http://0.0.0.0:5173/'; cat", "--title", "Dev"],
+        cwd: wt.path)
+    let dev = try #require(try await w.c.call(SessionList()).first { $0.title == "Dev" }, "\(made.out)")
+    let url = try await kelp(w, ["wait", String(dev.id.prefix(8)), "--for", "url", "--timeout", "30s"], cwd: "/")
+    #expect(url.code == 0 && url.out == "http://localhost:5173/\n", "\(url.out)")
+}
+
+/// `kelp run` names a command the app doesn't have, with the ones it could be, and exits 3; with no app, it and
+/// `kelp open` fail, as nothing happened. `--version` says this kelp's version and its service's.
+@Test func kelpSaysWhenNothingHappened() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    for words in [["run", "view.zoom"], ["open", "a.txt"]] {
+        let none = try await kelp(w, words, cwd: w.repo.path)
+        #expect(none.code == 1 && none.out.contains("The Kelp app isn't running"), "\(none.out)")
+    }
+    let commands = [("view.zoom", "Zoom"), ("view.paneLeft", "Pane Left"), ("git.commit", "Commit")]
+    _ = try await w.c.call(UIPublish(state: ShownUI(commands: commands.map { ShownUI.Item(id: $0.0, title: $0.1) })))
+    let typo = try await kelp(w, ["run", "view.zom"], cwd: w.repo.path)
+    #expect(typo.code == 3 && typo.out == "no command view.zom:\n  view.zoom  Zoom\n  view.paneLeft  Pane Left\n")
+    #expect(try await kelp(w, ["run", "view.zoom"], cwd: w.repo.path).code == 0)
+    let version = try await kelp(w, ["--version"], cwd: "/").out.split(separator: "\n")
+    #expect(version.count == 2 && version[0] == "kelp dev build" && version[1].hasPrefix("service "), "\(version)")
 }

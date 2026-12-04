@@ -76,7 +76,7 @@ extension Main {
                 print(
                     args.first.map { "\($0) wasn't installed from GitHub" } ?? "nothing here was installed from GitHub")
             }
-        default: print(usage)
+        default: misuse("ext", sub)
         }
     }
 

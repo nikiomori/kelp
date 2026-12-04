@@ -3,13 +3,16 @@ import Foundation
 
 // kelp: every action in the UI is available here too, so agents can drive the app.
 let usage = """
-    usage: kelp <command>
+    usage: kelp <command>                  JSON is on one line when it isn't for a terminal. Exits 2 for a command
+                                           line it can't read, 3 for no such session, workspace or command, or more than
+                                           one: with what it could be
       status                               repos, worktrees and sessions at a glance
       repo add [path] [--init | --no-git] | repo list
                                            a folder outside a repository needs one: git init it, or add it without git
       worktree create <branch> [--repo id] [--base b] [--no-setup] | list [--all] | current | note <text>
              | remove <id> [--force] [--drop-commits] | archive <id>
-      session new [--agent id] [--worktree id] [--cmd "..."] [--prompt text] [--title t] [--model m] [--split right|down] [--wait] [--outlive] | list
+      session new [--agent id] [--worktree id] [--cmd "..."] [--prompt text] [--title t] [--model m] [--split right|down] [--wait] [--outlive]
+                                           it runs in the folder you're in, when that's in the workspace
                                            [--env NAME=value]… [--arg word]…: on top of the agent's, kept on restart
                                            from inside an agent, --agent starts its child: its news comes to the agent as input, and it ends
                                            with the agent. --outlive: not a child
@@ -17,12 +20,17 @@ let usage = """
                                            when the agent ends; with --outlive it's a tab of its own
                                            elsewhere --split opens its tab beside yours
                                            --wait prints its id, then exits with its command's exit code when it ends
-      wait <session> [--for done,waiting,idle,exited] [--timeout 10m]   until it stops working (or reaches one of those)
+      session list [--all]                 the sessions of this workspace (--all: of every one)
+      session stop <session>…              ends them; each is found first, so a wrong one stops none
+      wait <session> [--for done,waiting,idle,exited,url] [--timeout 10m]   until it stops working (or reaches one of
+                                           those); url: until it prints a local address (a dev server's), printed then
       wait --children all|any [--timeout 10m]   inside an agent: until its children stopped
       why <session> [--all]                its status, where that came from (a hook, the program, the screen)
                                            and the last changes and hooks that led there
-      terminal list | read <session> [bytes] | send <session> <text> [--no-enter]
-      diff [--source unstaged|staged|all|branch] | commit <msg> | merge | push
+      terminal list [--all] | read <session> [bytes] | send <session> <text> [--no-enter]
+      diff [--source unstaged|staged|all|branch]
+      commit <msg>                         commit every change in this workspace (the user's)
+      merge|push                           the workspace's branch: into the project's base branch, or to its remote
       commit add <file>… -m <subject> [-m <body>]   propose a commit; the user edits and makes it in Kelp
       comment add <file> <line[-line]> <text> | send <session>
       session restart|rename <id> [title]|handoff <id> [--agent a]
@@ -37,11 +45,13 @@ let usage = """
       hook <working|waiting|done>          (called by agent hooks inside a session)
       report <working|blocked|done|error|idle|clear> [message] [--progress 0-100] [--kind permission|question|auth]
                                            inside a session: what you're doing, on your row and tab
-      github prs|issues [--filter mine|review] | checks [pr] | pr-create [--title t] [--draft] | pr-merge [--method squash|merge|rebase] | issue <n> [--send]
-      linear login <key> | tasks | start <ENG-123> [--send]
+      github prs|issues [--filter mine|review] | checks [pr] | pr-create [--title t] [--draft] | pr-merge [--method squash|merge|rebase]
+             | issue <n> [--agent a] [--send]
+      linear login <key> | tasks | start <ENG-123> [--agent a] [--send]
                                            issue / start: the brief is typed into the new agent, not sent (--send sends it)
       open <path[:line]|url> [--split right|down] [--focus]   open a tab in the app (relative paths are fine);
                                                     --focus also brings Kelp forward and shows that workspace
+      edit [--wait] <file>                 an agent's editor (VISUAL): a tab in Kelp, until it's closed
       settings | settings get <key> | set <key> <json-or-text> | unset <key>
       ui state                             what the app shows: workspace, tabs, extensions, commands
       shot [file]                          the app's window as a PNG; prints where it went (a temporary file by default)
@@ -82,7 +92,8 @@ let usage = """
       artifact export <name> <png|pdf|pptx|html|zip|docx|md|mp4|gif|mov> [to]   pictures, PDF, PowerPoint, HTML, ZIP,
                                            Word, Markdown, video
       artifact beats <name>                    a motion page's music: its tempo and beats, at the page's seconds
-      artifact captions <name> --text <file>   a motion page's subtitles from a script, a line each, timed by length
+      artifact captions <name> --text <file> [--from <s>] [--to <s>]   a motion page's subtitles from a script, a line
+                                           each, timed by length
       \(Main.dbUsage)
                                            the project's databases (compose, .env, database.yml, SQLite files) through
                                            Kelp, which holds their passwords: one statement a call; an agent's change
@@ -98,6 +109,7 @@ let usage = """
       schema [method|type] | --openrpc     the daemon's methods, events and types; all of it as an OpenRPC document
       call <method> [json-params]          any of those methods, its result as JSON (for one with no command
                                            above); inside an agent the same rules hold as for every command
+      --version                            this kelp's version and its service's
     """
 
 // Internal: the daemon starts agents through this so the PTY becomes their controlling terminal
@@ -111,9 +123,9 @@ func ctty() -> Never {
     exit(127)
 }
 
-func fail(_ message: String) -> Never {
+func fail(_ message: String, code: Int32 = 1) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
-    exit(1)
+    exit(code)
 }
 
 nonisolated(unsafe) var args = Array(CommandLine.arguments.dropFirst())
@@ -173,10 +185,18 @@ func connect() throws -> RPCClient {
     throw RPCError.internalError("cannot reach the Kelp daemon at \(Paths.socket.path)")
 }
 
+/// JSON as kelp prints it: on one line when it isn't for a terminal (an agent's call), where layout only costs tokens.
+func jsonEncoder() -> JSONEncoder {
+    let encoder = JSONEncoder.pretty
+    if isatty(STDOUT_FILENO) == 0 { encoder.outputFormatting.remove(.prettyPrinted) }
+    return encoder
+}
+
+/// Prints a result: text as it is, anything else as JSON.
 func show(_ value: JSONValue) {
     if case .string(let text) = value {
         print(text)
-    } else if value != .null, let data = try? JSONEncoder.pretty.encode(value),
+    } else if value != .null, let data = try? jsonEncoder().encode(value),
         let text = String(bytes: data, encoding: .utf8)
     {
         print(text)
@@ -231,6 +251,12 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
         }
         let cmd = args.removeFirst()
         do {
+            switch cmd {
+            case "--help", "-h", "help": return print(usage)
+            case "--version": return try await version()
+            case "hook": break   // Called by agents' hooks with what they pass.
+            default: vet(cmd)
+            }
             switch cmd {
             case "attach":
                 let detachKey = has("--detach")
@@ -340,25 +366,23 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
         case "db": try await db(sub, client)
         case "mcp": try await addons(.server, sub, client)
         case "skill": try await addons(.skill, sub, client)
-        default: print(usage)
+        default: misuse(cmd, sub)
         }
     }
 
     /// Returns a session's full id, given the id or a unique prefix of it (as `kelp status` prints it).
     static func session(_ client: RPCClient, _ prefix: String) async throws -> String {
         guard !prefix.isEmpty else { fail("id required") }
-        return unique(prefix, among: try await client.call(SessionList()).map(\.id))
+        let all = try await client.call(SessionList())
+        return unique(prefix, among: all.map(\.id), "session") { id in
+            all.first { $0.id == id }.map { "\($0.displayTitle) · \($0.status.rawValue)" } ?? ""
+        }
     }
 
     /// Returns a workspace's full id, given the id or a unique prefix of it.
     static func workspace(_ client: RPCClient, _ prefix: String) async throws -> String {
         guard !prefix.isEmpty else { fail("id required") }
-        return unique(prefix, among: try await client.call(WorktreeList()).map(\.id))
-    }
-
-    static func unique(_ prefix: String, among ids: [String]) -> String {
-        let found = ids.filter { $0.hasPrefix(prefix) }
-        guard found.count == 1 else { fail(found.isEmpty ? "no match for \(prefix)" : "ambiguous: \(prefix)") }
-        return found[0]
+        let all = try await client.call(WorktreeList())
+        return unique(prefix, among: all.map(\.id), "workspace") { id in all.first { $0.id == id }?.branch ?? "" }
     }
 }

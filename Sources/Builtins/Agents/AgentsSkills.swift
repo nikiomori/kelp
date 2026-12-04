@@ -17,9 +17,12 @@ extension Builtins {
         line under your terminal, where the user can open them, stop them or run them again, and nothing on their screen
         moves. Quick commands (git status, ls) stay in your shell.
 
-        - `kelp session new --cmd "swift test" --wait` — runs it; prints its session id, then exits with the command's exit
-          code when it ends.
+        - `kelp session new --cmd "swift test" --wait` — runs it in the folder you're in; prints its session id, then
+          exits with the command's exit code when it ends.
         - `kelp session new --cmd "npm run dev"` — something that keeps running; prints the session (`id`).
+          `kelp wait <id> --for url` then prints the address it serves, once it prints one.
+        - `kelp session stop <id>…` — stop what you started once you're done with it; `kelp session restart <id>` runs
+          it again.
         - `--title "unit tests"` names it; without one it's called by what it runs.
         - It can't take a pane by itself: `--split` does nothing here. Only if the user asks for one, add `--outlive --split down`.
         - `kelp terminal read <id> [bytes]` — what it printed (the last 8 KB), e.g. which tests failed. Read it again rather

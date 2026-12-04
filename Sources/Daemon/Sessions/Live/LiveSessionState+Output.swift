@@ -198,13 +198,9 @@ extension LiveSession.State {
 
     /// The first local URL the session prints (a dev server's), with 0.0.0.0 and [::] read as localhost.
     mutating func localURL(_ plain: String) -> String? {
-        guard !sawURL, wantsURL,
-            let match = LiveSession.urlRegex.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)),
-            let range = Range(match.range, in: plain)
-        else { return nil }
+        guard !sawURL, wantsURL, let url = LocalURL.first(in: plain) else { return nil }
         sawURL = true
-        return String(plain[range]).replacingOccurrences(of: "0.0.0.0", with: "localhost").replacingOccurrences(
-            of: "[::]", with: "localhost")
+        return url
     }
 
     /// The port a server couldn't get, once. A run that already printed its page's URL got a port.

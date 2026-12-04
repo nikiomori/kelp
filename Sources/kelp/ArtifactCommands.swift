@@ -111,7 +111,7 @@ extension Main {
         case "export": try await exportPage(cwd, rpc)
         case "ask", "suggest": try await talk(sub ?? "", cwd, rpc)
         case "beats", "captions": try await motion(sub ?? "", cwd, rpc)
-        default: print(usage)
+        default: misuse("artifact", sub)
         }
     }
 
