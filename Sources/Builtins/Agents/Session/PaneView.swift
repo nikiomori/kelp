@@ -340,9 +340,8 @@ final class PaneView: NSView {
         ).target = terminal
         menu.items.last?.isEnabled = terminal.hasSelection
         menu.autoenablesItems = false
-        menu.addItem(
-            withTitle: String(localized: "Paste"), action: #selector(GhosttyTerminalView.paste(_:)), keyEquivalent: ""
-        ).target = terminal
+        menu.addItem(withTitle: String(localized: "Paste"), action: #selector(pasteHere), keyEquivalent: "").target =
+            self
         menu.addItem(
             withTitle: String(localized: "Select All"), action: #selector(GhosttyTerminalView.selectAll(_:)),
             keyEquivalent: ""

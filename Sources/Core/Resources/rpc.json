@@ -12012,6 +12012,40 @@
       "x-internal" : true
     },
     {
+      "description" : "Copies files from this Mac to the host of a remote project's session, into Kelp's folder there (`/tmp/kelp-<uid>/paste`), and returns their paths on the host in the same order, for the app to type into the session. A pasted screenshot or a file dropped from the Finder is no use to an agent on the host by its path here. It copies only over the host's open shared connection, because Kelp never dials a host by itself.",
+      "name" : "host.paste",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "paths",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "sessionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns how a remote project's host is doing, read in one call over its shared connection: what htop shows, plus which of its processes are Kelp's agents. With `connect` false (the sidebar's check every few seconds), it never dials. Without an open connection, the answer is then only `connected` false and why the last try failed.",
       "name" : "host.stats",
       "paramStructure" : "by-name",
