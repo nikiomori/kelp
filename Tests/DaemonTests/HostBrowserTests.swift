@@ -83,7 +83,7 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// When the Mac isn't there (no socket, or a socket the dropped connection left), the agent hears so, at once; any
-/// other command than browser says it runs on the Mac.
+/// other command than browser and open says it runs on the Mac.
 @Test func aHostsKelpSaysWhenKelpIsNotThere() throws {
     let page = try HostPage { _ in shop }
     defer { page.browser.end(page.session) }
@@ -93,8 +93,8 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         let run = try page.kelp(["browser", "info"], socket: socket)
         #expect(run.status == 1 && run.err.hasPrefix("Kelp isn't connected to this host"), "\(run)")
     }
-    let other = try page.kelp(["open", "x"])
-    #expect(other.status == 2 && other.err.contains("only kelp browser"))
+    let other = try page.kelp(["session", "list"])
+    #expect(other.status == 2 && other.err.contains("only kelp browser and kelp open"))
 }
 
 /// The host's localhost is the host's: open forwards its port and tells the page its network (the SOCKS proxy on the
@@ -153,4 +153,116 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     #expect(own == ["KELP_SOCKET": dir.path + "/s.sock"])
     let found = try Subprocess.output(["/bin/sh"] + argv.dropFirst(), cwd: dir.path, env: ["PATH": "/usr/bin:/bin"])
     #expect(String(decoding: found, as: UTF8.self) == kelp.path + "\n--plugin-dir \(dir.path)/plugin\n")
+}
+
+/// What a program on the host opens (`BROWSER`): a site in the Mac's default browser, after bringing the port its
+/// sign-in calls back on; the host's own page in a Browser tab; anything but http and https not at all.
+@Test func aPageFromTheHostOpensWhereItBelongs() {
+    let cases: [(String, HostBrowser.Opening)] = [
+        ("https://github.com/login/device", .outside("https://github.com/login/device", callback: nil)),
+        ("http://localhost:5173/", .tab("http://localhost:5173/")),
+        ("http://127.0.0.1:8080/a", .tab("http://127.0.0.1:8080/a")),
+        ("http://[::1]:3000/", .tab("http://[::1]:3000/")),
+        (
+            "https://accounts.example.com/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8085%2Fcb&x=1",
+            .outside(
+                "https://accounts.example.com/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8085%2Fcb&x=1", callback: 8085)
+        ),
+        (
+            "https://a.example/?redirect_url=http://127.0.0.1:9000/",
+            .outside("https://a.example/?redirect_url=http://127.0.0.1:9000/", callback: 9000)
+        ),
+        (
+            "https://a.example/?redirect_uri=https://b.example/cb",
+            .outside("https://a.example/?redirect_uri=https://b.example/cb", callback: nil)
+        ),
+        (
+            "https://a.example/?redirect_uri=http://localhost/cb",
+            .outside("https://a.example/?redirect_uri=http://localhost/cb", callback: nil)
+        ),
+        ("file:///etc/passwd", .refused),
+        ("javascript:alert(1)", .refused),
+        ("mailto:a@b.example", .refused),
+        ("ftp://a.example/x", .refused),
+        ("https://", .refused)
+    ]
+    for (url, opening) in cases {
+        #expect(HostBrowser.opening(url) == opening, "\(url)")
+    }
+}
+
+/// `kelp open` on the host, as BROWSER runs it: a sign-in opens in the default browser with its callback's port brought
+/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file not at all.
+@Test func aHostsKelpOpenOpensThePageOnTheMac() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    let opened = OSAllocatedUnfairLock<[String]>(initialState: [])
+    page.browser.outside.withLock {
+        $0 = { url in
+            opened.withLock { $0.append(url) }
+            return true
+        }
+    }
+    let signIn = "https://accounts.example.com/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8085%2Fcb"
+    #expect(try page.kelp(["open", signIn]).status == 0)
+    #expect(opened.withLock { $0 } == [signIn])
+    let ssh = try String(contentsOfFile: (localSSH as NSString).deletingLastPathComponent + "/ssh.log", encoding: .utf8)
+    #expect(ssh.contains("-O forward -L 127.0.0.1:8085:localhost:8085"))
+
+    #expect(try page.kelp(["open", "http://localhost:4173/"]).status == 0)
+    let tab = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
+    #expect(tab.uri == "http://localhost:4173/" && tab.split == "right" && tab.worktreeId == "w1")
+
+    let refused = try page.kelp(["open", "file:///etc/passwd"])
+    #expect(refused.status == 1 && refused.err.isEmpty)
+    #expect(opened.withLock { $0.count } == 1 && page.asked.withLock { $0.count } == 1)
+}
+
+/// Every session on a host opens pages on the Mac: its BROWSER is `kelp open` beside Kelp's `kelp` there, which reaches
+/// the session's socket. A session on this Mac opens them as the Mac does, with no BROWSER of Kelp's.
+@Test func aHostSessionsBrowserIsKelpOpen() async throws {
+    _ = localSSH
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let repo = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
+    let shell = AgentManifest(id: Session.shellAgent, name: "Shell", command: "/bin/zsh", args: ["-l"])
+    let launch = { (cwd: String) in
+        try d.sessions.setup.launchArgv(["/bin/zsh", "-l"], cwd: cwd, manifest: shell, env: ["KELP_SESSION": "s1"])
+    }
+    let dir = try #require(ProcessInfo.processInfo.environment["KELP_HOST_DIR"])
+    let onHost = try #require(launch(repo.path).last)
+    #expect(onHost.contains("export BROWSER=" + ShellQuote.word(HostKelp.browser(dir))))
+    #expect(onHost.contains("export KELP_SOCKET=" + ShellQuote.word(dir + "/" + HostKelp.socketName("s1"))))
+    #expect(try !launch(root.path).joined(separator: " ").contains("BROWSER"))
+    d.sessions.setup.hostBrowser.end("s1")
+}
+
+/// BROWSER on the host is `kelp-open`, which Kelp's setup puts beside `kelp` there: it runs `kelp open` with the URL.
+@Test func kelpOpenIsBesideKelpOnTheHost() throws {
+    let setup = HostKelp.setup(session: "s1", project: "/nowhere", skill: "")
+    let out = try Subprocess.output(["/bin/sh", "-s"], cwd: tmp().path, stdin: Data(setup.utf8))
+    let dir = try #require(HostKelp.parse(String(decoding: out, as: UTF8.self))?.dir)
+    try "#!/bin/sh\nprintf '%s|' \"$@\"\n".write(toFile: dir + "/bin/kelp", atomically: true, encoding: .utf8)
+    chmod(dir + "/bin/kelp", 0o700)
+    let ran = try Subprocess.output([HostKelp.browser(dir), "https://a.example/?q=1 2"], cwd: dir)
+    #expect(String(decoding: ran, as: UTF8.self) == "open|https://a.example/?q=1 2|")
+}
+
+/// The host's own page that `kelp open` brings here opens in a tab for a terminal there, as a clicked link does. An
+/// agent there is held to an agent's rules, as on this Mac: such a tab is logged in as the user, so it is told to open
+/// the page with `kelp browser open`, in a page of its own.
+@Test func aHostsOwnPageOpensInATabOnlyForATerminal() async throws {
+    let (d, _, root) = try daemon()
+    func session(_ agent: String) throws -> String {
+        try d.store.save(Session(worktreeId: "w1", cwd: root.path, command: agent, agent: agent, argv: [])).id
+    }
+    let open = UIOpen(uri: "http://localhost:4173/", split: "right", worktreeId: "w1")
+    let terminal = try session(Session.shellAgent), agent = try session("claude")
+    // Let through: what stops it is that no app is there to show the tab.
+    await #expect { _ = try await d.answerFromHost(terminal, open) } throws: {
+        ($0 as? RPCError)?.message == "The Kelp app isn't running"
+    }
+    await #expect { _ = try await d.answerFromHost(agent, open) } throws: {
+        ($0 as? RPCError)?.message.contains("kelp browser open") == true
+    }
 }

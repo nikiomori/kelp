@@ -16,6 +16,8 @@ enum HostKelp {
         cat > "$d/bin/kelp" <<'KELP_FILE_END'
         \(shim)KELP_FILE_END
         chmod 700 "$d/bin/kelp"
+        printf '#!/bin/sh\\nexec "$(dirname "$0")/kelp" open "$@"\\n' > "$d/bin/kelp-open"
+        chmod 700 "$d/bin/kelp-open"
         cat > "$d/plugin/.claude-plugin/plugin.json" <<'KELP_FILE_END'
         {"name": "kelp-browser", "description": "Kelp's browser, from this host"}
         KELP_FILE_END
@@ -37,11 +39,24 @@ enum HostKelp {
         """
     }
 
+    /// Kelp's folder on the host, as sh: `/tmp/kelp-<uid>`. Tests name one of their own (KELP_HOST_DIR), since their
+    /// stand-in ssh runs the host's side on this Mac.
+    static let dir =
+        ProcessInfo.processInfo.environment["KELP_HOST_DIR"].map(ShellQuote.word) ?? #""/tmp/kelp-$(id -u)""#
+
+    /// Whether `path` is in Kelp's folder on a host: what `setup` printed, or a socket there.
+    static func isOwn(_ path: String) -> Bool {
+        path.hasPrefix("/tmp/kelp-") || ProcessInfo.processInfo.environment["KELP_HOST_DIR"].map(path.hasPrefix) == true
+    }
+
+    /// The program a host's sessions open pages with (`BROWSER`): `kelp open`, beside `kelp` in the folder.
+    static func browser(_ dir: String) -> String { dir + "/bin/kelp-open" }
+
     /// The sh that makes Kelp's folder on the host, `$d`, only the user's own: on a shared host another user could make
     /// it first.
     static let folder = """
         umask 077
-        d="/tmp/kelp-$(id -u)"
+        d=\(dir)
         mkdir -p "$d" 2>/dev/null
         if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]
         then
@@ -61,7 +76,7 @@ enum HostKelp {
     /// Reads what `setup` printed: the folder, and the web app's file when there is one.
     static func parse(_ out: String) -> (dir: String, webApp: String?)? {
         let lines = out.split(whereSeparator: \.isNewline).map(String.init)
-        guard let at = lines.firstIndex(where: { $0.hasPrefix("/tmp/kelp-") }) else { return nil }
+        guard let at = lines.firstIndex(where: isOwn) else { return nil }
         return (lines[at], lines.dropFirst(at + 1).first)
     }
 
