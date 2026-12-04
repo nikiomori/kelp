@@ -52,7 +52,8 @@ The code: `Sources/Daemon/Phone/` (the Mac), `Sources/Daemon/Resources/phone/js/
 ## What a paired phone may do
 
 Read the agents and their conversations, mark one read, answer Allow or Deny to the question the phone was shown
-(the Mac checks its ID even when the next question has identical text), type a reply, or press Esc to stop one.
+(the Mac checks its ID even when the next question has identical text), type a reply, send a photo (the Mac saves it and types its path into the agent, as its own paste does; agents on
+this Mac only), or press Esc to stop one.
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
 in the projects Kelp lists. Projects with a custom sidebar color use it on the phone in both light and dark mode.
 

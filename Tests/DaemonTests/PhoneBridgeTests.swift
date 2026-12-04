@@ -12,7 +12,7 @@ import Testing
 // The phone bridge: the envelope as the page seals it, no call twice, a push as RFC 8291 seals one, a session as the
 // page's agent, and a phone's calls from pairing to Allow.
 
-private func key(_ text: String) throws -> SymmetricKey { SymmetricKey(data: try #require(Data(base64URL: text))) }
+func key(_ text: String) throws -> SymmetricKey { SymmetricKey(data: try #require(Data(base64URL: text))) }
 private func json(_ text: String) throws -> JSONValue {
     try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
 }
@@ -193,7 +193,7 @@ private func json(_ text: String) throws -> JSONValue {
 }
 
 /// The phone seals its pairing call under the invitation key and its later calls under its device key.
-private struct Phone {
+struct Phone {
     let bridge: PhoneBridge
     var device = PhoneSeal.random(16).base64URL
     var key: SymmetricKey
@@ -611,6 +611,11 @@ private func size(_ png: Data) -> [Int] {
                 [{"role":"user","text":"Why is it slow?","at":"2026-11-12T05:00:00.000Z"},
                  {"role":"did","text":"Ran 1 command"},{"role":"agent","text":"The loop."}]
                 """#)))
+    // Limit: a photo is kept on this Mac, so an agent on a server can't open it, and the phone is told so.
+    let photo: JSONValue = .object([
+        "upload": .string("u"), "part": .int(0), "parts": .int(1), "data": .string(Data([0xFF, 0xD8, 0xFF]).base64URL)
+    ])
+    #expect(try await phone.ask("POST", "agents/\(session.id)/photo", photo, n: n + 2).status == 409)
     // No connection to the host: nothing is dialled for a phone, and the answer is there at once.
     var down = try #require(d.remotes.of(repo.path))
     down.ssh = "/usr/bin/false"

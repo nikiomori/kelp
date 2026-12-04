@@ -17,6 +17,7 @@ export const read = id => new Promise(resolve => window.marks.push({ id, resolve
 export const get = (id, signal, seen) => new Promise((resolve, reject) => window.reads.push({ id, signal, seen, resolve, reject }));
 export const reply = (id, text) => new Promise((resolve, reject) => window.replies.push({ id, text, resolve, reject }));
 export const replyNodes = text => [text || ''];
+export const photo = (id, bytes) => new Promise((resolve, reject) => { window.photos.push({ id, bytes, resolve, reject }); window.onPhoto(); });
 </script>
 <script type="module">
 const phone = '../../Sources/Daemon/Resources/phone/';
@@ -119,6 +120,28 @@ async function run() {
   await visit({ ...codex, turns });
   checkDraft('first', null);
   check(replies.length === 4, 'Acknowledgement and navigation should never resend a reply');
+
+  // A photo: the picked picture goes to the agent as a JPEG of at most 2048 pixels a side; a refusal shows its reason.
+  window.photos = [];
+  const wide = Object.assign(document.createElement('canvas'), { width: 3000, height: 1000 });
+  wide.getContext('2d').fillRect(0, 0, 10, 10);
+  const png = await new Promise(resolve => wide.toBlob(resolve, 'image/png'));
+  const picker = document.getElementById('photo-file'), picked = new DataTransfer();
+  picked.items.add(new File([png], 'shot.png', { type: 'image/png' }));
+  picker.files = picked.files;
+  const sentPhoto = new Promise(resolve => { window.onPhoto = resolve; });
+  picker.dispatchEvent(new Event('change'));
+  await sentPhoto;
+  check(photos.length === 1 && photos[0].id === 'first' && photos[0].bytes[0] === 0xFF && photos[0].bytes[1] === 0xD8,
+    'A picked picture should go to the agent as a JPEG');
+  const shrunk = await createImageBitmap(new Blob([photos[0].bytes], { type: 'image/jpeg' }));
+  check(shrunk.width === 2048 && shrunk.height === 683, `A large picture should shrink to 2048 a side (${shrunk.width}×${shrunk.height})`);
+  check(document.getElementById('photo').disabled && picker.value === '', 'The photo button should rest while one is on its way');
+  photos[0].reject({ status: 409, message: 'A photo reaches only agents on this Mac, not on a server.' });
+  await settle();
+  check(document.getElementById('send-error').textContent.startsWith('A photo reaches') && !document.getElementById('photo').disabled,
+    'A refused photo should say why, and the button should work again');
+  document.getElementById('send-error').textContent = '';
 
   advance(15);
   check(reads.length === 1, 'A working Codex should not download its conversation on a timer');

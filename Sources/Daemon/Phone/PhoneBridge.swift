@@ -91,6 +91,8 @@ actor PhoneBridge {
     /// The icon file of each project, keyed by the project's folder, with nil when it has none, and when the file was
     /// looked for (PhoneBridge+Projects.swift).
     var iconFiles: [String: (file: String?, found: Date)] = [:]
+    /// The photo each phone is sending, by device (PhoneBridge+Photo.swift).
+    var photos: [String: Photo] = [:]
 
     init(
         store: Store, settings: SettingsStore, setup: SessionSetup, live: SessionTable, conversations: Conversations,

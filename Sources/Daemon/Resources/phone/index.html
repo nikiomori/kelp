@@ -136,6 +136,11 @@
         <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg><span id="answer-lead-text"></span>
       </p>
       <form id="send-form" class="glass">
+        <!-- Library, Camera and Files, as iOS offers them for a picture. -->
+        <button id="photo" type="button">
+          <svg aria-hidden="true"><use href="/icons/marks.svg#photo"/></svg>
+        </button>
+        <input id="photo-file" type="file" accept="image/*" hidden>
         <textarea id="text" rows="1" enterkeyhint="enter" autocapitalize="sentences" placeholder=" "></textarea>
         <button id="send" type="submit" class="primary">
           <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
