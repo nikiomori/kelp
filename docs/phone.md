@@ -52,11 +52,13 @@ The code: `Sources/Daemon/Phone/` (the Mac), `Sources/Daemon/Resources/phone/js/
 ## What a paired phone may do
 
 Read the agents and their conversations, mark one read, answer Allow or Deny to the question the phone was shown
-(the Mac checks its ID even when the next question has identical text), type a reply, or press Esc to stop one.
+(the Mac checks its ID even when the next question has identical text), pick one of a question's answers where it
+lists them (by its label, while that question is still asked), type a reply, or press Esc to stop one.
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
 in the projects Kelp lists. Projects with a custom sidebar color use it on the phone in both light and dark mode.
 
-The phone can show turns from Claude Code, Codex, pi and oh-my-pi (OMP), including agents in SSH projects.
+The phone can show turns from Claude Code, Codex, pi and oh-my-pi (OMP), including agents in SSH projects. For any
+other agent it says that Kelp can't show its conversation.
 For OMP it reads the conversation the process has open, not the most recently changed chat in the same folder.
 
 A phone acts as you: what it does goes through the same calls Kelp's window makes.
@@ -83,7 +85,8 @@ A phone acts as you: what it does goes through the same calls Kelp's window make
 
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
-  `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates and scrolling with a sample chat.
+  `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
+  with a sample chat.
 - `swift test --filter 'aPhone|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice'`: boxes sealed by another implementation
   opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and allowing end to end.
 - Serve the repository on localhost and open `Tests/Phone/access.html` in a fresh browser profile to check interrupted pairing, live updates and push subscription recovery.

@@ -4,17 +4,19 @@ import { markdown } from './md.js';
 
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
-/** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text). */
+/** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
+    A question may list `choices`, the labels of its answers, one of which `choose` takes. */
 export function agentFrom(raw) {
+  const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: raw.ask.kind === 'permission' && typeof raw.ask.id === 'string' && raw.ask.id ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id }
+    ? { kind: raw.ask.kind === 'permission' && typeof raw.ask.id === 'string' && raw.ask.id ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices }
     : null;
   return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
     asked, {role: "did", text} what the agent did, in a line, {role: "agent", text} what it said. The page then shows
-    those; without them, `lastReply` alone. */
+    those; without them, `lastReply` alone; with neither, `unreadable: true` says Kelp can't read this agent's. */
 
 /** lastReply as DOM nodes. Plain text reads fine through the Markdown parser; swap it here if a format flag arrives. */
 export const replyNodes = text => markdown(text ?? '');

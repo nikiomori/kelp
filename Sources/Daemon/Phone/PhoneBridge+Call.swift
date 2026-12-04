@@ -148,12 +148,18 @@ extension PhoneBridge {
                 _ = try await call(SessionWrite(id: id, text: "\u{1B}"))
                 return Reply(status: 204)
             case "choose":
-                guard let answer = sent?["answer"]?.string, ["allow", "deny"].contains(answer),
-                    let question = sent?["question"]?.string, !question.isEmpty,
-                    let questionId = sent?["questionId"]?.string, UUID(uuidString: questionId) != nil
-                else {
-                    return Reply(status: 200, body: .object(["ok": .bool(false)]))
+                let no = Reply(status: 200, body: .object(["ok": .bool(false)]))
+                guard let answer = sent?["answer"]?.string, let question = sent?["question"]?.string,
+                    !question.isEmpty
+                else { return no }
+                // One of the question's own answers, by its label, as a click on Kelp's banner picks it.
+                if session.choices?.contains(answer) == true {
+                    let chose = SessionChoose(id: id, answer: answer, question: question)
+                    return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
                 }
+                guard ["allow", "deny"].contains(answer), let questionId = sent?["questionId"]?.string,
+                    UUID(uuidString: questionId) != nil
+                else { return no }
                 let chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
                 return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
             case "reply":

@@ -49,7 +49,7 @@ const EN = {
     run: 'Asks to run', edit: 'Asks to edit', write: 'Asks to write', read: 'Asks to read', fetch: 'Asks to open',
     search: 'Asks to search the web for', use: 'Asks to use',
   },
-  answer: 'Answer',
+  answer: 'Answer', orType: 'Or type an answer',
   answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
@@ -71,6 +71,9 @@ const EN = {
   limit: (kind, resets) => `Hit its ${kind} limit.` + (resets ? ` Resets ${resets}.` : ''),
   continues: time => ` Continues at ${time}.`,
   ended: 'This agent has ended.',
+  unreadable: "Kelp can't show this agent's conversation.",
+  newBelow: n => `↓ ${n} new`,
+  copy: 'Copy',
   message: 'Message',
   send: 'Send',
   quickContinue: ['Continue', 'continue'],
@@ -126,7 +129,7 @@ const RU = {
     run: 'Хочет выполнить', edit: 'Хочет изменить', write: 'Хочет записать', read: 'Хочет прочитать', fetch: 'Хочет открыть',
     search: 'Хочет найти в интернете', use: 'Хочет использовать',
   },
-  answer: 'Ответить',
+  answer: 'Ответить', orType: 'Или напишите ответ',
   answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
@@ -151,6 +154,9 @@ const RU = {
   limit: (kind, resets) => `Упёрся в лимит: ${kind}.` + (resets ? ` Сбросится ${resets}.` : ''),
   continues: time => ` Продолжит в ${time}.`,
   ended: 'Этот агент завершён.',
+  unreadable: 'Kelp не может показать переписку этого агента.',
+  newBelow: n => `↓ ${n} ${one(n) ? 'новый' : 'новых'}`,
+  copy: 'Скопировать',
   message: 'Сообщение',
   send: 'Отправить',
   quickContinue: ['Продолжай', 'продолжай'],
@@ -429,7 +435,7 @@ async function loadOpen(manualRetry = false) {
   mine.dirty = false;
   if (failure) $('a-retry').disabled = true;
   try {
-    const { lastReply, turns, conversation, same, ...agent } =
+    const { lastReply, turns, conversation, same, unreadable, ...agent } =
       await kelp.get(mine.id, mine.detailRead.signal, mine.conversation);
     if (open !== mine || mine.gone) return;
     // A summary event can arrive while the Mac is still reading the transcript.
@@ -437,7 +443,8 @@ async function loadOpen(manualRetry = false) {
     if (!same) {
       mine.reply = lastReply ?? null;
       mine.turns = Array.isArray(turns) && turns.length ? turns : null;
-      mine.content = mine.turns ? JSON.stringify(mine.turns) : mine.reply;
+      mine.unreadable = !mine.turns && mine.reply == null && unreadable === true;
+      mine.content = mine.turns ? JSON.stringify(mine.turns) : mine.unreadable ? S.unreadable : mine.reply;
     }
     mine.conversation = conversation;
     mine.readFailure = null;
@@ -845,7 +852,35 @@ function talk(turns) {
   return turns.map(turn =>
     turn.role === 'user' ? el('p', 'asked', String(turn.text ?? ''))
     : turn.role === 'did' ? el('p', 'did', String(turn.text ?? ''))
-    : el('div', 'said', ...kelp.replyNodes(turn.text)));
+    : el('div', 'said', ...said(turn.text)));
+}
+
+/** What the agent said, each code block with Copy on it. */
+function said(text) {
+  const nodes = kelp.replyNodes(text);
+  for (const node of nodes) {
+    for (const pre of node.localName === 'pre' ? [node] : node.querySelectorAll?.('pre') ?? []) {
+      const box = el('div', 'code');
+      pre.replaceWith(box);
+      box.append(pre, copyButton(() => pre.textContent));
+      if (node === pre) nodes[nodes.indexOf(pre)] = box;
+    }
+  }
+  return nodes;
+}
+function copyButton(text) {
+  const button = el('button', 'copy', S.copy);
+  button.type = 'button';
+  button.onclick = () => navigator.clipboard?.writeText(text()).catch(() => {});
+  return button;
+}
+
+/** How many turns at the end of `after` weren't in `before`: the new ones under a reader who scrolled up. */
+function added(before, after) {
+  const had = new Set(before.map(turn => JSON.stringify(turn)));
+  let at = after.length;
+  while (at > 0 && !had.has(JSON.stringify(after[at - 1]))) at--;
+  return after.length - at;
 }
 
 const nearEnd = body => body.scrollHeight - body.clientHeight - body.scrollTop <= 24;
@@ -891,14 +926,16 @@ function renderAgent() {
   set($('a-ask-lead'), asked ? asked[0] : S.asks);
   set($('a-ask-text'), asked ? asked[1] : a?.ask?.text ?? '');
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
+  $('a-ask-copy').hidden = !asked;
   $('a-allow').onclick = () => a && choose(a, 'allow');
   $('a-deny').onclick = () => a && choose(a, 'deny');
   $('a-question').hidden = !question;
   set($('a-question-text'), question ? a.ask.text : '');
+  renderChoices(question ? a : null, off);
   $('answer-lead').hidden = !question;
   set($('answer-lead-text'), question ? S.answerTo(a.agentName) : '');
   $('composer').classList.toggle('answering', question);
-  text.placeholder = question ? S.answer : working ? S.whileWorking : S.message;
+  text.placeholder = question ? (a.ask.choices ? S.orType : S.answer) : working ? S.whileWorking : S.message;
   $('a-live').hidden = !working;
   set($('a-live-text'), working ? a.running || a.summary || S.status.working : '');
   $('a-live').classList.toggle('running', !!a?.running);
@@ -906,18 +943,33 @@ function renderAgent() {
   $('a-allow').disabled = $('a-deny').disabled = off;
   set($('a-ask-note'), notes.get(open.id) ?? '');
 
-  // Follow new turns while the reader is at the end.
+  // Follow new turns while the reader is at the end; above it, count them on "↓ N new".
   if (changed) {
+    if (open.turns && open.seenTurns && !followTurns) open.unseen = (open.unseen ?? 0) + added(open.seenTurns, open.turns);
     open.shown = open.content;
+    open.seenTurns = open.turns;
     $('a-reply').classList.toggle('talk', !!open.turns);
-    $('a-reply').replaceChildren(...(open.turns ? talk(open.turns) : kelp.replyNodes(open.reply)));
+    $('a-reply').replaceChildren(...(
+      open.turns ? talk(open.turns) : open.unreadable ? [el('p', 'dim', S.unreadable)] : said(open.reply)));
   }
+  $('a-new').hidden = !open.unseen;
+  set($('a-new'), open.unseen ? S.newBelow(open.unseen) : '');
 
   $('a-ended').hidden = !ended;
   $('composer').hidden = ended;
   $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit);
   $('send').disabled = $('quick-continue').disabled = $('quick-good').disabled = !!sending || !online;
   if (followTurns) body.scrollTop = body.scrollHeight;
+}
+
+/** A question's answers as buttons, the first in the accent, as Kelp's banner offers them; typing still answers. */
+function renderChoices(a, off) {
+  const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
+  const sig = JSON.stringify([a?.id, a?.ask.text, choices, off, note]);
+  box.hidden = !choices.length;
+  if (box.sig === sig) return;
+  box.sig = sig;
+  box.replaceChildren(...choices.map((label, i) => answerButton(a, label, label, i === 0)), note && el('p', 'note', note));
 }
 
 /** How long it has been on what it runs, as m:ss: the one thing on screen that moves each second. */
@@ -969,6 +1021,15 @@ $('quick-continue').onclick = () => send(S.quickContinue[1]);
 $('quick-good').onclick = () => send(S.quickGood[1]);
 $('back').onclick = () => { location.hash = ''; };
 $('a-retry').onclick = () => loadOpen(true);
+$('a-ask-copy').onclick = () => navigator.clipboard?.writeText($('a-ask-text').textContent).catch(() => {});
+$('a-new').onclick = () => {
+  const body = $('a-body');
+  body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+};
+// Back at the end, the new turns are read.
+$('a-body').addEventListener('scroll', () => {
+  if (open?.unseen && nearEnd($('a-body'))) { open.unseen = 0; $('a-new').hidden = true; }
+}, { passive: true });
 $('stop').onclick = stop;
 
 // The keyboard covers the bottom of the layout, not of what is seen: the page takes the height that is seen.
@@ -1187,7 +1248,7 @@ $('confirm-yes').onclick = async () => {
 
 for (const [id, words] of Object.entries({
   'a-allow': S.allow, 'a-deny': S.deny, 'a-ended': S.ended,
-  'a-retry': S.retry,
+  'a-retry': S.retry, 'a-ask-copy': S.copy,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.notifications, 'disconnect': S.disconnect,
   'confirm-no': S.cancel, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
