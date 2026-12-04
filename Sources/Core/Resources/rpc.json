@@ -4235,8 +4235,11 @@
         "type" : "object"
       },
       "PairedPhone" : {
-        "description" : "A phone paired with this Mac. `push` is true when the phone takes notifications.",
+        "description" : "A phone paired with this Mac. `push` is true when the phone takes notifications. `connected` is true while its page holds the Mac's events open, and `used` is when it last called the Mac, by the phone's clock (nil from a Kelp before these, or a phone that hasn't called).",
         "properties" : {
+          "connected" : {
+            "type" : "boolean"
+          },
           "id" : {
             "type" : "string"
           },
@@ -4245,6 +4248,10 @@
           },
           "push" : {
             "type" : "boolean"
+          },
+          "used" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
           }
         },
         "required" : [
@@ -4263,6 +4270,18 @@
         },
         "required" : [
           "state"
+        ],
+        "type" : "object"
+      },
+      "PhonePairedEvent" : {
+        "description" : "Sent to Kelp's windows the moment a phone pairs, so the Mac says so: a pairing nobody expected gets noticed.",
+        "properties" : {
+          "phone" : {
+            "$ref" : "#/components/schemas/PairedPhone"
+          }
+        },
+        "required" : [
+          "phone"
         ],
         "type" : "object"
       },
@@ -17103,6 +17122,13 @@
       "name" : "event.phone",
       "params" : {
         "$ref" : "#/components/schemas/PhoneEvent"
+      }
+    },
+    {
+      "description" : "Sent to Kelp's windows the moment a phone pairs, so the Mac says so: a pairing nobody expected gets noticed.",
+      "name" : "event.phonePaired",
+      "params" : {
+        "$ref" : "#/components/schemas/PhonePairedEvent"
       }
     },
     {

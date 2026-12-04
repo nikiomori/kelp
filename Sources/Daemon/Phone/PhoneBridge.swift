@@ -31,6 +31,8 @@ actor PhoneBridge {
     /// a disk or a program, and `root` is Kelp's home.
     let conversations: Conversations, offloads: Slots, root: URL
     let permissions: PermissionWaits
+    /// Kelp's windows, told when a phone pairs. nil in a test that builds the bridge alone.
+    let clients: Clients?
     private let news: AsyncStream<News>.Continuation
     /// Whether any phone takes pushes. It sits behind a lock because `ExtensionEvents` asks from its own queue.
     private let pushes = OSAllocatedUnfairLock(initialState: false)
@@ -93,9 +95,11 @@ actor PhoneBridge {
     var iconFiles: [String: (file: String?, found: Date)] = [:]
 
     init(
-        store: Store, settings: SettingsStore, setup: SessionSetup, live: SessionTable, conversations: Conversations,
-        offloads: Slots, root: URL, permissions: PermissionWaits, tailscale: PhoneTailscale? = nil
+        store: Store, settings: SettingsStore, setup: SessionSetup, live: SessionTable, clients: Clients? = nil,
+        conversations: Conversations, offloads: Slots, root: URL, permissions: PermissionWaits,
+        tailscale: PhoneTailscale? = nil
     ) {
+        self.clients = clients
         self.tailscale = tailscale ?? PhoneTailscale(store: store)
         self.permissions = permissions
         self.conversations = conversations
@@ -290,10 +294,16 @@ extension PhoneBridge {
             relay: relay?.base.absoluteString, connected: connected, error: failure ?? cleanupError,
             link: pairing?.link,
             linkUntil: pairing?.until, via: way?.name, address: address, tailscale: tailscaleSteps,
-            phones: (record?.devices ?? [:]).map {
-                PairedPhone(id: $0.key, name: $0.value.name, push: devices[$0.key]?.push != nil)
-            }
-            .sorted { ($0.name, $0.id) < ($1.name, $1.id) })
+            phones: (record?.devices ?? [:]).map { phone($0.key, $0.value) }
+                .sorted { ($0.name, $0.id) < ($1.name, $1.id) })
+    }
+
+    /// A paired phone as Settings › Phone lists it: connected while it holds an event stream, and when it last called.
+    func phone(_ id: String, _ kept: PhoneKept) -> PairedPhone {
+        PairedPhone(
+            id: id, name: kept.name, push: devices[id]?.push != nil,
+            connected: streams.values.contains { $0.device == id },
+            used: PhoneDevice.time(max(devices[id]?.last ?? 0, kept.last)))
     }
 
     /// Makes a pairing link that carries a key for one phone, good for ten minutes. The phone that seals its "pair"
