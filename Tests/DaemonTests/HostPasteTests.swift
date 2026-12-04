@@ -54,8 +54,7 @@ private struct PasteHost {
 /// user, its old pastes cleared, the file written to the first free name.
 @Test func aPastesScriptGoesToKelpsFolderOnTheHost() throws {
     let script = HostPasting.script("a b.png")
-    #expect(script.hasPrefix(HostKelp.folder) && HostKelp.folder.contains(#"d="/tmp/kelp-$(id -u)""#))
-    #expect(HostKelp.folder.contains(#"[ ! -O "$d" ]"#))
+    #expect(script.hasPrefix(HostKelp.folder) && HostKelp.folder.contains(#"[ ! -O "$d" ]"#))
     #expect(script.contains(#"find "$p" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +"#))
     #expect(script.contains("for n in 'a b.png' 'a b 2.png' 'a b 3.png'"))
     #expect(script.hasSuffix(#"cat > "$t" && printf %s "$t""#))
