@@ -38,11 +38,12 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
     private static var shown: RemoteSheet?
 
     /// Shows the sheet. With `start` ("host" or "host:/path"), it connects at once (for the snapshot dev aid, because a
-    /// background app's sheet gets no keys).
-    static func show(_ app: AppModel, start text: String? = nil) {
+    /// background app's sheet gets no keys). With `host`, the host is filled in, waiting for Connect.
+    static func show(_ app: AppModel, start text: String? = nil, host typed: String? = nil) {
         let sheet = RemoteSheet(app: app)
         guard sheet.begin(ended: { shown = nil }) else { return }
         shown = sheet
+        if let typed { sheet.host.stringValue = typed }
         if let text {
             let hp = text.split(separator: ":", maxSplits: 1).map(String.init)
             sheet.host.stringValue = hp[0]

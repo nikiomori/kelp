@@ -12,6 +12,8 @@ extension QuickOpen {
         let action: () -> Void
         /// What ⇧↩ does: the same thing in a split to the right (files, agents, tabs).
         var split: (() -> Void)?
+        /// What ⌘↩ does instead, such as opening a pasted link in the default browser (`pastedRows`).
+        var alternate: (() -> Void)?
         /// The agent's session, whose state shows where the icon goes, as on its tab.
         var session: Session?
         /// For a setting with choices, its current value, shown on the right. Choosing the setting lists the choices
