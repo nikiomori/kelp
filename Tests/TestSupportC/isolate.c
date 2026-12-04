@@ -72,6 +72,7 @@ __attribute__((constructor)) static void kelp_isolate(void) {
     snprintf(bin, sizeof bin, "%s/bin", root);
     need(mkdir(bin, 0700) == 0, "mkdir bin");
     put("KELP_SSH", "/bin/ssh");
+    put("KELP_HOST_DIR", "/host");   // Kelp's folder on a "host": localSSH runs the host's side here, never in /tmp/kelp-<uid>
     put("KELP_GH", "/bin/gh");
     put("KELP_GLAB", "/bin/glab");
     unsetenv("KELP_SESSION"); unsetenv("KELP_SOCKET");   // run from a Kelp terminal: not one of its sessions here
