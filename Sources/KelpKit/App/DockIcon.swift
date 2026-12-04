@@ -54,7 +54,7 @@ package final class DockIcon {
                 s.status == .waiting
                 ? String(localized: "needs you")
                 : s.status == .error ? String(localized: "failed") : String(localized: "finished")
-            menu.add("\(name) — \(state) · \(place)", show).show(icon)
+            Self.fit(menu.add("\(name) — \(state) · \(place)", show)).show(icon)
             return
         }
         let answers = NSMenu()
@@ -63,7 +63,18 @@ package final class DockIcon {
         }
         answers.addItem(.separator())
         answers.add(String(localized: "Open in Kelp"), show)
-        menu.add("\(name) — \(s.summary) · \(place)", submenu: answers).show(icon)
+        Self.fit(menu.add("\(name) — \(s.summary) · \(place)", submenu: answers)).show(icon)
+    }
+
+    /// The most letters a row shows. A permission question can be a long command, which stretched the whole menu
+    /// across the screen.
+    static let rowLetters = 60
+    /// Cuts a row longer than `rowLetters` with "…", its whole text in its tooltip.
+    @discardableResult static func fit(_ item: NSMenuItem) -> NSMenuItem {
+        guard item.title.count > rowLetters else { return item }
+        item.toolTip = item.title
+        item.title = String(item.title.prefix(rowLetters - 1)) + "…"
+        return item
     }
 
     /// Returns what the Dock icon shows. With nothing to show (no agents, or no plan numbers), the plain icon stands
