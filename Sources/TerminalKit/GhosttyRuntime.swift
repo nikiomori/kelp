@@ -61,6 +61,8 @@ public final class GhosttyRuntime {
     static var programCopy: Int?
     /// The clipboard terminals copy to and paste from: tests give their own, so they leave the user's alone.
     static var pasteboard = NSPasteboard.general
+    /// Typing hides the pointer, moving the mouse shows it (`mouse-hide-while-typing`): tests see it here.
+    static var hidePointer: @MainActor (Bool) -> Void = { NSCursor.setHiddenUntilMouseMoves($0) }
 
     /// Settings' look and copying for terminals: those to come start with them, the open ones change now.
     public static func apply(_ appearance: TerminalAppearance, cleanCopy: Bool) {
@@ -142,8 +144,12 @@ public final class GhosttyRuntime {
     /// colours over 0.14 luminance go black. A light theme that's see-through picks its palette for it (Frost does).
     /// Scrollback: 4 MB per terminal (bytes, the visible screen included; Ghostty's default is 10 MB, grown lazily). A
     /// replayed agent history fills it, and every open terminal holds its own. Here, not in `overrides`: the user's own
-    /// Ghostty config may set another.
-    private static let defaults = "minimum-contrast = 2.9\nscrollback-limit = 4000000\n"
+    /// Ghostty config may set another. Typing hides the pointer until the mouse moves, as in Terminal and Xcode.
+    private static let defaults = """
+        minimum-contrast = 2.9
+        scrollback-limit = 4000000
+        mouse-hide-while-typing = true
+        """
 
     // App shortcuts (⌘T, ⌘D, ⌘W…) belong to Kelp; Ghostty keeps only terminal ones. Text size too: Ghostty's would change
     // one terminal, Kelp's commands change them all and the editor.
@@ -257,6 +263,9 @@ public final class GhosttyRuntime {
                 view.cursor = GhosttyTerminalView.cursor(for: action.action.mouse_shape)
                 view.window?.invalidateCursorRects(for: view)
             }
+            return true
+        case GHOSTTY_ACTION_MOUSE_VISIBILITY:
+            Self.hidePointer(action.action.mouse_visibility == GHOSTTY_MOUSE_HIDDEN)
             return true
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
             let link = action.action.mouse_over_link

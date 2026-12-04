@@ -298,6 +298,40 @@ let wrappedRows = [
     #expect(!v.visibleText.contains("Process exited"), "\(v.visibleText)")
 }
 
+/// Typing in a terminal hides the pointer until the mouse moves, as in Terminal and Xcode.
+@Test @MainActor func typingHidesThePointerUntilTheMouseMoves() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    var hidden: [Bool] = []
+    let original = GhosttyRuntime.hidePointer
+    GhosttyRuntime.hidePointer = { hidden.append($0) }
+    defer { GhosttyRuntime.hidePointer = original }
+    let script = tmp().appendingPathComponent("kelp-cat-\(UUID().uuidString).sh")
+    try "echo READY; exec cat".write(to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    w.makeFirstResponder(v)
+    #expect(try await waitFor(15) { v.visibleText.contains("READY") })
+    let key = try #require(
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+            context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+    v.keyDown(with: key)
+    #expect(try await waitFor(5) { hidden == [true] })
+    let move = try #require(
+        NSEvent.mouseEvent(
+            with: .mouseMoved, location: NSPoint(x: 100, y: 100), modifierFlags: [], timestamp: 0,
+            windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    v.mouseMoved(with: move)
+    #expect(try await waitFor(5) { hidden == [true, false] }, "\(hidden)")
+}
+
 /// Lines a program copied (OSC 52) aren't typed on ⌘V where they would run, unseen; lines you copied are.
 @Test @MainActor func aProgramsCopyIsntPastedToRun() async throws {
     try await takeTerminal()
