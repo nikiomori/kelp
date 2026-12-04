@@ -12,6 +12,7 @@ extension BrowserTab {
     static let world = WKContentWorld.world(name: "kelp.browser")
 
     func browse(_ action: BrowserAction, _ args: JSONValue) async throws -> JSONValue {
+        guard !usedSavedPassword else { throw BrowserRequests.noPage }
         let name = action.rawValue
         // A subagent's command goes to the subagent's own page in this tab (BrowserPages.swift).
         if agent, host == nil, let page = try pageSet.route(action, args) { return try await page.browse(action, args) }

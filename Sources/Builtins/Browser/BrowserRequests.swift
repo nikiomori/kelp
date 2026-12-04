@@ -86,7 +86,8 @@ struct BrowserRequests {
         let key = "browserLogin/\(wid)/\(scope.owner)/\(site)"
         let known = app.uiState[key]?.string.map { AgentPages.Visit(tab: $0, sharedSite: site) }
         if let last = pages.browsed[chat] ?? known, last.sharedSite == site,
-            let page = Self.ownPage(tabs, session: scope.owner, last: last)
+            let page = Self.ownPage(tabs, session: scope.owner, last: last),
+            let tab = app.workbench.content(page, in: wid) as? BrowserTab, !tab.usedSavedPassword
         {
             pages.browsed[scope] = last
             return try await browse(page, in: wid, .open, args, login: site)
