@@ -293,13 +293,6 @@ final class TabButton: NSControl, NSDraggingSource {
         return max(76, 8 + 16 + 6 + text + others + 10)
     }
 
-    /// Returns the width of up to `letters` letters of `text` (all of a shorter text), so many tabs don't leave four
-    /// letters of each.
-    static func minTitle(_ text: String, font: NSFont, letters: Int = 12) -> CGFloat {
-        let most = NSAttributedString(string: String(repeating: "n", count: letters), attributes: [.font: font]).size()
-            .width
-        return ceil(min(most, NSAttributedString(string: text, attributes: [.font: font]).size().width))
-    }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         updateLook()
