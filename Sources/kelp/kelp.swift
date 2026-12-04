@@ -30,6 +30,8 @@ let usage = """
       attach <session> [--detach]          make this terminal the session's terminal (detach: close it, or Ctrl+\\ with --detach)
       agents                               who runs and who needs you, live, for a narrow terminal: Enter opens one, Ctrl+\\ comes
                                            back, y/n answers a permission request. Printed once when it isn't a terminal
+      events [--session <session>] [--json]   Kelp's events as they come, a line each: its name and fields (--json:
+                                           one object of both); --session: only those about it. It only listens
       usage                                each agent's plan limits: percent used, when it resets, when it was read
                                            (stale: over half an hour ago), as JSON
       hook <working|waiting|done>          (called by agent hooks inside a session)
@@ -320,6 +322,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
         case "status", "repo", "worktree": try await projects(cmd, sub, client)
         case "session", "terminal", "wait", "why", "report": try await sessions(cmd, sub, client)
         case "agents": try await agents(client)
+        case "events": try await events(client)
         case "usage": try await usageLimits(client)
         case "diff", "commit", "merge", "push", "comment": try await git(cmd, sub, client)
         case "github", "linear": try await forge(cmd, sub, client)

@@ -123,3 +123,10 @@ import Testing
     done.all[1].applied = true
     #expect(Main.text(DatabaseSchema(tables: [], migrations: done), columns: false).hasSuffix("all 2 applied"))
 }
+
+/// `kelp events --session`: an event is about the session it names, or the session whose record it is.
+@Test func anEventIsAboutTheSessionItNames() {
+    #expect(Main.about("event.session", .object(["id": "s1", "title": "A"])) == "s1")
+    #expect(Main.about("event.devserver", .object(["session": "s2", "url": "http://localhost:3000"])) == "s2")
+    #expect(Main.about("event.worktree", .object(["id": "w1"])) == nil)
+}
