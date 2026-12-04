@@ -322,10 +322,11 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
             let grouped = !commandsOnly && choosing == nil
             let keys = pool.count == all.count ? allKeys : pool.map(Self.key), fuzzy = grouped ? files.fuzzy : []
             let sections = grouped && filesOnly == nil   // a built-in's rows for any query come after these
+            let host = hostRow(typed)
             scoring = Task { [weak self] in
                 let best = await Task.detached { Self.best(keys, query, files: fuzzy) }.value
                 guard let self, !Task.isCancelled else { return }
-                let own = best.map { $0 < pool.count ? pool[$0] : fileItem($0 - pool.count) }
+                let own = host + best.map { $0 < pool.count ? pool[$0] : fileItem($0 - pool.count) }
                 // Nothing found is said, as the line and symbol modes say theirs: an empty list looked unfinished.
                 setRows(
                     own, grouped: grouped && !own.isEmpty, heading: own.isEmpty ? String(localized: "No matches") : nil)

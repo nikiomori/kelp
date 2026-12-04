@@ -44,15 +44,25 @@ extension QuickOpen {
         }
     }
 
-    /// Lists the rows of a pasted link, folder or host, and returns false for anything else.
+    /// Lists the rows of a pasted link, folder or host with a user, and returns false for anything else. A bare word
+    /// that is a Host in ~/.ssh/config is searched too (`hostRow`): "devbox" may mean the file devbox.ts.
     func listPasted(_ typed: String) -> Bool {
         guard !commandsOnly, choosing == nil, let pasted = Pasted(typed, sshHosts: sshHosts) else { return false }
+        if case .ssh(let host) = pasted, !host.contains("@") { return false }
         showingRecents = false
         scoring = Task { [weak self] in
             guard let items = await self?.pastedRows(pasted), !Task.isCancelled else { return }
             self?.setRows(items, grouped: false)
         }
         return true
+    }
+
+    /// The SSH row of a bare word that is a Host in ~/.ssh/config, which goes first, above what the word finds.
+    func hostRow(_ typed: String) -> [Item] {
+        guard !commandsOnly, choosing == nil, case .ssh(let host)? = Pasted(typed, sshHosts: sshHosts) else {
+            return []
+        }
+        return [sshItem(host)]
     }
 
     /// Reads the Hosts in ~/.ssh/config off the main thread, each time the palette opens.
@@ -99,15 +109,18 @@ extension QuickOpen {
                     kind: "Folder", icon: "folder", title: String(localized: "Show in Finder"), detail: "",
                     action: { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }))
         case .ssh(let typed):
-            let at = typed.split(separator: "@", maxSplits: 1).map(String.init)
-            let host = at.last ?? typed, user = at.count > 1 ? at[0] : nil
-            return [
-                Item(
-                    kind: "Server", icon: "server.rack", title: String(localized: "Open “\(host)” over SSH…"),
-                    detail: user.map { String(localized: "as \($0)") } ?? "",
-                    action: { RemoteSheet.show(app, host: typed) }, key: "↩")
-            ]
+            return [sshItem(typed)]
         }
+    }
+
+    /// "Open “devbox” over SSH…", with the user it's as: the Open over SSH sheet with the host filled in.
+    private func sshItem(_ typed: String) -> Item {
+        let app = self.app, at = typed.split(separator: "@", maxSplits: 1).map(String.init)
+        let host = at.last ?? typed, user = at.count > 1 ? at[0] : nil
+        return Item(
+            kind: "Server", icon: "server.rack", title: String(localized: "Open “\(host)” over SSH…"),
+            detail: user.map { String(localized: "as \($0)") } ?? "", action: { RemoteSheet.show(app, host: typed) },
+            key: "↩")
     }
 
     /// The first row with ↩ on it and the second with ⌘↩, which the first's ⌘↩ runs too.
