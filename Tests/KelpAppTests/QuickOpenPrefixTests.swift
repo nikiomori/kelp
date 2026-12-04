@@ -101,6 +101,7 @@ func aPastedAddressIsRecognised(text: String, pasted: QuickOpen.Pasted?) {
     let open = rig.app.quickOpen
     func shown(_ typed: String) async -> [String] {
         open.show(commandsOnly: false, text: typed)
+        await open.filesLoad?.value   // the project's files, once listed, list the rows again
         await open.scoring?.value
         return open.rows.compactMap {
             if case .item(let it) = $0 { "\(it.title) | \(it.detail) | \(it.key)" } else { nil }
@@ -152,6 +153,7 @@ func aHostWordKeepsWhatItFindsBelowItsRow(typed: String, shown: [String]) async 
     defer { rig.done() }
     let open = rig.app.quickOpen
     open.show(commandsOnly: false)
+    await open.filesLoad?.value   // which lists the rows again
     await open.scoring?.value
     var ran: [String] = []
     var row = QuickOpen.Item(kind: "Link", icon: "", title: "Row", detail: "", action: { ran.append("action") })
