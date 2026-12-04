@@ -168,7 +168,7 @@ extension Workbench {
         window?.editors.current?.focus(session: id)
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
         // it).
-        if session.unread, session.status == .done { Task { await app.call(SessionMarkRead(id: id)) } }
+        if session.unread, session.markStatus == .done { Task { await app.call(SessionMarkRead(id: id)) } }
     }
 
     /// Whether the user is looking at the agent's tab, so no notification is needed for it.

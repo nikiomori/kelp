@@ -4,6 +4,7 @@ import Core
 import DesignKit
 import KelpKit
 import SwiftUI
+import TerminalKit
 import WorkbenchKit
 
 extension Builtins {
@@ -46,7 +47,7 @@ extension Builtins {
                     let always = app.settings[SettingKeys.keepAwake] == "always"
                     app.settings.set(SettingKeys.keepAwake, always ? nil : "always")
                 }
-            ] + addonsCommands(addons),
+            ] + addonsCommands(addons) + promptCommands(app),
             settings: agentsSettings(app),
             tabs: [
                 TabProvider(
@@ -109,6 +110,24 @@ extension Builtins {
 extension CommandsEvent: Pushed {
     package var key: String { session }
     package static var forgottenWith: WatchTopic? { .commands }
+}
+
+/// ⌘↑ and ⌘↓ go to the previous and next prompt in the terminal in front (the marks of Kelp's shell integration).
+/// Elsewhere they are off, so an editor keeps the keys.
+@MainActor private func promptCommands(_ app: AppModel) -> [CommandSpec] {
+    let terminal: @MainActor () -> GhosttyTerminalView? = {
+        guard let tab = app.workbench.focusedContent as? SessionTab, app.session(tab.sessionId)?.isTerminal == true
+        else { return nil }
+        return tab.pane.ghostty
+    }
+    return [
+        .front(id: "terminal.previousPrompt", title: "Previous Prompt", key: "cmd+up", target: terminal) {
+            $0.perform(action: "jump_to_prompt:-1")
+        },
+        .front(id: "terminal.nextPrompt", title: "Next Prompt", key: "cmd+down", target: terminal) {
+            $0.perform(action: "jump_to_prompt:1")
+        }
+    ]
 }
 
 /// The Skills & MCP panel (built when first shown), for the commands that act on it. There is one per app, because

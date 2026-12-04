@@ -39,6 +39,15 @@ final class SessionSetup: Sendable {
         profiles = Profiles(root: root, store: store, settings: settings)
     }
 
+    /// `launchArgv` with Kelp's shell integration for a terminal's shell here (`ShellIntegration`), which adds to
+    /// `env`.
+    func launch(
+        _ argv: [String], cwd: String, manifest: AgentManifest, tmux: String?, env: inout [String: String]
+    ) throws -> [String] {
+        let run = try launchArgv(argv, cwd: cwd, manifest: manifest, tmux: tmux, env: env)
+        return ShellIntegration.start(run, manifest, env: &env, root: root)
+    }
+
     /// The command line that runs: `argv` itself, or for a remote project, ssh running it in the project's folder on
     /// the host. Records keep the plain argv, so a restart or a wake wraps it once (older records kept the ssh line,
     /// which runs as it is).

@@ -1,0 +1,47 @@
+import AppKit
+import Core
+import DesignKit
+@preconcurrency import UserNotifications
+
+extension Notifier {
+    /// Posts a banner when a terminal's long command ends while Kelp isn't in front ("make test failed"). The settings
+    /// for finished and failed agents apply, with the command's run as the turn, and so does a muted row.
+    func commandEnded(_ session: Session, _ old: Session?) {
+        guard !NSApp.isActive, session.endsLongCommand(after: old), let command = session.shellCommand,
+            let ended = command.ended, !Mutes.isMuted(session, in: app)
+        else { return }
+        let status: AgentStatus = session.commandMark == .error ? .error : .done
+        guard rule.level(status, turn: ended.timeIntervalSince(command.started)) != .off else { return }
+        let wt = app.worktree(session.worktreeId)
+        let place = [app.projectName(wt?.repoId), app.groupName(wt)].compactMap { $0 }.joined(separator: " · ")
+        let (title, body) = Self.commandBanner(command, place: place, name: app.catalog.displayName(session))
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = sound(status)
+        content.userInfo = ["session": session.id]
+        // Clears from Notification Center once the tab is seen (`clearSeen` goes by the status at the end).
+        let rid = "\(session.id)-\(command.started.timeIntervalSince1970)-\(session.status.rawValue)"
+        let app = self.app
+        deliver(rid, content, action: (String(localized: "Show"), { app.workbench.focus(session: session.id) }))
+        posted[session.id] = rid
+        NSApp.requestUserAttention(.informationalRequest)
+    }
+
+    /// The banner's title and body for an ended command, `place` being its project and workspace: "make test failed",
+    /// "Exit 2 after 3m 12s, in Kelp · Fix login redirect". A line the shell didn't say goes by the tab's `name`.
+    static func commandBanner(_ command: ShellCommand, place: String, name: String) -> (title: String, body: String) {
+        let line = command.line.isEmpty ? name : command.line
+        let span = shortSpan(
+            (command.ended ?? command.started).timeIntervalSince(command.started), units: 2, smallest: .second)
+        let failed = command.mark == .error, exit = command.exit ?? 0
+        let title = failed ? String(localized: "\(line) failed") : String(localized: "\(line) finished")
+        let body =
+            place.isEmpty
+            ? (failed ? String(localized: "Exit \(exit) after \(span)") : String(localized: "After \(span)"))
+            : (failed
+                ? String(localized: "Exit \(exit) after \(span), in \(place)")
+                : String(localized: "After \(span), in \(place)"))
+        return (title, body)
+    }
+}

@@ -320,6 +320,9 @@ extension Store {
         migrator.registerMigration("routine.chore") { db in   // a routine Kelp keeps for itself (`Routine.chore`)
             try db.alter(table: "routine") { t in t.add(column: "chore", .text) }
         }
+        migrator.registerMigration("session.shellCommand") { db in   // a terminal's command (`Session.shellCommand`)
+            try db.alter(table: "session") { t in t.add(column: "shellCommand", .text) }
+        }
         return migrator
     }
 }
