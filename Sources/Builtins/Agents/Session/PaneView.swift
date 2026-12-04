@@ -340,6 +340,8 @@ final class PaneView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let terminal = ghostty else { return nil }
         let menu = NSMenu()
+        addLinkItems(
+            to: menu, words: terminal.word(at: terminal.convert(event.locationInWindow, from: nil))?.texts ?? [])
         menu.addItem(
             withTitle: String(localized: "Copy"), action: #selector(GhosttyTerminalView.copy(_:)), keyEquivalent: ""
         ).target = terminal
@@ -355,7 +357,10 @@ final class PaneView: NSView {
         let shell = app.session(sessionId)?.isTerminal == true
         addSend(to: menu, selection: terminal.selection)
         menu.add(String(localized: "Find…")) { [weak self] in self?.showFind(nil) }
-        if shell { menu.add(String(localized: "Clear")) { _ = terminal.perform(action: "clear_screen") } }
+        if shell {
+            menu.add(String(localized: "Clear")) { _ = terminal.perform(action: "clear_screen") }
+            menu.add(String(localized: "Reset Terminal")) { [weak self] in self?.resetTerminal() }
+        }
         if embedded { return menu }
         menu.addItem(.separator())
         menu.add(String(localized: "New Terminal to the Right")) { [weak self] in

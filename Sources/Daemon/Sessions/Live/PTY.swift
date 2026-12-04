@@ -281,6 +281,15 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
             }
         }
     }
+    /// Asks the program in front to draw its screen again, as a resize does (SIGWINCH to the foreground's group).
+    /// Limit: a program on a host behind ssh gets nothing, as its terminal there keeps its size.
+    func redraw() {
+        phase.withLock {
+            guard $0.open else { return }
+            let group = tcgetpgrp(primaryFD)
+            if group > 0 { Darwin.kill(-group, SIGWINCH) }
+        }
+    }
     /// Its size now; nil once closed.
     var size: (cols: UInt16, rows: UInt16)? {
         phase.withLock {

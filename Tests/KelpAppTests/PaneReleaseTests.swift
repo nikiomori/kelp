@@ -98,3 +98,66 @@ private final class Drag: NSObject, NSDraggingInfo {
     ) {}
     func resetSpringLoading() {}
 }
+
+/// The words a right-click lands on: a web address is a link (without the full stop after it), a file:// one or a word
+/// isn't.
+@Test(arguments: [
+    ("http://localhost:5173/", "http://localhost:5173/"),
+    ("https://github.com/nikiomori/kelp.", "https://github.com/nikiomori/kelp"),
+    ("file:///tmp/x.txt", nil),
+    ("src/auth/callback.ts", nil),
+    ("TODO:", nil)
+])
+func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
+    #expect(PaneView.link(word)?.absoluteString == link)
+}
+
+/// Right-click on a link offers Open Link and Copy Link, on a file Open, Show in Finder and Copy Path, above the menu's
+/// own items; elsewhere nothing is added.
+@MainActor @Test func aRightClickOnALinkOrAPathOffersIt() throws {
+    _ = testHome
+    let dir = tmp()
+    try FileManager.default.createDirectory(at: dir.appendingPathComponent("src"), withIntermediateDirectories: true)
+    try "".write(to: dir.appendingPathComponent("src/session.ts"), atomically: true, encoding: .utf8)
+    let app = AppModel(builtins: Builtins.all)
+    let s = Session(id: "t1", cwd: dir.path, command: "zsh", agent: Session.shellAgent, status: .idle)
+    app.upsert(s)
+    let pane = PaneView(session: s, app: app)
+    for (words, titles) in [
+        (["http://localhost:5173/"], ["Open Link", "Copy Link", ""]),
+        (["src/session.ts:12", "session.ts:12"], ["Open", "Show in Finder", "Copy Path", ""]),
+        (["redirect"], [])
+    ] {
+        let menu = NSMenu()
+        pane.addLinkItems(to: menu, words: words)
+        #expect(menu.items.map(\.title) == titles)
+    }
+}
+
+/// Reset Terminal follows Clear in a terminal's right-click menu; an agent's has neither. With no terminal in front, the
+/// palette's Reset Terminal is off.
+@MainActor @Test func aTerminalsMenuCanResetIt() throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    app.extensions.reload()
+    #expect(app.extensions.command("terminal.reset")?.enabled?() == false)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    for (agent, middle) in [(Session.shellAgent, ["Find…", "Clear", "Reset Terminal"]), ("claude", ["Find…"])] {
+        let s = Session(id: agent, cwd: "/", command: agent, agent: agent, status: .idle)
+        app.upsert(s)
+        let pane = PaneView(session: s, app: app)
+        window.contentView?.addSubview(pane)
+        defer { pane.removeFromSuperview() }
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let titles = pane.menu(for: click)?.items.map(\.title)
+        #expect(
+            titles
+                == ["Copy", "Paste", "Select All", ""] + middle + [
+                    "", "New Terminal to the Right", "New Terminal Below"
+                ])
+    }
+}

@@ -60,6 +60,14 @@ public struct SessionResize: RPCMethod {
         self.rows = rows
     }
 }
+/// Asks the program in front in a session's terminal to draw its screen again, as after a resize: the second half of
+/// Reset Terminal, once the app has reset its terminal.
+public struct SessionRedraw: InternalMethod {
+    public static let name = "session.redraw"
+    public typealias Result = Done
+    public var id: String
+    public init(id: String) { self.id = id }
+}
 /// The first line `kelp attach` sends. From then on the connection is the session's terminal, with raw bytes both ways
 /// (history and output going out, the user's typing coming in) and no JSON-RPC. A paused session wakes at `cols` ×
 /// `rows`. An ended session shows what it last printed, and then the connection ends.

@@ -113,14 +113,16 @@ extension CommandsEvent: Pushed {
 }
 
 /// ⌘↑ and ⌘↓ go to the previous and next prompt in the terminal in front (the marks of Kelp's shell integration).
-/// Elsewhere they are off, so an editor keeps the keys.
+/// Elsewhere they are off, so an editor keeps the keys. Reset Terminal is the terminal's right-click item.
 @MainActor private func promptCommands(_ app: AppModel) -> [CommandSpec] {
-    let terminal: @MainActor () -> GhosttyTerminalView? = {
+    let pane: @MainActor () -> PaneView? = {
         guard let tab = app.workbench.focusedContent as? SessionTab, app.session(tab.sessionId)?.isTerminal == true
         else { return nil }
-        return tab.pane.ghostty
+        return tab.pane
     }
+    let terminal: @MainActor () -> GhosttyTerminalView? = { pane()?.ghostty }
     return [
+        .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },
         .front(id: "terminal.previousPrompt", title: "Previous Prompt", key: "cmd+up", target: terminal) {
             $0.perform(action: "jump_to_prompt:-1")
         },
