@@ -69,7 +69,7 @@ final class TabStrip: NSView {
         }
     }
     let stack = NSStackView()
-    private let scroll = NSScrollView()
+    private let scroll = StripScroll()
     private lazy var edgeMask: CAGradientLayer = {
         let gradient = CAGradientLayer()
         gradient.startPoint = CGPoint(x: 0, y: 0.5)

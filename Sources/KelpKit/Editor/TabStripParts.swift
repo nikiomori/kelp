@@ -1,4 +1,4 @@
-// The tab strip's parts: an item it shows, the capsule's buttons, and a view's snapshot.
+// The tab strip's parts: an item it shows, its scroll, the capsule's buttons, and a view's snapshot.
 import AppKit
 import Core
 import DesignKit
@@ -22,6 +22,21 @@ extension TabStrip {
         var keepsEnd = false
         /// A mark after the title in blue, the user's own colour: a page an agent drives with the user's login.
         var trailing: NSImage?
+    }
+}
+
+/// The tabs' scroll. It only goes sideways, so a mouse wheel's turn up or down moves the tabs sideways, down to the
+/// right. A trackpad's sideways swipe scrolls them as ever.
+final class StripScroll: NSScrollView {
+    override func scrollWheel(with event: NSEvent) {
+        let room = (documentView?.frame.width ?? 0) - contentView.bounds.width
+        guard room > 0, event.scrollingDeltaX == 0, event.scrollingDeltaY != 0 else {
+            return super.scrollWheel(with: event)
+        }
+        let step = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : horizontalLineScroll)
+        contentView.scroll(
+            to: NSPoint(x: min(max(contentView.bounds.minX - step, 0), room), y: contentView.bounds.minY))
+        reflectScrolledClipView(contentView)
     }
 }
 
