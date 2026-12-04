@@ -85,10 +85,13 @@ extension QuickOpen {
             else { continue }
             // No icon unless the menu item has one, because the same ⌘ on every row said nothing.
             let detail = path.filter { $0.submenu !== appMenu }.map(\.title).joined(separator: " › ")
+            // ⌘↩ sets its shortcut in Settings › Keyboard.
+            let id = i.identifier?.rawValue
             items.append(
                 Item(
                     kind: "Command", icon: "", title: i.title, detail: detail,
                     action: { NSApp.sendAction(action, to: i.target, from: i) },
+                    alternate: id.map { id in { KeyBindings.edit(id, in: app) } },
                     image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i)))
         }
         // Every setting is listed. One with choices (Color Theme…) lists them here, and the others open their page.

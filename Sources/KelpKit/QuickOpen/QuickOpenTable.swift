@@ -5,12 +5,36 @@ import DesignKit
 
 extension QuickOpen {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        command(sel, event: NSApp.currentEvent)
+    }
+    /// The field's command `sel`, from the key `event`. ⌘↑ and ⌘↓ go to the list's ends, and ⌥↑ and ⌥↓ a page, which
+    /// the field sends as two moves each (`moveBackward`, then `moveToBeginningOfParagraph`): the second one moves
+    /// the list.
+    func command(_ sel: Selector, event: NSEvent?) -> Bool {
+        let optionArrow =
+            event?.modifierFlags.contains(.option) == true && [.upArrow, .downArrow].contains(event?.specialKey)
         switch sel {
         case #selector(NSResponder.moveDown(_:)):
             move(1)
             return true
         case #selector(NSResponder.moveUp(_:)):
             move(-1)
+            return true
+        case #selector(NSResponder.moveToBeginningOfDocument(_:)):
+            select(0, step: 1)
+            return true
+        case #selector(NSResponder.moveToEndOfDocument(_:)):
+            select(rows.count - 1, step: -1)
+            return true
+        case #selector(NSResponder.moveToBeginningOfParagraph(_:)) where optionArrow:
+            page(-1)
+            return true
+        case #selector(NSResponder.moveToEndOfParagraph(_:)) where optionArrow:
+            page(1)
+            return true
+        case #selector(NSResponder.moveBackward(_:)) where optionArrow,
+            #selector(NSResponder.moveForward(_:))
+        where optionArrow:
             return true
         case #selector(NSResponder.insertNewline(_:)):
             let split = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
@@ -23,9 +47,10 @@ extension QuickOpen {
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             if let setting = choosing {
+                back = setting.title
                 list(query: setting.query)
                 return true
-            }   // in a setting's choices, go back to the list and put the old value back
+            }   // in a setting's choices, go back to the list, on that setting, and put the old value back
             panel.floatAway()
             NSApp.mainWindow?.makeKeyAndOrderFront(nil)
             return true   // and the keys go back to the terminal
@@ -33,12 +58,22 @@ extension QuickOpen {
         }
     }
     /// Up and down skip the groups' headings.
-    private func move(_ step: Int) {
-        var row = table.selectedRow + step
+    private func move(_ step: Int) { select(table.selectedRow + step, step: step) }
+    /// Selects the item at `row`, or the next one past the headings there, going by `step`. Returns false when there
+    /// is none.
+    @discardableResult private func select(_ row: Int, step: Int) -> Bool {
+        var row = row
         while rows.indices.contains(row), case .heading = rows[row] { row += step }
-        guard rows.indices.contains(row) else { return }
+        guard rows.indices.contains(row) else { return false }
         table.selectRowIndexes([row], byExtendingSelection: false)
         table.scrollRowToVisible(row)
+        return true
+    }
+    /// Moves a page of rows (as many as show, less one), or to the list's end when less is left.
+    private func page(_ step: Int) {
+        let shown = max(1, table.rows(in: table.visibleRect).length - 1)
+        let row = min(max(table.selectedRow + step * shown, 0), rows.count - 1)
+        if !select(row, step: step) { select(row, step: -step) }
     }
     @objc func activate() { choose(split: false) }
     /// Runs `pick` once what was typed is scored or read (symbols, a built-in's list), so ↩ right after typing picks
