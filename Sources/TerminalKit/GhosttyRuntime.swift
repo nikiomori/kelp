@@ -145,6 +145,7 @@ public final class GhosttyRuntime {
     /// Ghostty config may set another.
     private static let defaults = "minimum-contrast = 2.9\nscrollback-limit = 4000000\n"
 
+    // Full-screen programs (vim, htop, lazygit) fill the margin with their own background, not a frame of the theme's.
     // App shortcuts (⌘T, ⌘D, ⌘W…) belong to Kelp; Ghostty keeps only terminal ones. Text size too: Ghostty's would change
     // one terminal, Kelp's commands change them all and the editor.
     // ⇧↩ types a line feed: a new line in agent prompts (Claude Code, Codex) instead of sending the message.
@@ -164,6 +165,7 @@ public final class GhosttyRuntime {
         clipboard-write = ask
         window-padding-x = 12
         window-padding-y = 8
+        window-padding-color = extend
         abnormal-command-exit-runtime = 0
         """
 
