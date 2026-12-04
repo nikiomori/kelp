@@ -13,6 +13,12 @@ extension GhosttyTerminalView {
         }
     }
 
+    /// The click on a window in the back reaches the terminal under it, which takes the keyboard (`mouseDown`).
+    public override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        firstMouse = event?.eventNumber
+        return true
+    }
+
     private func keyChanged() {
         guard let surface, let window, window.firstResponder === self else { return }
         ghostty_surface_set_focus(surface, window.isKeyWindow)

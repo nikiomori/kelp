@@ -30,6 +30,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     private var hoverTimer: Timer?
     private var hovered: NSRect?
     private var clickTaken = false
+    var firstMouse: Int?   // the click that brought the window forward (`acceptsFirstMouse`)
     let scrollIndicator = ScrollIndicator()
     var scrolledTo: Double?   // the scroll offset Ghostty last reported
     var searchStep: SearchStep?   // GhosttyTerminalView+Search
@@ -272,7 +273,11 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         Self.mods(Self.linkMods(flags, captured: surface.map(ghostty_surface_mouse_captured) ?? false))
     }
 
+    /// A click that focuses the pane, or brings the window forward, only does that: the program doesn't get it, so
+    /// vim's cursor stays where it was. ⌘-click still opens what's under it.
     public override func mouseDown(with event: NSEvent) {
+        let focusing = window?.firstResponder !== self || event.eventNumber == firstMouse
+        firstMouse = nil
         if window?.firstResponder !== self { window?.makeFirstResponder(self) }
         guard let surface else { return }
         endHover()
@@ -280,6 +285,10 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         if event.modifierFlags.contains(.command), let hit = word(at: convert(event.locationInWindow, from: nil)),
             open(hit.texts, event.modifierFlags)
         {
+            clickTaken = true
+            return
+        }
+        if focusing {
             clickTaken = true
             return
         }

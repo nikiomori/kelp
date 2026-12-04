@@ -181,6 +181,58 @@ let wrappedRows = [
     #expect(opened?.absoluteString == link, "\(rows)")
 }
 
+/// A click on a terminal whose pane isn't focused, or in a window in the back, focuses it and nothing more: the program
+/// (vim, with the mouse on) doesn't get it. A click in the focused one does. What the program reads first tells: the
+/// click's report (Esc…), or the "z" typed after it.
+@Test(arguments: [
+    (focused: false, windowInBack: false, reachesProgram: false),
+    (true, true, false),
+    (true, false, true)
+])
+@MainActor func aClickThatFocusesStaysOutOfTheProgram(focused: Bool, windowInBack: Bool, reachesProgram: Bool)
+    async throws
+{
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let script = tmp().appendingPathComponent("kelp-click-\(UUID().uuidString).sh")
+    try #"stty raw -echo; printf '\033[?1000h\033[?1006h'; echo READY; od -An -tx1 -N 1; echo GOT; sleep 20"#.write(
+        to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let other = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 800, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = NSView(frame: w.contentLayoutRect)
+    other.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+    v.frame = NSRect(x: 400, y: 0, width: 400, height: 300)
+    w.contentView?.addSubview(other)
+    w.contentView?.addSubview(v)
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    w.makeFirstResponder(focused ? v : other)
+    #expect(try await waitFor(15) { v.visibleText.contains("READY") })
+    let surface = try #require(v.surface)
+    #expect(try await waitFor(5) { ghostty_surface_mouse_captured(surface) })
+    let at = v.convert(NSPoint(x: 200, y: 150), to: nil)
+    for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let e = try #require(
+            NSEvent.mouseEvent(
+                with: t, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                context: nil, eventNumber: 7, clickCount: 1, pressure: 1))
+        if t == .leftMouseDown {
+            if windowInBack { #expect(v.acceptsFirstMouse(for: e)) }
+            v.mouseDown(with: e)
+        } else {
+            v.mouseUp(with: e)
+        }
+    }
+    #expect(w.firstResponder === v)
+    v.insert("z")
+    #expect(try await waitFor(5) { v.visibleText.contains("GOT") })
+    #expect(v.visibleText.contains(reachesProgram ? "1b" : "7a"), "\(v.visibleText)")
+}
+
 /// The same command on screen, selected from its first character and copied with ⌘C: Ghostty's selection gives the column.
 @Test @MainActor func copyingAWrappedCommandGivesOneLine() async throws {
     try await takeTerminal()
