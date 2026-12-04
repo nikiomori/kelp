@@ -222,14 +222,18 @@ final class TabButton: NSControl, NSDraggingSource {
         icon.isHidden = hover || edited || showsState
         mark.alphaValue = hover || edited || !showsState ? 0 : 1   // StatusMark hides itself when there's no state
         let active = selected && groupFocused, call = callText
-        title.textColor = call ?? (selected ? .labelColor : .secondaryLabelColor)
+        // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
+        // colours (the call, the mark, the glow) stay.
+        let front = window?.looksActive ?? true
+        let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
+        title.textColor = call ?? quiet(selected ? .labelColor : .secondaryLabelColor)
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : active ? .medium : .regular)
         titleMin.constant = Self.minTitle(
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
-        icon.contentTintColor = active ? .labelColor : .secondaryLabelColor   // no accent: it is not a focus ring
+        icon.contentTintColor = quiet(active ? .labelColor : .secondaryLabelColor)   // no accent: not a focus ring
         // The window has one plate, on the tab you're in; another pane's chosen tab stands out by its brighter title.
-        let fill = active ? NSColor.fillSelected : hover ? .fillHover : nil
+        let fill = active ? quiet(.fillSelected) : hover ? .fillHover : nil
         fadeBackground(to: fill)   // the state's colour is in the glow and the title, not a fill under them
         // With Increase Contrast the capsule gets an edge, as the system's controls do; its state is in the mark's
         // shape already.
@@ -293,6 +297,20 @@ final class TabButton: NSControl, NSDraggingSource {
         super.viewDidChangeEffectiveAppearance()
         updateLook()
     }
+    /// The tab follows its window to the front and behind (`updateLook`) at once, the plate too: a state, not a motion.
+    private func followWindow() {
+        updateLook()
+        layer?.removeAnimation(forKey: "backgroundColor")   // `fadeBackground`'s
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        activeWatch = newWindow?.watchActive { [weak self] in self?.followWindow() }
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        followWindow()
+    }
+    private var activeWatch: ActiveWatch?
     /// The whole tab takes the click, label and icon included: in the title bar they would move the window instead.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
