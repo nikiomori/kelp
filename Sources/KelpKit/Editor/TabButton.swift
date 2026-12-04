@@ -31,6 +31,8 @@ final class TabButton: NSControl, NSDraggingSource {
     /// The item's mark after the title (`TabStrip.Item.trailing`).
     private let trailing = NSImageView()
     private let edgeGlow = EdgeGlow(radius: Metrics.radiusSM, spread: 3, strength: 0.5)
+    /// Where a file dragged over the tab lands: the tab, in the drop's look. Made once a file comes.
+    lazy var dropHint = DropHint()
     private(set) var hover = false {
         didSet {
             if hover != oldValue { slot.crossfade() }   // the close button takes the icon's place in a fade, as a row's "+" comes in
@@ -107,6 +109,7 @@ final class TabButton: NSControl, NSDraggingSource {
         pin(row)
         content = row
         pin(edgeGlow)   // over the row, as the pane's ring is over its content; clicks go through it
+        registerForDraggedTypes([.fileURL])   // a file held over the tab brings it forward (TabStrip+Drops)
         NSLayoutConstraint.activate([
             tall, widest, narrowest,
             slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),

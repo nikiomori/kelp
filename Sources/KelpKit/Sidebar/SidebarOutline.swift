@@ -15,6 +15,10 @@ final class SidebarOutline: NSOutlineView {
     /// Called for → on the selected row, before the outline's own expand; true when it unfolded something. A folded
     /// project folds in the tree, so the outline itself has nothing to expand there.
     var onRight: (Int) -> Bool = { _ in false }
+    /// Whether a file held over row `row` opens it: an agent's row.
+    var springs: (Int) -> Bool = { _ in false }
+    /// The row a file is held over now, which it would open.
+    fileprivate var springing: Int?
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 124, selectedRowIndexes.count == 1, onRight(selectedRow) { return }   // →
         super.keyDown(with: event)
@@ -73,4 +77,32 @@ final class SidebarOutline: NSOutlineView {
         }
         super.setFrameSize(size)
     }
+}
+
+/// A file held over an agent's row opens the agent, as Finder's folders spring open: macOS's own spring-loading, its
+/// delay as the Mac is set, a Force Touch at once. The drop then goes into the agent (`SidebarController.agentDrop`).
+extension SidebarOutline: NSSpringLoadingDestination {
+    private func springRow(_ drag: NSDraggingInfo) -> Int? {
+        guard drag.draggingSource as? NSOutlineView !== self else { return nil }   // a row moved among its own
+        let row = row(at: convert(drag.draggingLocation, from: nil))
+        return springs(row) ? row : nil
+    }
+    func springLoadingEntered(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+        springLoadingUpdated(draggingInfo)
+    }
+    func springLoadingUpdated(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+        let row = springRow(draggingInfo)
+        if row != springing {   // each row waits its own moment
+            springing = row
+            draggingInfo.resetSpringLoading()
+        }
+        return row == nil ? .disabled : .enabled
+    }
+    func springLoadingActivated(_ activated: Bool, draggingInfo: NSDraggingInfo) {
+        guard activated, let row = springRow(draggingInfo) else { return }
+        selectRowIndexes([row], byExtendingSelection: false)   // opens it, as a click does
+    }
+    /// Nothing is drawn for the system's blink before the row opens: it would be a flicker.
+    func springLoadingHighlightChanged(_ draggingInfo: NSDraggingInfo) {}
+    func springLoadingExited(_ draggingInfo: NSDraggingInfo) { springing = nil }
 }
