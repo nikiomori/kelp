@@ -65,7 +65,7 @@ extension Workbench {
         workspaceId = id
         noteShown()
         app.arrangement.followProfile(workspace: id)   // a project of another profile brings its profile's list
-        if remember { history.visit(id) }
+        if remember { history.visit(id, tab: frontTab(id)) }
         window?.showWorkspace(id)
         if let left, left != id, !isOnScreen(left) { WorkspaceActions(app).left(left) }
     }
@@ -83,8 +83,8 @@ extension Workbench {
     func places(_ step: Int) -> [(Int, String)] {
         var seen = Set([workspaceId ?? ""]), out: [(Int, String)] = []
         var index = history.at + step
-        while history.visits.indices.contains(index) {
-            let id = history.visits[index]
+        while history.places.indices.contains(index) {
+            let id = history.places[index].workspace
             if seen.insert(id).inserted, let worktree = app.worktree(id) {
                 out.append((index, app.groupName(worktree) ?? app.projectName(worktree.repoId) ?? worktree.displayName))
             }
@@ -92,20 +92,37 @@ extension Workbench {
         }
         return out
     }
-    func go(to index: Int) { show(workspace: history.go(to: index), remember: false) }
+    func go(to index: Int) { go(history.go(to: index)) }
 
     func goBack(_ step: Int) {
         guard let index = visit(step) else {
             NSSound.beep()
             return
         }
-        show(workspace: history.go(to: index), remember: false)
+        go(history.go(to: index))
+    }
+
+    /// Shows a place from the history: its workspace, and the tab that was in front there.
+    private func go(_ place: WorkspaceHistory.Place) {
+        show(workspace: place.workspace, remember: false)
+        if let tab = place.tab { editors?.area(place.workspace)?.select(tab) }
     }
 
     /// Where Back (-1) or Forward (1) would go. It is nil when there is nothing that way, and the title bar's arrows
-    /// grey out.
+    /// grey out. A place whose tab was closed is skipped.
     func visit(_ step: Int) -> Int? {
-        history.target(step, current: workspaceId) { app.worktree($0) != nil }
+        history.target(step, current: workspaceId.map { .init($0, tab: frontTab($0)) }) { place in
+            app.worktree(place.workspace) != nil
+                && (place.tab.map { layouts[place.workspace].group(of: $0) != nil } ?? true)
+        }
+    }
+
+    /// The tab in front in a workspace: the focused pane's.
+    func frontTab(_ id: String) -> String? { layouts[id].focusedGroup?.selectedTab?.id }
+
+    /// A tab chosen in the workspace on screen is a place Back goes to.
+    func chose(tab: String, in workspace: String) {
+        if workspace == workspaceId { history.visit(workspace, tab: tab) }
     }
 
     /// Opens `uri` in a tab. `settings:<section>` opens Settings there instead, for a built-in's own control that

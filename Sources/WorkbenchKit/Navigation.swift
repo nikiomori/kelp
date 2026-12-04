@@ -63,30 +63,46 @@ extension WorkspaceLayout {
     }
 }
 
-/// Workspaces in the order they were shown, for Back / Forward (⌃⌘← / ⌃⌘→), like a browser's history. It keeps at most
-/// 50, and showing a workspace after going back drops what was ahead.
+/// Where you've been, for Back / Forward (⌃⌘← / ⌃⌘→), like a browser's history: each workspace as it was shown, and
+/// each tab chosen in the one on screen, so Back goes from a file you ⌘-clicked in an agent's output to the agent. It
+/// keeps at most 50 places, and going somewhere after going back drops what was ahead.
 public struct WorkspaceHistory: Equatable, Sendable {
-    public private(set) var visits: [String] = []
+    /// A workspace, and the tab in front there; with no tab, the workspace with whatever is in front.
+    public struct Place: Equatable, Sendable {
+        public var workspace: String, tab: String?
+        public init(_ workspace: String, tab: String? = nil) {
+            self.workspace = workspace
+            self.tab = tab
+        }
+        /// True when going here would leave you where `other` is.
+        func holds(_ other: Place?) -> Bool { other?.workspace == workspace && (tab == nil || tab == other?.tab) }
+    }
+    public private(set) var places: [Place] = []
     public private(set) var at = -1
+    /// The workspaces of `places`, in order.
+    public var visits: [String] { places.map(\.workspace) }
     public init() {}
 
-    public mutating func visit(_ id: String) {
-        visits = Array(visits.prefix(at + 1).suffix(49)) + [id]
-        at = visits.count - 1
+    /// Notes a place. The place the history is at isn't noted again, so selecting the tab Back went to adds nothing.
+    public mutating func visit(_ id: String, tab: String? = nil) {
+        let place = Place(id, tab: tab)
+        guard !places.indices.contains(at) || places[at] != place else { return }
+        places = Array(places.prefix(at + 1).suffix(49)) + [place]
+        at = places.count - 1
     }
 
-    /// Returns where Back (-1) or Forward (1) goes, skipping workspaces that are gone and the one on screen. Returns
-    /// nil when nothing is that way.
-    public func target(_ step: Int, current: String?, exists: (String) -> Bool) -> Int? {
+    /// Returns where Back (-1) or Forward (1) goes, skipping places that are gone and the one on screen. Returns nil
+    /// when nothing is that way.
+    public func target(_ step: Int, current: Place?, exists: (Place) -> Bool) -> Int? {
         var index = at + step
-        while visits.indices.contains(index), !exists(visits[index]) || visits[index] == current { index += step }
-        return visits.indices.contains(index) ? index : nil
+        while places.indices.contains(index), !exists(places[index]) || places[index].holds(current) { index += step }
+        return places.indices.contains(index) ? index : nil
     }
 
-    /// Goes to `index` (from `target`) and returns which workspace that is.
-    public mutating func go(to index: Int) -> String {
+    /// Goes to `index` (from `target`) and returns which place that is.
+    public mutating func go(to index: Int) -> Place {
         at = index
-        return visits[index]
+        return places[index]
     }
 }
 
