@@ -67,6 +67,31 @@ extension OneAtATime {
     }
 }
 
+/// A muted agent's tab shows the grey bell its sidebar row shows, and VoiceOver hears it: while the agent's own mute,
+/// or its workspace's or project's, lasts. A terminal's tab never does. A tab on screen takes it when the mute comes.
+@MainActor
+@Test(arguments: [
+    ("agent", false, true), ("workspace", false, true), ("", false, false), ("ran out", false, false),
+    ("workspace", true, false)
+])
+func aMutedAgentsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: Bool) async throws {
+    let app = AppModel()
+    let session = Session(
+        worktreeId: "w", cwd: "/", command: terminal ? "zsh" : "claude", agent: terminal ? nil : "claude",
+        status: .working)
+    app.upsert(session)
+    let area = EditorArea(app: app, workspaceId: "w")
+    area.reconcile()
+    func tab() -> TabButton? { area.groupViews.values.first?.strip.buttons.first }
+    #expect(try #require(tab()).item?.muted == false)
+    let ids = ["agent": session.id, "workspace": "w", "ran out": session.id]
+    if let id = ids[muted] {
+        app.arrangement.mute([id], until: muted == "ran out" ? Date().addingTimeInterval(-1) : Mutes.forever)
+    }
+    #expect(try await waitFor { tab()?.item?.muted == bell })
+    #expect(tab()?.accessibilityLabel()?.contains("Notifications muted") == bell)
+}
+
 /// A window laid out round where the pointer is now, `at` its point under the pointer, never shown: what's under a
 /// pointer that stays still.
 @MainActor private func underThePointer(_ view: NSView, size: NSSize, at point: NSPoint) -> NSWindow {
