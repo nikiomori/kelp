@@ -1,7 +1,9 @@
+import AppKit
 import Core
 import TestSupport
 import Testing
 
+@testable import KelpApp
 @testable import KelpKit
 
 @MainActor @Test func theFirstCharacterSaysWhatQuickOpenLists() {
@@ -61,4 +63,30 @@ import Testing
     let headings = open.rows.compactMap { if case .heading(let h) = $0 { h } else { nil } }
     #expect(headings.isEmpty)
     open.panel.floatAway()
+}
+
+/// The palette finds a command by the everyday words it declares ("zoom" for text size), read with its title.
+@MainActor
+@Test(arguments: [
+    ("zoom", "Bigger Text"), ("zoom", "Smaller Text"), ("split", "New Terminal to the Right"),
+    ("reopen last tab", "Reopen Closed Tab"), ("font size", "Default Text Size")
+])
+func thePaletteKnowsEverydayWords(query: String, finds title: String) {
+    _ = testHome
+    _ = NSApplication.shared
+    let app = AppModel(builtins: Builtins.all)
+    app.extensions.reload()
+    let items = app.extensions.all.commands.map {
+        QuickOpen.Match(title: $0.title, command: true, keywords: $0.keywords)
+    }
+    #expect(QuickOpen.best(items, query).map { items[$0].title }.contains(title))
+}
+
+/// A command whose title has the word comes before one that only declares it.
+@Test func aTitleMatchComesBeforeAKeywordMatch() {
+    let items = [
+        QuickOpen.Match(title: "Bigger Text", command: true, keywords: ["zoom in"]),
+        QuickOpen.Match(title: "Zoom", command: true), QuickOpen.Match(title: "Smaller Text", command: true)
+    ]
+    #expect(QuickOpen.best(items, "zoom") == [1, 0])
 }

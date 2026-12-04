@@ -205,4 +205,35 @@ extension QuickOpen {
         let parts = typed.split(separator: " ").map(String.init)
         return parts.count > 1 && parts.allSatisfy({ p in words.contains { $0.hasPrefix(p) } }) ? 40 : nil
     }
+
+    struct Match: Sendable {
+        let title: String, command: Bool
+        var keywords: [String] = []
+    }
+    static func key(_ it: Item) -> Match {
+        Match(title: it.title, command: it.kind == "Command", keywords: it.keywords)
+    }
+    /// Returns the 200 best matches for `q`, best first, as indices into `items` and then `files` (counted on from
+    /// `items.count`). Files match by fuzzy path. Everything else matches by the words of its title, so "them" finds
+    /// Color Theme, not random letters.
+    nonisolated static func best(_ items: [Match], _ query: String, files: [ProjectFiles.FuzzyPath] = []) -> [Int] {
+        let fq = ProjectFiles.fuzzyQuery(query)
+        var scored = items.indices.compactMap { index in
+            score(items[index], query).map { (index, $0) }
+        }
+        for (i, fuzzy) in files.enumerated() {
+            if let score = ProjectFiles.fuzzyScore(fuzzy, fq) { scored.append((items.count + i, score)) }
+        }
+        return scored.sorted { $0.1 > $1.1 }.prefix(200).map(\.0)
+    }
+
+    /// How well `item` matches `query`: by its title, or a step lower by its keywords read with its title ("split"
+    /// finds New Terminal to the Right, "reopen last tab" Reopen Closed Tab). A command is a little ahead of the rest.
+    nonisolated static func score(_ item: Match, _ query: String) -> Int? {
+        let byKeyword =
+            item.keywords.isEmpty
+            ? nil : wordScore(([item.title] + item.keywords).joined(separator: " "), query).map { $0 - 20 }
+        guard let best = [wordScore(item.title, query), byKeyword].compactMap({ $0 }).max() else { return nil }
+        return best + (item.command ? 2 : 0)
+    }
 }

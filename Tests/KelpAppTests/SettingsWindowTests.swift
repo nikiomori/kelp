@@ -52,6 +52,17 @@ import Testing
     return (m, m.extensions.all.settings.sorted { $0.order < $1.order })
 }
 
+/// Settings' search finds a row by the names of its choices ("sound" finds Banner + Sound) and by its keywords.
+@MainActor
+@Test(arguments: [
+    ("sound", SettingKeys.onWaiting.key), ("beep", SettingKeys.onFinish.key), ("zoom", SettingKeys.textSize.key),
+    ("dark mode", SettingKeys.theme.key)
+])
+func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
+    let sections = allSections().1
+    #expect(SettingsSearch.find(query, in: sections).flatMap(\.specs).contains { $0.key == key })
+}
+
 /// Settings open on General, as a Mac app's do, with Appearance (everything you see) next.
 @MainActor @Test func settingsOpenOnGeneralThenAppearance() {
     #expect(allSections().1.prefix(2).map(\.id) == ["general", "appearance"])

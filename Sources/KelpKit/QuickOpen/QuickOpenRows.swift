@@ -23,6 +23,8 @@ extension QuickOpen {
         var image: NSImage?
         /// A command's shortcut, shown at the end of its title's line as in a menu.
         var key = ""
+        /// Other words that find a command (`CommandSpec.keywords`).
+        var keywords: [String] = []
         /// Whether it was run from here lately, which puts it on top of ⇧⌘P's empty list, under Recently Used.
         var recent = false
         /// For a built-in's row, a view at its end, grey words there, and a monospaced title (`QuickItem`).

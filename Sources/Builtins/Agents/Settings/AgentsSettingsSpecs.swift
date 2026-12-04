@@ -71,7 +71,7 @@ extension Builtins {
                     labels: [
                         "agents": String(localized: "While Agents Work"), "always": String(localized: "Always"),
                         "off": String(localized: "Never")
-                    ], look: .segments),
+                    ], look: .segments, keywords: ["sleep", "caffeinate"]),
                 s(
                     SettingKeys.readPlans, "Show plan limits", .boolean,
                     "At the bottom of the sidebar, read without spending tokens.",
@@ -188,7 +188,7 @@ extension Builtins {
                     SettingKeys.onWaiting, "When an agent needs you", .enum,
                     "Comes at once, even while you type.",
                     options: ["off", "banner", "sound"], labels: alerts, look: .segments,
-                    icon: ("record.circle.fill", NSColor(hex: 0xFF9500))),
+                    icon: ("record.circle.fill", NSColor(hex: 0xFF9500)), keywords: ["bell", "beep", "alert"]),
                 s(
                     SettingKeys.remindAfter, "Remind if an agent still waits", .enum,
                     "Once. Not after you opened it or muted its row.",
@@ -200,7 +200,7 @@ extension Builtins {
                     SettingKeys.onFinish, "When an agent finishes", .enum,
                     "Turns shorter than the time below stay quiet.",
                     options: ["off", "banner", "sound"], labels: alerts, look: .segments,
-                    icon: ("checkmark", NSColor(hex: 0x8E8E93))),
+                    icon: ("checkmark", NSColor(hex: 0x8E8E93)), keywords: ["bell", "beep", "alert"]),
                 s(
                     SettingKeys.quietUnder, "Stay quiet for turns under", .number,
                     "Finished agents only; the row shows them either way.",
@@ -211,7 +211,8 @@ extension Builtins {
                 s(
                     SettingKeys.onError, "When an agent fails", .enum, "Every failure, however short the turn.",
                     options: ["off", "banner", "sound"],
-                    labels: alerts, look: .segments, icon: ("xmark", NSColor(hex: 0xFF3B30))),
+                    labels: alerts, look: .segments, icon: ("xmark", NSColor(hex: 0xFF3B30)),
+                    keywords: ["bell", "beep", "alert"]),
                 s(
                     SettingKeys.holdBanners, "Hold finished agents while you type", .boolean,
                     "They come as one when you stop; questions come at once.",
@@ -280,7 +281,7 @@ extension Builtins {
                 s(SettingKeys.terminalFontSize, "Font size", .number, "In points, from 8 to 40.", range: [8, 40]),
                 s(
                     SettingKeys.cursorStyle, "Cursor style", .enum, options: ["block", "bar", "underline"],
-                    look: .pictures, choices: SettingChoices(picture: SettingSamples.cursor)),
+                    look: .pictures, choices: SettingChoices(picture: SettingSamples.cursor), keywords: ["caret"]),
                 s(SettingKeys.optionAsAlt, "Option key sends Alt", .boolean),
                 s(
                     SettingKeys.cleanCopy, "Copy text without borders", .boolean,

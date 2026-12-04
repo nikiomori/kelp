@@ -76,6 +76,8 @@ extension QuickOpen {
         // menu, because "Kelp" beside each said nothing.
         // Extension commands are in the menus (Tools) already. Services ("Convert Text to Chinese"…) aren't listed.
         let appMenu = NSApp.mainMenu?.items.first?.submenu
+        let keywords = Dictionary(
+            app.extensions.all.commands.map { ($0.id, $0.keywords) }, uniquingKeysWith: { first, _ in first })
         for (i, path) in NSApp.mainMenu?.leaves() ?? [] {
             guard let action = i.action, !i.isHidden, !i.title.isEmpty else { continue }
             // Take only what the menu would offer now: something handles it and it's enabled (Run File needs a
@@ -89,7 +91,8 @@ extension QuickOpen {
                 Item(
                     kind: "Command", icon: "", title: i.title, detail: detail,
                     action: { NSApp.sendAction(action, to: i.target, from: i) },
-                    image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i)))
+                    image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i),
+                    keywords: i.identifier.flatMap { keywords[$0.rawValue] } ?? []))
         }
         // Every setting is listed. One with choices (Color Theme…) lists them here, and the others open their page.
         for section in app.extensions.all.settings {

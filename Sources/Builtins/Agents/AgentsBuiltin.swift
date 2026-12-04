@@ -27,10 +27,10 @@ extension Builtins {
                 },
                 cmd("terminal.new", "New Terminal", "cmd+t") { starter(app)?.newTerminal() },
                 cmd("terminal.tmux", "Attach to tmux Session…") { app.workbench.showTmuxSessions() },
-                cmd("terminal.splitRight", "New Terminal to the Right", "cmd+d") {
+                cmd("terminal.splitRight", "New Terminal to the Right", "cmd+d", keywords: ["split right"]) {
                     app.workbench.splitTerminal(.right)
                 },
-                cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d") {
+                cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d", keywords: ["split down"]) {
                     app.workbench.splitTerminal(.down)
                 },
                 cmd("agents.sideBySide", "Agents Side by Side", "ctrl+cmd+t") { app.workbench.toggleSideBySide() },
