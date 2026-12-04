@@ -186,6 +186,9 @@ extension SidebarController {
             colorItem(menu, id)
             if app.arrangement.showsProfiles { menu.add(String(localized: "Profile"), submenu: profileMenu(repo)) }
             muteItem(menu, node.muteIds)
+            menu.add(String(localized: "Collapse Other Projects")) { [weak self] in
+                self?.foldProjects(except: node.key)
+            }
             WorkspaceActions(app).addDevContainer(to: menu, repo)
             menu.addItem(.separator())
             WorkspaceActions.addLocate(to: menu, path: repo.path)
