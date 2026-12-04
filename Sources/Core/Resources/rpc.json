@@ -5307,6 +5307,10 @@
             "description" : "The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a project moved to another profile keeps its running sessions on the old one until they end. nil means the default profile.",
             "type" : "string"
           },
+          "lastReport" : {
+            "$ref" : "#/components/schemas/AgentStatus",
+            "description" : "The done or failed its program reported last, which its mark keeps once it has ended. nil while it runs, and when the last it said was neither."
+          },
           "limitHit" : {
             "$ref" : "#/components/schemas/LimitHit",
             "description" : "The plan limit that stopped the agent. It goes back to nil once the agent does anything else."

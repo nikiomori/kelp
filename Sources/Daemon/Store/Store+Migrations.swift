@@ -332,6 +332,9 @@ extension Store {
         migrator.registerMigration("session.reportedBy") { db in   // who reports its status (`Session.reportedBy`)
             try db.alter(table: "session") { t in t.add(column: "reportedBy", .text) }
         }
+        migrator.registerMigration("session.lastReport") { db in   // what its program said last (`Session.lastReport`)
+            try db.alter(table: "session") { t in t.add(column: "lastReport", .text) }
+        }
         return migrator
     }
 }

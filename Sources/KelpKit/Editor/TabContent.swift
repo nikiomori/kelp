@@ -89,7 +89,8 @@ package struct TabBadge: Equatable {
     private static func attention(_ session: Session) -> NSColor? {
         guard !session.isTerminal else { return nil }
         if session.status == .waiting { return .systemOrange }
-        return (session.status == .error || session.endedWithError) && session.unread ? .systemRed : nil
+        return ([session.status, session.lastReport].contains(.error) || session.endedWithError) && session.unread
+            ? .systemRed : nil
     }
 
     /// The state mark (nil for a terminal whose program doesn't say how far it got).

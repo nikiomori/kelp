@@ -246,7 +246,7 @@ final class PaneView: NSView {
         endedLabel.stringValue =
             paused
             ? Self.pausedWords(session)
-            : lost ? String(localized: "Connection lost") : again ?? String(localized: "Session ended")
+            : lost ? String(localized: "Connection lost") : again ?? Self.endingWords(exitCode: session?.exitCode)
         runAgainButton.isHidden = again == nil
         restartButton.isHidden = again != nil
         restartButton.title =
