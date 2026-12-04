@@ -10,6 +10,8 @@ package final class SettingsStore {
     let app: AppModel
     init(app: AppModel) { self.app = app }
     private(set) var values: [String: JSONValue] = [:]
+    /// The command Settings › Keyboard is asked to record (`KeyBindings.edit`), which the page takes when it shows.
+    var askedShortcut: String?
     /// Keys with a write still on its way. The daemon's answer to an older write (a colour dragged, a stepper held)
     /// mustn't put back a value the user already moved past.
     private var inFlight: [String: Int] = [:]

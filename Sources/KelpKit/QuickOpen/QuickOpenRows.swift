@@ -33,12 +33,13 @@ extension QuickOpen {
         var mono = false
     }
     /// A setting's choices on screen: the setting's key, the saved value to go back to, whether moving the selection
-    /// tries each choice on, and the query to return to.
+    /// tries each choice on, and the query and the setting's row (its title) to return to.
     struct Choosing {
         let key: String
         let saved: JSONValue?
         let tries: Bool
         let query: String
+        let title: String
     }
     /// A list row: a group's heading ("Files", "Agents"…) while searching, or an item.
     enum Row {

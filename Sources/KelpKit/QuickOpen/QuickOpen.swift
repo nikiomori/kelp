@@ -18,6 +18,8 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
 
     var choosing: Choosing?
+    /// The setting whose choices esc left, which the list selects again when it shows (`setRows`).
+    var back: String?
     var rows: [Row] = [] {
         didSet {
             var count = 0
@@ -132,7 +134,8 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     func pick(_ section: SettingsSection, _ spec: SettingSpec) {
         let store = app.settings, now = store.value(spec.key)
         choosing = Choosing(
-            key: spec.key, saved: store.values[spec.key], tries: section.id == "appearance", query: field.stringValue)
+            key: spec.key, saved: store.values[spec.key], tries: section.id == "appearance", query: field.stringValue,
+            title: "\(loc(section.title)): \(loc(spec.title))")
         all = choices(spec).map { v, name in
             let (note, image) = spec.key == SettingKeys.theme.key ? self.themeLook(v.string ?? "") : ("", nil)
             return Item(
@@ -263,6 +266,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
 
     @objc private func filterAction() { filter() }
     func controlTextDidChange(_ obj: Notification) {
+        back = nil
         // A ">" first lists the commands, as in VS Code, matched against what follows it.
         if !commandsOnly, choosing == nil, own == nil, field.stringValue.hasPrefix(">") {
             commandsOnly = true
@@ -335,22 +339,6 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         }
     }
 
-    struct Match: Sendable { let title: String, command: Bool }
-    static func key(_ it: Item) -> Match { Match(title: it.title, command: it.kind == "Command") }
-    /// Returns the 200 best matches for `q`, best first, as indices into `items` and then `files` (counted on from
-    /// `items.count`). Files match by fuzzy path. Everything else matches by the words of its title, so "them" finds
-    /// Color Theme, not random letters.
-    nonisolated static func best(_ items: [Match], _ query: String, files: [ProjectFiles.FuzzyPath] = []) -> [Int] {
-        let fq = ProjectFiles.fuzzyQuery(query)
-        var scored = items.indices.compactMap { index in
-            wordScore(items[index].title, query).map { (index, $0 + (items[index].command ? 2 : 0)) }
-        }
-        for (i, fuzzy) in files.enumerated() {
-            if let score = ProjectFiles.fuzzyScore(fuzzy, fq) { scored.append((items.count + i, score)) }
-        }
-        return scored.sorted { $0.1 > $1.1 }.prefix(200).map(\.0)
-    }
-
     /// Sets the rows. While searching, the results come in groups under a heading, with the best match's group first.
     func setRows(_ items: [Item], grouped: Bool, heading: String? = nil) {
         if grouped {
@@ -371,8 +359,12 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
             let ticked =
                 field.stringValue.isEmpty
                 ? rows.firstIndex { if case .item(let it) = $0 { it.checked } else { false } } : nil
-            table.selectRowIndexes([ticked ?? first], byExtendingSelection: false)
-            table.scrollRowToVisible(ticked ?? 0)
+            let left = rows.firstIndex {
+                if case .item(let it) = $0 { it.kind == "Setting" && it.title == back } else { false }
+            }
+            if left != nil { back = nil }
+            table.selectRowIndexes([left ?? ticked ?? first], byExtendingSelection: false)
+            table.scrollRowToVisible(left ?? ticked ?? 0)
         }
         tryOn()   // the same row index may hold another choice now, and no selection-change call comes
     }
