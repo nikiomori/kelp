@@ -88,15 +88,16 @@ function send(phone, n, method, path, body, signal) {
 async function request(phone, method, path, body, signal) {
   if (!phone) throw { status: 401, message: '' };
   const n = stamp();
-  let status, data;
+  let status, data, reached = false;   // reached: the page's own address answered (the Mac, or a relay for it)
   try {
     const res = await send(phone, n, method, path, body, signal);
+    reached = true;
     if (res.ok) ({ status, body: data } = await unseal(phone.key, 'r' + n, (await res.json()).box));
     else status = res.status;
   } catch {
-    throw { status: 0, message: '' };
+    throw { status: 0, message: '', reached };
   }
-  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: data?.error ?? '' };
+  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: data?.error ?? '', reached };
   return data ?? null;
 }
 
@@ -212,7 +213,7 @@ export function events() {
     const phone = me;
     if (!phone) throw { status: 401 };
     const n = stamp(), res = await send(phone, n, 'GET', 'events', undefined, stop.signal);
-    if (!res.ok || !res.body) throw { status: res.status };
+    if (!res.ok || !res.body) throw { status: res.status, reached: true };
     stream.onopen?.(stop.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     for (let lines = '', i = 0; ;) {

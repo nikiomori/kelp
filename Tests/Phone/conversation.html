@@ -192,6 +192,42 @@ async function run() {
   advance(20);
   check(transcript.textContent === 'Second reply' && reads.length === 5, 'Fallback replies should render without polling other agents');
 
+  // Out of reach: the list's strip says which side is off, and Retry tries again at once.
+  const russian = document.documentElement.lang === 'ru';
+  const strip = document.getElementById('offline'), stripText = document.getElementById('offline-text');
+  const stripRetry = document.getElementById('offline-retry'), macOff = russian ? 'Ваш Mac спит или не в сети. Пробую ещё раз…'
+    : 'Your Mac is asleep or offline. Trying again…', phoneOff = russian ? 'Этот телефон не в сети.' : 'This phone is offline.';
+  async function retryNow() {
+    const was = window.stream;
+    stripRetry.click();
+    for (let i = 0; i < 100 && (window.stream === was || !strip.hidden); i++) await settle();
+    check(window.stream !== was && strip.hidden && document.getElementById('a-offline').hidden, 'Retry should connect at once');
+  }
+  window.stream.onerror({ status: 0, reached: true });
+  await settle();
+  check(!strip.hidden && stripText.textContent === macOff && stripRetry.textContent === (russian ? 'Повторить' : 'Retry'),
+    'A relay or Mac that answers with an error means the Mac is out of reach');
+  check(document.getElementById('a-offline-text').textContent === macOff, 'The agent says the same');
+  await retryNow();
+  let onLine = false;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => onLine });
+  window.stream.onerror(new TypeError('Load failed'));
+  await settle();
+  check(stripText.textContent === phoneOff, 'A phone without a network should say it is the one offline');
+  await retryNow();
+  onLine = true;
+  const pageFetch = window.fetch;
+  window.fetch = () => Promise.reject(new TypeError('Load failed'));
+  window.stream.onerror(new TypeError('Load failed'));
+  for (let i = 0; i < 20 && stripText.textContent !== phoneOff; i++) await settle();
+  check(stripText.textContent === phoneOff, "A page whose own address doesn't answer is on a phone that is offline");
+  window.fetch = pageFetch;
+  await retryNow();
+  window.stream.onerror(new TypeError('Load failed'));
+  for (let i = 0; i < 20 && stripText.textContent !== macOff; i++) await settle();
+  check(stripText.textContent === macOff, 'A page whose address answers while its Mac does not: the Mac is off');
+  await retryNow();
+
   // Detail read failures on a settled chat.
   const settled = { ...codex, id: 'settled', status: 'done' };
   rows.push(settled);

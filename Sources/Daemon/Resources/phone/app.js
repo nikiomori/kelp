@@ -29,7 +29,8 @@ const EN = {
   otherAddress: 'Open the pairing link at its own address. Add that page to the Home Screen to use it there.',
   pairStorage: 'The browser could not save the pairing. Check its storage and try again.',
   updateMac: 'Update Kelp on your Mac, then scan a new pairing code.',
-  cantReach: mac => `Can't reach ${mac || 'your Mac'}. Trying again…`,
+  cantReach: mac => `${mac || 'Your Mac'} is asleep or offline. Trying again…`,
+  phoneOffline: 'This phone is offline.',
   failed: mac => `Can't reach ${mac || 'your Mac'}.`,
   readFailed: "Couldn't load the conversation.", readRetrying: "Couldn't load the conversation. Trying again…",
   retry: 'Retry',
@@ -107,7 +108,8 @@ const RU = {
   otherAddress: 'Откройте ссылку по указанному в ней адресу. Добавьте эту страницу на экран «Домой», чтобы пользоваться ею там.',
   pairStorage: 'Браузеру не удалось сохранить привязку. Проверьте хранилище браузера и попробуйте ещё раз.',
   updateMac: 'Обновите Kelp на Mac и отсканируйте новый код.',
-  cantReach: mac => `Нет связи с ${mac || 'вашим Mac'}. Пробую ещё раз…`,
+  cantReach: mac => `${mac || 'Ваш Mac'} спит или не в сети. Пробую ещё раз…`,
+  phoneOffline: 'Этот телефон не в сети.',
   failed: mac => `Нет связи с ${mac || 'вашим Mac'}.`,
   readFailed: 'Не удалось загрузить переписку.', readRetrying: 'Не удалось загрузить переписку. Пробую ещё раз…',
   retry: 'Повторить',
@@ -252,6 +254,7 @@ let stops = false;                // whether the Mac can stop a working agent
 let agents = new Map();
 let paired = false;
 let online = true;
+let phoneOff = false;     // while not online: this phone has no network, rather than the Mac being out of reach
 let open = null;          // the current visit to an agent, including its conversation and refresh state
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
@@ -524,13 +527,30 @@ function lost(error) {
   if (error?.status === 401) return kelp.on.unpaired();
   // Launched while the Mac sleeps: nothing to list yet, so say so (and keep a way to pair again) while it retries.
   if (error && !paired && !reaching) { showPair(S.cantReach(mac)); reaching = true; }
-  if (error) setOnline(false);
+  if (error) {
+    setOnline(false);
+    whoIsOff(error);
+  }
   clearTimeout(retry);
   retry = setTimeout(sync, delay);
   delay = Math.min(delay * 2, 30000);
 }
 
+/** Says which side is off: this phone, when it has no network or the page's own address doesn't answer, else the Mac. */
+async function whoIsOff(error) {
+  let phone = !navigator.onLine;
+  // Limit: where the Mac serves the page itself (Tailscale, an address of yours) the page's address is the Mac's, so a
+  // phone whose network goes nowhere reads as the Mac being asleep.
+  if (!phone && !error.reached && !servedAs) {
+    phone = await fetch('/api/call', { method: 'HEAD', cache: 'no-store' }).then(() => false, () => true);
+  }
+  if (online || phoneOff === phone) return;
+  phoneOff = phone;
+  render();
+}
+
 function setOnline(value) {
+  if (value) phoneOff = false;
   if (online === value) return;
   online = value;
   render();
@@ -679,7 +699,7 @@ function renderList() {
   set($('mac'), mac || 'Kelp');
   set($('mac-inline'), mac || 'Kelp');
   $('offline').hidden = online;
-  set($('offline-text'), S.cantReach(mac));
+  set($('offline-text'), phoneOff ? S.phoneOffline : S.cantReach(mac));
   $('list').classList.toggle('stale', !online);
   // How many need you, work and are done, as the top of Kelp's sidebar says it.
   const all = [...agents.values()];
@@ -875,7 +895,7 @@ function renderAgent() {
 
   const failure = open.gone ? null : open.readFailure;
   $('a-offline').hidden = online && !failure;
-  set($('a-offline-text'), online ? failure?.message ?? '' : S.cantReach(mac));
+  set($('a-offline-text'), online ? failure?.message ?? '' : phoneOff ? S.phoneOffline : S.cantReach(mac));
   $('a-retry').hidden = !online || !failure?.attempt;
   $('a-retry').disabled = !!open.detailRead;
 
@@ -968,6 +988,7 @@ wide.addEventListener('change', () => screen(document.body.dataset.screen));
 $('quick-continue').onclick = () => send(S.quickContinue[1]);
 $('quick-good').onclick = () => send(S.quickGood[1]);
 $('back').onclick = () => { location.hash = ''; };
+$('offline-retry').onclick = again;   // at once, rather than when the wait between tries runs out
 $('a-retry').onclick = () => loadOpen(true);
 $('stop').onclick = stop;
 
@@ -1187,7 +1208,7 @@ $('confirm-yes').onclick = async () => {
 
 for (const [id, words] of Object.entries({
   'a-allow': S.allow, 'a-deny': S.deny, 'a-ended': S.ended,
-  'a-retry': S.retry,
+  'a-retry': S.retry, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.notifications, 'disconnect': S.disconnect,
   'confirm-no': S.cancel, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
