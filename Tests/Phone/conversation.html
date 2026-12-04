@@ -208,6 +208,8 @@ async function run() {
   check(!strip.hidden && stripText.textContent === macOff && stripRetry.textContent === (russian ? 'Повторить' : 'Retry'),
     'A relay or Mac that answers with an error means the Mac is out of reach');
   check(document.getElementById('a-offline-text').textContent === macOff, 'The agent says the same');
+  const middle = node => { const r = node.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  check(Math.abs(middle(stripText) - middle(stripRetry)) <= 1, 'The words and Retry should sit on one line');
   await retryNow();
   let onLine = false;
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => onLine });

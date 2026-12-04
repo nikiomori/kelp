@@ -181,6 +181,9 @@ button:disabled { opacity: 0.4; }
 .strip span { flex: 1; }
 .strip .icon { margin: -0.75rem -0.75rem -0.75rem -0.25rem; }
 .strip .icon svg { width: 0.875rem; height: 0.875rem; }
+/* Out of reach: the words, the mark and Retry on one line. */
+:is(#offline, #a-offline) { align-items: center; }
+:is(#offline, #a-offline) > svg { margin-top: 0; }
 .note { color: var(--failed-text); font-size: 0.8125rem; }
 .note:empty { display: none; }
 
