@@ -15069,6 +15069,27 @@
       "x-internal" : true
     },
     {
+      "description" : "Asks the program in front in a session's terminal to draw its screen again, as after a resize: the second half of Reset Terminal, once the app has reset its terminal.",
+      "name" : "session.redraw",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Sets the session's title. An empty title names the session from its task again.",
       "name" : "session.rename",
       "paramStructure" : "by-name",
