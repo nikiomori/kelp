@@ -75,6 +75,11 @@ struct Upgrade {
     static func modified(_ path: String) -> Double {
         FileManager.default.modified(path)?.timeIntervalSince1970 ?? 0
     }
+    /// "0.22.0 (220)" from an Info.plist; nil without a version (a build run from .build).
+    static func version(_ info: [String: Any]?) -> String? {
+        guard let version = info?["CFBundleShortVersionString"] as? String else { return nil }
+        return (info?["CFBundleVersion"] as? String).map { "\(version) (\($0))" } ?? version
+    }
 }
 
 extension DaemonBackgroundAllowed: Handled {

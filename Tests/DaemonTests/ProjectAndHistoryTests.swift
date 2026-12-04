@@ -284,6 +284,7 @@ import Testing
 
     let info = try await c.call(DaemonInfo())
     #expect(info.pid == Int(getpid()) && info.liveSessions == 0 && info.binaryMTime == Daemon.binaryMTime)
+    #expect(info.version == Daemon.version)
     #expect(try await c.call("daemon.info") == .from(info))
     #expect(try await c.call(SessionContextWindow(id: "nope")) == nil)
     #expect(try await c.call(SessionContextParts(id: "nope")) == nil)
@@ -363,4 +364,14 @@ private func signals(_ s: DispatchSemaphore, _ n: Int, by deadline: DispatchTime
             for words in row.says { #expect(error.message.contains(words), "\(row.method): \(error.message)") }
         }
     }
+}
+
+/// kelpd says the version it was launched as, from its Info.plist: none for a build run from .build.
+@Test(
+    arguments: [
+        (["CFBundleShortVersionString": "0.22.0", "CFBundleVersion": "220"], "0.22.0 (220)"),
+        (["CFBundleShortVersionString": "0.22.0"], "0.22.0"), ([:], nil)
+    ] as [([String: String], String?)])
+func kelpdSaysItsVersion(plist: [String: String], says: String?) {
+    #expect(Upgrade.version(plist) == says)
 }

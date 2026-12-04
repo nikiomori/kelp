@@ -123,7 +123,8 @@ extension Builtins {
             },
             cmd("help.extensionGuide", "Writing Extensions") {
                 app.workbench.open(TabURI.file(ExtensionRegistry.userDir.appendingPathComponent("EXTENSIONS.md").path))
-            }
+            },
+            cmd("help.copyDebugInfo", "Copy Debug Info") { DebugInfo.copy(app) }
         ]
         contributions.commands += frontCommands(app)
         // Like VS Code's openEditorAtIndex1…9: one id per number, so each can be rebound.

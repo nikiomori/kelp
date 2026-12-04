@@ -293,7 +293,11 @@ public struct DaemonInfo: InternalMethod {
     public static var timeout: TimeInterval? { 10 }
     public struct Result: Codable, Sendable {
         public var path: String, binaryMTime: Double?, pid: Int, liveSessions: Int   // binaryMTime since 2026-10-19
-        public init(path: String, binaryMTime: Double?, pid: Int, liveSessions: Int) {
+        /// The version kelpd was launched as, such as "0.22.0 (220)"; nil from a kelpd older than the field, or a build
+        /// run from .build.
+        public var version: String?
+        public init(path: String, binaryMTime: Double?, pid: Int, liveSessions: Int, version: String? = nil) {
+            self.version = version
             self.path = path
             self.binaryMTime = binaryMTime
             self.pid = pid

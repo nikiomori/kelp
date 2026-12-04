@@ -1792,6 +1792,10 @@
           },
           "pid" : {
             "type" : "integer"
+          },
+          "version" : {
+            "description" : "The version kelpd was launched as, such as \"0.22.0 (220)\"; nil from a kelpd older than the field, or a build run from .build.",
+            "type" : "string"
           }
         },
         "required" : [
