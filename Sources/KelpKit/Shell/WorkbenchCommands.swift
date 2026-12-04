@@ -15,7 +15,8 @@ extension Builtins {
         var contributions = Contributions()
         contributions.commands = [
             CommandSpec(id: "workbench.openSettings", title: "Settings…", key: "cmd+,") { args in
-                SettingsWindow.show(app, section: args["section"]?.string, group: args["group"]?.string)
+                SettingsWindow.show(
+                    app, section: args["section"]?.string, group: args["group"]?.string, row: args["row"]?.string)
             },
             cmd("workbench.openExtensions", "Extensions…") { SettingsWindow.show(app, section: "extensions") },
             cmd("workbench.restartService", "Restart Background Service…") { restartService(app) },

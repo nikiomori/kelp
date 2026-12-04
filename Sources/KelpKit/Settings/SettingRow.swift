@@ -16,12 +16,20 @@ struct SettingRow: View {
     /// Whether another row of its group has a tile: a row without one keeps the tile's room, so every title in the
     /// group starts in one column.
     var tiled: Bool
+    /// Whether a link into Settings just opened this row (`SettingsLink`): it lights up for a moment.
+    var lit = false
     @Environment(AppModel.self) var app
     var store: SettingsStore { app.settings }
-    init(spec: SettingSpec, language: String? = nil, tiled: Bool = false, reveal: (() -> Void)? = nil) {
+    /// Whether the pointer is over the row, which turns its changed dot into Reset.
+    @State private var hovering = false
+    init(
+        spec: SettingSpec, language: String? = nil, tiled: Bool = false, lit: Bool = false,
+        reveal: (() -> Void)? = nil
+    ) {
         self.spec = spec
         self.language = language
         self.tiled = tiled
+        self.lit = lit
         self.reveal = reveal
     }
 
@@ -35,9 +43,14 @@ struct SettingRow: View {
 
     private var marked: some View {
         control
+            .onHover { hovering = $0 }
+            // A changed row under the pointer stands on the hover grey, with its Reset; one a link opened, on the
+            // chosen grey for a moment.
+            .padding(.horizontal, Metrics.gap)
+            .rowPlate(hovered: hovering && changed, selected: lit)
+            .padding(.horizontal, -Metrics.gap)
             .contextMenu {
-                Button(language == nil ? "Reset to Default" : "Use the Value for All Files") { put(nil) }.disabled(
-                    !changed)
+                Button(reset) { put(nil) }.disabled(!changed)
                 Button("Copy Key") {
                     copyText(spec.key)
                 }
@@ -54,7 +67,15 @@ struct SettingRow: View {
             }
             Text(loc(spec.title))
             if let help = spec.help ?? spec.description { HelpMark(text: loc(help)) }
-            if changed {
+            if changed && hovering {
+                // Under the pointer the dot is Reset, as a row's actions show at its end under the pointer.
+                Button {
+                    put(nil)
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .buttonStyle(IconButtonStyle(reset, size: .row))
+            } else if changed {
                 // The changed dot, grey as StateDot is: in Settings the shape tells the state, and accent isn't for
                 // marks. Hovering it or VoiceOver says what it means.
                 let said = String(localized: "Changed from its default")
@@ -177,6 +198,11 @@ struct SettingRow: View {
                 title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
             }
         }
+    }
+
+    /// What puts the row back: its default, or for one language's files the value for all files.
+    private var reset: String {
+        language == nil ? String(localized: "Reset to Default") : String(localized: "Use the Value for All Files")
     }
 
     /// Returns what a picker lists: the choices, plus a value from outside them (set by hand in settings.json, or an

@@ -42,7 +42,7 @@ struct GeneralSettings: View {
                 }
                 .disabled(!checks)
                 LabeledContent {
-                    Button("Check Now") { controller.checkForUpdates(nil) }
+                    Button("Check Now") { app.updates.check() }
                 } label: {
                     Self.row("shippingbox.fill", 0x8E8E93, Text(verbatim: Self.name))
                 }
