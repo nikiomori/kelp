@@ -388,6 +388,9 @@ extension OneAtATime {
     #expect(session(.done, unread: true).wantsYou)
     #expect(!session(.done, unread: false).wantsYou)   // seen
     #expect(!session(.waiting, agent: "shell").wantsYou)   // a plain terminal never asks
+    var failed = session(.idle, unread: true, agent: "shell")
+    failed.shellCommand = ShellCommand(line: "make", started: Date(), long: true, ended: Date(), exit: 2)
+    #expect(failed.markStatus == .error && !failed.wantsYou)   // nor does a command that failed in one
     #expect(session(.paused, unread: true).wantsYou)   // paused, but it finished and you haven't looked
     #expect(!session(.paused).wantsYou)
     #expect(

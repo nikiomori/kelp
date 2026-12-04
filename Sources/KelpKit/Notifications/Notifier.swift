@@ -187,7 +187,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts to Notification Center, and as a banner inside Kelp when Kelp is in front with its notifications off.
-    private func deliver(
+    func deliver(
         _ id: String, _ content: UNNotificationContent, action: (title: String, run: @MainActor () -> Void)? = nil,
         icon: NSImage? = nil
     ) {
@@ -240,7 +240,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Removes answered banners (the agent was seen or moved on) from Notification Center, as Messages does.
-    private var posted: [String: String] = [:]   // session → request id
+    var posted: [String: String] = [:]   // session → request id
     private func clearSeen() {
         let stale = posted.filter { sid, rid in
             guard let session = app.session(sid) else { return true }
@@ -279,7 +279,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         session.parent != nil && session.status == .done && session.limitHit == nil
     }
 
-    private var rule: NotifyRule {
+    var rule: NotifyRule {
         func level(_ setting: Setting<String>) -> NotifyRule.Level {
             NotifyRule.Level(rawValue: app.settings[setting]) ?? NotifyRule.Level(rawValue: setting.fallback) ?? .off
         }
@@ -300,7 +300,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// The sound is on the notification, not NSSound, so Focus and Kelp's "Play sound" in System Settings mute it.
-    private func sound(_ status: AgentStatus) -> UNNotificationSound? {
+    func sound(_ status: AgentStatus) -> UNNotificationSound? {
         guard rule.level(status, turn: nil) == .sound else { return nil }
         return UNNotificationSound(
             named: UNNotificationSoundName(status == .waiting ? "Ping" : status == .error ? "Basso" : "Glass"))

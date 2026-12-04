@@ -5313,6 +5313,10 @@
             "description" : "The command the agent's shell tool runs now (`AgentCommand`, from its hooks). nil between commands.",
             "type" : "string"
           },
+          "shellCommand" : {
+            "$ref" : "#/components/schemas/ShellCommand",
+            "description" : "The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session, and for a shell that doesn't mark its commands."
+          },
           "startedBy" : {
             "description" : "The agent this command belongs to (`kelp session new --cmd` run inside the agent). The command shows on the line under that agent's terminal instead of in its own tab and sidebar row. Unlike a child agent, the command goes on when the agent ends, and then it gets a tab.",
             "type" : "string"
@@ -5874,6 +5878,36 @@
         },
         "required" : [
           "settings"
+        ],
+        "type" : "object"
+      },
+      "ShellCommand" : {
+        "description" : "The command a terminal's shell runs now or ran last, as Kelp's shell integration marks it (OSC 133 C, then D with its exit code). A command that runs `long` seconds shows on its tab: working while it runs, then done or failed.",
+        "properties" : {
+          "ended" : {
+            "description" : "When it ended, and its exit code (nil when the shell didn't say). Both nil while it runs.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "exit" : {
+            "type" : "integer"
+          },
+          "line" : {
+            "description" : "The command line as typed.",
+            "type" : "string"
+          },
+          "long" : {
+            "description" : "Set once the command has run `ShellCommand.long` seconds. Shorter ones mark nothing, so nothing blinks.",
+            "type" : "boolean"
+          },
+          "started" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "line",
+          "started"
         ],
         "type" : "object"
       },
@@ -14624,6 +14658,27 @@
       "x-internal" : true
     },
     {
+      "description" : "Keeps a session whose tab was closed running out of sight for a minute, then ends it as `session.kill` does. Until then it is left out of `session.list` and its changes are told to no one; a working agent's turn stops, as Esc stops it. An ended session isn't held.",
+      "name" : "session.hold",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Sent by a running agent's hooks (`kelp hook`): `event`, plus what Claude Code's hook payload says.",
       "name" : "session.hook",
       "paramStructure" : "by-name",
@@ -15480,6 +15535,27 @@
           "type" : "array"
         }
       }
+    },
+    {
+      "description" : "Brings back a session `session.hold` keeps, and returns its record; nil once its minute is over.",
+      "name" : "session.unhold",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/Session"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns the CPU and memory of each running session's processes.",

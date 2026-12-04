@@ -27,6 +27,8 @@ final class SessionTable: Sendable {
         var held: [String: Phase] = [:]
     }
     private let table = OSAllocatedUnfairLock(initialState: State())
+    /// The sessions whose tab was closed, running out of sight until Undo or their minute is over (SessionHolds.swift).
+    let holds = SessionHolds()
     /// Called when the table goes from no session to one, so the daemon's ticker speeds up again (`Daemon.pace`).
     private let firstAdded = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
     func whenFirstAdded(_ tell: @escaping @Sendable () -> Void) { firstAdded.withLock { $0 = tell } }

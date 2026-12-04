@@ -222,6 +222,7 @@ final class LiveSession: Sendable {
         st.logSize += chunk.count
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
+        let marked = st.readMarks(text, chunk)
         // The chunk without escapes, once, for the two readers that want it.
         let plain = st.interruptArmed != nil || (!st.sawURL && st.wantsURL) ? StatusDetector.stripANSI(text) : ""
         if let arm = st.interruptArmed { st.interruptArmed = (arm.at, String((arm.seen + plain).suffix(4000))) }
@@ -239,7 +240,7 @@ final class LiveSession: Sendable {
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
         let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
-        emit(changed ?? (said != now ? st.record : nil))
+        emit(changed ?? (said != now || marked ? st.record : nil))
         return heard
     }
 
@@ -258,6 +259,7 @@ final class LiveSession: Sendable {
     private func handleExit(_ code: Int32) {
         state.withLock { st in
             st.ended = true
+            st.commandDue = nil
             if st.record.status == .paused { return }
             st.detector.exited()
             let exitCode = (code & 0x7f) == 0 ? (code >> 8) & 0xff : 0   // killed by a signal (closed, stopped) isn't a failure
@@ -316,7 +318,7 @@ final class LiveSession: Sendable {
                     st.interruptArmed = nil
                 }
             }
-            if st.noteQuiet() { emit(st.record) }
+            if st.noteQuiet() || st.commandRanLong() { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).

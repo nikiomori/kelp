@@ -87,7 +87,10 @@ extension LiveSession {
         var ended = false
 
         // What the output says.
-        var oscCarry = "", titleCarry = "", lastTopic: String?
+        var oscCarry = "", titleCarry = "", marksCarry = "", lastTopic: String?
+        /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
+        /// or ended (`commandRanLong`).
+        var commandDue: Date?
         var utf8Carry = Data()   // the start of a character the last chunk was cut in (`UTF8Chunks`)
         var pasteCarry = Data()
         var sawURL = false, sawBusy = false, lastLimits: [LimitScreens.Reading] = []
@@ -186,6 +189,10 @@ extension LiveSession {
             wantsTopic = callbacks.topic != nil
             wantsURL = callbacks.localURL != nil
             limitScreen = manifest.limitScreen
+            // A command still running in a terminal taken over from the kelpd an update replaced.
+            commandDue = record.shellCommand.flatMap {
+                $0.ended == nil && $0.long != true ? $0.started + ShellCommand.long : nil
+            }
         }
 
         /// The last `bytes` of what it printed, without escapes: what's on screen, near enough.
@@ -259,6 +266,7 @@ extension LiveSession {
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && interruptArmed == nil
                 && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil && kelpQuestions.isEmpty
+                && commandDue == nil
                 && kept.asking.isEmpty && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited)
         }
