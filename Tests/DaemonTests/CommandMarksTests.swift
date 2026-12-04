@@ -173,3 +173,24 @@ func aRealShellMarksItsCommands(shell: String) async throws {
     }   // renamed to nothing: named again at once
     #expect(ls.snapshot.title == "usr")
 }
+
+/// A program's desktop notification (OSC 9, OSC 777) in a terminal is its news: a done report with its line, unread.
+/// One in 10 s at most; an agent's are left to its hooks and reports.
+@Test func aProgramsNotificationIsATerminalsNews() {
+    var s = terminal()
+    let first = "\u{1B}]9;Build finished\u{07}", next = "\u{1B}]777;notify;Tests;All passed\u{1B}\\"
+    let told = s.readNotifications(first, Data(first.utf8), at: t0)
+    _ = s.sync()
+    #expect(told && s.record.status == .done && s.record.summary == "Build finished" && s.record.unread)
+    let tooSoon = s.readNotifications(next, Data(next.utf8), at: t0 + 9)
+    #expect(!tooSoon && s.record.summary == "Build finished")
+    s.record.unread = false   // seen
+    let again = s.readNotifications(next, Data(next.utf8), at: t0 + 10)
+    #expect(again && s.record.summary == "All passed" && s.record.unread)
+    var agent = LiveSession.State(
+        record: Session(cwd: "/", command: "claude", agent: Session.claudeAgent),
+        manifest: AgentManifest(id: Session.claudeAgent, name: "Claude Code", command: "claude"), logSize: 0,
+        callbacks: .init(), trail: .init(history: tmp(), session: "a"))
+    let agentTold = agent.readNotifications(first, Data(first.utf8), at: t0)
+    #expect(!agentTold && agent.record.summary.isEmpty)
+}

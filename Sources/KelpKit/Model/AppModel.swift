@@ -460,6 +460,7 @@ package final class AppModel {
             if old != session { upsert(session) }   // the views follow `sessions`
             notifier?.statusChanged(session, old)
             notifier?.commandEnded(session, old)
+            notifier?.programTold(session, old)
             workbench.noteTurn(session, was: old)
             if old?.status != session.status { arrangement.followParked(session) }
         case let repo as Repo: record(repo, in: \.repos)

@@ -28,6 +28,21 @@ extension Notifier {
         NSApp.requestUserAttention(.informationalRequest)
     }
 
+    /// Tells a terminal's news from its program, a desktop notification (OSC 9, OSC 777) or a done report, as a
+    /// finished chat's is told: "<its name> finished", its line below. A chat's comes with its change of status.
+    func programTold(_ session: Session, _ old: Session?) {
+        if Self.tells(session, after: old) { tell(session, turn: nil) }
+    }
+
+    /// Whether this record is a terminal's new news from its program: done and unread with a line, which is new, or
+    /// news again since `old`.
+    static func tells(_ session: Session, after old: Session?) -> Bool {
+        guard session.isTerminal, session.status == .done, session.unread, !session.summary.isEmpty else {
+            return false
+        }
+        return old?.status != .done || old?.summary != session.summary || old?.unread == false
+    }
+
     /// The banner's title and body for an ended command, `place` being its project and workspace: "make test failed",
     /// "Exit 2 after 3m, in Kelp · Fix login redirect", its time worded as an agent's turn is (`HoverCard`,
     /// `AgentWork`). A line the shell didn't say goes by the tab's `name`.

@@ -40,3 +40,26 @@ func otherTextIsNoMark(body: String) {
     #expect(next.map(\.aid) == ["kelp"])
     #expect(carry.isEmpty)
 }
+
+/// A program's desktop notification is read as its line: OSC 9's text, OSC 777's body or else its title. ConEmu's
+/// progress bar (`9;4;…`), an empty one and one with control characters say nothing.
+@Test(arguments: [
+    ("\u{1B}]9;Build finished\u{07}", ["Build finished"]),
+    ("a\u{1B}]777;notify;Tests;All 120 passed\u{1B}\\b", ["All 120 passed"]),
+    ("\u{1B}]777;notify;Deploy done;\u{07}", ["Deploy done"]),
+    ("\u{1B}]9;4;1;50\u{07}\u{1B}]9;4;0\u{07}", []),
+    ("\u{1B}]9;  \u{07}", []),
+    ("\u{1B}]9;one\u{9B}two\u{07}\u{1B}]9;two\u{07}", ["two"])
+])
+func aProgramsNotificationIsReadAsItsLine(output: String, lines: [String]) {
+    var carry = ""
+    #expect(ProgramStatus.notifications(output, carry: &carry) == lines)
+    #expect(carry.isEmpty)
+}
+
+/// One cut off at the end of a read is read with the next.
+@Test func aNotificationCutOffIsReadWithTheNextRead() {
+    var carry = ""
+    #expect(ProgramStatus.notifications("x\u{1B}]9;Build fin", carry: &carry).isEmpty)
+    #expect(ProgramStatus.notifications("ished\u{07}", carry: &carry) == ["Build finished"])
+}
