@@ -23,7 +23,7 @@ extension Main {
             ($0.archived == archived) && (tag.map($0.tags.contains) ?? true)
         }
         if json {
-            let encoder = JSONEncoder.pretty
+            let encoder = jsonEncoder()
             encoder.dateEncodingStrategy = .iso8601
             print(String(decoding: try encoder.encode(pages), as: UTF8.self))
             return

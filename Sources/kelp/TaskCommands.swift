@@ -55,7 +55,7 @@ extension Main {
             let state: TaskState = sub == "done" ? .done : sub == "reopen" ? .open : .cancelled
             let line = try await client.call(TaskChange(path: page.path, task: TaskRef(task), state: state))
             print("\(sub == "reopen" ? "reopened" : sub == "done" ? "done" : "cancelled") \(line?.id ?? "")")
-        default: print(usage)
+        default: misuse("task", sub)
         }
     }
 
@@ -69,7 +69,8 @@ extension Main {
         {
             return (task, page)
         }
-        let id = unique(prefix, among: pages.flatMap { $0.tasks.compactMap(\.id) })
+        let tasks = pages.flatMap(\.tasks)
+        let id = unique(prefix, among: tasks.compactMap(\.id), "task") { id in tasks.first { $0.id == id }?.text ?? "" }
         for page in pages { if let task = page.tasks.first(where: { $0.id == id }) { return (task, page) } }
         fail("no task \(prefix)")
     }

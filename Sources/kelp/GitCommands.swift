@@ -17,15 +17,6 @@ extension Main {
                         + (file.tooLarge == true
                             ? "(too large to count here)" : "+\(file.additions) -\(file.deletions)"))
             }
-        // Asking how a command works never runs it. "kelp commit --help" once committed everything with the message
-        // "--help".
-        case ("commit", _) where has("--help") || has("-h"):
-            print(
-                """
-                kelp commit <message>                         commit every change in this workspace (the user's)
-                kelp commit add <file>… -m <subject> [-m <body>]   propose one commit of these files, whole; the user
-                                                                 looks it over in Kelp's Source Control and makes it
-                """)
         case ("commit", "add"):
             let (files, message) = planned(args)
             guard !files.isEmpty, !message.isEmpty else { fail("commit add <file>… -m <subject> [-m <body>]") }
@@ -57,7 +48,7 @@ extension Main {
                     CommentSend(
                         id: try await currentWorktreeID(client),
                         session: try await session(client, args.first ?? ""))))
-        default: print(usage)
+        default: misuse(cmd, sub)
         }
     }
 
@@ -148,7 +139,7 @@ extension Main {
         case ("linear", "login"):
             guard let key = args.first else { fail("linear login <api-key>") }
             show(try .from(try await client.call(LinearSetKey(key: key))))
-        default: print(usage)
+        default: misuse(cmd, sub)
         }
     }
 }

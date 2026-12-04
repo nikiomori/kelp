@@ -45,7 +45,7 @@ extension Main {
             guard let key else { fail("No \(word) named \(name) here: kelp \(kind == .server ? "mcp" : "skill") list") }
             _ = try await client.call(AddonsSet(worktreeId: worktree.id, key: key, on: sub == "on"))
             print("\(name) is \(sub ?? "") in this project: chats started from now on follow it.")
-        default: print(addonUsage)
+        default: misuse(kind == .server ? "mcp" : "skill", sub)
         }
     }
 
