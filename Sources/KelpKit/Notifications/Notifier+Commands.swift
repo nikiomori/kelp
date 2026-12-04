@@ -29,11 +29,11 @@ extension Notifier {
     }
 
     /// The banner's title and body for an ended command, `place` being its project and workspace: "make test failed",
-    /// "Exit 2 after 3m 12s, in Kelp · Fix login redirect". A line the shell didn't say goes by the tab's `name`.
+    /// "Exit 2 after 3m, in Kelp · Fix login redirect", its time worded as an agent's turn is (`HoverCard`,
+    /// `AgentWork`). A line the shell didn't say goes by the tab's `name`.
     static func commandBanner(_ command: ShellCommand, place: String, name: String) -> (title: String, body: String) {
         let line = command.line.isEmpty ? name : command.line
-        let span = shortSpan(
-            (command.ended ?? command.started).timeIntervalSince(command.started), units: 2, smallest: .second)
+        let span = shortSpan((command.ended ?? command.started).timeIntervalSince(command.started), smallest: .second)
         let failed = command.mark == .error, exit = command.exit ?? 0
         let title = failed ? String(localized: "\(line) failed") : String(localized: "\(line) finished")
         let body =
