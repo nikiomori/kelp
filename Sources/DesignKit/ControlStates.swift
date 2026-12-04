@@ -23,6 +23,48 @@ extension NSColor {
     public static func controlLabel(on: Bool, enabled: Bool = true) -> NSColor {
         !enabled ? .tertiaryLabelColor : on ? .labelColor : .secondaryLabelColor
     }
+
+    /// A grey of the window's chrome (a tab's title and icon, the chosen tab's plate, a bar's glyph) as it shows in a
+    /// window that isn't in front (`NSWindow.looksActive`): a step quieter, as the system's toolbar goes behind another
+    /// window. A colour that says something (an agent asking, a failure, the accent, the cup kept on) stays.
+    public var inactive: NSColor {
+        switch self {
+        case .labelColor: .secondaryLabelColor
+        case .secondaryLabelColor: .tertiaryLabelColor
+        case .fillSelected: .fillRest
+        default: self
+        }
+    }
+}
+
+@MainActor
+extension NSWindow {
+    /// Whether the window's chrome looks active, as the system reads it for the traffic lights: the window is key or
+    /// main, so a sheet or Quick Open over it changes nothing. One that can't be main (a panel, a popover, a card)
+    /// always looks active.
+    public var looksActive: Bool { !canBecomeMain || isKeyWindow || isMainWindow }
+
+    /// Calls `changed` each time the window may have started or stopped looking active, for as long as the returned
+    /// watch is kept. A view takes one in `viewWillMove(toWindow:)`.
+    public func watchActive(_ changed: @escaping @MainActor () -> Void) -> ActiveWatch {
+        let names = [
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification
+        ]
+        return ActiveWatch(
+            names.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: self, queue: .main) { _ in
+                    MainActor.assumeIsolated { changed() }   // queue: .main
+                }
+            })
+    }
+}
+
+/// The observers of a window's key and main changes (`NSWindow.watchActive`), removed when it's released.
+public final class ActiveWatch {
+    private let observers: [NSObjectProtocol]
+    init(_ observers: [NSObjectProtocol]) { self.observers = observers }
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 }
 
 @MainActor
