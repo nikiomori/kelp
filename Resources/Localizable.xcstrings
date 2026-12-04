@@ -152074,6 +152074,142 @@
           }
         }
       }
+    },
+    "In light mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В светлом режиме"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im hellen Modus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo claro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライトモード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色模式下"
+          }
+        }
+      }
+    },
+    "In dark mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В тёмном режиме"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im dunklen Modus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo oscuro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダークモード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色模式下"
+          }
+        }
+      }
+    },
+    "%@ or %@, as macOS is": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ или %2$@ — как в macOS"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ oder %2$@, wie macOS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ o %2$@, como macOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSに合わせて%1$@または%2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 或 %2$@，跟随 macOS"
+          }
+        }
+      }
+    },
+    "The window, terminal and editor together. Match System switches with macOS between the light and dark themes picked under it; Ghostty keeps your Ghostty terminal colors.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно, терминал и редактор вместе. «Как в системе» переключает вместе с macOS светлую и тёмную темы, выбранные под ней; Ghostty оставляет цвета вашего терминала Ghostty."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fenster, Terminal und Editor zusammen. „Wie System“ wechselt mit macOS zwischen dem hellen und dem dunklen Thema, die darunter gewählt sind; Ghostty behält Ihre Ghostty-Terminalfarben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventana, el terminal y el editor juntos. Como el sistema cambia con macOS entre los temas claro y oscuro elegidos debajo; Ghostty conserva los colores de tu terminal Ghostty."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウ、ターミナル、エディタをまとめて。「システムに合わせる」はmacOSに合わせて、その下で選んだライトとダークのテーマを切り替えます。GhosttyはGhosttyのターミナルの色を維持します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口、终端和编辑器一起。“跟随系统”会随 macOS 在其下方选定的浅色和深色主题之间切换；Ghostty 保留你的 Ghostty 终端颜色。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

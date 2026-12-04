@@ -130,9 +130,20 @@ package final class ThemeManager {
     /// colors.
     var shown: Theme? {
         let id = chosen
-        return id == "ghostty"
-            ? nil : themes.first { $0.id == (id == "auto" ? (isDark ? "kelp.dark" : "kelp.light") : id) }
+        return id == "ghostty" ? nil : themes.first { $0.id == (id == "auto" ? matched(dark: isDark) : id) }
     }
+
+    /// The theme Match System shows while macOS is dark (or light): the one picked for that mode, or Kelp's own when
+    /// that one is gone.
+    func matched(dark: Bool) -> String {
+        let setting = dark ? SettingKeys.darkTheme : SettingKeys.lightTheme
+        let picked = app.settings[setting], id = Self.removed[picked] ?? picked
+        return themes.contains { $0.id == id } ? id : setting.fallback
+    }
+
+    /// The themes Match System can show while macOS is dark (or light): all but those made for the other mode, since
+    /// the window around them follows macOS.
+    func fitting(dark: Bool) -> [Theme] { themes.filter { $0.appearance != (dark ? "light" : "dark") } }
 
     /// The theme setting, with a theme Kelp no longer has read as the one that took its place.
     var chosen: String {

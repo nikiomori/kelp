@@ -29,6 +29,7 @@ struct ThemeGallery: View {
         return VStack(alignment: .leading, spacing: Metrics.gapWide) {
             heading
             first
+            if (ThemeManager.removed[selection] ?? selection) == "auto" { matchedRow }
             Text("Looks").padding(.top, Metrics.gap)   // a group of its own, not a caption of the row above
             grid(all.filter { looks.contains($0.id) }.map(card))
             DisclosureGroup(
@@ -57,13 +58,59 @@ struct ThemeGallery: View {
                     name: card.name, on: (ThemeManager.removed[selection] ?? selection) == card.id,
                     pick: { selection = card.id }
                 ) {
-                    MiniWindow(card: card)
+                    if card.id == "auto", let pair = matchedPair {
+                        // Match System's card is both of its themes: the light one's left half, the dark one's right.
+                        MiniWindow(card: pair.dark).overlay {
+                            MiniWindow(card: pair.light).mask {
+                                HStack(spacing: 0) {
+                                    Rectangle()
+                                    Color.clear
+                                }
+                            }
+                        }
+                    } else {
+                        MiniWindow(card: card)
+                    }
                 }
             }
         }
     }
 
     private func card(_ theme: Theme) -> ThemeCard { ThemeCard(theme) }
+
+    /// The themes Match System shows in macOS's light mode and its dark mode.
+    private var matchedPair: (light: ThemeCard, dark: ThemeCard)? {
+        let manager = app.themes
+        guard let light = all.first(where: { $0.id == manager.matched(dark: false) }),
+            let dark = all.first(where: { $0.id == manager.matched(dark: true) })
+        else { return nil }
+        return (ThemeCard(light), ThemeCard(dark))
+    }
+
+    /// While Match System is picked: the theme it shows in light mode and the one in dark mode. Any other card is
+    /// always that one theme.
+    private var matchedRow: some View {
+        HStack(spacing: Metrics.blockGap) {
+            matched(String(localized: "In light mode"), SettingKeys.lightTheme, dark: false)
+            matched(String(localized: "In dark mode"), SettingKeys.darkTheme, dark: true)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func matched(_ title: String, _ setting: Setting<String>, dark: Bool) -> some View {
+        HStack(spacing: Metrics.gapWide) {
+            Text(title).foregroundStyle(.secondary)
+            Picker(
+                title,
+                selection: Binding(
+                    get: { app.themes.matched(dark: dark) },
+                    set: { app.settings.set(setting, $0 == setting.fallback ? nil : $0) })
+            ) {
+                ForEach(app.themes.fitting(dark: dark)) { Text(verbatim: $0.name).tag($0.id) }
+            }
+            .labelsHidden().fixedSize()
+        }
+    }
 
     /// The Match System and Ghostty cards, drawn as the themes they stand for right now.
     private func following(_ all: [Theme]) -> [ThemeCard] {
