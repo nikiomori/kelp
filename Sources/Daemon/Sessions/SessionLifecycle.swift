@@ -81,12 +81,13 @@ extension Sessions {
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
         let argv = setup.resumeArgv(rec, manifest)
         rec.argv = argv   // the conversation it found is this session's from now on
-        let env = setup.launchEnv(manifest, rec)
+        var env = setup.launchEnv(manifest, rec)
         rec.status = .idle
+        let run = try setup.launch(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
             record: rec,
             manifest: setup.liveManifest(manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv),
-            argv: try setup.launchArgv(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: env), env: env,
+            argv: run, env: env,
             historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
             callbacks: callbacks(for: rec, limits: manifest.limitScreen))
         if rec.tmux != nil { ls.attachedToRunning() }

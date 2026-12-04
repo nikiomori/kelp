@@ -436,13 +436,18 @@ package final class AppModel {
 
     func handle(_ event: any RPCEvent) {
         switch event {
-        case let session as Session:
+        case var session as Session:
             sessionEvents[session.id, default: 0] += 1
             if heldBack(session) { return }
             let old = self.session(session.id)
             if session.isOlder(than: old) { return }
+            // A command that passed on screen was seen to end: no news. A failure stays red, as an agent's does.
+            if session.endsLongCommand(after: old), session.commandMark == .done, sawEnd(session.id) {
+                session.unread = false
+            }
             if old != session { upsert(session) }   // the views follow `sessions`
             notifier?.statusChanged(session, old)
+            notifier?.commandEnded(session, old)
             workbench.noteTurn(session, was: old)
             if old?.status != session.status { arrangement.followParked(session) }
         case let repo as Repo: record(repo, in: \.repos)
@@ -520,6 +525,15 @@ package final class AppModel {
     }
     package static func message(_ error: Error) -> String {
         (error as? RPCError)?.message ?? error.localizedDescription
+    }
+
+    /// Whether the terminal was on screen as its long command ended, with someone at the Mac and Kelp in front: they
+    /// saw it end, and the daemon is told it was read. `seen` stands for the sessions looked at now.
+    func sawEnd(_ session: String, seen: [String]? = nil) -> Bool {
+        let seen = seen ?? (NSApp.isActive && Presence.here() ? workbench.editorInFront()?.attendedSessions : nil)
+        guard seen?.contains(session) == true else { return false }
+        Task { await quiet(SessionMarkRead(id: session)) }
+        return true
     }
 
     /// Calls a method for something that decorates rather than answers the user: a badge, the extras on a hover card,

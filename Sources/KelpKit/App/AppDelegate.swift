@@ -222,7 +222,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var glances = Glances()
     private var glanceClock: Timer?
     private static func readOnSight(_ session: Session) -> Bool {
-        session.unread && (session.status == .done || (session.status == .exited && !session.endedWithError))
+        session.unread
+            && (session.status == .done || session.commandMark == .done
+                || (session.status == .exited && !session.endedWithError))
     }
     /// Whether some finished agent is unread. Glances are timed only while Kelp is the app in front, because none can
     /// happen while it is behind.

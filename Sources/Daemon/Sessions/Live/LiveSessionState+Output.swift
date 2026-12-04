@@ -31,6 +31,55 @@ extension LiveSession.State {
         return probe
     }
 
+    /// Reads the shell's OSC 133 marks. Kelp's own say which command runs and how it ended (`ShellCommand`); any prompt
+    /// ends what a program there said of its work (OSC 7501's working and blocked, a progress bar), as the program is
+    /// gone. Returns whether the record changed.
+    @discardableResult
+    mutating func readMarks(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
+        guard data.range(of: Data(ShellMarks.prefix.utf8)) != nil || !marksCarry.isEmpty else { return false }
+        let before = (record.shellCommand, record.unread, record.progress, record.subagents)
+        for (mark, kelp) in ShellMarks.scan(text, carry: &marksCarry) {
+            switch mark {
+            case .prompt: promptBack()
+            case .command(let line) where kelp:
+                record.shellCommand = ShellCommand(line: line ?? "", started: now)
+                record.unread = false   // the last command's result is over
+                commandDue = now + ShellCommand.long
+            case .ended(let exit) where kelp:
+                guard var command = record.shellCommand, command.ended == nil else { continue }
+                command.ended = now
+                command.exit = exit
+                record.shellCommand = command
+                commandDue = nil
+                if command.mark != nil { record.unread = true }   // news until it's looked at
+            default: break
+            }
+        }
+        return before != (record.shellCommand, record.unread, record.progress, record.subagents)
+    }
+
+    /// Shows the running command on its tab once it has run `ShellCommand.long` seconds. Returns whether it did.
+    mutating func commandRanLong(at now: Date = Date()) -> Bool {
+        guard let due = commandDue, now >= due, var command = record.shellCommand, command.ended == nil else {
+            return false
+        }
+        commandDue = nil
+        command.long = true
+        record.shellCommand = command
+        return true
+    }
+
+    /// A prompt came back, so the program that reported working or asking there is gone, and so are its subagents.
+    private mutating func promptBack() {
+        guard !hooked else { return }
+        record.progress = nil
+        record.subagents = nil
+        record.subagentTasks = nil
+        if [.working, .waiting].contains(detector.status) {
+            detector.override(.idle, because: "a prompt came back (OSC 133)")
+        }
+    }
+
     /// A hook knows a subagent's kind and may come first, so a report never overwrites the kind; it adds only what the
     /// report itself knows.
     private mutating func subagentReported(_ report: ProgramStatus.Report) {
