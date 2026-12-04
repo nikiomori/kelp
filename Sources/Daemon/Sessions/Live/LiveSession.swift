@@ -222,7 +222,7 @@ final class LiveSession: Sendable {
         st.logSize += chunk.count
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
-        let marked = st.readMarks(text, chunk)
+        let marked = st.readMarks(text, chunk), told = st.readNotifications(text, chunk)
         // The chunk without escapes, once, for the two readers that want it.
         let plain = st.interruptArmed != nil || (!st.sawURL && st.wantsURL) ? StatusDetector.stripANSI(text) : ""
         if let arm = st.interruptArmed { st.interruptArmed = (arm.at, String((arm.seen + plain).suffix(4000))) }
@@ -240,7 +240,7 @@ final class LiveSession: Sendable {
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
         let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
-        emit(changed ?? (said != now || marked ? st.record : nil))
+        emit(changed ?? (said != now || marked || told ? st.record : nil))
         return heard
     }
 

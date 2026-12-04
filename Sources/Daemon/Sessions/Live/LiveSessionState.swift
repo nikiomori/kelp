@@ -88,6 +88,8 @@ extension LiveSession {
 
         // What the output says.
         var oscCarry = "", titleCarry = "", marksCarry = "", lastTopic: String?
+        /// A desktop notification cut off at the end of a read, and when the last one was told (`readNotifications`).
+        var notifyCarry = "", notifiedAt = Date.distantPast
         /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
         /// or ended (`commandRanLong`).
         var commandDue: Date?

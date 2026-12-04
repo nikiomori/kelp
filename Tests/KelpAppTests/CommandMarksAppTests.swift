@@ -94,3 +94,27 @@ func aLongCommandsEndIsToldOnce(old: Session, new: Session, ends: Bool) {
         #expect(rig.app.extensions.command(id)?.enabled?() == false)
     }
 }
+
+/// A terminal's program told news (a desktop notification, a done report): a banner when its line is new, or news
+/// again once seen. A chat's done is told with its change of status, and a line that says nothing isn't told.
+@MainActor
+@Test(arguments: [
+    (Session?.none, "Build finished", true, true),
+    (told("Build finished"), "Build finished", true, false),
+    (told("Build finished", unread: false), "Build finished", true, true),
+    (told("Build finished"), "All passed", true, true),
+    (Session?.none, "", true, false),
+    (Session?.none, "Build finished", false, false)
+])
+func aTerminalsProgramToldItsNews(old: Session?, line: String, terminal: Bool, banner: Bool) {
+    var now = told(line)
+    if !terminal { now.agent = "claude" }
+    #expect(Notifier.tells(now, after: old) == banner)
+}
+
+private func told(_ line: String, unread: Bool = true) -> Session {
+    var s = Session(id: "t", cwd: "/", command: "zsh", agent: Session.shellAgent, unread: unread)
+    s.status = .done
+    s.summary = line
+    return s
+}

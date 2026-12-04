@@ -82,6 +82,27 @@ public enum ProgramStatus {
         return .report(report)
     }
 
+    /// What starts a program's desktop notification: iTerm2's OSC 9, and urxvt's OSC 777, also Ghostty's.
+    public static let notificationStarts = ["\u{1B}]9;", "\u{1B}]777;notify;"]
+    /// The line of each desktop notification in a chunk: OSC 9's text, or OSC 777's body (its title when it has none).
+    /// ConEmu's OSC 9 commands (`9;4;…`, a progress bar) aren't notifications, and a line with control characters is
+    /// dropped. `carry` keeps one cut off at the end of a read for the next.
+    public static func notifications(_ chunk: String, carry: inout String) -> [String] {
+        oscMessages(chunk, starts: notificationStarts, limit: 4096, carry: &carry).compactMap { start, body in
+            let text: Substring
+            if start == notificationStarts[0] {
+                guard body.prefixMatch(of: #/\d+(;|$)/#) == nil else { return nil }
+                text = body[...]
+            } else {
+                let parts = body.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+                text = parts.count > 1 && !parts[1].isEmpty ? parts[1] : parts[0]
+            }
+            let line = text.trimmingCharacters(in: .whitespaces)
+            let control = line.unicodeScalars.contains { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) }
+            return line.isEmpty || control ? nil : line
+        }
+    }
+
     public static let conEmuPrefix = "\u{1B}]9;4;"
     /// ConEmu's progress bar, `OSC 9;4;<state>;<percent>`, which build tools such as cargo write: each one's percent in
     /// order, or nil where the bar went away or has none (state 0 removes it, 3 is indeterminate, 2 an error).

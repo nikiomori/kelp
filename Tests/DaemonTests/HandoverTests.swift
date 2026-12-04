@@ -26,7 +26,8 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "attached", "lastOutputAt", "lastInputAt", "redrawUntil", "final", "letGo", "inputs", "inputsInFlight", "ended",
         "oscCarry", "titleCarry", "marksCarry",
         "commandDue",   // made again from the record's `shellCommand`
-        "lastTopic", "utf8Carry", "pasteCarry", "sawURL", "sawBusy", "lastLimits", "limitSeen", "lastHookAt",
+        "lastTopic", "utf8Carry", "pasteCarry", "notifyCarry", "notifiedAt", "sawURL", "sawBusy", "lastLimits",
+        "limitSeen", "lastHookAt",
         "compactManual", "compactSummary",
         "lastLifeUp", "newestHook", "lineSentUp", "commands", "commandAgents", "commandChanges", "lastEdit", "edits",
         "interruptArmed",
