@@ -72,3 +72,23 @@ import Testing
         #expect(end.stop([.obj(["type": .string(type), "status": "running"])], goal: nil).0 == .working)
     }
 }
+
+/// What a program says about itself (OSC 7501, `kelp report`) and the topic an agent keeps in its terminal title reach a
+/// row, a tab and a notification as one plain line: no newline, no mark that turns the text around.
+@Test(arguments: [
+    ("osc 7501", "Fix\u{202E} login\u{2069} page"),
+    ("kelp report", "Fix\u{202E} login\npage"),
+    ("terminal title", "✳ Fix\u{200F} login\r\npage")
+])
+func whatAProgramSaysShowsAsOnePlainLine(source: String, said: String) {
+    let shown: String? =
+        switch source {
+        case "osc 7501":
+            ProgramStatus.parse("state=working:msg=" + Data(said.utf8).base64EncodedString()).flatMap {
+                if case .report(let report) = $0 { report.msg } else { nil }
+            }
+        case "kelp report": ProgramStatus.Report(state: "working", msg: said).msg
+        default: TerminalTitle.topic(said, names: [])
+        }
+    #expect(shown == "Fix login page")
+}

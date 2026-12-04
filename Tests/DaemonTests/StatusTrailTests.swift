@@ -161,3 +161,21 @@ import Testing
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
     #expect(try await waitFor(10) { try await statuses() == [.working, .done, .working] })
 }
+
+/// A title typed or set by an agent, and what a program reports, reach the tab, the row and notifications as one plain
+/// line: a newline or a return becomes a space, and a mark that turns text around goes.
+@Test(arguments: ["session rename", "kelp report"]) func titlesAndReportsArriveAsOnePlainLine(source: String)
+    async throws
+{
+    let w = try await world()
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, command: "exec cat"))
+    let said = "Fix\nlogin\r\u{202E}page"
+    if source == "session rename" {
+        _ = try await w.c.call(SessionRename(id: s.id, title: said))
+    } else {
+        _ = try await w.c.call(SessionReport(id: s.id, state: "working", message: said))
+    }
+    let shown = try #require(try await w.c.call(SessionList()).first { $0.id == s.id })
+    #expect((source == "session rename" ? shown.title : shown.summary) == "Fix login page")
+}
