@@ -185,7 +185,8 @@ extension Sessions {
     }
 
     private func said(_ session: Session) {
-        notify(session)
+        let held = live.holds.hides(session)   // a closed tab's session, kept for Undo: nobody hears of it
+        if !held { notify(session) }
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
         [WatchTopic.context, .work].forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program
@@ -194,6 +195,7 @@ extension Sessions {
             if session.status != .working { agentUsage.planUsed(agent) }
         }
         familyHeard(session)
+        guard !held else { return }
         events.heard(session)
         phone.hear(.session(session))
     }

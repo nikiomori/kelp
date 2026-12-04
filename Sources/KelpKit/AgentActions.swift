@@ -35,6 +35,26 @@ package struct AgentActions {
         }
     }
 
+    /// Holds a session whose tab is closing: the daemon keeps it running out of sight for a minute (`session.hold`),
+    /// so Undo, ⇧⌘T and File › Recently Closed bring back the same process, and it leaves every list here at once.
+    /// Returns false when the daemon couldn't, and then it must end as before.
+    package func hold(_ sid: String) async -> Bool {
+        guard app.session(sid) != nil, await app.call(SessionHold(id: sid)) != nil, let last = app.session(sid) else {
+            return false
+        }
+        app.removed(session: sid)
+        app.onHold[sid] = last
+        return true
+    }
+
+    /// Brings back a session closed within the minute, and returns whether it came back running.
+    func unhold(_ sid: String) async -> Bool {
+        guard app.onHold[sid] != nil, let back = await app.quiet(SessionUnhold(id: sid)) ?? nil else { return false }
+        app.onHold[sid] = nil
+        app.upsert(back)
+        return true
+    }
+
     package func stop(_ ids: [String]) {
         let one = ids.count == 1
         let question = one ? String(localized: "Stop this agent?") : String(localized: "Stop \(ids.count) agents?")

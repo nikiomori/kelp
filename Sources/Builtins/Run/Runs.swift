@@ -149,7 +149,7 @@ final class Runs: NSObject, NSMenuDelegate {
         for sid in same {
             state.active[sid] = nil
             await app.call(SessionKill(id: sid))
-            app.workbench.closeTab(uri: TabURI.session(sid), remember: false)
+            app.workbench.hideTab(uri: TabURI.session(sid))   // ended here: closing it would hold it for Undo
         }
         starting += 1
         let made = await app.call(method)
