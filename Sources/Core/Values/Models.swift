@@ -173,6 +173,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var choices: [String]?
     /// The command the agent's shell tool runs now (`AgentCommand`, from its hooks). nil between commands.
     public var running: String?
+    /// The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session,
+    /// and for a shell that doesn't mark its commands.
+    public var shellCommand: ShellCommand?
     /// The plan limit that stopped the agent. It goes back to nil once the agent does anything else.
     public var limitHit: LimitHit?
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it

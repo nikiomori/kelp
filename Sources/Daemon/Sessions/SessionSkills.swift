@@ -157,9 +157,10 @@ extension SessionSetup {
         return (byHand ?? 0) > 0
     }
 
-    /// Sets up `kelp browser` on the host for a session that gets it (`HostBrowser.wanted`). Nil when the host couldn't
-    /// be set up: the agent starts without it.
-    func hostBrowsing(_ session: String, cwd: String, _ remote: RemoteHost) -> HostBrowsing? {
+    /// Sets up Kelp's `kelp` on the host for a session there: `kelp open`, and `kelp browser` with its skill for an
+    /// agent that gets it (`skill`, `HostBrowser.wanted`). Nil when the host couldn't be set up: the session starts
+    /// without.
+    func hostBrowsing(_ session: String, cwd: String, _ remote: RemoteHost, skill wanted: Bool) -> HostBrowsing? {
         guard
             let made = Log.session.attempt(
                 "setting up kelp browser on \(remote.host)",
@@ -167,10 +168,12 @@ extension SessionSetup {
                     try hostBrowser.prepare(session, remote: remote)
                 })
         else { return nil }
+        let socket = made.dir + "/" + HostKelp.socketName(session)
+        guard wanted else { return HostBrowsing(dir: made.dir, socket: socket, skill: false) }
         let worktree = (store.look("the workspaces") { try $0.worktrees() } ?? []).first { $0.path == cwd }?.id
         let skill = browserSkill(
             worktreeId: worktree, cwd: cwd, hostWebApp: made.webApp.map { "\($0) on \(remote.host)" })
-        return HostBrowsing(dir: made.dir, socket: made.dir + "/" + HostKelp.socketName(session), skill: skill.on)
+        return HostBrowsing(dir: made.dir, socket: socket, skill: skill.on)
     }
 
     /// `hostWebApp` is what says a remote project is a web app, read on its host (`HostKelp.webFiles`).

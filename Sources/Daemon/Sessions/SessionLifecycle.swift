@@ -81,12 +81,13 @@ extension Sessions {
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
         let argv = setup.resumeArgv(rec, manifest)
         rec.argv = argv   // the conversation it found is this session's from now on
-        let env = setup.launchEnv(manifest, rec)
+        var env = setup.launchEnv(manifest, rec)
         rec.status = .idle
+        let run = try setup.launch(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
             record: rec,
             manifest: setup.liveManifest(manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv),
-            argv: try setup.launchArgv(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: env), env: env,
+            argv: run, env: env,
             historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
             callbacks: callbacks(for: rec, limits: manifest.limitScreen))
         if rec.tmux != nil { ls.attachedToRunning() }
@@ -185,7 +186,8 @@ extension Sessions {
     }
 
     private func said(_ session: Session) {
-        notify(session)
+        let held = live.holds.hides(session)   // a closed tab's session, kept for Undo: nobody hears of it
+        if !held { notify(session) }
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
         [WatchTopic.context, .work].forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program
@@ -194,6 +196,7 @@ extension Sessions {
             if session.status != .working { agentUsage.planUsed(agent) }
         }
         familyHeard(session)
+        guard !held else { return }
         events.heard(session)
         phone.hear(.session(session))
     }

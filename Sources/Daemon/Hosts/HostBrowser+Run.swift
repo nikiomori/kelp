@@ -16,7 +16,7 @@ extension HostBrowser {
         // Kelp's folder on the host holds the socket (`HostKelp.setup`). A session taken over from the kelpd before
         // this one learns it here.
         let dir = (request.socket as NSString).deletingLastPathComponent
-        if dir.hasPrefix("/tmp/kelp-") { channel.dir = dir }
+        if HostKelp.isOwn(dir) { channel.dir = dir }
         guard request.words.isEmpty || request.words == ["--json"] else {
             return one(session, channel, request, say) ? 0 : 1
         }
@@ -97,7 +97,7 @@ extension HostBrowser {
     }
 
     /// Answers the method as the session's agent, waiting here (this is the request's own thread, not the pool).
-    private func call(_ session: String, _ method: any Answered, page: JSONValue?) throws -> JSONValue {
+    func call(_ session: String, _ method: any Answered, page: JSONValue?) throws -> JSONValue {
         guard let answer = answer.withLock({ $0 }) else { throw RPCError.internalError("Kelp is starting.") }
         let result = OSAllocatedUnfairLock<Result<JSONValue, Error>?>(initialState: nil)
         let done = DispatchSemaphore(value: 0)

@@ -37,7 +37,10 @@ let package = Package(
                                           .copy("Resources/runner-pbxproj.txt"), .copy("Resources/runner-scheme.txt"),
                                           .copy("Resources/runner-app.txt"), .copy("Resources/runner-runner.txt"),
                                           // `kelp` on a remote project's host, for `kelp browser` there (HostKelp)
-                                          .copy("Resources/kelp-on-host.sh")]),
+                                          .copy("Resources/kelp-on-host.sh"),
+                                          // a terminal's shell integration here, which marks its commands (ShellIntegration)
+                                          .copy("Resources/kelp-shell.zsh"), .copy("Resources/kelp-shell.bash"),
+                                          .copy("Resources/kelp-shell.fish")]),
         .target(name: "GitKit", dependencies: ["Core"]),
         .target(name: "Agents", dependencies: ["Core"]),
         .target(name: "AgentData", dependencies: ["Core"]),

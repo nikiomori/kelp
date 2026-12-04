@@ -29,6 +29,8 @@ final class HostBrowser: Sendable {
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
     /// Answers one `ui.browser` or `ui.browser.ask` as the session's agent. The daemon sets it once it can answer.
     let answer = OSAllocatedUnfairLock<(@Sendable (String, any Answered) async throws -> JSONValue)?>(initialState: nil)
+    /// Opens a page in the Mac's default browser, and says whether it did (`kelp open`). Tests put a stand-in here.
+    let outside = OSAllocatedUnfairLock<@Sendable (String) -> Bool>(initialState: HostBrowser.openOutside)
     private let queue = DispatchQueue(label: "kelp.host-browser")
 
     /// What a page driven from a host is told when it opens: whose network it is on (`host`), the SOCKS proxy that
@@ -49,10 +51,10 @@ final class HostBrowser: Sendable {
         tmux != nil && manifest.pluginDirFlag != nil && Session.isAgent(manifest.id)
     }
 
-    /// Listens again for a session the kelpd before this one ran: the host's connection kept its forwarding to this
-    /// socket. Its folder there is learnt from its first call (`run`).
-    func adopted(_ rec: Session, _ manifest: AgentManifest) {
-        guard let remote = remotes.of(rec.cwd), Self.wanted(manifest, tmux: rec.tmux) else { return }
+    /// Listens again for a session on a host the kelpd before this one ran: the host's connection kept its forwarding
+    /// to this socket. Its folder there is learnt from its first call (`run`).
+    func adopted(_ rec: Session) {
+        guard let remote = remotes.of(rec.cwd) else { return }
         Log.session.attempt("listening for kelp browser from \(remote.host)") {
             try listen(rec.id, remote: remote, dir: "")
         }
@@ -195,16 +197,17 @@ extension HostBrowser {
     /// reads them on the host).
     static let requestLimit = 4_000_000
 
-    /// Reads one request from `kelp` on the host (HTTP, as curl sends it), answers it line by line, and returns.
+    /// Reads one request from `kelp` on the host (HTTP, as curl sends it), answers it line by line, and returns. A
+    /// request to /open is `kelp open` (a page opened on the Mac), any other `kelp browser`.
     func serve(_ fd: Int32, _ session: String) {
-        guard let body = Self.readRequest(fd) else { return }
+        guard let (path, body) = Self.readRequest(fd) else { return }
         _ = Unix.writeAll(fd, Data("HTTP/1.0 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n".utf8))
         let say = Say { line in _ = Unix.writeAll(fd, Data((line + "\n").utf8)) }
         guard let request = Self.request(body) else {
             say.error("kelp browser: Kelp couldn't read what was sent.")
             return say.exit(1)
         }
-        say.exit(run(session, request, say))
+        say.exit(path == "/open" ? open(session, request.words.first ?? "", say) : run(session, request, say))
     }
 
     /// What `kelp` on the host sends: its socket, the folder it runs in, its words, and stdin (when the words need it).
@@ -233,8 +236,8 @@ extension HostBrowser {
         return Request(socket: socket, cwd: cwd, words: words, stdin: String(decoding: rest, as: UTF8.self))
     }
 
-    /// Reads an HTTP request's head and returns its body, or nil for one that isn't whole or is too big.
-    static func readRequest(_ fd: Int32) -> Data? {
+    /// Reads an HTTP request's head and returns its path and body, or nil for one that isn't whole or is too big.
+    static func readRequest(_ fd: Int32) -> (path: String, body: Data)? {
         var data = Data(), buf = [UInt8](repeating: 0, count: 65536)
         var head: Range<Data.Index>?
         while head == nil {
@@ -258,7 +261,8 @@ extension HostBrowser {
             guard count > 0 else { return nil }
             body.append(contentsOf: buf[0..<count])
         }
-        return body.prefix(length)
+        let path = lines.first?.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+        return (path, body.prefix(length))
     }
 
     /// Writes the lines of an answer as `kelp` on the host reads them: `o` for stdout, `e` for stderr, `x` the exit

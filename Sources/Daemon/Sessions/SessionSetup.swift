@@ -39,10 +39,20 @@ final class SessionSetup: Sendable {
         profiles = Profiles(root: root, store: store, settings: settings)
     }
 
+    /// `launchArgv` with Kelp's shell integration for a terminal's shell here (`ShellIntegration`), which adds to
+    /// `env`.
+    func launch(
+        _ argv: [String], cwd: String, manifest: AgentManifest, tmux: String?, env: inout [String: String]
+    ) throws -> [String] {
+        let run = try launchArgv(argv, cwd: cwd, manifest: manifest, tmux: tmux, env: env)
+        return ShellIntegration.start(run, manifest, env: &env, root: root)
+    }
+
     /// The command line that runs: `argv` itself, or for a remote project, ssh running it in the project's folder on
     /// the host. Records keep the plain argv, so a restart or a wake wraps it once (older records kept the ssh line,
     /// which runs as it is).
-    /// An agent on a host gets `kelp browser` there (`hostBrowsing`), set up anew at each start and attach.
+    /// A session on a host opens pages on the Mac (`BROWSER`), and an agent there gets `kelp browser` too
+    /// (`hostBrowsing`), set up anew at each start and attach.
     func launchArgv(
         _ argv: [String], cwd: String, manifest: AgentManifest, tmux: String? = nil, env: [String: String] = [:]
     ) throws -> [String] {
@@ -60,10 +70,11 @@ final class SessionSetup: Sendable {
             if tmux != nil, manifest.hooks == .codexConfig, !onHost.isEmpty, codexHooks.agrees(on: remote) {
                 onHost.insert(contentsOf: CodexHooks.hostArgs, at: 1)
             }
-            if HostBrowser.wanted(manifest, tmux: tmux), let session = env["KELP_SESSION"],
-                let browsing = hostBrowsing(session, cwd: cwd, remote)
+            let browses = HostBrowser.wanted(manifest, tmux: tmux)
+            if let session = env["KELP_SESSION"], let browsing = hostBrowsing(session, cwd: cwd, remote, skill: browses)
             {
-                onHost = Self.withHostKelp(onHost, &own, browsing, flag: manifest.pluginDirFlag)
+                Self.opensOnTheMac(&own, browsing)
+                if browses { onHost = Self.withHostKelp(onHost, &own, browsing, flag: manifest.pluginDirFlag) }
             }
             let loginShell = manifest.id == Session.shellAgent && Tmux.session(argv) == nil
             let command =
@@ -94,6 +105,13 @@ final class SessionSetup: Sendable {
     /// gets the browser skill.
     struct HostBrowsing: Equatable {
         var dir: String, socket: String, skill: Bool
+    }
+
+    /// A program on the host opens pages on the Mac: `BROWSER` is Kelp's `kelp open` there, which reaches the session's
+    /// socket.
+    static func opensOnTheMac(_ own: inout [String: String], _ browsing: HostBrowsing) {
+        own["KELP_SOCKET"] = browsing.socket
+        own["BROWSER"] = HostKelp.browser(browsing.dir)
     }
 
     /// Runs `argv` on the host with Kelp's socket in its environment (`own`), the browser skill's plugin folder
