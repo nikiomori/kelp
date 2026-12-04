@@ -64,16 +64,16 @@ func aLongCommandsEndIsToldOnce(old: Session, new: Session, ends: Bool) {
     #expect(m.session("t")?.unread == true)
 }
 
-/// The notification for a command that ended while Kelp was behind.
+/// The notification for a command that ended while Kelp was behind, its time worded as an agent's turn is.
 @MainActor @Test func aCommandsBannerSaysHowItEnded() {
     let failed = ShellCommand(line: "make test", started: t0, long: true, ended: t0 + 192, exit: 2)
     let banner = Notifier.commandBanner(failed, place: "Kelp · Fix login redirect", name: "zsh")
     #expect(banner.title == "make test failed")
-    let span = shortSpan(192, units: 2, smallest: .second)
-    #expect(banner.body == "Exit 2 after \(span), in Kelp · Fix login redirect")
+    #expect(banner.body == "Exit 2 after 3m, in Kelp · Fix login redirect")
     var passed = failed
     passed.exit = 0
-    #expect(Notifier.commandBanner(passed, place: "", name: "zsh") == ("make test finished", "After \(span)"))
+    passed.ended = t0 + 42
+    #expect(Notifier.commandBanner(passed, place: "", name: "zsh") == ("make test finished", "After 42s"))
     passed.line = ""   // a line bash's history didn't keep
     #expect(Notifier.commandBanner(passed, place: "", name: "zsh").title == "zsh finished")
 }
