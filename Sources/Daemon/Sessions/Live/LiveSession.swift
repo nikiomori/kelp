@@ -319,7 +319,8 @@ final class LiveSession: Sendable {
                     st.interruptArmed = nil
                 }
             }
-            if st.noteQuiet() || st.commandRanLong() { emit(st.record) }
+            let named = st.nameAfterShell()
+            if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).

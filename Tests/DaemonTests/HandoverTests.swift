@@ -29,6 +29,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "againTyped",   // Run Again's line typed just before an update shows as typed, its way back unkept: rare
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
         "commandDue",   // made again from the record's `shellCommand`
+        "shellFolder",   // read again at the shell's next prompt; the name it gave stays in the record's title
         "lastTopic", "utf8Carry", "pasteCarry", "sawURL", "sawBusy", "lastLimits", "limitSeen", "lastHookAt",
         "compactManual", "compactSummary",
         "lastLifeUp", "newestHook", "lineSentUp", "commands", "commandAgents", "commandChanges", "lastEdit", "edits",
