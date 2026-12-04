@@ -29,3 +29,15 @@ import Testing
     #expect(u.installed(current: "9.9.0") == .init(version: "9.9.0", notes: notes))
     #expect(u.installed(current: "9.9.0") == nil)
 }
+
+/// A check the user asked for answers in a banner's words: up to date with the version running, or the version that is
+/// downloading.
+@MainActor
+@Test(
+    arguments: [
+        (nil, "0.22.0", "Kelp is up to date: 0.22.0 is the newest."),
+        ("0.23.0", "0.22.0", "Kelp 0.23.0 is downloading. The pill says when it’s ready.")
+    ] as [(String?, String, String)])
+func aCheckTheUserAskedForAnswersInWords(found: String?, current: String, says: String) {
+    #expect(Updates.answer(found: found, current: current) == says)
+}
