@@ -100,7 +100,6 @@ final class TabButton: NSControl, NSDraggingSource {
         ])
         full.font = .uiDigits(TextSize.micro, weight: .medium)
         trailing.symbolConfiguration = .chrome(Metrics.iconSmall)   // as big as the tab's icon, to be seen
-        trailing.contentTintColor = .systemBlue   // the user's own: blue whatever the accent (Graphite is grey)
         trailing.setAccessibilityElement(false)
         for part in [slot, title, trailing, chip, meter, full] as [NSView] { row.addArrangedSubview(part) }
         applyWidth()
@@ -139,6 +138,8 @@ final class TabButton: NSControl, NSDraggingSource {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private static let muted = NSImage.symbol("bell.slash", String(localized: "Notifications muted"))
+
     /// Shows item `it`, and returns true when the tab's width may have changed (then the strip measures again).
     @discardableResult func set(_ it: TabStrip.Item, selected: Bool, groupFocused: Bool) -> Bool {
         let before = sizeKey
@@ -160,8 +161,11 @@ final class TabButton: NSControl, NSDraggingSource {
         full.isHidden = level < 3
         full.stringValue = it.badge?.meter.map { "\(Int(Double($0.used) / Double(max($0.window, 1)) * 100))%" } ?? ""
         full.textColor = .textRed
-        trailing.image = it.trailing
-        trailing.isHidden = it.trailing == nil
+        let after = it.muted ? Self.muted : it.trailing
+        trailing.image = after
+        trailing.isHidden = after == nil
+        // The user's own is blue whatever the accent (Graphite is grey); a muted agent's bell grey, as on its row.
+        trailing.contentTintColor = it.muted ? .secondaryLabelColor : .systemBlue
         chip.isHidden = (it.badge?.background ?? 0) == 0
         chip.show("terminal", count: it.badge?.background ?? 0)
         chip.toolTip = it.card == nil ? it.badge?.backgroundTip : nil   // the card lists them
@@ -170,7 +174,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // VoiceOver hears the agent's state too ("Claude Code, Needs your input"), because on screen the state replaces
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
-            it.title, it.trailing?.accessibilityDescription, it.badge?.status?.words,
+            it.title, after?.accessibilityDescription, it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
         setAccessibilityLabel(said.compactMap { $0 }.joined(separator: ", "))

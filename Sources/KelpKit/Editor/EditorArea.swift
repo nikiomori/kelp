@@ -83,6 +83,12 @@ final class EditorArea: NSViewController {
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
+        // A muted agent's tab shows the bell its row does (`runLook`).
+        track(owner: self, now: false) {
+            app.arrangement.mutes
+        } changed: { [weak self] _ in
+            self?.groupViews.keys.forEach { self?.refreshGroup($0) }
+        }
         // A tab an agent drives (a page) glows while the agent acts there (`drivenLook`).
         track(owner: self, now: false) { [weak self, app] in
             app.extensions.all.tabs.compactMap(\.driven).flatMap { driven in
