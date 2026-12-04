@@ -48,6 +48,12 @@ extension EditorArea {
 }
 
 extension EditorArea: NSSplitViewDelegate {
+    /// A divider dragged near the middle of its two panes snaps there (`EqualizingSplitView.snap`).
+    func splitView(
+        _ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int
+    ) -> CGFloat {
+        (splitView as? EqualizingSplitView)?.snap(proposedPosition, ofDividerAt: dividerIndex) ?? proposedPosition
+    }
     /// A dragged divider stays where it was put: tab changes and relaunches rebuild the splits from these shares.
     func splitViewDidResizeSubviews(_ notification: Notification) {
         guard let sv = notification.object as? NSSplitView, sv.window != nil, let key = sv.identifier?.rawValue,
