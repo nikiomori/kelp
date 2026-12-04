@@ -100,3 +100,37 @@ extension OneAtATime {
     #expect(try press([.command, .shift]))
     #expect(e.textView.selectedRange().location == start)
 }
+
+/// Each step to a match out of view brings it two lines below the find card, which floats over the top of the text: a
+/// step back put it on the top edge, under the card. A match already clear of the card stays where it is.
+@MainActor @Test func aSteppedToMatchLandsBelowTheCard() throws {
+    _ = NSApplication.shared
+    let text = (1...120).map { [10, 60, 110].contains($0) ? "needle \($0)" : "line \($0)" }.joined(separator: "\n")
+    let e = editor(text)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView = e.view
+    e.view.layoutSubtreeIfNeeded()
+    e.textView.setSelectedRange(NSRange(location: 0, length: 0))
+    e.openFind(with: "needle")
+    let bar = try #require(e.findBar)
+    let tv = e.textView, lm = try #require(tv.layoutManager), tc = try #require(tv.textContainer)
+    let clip = try #require(tv.enclosingScrollView?.contentView)
+    func place() -> (top: CGFloat, card: CGFloat, line: CGFloat) {
+        let glyphs = lm.glyphRange(forCharacterRange: tv.selectedRange(), actualCharacterRange: nil)
+        let match = lm.boundingRect(forGlyphRange: glyphs, in: tc).offsetBy(dx: 0, dy: tv.textContainerOrigin.y)
+        return (
+            match.minY - clip.bounds.minY, clip.convert(bar.bounds, from: bar).maxY - clip.bounds.minY, match.height
+        )
+    }
+    let first = place()
+    #expect(tv.selectedRange().location == (text as NSString).range(of: "needle 10").location)
+    #expect(clip.bounds.minY == 0 && first.top >= first.card)   // in view and clear of the card: it didn't scroll
+    for (forward, line) in [(true, 60), (true, 110), (true, 10), (false, 110)] {
+        bar.step(forward: forward)
+        #expect(tv.selectedRange().location == (text as NSString).range(of: "needle \(line)").location)
+        let at = place()
+        #expect(at.top >= at.card, "line \(line) is under the card")
+        #expect(at.top <= at.card + 3 * at.line, "line \(line) is far below the card")
+    }
+}

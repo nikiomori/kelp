@@ -10,8 +10,8 @@ extension PaneView {
     @objc func performFindPanelAction(_ sender: Any?) {
         guard let terminal = ghostty else { return }
         switch NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1)) {
-        case .next?: terminal.perform(action: "navigate_search:next")
-        case .previous?: terminal.perform(action: "navigate_search:previous")
+        case .next?: terminal.stepSearch(forward: true, clearOf: findBar)
+        case .previous?: terminal.stepSearch(forward: false, clearOf: findBar)
         // Ghostty answers with start_search and the selected text
         case .setFindString?: terminal.perform(action: "search_selection")
         default: showFind(nil)
@@ -25,7 +25,7 @@ extension PaneView {
             ?? {
                 let card = FindCard()
                 card.onSearch = { terminal.perform(action: "search:" + $0) }
-                card.onStep = { terminal.perform(action: "navigate_search:" + ($0 ? "next" : "previous")) }
+                card.onStep = { [weak card] in terminal.stepSearch(forward: $0, clearOf: card) }
                 card.onClose = { [weak self] in
                     terminal.perform(action: "end_search")
                     self?.focus()
@@ -45,7 +45,7 @@ extension PaneView {
         terminal.perform(action: "search:")
         findBar?.field.stringValue = ""   // so the card searches again, though `needle` may be what it holds
         showFind(needle)
-        terminal.perform(action: "navigate_search:next")
+        terminal.stepSearch(forward: true, clearOf: findBar)
     }
 
     func searchEvent(_ event: GhosttyTerminalView.SearchEvent) {
