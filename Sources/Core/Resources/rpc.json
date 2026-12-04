@@ -15176,7 +15176,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns the last `bytes` the session printed, as text.",
+      "description" : "Returns the last `bytes` the session printed, as text. With `screen`, what its screen shows now instead, as text: for a full-screen program, whose printed tail is mostly cursor moves.",
       "name" : "session.read",
       "paramStructure" : "by-name",
       "params" : [
@@ -15192,6 +15192,13 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "screen",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],

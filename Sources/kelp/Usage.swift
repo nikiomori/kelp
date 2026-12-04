@@ -181,6 +181,7 @@ let usage = """
       why <session> [--all]                its status, where that came from (a hook, the program, the screen)
                                            and the last changes and hooks that led there
       terminal list [--all] | read <session> [bytes] | send <session> <text> [--no-enter]
+      terminal read <session> --screen     what its screen shows now, as text (a full-screen program: psql, htop)
       terminal key <session> <key>…        keys by name: esc enter tab up down left right home end pageup pagedown
                                            backspace delete space shift+tab, ctrl+c (a letter), alt+…, or a character
       diff [--source unstaged|staged|all|branch]
