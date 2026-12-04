@@ -148,6 +148,9 @@ public final class GhosttyRuntime {
     // App shortcuts (⌘T, ⌘D, ⌘W…) belong to Kelp; Ghostty keeps only terminal ones. Text size too: Ghostty's would change
     // one terminal, Kelp's commands change them all and the editor.
     // ⇧↩ types a line feed: a new line in agent prompts (Claude Code, Codex) instead of sending the message.
+    // `clear` drops Ghostty's Mac editing keys too, so they come back as Ghostty has them: ⌘← ⌘→ to the line's ends
+    // (^A ^E), ⌘⌫ deletes the line (^U), ⌥← ⌥→ by word (Esc b, Esc f). ⌘↑ ⌘↓ are Kelp's Previous and Next Prompt.
+    // A `text:` escape is Ghostty's, so its backslash is doubled here: Swift's own `\n` left ⇧↩ typing nothing.
     static let overrides = """
         keybind = clear
         keybind = super+c=copy_to_clipboard
@@ -156,9 +159,14 @@ public final class GhosttyRuntime {
         keybind = super+k=clear_screen
         keybind = shift+page_up=scroll_page_up
         keybind = shift+page_down=scroll_page_down
-        keybind = shift+enter=text:\n
+        keybind = shift+enter=text:\\n
         keybind = super+home=scroll_to_top
         keybind = super+end=scroll_to_bottom
+        keybind = super+left=text:\\x01
+        keybind = super+right=text:\\x05
+        keybind = super+backspace=text:\\x15
+        keybind = alt+left=esc:b
+        keybind = alt+right=esc:f
         confirm-close-surface = false
         clipboard-paste-protection = true
         clipboard-write = ask
