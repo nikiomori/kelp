@@ -34,3 +34,21 @@ import Testing
     a.shader = "no such shader"
     #expect(!a.configText.contains("background-opacity") && !a.configText.contains("custom-shader"))
 }
+
+/// A full-screen program (vim, htop, lazygit) paints the terminal's margin with its own background, as Ghostty's
+/// `extend` does: the colour of the cells next to it. A shell's rows of plain background keep the theme's.
+@MainActor   // ghostty_init, one test at a time with programCopiesAreFlagged's
+@Test func aProgramsBackgroundFillsTheMargin() throws {
+    try #require(ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS)
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-pad-\(UUID().uuidString).conf")
+    try GhosttyRuntime.overrides.write(to: file, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let cfg = ghostty_config_new()
+    defer { ghostty_config_free(cfg) }
+    ghostty_config_load_file(cfg, file.path)
+    ghostty_config_finalize(cfg)
+    var color: UnsafePointer<CChar>?
+    let key = "window-padding-color"
+    #expect(ghostty_config_get(cfg, &color, key, UInt(key.utf8.count)))
+    #expect(color.map { String(cString: $0) } == "extend")
+}
