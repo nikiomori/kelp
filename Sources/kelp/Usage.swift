@@ -6,6 +6,7 @@ import Foundation
 struct Usage {
     /// The command's lines, with the lines that continue them.
     let text: String
+    let command: String
 
     /// The lines whose first word names `command` (`merge|push` names both), each with the lines that continue it:
     /// those indented further, or starting with `|` or `[`.
@@ -17,8 +18,18 @@ struct Usage {
             if mine { lines.append(String(line.dropFirst(min(spaces, indent)))) }
         }
         guard !lines.isEmpty else { return nil }
-        text = lines.joined(separator: "\n")
+        (text, self.command) = (lines.joined(separator: "\n"), command)
     }
+
+    /// Where a command's free text starts: how many words come before it that aren't flags (the subcommand counts).
+    /// From there every word is text (`kelp terminal send x npm test -- --watch`), never a flag. `commit add` has
+    /// none: its files, then `-m`.
+    static let freeText: [String: Int] = [
+        "terminal send": 2, "report": 1, "commit": 0, "commit add": .max, "comment add": 3, "worktree note": 1,
+        "session rename": 2, "settings set": 2, "run": 1, "call": 1, "task add": 1, "artifact new": 2,
+        "artifact ask": 3, "artifact reply": 3, "artifact suggest": 2, "browser type": 2, "browser eval": 1,
+        "browser ask": 1, "vm type": 2, "vm run": 2, "db query": 1, "ext search": 1
+    ]
 
     /// The commands a line of `usage` starts, or nil for a line that continues the one before.
     static func names(_ line: Substring) -> [String]? {
@@ -42,16 +53,18 @@ struct Usage {
     }
 
     /// Whether the words after the command ask for help or hold a flag these lines don't name. Words after `--` are
-    /// the command's own, and so is the word after a flag that takes a value (`--arg --oss`). A word with a space in it
-    /// is text, not a flag.
+    /// the command's own, and so are the word after a flag that takes a value (`--arg --oss`) and the command's free
+    /// text once it starts (`freeText`). A word with a space in it is text, not a flag.
     func verdict(_ words: [String]) -> Verdict? {
+        let sub = words.first { !$0.hasPrefix("-") }
+        let textStarts = sub.flatMap { Usage.freeText["\(command) \($0)"] } ?? Usage.freeText[command]
         let flags = Set(text.matches(of: /--[a-z][a-z-]*/).map { String($0.output) })
         // `[--name value]` and `--name <value>`: what prose says of a flag (`with --outlive it's a tab`) isn't a value.
         let valued = Set(
             text.matches(of: /\[(--[a-z][a-z-]*) [^\]|]|(--[a-z][a-z-]*) </).compactMap {
                 ($0.output.1 ?? $0.output.2).map(String.init)
             })
-        var value = false
+        var value = false, before = 0
         for word in words {
             if value {
                 value = false
@@ -59,7 +72,12 @@ struct Usage {
             }
             if word == "--" { return nil }
             if word == "--help" || word == "-h" { return .help }
-            guard word.hasPrefix("--"), !word.contains(" ") else { continue }
+            if !word.hasPrefix("-") || word.contains(" ") {   // not a flag: past `textStarts` of them, the rest is text
+                if let textStarts, before >= textStarts { return nil }
+                before += 1
+                continue
+            }
+            guard word.hasPrefix("--") else { continue }   // a command's own short flag (`-m`)
             guard flags.contains(word) else { return .unknown(word) }
             value = valued.contains(word)
         }
