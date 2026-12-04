@@ -6,6 +6,7 @@ import Testing
 import WorkbenchKit
 
 @testable import BuiltinFiles
+@testable import Daemon
 @testable import KelpKit
 
 extension OneAtATime {
@@ -46,16 +47,45 @@ extension OneAtATime {
         #expect(rig.app.workbench.closedTabs.all.isEmpty)
     }
 
-    /// A terminal comes back as a new shell, in the old one's tab: a run isn't run again.
+    /// Closing a session's tab asks nothing, even while it works: it leaves the lists and runs on out of sight, and Undo
+    /// within the minute brings back the same session in its place.
+    @Test func aClosedSessionComesBackTheSameWithinTheMinute() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()   // the Agents built-in closes a session's tab
+        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
+        let s = try #require(await rig.app.call(SessionCreate(worktreeId: rig.workspace.id, command: "sleep 30")))
+        rig.app.upsert(s)
+        _ = try await rig.client.call("session.hook", .obj(["id": .string(s.id), "event": "working"]))
+        #expect(try await waitFor { rig.app.session(s.id)?.status == .working })
+        let uri = TabURI.session(s.id)
+        area.open(uri)
+        #expect(await area.closeTabAsking(try #require(area.layout.tab(uri: uri)?.id)))
+        #expect(area.layout.tab(uri: uri) == nil)
+        #expect(rig.app.session(s.id) == nil && rig.app.onHold[s.id] != nil)
+        #expect(kill(s.pid, 0) == 0)
+        let closed = try #require(rig.app.workbench.reopenableTabs.first)
+        area.reopen(closed)
+        #expect(try await waitFor { area.layout.tab(uri: uri) != nil })
+        #expect(rig.app.session(s.id)?.pid == s.pid)
+        #expect(area.layout.allTabs.count == 1)
+    }
+
+    /// Past the minute a terminal comes back as a new shell, in the old one's tab: a run isn't run again.
     @Test func aClosedTerminalComesBackAsAShell() async throws {
         let rig = try await AppRig(files: [:])
         defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()
+        rig.daemon.sessions.live.holds.wait.withLock { $0 = 0.2 }
         let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
         let s = try #require(await rig.app.call(SessionCreate(worktreeId: rig.workspace.id, agent: "shell")))
         rig.app.upsert(s)
         let uri = TabURI.session(s.id)
         area.open(uri)
         _ = await area.closeTabAsking(try #require(area.layout.tab(uri: uri)?.id))
+        #expect(try await waitFor { rig.app.session(s.id)?.status == .exited })
         let closed = try #require(rig.app.workbench.closedTabs.all.first)
         area.reopen(closed)
         #expect(try await waitFor { area.layout.tab(uri: uri) == nil })

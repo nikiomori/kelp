@@ -3,7 +3,8 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// ⇧⌘T: a tab closed by hand comes back in its place. A file comes back at its line, an agent resumes its conversation,
+/// ⇧⌘T: a tab closed by hand comes back in its place. A file comes back at its line. A session closed in the last
+/// minute comes back as it was, the same process (`AgentActions.hold`); after that an agent resumes its conversation,
 /// and a terminal comes back as a new shell in its folder, since what it ran isn't run again.
 extension EditorArea {
     /// Remembers a closing tab. Call it before the tab leaves the layout, while it still has a place.
@@ -38,8 +39,24 @@ extension EditorArea {
             }
             return
         }
-        // Place the tab first so the new session takes it. Otherwise the daemon's update puts the new session in
-        // whatever pane is focused.
+        let sid = TabURI.body(closedTab.uri)
+        if app.onHold[sid] != nil {
+            Task {
+                if await AgentActions(app).unhold(sid) {
+                    closed.remove(sid)
+                    place(closedTab)
+                } else {
+                    restart(closedTab)   // its minute just ran out
+                }
+            }
+            return
+        }
+        restart(closedTab)
+    }
+
+    /// Starts the session again in its old tab. The tab is placed first so the new session takes it. Otherwise the
+    /// daemon's update puts the new session in whatever pane is focused.
+    private func restart(_ closedTab: ClosedTab) {
         let sid = TabURI.body(closedTab.uri)
         guard let session = app.session(sid) else { return }
         closed.remove(sid)
@@ -67,8 +84,15 @@ extension Workbench {
     var reopenableTabs: [ClosedTab] {
         closedTabs.all.filter { closedTab in
             guard let worktree = app.worktree(closedTab.workspace), !worktree.archived else { return false }
-            return TabURI.scheme(closedTab.uri) != "session" || app.session(TabURI.body(closedTab.uri)) != nil
+            let sid = TabURI.body(closedTab.uri)
+            return TabURI.scheme(closedTab.uri) != "session" || app.session(sid) != nil || app.onHold[sid] != nil
         }
+    }
+
+    /// Undo on the banner of a closed session's tab: the tab comes back, wherever it was closed.
+    package func undoClose(session sid: String) {
+        guard let closedTab = reopenableTabs.first(where: { $0.uri == TabURI.session(sid) }) else { return }
+        reopen(closedTab)
     }
 
     /// The tab ⇧⌘T brings back: the last one closed in the workspace on screen.

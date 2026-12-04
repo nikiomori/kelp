@@ -150,6 +150,9 @@ package final class AppModel {
     @ObservationIgnored private(set) var sessionEvents: [String: Int] = [:]
     /// Sessions that a restart is replacing. Their removal waits for the new session, which takes over their tab.
     @ObservationIgnored var restarting: Set<String> = []
+    /// Sessions whose tab was closed in the last minute, which the daemon keeps running out of sight for Undo
+    /// (`hold`), as last heard of. They are out of `sessions`, so no list shows them.
+    @ObservationIgnored var onHold: [String: Session] = [:]
     /// The refresh under way, and whether another was asked for meanwhile (a burst of `event.changed` asks for one
     /// more).
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -289,6 +292,7 @@ package final class AppModel {
         if profile != arrangement.profile { arrangement.profile = profile }
         let colors = ProjectColor.read(uiState[ProjectColor.key])
         if colors != arrangement.projectColors { arrangement.projectColors = colors }
+        onHold = [:]   // a daemon started anew forgot its holds (SessionHolds), and its list says so
         await refresh()
         connected = client === connection   // set after the lists, so whoever waits for it finds the projects loaded
         if connected {
@@ -352,7 +356,7 @@ package final class AppModel {
         if let listed = await sessionList {
             let merged = Self.merge(
                 list: listed, local: sessions, newer: Set(sessionEvents.keys.filter { sessionEvents[$0] != before[$0] })
-            )
+            ).filter { onHold[$0.id] == nil }   // a list read before a hold began
             let missed = Self.caughtUp(merged, local: sessions)
             if merged != sessions { sessions = merged }
             for (now, was) in missed { notifier?.statusChanged(now, was) }
@@ -434,6 +438,7 @@ package final class AppModel {
         switch event {
         case let session as Session:
             sessionEvents[session.id, default: 0] += 1
+            if heldBack(session) { return }
             let old = self.session(session.id)
             if session.isOlder(than: old) { return }
             if old != session { upsert(session) }   // the views follow `sessions`
@@ -466,11 +471,26 @@ package final class AppModel {
         }
     }
 
+    /// Takes a held session's record from an event, and returns true when that's all there is to do: a change from
+    /// before its hold began, which nobody hears about. Once it ended, its record is a closed session's, as after a
+    /// kill, and that isn't news either.
+    private func heldBack(_ session: Session) -> Bool {
+        guard onHold[session.id] != nil else { return false }
+        if session.status == .exited {
+            onHold[session.id] = nil
+            upsert(session)
+        } else {
+            onHold[session.id] = session
+        }
+        return true
+    }
+
     /// Removes a session that is gone for good (deleted, pruned, or its workspace removed), with its tab and row. A
     /// session being restarted stays, and `AgentActions(app).restart` replaces it in its tab when the new one comes
     /// back.
     func removed(session id: String) {
         sessionEvents[id, default: 0] += 1
+        onHold[id] = nil
         guard !restarting.contains(id), let index = sessionIndex(id) else { return }
         sessions.remove(at: index)
     }
@@ -612,7 +632,7 @@ extension AppModel {
     /// Returns the agent whose command line shows the command session `s`. It is nil for any other session, and once
     /// that agent has ended or gone away.
     func owner(of chat: Session) -> Session? {
-        guard let id = chat.startedBy, let agent = session(id), agent.status != .exited,
+        guard let id = chat.startedBy, let agent = session(id) ?? onHold[id], agent.status != .exited,
             agent.worktreeId == chat.worktreeId
         else { return nil }
         return agent
