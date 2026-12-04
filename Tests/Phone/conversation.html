@@ -53,6 +53,9 @@ async function run() {
   }
   function event(agent) { window.stream.agent({ data: JSON.stringify(agent) }); }
   const turns = Array.from({ length: 80 }, (_, i) => ({ role: 'user', text: 'Turn ' + i }));
+  const pointer = { matches: true };   // a keyboard with a pointer; false is a phone's own keyboard
+  const media = window.matchMedia.bind(window);
+  window.matchMedia = query => query === '(pointer: fine)' ? pointer : media(query);
   history.replaceState(null, '', '#first');
   await import(phone + 'app.js');
   await settle();
@@ -69,7 +72,7 @@ async function run() {
     field.dispatchEvent(new Event('input'));
   }
   function checkDraft(id, value) {
-    check(sessionStorage.getItem('draft:' + id) === value, 'Wrong stored draft for ' + id);
+    check(localStorage.getItem('draft:' + id) === value, 'Wrong stored draft for ' + id);
     if (location.hash === '#' + id) check(field.value === (value ?? ''), 'Wrong composer text for ' + id);
   }
   async function visit(agent) {
@@ -81,6 +84,26 @@ async function run() {
     reads[0].resolve(agent);
     await settle();
   }
+
+  // ⌘Return sends from any keyboard. Return sends only from one with a pointer, and Shift-Return is a new line.
+  function key(meta, shift = false) {
+    const press = { key: 'Enter', metaKey: meta, shiftKey: shift, bubbles: true, cancelable: true };
+    return field.dispatchEvent(new KeyboardEvent('keydown', press));
+  }
+  pointer.matches = false;
+  type('Typed on glass');
+  check(key(false) && !replies.length, "Return on a phone's own keyboard should start a new line");
+  check(!key(true) && replies.length === 1 && replies[0].text === 'Typed on glass', '⌘Return should send from any keyboard');
+  replies[0].resolve();
+  await settle();
+  checkDraft('first', null);
+  pointer.matches = true;
+  type('From a keyboard');
+  check(key(false, true) && replies.length === 1, 'Shift-Return should start a new line');
+  check(!key(false) && replies.length === 2, 'Return should send from a keyboard with a pointer');
+  replies[1].resolve();
+  await settle();
+  window.replies = [];
 
   type('First message');
   form.requestSubmit();
