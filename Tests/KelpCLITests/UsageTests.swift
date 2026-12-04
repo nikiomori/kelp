@@ -91,3 +91,16 @@ func aCommandLineIsReadBeforeAnythingRuns(command: String, words: [String], verd
     #expect(Main.serviceVersion(info(built - 60)).hasPrefix("older than the app"))   // an update replaced it since
     #expect(Main.serviceVersion(info(nil)).hasPrefix("older than the app"))
 }
+
+/// `kelp terminal key`: a key by name (any case) is the bytes a terminal sends for it, ctrl+ a letter its control
+/// code, alt+ a key Esc before it, one character itself; anything else isn't a key.
+@Test(
+    arguments: [
+        ("esc", "\u{1B}"), ("Enter", "\r"), ("tab", "\t"), ("shift+tab", "\u{1B}[Z"), ("backspace", "\u{7F}"),
+        ("up", "\u{1B}[A"), ("left", "\u{1B}[D"), ("pagedown", "\u{1B}[6~"), ("ctrl+c", "\u{03}"), ("CTRL+D", "\u{04}"),
+        ("ctrl+[", "\u{1B}"), ("alt+b", "\u{1B}b"), ("alt+enter", "\u{1B}\r"), ("y", "y"), ("Y", "Y"),
+        ("ctrl+1", nil), ("ctrl+", nil), ("f13", nil), ("enterr", nil)
+    ] as [(String, String?)])
+func aKeyByNameIsTheBytesATerminalSends(key: String, bytes: String?) {
+    #expect(TerminalKeys.bytes(key) == bytes)
+}

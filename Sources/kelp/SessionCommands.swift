@@ -66,6 +66,17 @@ extension Main {
             guard args.count >= 2 else { fail("terminal send <session> <text>") }
             let id = try await session(c, args[0])
             show(try await c.call(SessionSend(id: id, text: args.dropFirst().joined(separator: " "), enter: enter)))
+        case ("terminal", "key"):   // Each key a write of its own, so an Esc isn't read with the next key as Alt.
+            guard args.count >= 2 else { misuse(cmd, sub) }
+            let keys = args.dropFirst().map { ($0, TerminalKeys.bytes($0)) }
+            if let unknown = keys.first(where: { $0.1 == nil }) {
+                misuse("no key “\(unknown.0)”", Usage(cmd)?.text ?? "")
+            }
+            let id = try await session(c, args[0])
+            for (_, bytes) in keys {
+                _ = try await c.call(SessionWrite(id: id, base64: Data((bytes ?? "").utf8).base64EncodedString()))
+                try await Task.sleep(for: .milliseconds(50))
+            }
         case ("session", "restart"):
             show(
                 try .from(try await c.call(SessionRestart(id: try await session(c, args.first ?? "")))))

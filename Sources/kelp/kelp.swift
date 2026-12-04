@@ -5,7 +5,8 @@ import Foundation
 let usage = """
     usage: kelp <command>                  JSON is on one line when it isn't for a terminal. Exits 2 for a command
                                            line it can't read, 3 for no such session, workspace or command, or more than
-                                           one: with what it could be
+                                           one: with what it could be. A <session> is its id, the start of it, or
+                                           its title
       status                               repos, worktrees and sessions at a glance
       repo add [path] [--init | --no-git] | repo list
                                            a folder outside a repository needs one: git init it, or add it without git
@@ -28,6 +29,8 @@ let usage = """
       why <session> [--all]                its status, where that came from (a hook, the program, the screen)
                                            and the last changes and hooks that led there
       terminal list [--all] | read <session> [bytes] | send <session> <text> [--no-enter]
+      terminal key <session> <key>…        keys by name: esc enter tab up down left right home end pageup pagedown
+                                           backspace delete space shift+tab, ctrl+c (a letter), alt+…, or a character
       diff [--source unstaged|staged|all|branch]
       commit <msg>                         commit every change in this workspace (the user's)
       merge|push                           the workspace's branch: into the project's base branch, or to its remote
@@ -370,13 +373,27 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
         }
     }
 
-    /// Returns a session's full id, given the id or a unique prefix of it (as `kelp status` prints it).
-    static func session(_ client: RPCClient, _ prefix: String) async throws -> String {
-        guard !prefix.isEmpty else { fail("id required") }
+    /// Returns a session's full id, given the id, its title (`kelp wait tests`, any case) or a unique prefix of its id
+    /// (as `kelp status` prints it). A title is looked for first among the running sessions of the caller's workspace,
+    /// then among all; one several have there is one to name by id, and they are listed. Never a position, which
+    /// changes under you.
+    static func session(_ client: RPCClient, _ target: String) async throws -> String {
+        guard !target.isEmpty else { fail("id required") }
         let all = try await client.call(SessionList())
-        return unique(prefix, among: all.map(\.id), "session") { id in
+        func row(_ id: String) -> String {
             all.first { $0.id == id }.map { "\($0.displayTitle) · \($0.status.rawValue)" } ?? ""
         }
+        if all.contains(where: { $0.id == target }) { return target }
+        let titled = all.filter { $0.title.caseInsensitiveCompare(target) == .orderedSame }
+        if titled.count == 1 { return titled[0].id }
+        if titled.count > 1 {
+            let here = try await worktreeHere(client)?.id
+            let near = titled.filter { here != nil && $0.worktreeId == here && $0.status != .exited }
+            if near.count == 1 { return near[0].id }
+            notFound(
+                "“\(target)” is the title of more than one session", titled.map { "\($0.id.prefix(8))  \(row($0.id))" })
+        }
+        return unique(target, among: all.map(\.id), "session", row: row)
     }
 
     /// Returns a workspace's full id, given the id or a unique prefix of it.
