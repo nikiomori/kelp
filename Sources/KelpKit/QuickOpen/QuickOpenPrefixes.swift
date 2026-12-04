@@ -194,22 +194,6 @@ extension QuickOpen {
         }
     }
 
-    struct Match: Sendable { let title: String, command: Bool }
-    static func key(_ it: Item) -> Match { Match(title: it.title, command: it.kind == "Command") }
-    /// Returns the 200 best matches for `q`, best first, as indices into `items` and then `files` (counted on from
-    /// `items.count`). Files match by fuzzy path. Everything else matches by the words of its title, so "them" finds
-    /// Color Theme, not random letters.
-    nonisolated static func best(_ items: [Match], _ query: String, files: [ProjectFiles.FuzzyPath] = []) -> [Int] {
-        let fq = ProjectFiles.fuzzyQuery(query)
-        var scored = items.indices.compactMap { index in
-            wordScore(items[index].title, query).map { (index, $0 + (items[index].command ? 2 : 0)) }
-        }
-        for (i, fuzzy) in files.enumerated() {
-            if let score = ProjectFiles.fuzzyScore(fuzzy, fq) { scored.append((items.count + i, score)) }
-        }
-        return scored.sorted { $0.1 > $1.1 }.prefix(200).map(\.0)
-    }
-
     /// Scores a title. It matches when it contains the query, or when each query word starts a word of the title.
     nonisolated static func wordScore(_ title: String, _ query: String) -> Int? {
         let name = title.lowercased(), typed = query.lowercased().trimmingCharacters(in: .whitespaces)
