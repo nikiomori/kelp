@@ -113,6 +113,13 @@ extension QuickOpen {
         all = items
     }
 
+    /// Returns the shortcut of a menu item. An uppercase key equivalent means ⇧ too.
+    static func shortcut(_ menuItem: NSMenuItem) -> String {
+        var mods = KeySpec.Modifiers(menuItem.keyEquivalentModifierMask)
+        if menuItem.keyEquivalent != menuItem.keyEquivalent.lowercased() { mods.insert(.shift) }
+        return KeyBindings.display(KeySpec(key: menuItem.keyEquivalent, mods: mods))
+    }
+
     /// Returns the item for the file at `index` in `files`.
     func fileItem(_ index: Int) -> Item {
         let app = self.app, path = files.paths[index], full = files.root + "/" + path

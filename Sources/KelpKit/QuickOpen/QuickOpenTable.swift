@@ -14,16 +14,7 @@ extension QuickOpen {
             return true
         case #selector(NSResponder.insertNewline(_:)):
             let split = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
-            // ↩ right after typing picks from what was typed, once that is scored or read (symbols, a built-in's list).
-            let pending = [scoring, symbolLoad, prefixedLoad].compactMap { $0 }
-            if !pending.isEmpty {
-                Task {
-                    for task in pending { await task.value }
-                    choose(split: split)
-                }
-            } else {
-                choose(split: split)
-            }
+            whenListed { [weak self] in self?.choose(split: split) }
             return true
         case #selector(NSResponder.deleteBackward(_:))
         where commandsOnly && choosing == nil && field.stringValue.isEmpty:
@@ -50,6 +41,30 @@ extension QuickOpen {
         table.scrollRowToVisible(row)
     }
     @objc func activate() { choose(split: false) }
+    /// Runs `pick` once what was typed is scored or read (symbols, a built-in's list), so ↩ right after typing picks
+    /// from it.
+    private func whenListed(_ pick: @escaping @MainActor () -> Void) {
+        let pending = [scoring, symbolLoad, prefixedLoad].compactMap { $0 }
+        guard !pending.isEmpty else { return pick() }
+        Task {
+            for task in pending { await task.value }
+            pick()
+        }
+    }
+    /// ⌘↩ does the selected row's other thing (`Item.alternate`), and on a row without one what ↩ does.
+    func chooseAlternate() -> Bool {
+        whenListed { [weak self] in
+            guard let self else { return }
+            let row = table.selectedRow
+            guard rows.indices.contains(row), case .item(let it) = rows[row], let other = it.alternate else {
+                return choose(split: false)
+            }
+            panel.floatAway()
+            NSApp.mainWindow?.makeKeyAndOrderFront(nil)
+            other()
+        }
+        return true
+    }
     private func spin(_ spinner: NSProgressIndicator, _ on: Bool) {
         spinner.isHidden = !on
         if on { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }

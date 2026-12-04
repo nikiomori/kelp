@@ -139,13 +139,13 @@ package struct QuickSection {
 /// The palette's window. ⌘1–⌘6 pick from the agents it lists before the main menu sees them (there they select tabs).
 final class QuickPanel: NSPanel {
     var onNumber: ((Int) -> Bool)?
+    /// ⌘↩, which the panel takes before the menus do (`QuickOpen.chooseAlternate`).
+    var onAlternate: (() -> Bool)?
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-            let number = Int(event.charactersIgnoringModifiers ?? ""),
-            (1...6).contains(number), onNumber?(number) == true
-        {
-            return true
-        }
+        let command = event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
+        let keys = event.charactersIgnoringModifiers ?? ""
+        if command, keys == "\r", onAlternate?() == true { return true }
+        if command, let number = Int(keys), (1...6).contains(number), onNumber?(number) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
 }
