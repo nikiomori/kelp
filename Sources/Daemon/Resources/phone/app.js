@@ -6,7 +6,7 @@ import { follow, tuneLens } from './js/glass.js';
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 // A tablet or a computer's browser: the list stays beside the agent, as Mail lays them out (app.css, the same width).
 const wide = matchMedia('(min-width: 768px)');
-// A keyboard with a pointer: Return sends, Shift-Return starts a new line.
+// A keyboard with a pointer: Return sends, Shift-Return starts a new line. ⌘Return sends from any keyboard.
 const keyboard = matchMedia('(pointer: fine)');
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
@@ -340,7 +340,7 @@ function route() {
     open = { id };
     $('a-reply').replaceChildren();
     $('send-error').textContent = '';
-    $('text').value = sessionStorage.getItem('draft:' + id) ?? '';
+    $('text').value = localStorage.getItem('draft:' + id) ?? '';
     screen('agent');
     grow();
     $('a-body').scrollTop = 0;
@@ -586,7 +586,7 @@ async function send(text, fromField) {
   try {
     await kelp.reply(id, text);
     if (sending.clearDraft) {
-      sessionStorage.removeItem('draft:' + id);
+      localStorage.removeItem('draft:' + id);
       if (open?.id === id) { $('text').value = ''; grow(); }
     }
   } catch (e) {
@@ -950,12 +950,13 @@ text.addEventListener('input', () => {
   grow();
   if (!open) return;
   if (sending?.id === open.id) sending.clearDraft = false;
-  if (text.value) sessionStorage.setItem('draft:' + open.id, text.value);
-  else sessionStorage.removeItem('draft:' + open.id);
+  // Kept on the phone, not for this visit only: a draft survives iOS closing the app.
+  if (text.value) localStorage.setItem('draft:' + open.id, text.value);
+  else localStorage.removeItem('draft:' + open.id);
 });
 $('send-form').addEventListener('submit', e => { e.preventDefault(); send(text.value, true); });
 text.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !keyboard.matches) return;
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !(keyboard.matches || e.metaKey)) return;
   e.preventDefault();
   $('send-form').requestSubmit();
 });
