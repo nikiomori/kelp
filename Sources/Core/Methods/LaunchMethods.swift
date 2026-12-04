@@ -63,16 +63,21 @@ public struct TmuxList: InternalMethod {
     public init(worktreeId: String) { self.worktreeId = worktreeId }
 }
 
-/// Restarts the same command in the same folder, resuming its conversation unless `resume` is false.
+/// Restarts the same command in the same folder, resuming its conversation unless `resume` is false. With `runAgain`,
+/// a terminal starts again and runs what Kelp's going down ended in it (`Session.runAgain`): the line typed, or the
+/// command the program said brings it back. That is refused for anything else, for `sudo`, and to agents.
 public struct SessionRestart: RPCMethod, LaunchOptions {
     public static let name = "session.restart"
     public typealias Result = Session
-    public var id: String, resume: Bool?
+    public var id: String, resume: Bool?, runAgain: Bool?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?
-    public init(id: String, resume: Bool? = nil, profile: String? = nil, openURLs: Bool? = nil) {
+    public init(
+        id: String, resume: Bool? = nil, profile: String? = nil, openURLs: Bool? = nil, runAgain: Bool? = nil
+    ) {
         self.id = id
         self.resume = resume
+        self.runAgain = runAgain
         self.profile = profile
         self.openURLs = openURLs
     }

@@ -22,11 +22,13 @@ extension EditorArea {
                 movedOut = true
                 continue
             }
-            // A session that ended while Kelp was closed (or was deleted) has nothing to show. One that ends now keeps
-            // its tab, which offers Restart. A lost connection keeps its tab too, because its agent still runs on the
-            // host; Reconnect reaches it, and closing the tab ends it.
+            // A session that ended while Kelp was closed (or was deleted) has nothing to show, unless it offers Run
+            // Again (`Session.runAgain`: what Kelp's going down cut short). One that ends now keeps its tab, which
+            // offers Restart. A lost connection keeps its tab too, because its agent still runs on the host; Reconnect
+            // reaches it, and closing the tab ends it.
             if !known.contains(sid)
-                || (!reconciledOnce && session?.status == .exited && session?.connectionLost != true)
+                || (!reconciledOnce && session?.status == .exited && session?.connectionLost != true
+                    && session?.runAgain == nil)
             {
                 contents[tab.id] = nil
                 layout.remove(tab.id)

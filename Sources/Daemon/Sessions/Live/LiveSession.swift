@@ -87,6 +87,7 @@ final class LiveSession: Sendable {
             record: record, manifest: manifest,
             pty: try PTY(argv: argv, cwd: record.cwd, env: env, cols: cols, rows: rows),
             historyDir: historyDir, callbacks: callbacks)
+        useShellKeys(env)
     }
 
     /// `pty` was started for this session, or taken over from the kelpd before this one (`Sessions.adopt`).
@@ -222,7 +223,7 @@ final class LiveSession: Sendable {
         st.logSize += chunk.count
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
-        let marked = st.readMarks(text, chunk)
+        let marked = readShell(text, chunk, &st)
         // The chunk without escapes, once, for the two readers that want it.
         let plain = st.interruptArmed != nil || (!st.sawURL && st.wantsURL) ? StatusDetector.stripANSI(text) : ""
         if let arm = st.interruptArmed { st.interruptArmed = (arm.at, String((arm.seen + plain).suffix(4000))) }

@@ -23,12 +23,13 @@ package struct AgentActions {
         }
     }
 
-    /// Runs the same command again in the same tab, and resumes the conversation when the agent supports it.
-    package func restart(_ sid: String) {
+    /// Runs the same command again in the same tab, and resumes the conversation when the agent supports it. With
+    /// `runAgain`, a terminal starts again and runs what Kelp's going down ended in it (`Session.runAgain`).
+    package func restart(_ sid: String, runAgain: Bool = false) {
         Task {
             guard app.restarting.insert(sid).inserted else { return }   // ignores a second click while it restarts
             defer { app.restarting.remove(sid) }   // the old session's tab is kept for the new one
-            guard let session = await app.call(SessionRestart(id: sid)) else { return }
+            guard let session = await app.call(SessionRestart(id: sid, runAgain: runAgain ? true : nil)) else { return }
             app.sessions.removeAll { $0.id == sid }
             app.upsert(session)
             app.workbench.replace(session: sid, with: session.id, workspace: session.worktreeId)

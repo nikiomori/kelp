@@ -26,6 +26,7 @@ enum Interruptions {
     /// crash, and is marked cut short; a daemon that stopped marked its agents itself (`markWorking`).
     static func settle(_ session: inout Session, _ manifests: [AgentManifest], root: URL) {
         if cutShort(session, manifests) { interrupt(&session, at: lastHeard(session, root: root)) }
+        cutRunning(&session, at: lastHeard(session, root: root))
         session.status = Sessions.resumable(session, manifests) ? .paused : .exited
         session.progress = nil
     }
@@ -37,10 +38,26 @@ enum Interruptions {
             ?? session.statusAt ?? session.createdAt
     }
 
-    /// Marks the agents at work as cut short, before the daemon stops them all (`Daemon.stop`).
+    /// Marks the agents at work as cut short, and the commands terminals run, before the daemon stops them all
+    /// (`Daemon.stop`).
     static func markWorking(_ live: [LiveSession], _ manifests: [AgentManifest]) {
         let now = Date()
         for ls in live where cutShort(ls.snapshot, manifests) { _ = ls.update { interrupt(&$0, at: now) } }
+        for ls in live where ls.snapshot.isTerminal { _ = ls.update { cutRunning(&$0, at: now, endedWithin: grace) } }
+    }
+
+    /// How long before Kelp goes down a command may have ended and still count as ended by it: at a shutdown, every
+    /// program is told to stop, some a moment before Kelp.
+    static let grace: TimeInterval = 2
+
+    /// Marks the command a terminal runs in front as ended by Kelp's going down at `at` (`ShellCommand.cut`), which
+    /// Run Again offers; with `endedWithin`, also one that ended that long before.
+    static func cutRunning(_ session: inout Session, at: Date, endedWithin: TimeInterval = 0) {
+        guard session.isTerminal, var command = session.shellCommand, command.cut == nil,
+            command.ended.map({ at.timeIntervalSince($0) < endedWithin }) ?? true
+        else { return }
+        command.cut = at
+        session.shellCommand = command
     }
 
     /// Has every interrupted agent go on, oldest first, one at a time with `gap` between them, as a new daemon starts

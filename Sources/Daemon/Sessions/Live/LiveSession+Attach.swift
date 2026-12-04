@@ -91,6 +91,7 @@ extension LiveSession {
         status: Handover.Status? = nil
     ) {
         let history = bytes > 0 ? Data(tail: bytes, of: logURL) ?? Data() : Data()
+        readShellKeys()
         state.withLock { st in
             st.pendingPrompts = pending.map { ($0.text, $0.draft, $0.paste) }
             st.reports = reports

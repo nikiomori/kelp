@@ -78,6 +78,7 @@ import Testing
                 "said as off, it starts"
             ),
             (own, SessionRestart(id: kid.id, openURLs: true), false, "nor a child it restarts"),
+            (own, SessionRestart(id: kid.id, runAgain: true), false, "and Run Again is the user's click alone"),
             (own, SessionHandoff(id: kid.id, openURLs: true), false, "or hands off"),
             (.detached, SessionCreate(cwd: "/tmp", command: "cat", openURLs: true), false, "from nowhere, the same"),
             (

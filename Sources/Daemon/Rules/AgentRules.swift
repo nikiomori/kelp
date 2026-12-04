@@ -146,6 +146,11 @@ private struct FenceCheck {
                 "A page that opens by itself (`openURLs`) is logged in as the user: leave it out, and open what the "
                     + "session serves with `kelp browser open <url>`, which gives it cookies of its own.")
         }
+        // Run Again runs what the user ran, on the user's click only.
+        if (method as? SessionRestart)?.runAgain == true {
+            throw RPCError.refused(
+                "Run Again is the user's alone: restart without `runAgain`, then send the command.")
+        }
         // A typed agent's own session is the user's terminal it was typed into. The agent may name that session as
         // anything in it would (a child's parent, its reports, its tab), but it neither types into it nor acts on it
         // (Stop, Restart, a question there).

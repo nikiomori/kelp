@@ -31,18 +31,20 @@ extension LiveSession.State {
         return probe
     }
 
-    /// Reads the shell's OSC 133 marks. Kelp's own say which command runs and how it ended (`ShellCommand`); any prompt
-    /// ends what a program there said of its work (OSC 7501's working and blocked, a progress bar), as the program is
-    /// gone. Returns whether the record changed.
+    /// Reads the shell's OSC 133 marks. Kelp's own (tagged `marksTag`) say which command runs, in which folder, and
+    /// how it ended (`ShellCommand`); any prompt ends what a program there said of its work (OSC 7501's working and
+    /// blocked, a progress bar), as the program is gone. Returns whether the record changed.
     @discardableResult
     mutating func readMarks(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
         guard data.range(of: Data(ShellMarks.prefix.utf8)) != nil || !marksCarry.isEmpty else { return false }
         let before = (record.shellCommand, record.unread, record.progress, record.subagents)
-        for (mark, kelp) in ShellMarks.scan(text, carry: &marksCarry) {
+        for (mark, aid) in ShellMarks.scan(text, carry: &marksCarry) {
+            let kelp = aid != nil && aid == marksTag
             switch mark {
             case .prompt: promptBack()
-            case .command(let line) where kelp:
-                record.shellCommand = ShellCommand(line: line ?? "", started: now)
+            case .command(let line, let dir) where kelp:
+                record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
+                if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
                 commandDue = now + ShellCommand.long
             case .ended(let exit) where kelp:
@@ -56,6 +58,15 @@ extension LiveSession.State {
             }
         }
         return before != (record.shellCommand, record.unread, record.progress, record.subagents)
+    }
+
+    /// Run Again's line started the program: it is recorded as the program's own arguments, as the bar shows them, and
+    /// they stay its way back (a new one it says replaces them), so running it again never reads them as shell text.
+    private mutating func ranAgain(_ command: ResumeCommand, at now: Date) {
+        againTyped = nil
+        record.shellCommand?.line = RunAgain.argv(command).shown
+        record.resume = command
+        record.resume?.at = now
     }
 
     /// Shows the running command on its tab once it has run `ShellCommand.long` seconds. Returns whether it did.

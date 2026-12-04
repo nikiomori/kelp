@@ -17,7 +17,9 @@ final class PaneView: NSView {
     private let restartButton = NSButton()
     /// The bar that says the session stopped and offers what to do about it. It sits under the output, so it covers
     /// none of it, and it has no height while the session runs.
-    private lazy var endedBar = Bar.foot([endedLabel], [restartButton, closeButton])
+    private lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
+    private lazy var runAgainButton = NSButton.primary(
+        NSButton(title: String(localized: "Run Again"), target: self, action: #selector(runAgainTapped)))
     private lazy var closeButton = NSButton(
         title: String(localized: "Close"), target: self, action: #selector(closeTapped))
     private let endedSlot = NSView()
@@ -162,7 +164,8 @@ final class PaneView: NSView {
         restartButton.title = String(localized: "Restart")
         restartButton.target = self
         restartButton.action = #selector(restartTapped)
-        for button in [restartButton, closeButton] {
+        endedLabel.lineBreakMode = .byTruncatingTail   // a long command line leaves the buttons their room
+        for button in [runAgainButton, restartButton, closeButton] {
             button.bezelStyle = .push
             button.controlSize = .small
         }
@@ -238,11 +241,13 @@ final class PaneView: NSView {
         }
         // When the connection is lost (Session.connectionLost), the agent still runs in tmux on the host, and
         // Reconnect attaches to it again.
-        let lost = session?.connectionLost == true
+        let lost = session?.connectionLost == true, again = paused || lost ? nil : session.flatMap(Self.endedWords)
         endedLabel.stringValue =
             paused
             ? Self.pausedWords(session)
-            : lost ? String(localized: "Connection lost") : String(localized: "Session ended")
+            : lost ? String(localized: "Connection lost") : again ?? String(localized: "Session ended")
+        runAgainButton.isHidden = again == nil
+        restartButton.isHidden = again != nil
         restartButton.title =
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
     }

@@ -146,13 +146,22 @@ extension SessionKill: Handled {
         let before = try sessions.store.session(id)
         try sessions.wakeLocks.withLock(id) {
             if let ls = sessions.existing(id) {
-                _ = ls.update { $0.tmux = nil }
+                _ = ls.update {
+                    $0.tmux = nil
+                    $0.resume = nil   // closed on purpose: no way back
+                }
                 ls.pty.terminate()
             } else if try sessions.store.session(id)?.status == .paused {
                 try sessions.edit(id, held: true) { $0.status = .exited }
             }   // don't wake just to kill
         }
         guard let before else { return Done() }
+        if before.status == .exited, before.resume != nil || before.shellCommand?.cut != nil {
+            try sessions.edit(id) {   // an ended terminal closed on purpose: nothing to run again
+                $0.resume = nil
+                $0.shellCommand?.cut = nil
+            }
+        }
         sessions.endOwnTmux(before)
         if before.tmux != nil { try sessions.edit(id) { $0.tmux = nil } }
         return Done()

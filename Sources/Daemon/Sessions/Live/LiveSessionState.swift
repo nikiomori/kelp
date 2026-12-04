@@ -87,7 +87,14 @@ extension LiveSession {
         var ended = false
 
         // What the output says.
-        var oscCarry = "", titleCarry = "", marksCarry = "", lastTopic: String?
+        var oscCarry = "", titleCarry = "", marksCarry = "", resumeCarry = "", lastTopic: String?
+        /// A terminal's own tag on its shell's marks (`ShellMarks.tagVariable`) and its token for programs' ways back
+        /// (`ProgramResume`); nil for any other session.
+        var marksTag: String?, resumeToken: String?
+        /// The time of the last way back taken from each program (`readResume`).
+        var resumeTimes: [Int32: Int] = [:]
+        /// The line Run Again typed for a program's way back, and that way back: the command it starts is the program.
+        var againTyped: (line: String, command: ResumeCommand)?
         /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
         /// or ended (`commandRanLong`).
         var commandDue: Date?

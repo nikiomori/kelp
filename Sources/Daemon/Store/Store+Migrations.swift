@@ -323,6 +323,9 @@ extension Store {
         migrator.registerMigration("session.shellCommand") { db in   // a terminal's command (`Session.shellCommand`)
             try db.alter(table: "session") { t in t.add(column: "shellCommand", .text) }
         }
+        migrator.registerMigration("session.resume") { db in   // a program's way back (`Session.resume`)
+            try db.alter(table: "session") { t in t.add(column: "resume", .text) }
+        }
         return migrator
     }
 }
