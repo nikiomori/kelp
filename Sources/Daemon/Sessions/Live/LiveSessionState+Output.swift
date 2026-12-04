@@ -108,6 +108,7 @@ extension LiveSession.State {
     private mutating func promptBack() {
         guard !hooked else { return }
         record.progress = nil
+        record.reportedBy = nil
         record.subagents = nil
         record.subagentTasks = nil
         if [.working, .waiting].contains(detector.status) {

@@ -51,6 +51,8 @@ extension Session {
         let title = displayTitle.lowercased()
         return [words, step.what].contains { $0.lowercased() == title } ? nil : words
     }
+    /// "Reported by codex": the program that says itself how the session is doing (`reportedBy`), on its hover card.
+    var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.
     package var workingElsewhere: String? {
         guard let dir = workDir else { return nil }

@@ -85,6 +85,9 @@ struct CardView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let reporter = agent.reporterLine {
+                        Text(reporter).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     if let elsewhere = agent.workingElsewhere {
                         Text(elsewhere).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
                             .truncationMode(.middle)

@@ -183,6 +183,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// What the agent's tool does now (`SessionStep`), from its hooks: the last tool of its own that started, kept
     /// until the next one. nil before its first tool, for a tool Kelp has no words for, and once it stops working.
     public var step: SessionStep?
+    /// The program that reports this session's status itself, by the id it gives (OSC 7501's `app`, "codex"). nil when
+    /// none named itself, and once its prompt comes back.
+    public var reportedBy: String?
     /// The plan limit that stopped the agent. It goes back to nil once the agent does anything else.
     public var limitHit: LimitHit?
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it

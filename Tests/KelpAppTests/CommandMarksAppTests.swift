@@ -94,3 +94,11 @@ func aLongCommandsEndIsToldOnce(old: Session, new: Session, ends: Bool) {
         #expect(rig.app.extensions.command(id)?.enabled?() == false)
     }
 }
+
+/// The hover card says which program reports a session's status, when one named itself.
+@Test func aSessionsCardNamesTheProgramThatReports() {
+    var s = Session(cwd: "/", command: "zsh", agent: Session.shellAgent)
+    #expect(s.reporterLine == nil)
+    s.reportedBy = "codex"
+    #expect(s.reporterLine == "Reported by codex")
+}

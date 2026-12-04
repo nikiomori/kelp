@@ -391,6 +391,10 @@ func hooklessCodex() throws -> AgentManifest {
             == .report(.init(id: "a1", state: "working", title: "Count")))
     #expect(ProgramStatus.parse("state=working:progress=140") == .report(.init(state: "working", progress: 100)))
     #expect(ProgramStatus.parse("state=done:progress=40") == .report(.init(state: "done")))   // only work in progress has one
+    // Only the protocol's kinds count; `app` is an id, kept as sent.
+    #expect(ProgramStatus.parse("state=blocked:kind=sudo") == .report(.init(state: "blocked")))
+    #expect(ProgramStatus.parse("state=working:app=codex") == .report(.init(state: "working", app: "codex")))
+    #expect(ProgramStatus.parse("state=working:app=a\u{202E}b") == .report(.init(state: "working")))
     // ConEmu's bar: a percent, gone (0), indeterminate (3); one cut off at the end of a read is left out.
     #expect(
         ProgramStatus.conEmuProgress("a\u{1B}]9;4;1;42\u{07}b\u{1B}]9;4;0;0\u{1B}\\c\u{1B}]9;4;3;\u{07}\u{1B}]9;4;1;5")

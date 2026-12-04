@@ -9,7 +9,7 @@ extension LiveSession.State {
     mutating func apply(_ report: ProgramStatus.Report) {
         spoke()
         if report.state == "blocked" { menuID = UUID() }
-        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10)
+        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
         // Hooks on a host say nothing of a turn but its state, so a new one has to clear what the last one left.
         let fresh =
@@ -27,8 +27,9 @@ extension LiveSession.State {
                     "tool_input": hook["tool_input"] ?? .null, "cwd": hook["cwd"] ?? .null
                 ])
             }
-        let msg = report.msg ?? failed ?? asked.map(Hooks.permissionAsk)
+        let msg = report.msg ?? failed ?? asked.map(Hooks.permissionAsk) ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
+        if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil { record.choices = asked.flatMap(Hooks.choices) }
         record.progress = report.progress
         // After /clear or /resume on a host, the conversation a wake brings back is the one the agent is in now
