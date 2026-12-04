@@ -3,7 +3,7 @@ import Core
 import SwiftUI
 import WorkbenchKit
 
-/// Dragging rows among their siblings, and folders in from Finder.
+/// Dragging rows among their siblings, folders in from Finder, and files into an agent.
 extension SidebarController {
     // MARK: dragging: rows among their own, folders from Finder
 
@@ -53,6 +53,21 @@ extension SidebarController {
             as? [URL] ?? []
         return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }.map(\.path)
     }
+    /// The agent on row `row`, whose row a held file opens (`SidebarOutline.springs`).
+    func agent(atRow row: Int) -> String? {
+        guard case .agent(let id)? = (outline.item(atRow: row) as? Node)?.kind else { return nil }
+        return id
+    }
+    /// The agent's row a file is over and the group with its tab in front, once its row sprang it open (or it already
+    /// was): the file dropped there lands as on its pane, so the agent types the path.
+    private func agentDrop(_ info: NSDraggingInfo) -> (node: Node, group: GroupView)? {
+        guard info.draggingPasteboard.types?.contains(Self.rowType) != true else { return nil }
+        let row = outline.row(at: outline.convert(info.draggingLocation, from: nil))
+        guard let id = agent(atRow: row), let node = outline.item(atRow: row) as? Node,
+            let group = app.workbench.editor?.front(session: id)
+        else { return nil }
+        return (node, group)
+    }
     func outlineView(
         _ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?,
         proposedChildIndex index: Int
@@ -61,6 +76,10 @@ extension SidebarController {
             guard let drop = move(info) else { return [] }
             outlineView.setDropItem(drop.parent, dropChildIndex: drop.index)
             return .move
+        }
+        if let drop = agentDrop(info) {
+            outlineView.setDropItem(drop.node, dropChildIndex: NSOutlineViewDropOnItemIndex)   // on the agent's row
+            return .copy
         }
         guard !Self.folders(info).isEmpty else { return [] }
         outlineView.setDropItem(nil, dropChildIndex: NSOutlineViewDropOnItemIndex)   // the whole list, not a row
@@ -77,6 +96,7 @@ extension SidebarController {
             app.reorder(rows.compactMap(\.id))
             return true
         }
+        if let drop = agentDrop(info) { return drop.group.drop(info, inFront: true) }
         let folders = Self.folders(info)
         for folder in folders { app.workbench.addProject(path: folder) }
         return !folders.isEmpty

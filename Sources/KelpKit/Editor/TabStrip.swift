@@ -36,6 +36,8 @@ final class TabStrip: NSView {
     var onCloseOthers: ((String) -> Void)?
     var onMenu: ((String) -> NSMenu?)?
     var onDropTab: ((String, Int) -> Void)?   // tab id, index in this strip
+    /// A file dropped on one of the tabs, and whether that tab is in front (`GroupView.drop`).
+    var onDropFile: ((NSDraggingInfo, Bool) -> Bool)?
     var addMenu: (() -> NSMenu)?
     var onNewAgent: (() -> Void)?
     var onUnzoom: (() -> Void)?

@@ -1,4 +1,4 @@
-// Tabs dropped between tabs: where the insertion mark goes and which index a drop lands at.
+// Tabs dropped between tabs: where the insertion mark goes and which index a drop lands at. Files held over a tab.
 import AppKit
 import Core
 import DesignKit
@@ -42,4 +42,32 @@ extension TabStrip {
         onDropTab?(id, index(at: sender.draggingLocation))
         return true
     }
+}
+
+/// A file held over a tab brings it forward, as Finder's folders spring open: macOS's own spring-loading, its delay as
+/// the Mac is set, a Force Touch at once. Dropped on the tab in front, the file lands as on its pane (an agent types
+/// the path); on another tab, as on the group, where it opens (`GroupView.drop`).
+extension TabButton: NSSpringLoadingDestination {
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if dropHint.superview !== self { addSubview(dropHint) }
+        dropHint.layer?.cornerRadius = layer?.cornerRadius ?? Metrics.radiusSM   // the tab's capsule
+        dropHint.show(bounds)
+        return .copy
+    }
+    override func draggingExited(_ sender: NSDraggingInfo?) { dropHint.hide() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { dropHint.hide() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropHint.hide()
+        return strip?.onDropFile?(sender, selected) ?? false
+    }
+
+    func springLoadingEntered(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+        selected ? .disabled : .enabled
+    }
+    func springLoadingActivated(_ activated: Bool, draggingInfo: NSDraggingInfo) {
+        if activated, let id = item?.id { strip?.onSelect?(id) }
+    }
+    /// The tab shows the drop's look all the while a file is over it, so the system's blink before it opens isn't
+    /// drawn: it would be a flicker.
+    func springLoadingHighlightChanged(_ draggingInfo: NSDraggingInfo) {}
 }
