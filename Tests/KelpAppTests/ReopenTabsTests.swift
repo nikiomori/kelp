@@ -10,6 +10,30 @@ import WorkbenchKit
 @testable import KelpKit
 
 extension OneAtATime {
+    /// A tab chosen in the workspace on screen is a place Back goes to: after a file opens from the agent's tab, Back
+    /// goes to the first tab. A tab an agent puts beside yours, and a tab chosen in a workspace that isn't on screen,
+    /// aren't noted.
+    @Test func aTabChosenOnScreenIsAPlaceBackGoesTo() async throws {
+        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"])
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()
+        let bench = rig.app.workbench, ws = rig.workspace.id
+        bench.workspaceId = ws
+        let area = EditorArea(app: rig.app, workspaceId: ws)
+        area.arrangedByHand()
+        let uris = [TabURI.file(rig.repo + "/a.txt"), TabURI.file(rig.repo + "/b.txt")]
+        uris.forEach { area.open($0) }
+        let tabs = try uris.map { uri in try #require(area.layout.tab(uri: uri)?.id) }
+        #expect(Array(bench.history.places.suffix(2)) == tabs.map { .init(ws, tab: $0) })
+        #expect(bench.visit(-1).map { bench.history.places[$0] } == .init(ws, tab: tabs[0]))
+        area.showAside(TabURI.file(rig.repo + "/c.txt"), split: .right)
+        #expect(bench.history.places.last == .init(ws, tab: tabs[1]))
+        bench.workspaceId = nil
+        area.select(tabs[0])
+        #expect(bench.history.places.last == .init(ws, tab: tabs[1]))
+    }
+
     /// A file comes back in its place, at the line it was on, and only once.
     @Test func aClosedFileComesBackInItsPlaceAtItsLine() async throws {
         let rig = try await AppRig(files: ["a.txt": "1\n2\n3\n4\n", "b.txt": "b\n"])

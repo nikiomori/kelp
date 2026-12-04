@@ -15,6 +15,8 @@ extension EditorArea {
         layout.focused = group.groupId
         if let old { refreshGroup(old) }
         refreshGroup(group.groupId)
+        // A click into another pane brings its tab to the front, which Back comes back to.
+        if let tab = layout.focusedGroup?.selectedTab?.id { app.workbench.chose(tab: tab, in: workspaceId) }
     }
 
     func focusSelected() {

@@ -13,7 +13,10 @@ extension EditorArea {
         let old = layout.focused
         layout.select(tab)
         if let old, old != layout.focused { refreshGroup(old) }
-        if let gid = layout.group(of: tab) { refreshGroup(gid) }
+        if let gid = layout.group(of: tab) {
+            refreshGroup(gid)
+            app.workbench.chose(tab: tab, in: workspaceId)   // Back comes here
+        }
         if focus { focusSelected() }
     }
 
@@ -112,8 +115,10 @@ extension EditorArea {
     func showAside(_ uri: String, split: SplitDirection? = nil, reuse: Bool = true) -> TabRef? {
         let typing = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         let yours = layout.focusedGroup?.selectedTab?.id
+        let noted = app.workbench.history
         let tab = open(uri, split: split, focus: false, reuse: reuse)
         if let yours, let gid = layout.group(of: yours), layout.groups[gid]?.selected == yours, gid != layout.focused {
+            app.workbench.history = noted   // you didn't choose the tab beside yours: Back doesn't go to it
             let shown = layout.focused
             layout.focused = gid
             shown.map(refreshGroup)
