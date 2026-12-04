@@ -19,7 +19,10 @@ enum PhoneAgent {
     ) -> [String: JSONValue] {
         let waiting = session.status == .waiting
         var ask: [String: JSONValue] = ["kind": .string("question"), "text": .string(session.summary)]
-        if let questionId, session.asksPermission {
+        if let choices = session.choices, !choices.isEmpty {
+            // One question with one answer to pick: its answers are buttons, as on Kelp's own banner.
+            ask["choices"] = .array(choices.map(JSONValue.string))
+        } else if let questionId, session.asksPermission {
             ask["kind"] = .string("permission")
             ask["id"] = .string(questionId.uuidString)
         }
@@ -31,7 +34,7 @@ enum PhoneAgent {
             "status": .string(session.status.rawValue), "statusAt": iso(session.statusAt),
             "unread": .bool(session.unread), "summary": .string(session.summary),
             // The page offers Allow / Deny only for a permission question whose text is shown whole, as Kelp's own
-            // banner does. The user answers any other question with text.
+            // banner does, and a question's answers where it lists them. The user answers any other question with text.
             "ask": waiting ? .object(ask) : .null,
             "running": session.running.map(JSONValue.string) ?? .null,
             "progress": session.progress.map(JSONValue.int) ?? .null,

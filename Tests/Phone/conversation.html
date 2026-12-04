@@ -16,7 +16,9 @@ export const list = async () => ({ agents: window.rows });
 export const read = id => new Promise(resolve => window.marks.push({ id, resolve }));
 export const get = (id, signal, seen) => new Promise((resolve, reject) => window.reads.push({ id, signal, seen, resolve, reject }));
 export const reply = (id, text) => new Promise((resolve, reject) => window.replies.push({ id, text, resolve, reject }));
-export const replyNodes = text => [text || ''];
+export const choose = (id, answer, question) => new Promise(resolve => window.chosen.push({ id, answer, question, resolve }));
+// "$ <command>" stands for a code block, as md.js makes one.
+export const replyNodes = text => text?.startsWith('$ ') ? [Object.assign(document.createElement('pre'), { textContent: text.slice(2) })] : [text || ''];
 export const photo = (id, bytes) => new Promise((resolve, reject) => { window.photos.push({ id, bytes, resolve, reject }); window.onPhoto(); });
 </script>
 <script type="module">
@@ -370,6 +372,88 @@ async function run() {
   reads.at(-1).resolve({ ...omp, turns: [{ role: 'agent', text: 'OMP answer' }] });
   await settle();
   check(transcript.textContent.endsWith('OMP answer'), 'The open OMP chat should show its new answer');
+
+  // A one-pick question: its answers are buttons, the first in the accent, and a tap answers with its label.
+  window.chosen = [];
+  const asking = {
+    ...codex, id: 'asks', agent: 'claude', status: 'waiting',
+    ask: { kind: 'question', text: 'Where should the cache live?', choices: ['Redis', 'SQLite', 'In memory'] },
+  };
+  event(asking);
+  await select(asking.id);
+  reads.at(-1).resolve({ ...asking, turns });
+  await settle();
+  const picks = [...document.querySelectorAll('#a-choices button')];
+  check(!document.getElementById('a-choices').hidden && picks.map(b => b.textContent).join() === 'Redis,SQLite,In memory'
+    && picks[0].classList.contains('primary') && !picks[1].classList.contains('primary'),
+    'A question should list its answers as buttons, the first in the accent');
+  check(!document.getElementById('a-choices').textContent.includes('undefined'), 'Answers without a note should show nothing else');
+  check(field.placeholder === (ru ? 'Или напишите ответ' : 'Or type an answer'), 'Typing should still answer a question');
+  picks[1].click();
+  check(chosen.length === 1 && chosen[0].answer === 'SQLite' && chosen[0].question === asking.ask.text,
+    'A tap should answer with its label');
+  check(document.querySelector('#a-choices button').disabled, 'The answers should rest while one is on its way');
+  chosen[0].resolve({ ok: false });
+  await settle();
+  check(document.querySelector('#a-choices .note')?.textContent && !document.querySelector('#a-choices button').disabled,
+    'A question that changed should say so beside its answers');
+  event({ ...asking, ask: { kind: 'question', text: 'CSV or JSON?' } });
+  check(document.getElementById('a-choices').hidden && field.placeholder === (ru ? 'Ответить' : 'Answer'),
+    'A question without answers is answered by typing alone');
+
+  // Scrolled up, the new turns show as "↓ N new"; a tap goes down to them, and the end reads them.
+  const pill = document.getElementById('a-new');
+  scroller.scrollTop = 0;
+  advance(1);
+  event({ ...asking, ask: null, status: 'working', statusAt: '2026-01-01T00:02:00Z' });
+  const more = [...turns, { role: 'agent', text: 'One' }, { role: 'agent', text: '$ make test' }];
+  reads.at(-1).resolve({ ...asking, turns: more });
+  await settle();
+  check(!pill.hidden && pill.textContent === (ru ? '↓ 2 новых' : '↓ 2 new') && scroller.scrollTop === 0,
+    `Two new turns below a reader who scrolled up should be counted (${pill.textContent})`);
+  const card = document.getElementById('a-card').getBoundingClientRect(), floats = pill.getBoundingClientRect();
+  check(getComputedStyle(pill).position === 'absolute' && Math.abs(floats.left - card.left - (card.right - floats.right)) <= 1,
+    `The pill should float centred over the conversation (${getComputedStyle(pill).position}, ${floats.left}–${floats.right} in ${card.left}–${card.right})`);
+  scroller.scrollTo = ({ top }) => { scroller.scrollTop = top; };   // at once: a headless browser never animates it
+  pill.click();
+  scroller.dispatchEvent(new Event('scroll'));
+  check(atEnd() && pill.hidden, 'The pill should take the reader to the end and go');
+  advance(1);
+  event({ ...asking, ask: null, status: 'working', statusAt: '2026-01-01T00:03:00Z' });
+  reads.at(-1).resolve({ ...asking, turns: [...more, { role: 'agent', text: 'Three' }] });
+  await settle();
+  check(pill.hidden && atEnd(), 'A reader at the end follows new turns, with no pill');
+
+  // Copy on a code block, and on the command a permission asks about.
+  const copied = [];
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { copied.push(text); } } });
+  const copy = document.querySelector('#a-reply .code > button.copy');
+  check(copy?.textContent === (ru ? 'Скопировать' : 'Copy'), 'A code block should have Copy');
+  copy.click();
+  event({ ...asking, status: 'waiting', ask: { kind: 'permission', id: 'q1', text: 'Allow npm run build?' } });
+  const askCopy = document.getElementById('a-ask-copy');
+  check(!askCopy.hidden, 'The command a permission asks about should have Copy');
+  const command = document.getElementById('a-ask-text'), room = command.getBoundingClientRect();
+  check(askCopy.getBoundingClientRect().left >= room.right - parseFloat(getComputedStyle(command).paddingRight),
+    'Copy should sit beside the command, not over its end');
+  askCopy.click();
+  await settle();
+  check(copied.join('|') === 'make test|npm run build', `Copy should take the code and the command (${copied.join('|')})`);
+
+  // An agent Kelp can't read says so; one with nothing in it yet is an empty page.
+  const other2 = { ...codex, id: 'aider', agent: 'aider', status: 'idle' };
+  event(other2);
+  await select(other2.id);
+  reads.at(-1).resolve({ ...other2, lastReply: null, unreadable: true });
+  await settle();
+  check(transcript.textContent === (ru ? 'Kelp не может показать переписку этого агента.' : "Kelp can't show this agent's conversation."),
+    'An agent Kelp cannot read should say so instead of an empty page');
+  const fresh = { ...codex, id: 'fresh', agent: 'claude', status: 'idle' };
+  event(fresh);
+  await select(fresh.id);
+  reads.at(-1).resolve({ ...fresh, lastReply: null });
+  await settle();
+  check(transcript.textContent === '', 'An agent with nothing said yet stays empty');
 }
 try {
   await run();
