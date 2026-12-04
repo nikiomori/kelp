@@ -151530,6 +151530,40 @@
           }
         }
       }
+    },
+    "Kelp’s service is older than the app: restart it to use this.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служба Kelp старее приложения: перезапустите её, чтобы этим воспользоваться."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst von Kelp ist älter als die App: Zum Verwenden neu starten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio de Kelp es más antiguo que la app: reinícialo para usar esto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpのサービスがアプリより古いバージョンです。使うには再起動してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 的服务比应用旧：重新启动它以使用此功能。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
