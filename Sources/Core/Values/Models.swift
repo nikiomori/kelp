@@ -145,6 +145,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var progress: Int?
     /// How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.
     public var exitCode: Int?
+    /// The done or failed its program reported last, which its mark keeps once it has ended. nil while it runs, and
+    /// when the last it said was neither.
+    public var lastReport: AgentStatus?
     /// The account profile the session started with (Settings › Accounts). nil means the agent's own default login. It
     /// is kept so that a woken or restarted session comes back on the same account.
     public var profile: String?

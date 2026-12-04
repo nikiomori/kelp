@@ -40,6 +40,24 @@ func aTerminalsTabShowsItsCommand(session: Session, mark: AgentStatus?, words: S
     #expect(TabBadge.of(ended, meter: nil).status == nil)
 }
 
+/// An ended command's tab keeps the done or failed its program reported last, red and ringed while unread when it
+/// failed; its own failed exit code marks it failed first.
+@MainActor
+@Test(arguments: [
+    (AgentStatus?.none, 0, AgentStatus.exited),
+    (.done, 0, .done),
+    (.error, 0, .error),
+    (.done, 2, .error),
+    (nil, 2, .error)
+])
+func anEndedCommandsTabKeepsItsLastReport(report: AgentStatus?, code: Int, mark: AgentStatus) {
+    var s = Session(cwd: "/", command: "make test", agent: Session.customAgent, status: .exited, unread: true)
+    s.exitCode = code
+    s.lastReport = report
+    let badge = TabBadge.of(s, meter: nil)
+    #expect(badge.status == mark && (badge.attention == .systemRed) == (mark == .error))
+}
+
 /// Only the record that ends the long command that was running is its end: news to tell and to mark.
 @MainActor
 @Test(arguments: [
