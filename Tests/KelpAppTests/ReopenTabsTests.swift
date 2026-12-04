@@ -66,6 +66,7 @@ extension OneAtATime {
         #expect(rig.app.session(s.id) == nil && rig.app.onHold[s.id] != nil)
         #expect(kill(s.pid, 0) == 0)
         let closed = try #require(rig.app.workbench.reopenableTabs.first)
+        #expect(closed.title == rig.app.catalog.displayName(s), "\(closed.title)")   // its name, out of the lists
         area.reopen(closed)
         #expect(try await waitFor { area.layout.tab(uri: uri) != nil })
         #expect(rig.app.session(s.id)?.pid == s.pid)

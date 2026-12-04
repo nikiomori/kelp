@@ -14,12 +14,15 @@ extension EditorArea {
         else { return }
         let uri = (contents[id] as? SavableTab).map(\.reopenURI) ?? tab.uri
         guard let uri else { return }   // nothing is left to reopen
-        let session = TabURI.scheme(tab.uri) == "session" ? app.session(TabURI.body(tab.uri)) : nil
+        // A session's tab is closed by now, and the session may be held: out of `sessions` (`AgentActions.hold`).
+        let sid = TabURI.body(tab.uri)
+        let session = TabURI.scheme(tab.uri) == "session" ? app.session(sid) ?? app.onHold[sid] : nil
+        let name = session.map(app.catalog.displayName) ?? contents[id]?.title
         let group = layout.group(of: id)
         app.workbench.closedTabs.remember(
             ClosedTab(
                 uri: uri,
-                title: contents[id]?.title ?? session?.displayTitle ?? URL(string: uri)?.lastPathComponent ?? uri,
+                title: name ?? URL(string: uri)?.lastPathComponent ?? uri,
                 workspace: workspaceId,
                 group: group, index: group.flatMap { layout.groups[$0]?.tabs.firstIndex { $0.id == id } }))
     }

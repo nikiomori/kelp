@@ -46,8 +46,8 @@ private func listed(_ w: World, _ id: String) async throws -> Session? {
     let ended = OSAllocatedUnfairLock(initialState: false)
     w.c.onEvent = { e in if let e = e as? Session, e.id == s.id, e.status == .exited { ended.withLock { $0 = true } } }
     _ = try await w.c.call("session.hold", .obj(["id": .string(s.id)]))
-    #expect(try await waitFor { kill(s.pid, 0) != 0 })
-    #expect(try await waitFor { try await listed(w, s.id)?.status == .exited })
+    #expect(try await waitFor(20) { try await listed(w, s.id)?.status == .exited })   // a kill takes its grace
+    #expect(kill(s.pid, 0) != 0)
     #expect(try await waitFor { ended.withLock { $0 } })
     #expect(try await w.c.call("session.unhold", .obj(["id": .string(s.id)])) == .null)
 }
