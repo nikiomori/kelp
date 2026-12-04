@@ -159,3 +159,14 @@ import Testing
     #expect(agents("green") == ["second", "third"])
     #expect(reads == repos.map(\.path))   // switching host and reassigning a workspace never checked the disk
 }
+
+/// A host's card says when the host has no tmux, as its login shell finds commands; nothing until the host has said.
+@MainActor @Test(
+    arguments: [
+        (nil, nil), (["codex"], "No tmux here: agents stop when the connection drops."), (["codex", "tmux"], nil)
+    ] as [([String]?, String?)])
+func aHostWithoutTmuxSaysSoOnItsCard(found: [String]?, line: String?) {
+    let app = AppModel(builtins: [])
+    if let found { app.availability.heard("box", found) }
+    #expect(tmuxLine(app, "box") == line)
+}
