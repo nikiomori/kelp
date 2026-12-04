@@ -969,7 +969,8 @@ function renderChoices(a, off) {
   box.hidden = !choices.length;
   if (box.sig === sig) return;
   box.sig = sig;
-  box.replaceChildren(...choices.map((label, i) => answerButton(a, label, label, i === 0)), note && el('p', 'note', note));
+  const said = note ? [el('p', 'note', note)] : [];
+  box.replaceChildren(...choices.map((label, i) => answerButton(a, label, label, i === 0)), ...said);
 }
 
 /** How long it has been on what it runs, as m:ss: the one thing on screen that moves each second. */

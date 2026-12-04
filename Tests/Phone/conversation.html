@@ -341,6 +341,7 @@ async function run() {
   check(!document.getElementById('a-choices').hidden && picks.map(b => b.textContent).join() === 'Redis,SQLite,In memory'
     && picks[0].classList.contains('primary') && !picks[1].classList.contains('primary'),
     'A question should list its answers as buttons, the first in the accent');
+  check(!document.getElementById('a-choices').textContent.includes('undefined'), 'Answers without a note should show nothing else');
   check(field.placeholder === (ru ? 'Или напишите ответ' : 'Or type an answer'), 'Typing should still answer a question');
   picks[1].click();
   check(chosen.length === 1 && chosen[0].answer === 'SQLite' && chosen[0].question === asking.ask.text,
@@ -364,6 +365,9 @@ async function run() {
   await settle();
   check(!pill.hidden && pill.textContent === (ru ? '↓ 2 новых' : '↓ 2 new') && scroller.scrollTop === 0,
     `Two new turns below a reader who scrolled up should be counted (${pill.textContent})`);
+  const card = document.getElementById('a-card').getBoundingClientRect(), floats = pill.getBoundingClientRect();
+  check(getComputedStyle(pill).position === 'absolute' && Math.abs(floats.left - card.left - (card.right - floats.right)) <= 1,
+    `The pill should float centred over the conversation (${getComputedStyle(pill).position}, ${floats.left}–${floats.right} in ${card.left}–${card.right})`);
   scroller.scrollTo = ({ top }) => { scroller.scrollTop = top; };   // at once: a headless browser never animates it
   pill.click();
   scroller.dispatchEvent(new Event('scroll'));
@@ -383,6 +387,9 @@ async function run() {
   event({ ...asking, status: 'waiting', ask: { kind: 'permission', id: 'q1', text: 'Allow npm run build?' } });
   const askCopy = document.getElementById('a-ask-copy');
   check(!askCopy.hidden, 'The command a permission asks about should have Copy');
+  const command = document.getElementById('a-ask-text'), room = command.getBoundingClientRect();
+  check(askCopy.getBoundingClientRect().left >= room.right - parseFloat(getComputedStyle(command).paddingRight),
+    'Copy should sit beside the command, not over its end');
   askCopy.click();
   await settle();
   check(copied.join('|') === 'make test|npm run build', `Copy should take the code and the command (${copied.join('|')})`);

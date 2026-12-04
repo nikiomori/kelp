@@ -423,8 +423,8 @@ button.copy {
   border-radius: 0.875rem; background: var(--banner); box-shadow: var(--banner-shadow); color: var(--accent);
   font-family: system-ui, -apple-system, sans-serif; font-size: 0.75rem; letter-spacing: 0;
 }
-/* New turns below where the reader scrolled up to. */
-#a-new {
+/* New turns below where the reader scrolled up to. Two ids, to win over the glass's own position. */
+#a-card #a-new {
   position: absolute; z-index: 1; inset: auto 0 calc(var(--dock, 4rem) + max(env(safe-area-inset-bottom), 0.75rem) + 0.625rem);
   width: max-content; margin: 0 auto; min-height: 2.25rem; padding: 0 0.875rem; border-radius: 1.125rem;
   color: var(--accent); font-size: 0.8125rem; white-space: nowrap;
@@ -446,6 +446,7 @@ button.copy {
   display: block; max-height: 9rem; overflow-y: auto; padding: 0.6875rem 0.8125rem; border-radius: 0.875rem;
   background: var(--code); font: 0.9375rem/1.4 var(--mono); letter-spacing: 0; white-space: pre-wrap;
 }
+#a-ask-text:has(+ .copy:not([hidden])) { padding-right: 4rem; }   /* room for Copy beside the command */
 #a-ask .answer button { min-height: 3.125rem; border-radius: 1.5625rem; }
 #a-ask #a-deny { background: var(--fill); }
 
