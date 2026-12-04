@@ -192,11 +192,16 @@ import Testing
     #expect(found == [], "the window reached around Workbench: \(found)")
 }
 
-/// Only TerminalKit touches libghostty: its C API moves with every Ghostty, and a second place that calls it is a second
-/// place to fix. (The app's target is given GhosttyKit too, to link it, so the compiler alone doesn't hold this.)
+/// Only TerminalKit touches libghostty, and only the daemon's screen read libghostty-vt: its C API moves with every
+/// Ghostty, and a second place that calls it is a second place to fix. (The app's target is given GhosttyKit too, to
+/// link it, so the compiler alone doesn't hold this.)
 @Test func onlyTerminalKitTouchesGhostty() throws {
-    let found = try matches(#"^import GhosttyKit\b|\bghostty_\w+\("#, in: ["Sources"])
-    #expect(found.filter { !$0.hasPrefix("Sources/TerminalKit/") } == [])
+    let found = try matches(#"^import Ghostty(?:Kit|Vt)\b|\bghostty_\w+\("#, in: ["Sources"])
+    #expect(
+        found.filter {
+            !$0.hasPrefix("Sources/TerminalKit/") && !$0.hasPrefix("Sources/Daemon/Sessions/ScreenRead.swift:")
+        } == []
+    )
 }
 
 /// State is `@Observable` and AppKit follows it with `track`: a notification of the app's own ("go read X again")

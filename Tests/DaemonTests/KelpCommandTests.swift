@@ -221,3 +221,29 @@ func aCommandLineKelpCantReadChangesNothing(words: [String], code: Int32, says: 
     #expect(bad.code == 2 && bad.out.hasPrefix("kelp: no key “hyper+x”"))
     #expect(try await w.c.call(SessionList()).first { $0.id == builds[1].id }?.status != .exited)   // none pressed
 }
+
+/// `terminal read --screen` is what a full-screen program shows now, read from its history in a terminal of its size;
+/// a plain read is still the tail it printed, cursor moves and all. Once it ended, its screen still reads from its log.
+@Test func aScreenReadShowsAFullScreenProgramsGridNotItsTail() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "feat/screen")
+    // On the main screen, then on the alternate one: a row written and half written over, one at row 5, column 10.
+    let program = #"printf 'before\n\033[?1049h\033[2J\033[Hold row\033[5;10Hmiddle\033[1;1Hnew'; exec cat"#
+    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: program))
+    func screen() async throws -> [Substring] {
+        let read = try await kelp(w, ["terminal", "read", "--screen", s.id], cwd: "/")
+        #expect(read.code == 0, "\(read.out)")
+        return read.out.split(separator: "\n", omittingEmptySubsequences: false)
+    }
+    #expect(try await waitFor(10) { try await screen().first == "new row" })
+    let grid = try await screen()
+    #expect(grid.count > 4 && grid[4] == "         middle", "\(grid)")
+    #expect(!grid.contains { $0.contains("before") || $0.contains("old") })
+    let tail = try await w.c.call(SessionRead(id: s.id))
+    #expect(tail.contains("before") && tail.contains("old row"), "\(tail)")
+    #expect(try await kelp(w, ["terminal", "key", s.id, "ctrl+c"], cwd: "/").code == 0)
+    #expect(try await waitFor(10) { try await w.c.call(SessionList()).first { $0.id == s.id }?.status == .exited })
+    let ended = try await screen()   // as it was, with the ^C the terminal echoed after "new"
+    #expect(ended.count > 4 && ended[4] == "         middle" && !ended.contains { $0.contains("before") }, "\(ended)")
+}

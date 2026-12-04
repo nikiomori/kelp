@@ -277,7 +277,9 @@ extension SessionTrail: Handled {
 }
 extension SessionRead: Handled {
     static let agents = AgentAccess.reads
-    func handle(_ sessions: Sessions) throws -> String { try sessions.printed(id, bytes: bytes ?? 8192) }
+    func handle(_ sessions: Sessions) throws -> String {
+        screen == true ? try Screen.text(of: id, in: sessions) : try sessions.printed(id, bytes: bytes ?? 8192)
+    }
 }
 extension SessionContext: Handled {
     static let agents = AgentAccess.reads

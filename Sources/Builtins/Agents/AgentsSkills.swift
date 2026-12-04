@@ -30,6 +30,7 @@ extension Builtins {
         - `kelp terminal read <id> [bytes]` — what it printed (the last 8 KB), e.g. which tests failed. Read it again rather
           than run a build or tests a second time with nothing changed. Run in your own shell, send the output to a file
           (`swift test > /tmp/out.log 2>&1`) so that a `| tail` doesn't cost you another run.
+        - `kelp terminal read <id> --screen` — what its screen shows now, for a full-screen program (psql, htop).
         - `kelp wait <id> [--for done,waiting,idle,exited] [--timeout 10m]` — until it stops working, or reaches one of
           those; prints the state, and exits with the command's exit code once it ended.
         - `kelp events [--session <id>] [--json]` — Kelp's events as they come, a line each, for a script that follows
