@@ -1,6 +1,6 @@
 import Agents
-import CryptoKit
 import Core
+import CryptoKit
 import Foundation
 import TestSupport
 import Testing
@@ -25,7 +25,9 @@ private func report(_ pid: Int32, _ rest: String, time: Int = 1_795_543_200, key
     let mac = SHA256.hash(data: Data((body + ":" + key).utf8)).map { String(format: "%02x", $0) }.joined()
     return "\u{1B}]7577;\(body):mac=\(mac)\u{07}"
 }
-private func argv(_ words: String...) -> String { "argv=" + words.map { Data($0.utf8).base64EncodedString() }.joined(separator: ",") }
+private func argv(_ words: String...) -> String {
+    "argv=" + words.map { Data($0.utf8).base64EncodedString() }.joined(separator: ",")
+}
 
 private extension LiveSession.State {
     /// Hears `text`, from a terminal whose shell runs the programs 10 and 11 itself.
@@ -49,7 +51,8 @@ private extension LiveSession.State {
     ]
     #expect(told == [true, false, false, false])
     #expect(
-        s.record.resume == ResumeCommand(argv: ["nvim", "-S", "/s.vim"], cwd: "/work/10", cwdSaid: false, pid: 10, at: now))
+        s.record.resume
+            == ResumeCommand(argv: ["nvim", "-S", "/s.vim"], cwd: "/work/10", cwdSaid: false, pid: 10, at: now))
     let other = s.hear(report(11, argv("pi", "--resume", "a1") + cwd, time: 1_795_543_210))
     #expect(other && s.record.resume?.argv == ["pi", "--resume", "a1"])
     #expect(s.record.resume?.cwd == "/p" && s.record.resume?.cwdSaid == true)
@@ -86,13 +89,14 @@ private func command(ended: TimeInterval?) -> Session {
 
 /// Which commands Kelp's going down ended: one still running, and, when the daemon stops (a shutdown tells every
 /// program to stop, some a moment before Kelp), one that ended within the last 2 s. Never an agent's.
-@Test(arguments: [
-    (command(ended: nil), 0.0, true),
-    (command(ended: 1), 2, true),
-    (command(ended: 1), 0, false),   // a crash: only what still ran
-    (command(ended: 30), 2, false),
-    (Session(cwd: "/p", command: "claude", agent: Session.claudeAgent), 2, false)
-] as [(Session, TimeInterval, Bool)])
+@Test(
+    arguments: [
+        (command(ended: nil), 0.0, true),
+        (command(ended: 1), 2, true),
+        (command(ended: 1), 0, false),   // a crash: only what still ran
+        (command(ended: 30), 2, false),
+        (Session(cwd: "/p", command: "claude", agent: Session.claudeAgent), 2, false)
+    ] as [(Session, TimeInterval, Bool)])
 func whatKelpsGoingDownEnded(session: Session, within: TimeInterval, cut: Bool) {
     var s = session
     Interruptions.cutRunning(&s, at: now, endedWithin: within)
@@ -100,13 +104,16 @@ func whatKelpsGoingDownEnded(session: Session, within: TimeInterval, cut: Bool) 
 }
 
 /// What Run Again types is the line recorded, after a `cd` to the folder it ran in when that isn't the terminal's; a
-/// program's way back goes through a file only the user can read; a folder gone stops it.
+/// program's way back is `kelp-resume` with a file only the user can read; a folder gone stops it.
 @Test func runAgainTypesWhatWasRecorded() throws {
     let root = tmp(), dir = root.appendingPathComponent("web app")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     var old = Session(cwd: root.path, command: "zsh", agent: Session.shellAgent)
     old.shellCommand = ShellCommand(line: "npm run dev -- --port 3001", started: now, dir: root.path)
-    #expect(try SessionRestart.typed(.line("npm run dev -- --port 3001"), in: old, root: root) == ["npm run dev -- --port 3001"])
+    #expect(
+        try SessionRestart.typed(.line("npm run dev -- --port 3001"), in: old, root: root) == [
+            "npm run dev -- --port 3001"
+        ])
     old.shellCommand?.dir = dir.path
     #expect(
         try SessionRestart.typed(.line("npm run dev -- --port 3001"), in: old, root: root)
@@ -116,12 +123,62 @@ func whatKelpsGoingDownEnded(session: Session, within: TimeInterval, cut: Bool) 
     let back = ResumeCommand(argv: ["nvim", "-S", "$(id).vim"], cwd: dir.path, pid: 9, at: now)
     let typed = try SessionRestart.typed(.argv(back), in: old, root: root)
     let file = try #require(typed.first?.components(separatedBy: " '").last?.dropLast())
-    #expect(typed == [SessionRestart.runner + " '\(file)'"])
+    #expect(typed == ["kelp-resume '\(file)'"])
     #expect(try String(contentsOfFile: String(file), encoding: .utf8) == "\(dir.path)\nnvim\n-S\n$(id).vim\n")
     #expect(try FileManager.default.attributesOfItem(atPath: String(file))[.posixPermissions] as? Int == 0o600)
     var said = back
     (said.cwd, said.cwdSaid) = (root.path + "/gone", true)
     #expect(throws: RPCError.self) { try SessionRestart.typed(.argv(said), in: old, root: root) }
+}
+
+/// The command Run Again's `kelp-resume` line starts is recorded as the program, its arguments as the bar shows them,
+/// and they stay its way back for another Run Again; any other line is itself.
+@Test(arguments: [
+    ("kelp-resume '/k/run-again/A'", "nvim -S '$(id) x.vim'", true),
+    ("kelp-resume '/k/run-again/B'", "kelp-resume '/k/run-again/B'", false),   // not the line Run Again typed
+    ("make", "make", false)
+])
+func whatRunAgainsLineStartsIsTheProgram(typed: String, recorded: String, isTheProgram: Bool) {
+    var s = terminal()
+    s.marksTag = "own-tag"
+    let back = ResumeCommand(argv: ["nvim", "-S", "$(id) x.vim"], cwd: "/p", cwdSaid: true, pid: 9, at: now - 600)
+    s.againTyped = ("kelp-resume '/k/run-again/A'", back)
+    let line = typed.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+    let mark = "\u{1B}]133;C;aid=own-tag;cmdline_url=\(line)\u{07}"
+    s.readMarks(mark, Data(mark.utf8), at: now)
+    #expect(s.record.shellCommand?.line == recorded)
+    var carried = back
+    carried.at = now   // as the program had said it just now
+    #expect(s.record.resume == (isTheProgram ? carried : nil))
+    #expect((s.againTyped == nil) == isTheProgram)
+}
+
+/// `kelp-resume` runs a file's arguments as they are, in its folder, in place of itself, and removes the file; it
+/// stops on a folder gone, a program not found, or nothing to run.
+@Test(
+    .timeLimit(minutes: 1),
+    arguments: [
+        ("{dir}\n/bin/sh\n-c\npwd; printf '[%s]' \"$@\"\nx\n$(id);y\n\n", 0, "{dir}\n[$(id);y][]"),
+        ("\n/bin/echo\n'a b'\n", 0, "'a b'\n"),
+        ("{dir}/gone\n/bin/echo\n", 1, ""),
+        ("\nno-such-program-anywhere\n", 127, ""),
+        ("{dir}\n", 65, "")
+    ] as [(String, Int32, String)])
+func kelpResumeRunsWhatsInItsFile(file text: String, status: Int32, output: String) throws {
+    let dir = tmp().appendingPathComponent("a b"), file = tmp().appendingPathComponent("again")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let fill = { (s: String) in s.replacingOccurrences(of: "{dir}", with: dir.path) }
+    try fill(text).write(to: file, atomically: true, encoding: .utf8)
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: try builtProduct("kelp-resume"))
+    p.arguments = [file.path]
+    (p.standardOutput, p.standardError) = (out, FileHandle.nullDevice)
+    try p.run()
+    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    p.waitUntilExit()
+    #expect(p.terminationStatus == status)
+    #expect(printed == fill(output))
+    #expect(!FileManager.default.fileExists(atPath: file.path))
 }
 
 /// Run Again is refused for what it doesn't run: a command with sudo, or a terminal that ended any other way.
@@ -139,8 +196,8 @@ func whatKelpsGoingDownEnded(session: Session, within: TimeInterval, cut: Bool) 
 }
 
 /// A real zsh and bash, started as Kelp starts a terminal's: a program the shell runs proves its way back with the
-/// terminal's token and is taken, with its folder; and what Run Again types runs the arguments as they are, in that
-/// folder, none of them read as shell text.
+/// terminal's token and is taken, with its folder; and what Run Again types (`kelp-resume`) runs the arguments as they
+/// are, in that folder, none of them read as shell text, recorded as the program itself.
 @Test(.timeLimit(minutes: 1), arguments: ["/bin/zsh", "/bin/bash"])
 func aRealShellsProgramComesBackAsItSaid(shell: String) async throws {
     let home = tmp(), dir = home.appendingPathComponent("a b")
@@ -157,7 +214,11 @@ func aRealShellsProgramComesBackAsItSaid(shell: String) async throws {
     printf '\033]7577;%s:mac=%s\007' "$b" "$m"
     sleep 2
     """#.write(to: reporter, atomically: true, encoding: .utf8)
-    var env = ["HOME": home.path, "ZDOTDIR": home.path, "PATH": "/usr/bin:/bin", "BASH_SILENCE_DEPRECATION_WARNING": "1"]
+    let tools = URL(fileURLWithPath: try builtProduct("kelp-resume")).deletingLastPathComponent().path
+    var env = [
+        "HOME": home.path, "ZDOTDIR": home.path, "PATH": tools + ":/usr/bin:/bin",
+        "BASH_SILENCE_DEPRECATION_WARNING": "1"
+    ]
     let manifest = AgentManifest(id: Session.shellAgent, name: "Shell", command: shell, args: ["-l"])
     let root = tmp(), argv = ShellIntegration.start([shell, "-l"], manifest, env: &env, root: root)
     let ls = try LiveSession(
@@ -174,8 +235,14 @@ func aRealShellsProgramComesBackAsItSaid(shell: String) async throws {
     old.status = .exited
     old.shellCommand?.cut = Date()
     let again = try #require(old.runAgain)
-    for line in try SessionRestart.typed(again, in: old, root: root) { ls.write(Data((line + "\r").utf8)) }
+    ls.runAgain(try SessionRestart.typed(again, in: old, root: root), again)
     let screen = { ls.state.withLock { $0.screen(4000) } }
-    #expect(try await waitFor(20) { screen().contains("[$(id);y]") })
+    let ran = try await waitFor(20) {
+        _ = ls.tick()   // as the daemon's clock does: what waits is typed once the shell is quiet
+        return screen().contains("[$(id);y]")
+    }
+    #expect(ran)
     #expect(screen().contains(Paths.real(dir.path) ?? "?"))
+    #expect(ls.snapshot.shellCommand?.line == again.shown)
+    #expect(ls.snapshot.resume?.argv == back.argv)
 }

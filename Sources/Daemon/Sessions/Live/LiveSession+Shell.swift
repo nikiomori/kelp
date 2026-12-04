@@ -17,6 +17,13 @@ extension LiveSession {
         useShellKeys(Subprocess.environment(pty.pid, keys: [ShellMarks.tagVariable, ProgramResume.tokenVariable]))
     }
 
+    /// Types what Run Again runs (`SessionRestart.typed`) once the shell is ready. A program's own way back is typed
+    /// as `kelp-resume`'s line; the command it starts is recorded as the program (`readMarks`).
+    func runAgain(_ lines: [String], _ again: RunAgain) {
+        if case .argv(let command) = again, let line = lines.last { state.withLock { $0.againTyped = (line, command) } }
+        lines.forEach { queuePrompt($0) }
+    }
+
     /// Reads the shell's marks and the programs' ways back in a chunk (`readMarks`, `readResume`). Returns whether the
     /// record changed.
     func readShell(_ text: String, _ chunk: Data, _ st: inout State) -> Bool {

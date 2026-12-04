@@ -93,6 +93,8 @@ extension LiveSession {
         var marksTag: String?, resumeToken: String?
         /// The time of the last way back taken from each program (`readResume`).
         var resumeTimes: [Int32: Int] = [:]
+        /// The line Run Again typed for a program's way back, and that way back: the command it starts is the program.
+        var againTyped: (line: String, command: ResumeCommand)?
         /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
         /// or ended (`commandRanLong`).
         var commandDue: Date?

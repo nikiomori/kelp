@@ -44,6 +44,7 @@ extension LiveSession.State {
             case .prompt: promptBack()
             case .command(let line, let dir) where kelp:
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
+                if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
                 commandDue = now + ShellCommand.long
             case .ended(let exit) where kelp:
@@ -57,6 +58,15 @@ extension LiveSession.State {
             }
         }
         return before != (record.shellCommand, record.unread, record.progress, record.subagents)
+    }
+
+    /// Run Again's line started the program: it is recorded as the program's own arguments, as the bar shows them, and
+    /// they stay its way back (a new one it says replaces them), so running it again never reads them as shell text.
+    private mutating func ranAgain(_ command: ResumeCommand, at now: Date) {
+        againTyped = nil
+        record.shellCommand?.line = RunAgain.argv(command).shown
+        record.resume = command
+        record.resume?.at = now
     }
 
     /// Shows the running command on its tab once it has run `ShellCommand.long` seconds. Returns whether it did.
