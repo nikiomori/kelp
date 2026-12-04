@@ -81,6 +81,14 @@
 	<string>A program running in a Kelp terminal wants to use the camera.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>A program running in a Kelp terminal wants to reach devices on your local network.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>A program running in a Kelp terminal wants to use your calendars.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>A program running in a Kelp terminal wants to use your reminders.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>A program running in a Kelp terminal wants to use your contacts.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A program running in a Kelp terminal wants to use your photos.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUAutomaticallyUpdate</key>
