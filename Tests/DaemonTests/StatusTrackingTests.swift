@@ -651,3 +651,30 @@ private func onHost() -> LiveSession.State {
     #expect(s.turnSent.count == 1, "sent between turns starts the next, as its prompt")
     #expect(s.turnMoved(to: .working) == (true, false) && s.turnSent.isEmpty)
 }
+
+/// The row says what the main thread's tool does now: Reads in a row count their files, a tool without words says
+/// nothing, a subagent's tool isn't the agent's step, and the step goes when the turn ends.
+@Test func aToolThatStartsPutsItsStepOnTheRow() {
+    var s = hooked()
+    s.hook(.working)
+    _ = s.sync()
+    let first = s.tool("PreToolUse", agent: nil, step: .init(.reading, "a.ts"))
+    #expect(first)
+    #expect(s.record.step == .init(.reading, "a.ts"))
+    s.tool("PreToolUse", agent: nil, step: .init(.reading, "b.ts"))
+    s.tool("PreToolUse", agent: nil, step: .init(.reading, "c.ts"))
+    let again = s.tool("PreToolUse", agent: nil, step: .init(.reading, "b.ts"))
+    #expect(!again)
+    #expect(s.record.step == .init(.reading, "c.ts", files: 3))
+    let subagents = s.tool("PreToolUse", agent: "a1", step: .init(.editing, "x.ts"))
+    #expect(!subagents)
+    s.tool("PreToolUse", agent: nil, step: .init(.editing, "a.ts"))
+    s.tool("PreToolUse", agent: nil, step: .init(.reading, "d.ts"))
+    #expect(s.record.step == .init(.reading, "d.ts"))   // a new run of Reads counts from one
+    let wordless = s.tool("PreToolUse", agent: nil, step: nil)
+    #expect(wordless && s.record.step == nil)
+    s.tool("PreToolUse", agent: nil, step: .init(.running, "npm test"))
+    s.hook(.done)
+    _ = s.sync()
+    #expect(s.record.status == .done && s.record.step == nil)
+}

@@ -116,6 +116,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
                 subagents = nil
                 subagentTasks = nil
                 subagentRuns = nil
+                step = nil
             }
         }
     }
@@ -176,6 +177,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session,
     /// and for a shell that doesn't mark its commands.
     public var shellCommand: ShellCommand?
+    /// What the agent's tool does now (`SessionStep`), from its hooks: the last tool of its own that started, kept
+    /// until the next one. nil before its first tool, for a tool Kelp has no words for, and once it stops working.
+    public var step: SessionStep?
     /// The plan limit that stopped the agent. It goes back to nil once the agent does anything else.
     public var limitHit: LimitHit?
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it

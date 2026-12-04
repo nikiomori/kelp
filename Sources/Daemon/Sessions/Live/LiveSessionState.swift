@@ -112,6 +112,8 @@ extension LiveSession {
         var commands: [AgentCommand] = [], commandChanges = 0
         /// The subagent of each kept command, by tool call id, when its hook said (`browsing`).
         var commandAgents: [String: String] = [:]
+        /// The files of the Reads in a row the row's step counts (`took`).
+        var readFiles: Set<String> = []
         /// The file its tools changed last, and how many edits so far (`edits` watchers).
         var lastEdit: String?, edits = 0
         /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut

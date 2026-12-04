@@ -106,21 +106,45 @@ extension LiveSession.State {
     /// something that woke it). A batch that a permission dialog held back being through means the dialog was answered,
     /// wherever that was, and with several dialogs open this is the first hook that means all of them (a PostToolUse
     /// comes with the next one still open).
+    /// A tool of the main thread that starts also puts what it does on the row (`step`, see `took`). Returns whether
+    /// that changed.
     /// Limit: when the dialog is answered outside Kelp, a long command reads Needs You until it ends.
-    mutating func tool(_ hook: String?, agent: String?) {
+    @discardableResult
+    mutating func tool(_ hook: String?, agent: String?, step: SessionStep? = nil) -> Bool {
         lastLifeUp = ProcessInfo.processInfo.systemUptime
         switch hook {
         case "PreToolUse":
-            guard agent == nil, [.done, .idle, .error].contains(detector.status) else { return }
-            detector.override(.working, because: "a tool started after its turn ended")
+            guard agent == nil else { return false }
+            let stepped = took(step)
+            if [.done, .idle, .error].contains(detector.status) {
+                detector.override(.working, because: "a tool started after its turn ended")
+            }
+            return stepped
         case "PostToolBatch":
             guard kept.asking.removeValue(forKey: agent ?? "") != nil, kept.asking.isEmpty, detector.status == .waiting
             else {
-                return
+                return false
             }
             detector.override(.working, because: "the tools it asked about ran")
         default: break
         }
+        return false
+    }
+
+    /// Puts what a tool of the main thread does on the row (`Session.step`), or nothing for a tool Kelp has no words
+    /// for. Reads in a row count their files ("Reading 3 files"). Returns whether the step changed.
+    mutating func took(_ step: SessionStep?) -> Bool {
+        var step = step
+        if let file = step?.what, step?.doing == .reading, record.step?.doing == .reading {
+            guard !readFiles.contains(file) else { return false }   // read again: the same Reads
+            readFiles.insert(file)
+            step?.files = readFiles.count
+        } else {
+            readFiles = step.map { [$0.what] } ?? []
+        }
+        guard step != record.step else { return false }
+        record.step = step
+        return true
     }
 
     static let noHooks = "No hooks from this agent: its status is read off the screen"
