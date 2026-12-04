@@ -80,6 +80,22 @@ public struct SessionKill: RPCMethod {
     public var id: String
     public init(id: String) { self.id = id }
 }
+/// Keeps a session whose tab was closed running out of sight for a minute, then ends it as `session.kill` does. Until
+/// then it is left out of `session.list` and its changes are told to no one; a working agent's turn stops, as Esc
+/// stops it. An ended session isn't held.
+public struct SessionHold: InternalMethod {
+    public static let name = "session.hold"
+    public typealias Result = Done
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+/// Brings back a session `session.hold` keeps, and returns its record; nil once its minute is over.
+public struct SessionUnhold: InternalMethod {
+    public static let name = "session.unhold"
+    public typealias Result = Session?
+    public var id: String
+    public init(id: String) { self.id = id }
+}
 /// Stores an agent's secret in the login keychain, where it is read when the agent starts. Without `value`, the secret
 /// is deleted.
 public struct AgentSetSecret: InternalMethod {

@@ -4,9 +4,18 @@ import DesignKit
 
 extension Session {
     /// The status the session's mark shows. A terminal or a command (not an agent) shows as working while a program
-    /// in it reports how far it got.
+    /// in it reports how far it got, and a terminal shows its long command (`commandMark`).
     package var markStatus: AgentStatus {
-        progress != nil && !isAgent ? .working : status
+        progress != nil && !isAgent ? .working : commandMark ?? status
+    }
+    /// What a terminal's long command shows on its tab while the shell runs: working, done or failed.
+    var commandMark: AgentStatus? {
+        isTerminal && status != .exited && status != .paused ? shellCommand?.mark : nil
+    }
+    /// Whether this record ends a terminal's long command that `old` showed running: news, unless it ended on screen.
+    func endsLongCommand(after old: Session?) -> Bool {
+        guard let was = old?.shellCommand, was.ended == nil, was.started == shellCommand?.started else { return false }
+        return commandMark == .done || commandMark == .error
     }
     /// The status the mark on the session's row shows. A paused agent's row is dimmed, but a finished result you
     /// haven't read keeps its bright mark. An agent Kelp's going down cut short isn't a result: it stays paused.
@@ -20,6 +29,7 @@ extension Session {
     package var statusWords: String {
         if connectionLost { return String(localized: "Connection lost") }
         let shown = markStatus
+        if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
         return shown == .working ? progress.map { "\(shown.words) · \($0) %" } ?? shown.words : shown.words
     }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.

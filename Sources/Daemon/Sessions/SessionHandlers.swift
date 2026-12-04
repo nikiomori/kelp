@@ -12,7 +12,7 @@ extension SessionList: Handled {
     static var quick: Bool { true }
     func handle(_ sessions: Sessions) throws -> [Session] {
         let all = try sessions.store.sessions().map { s -> Session in sessions.existing(s.id)?.snapshot ?? s }
-        return all.filter { worktreeId == nil || $0.worktreeId == worktreeId }
+        return all.filter { (worktreeId == nil || $0.worktreeId == worktreeId) && !sessions.live.holds.contains($0.id) }
     }
 }
 
@@ -307,6 +307,6 @@ extension Methods {
         SessionSend.self, SessionResize.self, SessionKill.self, SessionChoose.self, SessionPermissionWait.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
-        SessionContinueAt.self, SessionLastReply.self
+        SessionContinueAt.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
     ]
 }
