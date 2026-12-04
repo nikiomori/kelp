@@ -679,3 +679,34 @@ func aScrollSettlesWhenTheGestureEnds(phase: NSEvent.Phase, momentum: NSEvent.Ph
     #expect(try await waitFor(5) { v.gridSize?.rows == all })   // the rows back are blank: the text leaves them out
     #expect(rows().first == "row01")
 }
+
+/// Stepping to a match out of view brings it a few rows below the find card that floats over the top of the terminal.
+/// Ghostty put it on the top row, under the card, so the line looked for was the one hidden.
+@Test(arguments: [true, false]) @MainActor func aFoundMatchLandsBelowTheFindCard(forward: Bool) async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let v = GhosttyTerminalView(command: "/bin/sh -c 'seq 1 300; sleep 20'", cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 240), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = NSView(frame: w.contentLayoutRect)
+    v.frame = w.contentView?.bounds ?? .zero
+    w.contentView?.addSubview(v)
+    let card = NSView(frame: NSRect(x: 180, y: v.frame.maxY - 12 - 40, width: 200, height: 40))
+    w.contentView?.addSubview(card)
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    let rows = { v.visibleText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
+    #expect(try await waitFor(15) { rows().contains("300") })
+    var total = -1
+    v.onSearch = { if case .total(let count) = $0 { total = count } }
+    v.perform(action: "search:150")
+    #expect(try await waitFor(5) { total == 1 })
+    v.stepSearch(forward: forward, clearOf: card)
+    #expect(try await waitFor(5) { (rows().firstIndex(of: "150") ?? 0) > 0 })
+    let row = Double(ghostty_surface_size(surface).cell_height_px) / (w.backingScaleFactor)
+    let top = GhosttyTerminalView.padY + Double(try #require(rows().firstIndex(of: "150"))) * row
+    #expect(top >= 52)   // clear of the card
+    #expect(top < 52 + 3 * row)   // and a few rows below it, not further
+}

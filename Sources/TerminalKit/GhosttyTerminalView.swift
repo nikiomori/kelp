@@ -31,6 +31,8 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     private var hovered: NSRect?
     private var clickTaken = false
     let scrollIndicator = ScrollIndicator()
+    var scrolledTo: Double?   // the scroll offset Ghostty last reported
+    var searchStep: SearchStep?   // GhosttyTerminalView+Search
     private var glide: ScrollGlide?   // made at the first scroll
     private let sizeBadge = SizeBadge()
     var shownGrid: (cols: Int, rows: Int)?

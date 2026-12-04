@@ -287,7 +287,7 @@ public final class GhosttyRuntime {
             return true
         case GHOSTTY_ACTION_SCROLLBAR:
             let scrollbar = action.action.scrollbar
-            view?.scrollIndicator.show(
+            view?.scrolled(
                 total: Double(scrollbar.total), offset: Double(scrollbar.offset), length: Double(scrollbar.len))
             return true
         default:
