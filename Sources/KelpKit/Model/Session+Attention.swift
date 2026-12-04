@@ -32,6 +32,8 @@ extension Session {
         if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
         return shown == .working ? progress.map { "\(shown.words) · \($0) %" } ?? shown.words : shown.words
     }
+    /// "Reported by codex": the program that says itself how the session is doing (`reportedBy`), on its hover card.
+    var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.
     package var workingElsewhere: String? {
         guard let dir = workDir else { return nil }

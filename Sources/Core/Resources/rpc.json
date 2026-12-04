@@ -5303,6 +5303,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "reportedBy" : {
+            "description" : "The program that reports this session's status itself, by the id it gives (OSC 7501's `app`, \"codex\"). nil when none named itself, and once its prompt comes back.",
+            "type" : "string"
+          },
           "revision" : {
             "type" : "integer"
           },

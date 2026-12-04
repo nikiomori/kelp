@@ -651,3 +651,48 @@ private func onHost() -> LiveSession.State {
     #expect(s.turnSent.count == 1, "sent between turns starts the next, as its prompt")
     #expect(s.turnMoved(to: .working) == (true, false) && s.turnSent.isEmpty)
 }
+
+private func shellReporting() -> LiveSession.State {
+    LiveSession.State(
+        record: Session(cwd: "/", command: "zsh", agent: Session.shellAgent),
+        manifest: AgentManifest(id: Session.shellAgent, name: "Shell", command: "zsh", tracksStatus: false),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+}
+
+/// A blocked program (OSC 7501) that says only what it waits for gets its ask line from that; its own words win, and a
+/// kind the protocol doesn't have says nothing.
+@Test(arguments: [
+    ("kind=auth", "Needs a password"),
+    ("kind=permission", "Needs your permission"),
+    ("kind=question", "Needs your answer"),
+    ("kind=auth:msg=" + Data("Password for devbox".utf8).base64EncodedString(), "Password for devbox"),
+    ("kind=sudo", "")
+])
+func aBlockedProgramsAskIsWordedByWhatItWaitsFor(keys: String, line: String) throws {
+    var s = shellReporting()
+    guard case .report(let report) = try #require(ProgramStatus.parse("state=blocked:" + keys)) else {
+        Issue.record("not a report")
+        return
+    }
+    s.apply(report)
+    _ = s.sync()
+    #expect(s.record.status == .waiting && s.record.summary == line)
+}
+
+/// A program that names itself (OSC 7501's `app`) is named on the hover card and in `kelp why` until its prompt is
+/// back.
+@Test func aProgramThatNamesItselfIsSaidToReport() throws {
+    var s = shellReporting()
+    guard case .report(let report) = try #require(ProgramStatus.parse("state=working:app=codex")) else {
+        Issue.record("not a report")
+        return
+    }
+    s.apply(report)
+    _ = s.sync()
+    #expect(s.record.reportedBy == "codex" && s.detector.source == "reported by codex: working")
+    s.apply(.init(state: "done"))   // a report that doesn't say it again is still that program's
+    #expect(s.record.reportedBy == "codex")
+    let prompt = "\u{1B}]133;A;aid=kelp\u{07}"
+    s.readMarks(prompt, Data(prompt.utf8))
+    #expect(s.record.reportedBy == nil)
+}

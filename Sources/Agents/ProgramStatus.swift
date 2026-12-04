@@ -14,6 +14,8 @@ public enum ProgramStatus {
     /// attached nobody else answers it, so Kelp does (as a VT220, which is all they read from it).
     public static let attributesQuery = "\u{1B}[c", attributesReply = "\u{1B}[?62;22c"
     public static let states: Set<String> = ["idle", "working", "done", "blocked", "error", "clear"]
+    /// What a blocked program waits for; any other `kind` counts as none.
+    public static let kinds: Set<String> = ["permission", "question", "auth"]
 
     public struct Report: Equatable, Sendable {
         /// nil for the program itself, or else the id of one of its children (a subagent).
@@ -25,13 +27,16 @@ public enum ProgramStatus {
         public var title: String?
         /// Progress from 0 to 100, while the program works.
         public var progress: Int?
+        /// The program that reports, by the id it gives itself ("codex"), as its hover card says.
+        public var app: String?
         /// Sent from a remote project's host (`Hooks.hostReport`): the input that the hook of a dialog or a failed turn
         /// got, and the conversation the agent is in.
         public var hook: JSONValue?, conv: String?
         public init(
             id: String? = nil, state: String, kind: String? = nil, msg: String? = nil, title: String? = nil,
-            progress: Int? = nil, hook: JSONValue? = nil, conv: String? = nil
+            progress: Int? = nil, app: String? = nil, hook: JSONValue? = nil, conv: String? = nil
         ) {
+            self.app = app
             self.hook = hook
             self.conv = conv
             self.id = id
@@ -71,15 +76,31 @@ public enum ProgramStatus {
                 }
         }
         let progress = state == "working" ? pairs["progress"].flatMap { Int($0) }.map { min(100, max(0, $0)) } : nil
-        let kind = state == "blocked" ? pairs["kind"] : nil
+        let kind = state == "blocked" ? pairs["kind"].flatMap { kinds.contains($0) ? $0 : nil } : nil
+        // An id, shown as it is: letters, digits, "." "_" "-", up to 64.
+        let app = pairs["app"].flatMap {
+            (1...64).contains($0.count)
+                && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) } ? $0 : nil
+        }
         var report = Report(
-            id: pairs["id"], state: state, kind: kind, msg: text("msg"), title: text("title"), progress: progress)
+            id: pairs["id"], state: state, kind: kind, msg: text("msg"), title: text("title"), progress: progress,
+            app: app)
         report.conv = pairs["conv"].flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
         if state == "blocked" || state == "error", let hook = text("hook") {
             // A hook payload that doesn't decode counts as none, and the row says what it can.
             do { report.hook = try JSONDecoder().decode(JSONValue.self, from: Data(hook.utf8)) } catch {}
         }
         return .report(report)
+    }
+
+    /// The ask line of a blocked program that said only what it waits for ("Needs a password" for `auth`).
+    public static func ask(_ kind: String?) -> String? {
+        switch kind {
+        case "permission": "Needs your permission"
+        case "question": "Needs your answer"
+        case "auth": "Needs a password"
+        default: nil
+        }
     }
 
     public static let conEmuPrefix = "\u{1B}]9;4;"
