@@ -26,17 +26,17 @@ func otherTextIsNoMark(body: String) {
 }
 
 /// Marks come amid output, either terminator ends one, one cut off at the end of a read is finished by the next, and
-/// only those tagged `aid=kelp` are Kelp's own.
+/// each comes with its tag.
 @Test func marksAreFoundInOutputAcrossReads() {
     var carry = ""
     let first = ShellMarks.scan(
         "out\u{1B}]133;D;1;aid=kelp\u{07}\u{1B}]133;A\u{1B}\\$ \u{1B}]7501;state=idle\u{07}\u{1B}]133;C;aid=ke",
         carry: &carry)
     #expect(first.map(\.mark) == [.ended(1), .prompt])
-    #expect(first.map(\.kelp) == [true, false])
+    #expect(first.map(\.aid) == ["kelp", nil])
     #expect(!carry.isEmpty)
     let next = ShellMarks.scan("lp;cmdline_url=ls\u{07}junk \u{1B}]133;Q\u{07}", carry: &carry)
     #expect(next.map(\.mark) == [.command("ls")])
-    #expect(next.map(\.kelp) == [true])
+    #expect(next.map(\.aid) == ["kelp"])
     #expect(carry.isEmpty)
 }

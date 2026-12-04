@@ -4760,6 +4760,38 @@
         ],
         "type" : "object"
       },
+      "ResumeCommand" : {
+        "description" : "A program's own way back (OSC 7577, `ProgramResume`), as the terminal holds it: the arguments, each one as it is, the folder, the program that said it and when Kelp took it.",
+        "properties" : {
+          "argv" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "cwd" : {
+            "description" : "The folder the program said, or else the one it worked in when it said it.",
+            "type" : "string"
+          },
+          "cwdSaid" : {
+            "description" : "Whether `cwd` is the program's own: then it matters, and a folder gone means it doesn't run.",
+            "type" : "boolean"
+          },
+          "pid" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "argv",
+          "at",
+          "pid"
+        ],
+        "type" : "object"
+      },
       "Routine" : {
         "description" : "An agent on a schedule. At the scheduled time, the daemon starts `agent` with `prompt` in the routine's own workspace (in the project's folder, made at its first run), and records how each run went.",
         "properties" : {
@@ -5302,6 +5334,10 @@
             "description" : "Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an agent without hooks). The sidebar then says \"quiet 34m\" instead of showing a working ring that tells nothing. nil while news keeps coming.",
             "format" : "seconds-since-2001",
             "type" : "number"
+          },
+          "resume" : {
+            "$ref" : "#/components/schemas/ResumeCommand",
+            "description" : "The command a program in the terminal said brings it back (OSC 7577), the last one accepted. nil for any other session, and once the terminal is closed on purpose."
           },
           "revision" : {
             "type" : "integer"
@@ -5884,6 +5920,15 @@
       "ShellCommand" : {
         "description" : "The command a terminal's shell runs now or ran last, as Kelp's shell integration marks it (OSC 133 C, then D with its exit code). A command that runs `long` seconds shows on its tab: working while it runs, then done or failed.",
         "properties" : {
+          "cut" : {
+            "description" : "When Kelp's going down (the Mac or Kelp restarting) ended the terminal while the command ran: Run Again offers it (`Session.runAgain`).",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "dir" : {
+            "description" : "The folder the shell was in as the command started, read from the system.",
+            "type" : "string"
+          },
           "ended" : {
             "description" : "When it ended, and its exit code (nil when the shell didn't say). Both nil while it runs.",
             "format" : "seconds-since-2001",
@@ -15157,7 +15202,7 @@
       }
     },
     {
-      "description" : "Restarts the same command in the same folder, resuming its conversation unless `resume` is false.",
+      "description" : "Restarts the same command in the same folder, resuming its conversation unless `resume` is false. With `runAgain`, a terminal starts again and runs what Kelp's going down ended in it (`Session.runAgain`): the line typed, or the command the program said brings it back. That is refused for anything else, for `sudo`, and to agents.",
       "name" : "session.restart",
       "paramStructure" : "by-name",
       "params" : [
@@ -15229,6 +15274,13 @@
           "required" : false,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "runAgain",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         },
         {

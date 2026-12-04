@@ -17,14 +17,16 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
     // `kept` whole (`LiveSession.Kept`): a field added there goes over by itself.
     let carried: Set = ["record", "detector", "ring", "ringModes", "logSize", "kept", "pendingPrompts", "reports"]
     let fromLaunch: Set = [
-        "hooked", "agent", "selfNames", "trail", "started", "wantsTopic", "wantsURL", "limitScreen", "autoAnswers"
+        "hooked", "agent", "selfNames", "trail", "started", "wantsTopic", "wantsURL", "limitScreen", "autoAnswers",
+        "marksTag", "resumeToken"   // read again from the environment the shell started with (`readShellKeys`)
     ]
     // Set by `adopted` as what's true of a program long past starting.
     let settled: Set = ["startedUp", "typedYet", "dialogSettled", "sawFirstPrompt"]
     // Of this connection or this moment, a carry of half a sequence, or only for a while: nothing is lost with it.
     let letGo: Set = [
         "attached", "lastOutputAt", "lastInputAt", "redrawUntil", "final", "letGo", "inputs", "inputsInFlight", "ended",
-        "oscCarry", "titleCarry", "marksCarry",
+        "oscCarry", "titleCarry", "marksCarry", "resumeCarry",
+        "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
         "commandDue",   // made again from the record's `shellCommand`
         "lastTopic", "utf8Carry", "pasteCarry", "sawURL", "sawBusy", "lastLimits", "limitSeen", "lastHookAt",
         "compactManual", "compactSummary",

@@ -176,6 +176,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session,
     /// and for a shell that doesn't mark its commands.
     public var shellCommand: ShellCommand?
+    /// The command a program in the terminal said brings it back (OSC 7577), the last one accepted. nil for any other
+    /// session, and once the terminal is closed on purpose.
+    public var resume: ResumeCommand?
     /// The plan limit that stopped the agent. It goes back to nil once the agent does anything else.
     public var limitHit: LimitHit?
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it

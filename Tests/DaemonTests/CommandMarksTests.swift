@@ -12,9 +12,11 @@ private let shellManifest = AgentManifest(
 private func terminal(_ record: Session = Session(cwd: "/", command: "zsh", agent: Session.shellAgent))
     -> LiveSession.State
 {
-    LiveSession.State(
+    var state = LiveSession.State(
         record: record, manifest: shellManifest, logSize: 0, callbacks: .init(),
         trail: .init(history: tmp(), session: "s"))
+    state.marksTag = "kelp"   // the terminal's own tag, as its shell got it
+    return state
 }
 
 private extension LiveSession.State {

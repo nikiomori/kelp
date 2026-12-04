@@ -62,3 +62,18 @@ import Testing
     mark.follow(cut)
     #expect(mark.toolTip != asleep && !mark.isHidden)
 }
+
+/// The bar under a terminal whose command Kelp's going down ended names the command and says whether the Mac restarted
+/// since; any other ended terminal has no such words, and gets Restart.
+@MainActor @Test func theBarOfATerminalCutShortNamesItsCommand() {
+    let at = Date(timeIntervalSince1970: 1_000)
+    #expect(PaneView.endedWords("npm run dev", at: at, booted: at + 60) == "npm run dev ended when the Mac restarted")
+    #expect(PaneView.endedWords("npm run dev", at: at, booted: at - 60) == "npm run dev ended when Kelp closed")
+    #expect(PaneView.endedWords("npm run dev", at: at, booted: nil) == "npm run dev ended when Kelp closed")
+    var ended = Session(cwd: "/tmp", command: "zsh", agent: Session.shellAgent, status: .exited)
+    ended.shellCommand = ShellCommand(line: "npm run dev", started: at, cut: at + 5)
+    #expect(PaneView.endedWords(ended)?.hasPrefix("npm run dev ended when ") == true)
+    ended.shellCommand?.cut = nil
+    #expect(PaneView.endedWords(ended) == nil)
+    #expect(PaneView.booted().map { $0 < Date() } == true)
+}
