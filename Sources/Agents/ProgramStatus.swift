@@ -37,8 +37,9 @@ public enum ProgramStatus {
             self.id = id
             self.state = state
             self.kind = kind
-            self.msg = msg
-            self.title = title
+            // OSC 7501 and `kelp report` both come here: what a program says shows on its row and in notifications.
+            self.msg = msg?.plainLine
+            self.title = title?.plainLine
             self.progress = progress
         }
     }

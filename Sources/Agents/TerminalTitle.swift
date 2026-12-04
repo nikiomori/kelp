@@ -18,7 +18,7 @@ public enum TerminalTitle {
     public static func topic(_ title: String, names: [String]) -> String? {
         let bare = String(
             String.UnicodeScalarView(
-                title.unicodeScalars.filter {
+                title.plainLine.unicodeScalars.filter {
                     !(0x2800...0x28FF).contains($0.value) && $0.properties.generalCategory != .privateUse
                 })
         ).split(separator: " ").joined(separator: " ")

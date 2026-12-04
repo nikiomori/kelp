@@ -34,6 +34,7 @@ extension SessionRename: Handled {
     // the title shows on the user's row, so an agent renames only its own sessions and those it started
     var fence: Fence { Fence(actsOn: id) }
     func handle(_ sessions: Sessions) throws -> Done {
+        let title = title.plainLine   // by hand or by an agent: it shows on a row, a tab and in notifications
         try sessions.edit(id) { [title] in
             $0.title = title
             $0.titleManual = !title.isEmpty
