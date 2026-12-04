@@ -67,7 +67,8 @@ extension SessionRestart: Handled {
     static let agents = AgentAccess.acts
     var fence: Fence { Fence(actsOn: id) }   // it stops the session, and may brief it anew
     func handle(_ sessions: Sessions) throws -> Session {
-        guard try sessions.store.session(id) != nil else { throw RPCError.noSession(id) }
+        guard let stored = try sessions.store.session(id) else { throw RPCError.noSession(id) }
+        let again = runAgain == true ? try Self.typedAgain(stored, root: sessions.root) : nil
         // The session comes back, so its children stay and its parent hears nothing. Only one restart runs at a time,
         // because a second one meanwhile would find the old record still there and start a second copy of the
         // conversation.
@@ -92,7 +93,9 @@ extension SessionRestart: Handled {
             return session
         }
         do {
-            return try start(after: old, sessions, owed: owed)
+            let session = try start(after: old, sessions, owed: owed)
+            if let again, let ls = sessions.existing(session.id) { ls.runAgain(again.lines, again.again) }
+            return session
         } catch {
             sessions.restartFailed(id)
             throw error

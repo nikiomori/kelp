@@ -1,4 +1,4 @@
-// The tab strip's parts: an item it shows, its scroll, the capsule's buttons, and a view's snapshot.
+// The tab strip's parts: an item it shows, its scroll, the capsule's buttons, a view's snapshot, a title's least width.
 import AppKit
 import Core
 import DesignKit
@@ -22,6 +22,9 @@ extension TabStrip {
         var keepsEnd = false
         /// A mark after the title in blue, the user's own colour: a page an agent drives with the user's login.
         var trailing: NSImage?
+        /// A muted agent's tab: a grey crossed-out bell after the title, as its sidebar row has, so a finish that makes
+        /// no sound isn't taken for a missed banner.
+        var muted = false
     }
 }
 
@@ -89,5 +92,15 @@ extension NSView {
             img.addRepresentation(rep)
         }
         return img
+    }
+}
+
+extension TabButton {
+    /// Returns the width of up to `letters` letters of `text` (all of a shorter text), so many tabs don't leave four
+    /// letters of each.
+    static func minTitle(_ text: String, font: NSFont, letters: Int = 12) -> CGFloat {
+        let most = NSAttributedString(string: String(repeating: "n", count: letters), attributes: [.font: font]).size()
+            .width
+        return ceil(min(most, NSAttributedString(string: text, attributes: [.font: font]).size().width))
     }
 }

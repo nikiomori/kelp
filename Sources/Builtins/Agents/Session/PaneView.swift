@@ -17,7 +17,9 @@ final class PaneView: NSView {
     private let restartButton = NSButton()
     /// The bar that says the session stopped and offers what to do about it. It sits under the output, so it covers
     /// none of it, and it has no height while the session runs.
-    private lazy var endedBar = Bar.foot([endedLabel], [restartButton, closeButton])
+    private lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
+    private lazy var runAgainButton = NSButton.primary(
+        NSButton(title: String(localized: "Run Again"), target: self, action: #selector(runAgainTapped)))
     private lazy var closeButton = NSButton(
         title: String(localized: "Close"), target: self, action: #selector(closeTapped))
     private let endedSlot = NSView()
@@ -131,6 +133,7 @@ final class PaneView: NSView {
             self?.settle()
         }
         terminal.onSearch = { [weak self] in self?.searchEvent($0) }
+        terminal.onCopy = { [weak terminal] in terminal?.flash($0) }
         // Paths the agent prints are relative to its folder, which is its own worktree once it has moved into one.
         let cwd = { [app] in app.session(id)?.currentDir ?? session.cwd }, wid = session.worktreeId
         let projects = { [app] in app.repos.map(\.path) }, app = app
@@ -162,7 +165,8 @@ final class PaneView: NSView {
         restartButton.title = String(localized: "Restart")
         restartButton.target = self
         restartButton.action = #selector(restartTapped)
-        for button in [restartButton, closeButton] {
+        endedLabel.lineBreakMode = .byTruncatingTail   // a long command line leaves the buttons their room
+        for button in [runAgainButton, restartButton, closeButton] {
             button.bezelStyle = .push
             button.controlSize = .small
         }
@@ -238,11 +242,13 @@ final class PaneView: NSView {
         }
         // When the connection is lost (Session.connectionLost), the agent still runs in tmux on the host, and
         // Reconnect attaches to it again.
-        let lost = session?.connectionLost == true
+        let lost = session?.connectionLost == true, again = paused || lost ? nil : session.flatMap(Self.endedWords)
         endedLabel.stringValue =
             paused
             ? Self.pausedWords(session)
-            : lost ? String(localized: "Connection lost") : String(localized: "Session ended")
+            : lost ? String(localized: "Connection lost") : again ?? String(localized: "Session ended")
+        runAgainButton.isHidden = again == nil
+        restartButton.isHidden = again != nil
         restartButton.title =
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
     }
@@ -335,14 +341,15 @@ final class PaneView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let terminal = ghostty else { return nil }
         let menu = NSMenu()
+        addLinkItems(
+            to: menu, words: terminal.word(at: terminal.convert(event.locationInWindow, from: nil))?.texts ?? [])
         menu.addItem(
             withTitle: String(localized: "Copy"), action: #selector(GhosttyTerminalView.copy(_:)), keyEquivalent: ""
         ).target = terminal
         menu.items.last?.isEnabled = terminal.hasSelection
         menu.autoenablesItems = false
-        menu.addItem(
-            withTitle: String(localized: "Paste"), action: #selector(GhosttyTerminalView.paste(_:)), keyEquivalent: ""
-        ).target = terminal
+        menu.addItem(withTitle: String(localized: "Paste"), action: #selector(pasteHere), keyEquivalent: "").target =
+            self
         menu.addItem(
             withTitle: String(localized: "Select All"), action: #selector(GhosttyTerminalView.selectAll(_:)),
             keyEquivalent: ""
@@ -351,7 +358,10 @@ final class PaneView: NSView {
         let shell = app.session(sessionId)?.isTerminal == true
         addSend(to: menu, selection: terminal.selection)
         menu.add(String(localized: "Find…")) { [weak self] in self?.showFind(nil) }
-        if shell { menu.add(String(localized: "Clear")) { _ = terminal.perform(action: "clear_screen") } }
+        if shell {
+            menu.add(String(localized: "Clear")) { _ = terminal.perform(action: "clear_screen") }
+            menu.add(String(localized: "Reset Terminal")) { [weak self] in self?.resetTerminal() }
+        }
         if embedded { return menu }
         menu.addItem(.separator())
         menu.add(String(localized: "New Terminal to the Right")) { [weak self] in

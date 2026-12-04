@@ -61,7 +61,7 @@ extension Main {
                 UIOpen(
                     uri: DatabaseTabURI.uri(worktree: worktree.id, name: name), split: "right", worktreeId: worktree.id)
             )
-        default: fail("usage: kelp " + dbUsage)
+        default: misuse("db", sub)
         }
     }
 

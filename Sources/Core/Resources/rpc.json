@@ -1792,6 +1792,10 @@
           },
           "pid" : {
             "type" : "integer"
+          },
+          "version" : {
+            "description" : "The version kelpd was launched as, such as \"0.22.0 (220)\"; nil from a kelpd older than the field, or a build run from .build.",
+            "type" : "string"
           }
         },
         "required" : [
@@ -4760,6 +4764,38 @@
         ],
         "type" : "object"
       },
+      "ResumeCommand" : {
+        "description" : "A program's own way back (OSC 7577, `ProgramResume`), as the terminal holds it: the arguments, each one as it is, the folder, the program that said it and when Kelp took it.",
+        "properties" : {
+          "argv" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "cwd" : {
+            "description" : "The folder the program said, or else the one it worked in when it said it.",
+            "type" : "string"
+          },
+          "cwdSaid" : {
+            "description" : "Whether `cwd` is the program's own: then it matters, and a folder gone means it doesn't run.",
+            "type" : "boolean"
+          },
+          "pid" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "argv",
+          "at",
+          "pid"
+        ],
+        "type" : "object"
+      },
       "Routine" : {
         "description" : "An agent on a schedule. At the scheduled time, the daemon starts `agent` with `prompt` in the routine's own workspace (in the project's folder, made at its first run), and records how each run went.",
         "properties" : {
@@ -5303,6 +5339,14 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "reportedBy" : {
+            "description" : "The program that reports this session's status itself, by the id it gives (OSC 7501's `app`, \"codex\"). nil when none named itself, and once its prompt comes back.",
+            "type" : "string"
+          },
+          "resume" : {
+            "$ref" : "#/components/schemas/ResumeCommand",
+            "description" : "The command a program in the terminal said brings it back (OSC 7577), the last one accepted. nil for any other session, and once the terminal is closed on purpose."
+          },
           "revision" : {
             "type" : "integer"
           },
@@ -5328,6 +5372,10 @@
             "description" : "When `status` last changed (\"working for 4m\", \"done 2h ago\"). nil for sessions older than this field.",
             "format" : "seconds-since-2001",
             "type" : "number"
+          },
+          "step" : {
+            "$ref" : "#/components/schemas/SessionStep",
+            "description" : "What the agent's tool does now (`SessionStep`), from its hooks: the last tool of its own that started, kept until the next one. nil before its first tool, for a tool Kelp has no words for, and once it stops working."
           },
           "subagentRuns" : {
             "description" : "This turn's subagents in the order they started, finished ones included. It follows the two fields above and is cleared when the turn ends.",
@@ -5663,6 +5711,37 @@
         ],
         "type" : "string"
       },
+      "SessionStep" : {
+        "description" : "What an agent's tool does now, read from the PreToolUse hook that starts it. A working agent's row says it as its second line, such as \"Editing callback.ts\" or \"Reading 3 files\".",
+        "properties" : {
+          "doing" : {
+            "$ref" : "#/components/schemas/SessionStep.Doing"
+          },
+          "files" : {
+            "description" : "How many files, when the tool acts on more than one: several Reads in a row, or a patch to several files.",
+            "type" : "integer"
+          },
+          "what" : {
+            "description" : "What the tool acts on: a command, a file's name, a pattern, or a site.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "doing",
+          "what"
+        ],
+        "type" : "object"
+      },
+      "SessionStep.Doing" : {
+        "enum" : [
+          "running",
+          "editing",
+          "writing",
+          "reading",
+          "searching"
+        ],
+        "type" : "string"
+      },
       "SessionSubagentJournal.Journal" : {
         "properties" : {
           "context" : {
@@ -5866,6 +5945,16 @@
         ],
         "type" : "object"
       },
+      "SettingKind" : {
+        "description" : "What a setting holds, as a `settings.set` from outside Kelp's window is checked against it. `any` takes anything.",
+        "enum" : [
+          "boolean",
+          "number",
+          "text",
+          "any"
+        ],
+        "type" : "string"
+      },
       "SettingsEvent" : {
         "description" : "Sent when settings.json changed, by a set call or by hand. It carries the whole file as it is now.",
         "properties" : {
@@ -5881,9 +5970,33 @@
         ],
         "type" : "object"
       },
+      "SettingsProblemEvent" : {
+        "description" : "Sent each time settings.json is saved so it doesn't read, and once when it reads again. Meanwhile Kelp keeps the last settings that read. `line` is where the first mistake is, when the parser can tell.",
+        "properties" : {
+          "broken" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "broken"
+        ],
+        "type" : "object"
+      },
       "ShellCommand" : {
         "description" : "The command a terminal's shell runs now or ran last, as Kelp's shell integration marks it (OSC 133 C, then D with its exit code). A command that runs `long` seconds shows on its tab: working while it runs, then done or failed.",
         "properties" : {
+          "cut" : {
+            "description" : "When Kelp's going down (the Mac or Kelp restarting) ended the terminal while the command ran: Run Again offers it (`Session.runAgain`).",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "dir" : {
+            "description" : "The folder the shell was in as the command started, read from the system.",
+            "type" : "string"
+          },
           "ended" : {
             "description" : "When it ended, and its exit code (nil when the shell didn't say). Both nil while it runs.",
             "format" : "seconds-since-2001",
@@ -12012,6 +12125,40 @@
       "x-internal" : true
     },
     {
+      "description" : "Copies files from this Mac to the host of a remote project's session, into Kelp's folder there (`/tmp/kelp-<uid>/paste`), and returns their paths on the host in the same order, for the app to type into the session. A pasted screenshot or a file dropped from the Finder is no use to an agent on the host by its path here. It copies only over the host's open shared connection, because Kelp never dials a host by itself.",
+      "name" : "host.paste",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "paths",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "sessionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns how a remote project's host is doing, read in one call over its shared connection: what htop shows, plus which of its processes are Kelp's agents. With `connect` false (the sidebar's check every few seconds), it never dials. Without an open connection, the answer is then only `connected` false and why the last try failed.",
       "name" : "host.stats",
       "paramStructure" : "by-name",
@@ -14811,6 +14958,14 @@
           }
         },
         {
+          "description" : "For `command` from PreToolUse, what the tool does, for the row's second line.",
+          "name" : "step",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionStep"
+          }
+        },
+        {
           "name" : "transcript",
           "required" : false,
           "schema" : {
@@ -15069,6 +15224,27 @@
       "x-internal" : true
     },
     {
+      "description" : "Asks the program in front in a session's terminal to draw its screen again, as after a resize: the second half of Reset Terminal, once the app has reset its terminal.",
+      "name" : "session.redraw",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Sets the session's title. An empty title names the session from its task again.",
       "name" : "session.rename",
       "paramStructure" : "by-name",
@@ -15178,7 +15354,7 @@
       }
     },
     {
-      "description" : "Restarts the same command in the same folder, resuming its conversation unless `resume` is false.",
+      "description" : "Restarts the same command in the same folder, resuming its conversation unless `resume` is false. With `runAgain`, a terminal starts again and runs what Kelp's going down ended in it (`Session.runAgain`): the line typed, or the command the program said brings it back. That is refused for anything else, for `sudo`, and to agents.",
       "name" : "session.restart",
       "paramStructure" : "by-name",
       "params" : [
@@ -15250,6 +15426,13 @@
           "required" : false,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "runAgain",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         },
         {
@@ -15692,6 +15875,30 @@
       "x-internal" : true
     },
     {
+      "description" : "Tells the daemon the settings Kelp's window knows and what each holds, so a `settings.set` from elsewhere (`kelp settings set`) of a misspelt key or a value of the wrong kind is refused. Only Kelp's window calls it.",
+      "name" : "settings.declare",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "kinds",
+          "required" : true,
+          "schema" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/SettingKind"
+            },
+            "type" : "object"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns all settings (the keys of settings.json, flat and dotted).",
       "name" : "settings.get",
       "paramStructure" : "by-name",
@@ -15705,6 +15912,21 @@
 
           },
           "type" : "object"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns whether settings.json reads now; `event.settingsProblem` tells each change.",
+      "name" : "settings.problem",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SettingsProblemEvent"
         }
       },
       "x-internal" : true
@@ -17238,6 +17460,13 @@
       "name" : "event.settings",
       "params" : {
         "$ref" : "#/components/schemas/SettingsEvent"
+      }
+    },
+    {
+      "description" : "Sent each time settings.json is saved so it doesn't read, and once when it reads again. Meanwhile Kelp keeps the last settings that read. `line` is where the first mistake is, when the parser can tell.",
+      "name" : "event.settingsProblem",
+      "params" : {
+        "$ref" : "#/components/schemas/SettingsProblemEvent"
       }
     },
     {

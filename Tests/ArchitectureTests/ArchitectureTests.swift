@@ -241,7 +241,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // strip, the server pages and Artifacts' Sync… go to as the sidebar does.
     // +2: closing a session's tab holds it for Undo (`AgentActions.hold`), and the banner's Undo brings the tab back
     // (`Workbench.undoClose`).
-    #expect(declared == 448, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: whether a host has tmux (`AgentAvailability.tmux(on:)`), which its card says when it hasn't.
+    #expect(declared == 449, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -309,8 +310,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 367, "lines over 120: \(over120)")
-    #expect(over120 >= 367, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 365, "lines over 120: \(over120)")
+    #expect(over120 >= 365, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -650,6 +651,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Daemon": 37, "KelpKit": 39, "Core": 27, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
+        "KelpResume": 0,
         "WorkbenchKit": 0, "DesignKit": 0
     ]
     // Every module is in it: a new one gets its count here, not none.
@@ -686,8 +688,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 5)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 6)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -769,6 +771,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/HostDrop.swift": (
+            2, "a file from this Mac dropped or pasted for a host's session, and a pasted image, copied there"
+        ),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"

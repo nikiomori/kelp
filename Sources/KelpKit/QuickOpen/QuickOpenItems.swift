@@ -76,6 +76,8 @@ extension QuickOpen {
         // menu, because "Kelp" beside each said nothing.
         // Extension commands are in the menus (Tools) already. Services ("Convert Text to Chinese"…) aren't listed.
         let appMenu = NSApp.mainMenu?.items.first?.submenu
+        let keywords = Dictionary(
+            app.extensions.all.commands.map { ($0.id, $0.keywords) }, uniquingKeysWith: { first, _ in first })
         for (i, path) in NSApp.mainMenu?.leaves() ?? [] {
             guard let action = i.action, !i.isHidden, !i.title.isEmpty else { continue }
             // Take only what the menu would offer now: something handles it and it's enabled (Run File needs a
@@ -85,11 +87,15 @@ extension QuickOpen {
             else { continue }
             // No icon unless the menu item has one, because the same ⌘ on every row said nothing.
             let detail = path.filter { $0.submenu !== appMenu }.map(\.title).joined(separator: " › ")
+            // ⌘↩ sets its shortcut in Settings › Keyboard.
+            let id = i.identifier?.rawValue
             items.append(
                 Item(
                     kind: "Command", icon: "", title: i.title, detail: detail,
                     action: { NSApp.sendAction(action, to: i.target, from: i) },
-                    image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i)))
+                    alternate: id.map { id in { KeyBindings.edit(id, in: app) } },
+                    image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i),
+                    keywords: i.identifier.flatMap { keywords[$0.rawValue] } ?? []))
         }
         // Every setting is listed. One with choices (Color Theme…) lists them here, and the others open their page.
         for section in app.extensions.all.settings {
@@ -111,6 +117,13 @@ extension QuickOpen {
             }
         }
         all = items
+    }
+
+    /// Returns the shortcut of a menu item. An uppercase key equivalent means ⇧ too.
+    static func shortcut(_ menuItem: NSMenuItem) -> String {
+        var mods = KeySpec.Modifiers(menuItem.keyEquivalentModifierMask)
+        if menuItem.keyEquivalent != menuItem.keyEquivalent.lowercased() { mods.insert(.shift) }
+        return KeyBindings.display(KeySpec(key: menuItem.keyEquivalent, mods: mods))
     }
 
     /// Returns the item for the file at `index` in `files`.

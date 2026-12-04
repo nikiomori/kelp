@@ -78,8 +78,14 @@ extension SidebarCell {
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
     }
 
-    func acted() {
-        if case .agent(let id) = node.kind { app.workbench.closeChat(session: id) } else { owner?.toggle(node) }
+    /// The slot's click: an agent's ✕ closes its chat, and an arrow folds its row. With ⌥ (`option`), a project's
+    /// arrow folds or opens every project.
+    func acted(option: Bool = NSApp.currentEvent?.isClick(with: .option) == true) {
+        switch node.kind {
+        case .agent(let id): app.workbench.closeChat(session: id)
+        case .project where option: owner?.foldAllProjects(like: node)
+        default: owner?.toggle(node)
+        }
     }
 
     /// Shows the action in the slot under the pointer. A row with nothing to fold keeps what it shows.

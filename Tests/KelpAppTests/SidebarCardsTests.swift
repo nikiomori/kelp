@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import TestSupport
 import Testing
 
 @testable import KelpApp
@@ -98,5 +99,41 @@ extension OneAtATime {
             let plain: CGFloat = 8 + 36 + 8   // a step, the card Beta would have, a step
             #expect(beet.minY - atlas.maxY == plain)
         }
+    }
+}
+
+/// ⌥-click on a project's arrow folds every project, or opens them all, as the clicked one goes. Collapse Other Projects
+/// folds the rest and leaves its own project as it is.
+@MainActor @Test func projectsFoldAllTogetherOrAllButOne() throws {
+    let repos = ["Atlas", "Beta", "Cedar"].enumerated().map {
+        Repo(id: "r\($0.offset)", name: $0.element, path: tmp().path)
+    }
+    let worktrees = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
+    try withSidebar(repos: repos, worktrees: worktrees, sessions: []) { vc, o in
+        vc.collapsed = []
+        @MainActor func row(_ key: String) throws -> Int {
+            let node = vc.node(key)
+            return o.row(forItem: try #require(node))
+        }
+        @MainActor func cell(_ key: String) throws -> SidebarCell {
+            let view = o.view(atColumn: 0, row: try row(key), makeIfNecessary: true)
+            return try #require(view as? SidebarCell)
+        }
+        try cell("p:r1").acted(option: true)
+        #expect(vc.collapsed == ["p:r0", "p:r1", "p:r2"])
+        try cell("p:r1").acted(option: true)   // folded now, so they all open
+        #expect(vc.collapsed.isEmpty)
+        try cell("p:r1").acted(option: false)   // a plain click folds its own
+        #expect(vc.collapsed == ["p:r1"])
+        let rect = o.rect(ofRow: try row("p:r0")), at = o.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: at, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try #require(o.menu(for: click))
+        vc.menuNeedsUpdate(menu)
+        let item = try #require(menu.items.first { $0.title == "Collapse Other Projects" })
+        menu.performActionForItem(at: menu.index(of: item))
+        #expect(vc.collapsed == ["p:r1", "p:r2"])
     }
 }

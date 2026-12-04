@@ -61,11 +61,6 @@ final class LiveSession: Sendable {
     static let busyRegex = try! NSRegularExpression(
         pattern: #"port (\d{2,5}) is (?:already )?in use|(?:EADDRINUSE|address already in use)[^\n]*?[: ](\d{4,5})\b"#,
         options: .caseInsensitive)
-    // A page this Mac serves. The host ends where a port, a path, a query or the end of the word begins, because the
-    // page opens by itself, and `localhost@mail.example` or `localhost.evil.tld` belong to another host.
-    // swiftlint:disable:next force_try
-    static let urlRegex = try! NSRegularExpression(
-        pattern: #"https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(:\d+)?(?=[/?#\s\x1b'"]|$)[^\s\x1b'"]*"#)
     /// What an agent prints once its turn was cut short: Claude Code's "Interrupted · What should Claude do instead?" (and
     /// "User declined to answer questions" for Esc on its question, which ends the turn with no hook), Codex's
     /// "■ Conversation interrupted - tell the model what to do differently." Words placed one by one come with odd spacing.
@@ -87,6 +82,7 @@ final class LiveSession: Sendable {
             record: record, manifest: manifest,
             pty: try PTY(argv: argv, cwd: record.cwd, env: env, cols: cols, rows: rows),
             historyDir: historyDir, callbacks: callbacks)
+        useShellKeys(env)
     }
 
     /// `pty` was started for this session, or taken over from the kelpd before this one (`Sessions.adopt`).
@@ -222,7 +218,7 @@ final class LiveSession: Sendable {
         st.logSize += chunk.count
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
-        let marked = st.readMarks(text, chunk)
+        let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
         // The chunk without escapes, once, for the two readers that want it.
         let plain = st.interruptArmed != nil || (!st.sawURL && st.wantsURL) ? StatusDetector.stripANSI(text) : ""
         if let arm = st.interruptArmed { st.interruptArmed = (arm.at, String((arm.seen + plain).suffix(4000))) }
@@ -240,7 +236,7 @@ final class LiveSession: Sendable {
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
         let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
-        emit(changed ?? (said != now || marked ? st.record : nil))
+        emit(changed ?? (said != now || marked || told ? st.record : nil))
         return heard
     }
 
@@ -318,7 +314,8 @@ final class LiveSession: Sendable {
                     st.interruptArmed = nil
                 }
             }
-            if st.noteQuiet() || st.commandRanLong() { emit(st.record) }
+            let named = st.nameAfterShell()
+            if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).

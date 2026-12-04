@@ -135,6 +135,14 @@ extension SessionResize: Handled {
     }
 }
 
+extension SessionRedraw: Handled {
+    static let agents = AgentAccess.none
+    func handle(_ live: SessionTable) throws -> Done {
+        live[id]?.pty.redraw()
+        return Done()
+    }
+}
+
 /// Runs under the session's wake lock, as waking does, so a paused session marked ended here can't be woken halfway
 /// through, and this kill can't land on the old copy while a wake starts a new one.
 extension SessionKill: Handled {
@@ -146,13 +154,22 @@ extension SessionKill: Handled {
         let before = try sessions.store.session(id)
         try sessions.wakeLocks.withLock(id) {
             if let ls = sessions.existing(id) {
-                _ = ls.update { $0.tmux = nil }
+                _ = ls.update {
+                    $0.tmux = nil
+                    $0.resume = nil   // closed on purpose: no way back
+                }
                 ls.pty.terminate()
             } else if try sessions.store.session(id)?.status == .paused {
                 try sessions.edit(id, held: true) { $0.status = .exited }
             }   // don't wake just to kill
         }
         guard let before else { return Done() }
+        if before.status == .exited, before.resume != nil || before.shellCommand?.cut != nil {
+            try sessions.edit(id) {   // an ended terminal closed on purpose: nothing to run again
+                $0.resume = nil
+                $0.shellCommand?.cut = nil
+            }
+        }
         sessions.endOwnTmux(before)
         if before.tmux != nil { try sessions.edit(id) { $0.tmux = nil } }
         return Done()
@@ -304,7 +321,8 @@ extension SessionLastReply: Handled {
 extension Methods {
     static let sessionMethods: [any Answered.Type] = [
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
-        SessionSend.self, SessionResize.self, SessionKill.self, SessionChoose.self, SessionPermissionWait.self,
+        SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
+        SessionPermissionWait.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self

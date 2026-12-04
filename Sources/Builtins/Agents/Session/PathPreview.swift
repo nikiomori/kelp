@@ -84,7 +84,7 @@ extension TerminalPaths {
     /// the host, which a click may do), and its tab reads the file from the host. Hovering never previews such a path,
     /// because the preview reads the file on this Mac.
     static func openOnHost(_ token: String, cwd: String, workspace: String?, in app: AppModel) -> Bool {
-        guard let workspace, let remote = RemoteHost.of(cwd), let (path, line) = onHost(token, root: remote.path)
+        guard let workspace, let remote = host(cwd), let (path, line) = onHost(token, root: remote.path)
         else { return false }
         let uri = TabURI.file(cwd + "/" + path, line: line)
         Task {
@@ -121,6 +121,9 @@ extension TerminalPaths {
         guard path.contains("/") || path.contains(".") else { return nil }   // a word, not a path
         return (path, line)
     }
+
+    /// The host of a remote project's terminal, from the folder it runs in; nil for a terminal on this Mac.
+    static func host(_ cwd: String) -> RemoteHost? { RemoteHost.of(cwd) }
 
     /// Returns the path on the host of a remote project's file dropped on a terminal, because that is the path a
     /// program there can open.

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Testing
 
@@ -28,4 +29,28 @@ import Testing
     #expect(u.installed(current: "9.8.0") == nil)
     #expect(u.installed(current: "9.9.0") == .init(version: "9.9.0", notes: notes))
     #expect(u.installed(current: "9.9.0") == nil)
+}
+
+/// Copy Debug Info is one block for a bug report: Kelp, kelpd, macOS, then each agent found by name; what isn't known
+/// says so.
+@MainActor
+@Test(
+    arguments: [
+        (
+            "0.22.0 (220)",
+            [
+                AgentsVersions.Item(id: "codex", version: "0.60.1", latest: nil),
+                AgentsVersions.Item(id: "claude", version: "2.1.3", latest: "2.1.4")
+            ],
+            "Kelp 0.22.0 (220)\nkelpd 0.22.0 (220)\nmacOS 26.2 (25C56)\nclaude 2.1.3\ncodex 0.60.1"
+        ),
+        (
+            nil, [AgentsVersions.Item(id: "gemini", version: nil, latest: nil)],
+            "Kelp 0.22.0 (220)\nkelpd (version unknown)\nmacOS 26.2 (25C56)\ngemini (version unknown)"
+        )
+    ] as [(String?, [AgentsVersions.Item], String)])
+func debugInfoIsOneBlock(kelpd: String?, agents: [AgentsVersions.Item], block: String) {
+    let text = DebugInfo.text(
+        app: "Kelp 0.22.0 (220)", kelpd: kelpd, agents: agents, macOS: "Version 26.2 (Build 25C56)")
+    #expect(text == block)
 }

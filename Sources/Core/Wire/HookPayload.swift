@@ -10,6 +10,8 @@ public struct SessionHook: InternalMethod {
     public var sessionCrons: [JSONValue]?
     /// For `command`, what the agent's shell tool started or finished.
     public var command: AgentCommand?
+    /// For `command` from PreToolUse, what the tool does, for the row's second line.
+    public var step: SessionStep?
     /// The name of the agent's hook that sent this. `event` is what Kelp's hooks file makes of it.
     public var hookName: String?
     /// The subagent the hook comes from. nil means the agent's main thread.
@@ -35,7 +37,7 @@ public struct SessionHook: InternalMethod {
     /// Notification) or when kelpd was away, and a late hook says nothing about now.
     public var at: TimeInterval?
     enum CodingKeys: String, CodingKey {
-        case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page
+        case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page, step
         case backgroundTasks = "background_tasks", sessionCrons = "session_crons", endedTasks = "ended_tasks"
         case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type"
     }

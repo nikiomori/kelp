@@ -224,3 +224,27 @@ extension SidebarController {
         return !node.children.isEmpty && (!outline.isItemExpanded(node) || folding[node.key] != nil)
     }
 }
+
+/// Folding the projects together.
+extension SidebarController {
+    /// ⌥-click on a project's arrow: every project folds or opens as this one does, as a folder's arrow in Finder.
+    func foldAllProjects(like node: Node) { fold(projects, !collapsed.contains(node.key)) }
+
+    /// Collapse Other Projects: every project but `key` folds, and `key` stays as it is.
+    func foldProjects(except key: String) { fold(projects.filter { $0 != key }, true) }
+
+    /// The fold keys of the projects in the list.
+    private var projects: [String] { index.byKey.keys.filter { $0.hasPrefix("p:") } }
+
+    /// Folds or opens the projects `keys` together, as one change however many there are (`foldProject`).
+    private func fold(_ keys: [String], _ folded: Bool) {
+        var now = collapsed
+        if folded { now.formUnion(keys) } else { now.subtract(keys) }
+        guard now != collapsed else { return }
+        collapsed = now
+        foldingHost = true
+        refresh()
+        foldingHost = false
+        keys.forEach(refreshCell)
+    }
+}

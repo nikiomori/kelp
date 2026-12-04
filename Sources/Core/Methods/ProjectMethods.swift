@@ -251,6 +251,27 @@ public struct SettingsAgentSite: InternalMethod {
     }
 }
 
+/// What a setting holds, as a `settings.set` from outside Kelp's window is checked against it. `any` takes anything.
+public enum SettingKind: String, Codable, Sendable, CaseIterable {
+    case boolean, number, text, any
+}
+
+/// Tells the daemon the settings Kelp's window knows and what each holds, so a `settings.set` from elsewhere (`kelp
+/// settings set`) of a misspelt key or a value of the wrong kind is refused. Only Kelp's window calls it.
+public struct SettingsDeclare: InternalMethod {
+    public static let name = "settings.declare"
+    public typealias Result = Done
+    public var kinds: [String: SettingKind]
+    public init(kinds: [String: SettingKind]) { self.kinds = kinds }
+}
+
+/// Returns whether settings.json reads now; `event.settingsProblem` tells each change.
+public struct SettingsProblemGet: InternalMethod {
+    public static let name = "settings.problem"
+    public typealias Result = SettingsProblemEvent
+    public init() {}
+}
+
 /// Lists past conversations, newest first, filtered by `query` (searched in `fullText` too) and `cwd`, at most
 /// `limit`.
 public struct HistoryList: RPCMethod {

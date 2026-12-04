@@ -50,6 +50,57 @@ final class EventBox: @unchecked Sendable {
     #expect(try await waitFor { box.last("event.settings")?["settings"] == .obj(["theme": "light"]) })
 }
 
+/// Each save of settings.json that doesn't read is told with its line, so the app says so each time; and once when it
+/// reads again. `settings.problem` says the same to a window that comes later.
+@Test func aBrokenSaveIsToldWithItsLine() async throws {
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let box = EventBox()
+    c.onNotification = { box.add($0, $1) }
+    _ = try await c.call("settings.get")   // heard from now on
+    let file = root.appendingPathComponent("settings.json")
+    func save(_ text: String, after seconds: TimeInterval) throws {
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let later = Date().addingTimeInterval(seconds)   // a date the last read can't have seen
+        try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: file.path)
+    }
+    try save("{\n  \"theme\": \"dark\"\n  \"x\": 1\n}\n", after: 5)
+    let broken: JSONValue = .obj(["broken": true, "line": 3])
+    #expect(try await waitFor { box.last("event.settingsProblem") == broken })
+    #expect(try await c.call("settings.problem") == broken)
+    await #expect(
+        throws: RPCError.invalidParams(
+            "settings.json has an error on line 3, so the change wasn't saved. Fix the file (or remove it) and try again."
+        )
+    ) {
+        try await c.call("settings.set", .obj(["key": "theme", "value": "light"]))
+    }
+    try save("{\n  \"theme\": \"dark\",\n  \"x\": 1\n}\n", after: 10)
+    #expect(try await waitFor { box.last("event.settingsProblem") == .obj(["broken": false]) })
+    #expect(try await c.call("settings.problem") == .obj(["broken": false]))
+}
+
+/// What the window declared holds for a set from anyone else (`kelp settings set`), and never for the window's own.
+@Test func onlyASetFromOutsideTheWindowIsChecked() async throws {
+    let (d, c, _) = try daemon()
+    defer { d.stop() }
+    _ = try await c.call("settings.declare", .obj(["kinds": .obj(["terminal.fontSize": "number"])]))
+    #expect(
+        try await c.call("settings.set", .obj(["key": "terminal.fontsize", "value": 14]))["terminal.fontsize"] == 14)
+    d.clients.standIn(window: "/nowhere/KelpApp")   // this test runner is a terminal's kelp now
+    await #expect(
+        throws: RPCError.invalidParams(
+            "“terminal.fontsizee” isn't a setting Kelp knows. Did you mean terminal.fontSize?")
+    ) {
+        try await c.call("settings.set", .obj(["key": "terminal.fontsizee", "value": 14]))
+    }
+    #expect(
+        try await c.call("settings.set", .obj(["key": "terminal.fontSize", "value": 15]))["terminal.fontSize"] == 15)
+    await #expect(throws: RPCError.self) {
+        try await c.call("settings.declare", .obj(["kinds": .obj([:])]))   // only the window declares
+    }
+}
+
 @Test func uiRelayReachesTheApp() async throws {
     let (d, agent, root) = try daemon()
     defer { d.stop() }

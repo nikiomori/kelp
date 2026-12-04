@@ -17,9 +17,14 @@ extension Builtins {
         line under your terminal, where the user can open them, stop them or run them again, and nothing on their screen
         moves. Quick commands (git status, ls) stay in your shell.
 
-        - `kelp session new --cmd "swift test" --wait` — runs it; prints its session id, then exits with the command's exit
-          code when it ends.
+        - `kelp session new --cmd "swift test" --wait` — runs it in the folder you're in; prints its session id, then
+          exits with the command's exit code when it ends.
         - `kelp session new --cmd "npm run dev"` — something that keeps running; prints the session (`id`).
+          `kelp wait <id> --for url` then prints the address it serves, once it prints one.
+        - `kelp session stop <id>…` — stop what you started once you're done with it; `kelp session restart <id>` runs
+          it again.
+        - A session is its id or its title (`kelp wait "unit tests"`). `kelp terminal key <id> esc ctrl+c up enter`
+          presses keys by name.
         - `--title "unit tests"` names it; without one it's called by what it runs.
         - It can't take a pane by itself: `--split` does nothing here. Only if the user asks for one, add `--outlive --split down`.
         - `kelp terminal read <id> [bytes]` — what it printed (the last 8 KB), e.g. which tests failed. Read it again rather
@@ -27,6 +32,8 @@ extension Builtins {
           (`swift test > /tmp/out.log 2>&1`) so that a `| tail` doesn't cost you another run.
         - `kelp wait <id> [--for done,waiting,idle,exited] [--timeout 10m]` — until it stops working, or reaches one of
           those; prints the state, and exits with the command's exit code once it ended.
+        - `kelp events [--session <id>] [--json]` — Kelp's events as they come, a line each, for a script that follows
+          them; to wait for a session, `kelp wait` is enough.
         - `kelp report working "Migrating table 3 of 10" --progress 30` — on a long multi-step task, what you're doing
           and how far you got show on your row; `kelp report clear` takes it away. That you finished or ask something
           already shows by itself.

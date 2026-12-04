@@ -31,11 +31,14 @@ package struct Builtin {
 
 @MainActor
 package enum Builtins {
-    /// A command that takes no arguments.
-    package static func cmd(_ id: String, _ title: String, _ key: String? = nil, _ run: @escaping @MainActor () -> Void)
-        -> CommandSpec
-    {
-        CommandSpec(id: id, title: title, key: key) { _ in run() }
+    /// A command that takes no arguments, found in the palette by its `keywords` too.
+    package static func cmd(
+        _ id: String, _ title: String, _ key: String? = nil, keywords: [String] = [],
+        _ run: @escaping @MainActor () -> Void
+    ) -> CommandSpec {
+        var command = CommandSpec(id: id, title: title, key: key) { _ in run() }
+        command.keywords = keywords
+        return command
     }
     /// Returns the editor area on screen, and beeps when there is none.
     static func editor(_ app: AppModel) -> EditorArea? {
@@ -48,13 +51,14 @@ package enum Builtins {
         _ setting: Setting<Value>, _ title: String, _ type: SettingType, _ desc: String? = nil, help: String? = nil,
         options: [String]? = nil, labels: [String: String]? = nil, look: SettingLook? = nil, range: [Double]? = nil,
         group: String? = nil, hidden: Bool? = nil, requires: String? = nil, placeholder: String? = nil,
-        perLanguage: Bool? = nil, choices: SettingChoices? = nil, icon: (symbol: String, tint: NSColor)? = nil
+        perLanguage: Bool? = nil, choices: SettingChoices? = nil, icon: (symbol: String, tint: NSColor)? = nil,
+        keywords: [String]? = nil
     ) -> SettingSpec {
         SettingSpec(
             key: setting.key, title: title, type: type, default: setting.fallback.setting, description: desc,
             help: help, options: options, labels: labels, look: look, range: range, group: group, hidden: hidden,
             requires: requires, placeholder: placeholder, perLanguage: perLanguage, choices: choices,
-            icon: icon)
+            icon: icon, keywords: keywords)
     }
 
     package static let appearance = Builtin(

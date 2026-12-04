@@ -429,3 +429,16 @@ import os
     ls.hook(.working)
     #expect(ls.snapshot.choices == nil)   // answered: nothing left to pick
 }
+
+/// session.redraw, Reset Terminal's second half: the program in front is told its terminal changed size (SIGWINCH), as
+/// after a resize, and draws its screen again.
+@Test func aRedrawReachesTheProgramInFront() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "redraw")
+    let s = try await w.c.call(
+        SessionCreate(worktreeId: wt.id, command: "trap 'echo WINCHED' WINCH; echo ready; while :; do sleep 0.1; done"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready") })
+    _ = try await w.c.call(SessionRedraw(id: s.id))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("WINCHED") })
+}

@@ -14,6 +14,7 @@ let package = Package(
         .executable(name: "kelpd", targets: ["kelpd"]),
         .executable(name: "KelpApp", targets: ["KelpApp"]),
         .executable(name: "kelp-vm", targets: ["KelpVM"]),
+        .executable(name: "kelp-resume", targets: ["KelpResume"]),
         .executable(name: "KelpGuest", targets: ["KelpGuest"]),
     ],
     dependencies: [
@@ -52,6 +53,8 @@ let package = Package(
         .target(name: "TerminalKit", dependencies: ["Core", "GhosttyKit"], linkerSettings: ghosttyLinks),
         .executableTarget(name: "kelpd", dependencies: ["Daemon"]),
         .executableTarget(name: "kelp", dependencies: ["Core"]),
+        // What Run Again types in a terminal to run a program's own way back (Sources/KelpResume), beside kelp.
+        .executableTarget(name: "KelpResume"),
         // A virtual machine for agents (Core/VM/VMs.swift): the only program signed with the virtualization entitlement.
         .executableTarget(name: "KelpVM", dependencies: ["Core"], linkerSettings: [.linkedFramework("Virtualization")]),
         // Inside a macOS machine: its apps' controls for agents, over SSH (Sources/KelpGuest). Copied in as an app.

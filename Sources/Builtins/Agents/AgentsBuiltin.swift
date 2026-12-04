@@ -9,6 +9,14 @@ import WorkbenchKit
 
 extension Builtins {
 
+    /// Whether the key that ran a command is held down (`event` is one of its repeats): holding ⌘T or ⌘D makes one
+    /// terminal, not one per repeat. Only a key's event is asked, as asking a click raises.
+    static func held(_ event: NSEvent? = currentEvent()) -> Bool {
+        event?.type == .keyDown && event?.isARepeat == true
+    }
+    /// The event the command at hand came with: tests give their own.
+    static var currentEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
+
     package static let agents = Builtin(
         "kelp.agents", "Agents & Terminals", "Agent sessions and terminals as tabs.",
         icon: "sparkles", essential: true
@@ -26,13 +34,13 @@ extension Builtins {
                 CommandSpec(id: "agents.new", title: "New Agent", key: "opt+cmd+t") { args in
                     starter(app)?.newAgent(args["agent"]?.string, prompt: args["prompt"]?.string)
                 },
-                cmd("terminal.new", "New Terminal", "cmd+t") { starter(app)?.newTerminal() },
+                cmd("terminal.new", "New Terminal", "cmd+t") { if !held() { starter(app)?.newTerminal() } },
                 cmd("terminal.tmux", "Attach to tmux Session…") { app.workbench.showTmuxSessions() },
-                cmd("terminal.splitRight", "New Terminal to the Right", "cmd+d") {
-                    app.workbench.splitTerminal(.right)
+                cmd("terminal.splitRight", "New Terminal to the Right", "cmd+d", keywords: ["split right"]) {
+                    if !held() { app.workbench.splitTerminal(.right) }
                 },
-                cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d") {
-                    app.workbench.splitTerminal(.down)
+                cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d", keywords: ["split down"]) {
+                    if !held() { app.workbench.splitTerminal(.down) }
                 },
                 cmd("agents.sideBySide", "Agents Side by Side", "ctrl+cmd+t") { app.workbench.toggleSideBySide() },
                 cmd("agents.nextNeedingYou", "Show Agent Needing You", "shift+cmd+u") {
@@ -113,14 +121,16 @@ extension CommandsEvent: Pushed {
 }
 
 /// ⌘↑ and ⌘↓ go to the previous and next prompt in the terminal in front (the marks of Kelp's shell integration).
-/// Elsewhere they are off, so an editor keeps the keys.
+/// Elsewhere they are off, so an editor keeps the keys. Reset Terminal is the terminal's right-click item.
 @MainActor private func promptCommands(_ app: AppModel) -> [CommandSpec] {
-    let terminal: @MainActor () -> GhosttyTerminalView? = {
+    let pane: @MainActor () -> PaneView? = {
         guard let tab = app.workbench.focusedContent as? SessionTab, app.session(tab.sessionId)?.isTerminal == true
         else { return nil }
-        return tab.pane.ghostty
+        return tab.pane
     }
+    let terminal: @MainActor () -> GhosttyTerminalView? = { pane()?.ghostty }
     return [
+        .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },
         .front(id: "terminal.previousPrompt", title: "Previous Prompt", key: "cmd+up", target: terminal) {
             $0.perform(action: "jump_to_prompt:-1")
         },

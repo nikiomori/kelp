@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 import Testing
 import WorkbenchKit
@@ -69,4 +70,34 @@ extension OneAtATime {
         #expect(grown.count.height > normal.count.height && grown.count.width > normal.count.width)
         #expect(grown.dot.width > normal.dot.width && normal.dot.width < normal.count.width)
     }
+}
+
+/// What's wrong in settings.json is named in Settings: a shortcut Kelp can't read (and the item keeps its own key), and
+/// a file that doesn't read, on its line, until it reads again.
+@MainActor @Test func settingsMistakesAreNamed() {
+    _ = NSApplication.shared   // a banner without a window shows nothing
+    let settings = AppModel(builtins: []).settings
+    settings.apply([SettingKeys.keys.key: .object(["editor.saveAll": "cmd+sihft+k", "Edit › Copy": "ctrl+c"])])
+    #expect(KeyBindings.overrides(settings) == ["Edit › Copy": "ctrl+c"])
+    let save = NSMenuItem(title: "Save All", action: #selector(AppDelegate.runCommand(_:)), keyEquivalent: "s")
+    save.keyEquivalentModifierMask = [.option, .command]
+    save.identifier = .init("editor.saveAll")
+    let bar = NSMenu(), top = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+    top.submenu = NSMenu(title: "File")
+    top.submenu?.items = [save]
+    bar.addItem(top)
+    KeyBindings.apply(to: bar, settings)
+    #expect(save.keyEquivalent == "s" && save.keyEquivalentModifierMask == [.option, .command])
+    #expect(settings.mistakes == ["cmd+sihft+k isn’t a shortcut Kelp can read."])
+    settings.heard(SettingsProblemEvent(broken: true, line: 12))
+    #expect(
+        settings.mistakes == [
+            "settings.json has an error on line 12. Kelp keeps your last good settings.",
+            "cmd+sihft+k isn’t a shortcut Kelp can read."
+        ])
+    settings.heard(SettingsProblemEvent(broken: true))
+    #expect(settings.mistakes.first == "settings.json has an error. Kelp keeps your last good settings.")
+    settings.apply([:])
+    settings.heard(SettingsProblemEvent(broken: false))
+    #expect(settings.mistakes.isEmpty)
 }

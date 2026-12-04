@@ -30,6 +30,20 @@ public struct HostDisconnect: InternalMethod {
     public init(host: String) { self.host = host }
 }
 
+/// Copies files from this Mac to the host of a remote project's session, into Kelp's folder there
+/// (`/tmp/kelp-<uid>/paste`), and returns their paths on the host in the same order, for the app to type into the
+/// session. A pasted screenshot or a file dropped from the Finder is no use to an agent on the host by its path here.
+/// It copies only over the host's open shared connection, because Kelp never dials a host by itself.
+public struct HostPaste: InternalMethod {
+    public static let name = "host.paste"
+    public typealias Result = [String]
+    public var sessionId: String, paths: [String]
+    public init(sessionId: String, paths: [String]) {
+        self.sessionId = sessionId
+        self.paths = paths
+    }
+}
+
 public struct HostStats: Codable, Sendable, Equatable {
     public var host: String
     public var connected: Bool

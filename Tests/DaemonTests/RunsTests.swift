@@ -85,7 +85,7 @@ private func printed(_ files: [String: String], tools: [String]) -> String {
 /// (`localhost@mail.example`) is another host's, and the page opens by itself, as the user.
 @Test func onlyAPageThisMacServesIsReadFromWhatARunPrints() {
     func page(_ printed: String) -> String? {
-        LiveSession.urlRegex.firstMatch(in: printed, range: NSRange(printed.startIndex..., in: printed))
+        LocalURL.regex.firstMatch(in: printed, range: NSRange(printed.startIndex..., in: printed))
             .flatMap { Range($0.range, in: printed) }.map { String(printed[$0]) }
     }
     for host in ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"] {

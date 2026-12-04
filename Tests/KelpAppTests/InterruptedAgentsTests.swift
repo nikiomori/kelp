@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinAgents
 @testable import Core
@@ -61,4 +62,34 @@ import Testing
     cut.interruptedAt = Date()
     mark.follow(cut)
     #expect(mark.toolTip != asleep && !mark.isHidden)
+}
+
+/// At Kelp's first look at the daemon (a launch, the Mac restarted), an ended terminal's tab stays when it offers Run
+/// Again, and goes as any session's that ended while Kelp was closed when it doesn't.
+@MainActor @Test(arguments: [(true, true), (false, false)])
+func anEndedTerminalsTabStaysAtLaunchOnlyToRunAgain(cut: Bool, kept: Bool) {
+    let app = AppModel(builtins: []), workspace = "run-again-\(UUID().uuidString.prefix(6))"
+    var ended = Session(worktreeId: workspace, cwd: "/tmp", command: "zsh", agent: Session.shellAgent, status: .exited)
+    let at = Date(timeIntervalSince1970: 1_000)
+    ended.shellCommand = ShellCommand(line: "npm run dev", started: at, cut: cut ? at + 5 : nil)
+    app.sessions = [ended]
+    let area = EditorArea(app: app, workspaceId: workspace)
+    area.layout.add(TabURI.session(ended.id))
+    area.reconcile()
+    #expect((area.layout.tab(uri: TabURI.session(ended.id)) != nil) == kept)
+}
+
+/// The bar under a terminal whose command Kelp's going down ended names the command and says whether the Mac restarted
+/// since; any other ended terminal has no such words, and gets Restart.
+@MainActor @Test func theBarOfATerminalCutShortNamesItsCommand() {
+    let at = Date(timeIntervalSince1970: 1_000)
+    #expect(PaneView.endedWords("npm run dev", at: at, booted: at + 60) == "npm run dev ended when the Mac restarted")
+    #expect(PaneView.endedWords("npm run dev", at: at, booted: at - 60) == "npm run dev ended when Kelp closed")
+    #expect(PaneView.endedWords("npm run dev", at: at, booted: nil) == "npm run dev ended when Kelp closed")
+    var ended = Session(cwd: "/tmp", command: "zsh", agent: Session.shellAgent, status: .exited)
+    ended.shellCommand = ShellCommand(line: "npm run dev", started: at, cut: at + 5)
+    #expect(PaneView.endedWords(ended)?.hasPrefix("npm run dev ended when ") == true)
+    ended.shellCommand?.cut = nil
+    #expect(PaneView.endedWords(ended) == nil)
+    #expect(PaneView.booted().map { $0 < Date() } == true)
 }

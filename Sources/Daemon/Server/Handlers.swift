@@ -287,7 +287,7 @@ extension Daemon {
     static let methods: [String: any Answered.Type] = {
         let all: [any Answered.Type] =
             [DaemonInfo.self] + Methods.addonMethods + Methods.commentMethods + Methods.commitPlanMethods
-            + Methods.daemonMethods + Methods.taskMethods + Methods.profileMethods
+            + Methods.daemonMethods + Methods.taskMethods + Methods.profileMethods + Methods.hostPasteMethods
             + Methods.databaseApplyMethods
             + Methods.databaseMethods + Methods.databaseHealthMethods + Methods.databaseImportMethods
             + Methods.databaseLibraryMethods + Methods.extensionMethods + Methods.fileMethods + Methods.gitMethods
@@ -393,6 +393,6 @@ extension DaemonInfo: Handled {
         Result(
             path: URL(fileURLWithPath: Daemon.executable).resolvingSymlinksInPath().path,
             binaryMTime: Daemon.binaryMTime, pid: Int(getpid()),
-            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count)
+            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
     }
 }

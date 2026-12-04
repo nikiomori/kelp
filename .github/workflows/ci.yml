@@ -61,11 +61,11 @@ jobs:
           - name: Daemon under Thread Sanitizer (a…)
             cache: tsan
             pick: filter
-            # Only what DaemonTests needs, sanitized: kelp and kelpd too (the PTY tests run them), not the app.
+            # Only what DaemonTests needs, sanitized: kelp, kelpd and kelp-resume too (the PTY tests run them), not the app.
             # tmux (Kelp's tmux terminals, a pane's caller: those tests skip without it) installs while the build runs.
             build: &tsan-build |
               (command -v tmux || brew install tmux) & tmux=$!
-              for p in DaemonTests kelp kelpd; do swift build --manifest-cache local --sanitize=thread --product $p; done
+              for p in DaemonTests kelp kelpd kelp-resume; do swift build --manifest-cache local --sanitize=thread --product $p; done
               wait $tmux
             # `swift test --skip-build` wants every test bundle built, so its helper runs this one as swift test would.
             # Limit: the helper is SwiftPM's own, not an interface; if it moves, use `swift test --sanitize=thread`.

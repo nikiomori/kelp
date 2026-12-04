@@ -21,6 +21,10 @@ struct ServerSection: View {
                 }
             }
             Text(serverLine(stats)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
+            if let line = tmuxLine(app, host) {
+                Text(line).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let stats, stats.connected { ServerMeters(stats: stats) }
             HStack(spacing: Metrics.gapWide) {
                 Button(String(localized: "Open Server")) {
@@ -36,6 +40,12 @@ struct ServerSection: View {
             .controlSize(.small)
         }
     }
+}
+
+/// What a host without tmux means for its agents; nil while the host has tmux or hasn't said yet.
+@MainActor func tmuxLine(_ app: AppModel, _ host: String) -> String? {
+    app.availability.tmux(on: host) == false
+        ? String(localized: "No tmux here: agents stop when the connection drops.") : nil
 }
 
 /// "Ubuntu 24.04.5 LTS · 2 cores · up 3 d 10 h", or why there's nothing to say.

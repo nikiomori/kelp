@@ -6,7 +6,7 @@ import { follow, tuneLens } from './js/glass.js';
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 // A tablet or a computer's browser: the list stays beside the agent, as Mail lays them out (app.css, the same width).
 const wide = matchMedia('(min-width: 768px)');
-// A keyboard with a pointer: Return sends, Shift-Return starts a new line.
+// A keyboard with a pointer: Return sends, Shift-Return starts a new line. ⌘Return sends from any keyboard.
 const keyboard = matchMedia('(pointer: fine)');
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
@@ -29,7 +29,8 @@ const EN = {
   otherAddress: 'Open the pairing link at its own address. Add that page to the Home Screen to use it there.',
   pairStorage: 'The browser could not save the pairing. Check its storage and try again.',
   updateMac: 'Update Kelp on your Mac, then scan a new pairing code.',
-  cantReach: mac => `Can't reach ${mac || 'your Mac'}. Trying again…`,
+  cantReach: mac => `${mac || 'Your Mac'} is asleep or offline. Trying again…`,
+  phoneOffline: 'This phone is offline.',
   failed: mac => `Can't reach ${mac || 'your Mac'}.`,
   readFailed: "Couldn't load the conversation.", readRetrying: "Couldn't load the conversation. Trying again…",
   retry: 'Retry',
@@ -49,7 +50,7 @@ const EN = {
     run: 'Asks to run', edit: 'Asks to edit', write: 'Asks to write', read: 'Asks to read', fetch: 'Asks to open',
     search: 'Asks to search the web for', use: 'Asks to use',
   },
-  answer: 'Answer',
+  answer: 'Answer', orType: 'Or type an answer',
   answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
@@ -71,6 +72,9 @@ const EN = {
   limit: (kind, resets) => `Hit its ${kind} limit.` + (resets ? ` Resets ${resets}.` : ''),
   continues: time => ` Continues at ${time}.`,
   ended: 'This agent has ended.',
+  unreadable: "Kelp can't show this agent's conversation.",
+  newBelow: n => `↓ ${n} new`,
+  copy: 'Copy',
   message: 'Message',
   send: 'Send', photo: 'Photo',
   quickContinue: ['Continue', 'continue'],
@@ -107,7 +111,8 @@ const RU = {
   otherAddress: 'Откройте ссылку по указанному в ней адресу. Добавьте эту страницу на экран «Домой», чтобы пользоваться ею там.',
   pairStorage: 'Браузеру не удалось сохранить привязку. Проверьте хранилище браузера и попробуйте ещё раз.',
   updateMac: 'Обновите Kelp на Mac и отсканируйте новый код.',
-  cantReach: mac => `Нет связи с ${mac || 'вашим Mac'}. Пробую ещё раз…`,
+  cantReach: mac => `${mac || 'Ваш Mac'} спит или не в сети. Пробую ещё раз…`,
+  phoneOffline: 'Этот телефон не в сети.',
   failed: mac => `Нет связи с ${mac || 'вашим Mac'}.`,
   readFailed: 'Не удалось загрузить переписку.', readRetrying: 'Не удалось загрузить переписку. Пробую ещё раз…',
   retry: 'Повторить',
@@ -126,7 +131,7 @@ const RU = {
     run: 'Хочет выполнить', edit: 'Хочет изменить', write: 'Хочет записать', read: 'Хочет прочитать', fetch: 'Хочет открыть',
     search: 'Хочет найти в интернете', use: 'Хочет использовать',
   },
-  answer: 'Ответить',
+  answer: 'Ответить', orType: 'Или напишите ответ',
   answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
@@ -151,6 +156,9 @@ const RU = {
   limit: (kind, resets) => `Упёрся в лимит: ${kind}.` + (resets ? ` Сбросится ${resets}.` : ''),
   continues: time => ` Продолжит в ${time}.`,
   ended: 'Этот агент завершён.',
+  unreadable: 'Kelp не может показать переписку этого агента.',
+  newBelow: n => `↓ ${n} ${one(n) ? 'новый' : 'новых'}`,
+  copy: 'Скопировать',
   message: 'Сообщение',
   send: 'Отправить', photo: 'Фото',
   quickContinue: ['Продолжай', 'продолжай'],
@@ -252,6 +260,7 @@ let stops = false;                // whether the Mac can stop a working agent
 let agents = new Map();
 let paired = false;
 let online = true;
+let phoneOff = false;     // while not online: this phone has no network, rather than the Mac being out of reach
 let open = null;          // the current visit to an agent, including its conversation and refresh state
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
@@ -340,7 +349,7 @@ function route() {
     open = { id };
     $('a-reply').replaceChildren();
     $('send-error').textContent = '';
-    $('text').value = sessionStorage.getItem('draft:' + id) ?? '';
+    $('text').value = localStorage.getItem('draft:' + id) ?? '';
     screen('agent');
     grow();
     $('a-body').scrollTop = 0;
@@ -429,7 +438,7 @@ async function loadOpen(manualRetry = false) {
   mine.dirty = false;
   if (failure) $('a-retry').disabled = true;
   try {
-    const { lastReply, turns, conversation, same, ...agent } =
+    const { lastReply, turns, conversation, same, unreadable, ...agent } =
       await kelp.get(mine.id, mine.detailRead.signal, mine.conversation);
     if (open !== mine || mine.gone) return;
     // A summary event can arrive while the Mac is still reading the transcript.
@@ -437,7 +446,8 @@ async function loadOpen(manualRetry = false) {
     if (!same) {
       mine.reply = lastReply ?? null;
       mine.turns = Array.isArray(turns) && turns.length ? turns : null;
-      mine.content = mine.turns ? JSON.stringify(mine.turns) : mine.reply;
+      mine.unreadable = !mine.turns && mine.reply == null && unreadable === true;
+      mine.content = mine.turns ? JSON.stringify(mine.turns) : mine.unreadable ? S.unreadable : mine.reply;
     }
     mine.conversation = conversation;
     mine.readFailure = null;
@@ -524,13 +534,30 @@ function lost(error) {
   if (error?.status === 401) return kelp.on.unpaired();
   // Launched while the Mac sleeps: nothing to list yet, so say so (and keep a way to pair again) while it retries.
   if (error && !paired && !reaching) { showPair(S.cantReach(mac)); reaching = true; }
-  if (error) setOnline(false);
+  if (error) {
+    setOnline(false);
+    whoIsOff(error);
+  }
   clearTimeout(retry);
   retry = setTimeout(sync, delay);
   delay = Math.min(delay * 2, 30000);
 }
 
+/** Says which side is off: this phone, when it has no network or the page's own address doesn't answer, else the Mac. */
+async function whoIsOff(error) {
+  let phone = !navigator.onLine;
+  // Limit: where the Mac serves the page itself (Tailscale, an address of yours) the page's address is the Mac's, so a
+  // phone whose network goes nowhere reads as the Mac being asleep.
+  if (!phone && !error.reached && !servedAs) {
+    phone = await fetch('/api/call', { method: 'HEAD', cache: 'no-store' }).then(() => false, () => true);
+  }
+  if (online || phoneOff === phone) return;
+  phoneOff = phone;
+  render();
+}
+
 function setOnline(value) {
+  if (value) phoneOff = false;
   if (online === value) return;
   online = value;
   render();
@@ -586,7 +613,7 @@ async function send(text, fromField) {
   try {
     await kelp.reply(id, text);
     if (sending.clearDraft) {
-      sessionStorage.removeItem('draft:' + id);
+      localStorage.removeItem('draft:' + id);
       if (open?.id === id) { $('text').value = ''; grow(); }
     }
   } catch (e) {
@@ -710,7 +737,7 @@ function renderList() {
   set($('mac'), mac || 'Kelp');
   set($('mac-inline'), mac || 'Kelp');
   $('offline').hidden = online;
-  set($('offline-text'), S.cantReach(mac));
+  set($('offline-text'), phoneOff ? S.phoneOffline : S.cantReach(mac));
   $('list').classList.toggle('stale', !online);
   // How many need you, work and are done, as the top of Kelp's sidebar says it.
   const all = [...agents.values()];
@@ -876,7 +903,35 @@ function talk(turns) {
   return turns.map(turn =>
     turn.role === 'user' ? el('p', 'asked', String(turn.text ?? ''))
     : turn.role === 'did' ? el('p', 'did', String(turn.text ?? ''))
-    : el('div', 'said', ...kelp.replyNodes(turn.text)));
+    : el('div', 'said', ...said(turn.text)));
+}
+
+/** What the agent said, each code block with Copy on it. */
+function said(text) {
+  const nodes = kelp.replyNodes(text);
+  for (const node of nodes) {
+    for (const pre of node.localName === 'pre' ? [node] : node.querySelectorAll?.('pre') ?? []) {
+      const box = el('div', 'code');
+      pre.replaceWith(box);
+      box.append(pre, copyButton(() => pre.textContent));
+      if (node === pre) nodes[nodes.indexOf(pre)] = box;
+    }
+  }
+  return nodes;
+}
+function copyButton(text) {
+  const button = el('button', 'copy', S.copy);
+  button.type = 'button';
+  button.onclick = () => navigator.clipboard?.writeText(text()).catch(() => {});
+  return button;
+}
+
+/** How many turns at the end of `after` weren't in `before`: the new ones under a reader who scrolled up. */
+function added(before, after) {
+  const had = new Set(before.map(turn => JSON.stringify(turn)));
+  let at = after.length;
+  while (at > 0 && !had.has(JSON.stringify(after[at - 1]))) at--;
+  return after.length - at;
 }
 
 const nearEnd = body => body.scrollHeight - body.clientHeight - body.scrollTop <= 24;
@@ -906,7 +961,7 @@ function renderAgent() {
 
   const failure = open.gone ? null : open.readFailure;
   $('a-offline').hidden = online && !failure;
-  set($('a-offline-text'), online ? failure?.message ?? '' : S.cantReach(mac));
+  set($('a-offline-text'), online ? failure?.message ?? '' : phoneOff ? S.phoneOffline : S.cantReach(mac));
   $('a-retry').hidden = !online || !failure?.attempt;
   $('a-retry').disabled = !!open.detailRead;
 
@@ -922,14 +977,16 @@ function renderAgent() {
   set($('a-ask-lead'), asked ? asked[0] : S.asks);
   set($('a-ask-text'), asked ? asked[1] : a?.ask?.text ?? '');
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
+  $('a-ask-copy').hidden = !asked;
   $('a-allow').onclick = () => a && choose(a, 'allow');
   $('a-deny').onclick = () => a && choose(a, 'deny');
   $('a-question').hidden = !question;
   set($('a-question-text'), question ? a.ask.text : '');
+  renderChoices(question ? a : null, off);
   $('answer-lead').hidden = !question;
   set($('answer-lead-text'), question ? S.answerTo(a.agentName) : '');
   $('composer').classList.toggle('answering', question);
-  text.placeholder = question ? S.answer : working ? S.whileWorking : S.message;
+  text.placeholder = question ? (a.ask.choices ? S.orType : S.answer) : working ? S.whileWorking : S.message;
   $('a-live').hidden = !working;
   set($('a-live-text'), working ? a.running || a.summary || S.status.working : '');
   $('a-live').classList.toggle('running', !!a?.running);
@@ -937,12 +994,17 @@ function renderAgent() {
   $('a-allow').disabled = $('a-deny').disabled = off;
   set($('a-ask-note'), notes.get(open.id) ?? '');
 
-  // Follow new turns while the reader is at the end.
+  // Follow new turns while the reader is at the end; above it, count them on "↓ N new".
   if (changed) {
+    if (open.turns && open.seenTurns && !followTurns) open.unseen = (open.unseen ?? 0) + added(open.seenTurns, open.turns);
     open.shown = open.content;
+    open.seenTurns = open.turns;
     $('a-reply').classList.toggle('talk', !!open.turns);
-    $('a-reply').replaceChildren(...(open.turns ? talk(open.turns) : kelp.replyNodes(open.reply)));
+    $('a-reply').replaceChildren(...(
+      open.turns ? talk(open.turns) : open.unreadable ? [el('p', 'dim', S.unreadable)] : said(open.reply)));
   }
+  $('a-new').hidden = !open.unseen;
+  set($('a-new'), open.unseen ? S.newBelow(open.unseen) : '');
 
   $('a-ended').hidden = !ended;
   $('composer').hidden = ended;
@@ -950,6 +1012,17 @@ function renderAgent() {
   $('send').disabled = $('quick-continue').disabled = $('quick-good').disabled = !!sending || !online;
   $('photo').disabled = sendingPhoto || !online;
   if (followTurns) body.scrollTop = body.scrollHeight;
+}
+
+/** A question's answers as buttons, the first in the accent, as Kelp's banner offers them; typing still answers. */
+function renderChoices(a, off) {
+  const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
+  const sig = JSON.stringify([a?.id, a?.ask.text, choices, off, note]);
+  box.hidden = !choices.length;
+  if (box.sig === sig) return;
+  box.sig = sig;
+  const said = note ? [el('p', 'note', note)] : [];
+  box.replaceChildren(...choices.map((label, i) => answerButton(a, label, label, i === 0)), ...said);
 }
 
 /** How long it has been on what it runs, as m:ss: the one thing on screen that moves each second. */
@@ -982,12 +1055,13 @@ text.addEventListener('input', () => {
   grow();
   if (!open) return;
   if (sending?.id === open.id) sending.clearDraft = false;
-  if (text.value) sessionStorage.setItem('draft:' + open.id, text.value);
-  else sessionStorage.removeItem('draft:' + open.id);
+  // Kept on the phone, not for this visit only: a draft survives iOS closing the app.
+  if (text.value) localStorage.setItem('draft:' + open.id, text.value);
+  else localStorage.removeItem('draft:' + open.id);
 });
 $('send-form').addEventListener('submit', e => { e.preventDefault(); send(text.value, true); });
 text.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !keyboard.matches) return;
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !(keyboard.matches || e.metaKey)) return;
   e.preventDefault();
   $('send-form').requestSubmit();
 });
@@ -1000,7 +1074,17 @@ wide.addEventListener('change', () => screen(document.body.dataset.screen));
 $('quick-continue').onclick = () => send(S.quickContinue[1]);
 $('quick-good').onclick = () => send(S.quickGood[1]);
 $('back').onclick = () => { location.hash = ''; };
+$('offline-retry').onclick = again;   // at once, rather than when the wait between tries runs out
 $('a-retry').onclick = () => loadOpen(true);
+$('a-ask-copy').onclick = () => navigator.clipboard?.writeText($('a-ask-text').textContent).catch(() => {});
+$('a-new').onclick = () => {
+  const body = $('a-body');
+  body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+};
+// Back at the end, the new turns are read.
+$('a-body').addEventListener('scroll', () => {
+  if (open?.unseen && nearEnd($('a-body'))) { open.unseen = 0; $('a-new').hidden = true; }
+}, { passive: true });
 $('stop').onclick = stop;
 $('photo').onclick = () => $('photo-file').click();
 $('photo-file').onchange = () => {
@@ -1225,7 +1309,7 @@ $('confirm-yes').onclick = async () => {
 
 for (const [id, words] of Object.entries({
   'a-allow': S.allow, 'a-deny': S.deny, 'a-ended': S.ended,
-  'a-retry': S.retry,
+  'a-retry': S.retry, 'a-ask-copy': S.copy, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.notifications, 'disconnect': S.disconnect,
   'confirm-no': S.cancel, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,

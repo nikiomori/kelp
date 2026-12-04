@@ -66,4 +66,47 @@ extension PaneView {
         case .mail, .refused: PreviewLinks.openOutside(url)   // openOutside says why another app's scheme doesn't open
         }
     }
+
+    /// On a link under the pointer, Open Link and Copy Link head the right-click menu; on a path, Open, Show in Finder
+    /// and Copy Path. Open does what ⌘-click does. Elsewhere the menu stays as it is. `words`: the readings of the word
+    /// under the pointer (`GhosttyTerminalView.word(at:)`).
+    func addLinkItems(to menu: NSMenu, words: [String]) {
+        let session = app.session(sessionId), app = app, projects = app.repos.map(\.path)
+        let cwd = session?.currentDir ?? "", wid = session?.worktreeId
+        if let url = words.lazy.compactMap(Self.link).first {
+            menu.add(String(localized: "Open Link")) {
+                Self.openLink(url, cwd: cwd, elsewhere: projects, workspace: wid, in: app)
+            }
+            menu.add(String(localized: "Copy Link")) { copyText(url.absoluteString) }
+        } else if let found = words.lazy.compactMap({ TerminalPaths.resolve($0, cwd: cwd, elsewhere: projects) })
+            .first
+        {
+            menu.add(String(localized: "Open")) { app.workbench.open(TabURI.file(found.path, line: found.line)) }
+            menu.add(String(localized: "Show in Finder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
+            }
+            menu.add(String(localized: "Copy Path")) { copyText(found.path) }
+        } else {
+            return
+        }
+        menu.addItem(.separator())
+    }
+
+    /// The web address in a word of the terminal, without the punctuation that ends a sentence after it. A file:// link
+    /// is a path.
+    nonisolated static func link(_ word: String) -> URL? {
+        var text = word
+        while let last = text.last, ".,:;!?'\"".contains(last) { text.removeLast() }
+        guard text.contains("://"), !text.hasPrefix("file://"), let url = URL(string: text), url.host != nil else {
+            return nil
+        }
+        return url
+    }
+
+    /// Reset Terminal: Ghostty forgets what a program left behind (its modes, colours, the other screen), then the
+    /// program in front is asked to draw its screen again. The session runs on.
+    func resetTerminal() {
+        guard ghostty?.perform(action: "reset") == true else { return }
+        app.notify { [sessionId] in SessionRedraw(id: sessionId) }
+    }
 }

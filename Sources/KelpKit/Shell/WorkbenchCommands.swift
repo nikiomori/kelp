@@ -64,9 +64,11 @@ extension Builtins {
             ) { _ in
                 Banner.dismissTop()
             },
-            cmd("view.biggerText", "Bigger Text", "cmd+plus") { zoomText(app, 1) },
-            cmd("view.smallerText", "Smaller Text", "cmd+-") { zoomText(app, -1) },
-            cmd("view.defaultTextSize", "Default Text Size") { zoomText(app, nil) },
+            cmd("view.biggerText", "Bigger Text", "cmd+plus", keywords: ["zoom in", "font size"]) { zoomText(app, 1) },
+            cmd("view.smallerText", "Smaller Text", "cmd+-", keywords: ["zoom out", "font size"]) { zoomText(app, -1) },
+            cmd("view.defaultTextSize", "Default Text Size", keywords: ["zoom reset", "font size"]) {
+                zoomText(app, nil)
+            },
             cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") { editor(app)?.toggleZoom() },
             cmd("view.equalizePanes", "Equalize Panes") { editor(app)?.equalizePanes() },
             cmd("view.nextPane", "Next Pane", "cmd+]") { editor(app)?.focusGroup(1) },
@@ -90,7 +92,9 @@ extension Builtins {
                     area.closeFocusedTab()
                 }
             },
-            cmd("editor.reopenTab", "Reopen Closed Tab", "shift+cmd+t") { app.workbench.reopenClosedTab() },
+            cmd("editor.reopenTab", "Reopen Closed Tab", "shift+cmd+t", keywords: ["undo close", "last tab"]) {
+                app.workbench.reopenClosedTab()
+            },
             cmd("workspace.new", "New Chat", "cmd+n") { app.workbench.newChat() },
             cmd("workspace.newChatInGroup", "New Chat in New Group") { app.workbench.newChatInGroup() },
             cmd("workspace.newGroup", "New Group", "shift+cmd+n") { app.workbench.newGroup() },
@@ -119,7 +123,8 @@ extension Builtins {
             },
             cmd("help.extensionGuide", "Writing Extensions") {
                 app.workbench.open(TabURI.file(ExtensionRegistry.userDir.appendingPathComponent("EXTENSIONS.md").path))
-            }
+            },
+            cmd("help.copyDebugInfo", "Copy Debug Info") { DebugInfo.copy(app) }
         ]
         contributions.commands += frontCommands(app)
         // Like VS Code's openEditorAtIndex1…9: one id per number, so each can be rebound.

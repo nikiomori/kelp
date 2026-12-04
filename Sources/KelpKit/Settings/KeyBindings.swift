@@ -32,7 +32,16 @@ enum KeyBindings {
     private static var defaults: [String: KeySpec?] = [:]
     private static let mask: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
+    /// The shortcuts settings.json sets, by item. One Kelp can't read (`unreadable`) is left out, so the item keeps
+    /// its own.
     static func overrides(_ settings: SettingsStore) -> [String: String] {
+        written(settings).filter { $0.value.isEmpty || KeySpec.readable($0.value) }
+    }
+    /// The shortcuts in settings.json Kelp can't read ("cmd+sihft+k"), as written there.
+    static func unreadable(_ settings: SettingsStore) -> [String] {
+        written(settings).values.filter { !$0.isEmpty && !KeySpec.readable($0) }.sorted()
+    }
+    private static func written(_ settings: SettingsStore) -> [String: String] {
         guard case .object(let keys)? = settings[SettingKeys.keys] else { return [:] }
         return keys.compactMapValues(\.string)
     }
@@ -88,9 +97,15 @@ enum KeyBindings {
             }
     }
 
+    /// Opens Settings › Keyboard on command `id`, recording its new keys (⌘↩ on a command in ⇧⌘P).
+    static func edit(_ id: String, in app: AppModel) {
+        app.settings.askedShortcut = id
+        SettingsWindow.show(app, section: "keyboard", group: id)
+    }
+
     /// Sets a command's shortcut. nil goes back to Kelp's default key, and a key with no key text means no shortcut.
     static func set(_ id: String, _ key: KeySpec?, in settings: SettingsStore) {
-        var keys = overrides(settings)
+        var keys = written(settings)   // one Kelp can't read stays for its owner to mend
         if let key { keys[id] = key.key.isEmpty ? "" : key.description } else { keys[id] = nil }
         settings.set(SettingKeys.keys, keys.isEmpty ? nil : .object(keys.mapValues { .string($0) }))
     }
@@ -195,7 +210,9 @@ struct KeyboardSettings: View {
             entries = KeyBindings.entries()
             // Open the first menu, so "click a shortcut" has shortcuts to click.
             if open.isEmpty, let first = entries.first?.menu { open = [first] }
+            answer()
         }
+        .onChange(of: app.settings.askedShortcut) { _, _ in answer() }
         .onDisappear { stop() }
     }
 
@@ -265,6 +282,15 @@ struct KeyboardSettings: View {
         return order.map { ($0, by[$0] ?? []) }
     }
 
+    /// Opens the menu of the command asked for and records its keys. The form scrolls to it (`settings.group`).
+    private func answer() {
+        guard let id = app.settings.askedShortcut else { return }
+        app.settings.askedShortcut = nil
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        open.insert(entry.menu)
+        record(id)
+    }
+
     @ViewBuilder private func row(_ entry: KeyBindings.Entry) -> some View {
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack {
@@ -311,6 +337,7 @@ struct KeyboardSettings: View {
                     .secondary)
             }
         }
+        .id(entry.id)   // where Settings scrolls when asked for the command (`KeyBindings.edit`)
     }
 
     /// Starts recording `id`'s keys. The row fades to "Type shortcut…" and back, as it does once a key is set.

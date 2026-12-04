@@ -6,50 +6,31 @@ extension Main {
     static func sessions(_ cmd: String, _ sub: String?, _ c: RPCClient) async throws {
         switch (cmd, sub) {
         case ("session", "new"):
-            // First, so a value such as `--arg --oss` isn't read as a flag of its own.
-            let extra = all("--arg"), env = variables(all("--env"))
-            let wait = has("--wait"), split = flag("--split"), outlive = has("--outlive")
-            var request = SessionCreate(
-                agent: flag("--agent"), command: flag("--cmd"), model: flag("--model"), prompt: flag("--prompt"),
-                title: flag("--title"))
-            (request.env, request.args) = (env.isEmpty ? nil : env, extra.isEmpty ? nil : extra)
-            // Inside an agent, an agent it starts becomes its child, and a command goes on its line, split or not.
-            // Agents keep asking for a split out of habit, and the line exists to spare a pane. The daemon ignores this
-            // for anything else.
-            if !outlive { request.parent = ProcessInfo.processInfo.environment["KELP_SESSION"] }
-            // A session outside every workspace would run where no tab or sidebar row shows it.
-            if let ref = flag("--worktree") {
-                request.worktreeId = try await workspace(c, ref)
-            } else if let worktree = try await worktreeHere(c) {
-                request.worktreeId = worktree.id
-            } else {
-                fail(
-                    "not inside a Kelp project: run it in a project's folder or pass --worktree <id> (see `kelp status`)"
-                )
-            }
-            let session = try await c.call(request), id = session.id
-            // Open the session's tab beside yours. Without the app it runs all the same, and its row shows once the app
-            // opens.
-            if let split, session.startedBy == nil {
-                _ = try? await IDE.open(
-                    "session:\(id)", split: split, cwd: FileManager.default.currentDirectoryPath, client: c)
-            }
-            guard wait else {
-                show(try .from(session))
-                return
-            }
-            print(id)   // For `kelp terminal read`, once it ends.
-            exit(Int32(try await waitFor(c, id, timeout: nil) { $0.status == .exited }?.exitCode ?? 1))
-        case ("session", "list"), ("terminal", "list"): show(try await c.call(SessionList()))
+            try await newSession(c)
+        case ("session", "list"), ("terminal", "list"):   // This workspace's, or every one's outside one.
+            show(try await c.call(SessionList(worktreeId: has("--all") ? nil : try await worktreeHere(c)?.id)))
+        case ("session", "stop"):   // Every one is found before any ends, so a wrong id stops none.
+            guard !args.isEmpty else { misuse(cmd, nil) }
+            var ids: [String] = []
+            for target in args { ids.append(try await session(c, target)) }
+            for id in ids { _ = try await c.call(SessionKill(id: id)) }
         case ("wait", let target?):   // Waits for the session to stop working or reach a --for state; prints it.
             let want = flag("--for").map { Set($0.split(separator: ",").map(String.init)) },
                 timeout = flag("--timeout").map(duration)
             let id = try await session(c, target)
+            var url: String?
             guard
                 let session = try await waitFor(
-                    c, id, timeout: timeout, until: { want?.contains($0.status.rawValue) ?? ($0.status != .working) })
+                    c, id, timeout: timeout,
+                    until: {
+                        if want?.contains("url") == true {
+                            url = LocalURL.first(in: try await c.call(SessionRead(id: $0.id, bytes: 65536)))
+                            if url != nil { return true }
+                        }
+                        return want?.contains($0.status.rawValue) ?? ($0.status != .working)
+                    })
             else { fail("timed out") }
-            print(session.status.rawValue)
+            print(url ?? session.status.rawValue)
             if session.status == .exited { exit(Int32(session.exitCode ?? 0)) }   // The command's exit code.
         case ("wait", nil):
             guard let how = flag("--children"), ["all", "any"].contains(how),
@@ -85,6 +66,17 @@ extension Main {
             guard args.count >= 2 else { fail("terminal send <session> <text>") }
             let id = try await session(c, args[0])
             show(try await c.call(SessionSend(id: id, text: args.dropFirst().joined(separator: " "), enter: enter)))
+        case ("terminal", "key"):   // Each key a write of its own, so an Esc isn't read with the next key as Alt.
+            guard args.count >= 2 else { misuse(cmd, sub) }
+            let keys = args.dropFirst().map { ($0, TerminalKeys.bytes($0)) }
+            if let unknown = keys.first(where: { $0.1 == nil }) {
+                misuse("no key “\(unknown.0)”", Usage(cmd)?.text ?? "")
+            }
+            let id = try await session(c, args[0])
+            for (_, bytes) in keys {
+                _ = try await c.call(SessionWrite(id: id, base64: Data((bytes ?? "").utf8).base64EncodedString()))
+                try await Task.sleep(for: .milliseconds(50))
+            }
         case ("session", "restart"):
             show(
                 try .from(try await c.call(SessionRestart(id: try await session(c, args.first ?? "")))))
@@ -101,21 +93,74 @@ extension Main {
                             id: try await session(c, args.first ?? ""), agent: flag("--agent")))))
         case ("terminal", "context"):
             show(try await c.call(SessionContext(id: try await session(c, args.first ?? ""))))
-        default: print(usage)
+        default: misuse(cmd, sub)
         }
+    }
+
+    /// `session new`: an agent or a command in the workspace the folder is in (or `--worktree`), in that folder.
+    static func newSession(_ c: RPCClient) async throws {
+        // First, so a value such as `--arg --oss` isn't read as a flag of its own.
+        let extra = all("--arg"), env = variables(all("--env"))
+        let wait = has("--wait"), split = flag("--split"), outlive = has("--outlive")
+        if let split, !["right", "down"].contains(split) {
+            misuse("--split is right or down", Usage("session")?.text ?? "")
+        }
+        var request = SessionCreate(
+            agent: flag("--agent"), command: flag("--cmd"), model: flag("--model"), prompt: flag("--prompt"),
+            title: flag("--title"))
+        (request.env, request.args) = (env.isEmpty ? nil : env, extra.isEmpty ? nil : extra)
+        // Inside an agent, an agent it starts becomes its child, and a command goes on its line, split or not.
+        // Agents keep asking for a split out of habit, and the line exists to spare a pane. The daemon ignores this
+        // for anything else.
+        if !outlive { request.parent = ProcessInfo.processInfo.environment["KELP_SESSION"] }
+        // A session outside every workspace would run where no tab or sidebar row shows it.
+        let worktree: Worktree
+        if let ref = flag("--worktree") {
+            let id = try await workspace(c, ref)
+            guard let named = try await c.call(WorktreeList()).first(where: { $0.id == id }) else {
+                fail("no workspace \(ref)")
+            }
+            worktree = named
+        } else if let here = try await worktreeHere(c) {
+            worktree = here
+        } else {
+            fail(
+                "not inside a Kelp project: run it in a project's folder or pass --worktree <id> (see `kelp status`)"
+            )
+        }
+        request.worktreeId = worktree.id
+        // It runs in the folder it was asked from (`cd web && kelp session new --cmd "npm test"`), when that is
+        // below the workspace's own; there the daemon picks the folder, as it does for an agent with no project.
+        let here = FileManager.default.currentDirectoryPath
+        if Paths.realNearest(here) != Paths.realNearest(worktree.path), Paths.inside(here, worktree.path) {
+            request.cwd = here
+        }
+        let session = try await c.call(request), id = session.id
+        // Open the session's tab beside yours. Without the app it runs all the same, and its row shows once the app
+        // opens.
+        if let split, session.startedBy == nil {
+            _ = try? await IDE.open(
+                "session:\(id)", split: split, cwd: FileManager.default.currentDirectoryPath, client: c)
+        }
+        guard wait else {
+            show(try .from(session))
+            return
+        }
+        print(id)   // For `kelp terminal read`, once it ends.
+        exit(Int32(try await waitFor(c, id, timeout: nil) { $0.status == .exited }?.exitCode ?? 1))
     }
 
     /// Checks the session twice a second until `done` returns true, or the session ended or was paused, because it
     /// can't change then. Returns nil when `timeout` ran out first.
-    static func waitFor(_ client: RPCClient, _ id: String, timeout: TimeInterval?, until done: (Session) -> Bool)
-        async throws -> Session?
-    {
+    static func waitFor(
+        _ client: RPCClient, _ id: String, timeout: TimeInterval?, until done: (Session) async throws -> Bool
+    ) async throws -> Session? {
         let end = timeout.map { Date().addingTimeInterval($0) }
         while true {
             guard let session = try await client.call(SessionList()).first(where: { $0.id == id }) else {
                 fail("no session \(id)")
             }
-            if done(session) || session.status == .exited || session.status == .paused { return session }
+            if try await done(session) || session.status == .exited || session.status == .paused { return session }
             if let end, Date() > end { return nil }
             try await Task.sleep(for: .milliseconds(500))
         }

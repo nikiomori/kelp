@@ -6,7 +6,8 @@ extension Main {
     static func routines(_ sub: String?, _ client: RPCClient) async throws {
         func id() async throws -> String {
             guard let prefix = args.first, !prefix.isEmpty else { fail("id required (see `kelp routine list`)") }
-            return unique(prefix, among: try await client.call(RoutineList()).routines.map(\.id))
+            let all = try await client.call(RoutineList()).routines
+            return unique(prefix, among: all.map(\.id), "routine") { id in all.first { $0.id == id }?.name ?? "" }
         }
         switch sub {
         case "add":
@@ -36,7 +37,7 @@ extension Main {
         case "list": show(try await client.call(RoutineList()))
         case "run": show(try await client.call(RoutineRun(id: try await id())))
         case "rm": _ = try await client.call(RoutineDelete(id: try await id()))
-        default: print(usage)
+        default: misuse("routine", sub)
         }
     }
 }

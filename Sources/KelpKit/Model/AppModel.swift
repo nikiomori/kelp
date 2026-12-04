@@ -250,6 +250,7 @@ package final class AppModel {
             },
             commands: reg.all.commands.map { ShownUI.Item(id: $0.id, title: $0.title) },
             panels: reg.all.panels.map { ShownUI.Item(id: $0.id, title: $0.title) }, away: away ? true : nil)
+        declare(reg)
         guard state != published else { return }
         published = state
         // This is a call, not a notification, though it is still applied in order. A daemon that isn't this app's own
@@ -264,6 +265,16 @@ package final class AppModel {
         }
     }
     @ObservationIgnored private var publishRefused = false
+
+    /// Tells the daemon the settings the extensions declare and what each holds, when that changed, so `kelp settings
+    /// set` of a misspelt key or a value of the wrong kind is refused.
+    private func declare(_ reg: ExtensionRegistry) {
+        let kinds = reg.specs.mapValues(\.kind)
+        guard kinds != declared else { return }
+        declared = kinds
+        Task { _ = await quiet(SettingsDeclare(kinds: kinds)) }
+    }
+    @ObservationIgnored private var declared: [String: SettingKind]?
 
     /// Waits up to ~5 s for the first connection (and the lists it brings), for things asked for at launch.
     func waitForConnection() async {
@@ -305,6 +316,7 @@ package final class AppModel {
             if connections > 1 || extensions.loadedWithoutState || switched { extensions.reload() }
         }
         published = nil
+        declared = nil
         publishRefused = false   // a new daemon hasn't refused anything yet
         publishUIState()
         tellWatches(connection)   // tells what the views watch that this connection hasn't heard (all of it, if new)
@@ -448,6 +460,7 @@ package final class AppModel {
             if old != session { upsert(session) }   // the views follow `sessions`
             notifier?.statusChanged(session, old)
             notifier?.commandEnded(session, old)
+            notifier?.programTold(session, old)
             workbench.noteTurn(session, was: old)
             if old?.status != session.status { arrangement.followParked(session) }
         case let repo as Repo: record(repo, in: \.repos)
@@ -465,6 +478,7 @@ package final class AppModel {
                         localized: "“\(landed.name)” is in \(landed.base) now: its folder and branch were removed."))
         case let clone as CloneEvent: CloneSheet.cloneProgress(id: clone.id, line: clone.line)
         case let change as SettingsEvent: settings.received(change.settings)
+        case let problem as SettingsProblemEvent: settings.heard(problem)
         case let request as UIEvent: UIRequests(self).handle(request)
         default:
             if extensions.all.events.contains(where: { $0(event) }) { return }

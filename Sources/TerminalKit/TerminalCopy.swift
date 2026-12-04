@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import GhosttyKit
 
 /// What a paste types into a terminal: copied files as their paths, else the text, else an image (a screenshot,
 /// "Copy Image") saved as a PNG, as its path — agents attach an image they're given by path.
@@ -209,6 +210,24 @@ public enum TerminalCopy {
 
     static func width(_ text: String) -> Int { text.reduce(0) { $0 + cells($1) } }
 
+    /// The cells a selection covers, row by row from its first: `text` as Ghostty reads it (a wrapped line's rows
+    /// joined), starting at `column` of rows `columns` wide. Each run ends past its last cell.
+    /// Limit: a block selection (⌥-drag) counts as one run from its first column; blanks Ghostty trims are left out.
+    static func runs(of text: String, from column: Int, columns: Int) -> [(row: Int, start: Int, end: Int)] {
+        guard columns > 0 else { return [] }
+        var runs: [(row: Int, start: Int, end: Int)] = [], start = min(column, columns)
+        for line in text.components(separatedBy: "\n") {
+            var left = width(line)
+            repeat {
+                let end = min(columns, start + left)
+                runs.append((runs.count, start, end))
+                left -= end - start
+                start = 0
+            } while left > 0
+        }
+        return runs
+    }
+
     /// Terminal columns a character takes: two for East Asian wide characters and emoji, else one.
     /// Limit: a range table, not full UAX #11; ambiguous-width characters count as one.
     static func cells(_ character: Character) -> Int {
@@ -220,6 +239,29 @@ public enum TerminalCopy {
             0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x20000...0x3FFFD:
             return 2
         default: return 1
+        }
+    }
+}
+
+extension GhosttyTerminalView {
+    /// Where the selection shows in this view, a rect per row it covers (none without one): what a copy lights up.
+    var selectionRects: [NSRect] {
+        guard let surface else { return [] }
+        var text = ghostty_text_s()
+        guard ghostty_surface_read_selection(surface, &text) else { return [] }
+        defer { ghostty_surface_free_text(surface, &text) }
+        let size = ghostty_surface_size(surface), scale = window?.backingScaleFactor ?? 2
+        let cw = Double(size.cell_width_px) / scale, ch = Double(size.cell_height_px) / scale
+        guard cw > 0, ch > 0 else { return [] }
+        // tl_px_x and tl_px_y: the first cell in points from the view's top left, padding included (y at its baseline)
+        let first = ((text.tl_px_y - Self.padY) / ch).rounded(.down)
+        let runs = TerminalCopy.runs(
+            of: String(cString: text.text), from: Int(((text.tl_px_x - Self.padX) / cw).rounded()),
+            columns: Int(size.columns))
+        return runs.filter { $0.end > $0.start }.map {
+            NSRect(
+                x: Self.padX + Double($0.start) * cw, y: bounds.height - Self.padY - (first + Double($0.row + 1)) * ch,
+                width: Double($0.end - $0.start) * cw, height: ch)
         }
     }
 }

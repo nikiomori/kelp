@@ -25,9 +25,13 @@ extension QuickOpen {
         let themes = app.themes.themes
         switch id {
         case "auto":
+            let pair = [false, true].compactMap { dark in themes.first { $0.id == app.themes.matched(dark: dark) } }
+            let names = pair.map(\.name)
             return (
-                String(localized: "Kelp Light or Dark, as macOS is"),
-                Self.swatch(themes.filter { $0.id == "kelp.light" || $0.id == "kelp.dark" })
+                pair.map(\.id) == ["kelp.light", "kelp.dark"] || names.count < 2
+                    ? String(localized: "Kelp Light or Dark, as macOS is")
+                    : String(localized: "\(names[0]) or \(names[1]), as macOS is"),
+                Self.swatch(pair)
             )
         case "ghostty": return (String(localized: "The terminal keeps your Ghostty colors"), nil)
         default:

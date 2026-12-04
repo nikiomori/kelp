@@ -238,10 +238,14 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// BROWSER on the host is `kelp-open`, which Kelp's setup puts beside `kelp` there: it runs `kelp open` with the URL.
+/// It runs from a folder of its own, beside a stand-in `kelp`: other tests' setups rewrite the host folder's `kelp`.
 @Test func kelpOpenIsBesideKelpOnTheHost() throws {
     let setup = HostKelp.setup(session: "s1", project: "/nowhere", skill: "")
     let out = try Subprocess.output(["/bin/sh", "-s"], cwd: tmp().path, stdin: Data(setup.utf8))
-    let dir = try #require(HostKelp.parse(String(decoding: out, as: UTF8.self))?.dir)
+    let host = try #require(HostKelp.parse(String(decoding: out, as: UTF8.self))?.dir)
+    let dir = tmp().path
+    try FileManager.default.createDirectory(atPath: dir + "/bin", withIntermediateDirectories: true)
+    try FileManager.default.copyItem(atPath: HostKelp.browser(host), toPath: HostKelp.browser(dir))
     try "#!/bin/sh\nprintf '%s|' \"$@\"\n".write(toFile: dir + "/bin/kelp", atomically: true, encoding: .utf8)
     chmod(dir + "/bin/kelp", 0o700)
     let ran = try Subprocess.output([HostKelp.browser(dir), "https://a.example/?q=1 2"], cwd: dir)

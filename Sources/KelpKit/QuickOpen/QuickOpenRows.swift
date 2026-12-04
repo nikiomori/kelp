@@ -12,6 +12,8 @@ extension QuickOpen {
         let action: () -> Void
         /// What ⇧↩ does: the same thing in a split to the right (files, agents, tabs).
         var split: (() -> Void)?
+        /// What ⌘↩ does instead, such as opening a pasted link in the default browser (`pastedRows`).
+        var alternate: (() -> Void)?
         /// The agent's session, whose state shows where the icon goes, as on its tab.
         var session: Session?
         /// For a setting with choices, its current value, shown on the right. Choosing the setting lists the choices
@@ -23,6 +25,8 @@ extension QuickOpen {
         var image: NSImage?
         /// A command's shortcut, shown at the end of its title's line as in a menu.
         var key = ""
+        /// Other words that find a command (`CommandSpec.keywords`).
+        var keywords: [String] = []
         /// Whether it was run from here lately, which puts it on top of ⇧⌘P's empty list, under Recently Used.
         var recent = false
         /// For a built-in's row, a view at its end, grey words there, and a monospaced title (`QuickItem`).
@@ -31,12 +35,13 @@ extension QuickOpen {
         var mono = false
     }
     /// A setting's choices on screen: the setting's key, the saved value to go back to, whether moving the selection
-    /// tries each choice on, and the query to return to.
+    /// tries each choice on, and the query and the setting's row (its title) to return to.
     struct Choosing {
         let key: String
         let saved: JSONValue?
         let tries: Bool
         let query: String
+        let title: String
     }
     /// A list row: a group's heading ("Files", "Agents"…) while searching, or an item.
     enum Row {

@@ -166,13 +166,18 @@ package final class AgentAvailability {
         guard Date().timeIntervalSince(hostAsked[host] ?? .distantPast) > 300 else { return }
         hostAsked[host] = Date()
         Task {
-            guard let found = await app.quiet(HostCommands(worktreeId: workspace, commands: commands)) else {
+            // tmux too, which isn't an agent: without it, the host's agents end when the connection drops (`tmux`).
+            guard let found = await app.quiet(HostCommands(worktreeId: workspace, commands: commands + ["tmux"]))
+            else {
                 hostAsked[host] = nil   // the host wasn't reached, so ask again next time
                 return
             }
             heard(host, found)
         }
     }
+    /// Whether `host` has tmux, which keeps its agents running when the connection drops; nil until the host has
+    /// said (`refreshHost`).
+    package func tmux(on host: String) -> Bool? { onHost[host].map { $0.contains("tmux") } }
     /// Records the agent commands `host` has; what lists agents for its projects follows.
     func heard(_ host: String, _ found: [String]) { onHost[host] = Set(found) }
     @ObservationIgnored private var checkedAt = Date.distantPast

@@ -11,13 +11,23 @@ public struct ShellCommand: Codable, Sendable, Equatable {
     /// When it ended, and its exit code (nil when the shell didn't say). Both nil while it runs.
     public var ended: Date?
     public var exit: Int?
+    /// The folder the shell was in as the command started, read from the system.
+    public var dir: String?
+    /// When Kelp's going down (the Mac or Kelp restarting) ended the terminal while the command ran: Run Again offers
+    /// it (`Session.runAgain`).
+    public var cut: Date?
 
-    public init(line: String, started: Date, long: Bool? = nil, ended: Date? = nil, exit: Int? = nil) {
+    public init(
+        line: String, started: Date, long: Bool? = nil, ended: Date? = nil, exit: Int? = nil, dir: String? = nil,
+        cut: Date? = nil
+    ) {
         self.line = line
         self.started = started
         self.long = long
         self.ended = ended
         self.exit = exit
+        self.dir = dir
+        self.cut = cut
     }
 
     /// How long a command runs before its tab shows it.

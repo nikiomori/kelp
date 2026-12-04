@@ -288,7 +288,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             failed: level(SettingKeys.onError), quietUnder: app.settings[SettingKeys.quietUnder])
     }
 
-    private func tell(_ session: Session, turn: TimeInterval?) {
+    func tell(_ session: Session, turn: TimeInterval?) {
         if tells(session, turn: turn) { post(session) }
     }
 

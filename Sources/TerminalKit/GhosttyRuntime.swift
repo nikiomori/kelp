@@ -61,6 +61,8 @@ public final class GhosttyRuntime {
     static var programCopy: Int?
     /// The clipboard terminals copy to and paste from: tests give their own, so they leave the user's alone.
     static var pasteboard = NSPasteboard.general
+    /// Typing hides the pointer, moving the mouse shows it (`mouse-hide-while-typing`): tests see it here.
+    static var hidePointer: @MainActor (Bool) -> Void = { NSCursor.setHiddenUntilMouseMoves($0) }
 
     /// Settings' look and copying for terminals: those to come start with them, the open ones change now.
     public static func apply(_ appearance: TerminalAppearance, cleanCopy: Bool) {
@@ -142,12 +144,20 @@ public final class GhosttyRuntime {
     /// colours over 0.14 luminance go black. A light theme that's see-through picks its palette for it (Frost does).
     /// Scrollback: 4 MB per terminal (bytes, the visible screen included; Ghostty's default is 10 MB, grown lazily). A
     /// replayed agent history fills it, and every open terminal holds its own. Here, not in `overrides`: the user's own
-    /// Ghostty config may set another.
-    private static let defaults = "minimum-contrast = 2.9\nscrollback-limit = 4000000\n"
+    /// Ghostty config may set another. Typing hides the pointer until the mouse moves, as in Terminal and Xcode.
+    private static let defaults = """
+        minimum-contrast = 2.9
+        scrollback-limit = 4000000
+        mouse-hide-while-typing = true
+        """
 
+    // Full-screen programs (vim, htop, lazygit) fill the margin with their own background, not a frame of the theme's.
     // App shortcuts (⌘T, ⌘D, ⌘W…) belong to Kelp; Ghostty keeps only terminal ones. Text size too: Ghostty's would change
     // one terminal, Kelp's commands change them all and the editor.
     // ⇧↩ types a line feed: a new line in agent prompts (Claude Code, Codex) instead of sending the message.
+    // `clear` drops Ghostty's Mac editing keys too, so they come back as Ghostty has them: ⌘← ⌘→ to the line's ends
+    // (^A ^E), ⌘⌫ deletes the line (^U), ⌥← ⌥→ by word (Esc b, Esc f). ⌘↑ ⌘↓ are Kelp's Previous and Next Prompt.
+    // A `text:` escape is Ghostty's, so its backslash is doubled here: Swift's own `\n` left ⇧↩ typing nothing.
     static let overrides = """
         keybind = clear
         keybind = super+c=copy_to_clipboard
@@ -156,14 +166,20 @@ public final class GhosttyRuntime {
         keybind = super+k=clear_screen
         keybind = shift+page_up=scroll_page_up
         keybind = shift+page_down=scroll_page_down
-        keybind = shift+enter=text:\n
+        keybind = shift+enter=text:\\n
         keybind = super+home=scroll_to_top
         keybind = super+end=scroll_to_bottom
+        keybind = super+left=text:\\x01
+        keybind = super+right=text:\\x05
+        keybind = super+backspace=text:\\x15
+        keybind = alt+left=esc:b
+        keybind = alt+right=esc:f
         confirm-close-surface = false
         clipboard-paste-protection = true
         clipboard-write = ask
         window-padding-x = 12
         window-padding-y = 8
+        window-padding-color = extend
         abnormal-command-exit-runtime = 0
         """
 
@@ -214,6 +230,7 @@ public final class GhosttyRuntime {
                         pb.clearContents()
                         pb.setString(text, forType: .string)
                         GhosttyRuntime.programCopy = fromProgram ? pb.changeCount : nil
+                        if !fromProgram, let view { view.onCopy?(view.selectionRects) }
                     }
                 }
             }
@@ -257,6 +274,9 @@ public final class GhosttyRuntime {
                 view.cursor = GhosttyTerminalView.cursor(for: action.action.mouse_shape)
                 view.window?.invalidateCursorRects(for: view)
             }
+            return true
+        case GHOSTTY_ACTION_MOUSE_VISIBILITY:
+            Self.hidePointer(action.action.mouse_visibility == GHOSTTY_MOUSE_HIDDEN)
             return true
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
             let link = action.action.mouse_over_link
