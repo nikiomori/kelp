@@ -25,9 +25,30 @@ final class UnavailableTab: TabContent {
     func focus() {}
 }
 
-/// A double-click on a divider makes that split's panes equal (as in Terminal's and Ghostty's splits).
+/// A double-click on a divider makes that split's panes equal (as in Terminal's and Ghostty's splits). Dragged near the
+/// middle of the two panes it parts, a divider snaps there, with a tick on a Force Touch trackpad.
 final class EqualizingSplitView: NSSplitView {
+    /// How near the middle a dragged divider snaps to it.
+    static let snapDistance: CGFloat = 8
+    /// What plays the tick.
+    var haptics: NSHapticFeedbackPerformer = NSHapticFeedbackManager.defaultPerformer
+    /// Whether the divider being dragged is at the middle (nil before the drag's first move).
+    private var snapped: Bool?
+
+    /// Returns where a dragged divider goes (the split view's delegate asks): to the middle of the two panes beside it
+    /// once it comes within `snapDistance`, with one tick as it gets there.
+    func snap(_ proposed: CGFloat, ofDividerAt index: Int) -> CGFloat {
+        guard index + 1 < arrangedSubviews.count else { return proposed }
+        let before = arrangedSubviews[index].frame, after = arrangedSubviews[index + 1].frame
+        let middle = ((isVertical ? before.minX + after.maxX : before.minY + after.maxY) - dividerThickness) / 2
+        let near = abs(proposed - middle) <= Self.snapDistance
+        if near, snapped == false { haptics.perform(.alignment, performanceTime: .now) }
+        snapped = near
+        return near ? middle : proposed
+    }
+
     override func mouseDown(with event: NSEvent) {
+        snapped = nil   // a drag that starts at the middle hasn't snapped there
         guard event.clickCount == 2, arrangedSubviews.count > 1 else { return super.mouseDown(with: event) }
         let point = convert(event.locationInWindow, from: nil)
         let onDivider = arrangedSubviews.dropLast().contains { pane in
