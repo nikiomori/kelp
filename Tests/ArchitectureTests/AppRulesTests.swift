@@ -38,3 +38,28 @@ import Testing
     let text = try #require(types.first { ($0["LSItemContentTypes"] as? [String])?.contains("public.text") == true })
     #expect(text["LSHandlerRank"] as? String == "Alternate")
 }
+
+/// A program in a terminal that asks for something private gets macOS's question, not a refusal without a word: the
+/// app says why in its Info.plist, and under the hardened runtime both the app and kelpd, which runs the programs, may
+/// ask. One row per thing asked for: its usage key and the entitlement that lets it be asked (reminders come under
+/// calendars).
+@Test(arguments: [
+    ("NSMicrophoneUsageDescription", "device.audio-input"),
+    ("NSCameraUsageDescription", "device.camera"),
+    ("NSAppleEventsUsageDescription", "automation.apple-events"),
+    ("NSCalendarsFullAccessUsageDescription", "personal-information.calendars"),
+    ("NSRemindersFullAccessUsageDescription", "personal-information.calendars"),
+    ("NSContactsUsageDescription", "personal-information.addressbook"),
+    ("NSPhotoLibraryUsageDescription", "personal-information.photos-library")
+])
+func aProgramInATerminalMayAsk(usage: String, entitlement: String) throws {
+    func plist(_ name: String) throws -> [String: Any] {
+        try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: root.appendingPathComponent("Resources/" + name)), format: nil) as? [String: Any]
+            ?? [:]
+    }
+    #expect((try plist("Info.plist")[usage] as? String)?.contains("program") == true)
+    for file in ["Kelp.entitlements", "Kelpd.entitlements"] {
+        #expect(try plist(file)["com.apple.security." + entitlement] as? Bool == true, "\(file) lacks \(entitlement)")
+    }
+}
