@@ -54,3 +54,28 @@ private func session(_ status: AgentStatus, unread: Bool = false, parent: String
     #expect(icon.items.map(\.title) == ["App Icon", "Agents", "Plan Usage"])
     #expect(icon.items.first?.state == .on)   // nothing chosen yet: the default, as the strip says it all
 }
+
+/// A Dock menu row longer than sixty letters is cut there with "…", the whole of it in its tooltip; a shorter one stays
+/// whole, with no tooltip.
+@MainActor @Test(arguments: [(letters: 12, cut: false), (60, false), (61, true), (240, true)])
+func aLongDockMenuRowIsCutWithItsWholeTextInItsTooltip(letters: Int, cut: Bool) {
+    let whole = String(repeating: "a", count: letters)
+    let item = DockIcon.fit(NSMenuItem(title: whole, action: nil, keyEquivalent: ""))
+    #expect(item.title == (cut ? String(repeating: "a", count: 59) + "…" : whole))
+    #expect(item.toolTip == (cut ? whole : nil))
+}
+
+/// An agent asking about a long command: its row in the Dock menu is cut, and its tooltip holds the whole question.
+@MainActor @Test func anAgentsLongQuestionIsCutInTheDockMenu() throws {
+    _ = testHome
+    let app = AppModel(builtins: [])
+    app.repos = [Repo(id: "r", name: "Atlas", path: "/tmp/kelp-dock-atlas")]
+    app.worktrees = [Worktree(id: "w", repoId: "r", branch: "main", path: "/tmp/kelp-dock-atlas")]
+    let question = "Allow Bash: npm run test -- --watch=false --coverage --reporter=verbose src/auth/callback.test.ts?"
+    var asking = Session(id: "a", worktreeId: "w", cwd: "/", command: "claude", agent: "claude", status: .waiting)
+    asking.summary = question
+    app.sessions = [asking]
+    let row = try #require(DockIcon(app: app).menu().items.first)
+    #expect(row.title.count == DockIcon.rowLetters && row.title.hasSuffix("…"))
+    #expect(row.toolTip?.contains(question) == true && row.submenu != nil)
+}
