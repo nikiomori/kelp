@@ -58,8 +58,9 @@ struct CardView: View {
                         .foregroundStyle(.secondary)
                     }
                     if !agent.summary.isEmpty {
+                        // A question is read here without switching to the agent, so it gets room to the end.
                         Text(Self.linked(agent.summary)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
-                            .lineLimit(3)
+                            .lineLimit(agent.status == .waiting ? 12 : 3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let goal = agent.goal {

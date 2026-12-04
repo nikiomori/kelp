@@ -273,7 +273,10 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                     hook.backgroundTasks = payload["background_tasks"]?.array   // Stop: subagents still running.
                     hook.sessionCrons = payload["session_crons"]?.array   // Stop: timers that will wake the agent.
                     // A Bash command started or ended.
-                    if ev == "command" { hook.command = AgentCommand(hook: payload) }
+                    if ev == "command" {
+                        hook.command = AgentCommand(hook: payload)
+                        hook.step = SessionStep(hook: payload)
+                    }
                     hook.notification = SessionHook.notification(of: payload)
                     hook.goal = SessionHook.goal(of: payload)
                     hook.endedTasks = SessionHook.endedTasks(of: payload)

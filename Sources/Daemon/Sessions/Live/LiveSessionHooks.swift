@@ -151,10 +151,11 @@ extension LiveSession {
     static let commandLimit = 100
 
     /// Records that a tool started or ended, or a batch of them did (`kelp hook command`), through `State.tool`.
-    func tool(_ hook: String?, agent: String?) {
+    /// `step` is what a starting tool does.
+    func tool(_ hook: String?, agent: String?, step: SessionStep? = nil) {
         state.withLock { st in
-            st.tool(hook, agent: agent)
-            emit(st.sync())
+            let stepped = st.tool(hook, agent: agent, step: step)
+            emit(st.sync() ?? (stepped ? st.record : nil))
         }
     }
 

@@ -5365,6 +5365,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "step" : {
+            "$ref" : "#/components/schemas/SessionStep",
+            "description" : "What the agent's tool does now (`SessionStep`), from its hooks: the last tool of its own that started, kept until the next one. nil before its first tool, for a tool Kelp has no words for, and once it stops working."
+          },
           "subagentRuns" : {
             "description" : "This turn's subagents in the order they started, finished ones included. It follows the two fields above and is cleared when the turn ends.",
             "items" : {
@@ -5696,6 +5700,37 @@
         "description" : "The job Kelp started a session for (`Session.role`). A `reviewer` session reviews another agent's work (Review with…, a pull request's review) and leaves findings, so findings and other text meant for \"the agent\" never go to it.",
         "enum" : [
           "reviewer"
+        ],
+        "type" : "string"
+      },
+      "SessionStep" : {
+        "description" : "What an agent's tool does now, read from the PreToolUse hook that starts it. A working agent's row says it as its second line, such as \"Editing callback.ts\" or \"Reading 3 files\".",
+        "properties" : {
+          "doing" : {
+            "$ref" : "#/components/schemas/SessionStep.Doing"
+          },
+          "files" : {
+            "description" : "How many files, when the tool acts on more than one: several Reads in a row, or a patch to several files.",
+            "type" : "integer"
+          },
+          "what" : {
+            "description" : "What the tool acts on: a command, a file's name, a pattern, or a site.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "doing",
+          "what"
+        ],
+        "type" : "object"
+      },
+      "SessionStep.Doing" : {
+        "enum" : [
+          "running",
+          "editing",
+          "writing",
+          "reading",
+          "searching"
         ],
         "type" : "string"
       },
@@ -14912,6 +14947,14 @@
 
             },
             "type" : "array"
+          }
+        },
+        {
+          "description" : "For `command` from PreToolUse, what the tool does, for the row's second line.",
+          "name" : "step",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionStep"
           }
         },
         {

@@ -32,6 +32,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "lastTopic", "utf8Carry", "pasteCarry", "sawURL", "sawBusy", "lastLimits", "limitSeen", "lastHookAt",
         "compactManual", "compactSummary",
         "lastLifeUp", "newestHook", "lineSentUp", "commands", "commandAgents", "commandChanges", "lastEdit", "edits",
+        "readFiles",   // the step's count of Reads starts again
         "interruptArmed",
         "goalAsked",
         "stopKeyAt",
