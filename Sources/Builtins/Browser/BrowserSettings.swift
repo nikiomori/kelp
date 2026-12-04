@@ -11,7 +11,9 @@ extension Builtins {
         SettingsSection(
             id: "browser", title: "Browser", icon: "safari", specs: [],
             custom: { AnyView(BrowserSettings(app: app)) },
-            keywords: ["Saved Passwords", "Password", "Login", "Cookies", "Sign Out", "Your login for agents", "--shared"],
+            keywords: [
+                "Saved Passwords", "Password", "Login", "Cookies", "Sign Out", "Your login for agents", "--shared"
+            ],
             order: 74)
     }
 }
