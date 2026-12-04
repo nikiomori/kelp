@@ -182,27 +182,42 @@ func aCommandLineKelpCantReadChangesNothing(words: [String], code: Int32, says: 
     #expect(version.count == 2 && version[0] == "kelp dev build" && version[1].hasPrefix("service "), "\(version)")
 }
 
-/// A session is its id or its title, in any case: a title several have is refused with each of them listed, and the
-/// session is named by id then. `terminal key` presses keys by name.
+/// A session is its id or its title, in any case. A title is looked for first among the running sessions of the
+/// caller's workspace, then among all; one several share is refused with each of them listed, to be named by id.
+/// `terminal key` presses keys by name.
 @Test func kelpFindsASessionByItsTitleAndPressesKeysByName() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "feat/titles")
-    for title in ["Unit tests", "Build", "Build"] {
-        #expect(try await kelp(w, ["session", "new", "--cmd", "cat", "--title", title], cwd: wt.path).code == 0)
+    let wt = try await workspace(w, "feat/titles"), other = try await workspace(w, "feat/elsewhere")
+    for (title, folder) in [("Unit tests", wt.path), ("Build", wt.path), ("Build", wt.path), ("Build", other.path)] {
+        #expect(try await kelp(w, ["session", "new", "--cmd", "cat", "--title", title], cwd: folder).code == 0)
     }
     let all = try await w.c.call(SessionList())
-    let tests = try #require(all.first { $0.title == "Unit tests" }), builds = all.filter { $0.title == "Build" }
+    let tests = try #require(all.first { $0.title == "Unit tests" })
+    let builds = all.filter { $0.title == "Build" && $0.worktreeId == wt.id }
     let sent = try await kelp(w, ["terminal", "send", "unit TESTS", "hello"], cwd: "/")
     #expect(sent.code == 0, "\(sent.out)")
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: tests.id)).contains("hello") })
-    let twice = try await kelp(w, ["wait", "build"], cwd: "/")
-    #expect(twice.code == 3 && twice.out.hasPrefix("“build” is the title of more than one session:"), "\(twice.out)")
-    #expect(builds.allSatisfy { twice.out.contains("  \($0.id.prefix(8))  Build · ") })
+    // Two running here, one elsewhere: from here, and from no workspace, it's more than one.
+    for folder in [wt.path, "/"] {
+        let twice = try await kelp(w, ["wait", "build"], cwd: folder)
+        #expect(twice.code == 3 && twice.out.hasPrefix("“build” is the title of more than one session:"))
+        #expect(all.filter { $0.title == "Build" }.allSatisfy { twice.out.contains("  \($0.id.prefix(8))  Build · ") })
+    }
+    // One of this workspace's ends: the one still running here is meant from here; elsewhere it's still three.
+    #expect(try await kelp(w, ["session", "stop", builds[0].id], cwd: "/").code == 0)
+    #expect(
+        try await waitFor(10) { try await w.c.call(SessionList()).first { $0.id == builds[0].id }?.status == .exited })
+    #expect(try await kelp(w, ["terminal", "send", "build", "again"], cwd: wt.path).code == 0)
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: builds[1].id)).contains("again") })
+    let theirs = try #require(all.first { $0.title == "Build" && $0.worktreeId == other.id })
+    #expect(try await kelp(w, ["terminal", "send", "build", "there"], cwd: other.path).code == 0)   // its own
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: theirs.id)).contains("there") })
+    #expect(try await kelp(w, ["wait", "build"], cwd: "/").code == 3)   // from no workspace, still all of them
     #expect(try await kelp(w, ["terminal", "key", "Unit tests", "ctrl+c"], cwd: "/").code == 0)
     let ended = try await kelp(w, ["wait", "unit tests", "--for", "exited", "--timeout", "20s"], cwd: "/")
     #expect(ended.out.hasPrefix("exited"), "\(ended.out)")   // cat ended by the Ctrl+C it got
-    let bad = try await kelp(w, ["terminal", "key", builds[0].id, "ctrl+c", "hyper+x"], cwd: "/")
+    let bad = try await kelp(w, ["terminal", "key", builds[1].id, "ctrl+c", "hyper+x"], cwd: "/")
     #expect(bad.code == 2 && bad.out.hasPrefix("kelp: no key “hyper+x”"))
-    #expect(try await w.c.call(SessionList()).first { $0.id == builds[0].id }?.status != .exited)   // none pressed
+    #expect(try await w.c.call(SessionList()).first { $0.id == builds[1].id }?.status != .exited)   // none pressed
 }

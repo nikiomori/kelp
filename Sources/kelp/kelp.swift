@@ -368,8 +368,9 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
     }
 
     /// Returns a session's full id, given the id, its title (`kelp wait tests`, any case) or a unique prefix of its id
-    /// (as `kelp status` prints it). A title several sessions have is one to name by id: they are listed. Never a
-    /// position, which changes under you.
+    /// (as `kelp status` prints it). A title is looked for first among the running sessions of the caller's workspace,
+    /// then among all; one several have there is one to name by id, and they are listed. Never a position, which
+    /// changes under you.
     static func session(_ client: RPCClient, _ target: String) async throws -> String {
         guard !target.isEmpty else { fail("id required") }
         let all = try await client.call(SessionList())
@@ -377,10 +378,14 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
             all.first { $0.id == id }.map { "\($0.displayTitle) · \($0.status.rawValue)" } ?? ""
         }
         if all.contains(where: { $0.id == target }) { return target }
-        let titled = all.filter { $0.title.caseInsensitiveCompare(target) == .orderedSame }.map(\.id)
-        if titled.count == 1 { return titled[0] }
+        let titled = all.filter { $0.title.caseInsensitiveCompare(target) == .orderedSame }
+        if titled.count == 1 { return titled[0].id }
         if titled.count > 1 {
-            notFound("“\(target)” is the title of more than one session", titled.map { "\($0.prefix(8))  \(row($0))" })
+            let here = try await worktreeHere(client)?.id
+            let near = titled.filter { here != nil && $0.worktreeId == here && $0.status != .exited }
+            if near.count == 1 { return near[0].id }
+            notFound(
+                "“\(target)” is the title of more than one session", titled.map { "\($0.id.prefix(8))  \(row($0.id))" })
         }
         return unique(target, among: all.map(\.id), "session", row: row)
     }
