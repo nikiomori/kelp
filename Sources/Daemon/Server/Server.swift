@@ -278,6 +278,7 @@ extension Daemon {
                 switch method {
                 case let ask as UIBrowserAsk: try await ask.handle(relay, conn: -1)
                 case let browse as UIBrowser: try await browse.handle(relay, conn: -1)
+                case let open as UIOpen: try JSONValue.from(open.handle(clients))   // a host page `kelp open` opened
                 default: throw RPCError.methodNotFound
                 }
             }
@@ -300,9 +301,7 @@ extension Daemon {
                 return try await answerFromHost(session, method)
             }
         }
-        for ls in sessions.live.all {
-            if let manifest = sessions.setup.agent(ls.snapshot.agent) { hosts.adopted(ls.snapshot, manifest) }
-        }
+        for ls in sessions.live.all { hosts.adopted(ls.snapshot) }
     }
 
     /// Like `ask` but without the trip through JSON, for what a watch reads itself, often and large. It returns the
