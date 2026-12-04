@@ -309,8 +309,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 367, "lines over 120: \(over120)")
-    #expect(over120 >= 367, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 366, "lines over 120: \(over120)")
+    #expect(over120 >= 366, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -687,8 +687,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 5)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 6)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol

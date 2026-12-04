@@ -316,7 +316,7 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
         "url": "https://claude.ai/artifact/quick",
         "transcript": .string("/tmp/\(UUID().uuidString.lowercased()).jsonl"),
         "worktreeId": .string(workspace.id), "files": .array(["x"]), "message": "x", "host": "nowhere.invalid",
-        "assets": .array([])
+        "assets": .array([]), "kinds": .obj([:])
     ])
     for t in quick {
         let ordered = t.inOrder

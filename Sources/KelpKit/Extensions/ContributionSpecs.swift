@@ -204,6 +204,18 @@ package struct SettingSpec: Codable, Identifiable {
 /// The kind of a settings row. An extension.json names one of the first six; `panels` and `theme` are Kelp's own rows
 /// (the inspector's panels, the theme gallery). A name in a manifest that isn't one of the six reads as `unknown` and
 /// shows as a text field, and the extension's error says why (`problem`).
+extension SettingSpec {
+    /// What the setting holds, as the daemon checks a value set from outside Kelp's window.
+    var kind: SettingKind {
+        switch type {
+        case .boolean: .boolean
+        case .number: .number
+        case .string, .enum, .color, .font, .theme: .text
+        case .panels, .unknown: .any
+        }
+    }
+}
+
 package enum SettingType: Codable, Equatable {
     case boolean, number, string, `enum`, color, font
     case panels, theme

@@ -25,21 +25,29 @@ public struct KeySpec: Equatable, LosslessStringConvertible {
         $1
     }
 
+    /// The words a spec writes modifiers with.
+    private static let modifiers: [String: Modifiers] = [
+        "cmd": .command, "command": .command, "shift": .shift, "opt": .option, "option": .option, "alt": .option,
+        "ctrl": .control, "control": .control
+    ]
+
     /// Reads "cmd+shift+k", with modifiers in any order ("command", "opt", "alt", "control" too). Returns nil without a
     /// key.
     public init?(_ s: String) {
         var mods: Modifiers = [], key = ""
-        for part in s.lowercased().split(separator: "+") {
-            switch part {
-            case "cmd", "command": mods.insert(.command)
-            case "shift": mods.insert(.shift)
-            case "opt", "option", "alt": mods.insert(.option)
-            case "ctrl", "control": mods.insert(.control)
-            default: key = Self.named[String(part)] ?? String(part)
-            }
+        for part in s.lowercased().split(separator: "+").map(String.init) {
+            if let mod = Self.modifiers[part] { mods.insert(mod) } else { key = Self.named[part] ?? part }
         }
         guard !key.isEmpty else { return nil }
         self.init(key: mods.contains(.shift) && key.count == 1 ? key.uppercased() : key, mods: mods)
+    }
+
+    /// Whether `s` reads as one shortcut: modifiers, then one key, last. "cmd+sihft+k" doesn't, though `init` would
+    /// take it for ⌘K.
+    public static func readable(_ s: String) -> Bool {
+        let parts = s.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+        guard let key = parts.last else { return false }
+        return parts.dropLast().allSatisfy { modifiers[$0] != nil } && (named[key] != nil || key.count == 1)
     }
 
     /// Writes "shift+cmd+k", with modifiers in the order menus show them.

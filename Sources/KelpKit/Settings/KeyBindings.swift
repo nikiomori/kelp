@@ -32,7 +32,16 @@ enum KeyBindings {
     private static var defaults: [String: KeySpec?] = [:]
     private static let mask: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
+    /// The shortcuts settings.json sets, by item. One Kelp can't read (`unreadable`) is left out, so the item keeps
+    /// its own.
     static func overrides(_ settings: SettingsStore) -> [String: String] {
+        written(settings).filter { $0.value.isEmpty || KeySpec.readable($0.value) }
+    }
+    /// The shortcuts in settings.json Kelp can't read ("cmd+sihft+k"), as written there.
+    static func unreadable(_ settings: SettingsStore) -> [String] {
+        written(settings).values.filter { !$0.isEmpty && !KeySpec.readable($0) }.sorted()
+    }
+    private static func written(_ settings: SettingsStore) -> [String: String] {
         guard case .object(let keys)? = settings[SettingKeys.keys] else { return [:] }
         return keys.compactMapValues(\.string)
     }
@@ -90,7 +99,7 @@ enum KeyBindings {
 
     /// Sets a command's shortcut. nil goes back to Kelp's default key, and a key with no key text means no shortcut.
     static func set(_ id: String, _ key: KeySpec?, in settings: SettingsStore) {
-        var keys = overrides(settings)
+        var keys = written(settings)   // one Kelp can't read stays for its owner to mend
         if let key { keys[id] = key.key.isEmpty ? "" : key.description } else { keys[id] = nil }
         settings.set(SettingKeys.keys, keys.isEmpty ? nil : .object(keys.mapValues { .string($0) }))
     }

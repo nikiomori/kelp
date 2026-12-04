@@ -151972,6 +151972,108 @@
           }
         }
       }
+    },
+    "settings.json has an error. Kelp keeps your last good settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В settings.json ошибка. Kelp работает на последних исправных настройках."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json enthält einen Fehler. Kelp behält die letzten funktionierenden Einstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json tiene un error. Kelp mantiene tus últimos ajustes válidos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json にエラーがあります。Kelp は最後に正しく読めた設定を使い続けます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json 有错误。Kelp 继续使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "settings.json has an error on line %lld. Kelp keeps your last good settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В settings.json ошибка в строке %lld. Kelp работает на последних исправных настройках."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json enthält einen Fehler in Zeile %lld. Kelp behält die letzten funktionierenden Einstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json tiene un error en la línea %lld. Kelp mantiene tus últimos ajustes válidos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json の %lld 行目にエラーがあります。Kelp は最後に正しく読めた設定を使い続けます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json 第 %lld 行有错误。Kelp 继续使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "%@ isn’t a shortcut Kelp can read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — не сочетание клавиш, которое Kelp может прочитать."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist kein Tastenkürzel, das Kelp lesen kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no es un atajo que Kelp pueda leer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は Kelp が読み取れるショートカットではありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不是 Kelp 能识别的快捷键。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
