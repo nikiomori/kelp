@@ -128,6 +128,8 @@ package struct CommandSpec: Identifiable {
     }
     package let id: String, title: String
     var key: String?
+    /// Other words people use for the command ("zoom" for Bigger Text), which the command palette finds it by.
+    var keywords: [String] = []
     /// The menu bar menu the command goes in when Kelp's own layout (`AppDelegate.buildMenu`) doesn't place it; nil
     /// means Tools.
     var menu: String?
@@ -187,6 +189,9 @@ package struct SettingSpec: Codable, Identifiable {
     /// A tile before the title, used only where a card's rows are about different things (General, the alerts, the
     /// skills). A manifest never sets it. Orange and red are only for "asks" and "failed", as everywhere in Kelp.
     var icon: (symbol: String, tint: NSColor)?
+    /// Other words people use for the setting ("zoom" for Text size), which Settings' search finds it by. A manifest
+    /// never sets it.
+    var keywords: [String]?
     package var id: String { key }
 
     enum CodingKeys: String, CodingKey {

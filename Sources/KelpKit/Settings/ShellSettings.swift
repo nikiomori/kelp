@@ -58,13 +58,13 @@ extension Builtins {
                     options: { ["auto", "ghostty"] + app.themes.themes.map(\.id) },
                     name: { value in
                         ThemeGallery.name(following: value) ?? app.themes.themes.first { $0.id == value }?.name ?? value
-                    })),
+                    }), keywords: ["dark mode", "light mode", "colors"]),
             s(
                 SettingKeys.textSize, "Text size", .enum,
                 "Everything but code.",
                 help:
                     "Everything but code: sidebar, inspector, tabs, bars and popovers. The terminal and the editor have their own font sizes.",
-                options: ["normal", "large", "larger"], look: .pictures),
+                options: ["normal", "large", "larger"], look: .pictures, keywords: ["zoom", "font size"]),
             s(
                 SettingKeys.tabWidth, "Tab width", .enum,
                 "Compact keeps six letters of a title, so more agents fit in a pane.",
@@ -88,7 +88,7 @@ extension Builtins {
                     uniqueKeysWithValues: ["100", "90", "80", "70", "60", "50", "40"].map {
                         ($0, "\($0)%")
                     }
-                ).merging(["theme": String(localized: "From Theme")]) { $1 })
+                ).merging(["theme": String(localized: "From Theme")]) { $1 }, keywords: ["transparency"])
         ] + sidebarRows + inspectorRows + [
             s(
                 SettingKeys.sideBySideButton, "Agents side by side button", .boolean,

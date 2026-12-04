@@ -55,7 +55,7 @@ extension Builtins {
                 s(
                     SettingKeys.wordWrap, "Wrap long lines", .boolean,
                     "On: a long line continues on the next row instead of running past the edge.",
-                    group: "Display", perLanguage: true),
+                    group: "Display", perLanguage: true, keywords: ["soft wrap"]),
                 s(
                     SettingKeys.wordWrapColumn, "Wrap at column", .number,
                     "Wrapping stops here on a wide screen. 0: at the window’s edge.",
@@ -104,7 +104,7 @@ extension Builtins {
                     "Files save a moment after you stop typing.",
                     help:
                         "Off: edited files show a dot and you save with ⌘S. On: they save a moment after you stop typing.",
-                    group: "Saving"),
+                    group: "Saving", keywords: ["autosave"]),
                 s(
                     SettingKeys.formatOnSave, "Format on save", .boolean,
                     "Saving runs Format Document first, for languages that have a formatter.",
