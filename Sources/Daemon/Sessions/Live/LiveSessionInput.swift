@@ -227,6 +227,9 @@ extension LiveSession {
         }
     }
 
+    /// Whether the program takes pastes (bracketed paste): it told the terminal so.
+    var takesPastes: Bool { state.withLock { $0.kept.pasteMode } }
+
     /// Queues a child's news, typed when `takesReport` says so; nothing the agent does until then loses it. Returns
     /// false when the session no longer runs and what it owes has been taken, so the report has to wait in the store.
     func report(_ text: String) -> Bool {

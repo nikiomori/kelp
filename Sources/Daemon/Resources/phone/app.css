@@ -446,6 +446,13 @@ button:disabled { opacity: 0.4; }
   font: max(1.0625rem, 16px)/1.35 system-ui, -apple-system, sans-serif; letter-spacing: -0.01em;   /* under 16 px iOS zooms on focus */
 }
 #text::placeholder { color: var(--faint); }
+/* A photo for the agent: a round button at the field's start, as Send is at its end. */
+#send-form { padding-left: 0.3125rem; }
+#photo {
+  display: grid; place-items: center; width: 2.375rem; min-width: 2.375rem; min-height: 2.375rem; padding: 0;
+  border-radius: 50%; background: var(--fill); color: var(--label);
+}
+#photo svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.4; }
 #send { display: grid; place-items: center; width: 2.375rem; min-width: 2.375rem; min-height: 2.375rem; padding: 0; border-radius: 50%; }
 #send svg { width: 1.125rem; height: 1.125rem; }
 /* Nothing to send: the button rests. */

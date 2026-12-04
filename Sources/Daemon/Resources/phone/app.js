@@ -72,7 +72,7 @@ const EN = {
   continues: time => ` Continues at ${time}.`,
   ended: 'This agent has ended.',
   message: 'Message',
-  send: 'Send',
+  send: 'Send', photo: 'Photo',
   quickContinue: ['Continue', 'continue'],
   quickGood: ['Looks Good, Go On', 'Looks good, go on'],
   back: 'Agents',
@@ -152,7 +152,7 @@ const RU = {
   continues: time => ` Продолжит в ${time}.`,
   ended: 'Этот агент завершён.',
   message: 'Сообщение',
-  send: 'Отправить',
+  send: 'Отправить', photo: 'Фото',
   quickContinue: ['Продолжай', 'продолжай'],
   quickGood: ['Хорошо, продолжай', 'Хорошо, продолжай'],
   back: 'Агенты',
@@ -596,6 +596,37 @@ async function send(text, fromField) {
   renderAgent();
 }
 
+/** A picture as a JPEG of at most 2048 pixels a side: a few calls to send, and still sharp enough to read. */
+async function jpeg(file) {
+  const image = await createImageBitmap(file), scale = Math.min(1, 2048 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const paint = canvas.getContext('2d');
+  paint.fillStyle = '#fff';   // what a transparent picture shows through
+  paint.fillRect(0, 0, canvas.width, canvas.height);
+  paint.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/** Sends a photo; the Mac saves it and types its path into the agent, where the next reply takes it along. */
+let sendingPhoto = false;
+async function sendPhoto(file) {
+  const id = open?.id;
+  if (!id || !file || sendingPhoto) return;
+  sendingPhoto = true;
+  $('send-error').textContent = '';
+  renderAgent();
+  try {
+    await kelp.photo(id, await jpeg(file));
+  } catch (e) {
+    if (open?.id === id && e.status !== 401) $('send-error').textContent = e.message || S.failed(mac);
+  }
+  sendingPhoto = false;
+  renderAgent();
+}
+
 let stopping = false;
 async function stop() {
   const id = open?.id;
@@ -917,6 +948,7 @@ function renderAgent() {
   $('composer').hidden = ended;
   $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit);
   $('send').disabled = $('quick-continue').disabled = $('quick-good').disabled = !!sending || !online;
+  $('photo').disabled = sendingPhoto || !online;
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
@@ -970,6 +1002,12 @@ $('quick-good').onclick = () => send(S.quickGood[1]);
 $('back').onclick = () => { location.hash = ''; };
 $('a-retry').onclick = () => loadOpen(true);
 $('stop').onclick = stop;
+$('photo').onclick = () => $('photo-file').click();
+$('photo-file').onchange = () => {
+  const file = $('photo-file').files[0];
+  $('photo-file').value = '';   // the same picture can be chosen again
+  sendPhoto(file);
+};
 
 // The keyboard covers the bottom of the layout, not of what is seen: the page takes the height that is seen.
 const seen = window.visualViewport;
@@ -1195,7 +1233,7 @@ for (const [id, words] of Object.entries({
   'pair-copy': S.copy, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
-  'menu-open': S.menu, 'back': S.back, 'send': S.send, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
+  'menu-open': S.menu, 'back': S.back, 'send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
   'menu-close': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;

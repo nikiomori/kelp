@@ -182,6 +182,15 @@ export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, se
 export const choose = (agent, answer, question, questionId) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId });
 export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
+/** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64. */
+export const photoPart = 48 << 10;
+export async function photo(agent, bytes) {
+  const upload = encode(crypto.getRandomValues(new Uint8Array(9))), parts = Math.ceil(bytes.length / photoPart);
+  for (let part = 0; part < parts; part++) {
+    const data = encode(bytes.subarray(part * photoPart, (part + 1) * photoPart));
+    await api('POST', `agents/${id(agent)}/photo`, { upload, part, parts, data });
+  }
+}
 /** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);
 /** `GET agents` may also carry `projects` [{id, name, icon, color?}], every project of the Mac, the ones with no agent too,

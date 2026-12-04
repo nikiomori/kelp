@@ -133,7 +133,7 @@ extension PhoneBridge {
         }
         guard parts.count == 2 || parts.count == 3, parts[0] == "agents", let id = parts[1].removingPercentEncoding,
             parts.count == 2
-                ? method == "GET" : method == "POST" && ["choose", "reply", "read", "stop"].contains(parts[2])
+                ? method == "GET" : method == "POST" && ["choose", "reply", "read", "stop", "photo"].contains(parts[2])
         else { return .failed(404, "No such path.") }
         guard let session = session(id), PhoneAgent.shown(session) else { return .failed(404, "This agent is gone.") }
         guard asker != nil else { return .failed(503, "The Mac is not answering.") }
@@ -156,6 +156,7 @@ extension PhoneBridge {
                 }
                 let chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
                 return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
+            case "photo": return await photo(sent, from: device, to: session)
             case "reply":
                 guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
                 _ = try await call(SessionSend(id: id, text: text))
