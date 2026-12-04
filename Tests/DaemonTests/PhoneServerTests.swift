@@ -325,6 +325,7 @@ private func boundPort() throws -> (fd: Int32, port: Int) {
         break
     }
     #expect(heard?["event"]?.string == "agent" && heard?["data"]?["id"]?.string == started.id)
+    #expect(try await c.call(PhoneStatus()).phones.map(\.connected) == [true], "its events are open: connected now")
 
     let snapshotRevision = try #require(reply.body?["revision"]?.int)
     let eventRevision = try #require(heard?["revision"]?.int)

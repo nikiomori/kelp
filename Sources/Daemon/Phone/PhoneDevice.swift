@@ -49,6 +49,11 @@ struct PhoneDevice {
         return true
     }
 
+    /// When the phone last called, by its own clock: a request number is its time in 1/4096 ms.
+    static func time(_ number: Int64) -> Date? {
+        number > 0 ? min(Date(), Date(timeIntervalSince1970: Double(number) / 4096 / 1000)) : nil
+    }
+
     /// Whether the newest number has run more than a second ahead of the one written down, so it is time to save.
     var needsSaving: Bool { last - saved > Self.second }
     mutating func wasSaved() { saved = last }

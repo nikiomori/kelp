@@ -92,6 +92,8 @@ extension PhoneBridge {
             return .refused(503)
         }
         self.pairing = nil
+        // The Mac says which phone just paired, with Remove, in case it wasn't the user's.
+        if let clients { clients.notify(PhonePairedEvent(phone: phone(id, device.kept)), to: clients.apps) }
         return .answer(answer)
     }
 

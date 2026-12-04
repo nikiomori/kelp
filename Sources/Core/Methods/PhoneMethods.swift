@@ -4,13 +4,18 @@ import Foundation
 // what it can't read (the daemon's PhoneBridge). Agents may not call these, because a pairing link can answer their
 // questions.
 
-/// A phone paired with this Mac. `push` is true when the phone takes notifications.
+/// A phone paired with this Mac. `push` is true when the phone takes notifications. `connected` is true while its page
+/// holds the Mac's events open, and `used` is when it last called the Mac, by the phone's clock (nil from a Kelp before
+/// these, or a phone that hasn't called).
 public struct PairedPhone: Codable, Sendable, Equatable, Identifiable {
     public var id: String, name: String, push: Bool
-    public init(id: String, name: String, push: Bool) {
+    public var connected: Bool?, used: Date?
+    public init(id: String, name: String, push: Bool, connected: Bool? = nil, used: Date? = nil) {
         self.id = id
         self.name = name
         self.push = push
+        self.connected = connected
+        self.used = used
     }
 }
 
@@ -63,6 +68,15 @@ public struct PhoneEvent: RPCEvent, Equatable {
     public var state: PhoneState
     public init(state: PhoneState) {
         self.state = state
+    }
+}
+
+/// Sent to Kelp's windows the moment a phone pairs, so the Mac says so: a pairing nobody expected gets noticed.
+public struct PhonePairedEvent: RPCEvent, Equatable {
+    public static let name = "event.phonePaired"
+    public var phone: PairedPhone
+    public init(phone: PairedPhone) {
+        self.phone = phone
     }
 }
 
