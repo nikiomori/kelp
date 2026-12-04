@@ -261,6 +261,44 @@ let wrappedRows = [
     #expect(problems.isEmpty, "\(problems)")
 }
 
+/// A terminal edits like a Mac text field: what a key sends, as the program reads it. ⌘-keys go through the window first
+/// (a binding the terminal takes), the rest are typed.
+@Test(arguments: [
+    ("⌘←", UInt16(123), NSEvent.ModifierFlags.command, "\u{F702}", "01"),
+    ("⌘→", 124, .command, "\u{F703}", "05"),
+    ("⌘⌫", 51, .command, "\u{7f}", "15"),
+    ("⌥←", 123, .option, "\u{F702}", "1b 62"),
+    ("⌥→", 124, .option, "\u{F703}", "1b 66"),
+    ("⇧↩", 36, .shift, "\r", "0a")
+])
+@MainActor func macEditingKeysReachTheProgram(
+    key: String, code: UInt16, mods: NSEvent.ModifierFlags, chars: String, sent: String
+) async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let bytes = sent.split(separator: " ").count
+    let script = tmp().appendingPathComponent("kelp-keys-\(UUID().uuidString).sh")
+    try "stty raw -echo; echo READY; od -An -tx1 -N \(bytes) | tr -s ' '; echo; echo DONE; sleep 20".write(
+        to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    w.makeFirstResponder(v)
+    #expect(try await waitFor(15) { v.visibleText.contains("READY") })
+    let e = try #require(
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: w.windowNumber,
+            context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code))
+    if !w.performKeyEquivalent(with: e) { v.keyDown(with: e) }
+    #expect(try await waitFor(5) { v.visibleText.contains("DONE") })
+    #expect(v.visibleText.contains(" \(sent)"), "\(key): \(v.visibleText)")
+}
+
 /// A command that ends at once (a quick `ls`, a script) shows Kelp's "Session ended" bar alone: on macOS Ghostty takes
 /// any exit sooner than `abnormal-command-exit-runtime` (250 ms by default) for a failed launch, whatever its code, and
 /// draws its own red "failed to launch" page over the terminal.
