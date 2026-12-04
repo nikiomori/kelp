@@ -160,13 +160,15 @@ extension Clients {
     /// who was refused, so a second install or a stale app (whose path isn't the one beside this daemon) can be told
     /// apart.
     func requireApp(_ conn: Int, _ refusal: String) throws {
-        let peer = peer(conn), app = state.withLock { $0.window } ?? Self.appExecutable
-        guard peer != app else { return }
+        guard !isApp(conn) else { return }
         Log.rpc.notice(
-            "refused \(refusal, privacy: .public): \(peer ?? "an unknown program", privacy: .public) isn't \(app, privacy: .public)"
+            "refused \(refusal, privacy: .public): \(self.peer(conn) ?? "an unknown program", privacy: .public) isn't \(self.window, privacy: .public)"
         )
         throw RPCError.refused(refusal)
     }
+    /// Whether connection `conn` is Kelp's window.
+    func isApp(_ conn: Int) -> Bool { peer(conn) == window }
+    private var window: String { state.withLock { $0.window } ?? Self.appExecutable }
 
     /// For a test: this daemon takes `path` for Kelp's window, so the test's own calls are refused as another copy of
     /// Kelp's would be (setting KELP_APP_EXECUTABLE would refuse every test's at once).

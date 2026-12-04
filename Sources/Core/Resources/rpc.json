@@ -5862,6 +5862,16 @@
         ],
         "type" : "object"
       },
+      "SettingKind" : {
+        "description" : "What a setting holds, as a `settings.set` from outside Kelp's window is checked against it. `any` takes anything.",
+        "enum" : [
+          "boolean",
+          "number",
+          "text",
+          "any"
+        ],
+        "type" : "string"
+      },
       "SettingsEvent" : {
         "description" : "Sent when settings.json changed, by a set call or by hand. It carries the whole file as it is now.",
         "properties" : {
@@ -5874,6 +5884,21 @@
         },
         "required" : [
           "settings"
+        ],
+        "type" : "object"
+      },
+      "SettingsProblemEvent" : {
+        "description" : "Sent each time settings.json is saved so it doesn't read, and once when it reads again. Meanwhile Kelp keeps the last settings that read. `line` is where the first mistake is, when the parser can tell.",
+        "properties" : {
+          "broken" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "broken"
         ],
         "type" : "object"
       },
@@ -15616,6 +15641,30 @@
       "x-internal" : true
     },
     {
+      "description" : "Tells the daemon the settings Kelp's window knows and what each holds, so a `settings.set` from elsewhere (`kelp settings set`) of a misspelt key or a value of the wrong kind is refused. Only Kelp's window calls it.",
+      "name" : "settings.declare",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "kinds",
+          "required" : true,
+          "schema" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/SettingKind"
+            },
+            "type" : "object"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns all settings (the keys of settings.json, flat and dotted).",
       "name" : "settings.get",
       "paramStructure" : "by-name",
@@ -15629,6 +15678,21 @@
 
           },
           "type" : "object"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns whether settings.json reads now; `event.settingsProblem` tells each change.",
+      "name" : "settings.problem",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SettingsProblemEvent"
         }
       },
       "x-internal" : true
@@ -17162,6 +17226,13 @@
       "name" : "event.settings",
       "params" : {
         "$ref" : "#/components/schemas/SettingsEvent"
+      }
+    },
+    {
+      "description" : "Sent each time settings.json is saved so it doesn't read, and once when it reads again. Meanwhile Kelp keeps the last settings that read. `line` is where the first mistake is, when the parser can tell.",
+      "name" : "event.settingsProblem",
+      "params" : {
+        "$ref" : "#/components/schemas/SettingsProblemEvent"
       }
     },
     {

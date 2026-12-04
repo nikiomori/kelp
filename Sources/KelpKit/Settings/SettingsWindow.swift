@@ -90,6 +90,14 @@ struct SettingsView: View {
                     EmptyState(String(localized: "Pick a Section"), symbol: "gearshape")
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let mistakes = app.settings.mistakes
+                if !mistakes.isEmpty {
+                    Mistakes(lines: mistakes) {
+                        app.workbench.showFile(SettingsStore.file, line: app.settings.problem.line)
+                    }
+                }
+            }
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
@@ -109,7 +117,7 @@ struct SettingsView: View {
                 SettingsTitle(text: title)
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        app.workbench.showFile(Paths.root.appendingPathComponent("settings.json"))
+                        app.workbench.showFile(SettingsStore.file)
                     } label: {
                         Label("Open settings.json", systemImage: "curlybraces")
                     }
@@ -163,6 +171,26 @@ struct SettingsView: View {
         to.append(current)
         selection = section
         query = ""
+    }
+}
+
+/// What's wrong in settings.json (`SettingsStore.mistakes`), at the top of every page while it lasts: a state at the
+/// edge, as `FailureLine` is, with Open to mend it.
+private struct Mistakes: View {
+    let lines: [String]
+    let open: () -> Void
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
+            Image(systemName: "exclamationmark.triangle").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                ForEach(lines, id: \.self) { Text($0) }
+            }
+            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            Spacer(minLength: Metrics.gap)
+            Button(String(localized: "Open"), action: open).buttonStyle(BarButtonStyle())
+        }
+        .padding(Metrics.inset)
     }
 }
 

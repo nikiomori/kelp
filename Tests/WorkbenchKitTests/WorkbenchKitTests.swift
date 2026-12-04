@@ -464,3 +464,13 @@ private func sh(_ shell: String, _ cmd: String) throws -> String {
             "terminal:"
         ])
 }
+
+/// A shortcut reads only as modifiers and then one key: a misspelt modifier, two keys or no key doesn't, so settings.json
+/// can name it instead of taking it for another key.
+@Test(arguments: [
+    ("cmd+shift+k", true), ("Command+Alt+S", true), ("ctrl+up", true), ("cmd+plus", true), ("k", true),
+    ("cmd+sihft+k", false), ("cmd+kk", false), ("cmd+shift", false), ("cmd+", false), ("cmd+f5", false)
+])
+func aShortcutReadsOnlyAsModifiersAndOneKey(spec: String, readable: Bool) {
+    #expect(KeySpec.readable(spec) == readable)
+}
