@@ -133,6 +133,7 @@ final class PaneView: NSView {
             self?.settle()
         }
         terminal.onSearch = { [weak self] in self?.searchEvent($0) }
+        terminal.onCopy = { [weak terminal] in terminal?.flash($0) }
         // Paths the agent prints are relative to its folder, which is its own worktree once it has moved into one.
         let cwd = { [app] in app.session(id)?.currentDir ?? session.cwd }, wid = session.worktreeId
         let projects = { [app] in app.repos.map(\.path) }, app = app

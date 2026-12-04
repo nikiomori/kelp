@@ -230,6 +230,7 @@ public final class GhosttyRuntime {
                         pb.clearContents()
                         pb.setString(text, forType: .string)
                         GhosttyRuntime.programCopy = fromProgram ? pb.changeCount : nil
+                        if !fromProgram, let view { view.onCopy?(view.selectionRects) }
                     }
                 }
             }

@@ -25,6 +25,8 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     var ghosttyLink = "", shownLink = "", overPath = false   // GhosttyTerminalView+Link
     var lastWord: (texts: [String], path: String?)?
     let underline = NSView()   // under such a path: Ghostty underlines only the links it found itself
+    /// You copied (⌘C, Edit › Copy): the selection's rects in this view (`selectionRects`), for the app to light up.
+    public var onCopy: (([NSRect]) -> Void)?
     /// ⌘V was refused: a program put that text on the clipboard and here its line breaks would run it.
     public var onPasteRefused: (() -> Void)?
     private var hoverTimer: Timer?
