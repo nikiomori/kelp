@@ -239,6 +239,75 @@ let wrappedRows = [
     #expect(TerminalCopy.word(in: line, at: 4) == nil)
 }
 
+/// The cells a selection covers, row by row, from what Ghostty reads of it: a line breaks to a new row, and so does a
+/// line longer than what's left of its row.
+@Test(arguments: [
+    ("beta", 6, [[0, 6, 10]]),
+    ("beta\ngamma", 6, [[0, 6, 10], [1, 0, 5]]),
+    ("abcdefghijklmnopqrst", 6, [[0, 6, 16], [1, 0, 10]]),
+    ("a\n\nb", 0, [[0, 0, 1], [1, 0, 0], [2, 0, 1]]),
+    ("日本", 15, [[0, 15, 16], [1, 0, 3]])
+])
+func aSelectionsRunsFollowItsRows(text: String, column: Int, runs: [[Int]]) {
+    #expect(TerminalCopy.runs(of: text, from: column, columns: 16).map { [$0.row, $0.start, $0.end] } == runs)
+}
+
+/// What a copy lights up is what was selected: a rect per row, over its cells.
+@Test @MainActor func aCopyTellsWhereTheSelectionIs() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let script = tmp().appendingPathComponent("kelp-lit-\(UUID().uuidString).sh")
+    try #"clear; printf 'one\ntwo\nalpha beta\ngamma\n'; sleep 20"#.write(to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    #expect(try await waitFor(15) { v.visibleText.contains("gamma") })
+    let s = ghostty_surface_size(surface), scale = w.backingScaleFactor
+    let cw = Double(s.cell_width_px) / scale, ch = Double(s.cell_height_px) / scale
+    let row = try #require(v.visibleText.components(separatedBy: "\n").firstIndex { $0.hasPrefix("alpha") })
+    #expect(row == 2)
+    func at(_ col: Double, _ row: Int) -> NSPoint {
+        v.convert(NSPoint(x: 12 + col * cw, y: v.bounds.height - 8 - (Double(row) + 0.5) * ch), to: nil)
+    }
+    for (t, p) in [
+        (NSEvent.EventType.mouseMoved, at(6.2, row)), (.leftMouseDown, at(6.2, row)),
+        (.leftMouseDragged, at(4.8, row + 1)), (.leftMouseUp, at(4.8, row + 1))
+    ] {
+        let e = try #require(
+            NSEvent.mouseEvent(
+                with: t, location: p, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        switch t {
+        case .mouseMoved: v.mouseMoved(with: e)
+        case .leftMouseDown: v.mouseDown(with: e)
+        case .leftMouseDragged: v.mouseDragged(with: e)
+        default: v.mouseUp(with: e)
+        }
+    }
+    let pb = NSPasteboard.withUniqueName()   // not the user's clipboard
+    GhosttyRuntime.pasteboard = pb
+    defer {
+        GhosttyRuntime.pasteboard = .general
+        pb.releaseGlobally()
+    }
+    var lit: [NSRect]?
+    v.onCopy = { lit = $0 }
+    v.copy(nil)
+    #expect(try await waitFor { lit != nil })
+    let top = v.bounds.height - 8 - Double(row) * ch
+    #expect(
+        lit == [
+            NSRect(x: 12 + 6 * cw, y: top - ch, width: 4 * cw, height: ch),
+            NSRect(x: 12, y: top - 2 * ch, width: 5 * cw, height: ch)
+        ], "\(String(describing: lit)), \(pb.string(forType: .string) ?? "")")
+}
+
 @MainActor
 /// Programs may copy (OSC 52: Claude Code over ssh), flagged so that `confirmClipboard` keeps those lines from running on
 /// ⌘V where pastes aren't bracketed — which needs paste protection on.

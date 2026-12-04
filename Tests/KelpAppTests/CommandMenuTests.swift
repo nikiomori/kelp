@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import BuiltinAgents
 @testable import KelpApp
 @testable import KelpKit
 
@@ -80,6 +81,35 @@ extension OneAtATime {
         } else {
             #expect(area.layout.root?.sessions.count == 1)
         }
+    }
+
+    /// Holding ⌘T or ⌘D makes one terminal: the key's repeats make none, the press makes one.
+    @Test(arguments: ["terminal.new", "terminal.splitRight", "terminal.splitDown"])
+    func holdingTheKeyMakesOneTerminal(command: String) async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig()
+        let app = rig.app, main = MainWindowController(app: rig.app)
+        let was = Builtins.currentEvent
+        defer {
+            Builtins.currentEvent = was
+            withExtendedLifetime(main) {}
+            rig.done()
+        }
+        app.extensions.reload()
+        main.showWorkspace(rig.workspace.id)
+        func key(again: Bool) {
+            let key = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+                characters: "d", charactersIgnoringModifiers: "d", isARepeat: again, keyCode: 2)
+            Builtins.currentEvent = { key }
+            app.extensions.run(command)
+        }
+        for _ in 0..<3 { key(again: true) }
+        await mainActorTurns()   // a terminal they began would be asked for by now
+        #expect(try await app.get(SessionList()).isEmpty)
+        key(again: false)
+        #expect(try await waitFor { try await !app.get(SessionList()).isEmpty })
+        #expect(try await app.get(SessionList()).count == 1)
     }
 
     /// Every command the registry has is an item of the menu bar, and every one the menu bar offers now is a row of
@@ -332,4 +362,19 @@ extension OneAtATime {
         spec.run([:])
         #expect(ran == (front.map { [$0] } ?? []))
     }
+}
+
+/// A held key is its repeats: the press itself isn't, and an event that isn't a key (a click, from a menu) never is.
+@MainActor @Test(arguments: [("repeat", true), ("press", false), ("click", false), ("none", false)])
+func aHeldKeyIsOnlyItsRepeats(event: String, held: Bool) {
+    let key = { (again: Bool) in
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "t", charactersIgnoringModifiers: "t", isARepeat: again, keyCode: 17)
+    }
+    let click = NSEvent.mouseEvent(
+        with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        eventNumber: 0, clickCount: 1, pressure: 1)
+    let events = ["repeat": key(true), "press": key(false), "click": click, "none": nil]
+    #expect(Builtins.held(events[event] ?? nil) == held)
 }

@@ -248,3 +248,21 @@ extension OneAtATime {
         }
     }
 }
+
+/// A copy lights what was copied once, in the pressed fill, and the light goes out by itself; clicks go through it.
+/// Under Reduce Motion nothing lights.
+@MainActor @Test(arguments: [false, true]) func aCopyLightsUpOnce(reduced: Bool) async throws {
+    let view = NSView()
+    let window = onScreen(view, reduced: reduced)
+    defer { offScreen(window) }
+    let rect = NSRect(x: 2, y: 3, width: 20, height: 8)
+    view.flash([rect])
+    #expect(view.subviews.count == (reduced ? 0 : 1))
+    guard let light = view.subviews.first else { return }
+    let part = light.layer?.sublayers?.first
+    var pressed: CGColor?
+    view.effectiveAppearance.performAsCurrentDrawingAppearance { pressed = NSColor.fillPressed.cgColor }
+    #expect(light.layer?.sublayers?.count == 1 && part?.frame == rect && part?.backgroundColor == pressed)
+    #expect(light.hitTest(NSPoint(x: 5, y: 5)) == nil)
+    #expect(try await waitFor { view.subviews.isEmpty })   // the light went out by itself
+}
