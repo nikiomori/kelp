@@ -86,6 +86,31 @@ func aShortOrStoppedCommandIsNoNews(end: String, after: Double) {
     #expect(due && s.record.shellCommand?.mark == .working)
 }
 
+/// A terminal is named after what runs in it: its command once it has run a second and while its mark shows, else the
+/// folder its shell waits in. A name given by hand stays.
+@Test func aTerminalIsNamedAfterWhatRunsInIt() {
+    var record = Session(cwd: "/", command: "zsh", agent: Session.shellAgent)
+    record.pid = getpid()   // the folder is read off the shell's process: this one's, here
+    var s = terminal(record)
+    let cwd = FileManager.default.currentDirectoryPath
+    let here = cwd == NSHomeDirectory() ? "~" : (cwd as NSString).lastPathComponent
+    s.hear("A;aid=kelp", at: t0)
+    #expect(s.record.title == here)
+    s.hear("C;aid=kelp;cmdline_url=npm%20run%20dev", at: t0)
+    #expect(!s.nameAfterShell(at: t0 + 0.9) && s.record.title == here)   // a quick command never blinks in the tab
+    #expect(s.nameAfterShell(at: t0 + 1) && s.record.title == "npm run dev")
+    s.hear("D;130;aid=kelp", "A;aid=kelp", at: t0 + 60)   // stopped with ⌃C: its mark goes, and so does its name
+    #expect(s.record.title == here)
+    s.hear("C;aid=kelp;cmdline_url=make%20test%0A%20%20%26%26%20open%20report.html", at: t0 + 70)
+    _ = s.commandRanLong(at: t0 + 80)
+    s.hear("D;2;aid=kelp", "A;aid=kelp", at: t0 + 90)   // failed: the name stays with the red mark, first line only
+    #expect(s.record.title == "make test")
+    s.record.title = "dev server"
+    s.record.titleManual = true
+    s.hear("C;aid=kelp;cmdline_url=ls", "D;0;aid=kelp", "A;aid=kelp", at: t0 + 100)
+    #expect(s.record.title == "dev server")
+}
+
 /// Kelp's integration starts a terminal's own zsh or bash on this Mac, and leaves everything else as it is.
 @Test func onlyALocalTerminalsShellGetsTheIntegration() {
     let root = tmp()
@@ -129,4 +154,20 @@ func aRealShellMarksItsCommands(shell: String) async throws {
     ls.write(Data("echo h\u{E9}llo | cat\r".utf8))
     #expect(try await waitFor(20) { command()?.exit == 0 })
     #expect(command()?.line == "echo h\u{E9}llo | cat")
+    ls.write(Data("cd /usr\r".utf8))   // waiting, the terminal is named after the shell's folder
+    #expect(try await waitFor(20) { ls.snapshot.title == "usr" })
+    ls.write(Data("sleep 30\r".utf8))   // the ticker names it after its command once it has run a second
+    #expect(try await waitFor(20) { ls.tick() && ls.snapshot.title == "sleep 30" })
+    ls.write(Data("\u{03}".utf8))
+    #expect(try await waitFor(20) { ls.snapshot.title == "usr" })
+    _ = ls.change {
+        $0.title = "docs"
+        $0.titleManual = true
+    }
+    #expect(ls.snapshot.title == "docs")
+    _ = ls.change {
+        $0.title = ""
+        $0.titleManual = false
+    }   // renamed to nothing: named again at once
+    #expect(ls.snapshot.title == "usr")
 }

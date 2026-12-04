@@ -91,6 +91,8 @@ extension LiveSession {
         /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
         /// or ended (`commandRanLong`).
         var commandDue: Date?
+        /// The folder the shell was in at its last prompt (Kelp's marks), which names the terminal while it waits.
+        var shellFolder: String?
         var utf8Carry = Data()   // the start of a character the last chunk was cut in (`UTF8Chunks`)
         var pasteCarry = Data()
         var sawURL = false, sawBusy = false, lastLimits: [LimitScreens.Reading] = []

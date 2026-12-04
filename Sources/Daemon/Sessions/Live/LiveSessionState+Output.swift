@@ -37,10 +37,12 @@ extension LiveSession.State {
     @discardableResult
     mutating func readMarks(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
         guard data.range(of: Data(ShellMarks.prefix.utf8)) != nil || !marksCarry.isEmpty else { return false }
-        let before = (record.shellCommand, record.unread, record.progress, record.subagents)
+        let before = (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
         for (mark, kelp) in ShellMarks.scan(text, carry: &marksCarry) {
             switch mark {
-            case .prompt: promptBack()
+            case .prompt:
+                promptBack()
+                if kelp { shellFolder = PTY.folder(of: record.pid) }
             case .command(let line) where kelp:
                 record.shellCommand = ShellCommand(line: line ?? "", started: now)
                 record.unread = false   // the last command's result is over
@@ -55,7 +57,29 @@ extension LiveSession.State {
             default: break
             }
         }
-        return before != (record.shellCommand, record.unread, record.progress, record.subagents)
+        nameAfterShell(at: now)
+        return before != (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+    }
+
+    /// Names a terminal after what runs in it (`shellName`), unless it was named by hand. Returns whether that changed
+    /// its name.
+    @discardableResult
+    mutating func nameAfterShell(at now: Date = Date()) -> Bool {
+        guard !record.titleManual, let name = shellName(at: now), name != record.title else { return false }
+        record.title = name
+        return true
+    }
+
+    /// What a terminal's shell says runs in it: the command as typed once it has run a second (a shorter one would
+    /// only blink), and while its done or failed mark shows; else the folder the shell waits in, `~` at home. nil until
+    /// the shell's first prompt, and for a shell without Kelp's marks.
+    func shellName(at now: Date) -> String? {
+        if let command = record.shellCommand, let line = command.line.split(whereSeparator: \.isNewline).first,
+            command.mark != nil || (command.ended == nil && now >= command.started + 1)
+        {
+            return line.trimmingCharacters(in: .whitespaces)
+        }
+        return shellFolder.map { $0 == NSHomeDirectory() ? "~" : ($0 as NSString).lastPathComponent }
     }
 
     /// Shows the running command on its tab once it has run `ShellCommand.long` seconds. Returns whether it did.

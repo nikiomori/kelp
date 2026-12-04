@@ -258,6 +258,14 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
         return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cBuffer: name) : nil
     }
 
+    /// The folder a process works in, or nil for one that's gone.
+    static func folder(of pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
     /// The foreground's process group (its leader's pid) when it isn't the program the PTY started.
     var foregroundGroup: pid_t? {
         let pg = phase.withLock { $0.open ? tcgetpgrp(primaryFD) : -1 }
