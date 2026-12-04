@@ -314,7 +314,7 @@ extension AppDelegate {
     /// Builds the Help menu, where macOS puts its menu search.
     private func helpMenu(_ menuBuilder: MenuBuilder) {
         let help = menuBuilder.sub("Help")
-        menuBuilder.add(help, "help.guide", "help.extensionGuide")
+        menuBuilder.add(help, "help.guide", "help.extensionGuide", "-", "help.copyDebugInfo")
         NSApp.helpMenu = help
     }
 }

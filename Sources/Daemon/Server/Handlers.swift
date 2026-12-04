@@ -394,6 +394,6 @@ extension DaemonInfo: Handled {
         Result(
             path: URL(fileURLWithPath: Daemon.executable).resolvingSymlinksInPath().path,
             binaryMTime: Daemon.binaryMTime, pid: Int(getpid()),
-            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count)
+            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
     }
 }
