@@ -74,11 +74,11 @@ package struct TabBadge: Equatable {
     /// Makes the badge of a session's tab, built or not (a hidden terminal lets go of its surface, and its tab still
     /// shows all of this).
     package static func of(_ session: Session?, meter: SessionContextWindow.Usage?) -> TabBadge {
-        // A terminal shows a state only while a program in it says how far it got (a build).
+        // A terminal shows a state only while a program in it says how far it got (a build), or for its long command.
         TabBadge(
             status: session.flatMap {
                 $0.isTerminal
-                    ? ($0.progress == nil ? nil : .working) : $0.endedWithError ? .error : $0.markStatus
+                    ? ($0.progress == nil ? $0.commandMark : .working) : $0.endedWithError ? .error : $0.markStatus
             },
             unread: session?.unread ?? false, meter: meter, progress: session?.progress.map { Double($0) / 100 },
             attention: session.flatMap(attention),

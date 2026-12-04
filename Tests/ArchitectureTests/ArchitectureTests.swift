@@ -239,7 +239,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a command for the thing in front (`CommandSpec.front`), which seven built-ins wrote each their own way.
     // +1: the workspaces you can go to (`AppModel.openWorkspaces`), not archived nor a chore's group, which the Dock
     // strip, the server pages and Artifacts' Sync… go to as the sidebar does.
-    #expect(declared == 446, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: closing a session's tab holds it for Undo (`AgentActions.hold`), and the banner's Undo brings the tab back
+    // (`Workbench.undoClose`).
+    #expect(declared == 448, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

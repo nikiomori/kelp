@@ -218,6 +218,7 @@ public final class Daemon: Sendable {
         ticker.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))   // woken with the Mac's other timers
         ticker.setEventHandler { [self] in tick() }
         sessions.live.whenFirstAdded { [weak self] in self?.pace(busy: true) }
+        sessions.live.holds.whenOver { [weak sessions] id in SessionKill.endHeld(id, sessions) }
         let prune = DispatchSource.makeTimerSource(queue: .global(qos: .background))
         prune.schedule(deadline: .now() + 60, repeating: 86400)   // removes ended sessions older than `keepEnded`
         prune.setEventHandler { [self] in sessions.pruneEnded() }

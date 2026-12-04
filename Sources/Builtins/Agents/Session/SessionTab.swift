@@ -54,9 +54,8 @@ final class SessionTab: TabContent {
     func focus() { pane.focus() }
     func sendSelectionToAgent() -> Bool { pane.sendSelectionToAgent() }
 
-    /// Closing the tab ends the session. It asks first only when something would stop: a working agent, what a
-    /// finished agent left running, or a program running in a terminal. An idle shell, or a finished agent with
-    /// nothing left running, just closes.
+    /// Closing the tab never asks: the session goes on out of sight for a minute and a banner offers Undo
+    /// (`AgentActions.hold`). A working agent's turn stops then, and a terminal's program runs on.
     func close() async -> Bool { await Self.close(app, session: sessionId) }
 
     /// Adds the session's items to the tab's context menu.
@@ -72,35 +71,26 @@ final class SessionTab: TabContent {
     }
 
     /// Closes a session's tab, also one that was never built, because EditorArea closes those without making them.
+    /// An ended session's tab just closes.
     static func close(_ app: AppModel, session sid: String) async -> Bool {
-        let session = app.session(sid)
-        let beside = session?.aside ?? [], names = beside.joined(separator: ", ")
-        if let session, !session.isTerminal,
-            session.status == .working || !beside.isEmpty || !app.sessions.childrenWords(of: [sid]).isEmpty
-        {
-            let detail =
-                (session.status == .working
-                    ? String(localized: "The agent is still working. Closing the tab ends its session.")
-                    : String(localized: "Closing the tab ends its session.")) + app.sessions.childrenWords(of: [sid])
-                + (beside.isEmpty ? "" : " " + String(localized: "What it runs in the background stops too: \(names)."))
-            guard
-                await confirm(
-                    String(localized: "Stop \(app.catalog.displayName(session))?"), detail: detail,
-                    action: String(localized: "Stop Agent"), destructive: true)
-            else { return false }
-        } else if session?.isTerminal == true,
-            // The program in the terminal's foreground. When the daemon doesn't answer within 2 s, the tab closes as if
-            // nothing ran.
-            let program = await app.quiet(SessionBusy(id: sid), timeout: 2) ?? nil
-        {
-            guard
-                await confirm(
-                    String(localized: "Stop “\(program)”?"),
-                    detail: String(localized: "It is still running in this terminal. Closing the tab stops it."),
-                    action: String(localized: "Stop and Close"), destructive: true)
-            else { return false }
+        guard let session = app.session(sid), session.status != .exited else {
+            Task { await app.call(SessionKill(id: sid)) }   // a remote one's tmux session may still be there
+            return true
         }
-        Task { await app.call(SessionKill(id: sid)) }
+        // The program in a terminal's foreground. When the daemon doesn't answer within 2 s, nothing ran.
+        let program = session.isTerminal ? await app.quiet(SessionBusy(id: sid), timeout: 2) ?? nil : nil
+        guard await AgentActions(app).hold(sid) else {
+            Task { await app.call(SessionKill(id: sid)) }
+            return true
+        }
+        let name = app.catalog.displayName(session)
+        let text =
+            session.isAgent && session.status == .working
+            ? String(localized: "Closed “\(name)”. Its turn stopped.")
+            : program != nil || session.customCommand != nil
+                ? String(localized: "Closed “\(name)”. It runs on for a minute.")
+                : String(localized: "Closed “\(name)”.")
+        Banner.show(text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }))
         return true
     }
 }
