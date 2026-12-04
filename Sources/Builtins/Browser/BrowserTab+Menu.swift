@@ -40,6 +40,12 @@ extension BrowserTab {
             menu.add(String(localized: "Stop Recording")) { [weak self] in self?.saveRecording() }
         }
         menu.addItem(.separator())
+        if let target = passwordFillTarget {
+            menu.add(String(localized: "Fill Saved Password")) { [weak self, weak sender] in
+                guard let self, let sender else { return }
+                Task { await self.chooseSavedPassword(at: target, below: sender) }
+            }
+        }
         menu.add(String(localized: "Clear Cookies and Data for This Site…")) { [weak self] in self?.clearSiteData() }
         menu.addItem(.separator())
         let tip = menu.addItem(

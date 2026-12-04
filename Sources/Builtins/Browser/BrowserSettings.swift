@@ -6,12 +6,13 @@ import SwiftUI
 import WebKit
 
 extension Builtins {
-    /// Settings › Browser: the sites where agents use the user's login.
+    /// Settings › Browser: saved passwords, agents' access to sites, and site data.
     static func browserSettings(_ app: AppModel) -> SettingsSection {
         SettingsSection(
             id: "browser", title: "Browser", icon: "safari", specs: [],
             custom: { AnyView(BrowserSettings(app: app)) },
-            keywords: ["Login", "Cookies", "Sign Out", "Your login for agents", "--shared"], order: 74)
+            keywords: ["Saved Passwords", "Password", "Login", "Cookies", "Sign Out", "Your login for agents", "--shared"],
+            order: 74)
     }
 }
 
@@ -23,6 +24,13 @@ struct BrowserSettings: View {
 
     var body: some View {
         let entries = AgentSites.entries(app.settings[SettingKeys.agentSites])
+        let profile = app.profile(ofWorkspace: app.workbench.workspaceId)
+        let store = profile.ownBrowser ? profile.browserStore : nil
+        BrowserPasswordSettings(store: store, profileName: profile.ownBrowser ? profile.name : nil) {
+            let current = app.profile(ofWorkspace: app.workbench.workspaceId)
+            return (current.ownBrowser ? current.browserStore : nil) == store
+        }
+        .id(store)   // Don't carry rows, a draft password, or a removal prompt between stores.
         TitledSection("Your login for agents") {
             Text("On these sites agents use your login from Kelp’s browser; elsewhere they get a page of their own.")
                 .foregroundStyle(.secondary)
