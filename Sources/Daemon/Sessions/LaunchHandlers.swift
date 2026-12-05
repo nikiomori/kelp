@@ -23,9 +23,13 @@ extension SessionCreate: Handled {
             let worktree = try sessions.store.worktree(named: worktreeId)
             // An agent with no project ("No Project"): a folder of its own for its task, not the shared one.
             let agentHere = tmux == nil && command == nil && !Session.isTerminal(agent)
+            // A terminal opened from another starts where that one's shell is, if it's in the workspace.
+            let shellIn = cwdOf.flatMap { sessions.existing($0)?.shellFolder }.flatMap {
+                Paths.inside($0, worktree.path) ? $0 : nil
+            }
             dir =
                 agentHere && ScratchChats(root: sessions.root).holds(worktree.path)
-                ? try ScratchChats(root: sessions.root).newChat() : worktree.path
+                ? try ScratchChats(root: sessions.root).newChat() : shellIn ?? worktree.path
         }
         guard let dir else { throw RPCError.invalidParams("cwd or worktreeId required") }
         var launch = Sessions.Launch(self)
