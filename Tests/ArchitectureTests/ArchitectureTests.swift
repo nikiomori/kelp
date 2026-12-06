@@ -242,7 +242,12 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: closing a session's tab holds it for Undo (`AgentActions.hold`), and the banner's Undo brings the tab back
     // (`Workbench.undoClose`).
     // +1: whether a host has tmux (`AgentAvailability.tmux(on:)`), which its card says when it hasn't.
-    #expect(declared == 449, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: tabs closed together make one banner (`Workbench.closingTogether`), so a session's tab leaves out its own.
+    // +1: a local link in a project on a host reaches the host's port (`PreviewLinks.hostLink`), from a terminal's
+    // ⌘-click and from a link pasted into ⌘P alike.
+    // +1: a link to another app asks first (`PreviewLinks.openInApp`), from a terminal's ⌘-click as from `kelp open`.
+    // +1: a command's line in the palette (`CommandSpec.palette`), which Insert File… names the tab in front with.
+    #expect(declared == 453, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -438,7 +443,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 }
 
 /// A URL goes to another app through `PreviewLinks.openOutside` only, which lets web pages, mail and System Settings
-/// through: links come from pages, forges and agents, and a file or another app's scheme would run something.
+/// through: links come from pages, forges and agents, and a file or another app's scheme would run something. Another
+/// app's link goes from the same file once the user says so (`PreviewLinks.openInApp`).
 /// (TerminalKit's fallback is unused: Kelp's terminals hand their links to `PaneView.openLink`.)
 @Test func urlsLeaveKelpThroughOneDoor() throws {
     let opens = try matches(#"NSWorkspace\.shared\.open\((?!\s*\[)|\.open\(\s*\w+, configuration:"#, in: appDirs)

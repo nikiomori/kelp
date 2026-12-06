@@ -22,6 +22,8 @@ package final class Workbench {
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
     var timeUp: Set<String> = []
+    /// The sessions whose tabs are closing together (`EditorArea.closeTogether`): one banner speaks for them all.
+    package internal(set) var closingTogether: Set<String> = []
 
     // What an extension may ask of the window (it never gets the window itself).
     /// Brings the window of the workspace on screen to the front, as after a sheet or a settings change made elsewhere.

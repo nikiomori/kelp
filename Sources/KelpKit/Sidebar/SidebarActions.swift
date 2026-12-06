@@ -185,7 +185,7 @@ extension SidebarController {
             menu.add(String(localized: "Rename Project")) { [weak self] in self?.startRename(id, project: true) }
             colorItem(menu, id)
             if app.arrangement.showsProfiles { menu.add(String(localized: "Profile"), submenu: profileMenu(repo)) }
-            muteItem(menu, node.muteIds)
+            Mutes.addItem(to: menu, node.muteIds, in: app)
             menu.add(String(localized: "Collapse Other Projects")) { [weak self] in
                 self?.foldProjects(except: node.key)
             }
@@ -228,7 +228,7 @@ extension SidebarController {
                 menu.add(String(localized: "Mark as Read")) { [app] in Task { await app.call(SessionMarkRead(id: sid)) }
                 }
             }
-            muteItem(menu, node.muteIds)
+            Mutes.addItem(to: menu, node.muteIds, in: app)
             parkItem(menu, sid)
             menu.addItem(.separator())
             menu.add(String(localized: "Restart")) { AgentActions(app).restart(sid) }
@@ -252,7 +252,7 @@ extension SidebarController {
         menu.add(String(localized: "New Chat")) { [weak self] in self?.newChat(repo.id) }
         menu.add(String(localized: "New Chat in Folder…")) { app.noProject.newChat(inFolderOf: repo) }
         menu.addItem(.separator())
-        muteItem(menu, node.muteIds)
+        Mutes.addItem(to: menu, node.muteIds, in: app)
         WorkspaceActions.addLocate(to: menu, path: repo.path)
     }
 
@@ -299,21 +299,6 @@ extension SidebarController {
         return menu
     }
 
-    /// Adds Mute Notifications ▸ with how long to mute, or Unmute once the ids are muted. A new mute goes on the first
-    /// id, which is the row itself.
-    private func muteItem(_ menu: NSMenu, _ ids: [String]) {
-        let app = self.app
-        if app.arrangement.mutedUntil(ids) != nil {
-            menu.add(String(localized: "Unmute Notifications")) { app.arrangement.mute(ids, until: nil) }
-            return
-        }
-        let times = NSMenu()
-        for (title, until) in Mutes.choices() {
-            times.add(title) { app.arrangement.mute(Array(ids.prefix(1)), until: until) }
-        }
-        menu.add(String(localized: "Mute Notifications"), submenu: times)
-    }
-
     /// Adds Park ▸ with how long to park the chat, or Unpark once it is parked.
     private func parkItem(_ menu: NSMenu, _ sid: String) {
         let app = self.app
@@ -333,7 +318,7 @@ extension SidebarController {
         menu.add(String(localized: "Rename")) { [weak self] in self?.startRename(id) }
         app.workbench.addWindowItems(to: menu, workspace: id)
         menu.addItem(.separator())
-        muteItem(menu, [id])
+        Mutes.addItem(to: menu, [id], in: app)
         WorkspaceActions.addLocate(to: menu, path: worktree.path)
         menu.addItem(.separator())
         if worktree.path == app.repo(worktree.repoId)?.path {

@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinRun
 @testable import KelpKit
@@ -67,14 +68,14 @@ extension OneAtATime {
     }
 }
 
-/// A muted agent's tab shows the grey bell its sidebar row shows, and VoiceOver hears it: while the agent's own mute,
-/// or its workspace's or project's, lasts. A terminal's tab never does. A tab on screen takes it when the mute comes.
+/// A muted agent's or terminal's tab shows the grey bell a muted row shows, and VoiceOver hears it: while the session's
+/// own mute, or its workspace's or project's, lasts. A tab on screen takes it when the mute comes.
 @MainActor
 @Test(arguments: [
-    ("agent", false, true), ("workspace", false, true), ("", false, false), ("ran out", false, false),
-    ("workspace", true, false)
+    ("own", false, true), ("workspace", false, true), ("", false, false), ("ran out", false, false),
+    ("own", true, true), ("workspace", true, true), ("", true, false)
 ])
-func aMutedAgentsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: Bool) async throws {
+func aMutedSessionsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: Bool) async throws {
     let app = AppModel()
     let session = Session(
         worktreeId: "w", cwd: "/", command: terminal ? "zsh" : "claude", agent: terminal ? nil : "claude",
@@ -84,12 +85,33 @@ func aMutedAgentsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: 
     area.reconcile()
     func tab() -> TabButton? { area.groupViews.values.first?.strip.buttons.first }
     #expect(try #require(tab()).item?.muted == false)
-    let ids = ["agent": session.id, "workspace": "w", "ran out": session.id]
+    let ids = ["own": session.id, "workspace": "w", "ran out": session.id]
     if let id = ids[muted] {
         app.arrangement.mute([id], until: muted == "ran out" ? Date().addingTimeInterval(-1) : Mutes.forever)
     }
     #expect(try await waitFor { tab()?.item?.muted == bell })
     #expect(tab()?.accessibilityLabel()?.contains("Notifications muted") == bell)
+}
+
+/// A terminal's tab mutes the terminal for the time picked, and then offers Unmute, which ends the mute.
+@MainActor @Test func aTerminalsTabMutesItAndUnmutesIt() throws {
+    _ = NSApplication.shared   // a menu item's action goes through NSApp
+    let app = AppModel()
+    let shell = Session(worktreeId: "w", cwd: "/", command: "zsh", agent: Session.shellAgent, status: .idle)
+    app.upsert(shell)
+    @MainActor func menu() -> NSMenu {
+        let m = NSMenu()
+        AgentActions(app).addSessionItems(to: m, shell.id) {}   // what the tab's menu shows (`SessionTab.menu`)
+        return m
+    }
+    let times = try #require(menu().items.first { $0.title == "Mute Notifications" }?.submenu)
+    #expect(times.items.map(\.title) == ["For 1 Hour", "For Today", "Until I Unmute"])
+    times.performActionForItem(at: 2)
+    #expect(Mutes.isMuted(shell, in: app))
+    let muted = menu()
+    let unmute = try #require(muted.items.firstIndex { $0.title == "Unmute Notifications" })
+    muted.performActionForItem(at: unmute)
+    #expect(!Mutes.isMuted(shell, in: app))
 }
 
 /// A window laid out round where the pointer is now, `at` its point under the pointer, never shown: what's under a
@@ -254,5 +276,60 @@ extension OneAtATime {
         // Within half a point, as a 1x screen (CI's) places them: 1.5 pt apart there, never overlapping.
         #expect(abs(push.frame.minX - pull.frame.maxX - Metrics.iconGap) <= 0.5, "\(row): \(pull.frame) \(push.frame)")
         #expect(abs(more.frame.minX - push.frame.maxX - Metrics.iconGap) <= 0.5, "\(row): \(push.frame) \(more.frame)")
+    }
+}
+
+/// Terminals that read the same in the window add the folder their shell ran the command in, “npm run dev — web”: not
+/// a lone one, not two in one folder, not a name set by hand, not a name that is the folder, and not two a port already
+/// tells apart. A row is the window's terminals: "name @folder" runs the command it is named after in that folder,
+/// "!name" was named by hand, ":port" is the port its tab shows.
+@Test(
+    arguments: [
+        (["npm run dev @/p/web", "npm run dev @/p/api", "zsh"], ["web", "api", nil]),
+        (["npm run dev @/p/web", "zsh"], [nil, nil]),
+        (["npm run dev @/p/web", "npm run dev @/p/web"], [nil, nil]),
+        (["!npm run dev @/p/web", "npm run dev @/p/api"], [nil, "api"]),
+        (["web", "web"], [nil, nil]),
+        (["npm run dev @/p/web :5173", "npm run dev @/p/api :5174"], [nil, nil]),
+        (["npm run dev @/p/web :5173", "npm run dev @/p/api :5173"], ["web", "api"])
+    ] as [([String], [String?])])
+@MainActor func terminalsThatReadAlikeAddTheirFolders(terminals: [String], folders: [String?]) {
+    var ports: [String: Int] = [:]
+    let sessions = terminals.enumerated().map { i, row in
+        var words = row.split(separator: " ").map(String.init)
+        let port = words.last?.hasPrefix(":") == true ? Int(words.removeLast().dropFirst()) : nil
+        let dir = words.last?.hasPrefix("@") == true ? String(words.removeLast().dropFirst()) : nil
+        let byHand = row.hasPrefix("!")
+        let title = String(words.joined(separator: " ").drop { $0 == "!" })
+        var session = Session(id: "t\(i)", cwd: "/p", command: "zsh", title: title, titleManual: byHand)
+        if let dir { session.shellCommand = ShellCommand(line: byHand ? "vim" : title, started: Date(), dir: dir) }
+        ports[session.id] = port
+        return session
+    }
+    let found = EditorArea.folders(sessions) { ports[$0.id] }
+    #expect(sessions.map { found[$0.id] } == folders)
+}
+
+extension OneAtATime {
+    /// Two terminals running one command in two folders show the folder on their tabs, in any pane of the window.
+    @Test func aTerminalsTabShowsItsFolderBesideANamesake() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()
+        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
+        area.arrangedByHand()
+        let sessions = ["web", "api"].map { folder in
+            var session = Session(
+                id: folder, worktreeId: rig.workspace.id, cwd: rig.repo, command: "zsh", title: "npm run dev")
+            session.shellCommand = ShellCommand(line: "npm run dev", started: Date(), dir: rig.repo + "/" + folder)
+            return session
+        }
+        rig.app.sessions += sessions
+        let tabs = sessions.map { session in
+            area.layout.tab(uri: TabURI.session(session.id)) ?? area.layout.add(TabURI.session(session.id))
+        }
+        let item = area.runLook(.init(id: tabs[1].id, title: "npm run dev", icon: nil, toolTip: nil), tabs[1])
+        #expect(item.title == "npm run dev — api" && item.keepsEnd)
     }
 }

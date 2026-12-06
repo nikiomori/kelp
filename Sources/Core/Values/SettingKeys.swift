@@ -52,6 +52,8 @@ public enum SettingKeys {
     public static let skillBrowser = Setting("agents.skills.browser", "auto")
     /// The sites where agents use the user's login from Kelp's browser (`AgentSites`).
     public static let agentSites = Setting<[JSONValue]>("browser.agentSites", [])
+    /// The kinds of link to another app (`linear`, `vscode`) that open without asking first (`PreviewLinks.openInApp`).
+    public static let appLinks = Setting<[String]>("workbench.appLinks", [])
 
     // Notifications
     public static let onWaiting = Setting("agents.onWaiting", "sound")
@@ -88,6 +90,8 @@ public enum SettingKeys {
     public static let cleanCopy = Setting("terminal.cleanCopy", true)
     public static let useGhosttyConfig = Setting("terminal.useGhosttyConfig", false)
     public static let tmux = Setting("terminal.tmux", false)
+    /// Edit › Secure Keyboard Entry: typing in every terminal is hidden from other apps, not only at a password prompt.
+    public static let secureKeyboardEntry = Setting("terminal.secureKeyboardEntry", false)
 
     // Editor
     public static let editorFontFamily = Setting("editor.fontFamily", "")

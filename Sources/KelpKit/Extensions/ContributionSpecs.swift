@@ -130,6 +130,9 @@ package struct CommandSpec: Identifiable {
     var key: String?
     /// Other words people use for the command ("zoom" for Bigger Text), which the command palette finds it by.
     var keywords: [String] = []
+    /// What the palette shows for a command whose menu doesn't say what it does: a line saying it, in place of the
+    /// menu's name, and its symbol. The line is read each time the palette lists the command.
+    package var palette: (detail: @MainActor () -> String, icon: String)?
     /// The menu bar menu the command goes in when Kelp's own layout (`AppDelegate.buildMenu`) doesn't place it; nil
     /// means Tools.
     var menu: String?

@@ -18,14 +18,54 @@ extension EditorArea {
         }
         var item = item
         if !session.isTerminal { item.card = .agent(session.id) }   // an agent's tab shows the sidebar's card; a terminal keeps its tooltip
-        item.muted = !session.isTerminal && Mutes.isMuted(session, in: app)
+        item.muted = Mutes.isMuted(session, in: app)
         let runs = app.extensions.all.runs
         if let look = runs?.look(session) {
             item.icon = look.icon
             item.run = look.glow
         }
+        if session.isTerminal, let folder = terminalFolders[session.id] {
+            item.title += " — " + folder
+            item.keepsEnd = true
+        }
         if let port = runs?.port(session) { item.title += " · :\(port)" }
         return item
+    }
+
+    /// The folder each terminal of this window adds to its name (`folders`), by session.
+    var terminalFolders: [String: String] {
+        let runs = app.extensions.all.runs
+        let terminals = layout.allTabs.compactMap { tab in
+            TabURI.scheme(tab.uri) == "session" ? app.session(TabURI.body(tab.uri)) : nil
+        }
+        return Self.folders(terminals.filter(\.isTerminal)) { runs?.port($0) }
+    }
+
+    /// Tells apart terminals that read the same in the window (two "npm run dev" in a monorepo): while another reads
+    /// the same, each adds the last part of the folder its shell ran the command in, "npm run dev — web", as namesake
+    /// files add theirs. Only a name that is the running command does: one set by hand stays as it is, and terminals
+    /// that run it in one folder add nothing. By session; `port` is what the tab adds after the name.
+    static func folders(_ terminals: [Session], port: (Session) -> Int? = { _ in nil }) -> [String: String] {
+        var out: [String: String] = [:]
+        for same in Dictionary(grouping: terminals, by: { "\($0.title) \(port($0) ?? 0)" }).values where same.count > 1
+        {
+            let dirs = same.map(commandFolder)
+            guard Set(dirs).count > 1 else { continue }
+            for (session, dir) in zip(same, dirs) {
+                if let dir { out[session.id] = dir == NSHomeDirectory() ? "~" : (dir as NSString).lastPathComponent }
+            }
+        }
+        return out
+    }
+
+    /// The folder the shell ran the command in that names the terminal (`Session.shellCommand`); nil for a name set by
+    /// hand, or one that isn't that command.
+    private static func commandFolder(_ session: Session) -> String? {
+        guard !session.titleManual, let command = session.shellCommand,
+            command.line.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces)
+                == session.title
+        else { return nil }
+        return command.dir
     }
 
     /// Gives a tab an agent drives (a page, `TabProvider.driven`) the agent's logo as its icon, the agent's card under

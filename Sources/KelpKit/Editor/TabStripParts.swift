@@ -22,8 +22,8 @@ extension TabStrip {
         var keepsEnd = false
         /// A mark after the title in blue, the user's own colour: a page an agent drives with the user's login.
         var trailing: NSImage?
-        /// A muted agent's tab: a grey crossed-out bell after the title, as its sidebar row has, so a finish that makes
-        /// no sound isn't taken for a missed banner.
+        /// A muted agent's or terminal's tab: a grey crossed-out bell after the title, as a muted row has, so a finish
+        /// that makes no sound isn't taken for a missed banner.
         var muted = false
     }
 }

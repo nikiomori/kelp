@@ -164,7 +164,8 @@ private func export(_ root: String, to: String) -> UICommand {
 }
 
 /// Settings an agent may set, but the user's own (`SettingsSet.usersOnly`): how an agent calls the user, every
-/// project's language servers, where code suggestions send the code, and where agents use the user's login.
+/// project's language servers, where code suggestions send the code, where agents use the user's login, and which
+/// links to other apps open without asking.
 @Test func whoMaySetASetting() async throws {
     let r = try await rows()
     defer { r.w.d.stop() }
@@ -190,6 +191,10 @@ private func export(_ root: String, to: String) -> UICommand {
             (
                 agent, SettingsSet(key: SettingKeys.agentSites.key, value: .array([.object(["site": "x.com"])])), false,
                 "nor the sites where agents use the user's login"
+            ),
+            (
+                agent, SettingsSet(key: SettingKeys.appLinks.key, value: .array(["ssh"])), false,
+                "nor the links to other apps that open without asking"
             )
         ])
 }

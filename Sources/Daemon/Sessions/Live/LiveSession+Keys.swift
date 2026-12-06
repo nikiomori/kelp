@@ -63,6 +63,10 @@ extension LiveSession {
                 st.record.unread = false
                 read = st.record
             }   // typing into a session counts as reading it
+            if st.record.passwordPrompt == true, keys.contains(0x0D) || keys.contains(0x0A) {
+                st.record.passwordPrompt = nil   // the line is sent: the lock goes before the program reads it
+                read = st.record
+            }
             // Hooks send nothing for a cut-short turn, and a heuristic would call it done a few seconds late, so the
             // screen decides.
             if Self.isStopKey(keys), st.record.status == .working || (st.saysItself && st.record.status == .waiting) {

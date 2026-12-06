@@ -70,6 +70,7 @@ extension Builtins {
             cmd("view.defaultTextSize", "Default Text Size", keywords: ["zoom reset", "font size"]) {
                 zoomText(app, nil)
             },
+            switchAppearance(app),
             cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") { editor(app)?.toggleZoom() },
             cmd("view.equalizePanes", "Equalize Panes") { editor(app)?.equalizePanes() },
             cmd("view.nextPane", "Next Pane", "cmd+]") { editor(app)?.focusGroup(1) },
@@ -250,6 +251,19 @@ extension Builtins {
         for setting in [SettingKeys.terminalFontSize, SettingKeys.editorFontSize] {
             settings.set(setting.key, .double(step.map { min(40, max(8, settings[setting] + $0)) } ?? setting.fallback))
         }
+    }
+
+    /// Switch to Dark (or Light) Appearance, while the theme is Match System. Its title says where it goes
+    /// (`AppDelegate.validateMenuItem`).
+    private static func switchAppearance(_ app: AppModel) -> CommandSpec {
+        var command = CommandSpec(
+            id: "view.switchAppearance", title: "Switch to Dark Appearance", enabled: { app.themes.chosen == "auto" }
+        ) { _ in app.themes.switchAppearance() }
+        command.keywords = ["dark mode", "light mode"]
+        command.palette = (
+            { String(localized: "Until you switch back; Match System stays chosen") }, "circle.lefthalf.filled"
+        )
+        return command
     }
 
     /// Restarts the service. A kelpd that runs itself again in place keeps every agent running, so nothing is asked. An
