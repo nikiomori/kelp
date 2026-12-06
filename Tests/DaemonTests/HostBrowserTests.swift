@@ -19,7 +19,7 @@ private struct HostPage {
     init(answer: @escaping @Sendable (any Answered) throws -> JSONValue) throws {
         let remotes = Remotes(home: home, ssh: localSSH)
         try FileManager.default.createDirectory(atPath: remotes.controlDir, withIntermediateDirectories: true)
-        remote = remotes.host("box", path: home.path)
+        remote = remotes.host("box", path: Paths.real(home.path) ?? home.path)   // as the host's shell says it
         let store = try Store()   // the session, whose workspace its page opens in
         session = try store.save(
             Session(worktreeId: "w1", cwd: home.path, command: "claude", agent: "claude", argv: [])
@@ -192,7 +192,8 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// `kelp open` on the host, as BROWSER runs it: a sign-in opens in the default browser with its callback's port brought
-/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file not at all.
+/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file outside the project
+/// not at all.
 @Test func aHostsKelpOpenOpensThePageOnTheMac() throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
@@ -214,8 +215,35 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     #expect(tab.uri == "http://localhost:4173/" && tab.split == "right" && tab.worktreeId == "w1")
 
     let refused = try page.kelp(["open", "file:///etc/passwd"])
-    #expect(refused.status == 1 && refused.err.isEmpty)
+    #expect(refused.status == 1 && refused.err.contains("/etc/passwd isn't in the project's folder on box"))
     #expect(opened.withLock { $0.count } == 1 && page.asked.withLock { $0.count } == 1)
+}
+
+/// `kelp open` of a file on the host opens the project's file in a tab here, as a ⌘-click on its path does (the tab
+/// copies a picture or a PDF here to show it): by its path from the folder it runs in, its full path or a file:// link,
+/// with a line. A file outside the project isn't opened, and the agent hears why.
+@Test func aHostsKelpOpenOpensTheProjectsFileHere() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    let there = page.remote.path, sub = page.home.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+    let cases: [(words: String, cwd: URL, opens: String?)] = [
+        ("report.pdf", page.home, page.home.path + "/report.pdf"),
+        ("shot.png", sub, page.home.path + "/out/shot.png"),
+        ("../report.pdf", sub, page.home.path + "/report.pdf"),
+        (there + "/out/shot.png", page.home, page.home.path + "/out/shot.png"),
+        ("file://" + there + "/report.pdf", sub, page.home.path + "/report.pdf"),
+        ("src/x.ts:12", page.home, URL(fileURLWithPath: page.home.path + "/src/x.ts").absoluteString + "#L12"),
+        ("/etc/hosts", page.home, nil),
+        ("../../x.pdf", sub, nil)
+    ]
+    for (words, cwd, opens) in cases {
+        let before = page.asked.withLock { $0.count }
+        let run = try page.kelp(["open", words], cwd: cwd)
+        let open = page.asked.withLock { $0.count > before ? $0.last?.method as? UIOpen : nil }
+        #expect(open?.uri == opens && run.status == (opens == nil ? 1 : 0), "\(words): \(run)")
+        #expect(open.map { $0.worktreeId == "w1" && $0.split == nil } ?? run.err.contains("isn't in the project's"))
+    }
 }
 
 /// Every session on a host opens pages on the Mac: its BROWSER is `kelp open` beside Kelp's `kelp` there, which reaches
