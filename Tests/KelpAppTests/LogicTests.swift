@@ -754,3 +754,13 @@ extension OneAtATime {
     m.sessions.append(Session(id: "c", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude"))
     #expect(m.liveChats(in: "w1").map(\.id) == ["c"] && m.liveChats(in: "w2").map(\.id) == ["b"])
 }
+
+/// After "Later" on an update, the service still running is the one from before it: a call it doesn't know says so and
+/// how to fix it, not "method not found". Other errors say what they said.
+@Test(arguments: [
+    (RPCError.methodNotFound, "Kelp’s service is older than the app: restart it to use this."),
+    (RPCError.invalidParams("no such session"), "no such session")
+])
+@MainActor func aCallTheOlderServiceDoesntKnowSaysToRestartIt(error: RPCError, shown: String) {
+    #expect(AppModel.message(error) == shown)
+}

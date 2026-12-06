@@ -519,9 +519,16 @@ package final class AppModel {
     /// Calls a daemon method and shows an error as a banner, never a blocking alert. It takes only typed methods, so a
     /// renamed field fails to compile.
     @discardableResult
-    package func call<M: RPCMethod>(_ method: M) async -> M.Result? { Self.banner(await tryCall(method)) }
-    private static func banner<T>(_ result: (value: T?, error: String?)) -> T? {
-        if let error = result.error { Banner.show(error, style: .error) }
+    package func call<M: RPCMethod>(_ method: M) async -> M.Result? {
+        let result = await tryCall(method)
+        if let error = result.error {
+            // The service from before an update ("Later") doesn't know this call yet: restarting it is the way out.
+            let restart: (title: String, run: @MainActor @Sendable () -> Void) = (
+                String(localized: "Restart Service"),
+                { [weak self] in self?.extensions.run("workbench.restartService") }
+            )
+            Banner.show(error, style: .error, action: error == Self.olderService ? restart : nil)
+        }
         return result.value
     }
 
@@ -538,8 +545,12 @@ package final class AppModel {
         return try await client.call(method)
     }
     package static func message(_ error: Error) -> String {
-        (error as? RPCError)?.message ?? error.localizedDescription
+        guard let rpc = error as? RPCError else { return error.localizedDescription }
+        return rpc.code == RPCError.methodNotFound.code ? olderService : rpc.message
     }
+    /// What a call the background service doesn't know says. After "Later" on an update, the service still running is
+    /// the one from before it.
+    static let olderService = String(localized: "Kelp’s service is older than the app: restart it to use this.")
 
     /// Whether the terminal was on screen as its long command ended, with someone at the Mac and Kelp in front: they
     /// saw it end, and the daemon is told it was read. `seen` stands for the sessions looked at now.

@@ -43,6 +43,15 @@ import Testing
     #expect(SettingsSearch.find("nothing here", in: sections).isEmpty)
 }
 
+/// A link into Settings lights the row it opened, except under Reduce Motion, where nothing moves by itself.
+@MainActor
+@Test(arguments: [(false, "a.key", "a.key"), (true, "a.key", nil), (false, "", nil)] as [(Bool, String, String?)])
+func aLinkLightsTheRowItOpened(reduced: Bool, key: String, lit: String?) {
+    Motion.pinned = reduced
+    defer { Motion.pinned = nil }
+    #expect(SettingsLink.lit(key) == lit)
+}
+
 /// Every section of Settings with all built-ins on, after `reload` (the theme applies to NSApp).
 @MainActor private func allSections() -> (AppModel, [SettingsSection]) {
     _ = testHome

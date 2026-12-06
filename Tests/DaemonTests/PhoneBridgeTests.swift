@@ -268,7 +268,8 @@ struct Phone {
     let other = Phone(bridge: bridge, key: invitation.key)
     #expect(try await other.ask("POST", "pair", n: next()).status == -401, "a pairing key works once")
     let paired = try await p.c.call(PhoneStatus())
-    #expect(paired.phones == [PairedPhone(id: phone.device, name: "Niko’s iPhone", push: false)] && paired.link == nil)
+    #expect(paired.phones.map(\.name) == ["Niko’s iPhone"] && paired.phones.first?.id == phone.device)
+    #expect(paired.phones.first?.push == false && paired.link == nil)
 
     let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
     _ = try await p.c.call(SessionCreate(worktreeId: w.id, command: "cat"))   // a terminal isn't an agent
@@ -677,6 +678,30 @@ private func aPhoneWritesAndRunsATask(
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
     let started = try await run(list, try #require(task["id"]?.string))
     #expect(started.status == 200 && started.body?["id"]?.string != nil)
+}
+
+/// The moment a phone pairs, Kelp's windows are told which (an agent's `kelp` isn't), and Settings › Phone lists it as
+/// used just now, not connected until its page holds the Mac's events open.
+@Test func aPairingIsToldToKelpsWindows() async throws {
+    let p = try await world()
+    defer { p.d.stop() }
+    _ = try await p.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
+    #expect(try await waitFor { try await p.c.call(PhoneStatus()).relay != nil })
+    let link = try #require(try await p.c.call(PhonePair()).link)
+    let invitation = Phone(
+        bridge: p.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
+    let window = EventBox(), outsider = EventBox(), agent = try client(p.root)
+    p.c.onNotification = { window.add($0, $1) }
+    agent.onNotification = { outsider.add($0, $1) }
+    _ = try await p.c.call("ui.publish", .obj(["state": .obj([:])]))   // this client is Kelp's window
+
+    let phone = try await invitation.paired(
+        "Niko’s iPhone", n: Double(Int64(Date().timeIntervalSince1970 * 1000) * 4096))
+    #expect(try await waitFor { window.last(PhonePairedEvent.name)?["phone"]?["name"] == "Niko’s iPhone" })
+    #expect(outsider.last(PhonePairedEvent.name) == nil)
+    let listed = try #require(try await p.c.call(PhoneStatus()).phones.first)
+    #expect(listed.id == phone.device && listed.connected == false)
+    #expect(abs(listed.used?.timeIntervalSinceNow ?? .infinity) < 60, "its pairing call was its first")
 }
 
 /// A question's answers reach the phone as its choices, and the phone picks one by its label, as Kelp's own banner
