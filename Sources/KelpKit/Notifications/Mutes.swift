@@ -1,9 +1,11 @@
+import AppKit
 import Core
-import Foundation
+import DesignKit
 
-/// The sidebar rows the user muted (a project, a workspace or an agent), each until a date. A session is muted by its
-/// own entry or by the entry of its workspace or project. Muting stops only the session's banners, their sound and the
-/// Dock's bounce; its row and the Dock's badge still update. An entry whose date has passed no longer counts.
+/// The sidebar rows the user muted (a project, a workspace or an agent) and the terminals muted from their tab, each
+/// until a date. A session is muted by its own entry or by the entry of its workspace or project. Muting stops only the
+/// session's banners, their sound and the Dock's bounce; its row, its tab and the Dock's badge still update. An entry
+/// whose date has passed no longer counts.
 package enum Mutes {
     package static let forever = Date.distantFuture
 
@@ -33,6 +35,20 @@ package enum Mutes {
         until == forever
             ? String(localized: "Notifications muted")
             : String(localized: "Notifications muted until \(until.formatted(date: .omitted, time: .shortened))")
+    }
+
+    /// Adds Mute Notifications ▸ with how long to mute, or Unmute once the ids are muted, to a row's menu or a
+    /// terminal's tab's. A new mute goes on the first id, which is the row or the tab itself.
+    @MainActor static func addItem(to menu: NSMenu, _ ids: [String], in app: AppModel) {
+        if app.arrangement.mutedUntil(ids) != nil {
+            menu.add(String(localized: "Unmute Notifications")) { app.arrangement.mute(ids, until: nil) }
+            return
+        }
+        let times = NSMenu()
+        for (title, until) in choices() {
+            times.add(title) { app.arrangement.mute(Array(ids.prefix(1)), until: until) }
+        }
+        menu.add(String(localized: "Mute Notifications"), submenu: times)
     }
 
     /// Mutes these rows until `until`, as the row's menu does (the tile on the Dock strip has the same menu).

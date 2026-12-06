@@ -651,7 +651,7 @@ extension OneAtATime {
             SessionTab.menu(vc.app, m, uri: TabURI.session(s.id), workspace: "w1") { _ in }
             return m.items.map(\.title)
         }
-        #expect(items(shell) == ["Rename…", "Restart"])
+        #expect(items(shell) == ["Mute Notifications", "", "Rename…", "Restart"])
         #expect(items(chat).contains("Hand Off to"))
     }
 }

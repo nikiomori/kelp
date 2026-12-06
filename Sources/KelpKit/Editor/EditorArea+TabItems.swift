@@ -18,7 +18,7 @@ extension EditorArea {
         }
         var item = item
         if !session.isTerminal { item.card = .agent(session.id) }   // an agent's tab shows the sidebar's card; a terminal keeps its tooltip
-        item.muted = !session.isTerminal && Mutes.isMuted(session, in: app)
+        item.muted = Mutes.isMuted(session, in: app)
         let runs = app.extensions.all.runs
         if let look = runs?.look(session) {
             item.icon = look.icon
