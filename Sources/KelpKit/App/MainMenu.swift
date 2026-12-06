@@ -162,6 +162,7 @@ extension AppDelegate {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menuBuilder.add(edit, "terminal.insertFile")
         edit.addItem(.separator())
         // Find, as in every Mac editor, has the panel, next / previous, and use selection.
         let find = NSMenu(title: "Find")

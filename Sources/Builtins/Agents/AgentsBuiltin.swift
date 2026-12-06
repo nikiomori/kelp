@@ -60,7 +60,7 @@ extension Builtins {
                     let always = app.settings[SettingKeys.keepAwake] == "always"
                     app.settings.set(SettingKeys.keepAwake, always ? nil : "always")
                 }
-            ] + addonsCommands(addons) + promptCommands(app),
+            ] + addonsCommands(addons) + promptCommands(app) + [insertFileCommand(app)],
             settings: agentsSettings(app),
             tabs: [
                 TabProvider(
@@ -151,6 +151,21 @@ extension CommandsEvent: Pushed {
             $0.perform(action: "jump_to_prompt:1")
         }
     ]
+}
+
+/// Insert File…: the file picker, whose file goes into the agent or terminal in front as a drop of it does (on a host,
+/// copied there first). In the palette it says which tab that is.
+@MainActor private func insertFileCommand(_ app: AppModel) -> CommandSpec {
+    let tab: @MainActor () -> SessionTab? = {
+        guard let tab = app.workbench.focusedContent as? SessionTab, app.session(tab.sessionId)?.status != .exited
+        else { return nil }
+        return tab
+    }
+    var command = CommandSpec.front(id: "terminal.insertFile", title: "Insert File…", target: tab) { tab in
+        Task { await tab.pane.insertFile() }
+    }
+    command.palette = ({ String(localized: "Its path goes into “\(tab()?.title ?? "")”, as a drop does") }, "plus")
+    return command
 }
 
 /// The Skills & MCP panel (built when first shown), for the commands that act on it. There is one per app, because
