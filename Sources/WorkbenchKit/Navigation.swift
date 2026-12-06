@@ -45,21 +45,40 @@ extension WorkspaceLayout {
     }
 
     /// Returns the pane on that side of `from` that is nearest by center (Ghostty's goto_split). Panes only touching
-    /// the edge by
-    /// 2 points or less still count as beside it. Window coordinates: y grows upward (`.maxY` is up).
+    /// the edge by 2 points or less still count as beside it. At the layout's edge it goes round: to the farthest pane
+    /// on the other side that is in line with `from`, so with two panes one key flips between them. Nil when no other
+    /// pane is in line. Window coordinates: y grows upward (`.maxY` is up).
     public static func nearestPane(from origin: CGRect, among panes: [String: CGRect], toward edge: NSRectEdge)
         -> String?
     {
-        panes.compactMap { id, b -> (String, CGFloat)? in
-            let beyond =
-                switch edge {
-                case .minX: b.maxX <= origin.minX + 2
-                case .maxX: b.minX >= origin.maxX - 2
-                case .minY: b.maxY <= origin.minY + 2
-                default: b.minY >= origin.maxY - 2
-                }
-            return beyond ? (id, hypot(b.midX - origin.midX, b.midY - origin.midY)) : nil
-        }.min { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0 < $1.0) }?.0
+        let distance = { (b: CGRect) in hypot(b.midX - origin.midX, b.midY - origin.midY) }
+        let beyond = panes.filter { _, b in
+            switch edge {
+            case .minX: b.maxX <= origin.minX + 2
+            case .maxX: b.minX >= origin.maxX - 2
+            case .minY: b.maxY <= origin.minY + 2
+            default: b.minY >= origin.maxY - 2
+            }
+        }
+        if let id = beyond.min(by: { (distance($0.value), $0.key) < (distance($1.value), $1.key) })?.key { return id }
+        let across = edge == .minX || edge == .maxX
+        let inLine = panes.filter { _, b in
+            across
+                ? min(b.maxY, origin.maxY) - max(b.minY, origin.minY) > 2
+                : min(b.maxX, origin.maxX) - max(b.minX, origin.minX) > 2
+        }
+        // How far round a pane is: the farther on the other side, the smaller.
+        let round = { (b: CGRect) -> CGFloat in
+            switch edge {
+            case .minX: -b.maxX
+            case .maxX: b.minX
+            case .minY: -b.maxY
+            default: b.minY
+            }
+        }
+        return inLine.min {
+            (round($0.value), distance($0.value), $0.key) < (round($1.value), distance($1.value), $1.key)
+        }?.key
     }
 }
 
