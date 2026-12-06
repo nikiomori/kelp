@@ -779,6 +779,74 @@
         }
       }
     },
+    "Closed “%@” and its %lld tabs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» закрыт вместе с вкладками: %2$lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ samt %2$lld Tabs geschlossen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» cerrado con sus %2$lld pestañas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”と%2$lld個のタブを閉じました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭“%1$@”及其 %2$lld 个标签页。"
+          }
+        }
+      }
+    },
+    "Closed “%@” and its tab.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» закрыт вместе с вкладкой."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ samt Tab geschlossen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» cerrado con su pestaña."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”とそのタブを閉じました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭“%@”及其标签页。"
+          }
+        }
+      }
+    },
     "Closed “%@”.": {
       "localizations": {
         "ru": {
@@ -1360,6 +1428,40 @@
         }
       }
     },
+    "Its %lld agents are paused.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты поставлены на паузу: %lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %lld Agenten sind pausiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus %lld agentes están en pausa."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld個のエージェントは一時停止中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其 %lld 个智能体已暂停。"
+          }
+        }
+      }
+    },
     "Its Own Login": {
       "localizations": {
         "ru": {
@@ -1390,6 +1492,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "自己的登录"
+          }
+        }
+      }
+    },
+    "Its agent is paused.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент поставлен на паузу."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent ist pausiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su agente está en pausa."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントは一時停止中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其智能体已暂停。"
           }
         }
       }
