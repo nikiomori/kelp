@@ -13,8 +13,8 @@ final class PaneView: NSView {
     let app: AppModel
     /// The terminal view. It is nil after the pane lets go of its attach (`letGo`), until the pane is shown again.
     var ghostty: GhosttyTerminalView?
-    private let endedLabel = NSTextField(labelWithString: String(localized: "Session ended"))
-    private let restartButton = NSButton()
+    let endedLabel = NSTextField(labelWithString: String(localized: "Session ended"))
+    let restartButton = NSButton()
     /// The bar that says the session stopped and offers what to do about it. It sits under the output, so it covers
     /// none of it, and it has no height while the session runs.
     private lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
@@ -35,7 +35,7 @@ final class PaneView: NSView {
     var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
     /// Whether `kelp attach` still streams, and which daemon it streams from (the value of `AppModel.connections` when
     /// it started).
-    private var attached = true
+    private(set) var attached = true
     private var attachedTo: Int
     /// The status seen last. When a session goes from running to paused, the daemon ends `kelp attach` for all of its
     /// terminals, this one included.
@@ -43,7 +43,9 @@ final class PaneView: NSView {
     private var lastStatus: AgentStatus?
     /// True when the pane is the console in the commands bar under an agent's terminal. That bar says itself how the
     /// command ended, so the pane shows no ended bar and offers no splits.
-    private let embedded: Bool
+    let embedded: Bool
+    /// Its tries to attach again by itself after a wake (`PaneView+Heal.swift`).
+    var heal = Heal()
 
     var onClose: ((PaneView) -> Void)?
     var onRestart: ((PaneView) -> Void)?
@@ -76,6 +78,7 @@ final class PaneView: NSView {
         } changed: { [weak self] _ in
             self?.settle()
         }
+        followHeal(session)
         if let wid = session.worktreeId {   // an agent started by typing in a terminal asks there too
             let sid = session.id
             track(owner: self) { [app] in
@@ -196,7 +199,7 @@ final class PaneView: NSView {
     /// (which wakes it, as opening any paused tab does) or on Resume, and never on screen right after its pause.
     /// Against the same daemon, attaching again is one history replay and loses nothing. When the session has ended,
     /// the pane says "Session ended".
-    private func settle(shown: Bool = false) {
+    func settle(shown: Bool = false) {
         let session = app.session(sessionId), model = app
         if session?.status == .paused, let was = lastStatus, was != .paused { attached = false }
         lastStatus = session?.status
@@ -211,6 +214,7 @@ final class PaneView: NSView {
         {
             reattach(session)
         }
+        healIfDue(session)
         let paused = !attached && session?.status == .paused
         // A pane let go of while hidden has not stopped. Otherwise the ended bar would greet the tab when it is shown
         // again, and then fade.
@@ -249,14 +253,14 @@ final class PaneView: NSView {
         endedLabel.stringValue =
             paused
             ? Self.pausedWords(session)
-            : lost ? String(localized: "Connection lost") : again ?? Self.endingWords(exitCode: session?.exitCode)
+            : lost ? lostWords(session) : again ?? Self.endingWords(exitCode: session?.exitCode)
         runAgainButton.isHidden = again == nil
-        restartButton.isHidden = again != nil
+        restartButton.isHidden = again != nil || heal.due != nil   // a try waits for its turn
         restartButton.title =
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
     }
 
-    private func reattach(_ session: Session) {
+    func reattach(_ session: Session) {
         let focused = ghostty.map { window?.firstResponder === $0 } ?? false
         findBar?.removeFromSuperview()
         findBar = nil   // the find bar searched the old terminal
@@ -339,44 +343,6 @@ final class PaneView: NSView {
 
     /// Inserts text dropped or dictated into the prompt.
     func insert(_ text: String) { ghostty?.insert(text) }
-
-    /// The right-click menu, like Terminal's, shown where the program in the terminal doesn't take the mouse itself.
-    override func menu(for event: NSEvent) -> NSMenu? {
-        guard let terminal = ghostty else { return nil }
-        let menu = NSMenu()
-        addLinkItems(
-            to: menu, words: terminal.word(at: terminal.convert(event.locationInWindow, from: nil))?.texts ?? [])
-        menu.addItem(
-            withTitle: String(localized: "Copy"), action: #selector(GhosttyTerminalView.copy(_:)), keyEquivalent: ""
-        ).target = terminal
-        menu.items.last?.isEnabled = terminal.hasSelection
-        menu.autoenablesItems = false
-        menu.addItem(withTitle: String(localized: "Paste"), action: #selector(pasteHere), keyEquivalent: "").target =
-            self
-        menu.addItem(
-            withTitle: String(localized: "Select All"), action: #selector(GhosttyTerminalView.selectAll(_:)),
-            keyEquivalent: ""
-        ).target = terminal
-        menu.addItem(.separator())
-        let shell = app.session(sessionId)?.isTerminal == true
-        addSend(to: menu, selection: terminal.selection)
-        menu.add(String(localized: "Find…")) { [weak self] in self?.showFind(nil) }
-        if shell {
-            menu.add(String(localized: "Clear")) { _ = terminal.perform(action: "clear_screen") }
-            menu.add(String(localized: "Reset Terminal")) { [weak self] in self?.resetTerminal() }
-        }
-        if embedded { return menu }
-        menu.addItem(.separator())
-        menu.add(String(localized: "New Terminal to the Right")) { [weak self] in
-            self?.focus()
-            self?.app.workbench.splitTerminal(.right)
-        }
-        menu.add(String(localized: "New Terminal Below")) { [weak self] in
-            self?.focus()
-            self?.app.workbench.splitTerminal(.down)
-        }
-        return menu
-    }
 
     @objc private func closeTapped() { onClose?(self) }
     /// On a paused pane the button is Resume, and on a pane whose host dropped it is Reconnect. Both attach again,

@@ -180,8 +180,11 @@ extension Daemon {
             client.send(Data("kelp: \(error.rpcMessage)\r\n".utf8))
             return
         }
+        // An ended session replays what it printed. One whose host dropped wakes instead, as `session.attach` wakes it:
+        // a terminal shown again, or Reconnect, attaches to its agent in tmux on the host.
         if sessions.existing(session) == nil,
-            store.look("session \(session)", { try $0.session(session) })?.status == .exited
+            let record = store.look("session \(session)", { try $0.session(session) }),
+            record.status == .exited, !record.connectionLost
         {
             client.send(
                 TerminalReplies.withoutQueries(
