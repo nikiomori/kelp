@@ -247,7 +247,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // ⌘-click and from a link pasted into ⌘P alike.
     // +1: a link to another app asks first (`PreviewLinks.openInApp`), from a terminal's ⌘-click as from `kelp open`.
     // +1: a command's line in the palette (`CommandSpec.palette`), which Insert File… names the tab in front with.
-    #expect(declared == 453, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: the host a remote project's terminals run on (`AgentCatalog.host`), which a terminal names on its bar while
+    // it reconnects by itself after a wake.
+    #expect(declared == 454, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -510,6 +512,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Agents/Session/PaneView.swift": (
             1, "a terminal out of sight lets go of its agent once it could pause idle"
+        ),
+        "Builtins/Agents/Session/PaneView+Heal.swift": (
+            1,
+            "a terminal whose host dropped attaches again a few seconds after the Mac woke, each after the one before"
         ),
         "Builtins/Agents/Session/CommandsBar.swift": (1, "a running command's time goes on (\"12s\" becomes \"13s\")"),
         "Builtins/Issues/CIRunRow.swift": (1, "a running job's time goes on, counted from when it began"),
