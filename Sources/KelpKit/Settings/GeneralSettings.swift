@@ -10,6 +10,7 @@ struct GeneralSettings: View {
     @State private var checks = false
     @State private var downloads = false
     @State private var blocked: Bool?
+    @State private var atLogin = false
 
     /// The app's name and version, such as "Kelp 0.9.0 (10)". A build run from .build has no version, only its name.
     static let name: String = {
@@ -60,7 +61,21 @@ struct GeneralSettings: View {
             downloads = app.updates.controller?.updater.automaticallyDownloadsUpdates ?? false
         }
         TitledSection("Background") {
-            if BackgroundItem.bundled {
+            if BackgroundItem.rowsShown {
+                Toggle(
+                    isOn: Binding(
+                        get: { atLogin },
+                        set: { on in
+                            atLogin = on
+                            Task { atLogin = await LoginItem.set(on) }
+                        })
+                ) {
+                    Self.row(
+                        "power", 0x007AFF, Text("Open Kelp at login"),
+                        help: String(
+                            localized: "After a restart, banners and the Dock say at once when an agent needs you."))
+                }
+                .task { atLogin = await LoginItem.isOn }
                 LabeledContent {
                     Button("Open Login Items") { BackgroundItem.openSettings() }
                 } label: {

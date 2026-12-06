@@ -12,6 +12,14 @@ enum BackgroundItem {
     static let label = "dev.kelp.kelpd" + (Bundle.main.bundleIdentifier ?? "").dropFirst("dev.kelp.app".count)
     private static var service: SMAppService { .agent(plistName: label + ".plist") }
     static var bundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    /// Whether Settings › General shows the Background rows that need the bundled app. A debug build's snapshot asks
+    /// for them with KELP_SNAPSHOT_BACKGROUND=1: outside a bundle they only read, and nothing is registered.
+    static var rowsShown: Bool {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["KELP_SNAPSHOT_BACKGROUND"] != nil { return true }
+        #endif
+        return bundled
+    }
 
     /// Registers the item once. If the user turned it off in System Settings, it stays off, and the app says once per
     /// launch what that costs. This runs off the main thread, because each `status` waits for the system while the
@@ -46,4 +54,42 @@ enum BackgroundItem {
         }
     }
     static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
+}
+
+/// Open Kelp at login (Settings › General): Kelp itself as a login item, `SMAppService.mainApp`, off until turned on.
+/// A test puts a stand-in in `service`, so it never registers the app it runs in.
+@MainActor
+enum LoginItem {
+    struct Service: Sendable {
+        var isOn: @Sendable () -> Bool
+        var set: @Sendable (Bool) throws -> Void
+    }
+    static var service = Service(
+        isOn: { SMAppService.mainApp.status == .enabled },
+        set: { on in
+            guard BackgroundItem.bundled else { return }   // a build run from .build is never a login item
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        })
+
+    /// Whether Kelp opens at login, read off the main thread, because `status` waits for the system.
+    static var isOn: Bool {
+        get async {
+            let service = self.service
+            return await Task.detached(priority: .utility) { service.isOn() }.value
+        }
+    }
+
+    /// Turns it on or off and returns whether it is on now. When macOS refuses, it stays as it was and a banner says
+    /// why, with the way to Login Items.
+    static func set(_ on: Bool) async -> Bool {
+        let service = self.service
+        do {
+            try await Task.detached(priority: .userInitiated) { try service.set(on) }.value
+        } catch {
+            Banner.show(
+                String(localized: "Login Items didn’t take the change: \(error.localizedDescription)"), style: .error,
+                action: (String(localized: "Open Login Items"), { SMAppService.openSystemSettingsLoginItems() }))
+        }
+        return await isOn
+    }
 }
