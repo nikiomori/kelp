@@ -47,3 +47,38 @@ enum BackgroundItem {
     }
     static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
 }
+
+/// Open Kelp at login (Settings › General): Kelp itself as a login item, `SMAppService.mainApp`, off until turned on.
+/// A test puts a stand-in in `service`, so it never registers the app it runs in.
+@MainActor
+enum LoginItem {
+    struct Service: Sendable {
+        var isOn: @Sendable () -> Bool
+        var set: @Sendable (Bool) throws -> Void
+    }
+    static var service = Service(
+        isOn: { SMAppService.mainApp.status == .enabled },
+        set: { try $0 ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() })
+
+    /// Whether Kelp opens at login, read off the main thread, because `status` waits for the system.
+    static var isOn: Bool {
+        get async {
+            let service = self.service
+            return await Task.detached(priority: .utility) { service.isOn() }.value
+        }
+    }
+
+    /// Turns it on or off and returns whether it is on now. When macOS refuses, it stays as it was and a banner says
+    /// why, with the way to Login Items.
+    static func set(_ on: Bool) async -> Bool {
+        let service = self.service
+        do {
+            try await Task.detached(priority: .userInitiated) { try service.set(on) }.value
+        } catch {
+            Banner.show(
+                String(localized: "Login Items didn’t take the change: \(error.localizedDescription)"), style: .error,
+                action: (String(localized: "Open Login Items"), { SMAppService.openSystemSettingsLoginItems() }))
+        }
+        return await isOn
+    }
+}
