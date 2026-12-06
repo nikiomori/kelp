@@ -307,9 +307,6 @@ extension EditorArea {
         return toRight ? Array(all.drop { $0.id != id }.dropFirst()) : all.filter { $0.id != id }
     }
 
-    /// Closes several tabs one after another, so a tab that asks first asks alone.
-    func closeTabs(_ gone: [TabRef]) { Task { for tab in gone { await closeTabAsking(tab.id) } } }
-
     /// Builds the "+" menu in the empty workspace's order (`NewTabChoices`): the agents, what opens, what runs, then
     /// Make.
     func newTabMenu(group: String?) -> NSMenu {
