@@ -67,14 +67,14 @@ extension OneAtATime {
     }
 }
 
-/// A muted agent's tab shows the grey bell its sidebar row shows, and VoiceOver hears it: while the agent's own mute,
-/// or its workspace's or project's, lasts. A terminal's tab never does. A tab on screen takes it when the mute comes.
+/// A muted agent's or terminal's tab shows the grey bell a muted row shows, and VoiceOver hears it: while the session's
+/// own mute, or its workspace's or project's, lasts. A tab on screen takes it when the mute comes.
 @MainActor
 @Test(arguments: [
-    ("agent", false, true), ("workspace", false, true), ("", false, false), ("ran out", false, false),
-    ("workspace", true, false)
+    ("own", false, true), ("workspace", false, true), ("", false, false), ("ran out", false, false),
+    ("own", true, true), ("workspace", true, true), ("", true, false)
 ])
-func aMutedAgentsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: Bool) async throws {
+func aMutedSessionsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: Bool) async throws {
     let app = AppModel()
     let session = Session(
         worktreeId: "w", cwd: "/", command: terminal ? "zsh" : "claude", agent: terminal ? nil : "claude",
@@ -84,12 +84,33 @@ func aMutedAgentsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell: 
     area.reconcile()
     func tab() -> TabButton? { area.groupViews.values.first?.strip.buttons.first }
     #expect(try #require(tab()).item?.muted == false)
-    let ids = ["agent": session.id, "workspace": "w", "ran out": session.id]
+    let ids = ["own": session.id, "workspace": "w", "ran out": session.id]
     if let id = ids[muted] {
         app.arrangement.mute([id], until: muted == "ran out" ? Date().addingTimeInterval(-1) : Mutes.forever)
     }
     #expect(try await waitFor { tab()?.item?.muted == bell })
     #expect(tab()?.accessibilityLabel()?.contains("Notifications muted") == bell)
+}
+
+/// A terminal's tab mutes the terminal for the time picked, and then offers Unmute, which ends the mute.
+@MainActor @Test func aTerminalsTabMutesItAndUnmutesIt() throws {
+    _ = NSApplication.shared   // a menu item's action goes through NSApp
+    let app = AppModel()
+    let shell = Session(worktreeId: "w", cwd: "/", command: "zsh", agent: Session.shellAgent, status: .idle)
+    app.upsert(shell)
+    @MainActor func menu() -> NSMenu {
+        let m = NSMenu()
+        AgentActions(app).addSessionItems(to: m, shell.id) {}   // what the tab's menu shows (`SessionTab.menu`)
+        return m
+    }
+    let times = try #require(menu().items.first { $0.title == "Mute Notifications" }?.submenu)
+    #expect(times.items.map(\.title) == ["For 1 Hour", "For Today", "Until I Unmute"])
+    times.performActionForItem(at: 2)
+    #expect(Mutes.isMuted(shell, in: app))
+    let muted = menu()
+    let unmute = try #require(muted.items.firstIndex { $0.title == "Unmute Notifications" })
+    muted.performActionForItem(at: unmute)
+    #expect(!Mutes.isMuted(shell, in: app))
 }
 
 /// A window laid out round where the pointer is now, `at` its point under the pointer, never shown: what's under a
