@@ -253,6 +253,35 @@ import Testing
     #expect(TerminalPaths.onHost("hello", root: root) == nil)
 }
 
+/// A full path in a remote project's terminal that isn't in the project's folder there names a file elsewhere on the
+/// host, with its line; a relative path, one from the home there, or a word doesn't.
+@MainActor
+@Test(
+    arguments: [
+        ("/tmp/test-results/x.png", "/tmp/test-results/x.png"),
+        ("/tmp/run.log:12.", "/tmp/run.log:12"),
+        ("@/var/log/app.log", "/var/log/app.log"),
+        ("~/x.md", nil),
+        ("src/x.ts", nil),
+        ("hello", nil)
+    ] as [(String, String?)])
+func aHostsFullPathIsAFileElsewhereOnIt(token: String, file: String?) {
+    #expect(TerminalPaths.elsewhere(token).map { $0.path + ($0.line.map { ":\($0)" } ?? "") } == file)
+}
+
+/// ⌘-click on a host's file outside the project is taken (copied here, then opened) instead of "No file"; a word isn't.
+@MainActor @Test func aClickOnAHostsFileElsewhereIsTaken() throws {
+    _ = NSApplication.shared   // the copy's banner: there is no daemon here
+    let folder = URL(fileURLWithPath: Paths.root.path).appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+        .write(to: folder.appendingPathComponent(RemoteHost.marker))
+    let app = BareApp().app
+    #expect(TerminalPaths.openOnHost("/tmp/test-results/x.png", cwd: folder.path, workspace: "w", in: app))
+    #expect(!TerminalPaths.openOnHost("hello", cwd: folder.path, workspace: "w", in: app))
+}
+
 /// A link to another file of a remote project's page is that project's file, on its host: its folder here holds only
 /// the marker, so it isn't looked for here.
 @MainActor @Test func aRemoteProjectsFileLinkIsItsFile() throws {
