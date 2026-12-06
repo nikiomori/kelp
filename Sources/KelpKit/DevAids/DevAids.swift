@@ -124,6 +124,15 @@ extension AppDelegate {
                     }
                 }
             }
+            // KELP_WAKE=2 posts the Mac's wake that many seconds in, as waking from sleep does: what terminals on a
+            // host listen for to reconnect.
+            if let wake = env["KELP_WAKE"].flatMap(Double.init) {
+                Timer.scheduledTimer(withTimeInterval: wake, repeats: false) { _ in
+                    print("WAKE")
+                    let center = NSWorkspace.shared.notificationCenter
+                    center.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+                }
+            }
             // KELP_SWITCH="a,b,a" switches workspaces (by name or branch) every 0.7 s, timing each switch.
             if let names = env["KELP_SWITCH"]?.split(separator: ",") {
                 for (index, name) in names.enumerated() {
