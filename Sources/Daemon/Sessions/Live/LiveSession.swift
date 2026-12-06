@@ -148,8 +148,6 @@ final class LiveSession: Sendable {
     /// When the turn the agent is in began, or nil between turns.
     var turnStarted: Date? { state.withLock { $0.inTurn ? $0.turnStart : nil } }
     var snapshot: Session { state.withLock { $0.record } }
-    /// The folder the shell was in at its last prompt (Kelp's marks); nil for a shell without them, or another program.
-    var shellFolder: String? { state.withLock { $0.shellFolder } }
 
     /// Trims the log to its own last `ringLimit` bytes, read from the file, and returns its new size. After a wake the
     /// ring holds only what was printed since, and trimming to that would drop most of what the session showed before
