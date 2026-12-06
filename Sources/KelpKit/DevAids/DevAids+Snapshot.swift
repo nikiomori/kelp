@@ -107,9 +107,11 @@ extension AppDelegate {
             var queued = false   // a button tracks the mouse until its mouse-up, which has to be in the queue already
             let double = spec.hasPrefix("2:")
             var text = double ? String(spec.dropFirst(2)) : spec
-            // "r@x,y" and "r:label" are right clicks (for context menus)
+            // "r@x,y" and "r:label" are right clicks (for context menus); "c@x,y" and "c:label" hold ⌘ (a terminal's
+            // ⌘-click opens the path or link under it)
             let right = text.hasPrefix("r@") || text.hasPrefix("r:")
-            if right { text = String(text.dropFirst(text.hasPrefix("r:") ? 2 : 1)) }
+            let command = text.hasPrefix("c@") || text.hasPrefix("c:")
+            if right || command { text = String(text.dropFirst(text.dropFirst().hasPrefix(":") ? 2 : 1)) }
             if text.hasPrefix("@"), case let xy = text.dropFirst().split(separator: ",").compactMap({ Double($0) }),
                 xy.count == 2
             {
@@ -156,7 +158,7 @@ extension AppDelegate {
                 for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
                     guard
                         let event = NSEvent.mouseEvent(
-                            with: type, location: point, modifierFlags: [],
+                            with: type, location: point, modifierFlags: command ? [.command] : [],
                             timestamp: ProcessInfo.processInfo.systemUptime,
                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count,
                             pressure: 1)

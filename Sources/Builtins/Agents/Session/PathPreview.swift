@@ -81,11 +81,19 @@ enum TerminalPaths {
 extension TerminalPaths {
     /// In a remote project's terminal, a path names a file on the host, either relative to the project's folder there
     /// or by its full path on the host. The file opens once the project's file list contains it (the list is asked of
-    /// the host, which a click may do), and its tab reads the file from the host. Hovering never previews such a path,
-    /// because the preview reads the file on this Mac.
+    /// the host, which a click may do), and its tab reads the file from the host. A full path outside the project's
+    /// folder (a test's screenshot in /tmp) is copied to this Mac first, and its tab shows the copy. Hovering never
+    /// previews such a path, because the preview reads the file on this Mac.
     static func openOnHost(_ token: String, cwd: String, workspace: String?, in app: AppModel) -> Bool {
-        guard let workspace, let remote = host(cwd), let (path, line) = onHost(token, root: remote.path)
-        else { return false }
+        guard let workspace, let remote = host(cwd) else { return false }
+        guard let (path, line) = onHost(token, root: remote.path) else {
+            guard let (path, line) = elsewhere(token) else { return false }
+            Task {
+                guard let copy = await app.call(FilesFetch(path: path, worktreeId: workspace)) else { return }
+                app.workbench.open(TabURI.file(copy, line: line))
+            }
+            return true
+        }
         let uri = TabURI.file(cwd + "/" + path, line: line)
         Task {
             guard await app.quiet(FilesList(id: workspace))?.contains(path) == true else {
@@ -120,6 +128,13 @@ extension TerminalPaths {
         path = kept.joined(separator: "/")
         guard path.contains("/") || path.contains(".") else { return nil }   // a word, not a path
         return (path, line)
+    }
+
+    /// Returns a token as a full path on the host, for a file `onHost` doesn't take: one outside the project's folder.
+    /// Nil for a word or a relative path.
+    static func elsewhere(_ token: String) -> (path: String, line: Int?)? {
+        let (path, line) = split(token)
+        return path.hasPrefix("/") ? (path, line) : nil
     }
 
     /// The host of a remote project's terminal, from the folder it runs in; nil for a terminal on this Mac.
