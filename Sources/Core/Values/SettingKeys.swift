@@ -52,6 +52,8 @@ public enum SettingKeys {
     public static let skillBrowser = Setting("agents.skills.browser", "auto")
     /// The sites where agents use the user's login from Kelp's browser (`AgentSites`).
     public static let agentSites = Setting<[JSONValue]>("browser.agentSites", [])
+    /// The kinds of link to another app (`linear`, `vscode`) that open without asking first (`PreviewLinks.openInApp`).
+    public static let appLinks = Setting<[String]>("workbench.appLinks", [])
 
     // Notifications
     public static let onWaiting = Setting("agents.onWaiting", "sound")

@@ -1,9 +1,10 @@
+import Core
 import DesignKit
 import SwiftUI
 
-/// Settings › General, under Language: how Kelp updates itself, and whether its agents outlive a quit (through the
-/// background service, which macOS allows in Login Items). It keeps what the Kelp menu and a banner say where the
-/// settings are.
+/// Settings › General, under Language: how Kelp updates itself, whether its agents outlive a quit (through the
+/// background service, which macOS allows in Login Items), and the kinds of link to another app that open without
+/// asking, each removable. It keeps what the Kelp menu and a banner say where the settings are.
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var app
     @State private var checks = false
@@ -80,6 +81,22 @@ struct GeneralSettings: View {
                 Self.row(
                     "arrow.clockwise", 0x8E8E93, Text("Background service"),
                     help: String(localized: "Runs the agents and terminals. Restarting keeps them when it can."))
+            }
+        }
+        let links = app.settings[SettingKeys.appLinks]
+        if !links.isEmpty {
+            TitledSection("Links that open other apps") {
+                ForEach(links, id: \.self) { kind in
+                    LabeledContent {
+                        Button("Remove") { app.settings.set(SettingKeys.appLinks, links.filter { $0 != kind }) }
+                    } label: {
+                        Text(verbatim: kind + "://")
+                        if let name = URL(string: kind + "://").flatMap({ PreviewLinks.appName($0) }) {
+                            Text("Opens in \(name) without asking").font(.ui(TextSize.caption))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
         }
     }

@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import Foundation
 import PDFKit
@@ -275,4 +276,76 @@ import Testing
     #expect(WorkspaceActions.onHost(folder.path)! == ("box", "/srv/app"))
     #expect(WorkspaceActions.onHost(folder.path + "/src/x.ts")! == ("box", "/srv/app/src/x.ts"))
     #expect(WorkspaceActions.onHost(NSHomeDirectory()) == nil)
+}
+
+/// A link to another app, ⌘-clicked in a terminal or sent with `kelp open`, and what happens to it: asked first, the
+/// answer, and the kinds that open without asking after it.
+struct AppLinkCase: Sendable, CustomTestStringConvertible {
+    let link: String, allowed: [String]
+    /// What the sheet is answered: nil when there is no sheet.
+    let answer: (open: Bool, always: Bool)?
+    let opens: Bool, after: [String]
+    var testDescription: String {
+        "\(link) allowed: \(allowed) answer: "
+            + (answer.map { $0.open ? ($0.always ? "Always" : "Open") : "Cancel" } ?? "none")
+    }
+}
+
+/// A link to another app asks first, naming the app macOS would open it in, with the link and an Always for its kind.
+/// Open opens it, and with Always the next of its kind opens without asking; Cancel opens nothing. A file's link,
+/// Kelp's own and a kind no app here opens are refused without a question, as before.
+@MainActor
+@Test(arguments: [
+    AppLinkCase(link: "linear://acme/issue/ENG-212", allowed: [], answer: (true, false), opens: true, after: []),
+    AppLinkCase(
+        link: "linear://acme/issue/ENG-212", allowed: [], answer: (true, true), opens: true, after: ["linear"]),
+    AppLinkCase(link: "linear://acme/issue/ENG-212", allowed: [], answer: (false, true), opens: false, after: []),
+    AppLinkCase(link: "LINEAR://acme", allowed: ["linear"], answer: nil, opens: true, after: ["linear"]),
+    AppLinkCase(
+        link: "vscode://file/a", allowed: ["linear"], answer: (true, true), opens: true, after: ["linear", "vscode"]),
+    AppLinkCase(link: "file:///Applications/Calculator.app", allowed: [], answer: nil, opens: false, after: []),
+    AppLinkCase(link: "kelp://open?path=/etc/hosts", allowed: ["kelp"], answer: nil, opens: false, after: ["kelp"]),
+    AppLinkCase(link: "nobody-here://x", allowed: [], answer: nil, opens: false, after: [])
+])
+func aLinkToAnotherAppAsksFirst(_ row: AppLinkCase) async throws {
+    _ = NSApplication.shared   // what a banner shows on
+    let rig = try await AppRig()
+    defer { rig.done() }
+    rig.app.settings.set(SettingKeys.appLinks, row.allowed)
+    let url = try #require(URL(string: row.link))
+    var asked: [[String]] = [], opened: [URL] = []
+    await PreviewLinks.openInApp(
+        url, in: rig.app, opener: linearHere,
+        ask: { alert in
+            asked.append(
+                [alert.messageText, alert.informativeText, alert.suppressionButton?.title ?? ""]
+                    + alert.buttons.map(\.title))
+            alert.suppressionButton?.state = row.answer?.always == true ? .on : .off
+            return row.answer?.open == true
+        },
+        open: { opened.append($0) })
+    let kind = url.scheme?.lowercased() ?? ""
+    let question = ["Open the link in Linear?", row.link, "Always open \(kind):// links", "Open", "Cancel"]
+    #expect(asked == (row.answer == nil ? [] : [question]))
+    #expect(opened == (row.opens ? [url] : []))
+    #expect(rig.app.settings[SettingKeys.appLinks] == row.after)
+}
+
+/// `kelp open` of another app's link asks as a ⌘-click on it does. Kelp's own tabs, pages, files and a kind no app here
+/// opens go on as before.
+@MainActor
+@Test(arguments: [
+    ("linear://acme/issue/ENG-212", true), ("session:abc", false), ("terminal:?cmd=ls", false),
+    ("https://example.com/", false), ("/tmp/a.txt", false), ("file:///tmp/a.txt", false),
+    ("kelp://open?path=/tmp/a.txt", false), ("nobody-here://x", false)
+])
+func kelpOpenAsksForAnotherAppsLink(uri: String, asks: Bool) {
+    let app = BareApp().app
+    app.extensions.reload()
+    #expect((PreviewLinks.appLink(uri, in: app, opener: linearHere) != nil) == asks)
+}
+
+/// Where macOS would open a link in these tests: Linear, for any kind but one no app here takes.
+private func linearHere(_ url: URL) -> URL? {
+    url.scheme == "nobody-here" ? nil : URL(fileURLWithPath: "/Applications/Linear.app")
 }

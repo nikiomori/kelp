@@ -95,6 +95,10 @@ struct UIRequests {
         switch event.action {
         case "open":
             guard let uri = event.uri else { return }
+            if let url = PreviewLinks.appLink(uri, in: app) {   // another app's link asks, as a ⌘-click on it does
+                Task { await PreviewLinks.openInApp(url, in: app) }
+                return
+            }
             let split = event.split.flatMap(SplitDirection.init(rawValue:))
             let focus = event.focus == true
             if let wid = event.worktreeId, wid != app.workbench.workspaceId, !focus, app.workbench.workspaceId != nil {

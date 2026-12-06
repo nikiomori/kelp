@@ -295,7 +295,9 @@ extension SettingsSet: Handled {
         "editor.suggestion", "editor.nextEdit",   // the Files built-in's keys, by prefix as `phone.`
         // the sites where agents act as the user: an agent adding one would let itself in. Limit: as for every key
         // here, the fence is on `settings.set`; a program running as the user can still edit settings.json.
-        SettingKeys.agentSites.key
+        SettingKeys.agentSites.key,
+        // the kinds of link to another app that open without asking: an agent adding one would skip the question
+        SettingKeys.appLinks.key
     ]
     var fence: Fence {
         Fence(
