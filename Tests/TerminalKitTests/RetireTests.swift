@@ -30,6 +30,14 @@ import Testing
     let known = Set(readers().keys)
     var v: GhosttyTerminalView? = GhosttyTerminalView(command: "/bin/sh titles.sh", cwd: dir.path)
     let surface = try #require(v?.surface)
+    // Its own reader only: another test's, stopped mid-parse, could hold a lock this one's run needs.
+    var new: [UInt64: pthread_t] = [:]
+    #expect(
+        try await waitFor(15) {
+            new = readers().filter { !known.contains($0.key) }
+            return !new.isEmpty
+        })
+    let reader = try #require(new.count == 1 ? new.values.first : nil, "not one new reader: \(new.count)")
     let w = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false
     )
@@ -37,12 +45,11 @@ import Testing
     try w.contentView?.addSubview(#require(v))
     w.orderFront(nil)
     defer { w.orderOut(nil) }
-    #expect(try await waitFor(15) { v?.visibleText.contains("READY") == true })
-    let held = readers().filter { !known.contains($0.key) }.values.map(pthread_mach_thread_np)
-    try #require(!held.isEmpty)
-    held.forEach { thread_suspend($0) }
+    #expect(try await waitFor(15) { v?.visibleText.contains("READY") == true })   // idle: the reader waits for output
+    let held = pthread_mach_thread_np(reader)
+    thread_suspend(held)
     // Let go after the close, and well before 2 s of quiet would free it.
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) { held.forEach { thread_resume($0) } }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 1) { thread_resume(held) }
     FileManager.default.createFile(atPath: dir.appendingPathComponent("go").path, contents: nil)
     #expect(try await waitFor(15) { ghostty_surface_process_exited(surface) })
     autoreleasepool {

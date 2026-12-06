@@ -89,13 +89,14 @@ public final class GhosttyRuntime {
     private(set) var retiring = 0
 
     /// Frees a surface whose view is gone, once nothing has come from it for 2 s. `ghostty_surface_free` waits for the
-    /// surface's threads, and its reader first goes through all it has read (megabytes), posting to the app's mailbox (64
-    /// messages for all surfaces, one per title a program sets, thousands in a replayed history), which only a tick on this
-    /// thread empties: freed with the reader behind, the app stopped for good. So the program gets the hangup and the reader
-    /// finishes with the ticks going on. Neither the exit nor one quiet look says it has: the reader runs below this thread,
-    /// and a busy Mac can leave it unrun for a look or more with thousands of titles still to post.
-    /// Limit: one that ignores its hangup and keeps printing stays until the app quits, rather than stopping it; a reader
-    /// left unrun for the whole 2 s would still stop the app.
+    /// surface's threads, and its reader first goes through all it has read, up to its buffers (256 KiB) and what the
+    /// tty holds, posting to the app's mailbox (64 messages for all surfaces, one per title a program sets, thousands
+    /// in a replayed history), which only a tick on this thread empties: freed with the reader behind, the app stopped
+    /// for good. So the program gets the hangup and the reader finishes with the ticks going on. Neither the exit nor
+    /// one quiet look says it has: the reader runs below this thread, and a busy Mac can leave it unrun for a look or
+    /// more with thousands of titles still to post.
+    /// Limit: one that ignores its hangup and keeps printing stays until the app quits, rather than stopping it; a
+    /// reader left unrun for the whole 2 s would still stop the app.
     func retire(_ surface: ghostty_surface_t, _ link: SurfaceLink) {
         retiring += 1
         _ = Task {
