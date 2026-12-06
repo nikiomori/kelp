@@ -244,3 +244,42 @@ func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
     window.makeFirstResponder(nil)
     try await waitFor { saved() != before }
 }
+
+/// Settings › Phone keeps a pairing code once it lapses, to say it expired; one gone early was used, and goes.
+@MainActor
+@Test(
+    arguments: [
+        ("new", "old", -60, "new"),   // the daemon's code
+        (nil, "old", -1, "old"),   // lapsed: kept
+        (nil, "old", 300, nil),   // gone before its time: a phone paired with it
+        (nil, nil, 0, nil)
+    ] as [(String?, String?, Double, String?)])
+func aLapsedPairingCodeStays(link: String?, shown: String?, lapses: Double, kept: String?) {
+    let now = Date()
+    let code = PhoneSettings.code(
+        shown.map { .init(link: $0, until: now.addingTimeInterval(lapses)) }, link: link,
+        until: now.addingTimeInterval(600), now: now)
+    #expect(code?.link == kept)
+}
+
+/// Each paired phone's row says it is connected now or when it was last used, then its notifications.
+@MainActor @Test func aPairedPhonesRowSaysWhenItWasUsed() {
+    let weeks = Date().addingTimeInterval(-21 * 86_400)
+    let ago = weeks.formatted(.relative(presentation: .named))
+    let rows: [(PairedPhone, String)] = [
+        (PairedPhone(id: "a", name: "A", push: true, connected: true, used: weeks), "Connected now · Notifications on"),
+        (
+            PairedPhone(id: "b", name: "B", push: false, connected: false, used: weeks),
+            "Last used \(ago) · Notifications off"
+        ),
+        (PairedPhone(id: "c", name: "C", push: true), "Notifications on")   // from a Kelp that didn't say
+    ]
+    for (phone, line) in rows { #expect(PhoneSettings.line(phone) == line, "\(phone.name)") }
+}
+
+/// The Agents built-in takes the event that a phone paired (and shows its banner).
+@MainActor @Test func aPairedPhoneIsTakenByTheAgentsBuiltin() {
+    let m = settingsModel()
+    let event = PhonePairedEvent(phone: PairedPhone(id: "a", name: "iPhone, Safari", push: false))
+    #expect(m.extensions.all.events.contains { $0(event) })
+}

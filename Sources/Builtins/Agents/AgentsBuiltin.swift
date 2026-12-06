@@ -108,6 +108,14 @@ extension Builtins {
             dockMenu: [{ AgentStrip.of(app).dockItems($0) }],
             dockUsage: { LimitWatch.dockFace(app) },
             skills: [terminalsSkill, agentsSkill],
+            // A phone that just paired: the Mac names it, with Remove.
+            events: [
+                {
+                    guard let paired = $0 as? PhonePairedEvent else { return false }
+                    PhoneSettings.paired(paired, app: app)
+                    return true
+                }
+            ],
             quickSections: [OutputRows.section(app)]
         )
     }

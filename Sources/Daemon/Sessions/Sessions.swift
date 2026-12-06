@@ -54,7 +54,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         events = ExtensionEvents(
             root: root, live: live, store: store, settings: settings, clients: clients, setup: setup,
             phone: PhoneBridge(
-                store: store, settings: settings, setup: setup, live: live,
+                store: store, settings: settings, setup: setup, live: live, clients: clients,
                 conversations: agentUsage.conversations, offloads: offloads, root: root, permissions: permissions))
         processes = SessionProcesses(live: live, store: store, remotes: remotes, forwards: setup.hostBrowser.forwards)
         turns = Turns(live: live, store: store, remotes: remotes, root: root, offloads: offloads, setup: setup)
