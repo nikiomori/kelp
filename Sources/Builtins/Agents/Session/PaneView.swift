@@ -36,6 +36,8 @@ final class PaneView: NSView {
     /// it started).
     private(set) var attached = true
     private var attachedTo: Int
+    /// When the terminal attached. A session that lost its host after that ended this attach, though it streams on.
+    private var attachedAt = Date()
     /// The status seen last. When a session goes from running to paused, the daemon ends `kelp attach` for all of its
     /// terminals, this one included.
     /// Limit: a pause and a wake handled in one run-loop turn look like no change; a per-session pause count would see it.
@@ -199,6 +201,10 @@ final class PaneView: NSView {
     func settle(shown: Bool = false) {
         let session = app.session(sessionId), model = app
         if session?.status == .paused, let was = lastStatus, was != .paused { attached = false }
+        // A program that ended keeps its terminals attached (they show its last screen), so `kelp attach` doesn't end
+        // when the host drops, and libghostty hears nothing: the record says when, and a drop after this terminal
+        // attached ended what it shows. It attaches again as after a pause: when shown, on Reconnect or by itself.
+        if let session, session.connectionLost, session.statusAt ?? .distantPast > attachedAt { attached = false }
         lastStatus = session?.status
         let cutShort = session?.interrupted == true   // it waits for Continue: the stream from a daemon gone is over
         if cutShort, model.connections != attachedTo { attached = false }
@@ -252,7 +258,7 @@ final class PaneView: NSView {
             ? Self.pausedWords(session)
             : lost ? lostWords(session) : again ?? Self.endingWords(exitCode: session?.exitCode)
         runAgainButton.isHidden = again == nil
-        restartButton.isHidden = again != nil || heal.due != nil   // a try waits for its turn
+        restartButton.isHidden = again != nil || healing   // it reconnects by itself
         restartButton.title =
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
     }
@@ -265,6 +271,7 @@ final class PaneView: NSView {
         attached = true
         released = false
         attachedTo = app.connections
+        attachedAt = Date()
         buildTerminal(session)
         if focused { focus() }
     }

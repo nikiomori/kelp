@@ -56,9 +56,13 @@ extension PaneView {
         settle()
     }
 
-    /// The bar's words for a session whose host dropped: "Reconnecting to devbox…" while a try waits for its turn.
+    /// Whether the pane reconnects by itself now: a try waits for its turn, or one went and the record doesn't say yet
+    /// whether it reached the host.
+    var healing: Bool { heal.due != nil || attached && heal.tries > 0 }
+
+    /// The bar's words for a session whose host dropped: "Reconnecting to devbox…" while it reconnects by itself.
     func lostWords(_ session: Session?) -> String {
-        guard heal.due != nil, let host = session.flatMap({ host($0) }) else {
+        guard healing, let host = session.flatMap({ host($0) }) else {
             return String(localized: "Connection lost")
         }
         return Self.healWords(host: host, cause: HostHeal.of(app).cause)

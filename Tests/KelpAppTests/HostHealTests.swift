@@ -26,32 +26,48 @@ import Testing
 }
 
 /// After the Mac wakes, a terminal on screen whose host dropped attaches again by itself when its turn comes, its bar
-/// saying so with only Close; after two failed tries its bar says the connection is lost and offers Reconnect, as
-/// before. One out of sight doesn't try: it attaches when it is shown.
+/// saying so with only Close, also while a try is under way; after two failed tries its bar says the connection is lost
+/// and offers Reconnect, as before. One out of sight doesn't try: it attaches when it is shown. Nothing ends a
+/// terminal's `kelp attach` here: as in the app, it streams on when its session ends, and only the record says that the
+/// host dropped after the terminal attached.
 @MainActor @Test func aTerminalOnScreenReconnectsByItselfAfterAWake() async throws {
     _ = testHome
     let app = AppModel(builtins: Builtins.all)
     app.connected = true
     let heal = HostHeal.of(app)
     heal.spacing = 0.2
-    let shown = PaneView(session: try lostOnHost(app, id: "heal1"), app: app)
+    var lost = try lostOnHost(app, id: "heal1")
+    let shown = PaneView(session: lost, app: app)
     let hidden = PaneView(session: try lostOnHost(app, id: "heal2"), app: app)
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
     window.contentView?.addSubview(shown)
-    shown.ghostty?.onExit?()   // its host is away
+    func dropsAgain() {   // what the daemon says when the wake an attach made fails: up a moment, then lost again
+        lost.status = .idle
+        lost.status = .exited
+        app.upsert(lost)
+        shown.update(lost)   // as its tab passes each record on
+    }
+    dropsAgain()   // the tab's own attach woke it, and the host was still away
     hidden.letGo()
+    #expect(!shown.attached)
     #expect(shown.endedLabel.stringValue == "Connection lost" && !shown.restartButton.isHidden)
     heal.happened(.wake)
     #expect(try await waitFor { shown.endedLabel.stringValue == "Reconnecting to devbox… (after the Mac woke)" })
     #expect(shown.restartButton.isHidden && shown.heal.tries == 0)
+    var tried = 0, meanwhile: [String] = []
     #expect(
         try await waitFor {
-            if shown.attached { shown.ghostty?.onExit?() }   // each try fails: the host is still away
-            return shown.heal.tries == HostHeal.tries && !shown.attached && shown.heal.due == nil
+            if shown.heal.tries > tried {   // a try went: until the record says how, the bar says it reconnects
+                tried = shown.heal.tries
+                meanwhile.append("\(shown.attached) \(shown.restartButton.isHidden) \(shown.endedLabel.stringValue)")
+                dropsAgain()
+            }
+            return tried == HostHeal.tries && shown.heal.due == nil
         })
+    #expect(meanwhile == Array(repeating: "true true Reconnecting to devbox… (after the Mac woke)", count: 2))
     #expect(shown.endedLabel.stringValue == "Connection lost" && !shown.restartButton.isHidden)
-    #expect(shown.restartButton.title == "Reconnect")
+    #expect(shown.restartButton.title == "Reconnect" && !shown.attached)
     #expect(hidden.heal.tries == 0 && hidden.heal.due == nil && !hidden.attached)
 }
 
