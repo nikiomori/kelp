@@ -14447,7 +14447,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked.",
+      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it).",
       "name" : "session.create",
       "paramStructure" : "by-name",
       "params" : [
@@ -14484,6 +14484,13 @@
         },
         {
           "name" : "cwd",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "cwdOf",
           "required" : false,
           "schema" : {
             "type" : "string"
