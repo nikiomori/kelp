@@ -14,6 +14,10 @@ extension Builtins {
     static func held(_ event: NSEvent? = currentEvent()) -> Bool {
         event?.type == .keyDown && event?.isARepeat == true
     }
+    /// Whether the command at hand came by its ⌘ shortcut, not by its name in a menu or ⇧⌘P (whose ↩ has no ⌘).
+    static func byShortcut(_ event: NSEvent? = currentEvent()) -> Bool {
+        event?.type == .keyDown && event?.modifierFlags.contains(.command) == true
+    }
     /// The event the command at hand came with: tests give their own.
     static var currentEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
 
@@ -36,8 +40,9 @@ extension Builtins {
                 },
                 cmd("terminal.new", "New Terminal", "cmd+t") { if !held() { starter(app)?.newTerminal() } },
                 cmd("terminal.tmux", "Attach to tmux Session…") { app.workbench.showTmuxSessions() },
+                // ⌘D goes along the pane's long side; chosen by its name, it goes right.
                 cmd("terminal.splitRight", "New Terminal to the Right", "cmd+d", keywords: ["split right"]) {
-                    if !held() { app.workbench.splitTerminal(.right) }
+                    if !held() { app.workbench.splitTerminal(byShortcut() ? nil : .right) }
                 },
                 cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d", keywords: ["split down"]) {
                     if !held() { app.workbench.splitTerminal(.down) }

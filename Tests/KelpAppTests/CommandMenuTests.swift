@@ -113,6 +113,39 @@ extension OneAtATime {
         #expect(try await app.get(SessionList()).count == 1)
     }
 
+    /// ⌘D splits the pane along its long side: below in a pane taller than it is wide, else to the right. Chosen by
+    /// its name (the menu, ⇧⌘P), New Terminal to the Right goes right in any pane.
+    @Test(arguments: [
+        (CGSize(width: 600, height: 400), true, "right"), (CGSize(width: 400, height: 400), true, "right"),
+        (CGSize(width: 300, height: 600), true, "down"), (CGSize(width: 300, height: 600), false, "right")
+    ])
+    func commandDSplitsAlongThePanesLongSide(pane: CGSize, byKey: Bool, goes: String) async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig()
+        let app = rig.app, main = MainWindowController(app: rig.app)
+        let was = Builtins.currentEvent
+        defer {
+            Builtins.currentEvent = was
+            withExtendedLifetime(main) {}
+            rig.done()
+        }
+        app.extensions.reload()
+        main.showWorkspace(rig.workspace.id)
+        let area = try #require(main.editors.current)
+        area.layout.add(TabURI.file("\(rig.repo)/a.txt"))
+        let original = try #require(area.layout.focused)
+        area.render()
+        try #require(area.groupViews[original]).frame.size = pane
+        let key = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "d", charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2)
+        Builtins.currentEvent = { byKey ? key : nil }
+        app.extensions.run("terminal.splitRight")
+        try await waitFor { area.layout.allTabs.count == 2 && area.layout.focused != original }
+        let new = try #require(area.layout.focused)
+        #expect(area.layout.root == .split(vertical: goes == "right", children: [.pane(original), .pane(new)]))
+    }
+
     /// Every command the registry has is an item of the menu bar, and every one the menu bar offers now is a row of
     /// ⇧⌘P. A command gets both by being registered, with nothing to add by hand. Show Panel is the one the menu bar
     /// lists another way: once for each panel.
