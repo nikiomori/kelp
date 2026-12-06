@@ -20,6 +20,7 @@ extension GhosttyTerminalView {
     }
 
     private func keyChanged() {
+        followSecureInput()
         guard let surface, let window, window.firstResponder === self else { return }
         ghostty_surface_set_focus(surface, window.isKeyWindow)
     }

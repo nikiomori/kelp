@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import TerminalKit
 import TestSupport
 import Testing
 import WorkbenchKit
@@ -198,6 +199,33 @@ extension OneAtATime {
         #expect(!app.settings[machines] && !ticked(blocks[0]))
         app.settings.set(machines, true)
         #expect(ticked(blocks[0]))
+    }
+
+    /// Edit › Secure Keyboard Entry hides typing in every terminal from other apps, as Terminal's does: ticked while
+    /// it's on, a click flips it, and the terminals follow the setting.
+    @Test func editMenuTurnsSecureKeyboardEntryOnForEveryTerminal() throws {
+        _ = testHome
+        _ = NSApplication.shared
+        let before = NSApp.mainMenu
+        defer { NSApp.mainMenu = before }
+        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app
+        app.extensions.reload()
+        delegate.buildMenu()
+        let edit = try #require(NSApp.mainMenu?.item(withTitle: "Edit")?.submenu)
+        let item = try #require(edit.items.first { $0.title == "Secure Keyboard Entry" })
+        func ticked() -> Bool {
+            _ = (item.target as? NSMenuItemValidation)?.validateMenuItem(item)
+            return item.state == .on
+        }
+        defer {
+            app.settings.set(SettingKeys.secureKeyboardEntry, false)
+            app.themes.applyColors()
+        }
+        #expect(!ticked())
+        _ = (item.target as? NSObject)?.perform(item.action)
+        #expect(app.settings[SettingKeys.secureKeyboardEntry] && ticked())
+        app.themes.applyColors()
+        #expect(SecureInput.always)
     }
 
     /// The commands on what is in front are offered only while it is there: none with no screen, the folder's and the

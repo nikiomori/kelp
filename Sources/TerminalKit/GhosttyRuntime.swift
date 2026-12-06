@@ -51,7 +51,7 @@ final class SurfaceLink {
 public final class GhosttyRuntime {
     public static let shared = GhosttyRuntime()
     private(set) var app: ghostty_app_t?
-    private let surfaces = NSHashTable<GhosttyTerminalView>.weakObjects()
+    let surfaces = NSHashTable<GhosttyTerminalView>.weakObjects()
     /// Set before the first terminal opens; `configure` changes it later.
     static var appearance = TerminalAppearance()
     public private(set) static var started = false

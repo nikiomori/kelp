@@ -335,6 +335,9 @@ extension Store {
         migrator.registerMigration("session.lastReport") { db in   // what its program said last (`Session.lastReport`)
             try db.alter(table: "session") { t in t.add(column: "lastReport", .text) }
         }
+        migrator.registerMigration("session.passwordPrompt") { db in   // `Session.passwordPrompt`
+            try db.alter(table: "session") { t in t.add(column: "passwordPrompt", .boolean) }
+        }
         return migrator
     }
 }
