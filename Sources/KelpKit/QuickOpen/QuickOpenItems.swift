@@ -105,7 +105,7 @@ extension QuickOpen {
                     items.append(
                         Item(
                             kind: "Setting", icon: section.icon, title: title, detail: loc(spec.description ?? ""),
-                            action: { SettingsWindow.show(app, section: section.id) }))
+                            action: { SettingsWindow.show(app, section: section.id, row: spec.key) }))
                     continue
                 }
                 let now = app.settings.value(spec.key)

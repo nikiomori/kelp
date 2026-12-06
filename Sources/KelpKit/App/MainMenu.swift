@@ -83,16 +83,13 @@ extension AppDelegate {
         app.addItem(
             withTitle: "About Kelp", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: "")
-        if let ready = self.app.updates.ready {
-            let model = self.app
+        let model = self.app
+        if let ready = model.updates.ready {
             app.add(String(localized: "Update Kelp to \(ready.version)")) {
                 Task { await model.updates.install(model) }
             }
-        } else if let controller = updater {
-            app.addItem(
-                withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
-                keyEquivalent: ""
-            ).target = controller
+        } else if updater != nil {
+            app.add("Check for Updates…") { model.updates.check() }
         }
         menuBuilder.add(app, "-", "workbench.openSettings", "workbench.openExtensions", "workbench.restartService", "-")
         // The standard application menu: Services, Hide / Hide Others / Show All, Quit.
