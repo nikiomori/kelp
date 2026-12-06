@@ -60,7 +60,7 @@ struct GeneralSettings: View {
             downloads = app.updates.controller?.updater.automaticallyDownloadsUpdates ?? false
         }
         TitledSection("Background") {
-            if BackgroundItem.bundled {
+            if BackgroundItem.rowsShown {
                 Toggle(
                     isOn: Binding(
                         get: { atLogin },

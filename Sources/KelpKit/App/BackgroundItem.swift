@@ -12,6 +12,14 @@ enum BackgroundItem {
     static let label = "dev.kelp.kelpd" + (Bundle.main.bundleIdentifier ?? "").dropFirst("dev.kelp.app".count)
     private static var service: SMAppService { .agent(plistName: label + ".plist") }
     static var bundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    /// Whether Settings › General shows the Background rows that need the bundled app. A debug build's snapshot asks
+    /// for them with KELP_SNAPSHOT_BACKGROUND=1: outside a bundle they only read, and nothing is registered.
+    static var rowsShown: Bool {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["KELP_SNAPSHOT_BACKGROUND"] != nil { return true }
+        #endif
+        return bundled
+    }
 
     /// Registers the item once. If the user turned it off in System Settings, it stays off, and the app says once per
     /// launch what that costs. This runs off the main thread, because each `status` waits for the system while the
@@ -58,7 +66,10 @@ enum LoginItem {
     }
     static var service = Service(
         isOn: { SMAppService.mainApp.status == .enabled },
-        set: { try $0 ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() })
+        set: { on in
+            guard BackgroundItem.bundled else { return }   // a build run from .build is never a login item
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        })
 
     /// Whether Kelp opens at login, read off the main thread, because `status` waits for the system.
     static var isOn: Bool {
