@@ -300,6 +300,11 @@ extension AppDelegate: NSMenuItemValidation {
                 main?.inspectorShown == true
                 ? String(localized: "Hide Inspector") : String(localized: "Show Inspector")
         case "agents.nextNeedingYou": item.title = app.workbench.needingYouTitle
+        case "view.switchAppearance":
+            item.title =
+                app.themes.isDark
+                ? String(localized: "Switch to Light Appearance") : String(localized: "Switch to Dark Appearance")
+            return app.themes.chosen == "auto"
         case "workbench.toggleFocusMode": item.state = main?.inFocusMode == true ? .on : .off
         case "power.keepAwake": item.state = app.settings[SettingKeys.keepAwake] == "always" ? .on : .off
         // Disabled outside a file, so a terminal still gets ⌥Z.
