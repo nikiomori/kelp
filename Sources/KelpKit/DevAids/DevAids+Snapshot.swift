@@ -138,15 +138,15 @@ extension AppDelegate {
             var hit = root.hitTest(root.convert(point, from: nil))
             while let view = hit, !view.acceptsFirstResponder { hit = view.superview }
             if let hit { window.makeFirstResponder(hit) }
-            // KELP_MENU with a right click asks the view under the point for its menu (a table notes the row), lets the
-            // menu's delegate build it, and chooses the item. A synthesized right click shows no menu in an app in the
-            // background.
+            // KELP_MENU with a right click asks the view under the point for its menu (a table notes the row), or the
+            // nearest view around it that has one, lets the menu's delegate build it, and chooses the item. A
+            // synthesized right click shows no menu in an app in the background.
             if right, let title = ProcessInfo.processInfo.environment["KELP_MENU"], let view = hit,
                 let event = NSEvent.mouseEvent(
                     with: .rightMouseDown, location: point, modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                     eventNumber: 0, clickCount: 1, pressure: 1),
-                let menu = view.menu(for: event)
+                let menu = view.rightClickMenu(for: event)
             {
                 menu.delegate?.menuNeedsUpdate?(menu)
                 let index = menu.items.firstIndex { $0.title == title }
@@ -179,6 +179,14 @@ extension NSView {
 }
 
 #if DEBUG
+    extension NSView {
+        /// The menu a right click here shows: this view's own, or the nearest superview's, since a view without one
+        /// passes the click up (a terminal's text has its pane's menu).
+        func rightClickMenu(for event: NSEvent) -> NSMenu? {
+            sequence(first: self, next: \.superview).lazy.compactMap { $0.menu(for: event) }.first
+        }
+    }
+
     extension NSWindow {
         /// KELP_SNAPSHOT_KEY: every window but a panel answers `isKeyWindow` with yes, so what Kelp draws differently
         /// in the window in front (the sidebar's chosen row, the shown profile's plate) shows as the user sees it. A

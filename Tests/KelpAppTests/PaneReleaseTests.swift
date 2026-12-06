@@ -134,6 +134,28 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     }
 }
 
+/// The snapshots' right click (KELP_MENU) gets a terminal's menu as a real right click does: the terminal's own view
+/// has none, so the click goes up to its pane's.
+@MainActor @Test func theRightClickKnobOnATerminalGetsItsPanesMenu() throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    let s = Session(id: "knob", cwd: "/", command: "zsh", agent: Session.shellAgent, status: .idle)
+    app.upsert(s)
+    let pane = PaneView(session: s, app: app)
+    window.contentView?.addSubview(pane)
+    defer { pane.removeFromSuperview() }
+    let terminal = try #require(pane.ghostty)
+    let click = try #require(
+        NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    #expect(terminal.menu(for: click) == nil)
+    let titles = terminal.rightClickMenu(for: click)?.items.map(\.title)
+    #expect(titles?.contains("Paste") == true && titles == pane.menu(for: click)?.items.map(\.title))
+}
+
 /// Reset Terminal follows Clear in a terminal's right-click menu; an agent's has neither. With no terminal in front, the
 /// palette's Reset Terminal is off.
 @MainActor @Test func aTerminalsMenuCanResetIt() throws {
