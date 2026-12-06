@@ -6,6 +6,8 @@ public struct StatusDetector: Sendable {
     public private(set) var status: AgentStatus = .idle
     /// Where `status` came from, for `kelp why`.
     public private(set) var source = "the start"
+    /// Whether `status` is what the program reported itself last (`program`), not a hook's or a guess.
+    public var reported: Bool { source.hasPrefix("reported by") }
     private var lastOutput: Date?
     private var tail = ""
     /// Whether the agent reports its status itself (hooks, OSC 7501, `kelp report`), so that nothing is guessed.

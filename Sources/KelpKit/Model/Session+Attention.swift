@@ -4,9 +4,10 @@ import DesignKit
 
 extension Session {
     /// The status the session's mark shows. A terminal or a command (not an agent) shows as working while a program
-    /// in it reports how far it got, and a terminal shows its long command (`commandMark`).
+    /// in it reports how far it got, a terminal shows its long command (`commandMark`), and an ended session the done
+    /// or failed its program reported last (`lastReport`).
     package var markStatus: AgentStatus {
-        progress != nil && !isAgent ? .working : commandMark ?? status
+        progress != nil && !isAgent ? .working : commandMark ?? lastReport ?? status
     }
     /// What a terminal's long command shows on its tab while the shell runs: working, done or failed.
     var commandMark: AgentStatus? {
