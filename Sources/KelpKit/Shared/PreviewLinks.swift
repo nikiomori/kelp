@@ -76,6 +76,20 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         }
     }
 
+    /// A local link (localhost, 127.0.0.1) opened in a remote project points at its host. Returns `url` with the port
+    /// forwarded to it on this Mac. Any other link, or one in a project on this Mac, comes back unchanged; nil when the
+    /// port can't be forwarded (a banner says why). A terminal's ⌘-click and ⌘P's pasted link both come here.
+    package static func hostLink(_ url: String, in wid: String?, _ app: AppModel) async -> String? {
+        guard let wid, app.worktree(wid).flatMap({ RemoteHost.of($0.path) }) != nil,
+            var components = URLComponents(string: url), ["localhost", "127.0.0.1"].contains(components.host)
+        else { return url }
+        guard let forward = await app.call(PortsForward(worktreeId: wid, port: components.port ?? 80)) else {
+            return nil
+        }
+        components.port = forward.port
+        return components.string
+    }
+
     /// Opens an HTML file Kelp wrote (a page exported to show it at its own width) in the default web browser, as that
     /// browser's page: never by the file's own handler, so nothing else runs it.
     package static func openInBrowser(_ file: URL) {
