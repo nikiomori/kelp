@@ -7,8 +7,8 @@ import Testing
 
 /// Tests that start a terminal take turns: two logins started at once can fail, and Ghostty then prints "failed to launch
 /// the requested command" over what the program shows (it did on CI).
-@MainActor private var terminalTaken = false
-@MainActor private func takeTerminal() async throws {
+@MainActor var terminalTaken = false
+@MainActor func takeTerminal() async throws {
     #expect(try await waitFor(120) { !terminalTaken })
     terminalTaken = true
 }
@@ -44,8 +44,10 @@ import Testing
     closing?.onTitle = { _ in titles += 1 }
     stays.onTitle = { _ in titles += 1 }
     #expect(try await waitFor(15) { titles >= 500 })
-    closing?.removeFromSuperview()
-    closing = nil
+    autoreleasepool {   // gone now, not when the run loop next turns: the wait below is for its surface
+        closing?.removeFromSuperview()
+        closing = nil
+    }
     // A program that went on printing would never let it go.
     #expect(try await waitFor(15) { GhosttyRuntime.shared.retiring == 0 })
     let before = titles
