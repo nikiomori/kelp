@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinRun
 @testable import KelpKit
@@ -254,5 +255,60 @@ extension OneAtATime {
         // Within half a point, as a 1x screen (CI's) places them: 1.5 pt apart there, never overlapping.
         #expect(abs(push.frame.minX - pull.frame.maxX - Metrics.iconGap) <= 0.5, "\(row): \(pull.frame) \(push.frame)")
         #expect(abs(more.frame.minX - push.frame.maxX - Metrics.iconGap) <= 0.5, "\(row): \(push.frame) \(more.frame)")
+    }
+}
+
+/// Terminals that read the same in the window add the folder their shell ran the command in, “npm run dev — web”: not
+/// a lone one, not two in one folder, not a name set by hand, not a name that is the folder, and not two a port already
+/// tells apart. A row is the window's terminals: "name @folder" runs the command it is named after in that folder,
+/// "!name" was named by hand, ":port" is the port its tab shows.
+@Test(
+    arguments: [
+        (["npm run dev @/p/web", "npm run dev @/p/api", "zsh"], ["web", "api", nil]),
+        (["npm run dev @/p/web", "zsh"], [nil, nil]),
+        (["npm run dev @/p/web", "npm run dev @/p/web"], [nil, nil]),
+        (["!npm run dev @/p/web", "npm run dev @/p/api"], [nil, "api"]),
+        (["web", "web"], [nil, nil]),
+        (["npm run dev @/p/web :5173", "npm run dev @/p/api :5174"], [nil, nil]),
+        (["npm run dev @/p/web :5173", "npm run dev @/p/api :5173"], ["web", "api"])
+    ] as [([String], [String?])])
+@MainActor func terminalsThatReadAlikeAddTheirFolders(terminals: [String], folders: [String?]) {
+    var ports: [String: Int] = [:]
+    let sessions = terminals.enumerated().map { i, row in
+        var words = row.split(separator: " ").map(String.init)
+        let port = words.last?.hasPrefix(":") == true ? Int(words.removeLast().dropFirst()) : nil
+        let dir = words.last?.hasPrefix("@") == true ? String(words.removeLast().dropFirst()) : nil
+        let byHand = row.hasPrefix("!")
+        let title = String(words.joined(separator: " ").drop { $0 == "!" })
+        var session = Session(id: "t\(i)", cwd: "/p", command: "zsh", title: title, titleManual: byHand)
+        if let dir { session.shellCommand = ShellCommand(line: byHand ? "vim" : title, started: Date(), dir: dir) }
+        ports[session.id] = port
+        return session
+    }
+    let found = EditorArea.folders(sessions) { ports[$0.id] }
+    #expect(sessions.map { found[$0.id] } == folders)
+}
+
+extension OneAtATime {
+    /// Two terminals running one command in two folders show the folder on their tabs, in any pane of the window.
+    @Test func aTerminalsTabShowsItsFolderBesideANamesake() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()
+        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
+        area.arrangedByHand()
+        let sessions = ["web", "api"].map { folder in
+            var session = Session(
+                id: folder, worktreeId: rig.workspace.id, cwd: rig.repo, command: "zsh", title: "npm run dev")
+            session.shellCommand = ShellCommand(line: "npm run dev", started: Date(), dir: rig.repo + "/" + folder)
+            return session
+        }
+        rig.app.sessions += sessions
+        let tabs = sessions.map { session in
+            area.layout.tab(uri: TabURI.session(session.id)) ?? area.layout.add(TabURI.session(session.id))
+        }
+        let item = area.runLook(.init(id: tabs[1].id, title: "npm run dev", icon: nil, toolTip: nil), tabs[1])
+        #expect(item.title == "npm run dev — api" && item.keepsEnd)
     }
 }
