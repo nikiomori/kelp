@@ -5327,6 +5327,10 @@
             "description" : "The agent that started this one (`kelp session new --agent`). The parent hears how this agent is doing, and ends it when the parent ends.",
             "type" : "string"
           },
+          "passwordPrompt" : {
+            "description" : "True while the program waits for a password: its terminal stopped echoing what is typed, after a prompt that asks for a password or passphrase. The app types into it in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.",
+            "type" : "boolean"
+          },
           "pid" : {
             "type" : "integer"
           },

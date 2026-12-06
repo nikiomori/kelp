@@ -281,6 +281,15 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
             }
         }
     }
+    /// Whether the terminal reads whole lines without echoing them, as at a password prompt (sudo, ssh): its program
+    /// turned echo off and left line editing on. Ghostty reads the same two flags for its own lock.
+    var hidesTyping: Bool {
+        phase.withLock {
+            var mode = termios()
+            guard $0.open, tcgetattr(primaryFD, &mode) == 0 else { return false }
+            return mode.c_lflag & tcflag_t(ECHO) == 0 && mode.c_lflag & tcflag_t(ICANON) != 0
+        }
+    }
     /// Asks the program in front to draw its screen again, as a resize does (SIGWINCH to the foreground's group).
     /// Limit: a program on a host behind ssh gets nothing, as its terminal there keeps its size.
     func redraw() {

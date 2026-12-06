@@ -178,6 +178,7 @@ final class LiveSession: Sendable {
             return String(decoding: whole, as: UTF8.self)
         }
         let heard = state.withLock { hear(chunk, text, &$0) }
+        notePassword(chunk)
         // Disk, off the lock: a slow disk or the trim (a megabyte read back) doesn't hold up typing, attaching or status.
         do { try log?.write(contentsOf: chunk) } catch {   // fails per chunk; logged the first time only
             if !logFailed.withLock({

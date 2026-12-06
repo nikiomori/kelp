@@ -32,6 +32,7 @@ final class PaneView: NSView {
     /// The card that also sits over the bottom of the terminal, made the first time this agent asks to change a
     /// database (`DatabaseAskCard`).
     private var askCard: DatabaseAskCard?
+    var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
     /// Whether `kelp attach` still streams, and which daemon it streams from (the value of `AppModel.connections` when
     /// it started).
     private var attached = true
@@ -67,6 +68,7 @@ final class PaneView: NSView {
         attached = !session.interrupted
         buildTerminal(session, session.interrupted ? Self.replay(session) : nil)
         commands.onClosed = { [weak self] in self?.focus() }
+        followPassword()
         registerForDraggedTypes([.fileURL, .png, .tiff, .string])
         update(session)
         track(owner: self) { [app] in
@@ -120,6 +122,7 @@ final class PaneView: NSView {
     private func buildTerminal(_ session: Session, _ shown: GhosttyTerminalView? = nil) {
         let id = session.id, terminal = shown ?? Self.terminal(session)
         ghostty = terminal
+        terminal.hidesTyping = app.session(id)?.passwordPrompt == true
         terminal.translatesAutoresizingMaskIntoConstraints = false
         addSubview(terminal, positioned: .below, relativeTo: nil)
         NSLayoutConstraint.activate([

@@ -88,6 +88,8 @@ public enum SettingKeys {
     public static let cleanCopy = Setting("terminal.cleanCopy", true)
     public static let useGhosttyConfig = Setting("terminal.useGhosttyConfig", false)
     public static let tmux = Setting("terminal.tmux", false)
+    /// Edit › Secure Keyboard Entry: typing in every terminal is hidden from other apps, not only at a password prompt.
+    public static let secureKeyboardEntry = Setting("terminal.secureKeyboardEntry", false)
 
     // Editor
     public static let editorFontFamily = Setting("editor.fontFamily", "")
