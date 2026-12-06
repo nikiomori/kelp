@@ -300,14 +300,6 @@ extension PhoneBridge {
                 .sorted { ($0.name, $0.id) < ($1.name, $1.id) })
     }
 
-    /// A paired phone as Settings › Phone lists it: connected while it holds an event stream, and when it last called.
-    func phone(_ id: String, _ kept: PhoneKept) -> PairedPhone {
-        PairedPhone(
-            id: id, name: kept.name, push: devices[id]?.push != nil,
-            connected: streams.values.contains { $0.device == id },
-            used: PhoneDevice.time(max(devices[id]?.last ?? 0, kept.last)))
-    }
-
     /// Makes a pairing link that carries a key for one phone, good for ten minutes. The phone that seals its "pair"
     /// call with that key keeps the key.
     func pair() throws -> PhoneState {
