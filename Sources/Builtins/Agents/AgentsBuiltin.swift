@@ -131,6 +131,11 @@ extension CommandsEvent: Pushed {
     let terminal: @MainActor () -> GhosttyTerminalView? = { pane()?.ghostty }
     return [
         .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },
+        // ⌘Y, as in the Finder: Quick Look on the path under the pointer, in an agent's pane as in a shell's.
+        .front(
+            id: "terminal.quickLook", title: "Quick Look", key: "cmd+y",
+            target: { (app.workbench.focusedContent as? SessionTab)?.pane }
+        ) { $0.quickLookUnderPointer() },
         .front(id: "terminal.previousPrompt", title: "Previous Prompt", key: "cmd+up", target: terminal) {
             $0.perform(action: "jump_to_prompt:-1")
         },

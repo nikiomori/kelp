@@ -85,21 +85,31 @@ extension TerminalPaths {
     /// folder (a test's screenshot in /tmp) is copied to this Mac first, and its tab shows the copy. Hovering never
     /// previews such a path, because the preview reads the file on this Mac.
     static func openOnHost(_ token: String, cwd: String, workspace: String?, in app: AppModel) -> Bool {
+        fileOnHost(token, cwd: cwd, workspace: workspace, in: app) { app.workbench.open(TabURI.file($0, line: $1)) }
+    }
+
+    /// Finds the file `token` names in a remote project's terminal and gives `then` its path on this Mac and its line:
+    /// the project's file by its path in the project's folder here, once the project's file list has it, or a file
+    /// elsewhere on the host, copied here. Returns false when `token` names no file on a host; a banner says when the
+    /// host hasn't it.
+    static func fileOnHost(
+        _ token: String, cwd: String, workspace: String?, in app: AppModel,
+        then: @escaping @MainActor (String, Int?) async -> Void
+    ) -> Bool {
         guard let workspace, let remote = host(cwd) else { return false }
         guard let (path, line) = onHost(token, root: remote.path) else {
             guard let (path, line) = elsewhere(token) else { return false }
             Task {
                 guard let copy = await app.call(FilesFetch(path: path, worktreeId: workspace)) else { return }
-                app.workbench.open(TabURI.file(copy, line: line))
+                await then(copy, line)
             }
             return true
         }
-        let uri = TabURI.file(cwd + "/" + path, line: line)
         Task {
             guard await app.quiet(FilesList(id: workspace))?.contains(path) == true else {
                 return Banner.show(String(localized: "No file “\(path)” in \(remote.host):\(remote.path)."))
             }
-            app.workbench.open(uri)
+            await then(cwd + "/" + path, line)
         }
         return true
     }
