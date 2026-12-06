@@ -83,6 +83,7 @@ final class SessionTab: TabContent {
             Task { await app.call(SessionKill(id: sid)) }
             return true
         }
+        guard !app.workbench.closingTogether.contains(sid) else { return true }   // one banner says it for all
         let name = app.catalog.displayName(session)
         let text =
             session.isAgent && session.status == .working
