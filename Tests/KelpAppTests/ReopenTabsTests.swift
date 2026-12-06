@@ -308,10 +308,11 @@ extension OneAtATime {
         uris.forEach { area.open($0) }
         #expect(area.layout.allTabs.map(\.uri) == uris)
         let kept = try #require(area.layout.tab(uri: uris[2])?.id)
+        let earlier = banners()   // a banner goes to the main window, or else the first one on screen
         let back = await area.closeTogether(area.tabs(beside: kept))
         #expect(area.layout.allTabs.map(\.uri) == [uris[2]])
         #expect(back.map(\.uri) == [uris[3], uris[1], uris[0]])   // the last closed first
-        #expect(banners(in: window) == ["Closed 3 tabs: \(back[2].title), a.txt and 1 more."])
+        #expect(banners().filter { !earlier.contains($0) } == ["Closed 3 tabs: \(back[2].title), a.txt and 1 more."])
         for s in sessions { #expect(rig.app.onHold[s.id] != nil && kill(s.pid, 0) == 0) }
         await area.reopenInPlace(back)
         #expect(area.layout.allTabs.map(\.uri) == uris)
@@ -319,10 +320,11 @@ extension OneAtATime {
     }
 }
 
-/// The banners standing in a window, by their text.
-@MainActor private func banners(in window: NSWindow) -> [String] {
+/// The banners standing in the app's windows, by their text.
+@MainActor private func banners() -> [String] {
     func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-    return all(window.contentView ?? NSView()).filter { String(describing: type(of: $0)) == "BannerCard" }.map {
+    let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
+    return views.filter { String(describing: type(of: $0)) == "BannerCard" }.map {
         all($0).compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: " ")
     }
 }
