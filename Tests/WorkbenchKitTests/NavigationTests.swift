@@ -70,7 +70,11 @@ private func twoPanes() throws -> (WorkspaceLayout, left: String, right: String,
     #expect(Layout.nearestPane(from: me, among: panes, toward: .minX) == "left")   // touching counts, the farther one doesn't
     #expect(Layout.nearestPane(from: me, among: panes, toward: .maxX) == "right")
     #expect(Layout.nearestPane(from: me, among: panes, toward: .maxY) == "above")   // y grows upward
-    #expect(Layout.nearestPane(from: me, among: panes, toward: .minY) == nil)   // nothing below: the caller beeps
+    #expect(Layout.nearestPane(from: me, among: panes, toward: .minY) == "above")   // nothing below: round to the top
+    let only = { (ids: [String]) in panes.filter { ids.contains($0.key) } }
+    #expect(Layout.nearestPane(from: me, among: only(["left", "far"]), toward: .maxX) == "far")   // round: the leftmost
+    #expect(Layout.nearestPane(from: me, among: only(["right"]), toward: .minX) == "right")   // two panes: one key flips
+    #expect(Layout.nearestPane(from: me, among: only(["diagonal"]), toward: .minX) == nil)   // none in line: a beep
     #expect(
         Layout.nearestPane(
             from: me,
