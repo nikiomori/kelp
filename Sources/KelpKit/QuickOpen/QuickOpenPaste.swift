@@ -75,6 +75,7 @@ extension QuickOpen {
 
     /// The rows for a pasted address. Each starts what the app already does: the pull request's tab, the Browser, Add
     /// Project, the Open over SSH sheet; the second row, and ⌘↩ on the first, the default browser or the Finder.
+    /// A local link in a project on a host opens the host's page.
     func pastedRows(_ pasted: Pasted) async -> [Item] {
         let app = self.app
         switch pasted {
@@ -93,7 +94,7 @@ extension QuickOpen {
             return paired(
                 Item(
                     kind: "Link", icon: "safari", title: String(localized: "Open Link"), detail: url.host() ?? "",
-                    action: { PreviewLinks.open(url, in: app) }),
+                    action: reaching(url) { PreviewLinks.open($0, in: app) }),
                 outside(url))
         case .folder(let path):
             let name = (path as NSString).lastPathComponent, real = Paths.real(path) ?? path
@@ -133,7 +134,19 @@ extension QuickOpen {
     private func outside(_ url: URL) -> Item {
         Item(
             kind: "Link", icon: "safari", title: String(localized: "Open in Browser"), detail: url.host() ?? "",
-            action: { PreviewLinks.openOutside(url) })
+            action: reaching(url, then: PreviewLinks.openOutside))
+    }
+
+    /// Opens `url` with `open` as this Mac reaches it: a local page of a project on a host through its forwarded port,
+    /// as a ⌘-click in its terminal does (`PreviewLinks.hostLink`).
+    private func reaching(_ url: URL, then open: @escaping @MainActor (URL) -> Void) -> () -> Void {
+        let app = app, wid = app.workbench.workspaceId
+        return {
+            Task {
+                guard let here = await PreviewLinks.hostLink(url.absoluteString, in: wid, app) else { return }
+                URL(string: here).map(open)
+            }
+        }
     }
 
     /// The project whose repository's page is `page`: one whose pull requests were read from there, or else the first

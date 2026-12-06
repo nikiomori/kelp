@@ -1,7 +1,9 @@
 import AppKit
 import Core
+import Foundation
 import TestSupport
 import Testing
+import os
 
 @testable import KelpApp
 @testable import KelpKit
@@ -126,6 +128,79 @@ func aPastedAddressIsRecognised(text: String, pasted: QuickOpen.Pasted?) {
     #expect(
         await shown(folder).first == "Add Project “\(name)” | \((folder as NSString).abbreviatingWithTildeInPath) | ↩")
     #expect(await shown("nik@devbox") == ["Open “devbox” over SSH… | as nik | ↩"])
+}
+
+/// A local link opened in a project on a host is the host's page: its port comes here first (`ports.forward`) and the
+/// link opens at the port it has here, from ⌘P's pasted link as from a ⌘-click in the terminal. Another site, and any
+/// link in a project on this Mac, opens as it is, and nothing is asked.
+@MainActor
+@Test(arguments: [
+    ("http://localhost:5173/a?b=1", true, "http://localhost:49152/a?b=1"),
+    ("http://127.0.0.1:8080/", true, "http://127.0.0.1:49152/"),
+    ("https://example.com/", true, "https://example.com/"),
+    ("http://localhost:5173/", false, "http://localhost:5173/")
+])
+func aLocalLinkInAHostsProjectOpensThroughItsPort(link: String, onHost: Bool, opens: String) async throws {
+    _ = NSApplication.shared   // what a banner shows on
+    let daemon = try Forwarder()
+    defer { daemon.close() }
+    let folder = URL(fileURLWithPath: Paths.root.path).appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    if onHost {
+        try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+            .write(to: folder.appendingPathComponent(RemoteHost.marker))
+    }
+    let app = AppModel(builtins: []), client = try RPCClient(socket: daemon.path)
+    defer { client.close() }
+    app.daemon.use(client)
+    app.worktrees = [Worktree(id: "w1", repoId: "r1", branch: "main", path: folder.path)]
+    app.workbench.workspaceId = "w1"
+    let port = URLComponents(string: link)?.port ?? 80
+    let asks = opens == link ? [] : [port]
+
+    #expect(await PreviewLinks.hostLink(link, in: "w1", app) == opens)
+    #expect(daemon.asked.withLock { $0 } == asks)
+    // ⌘P's Open Link (the Browser tab, of which there is none here) brings the port the same way.
+    let rows = await QuickOpen(app: app).pastedRows(.link(try #require(URL(string: link))))
+    let open = try #require(rows.first)
+    #expect(open.title == "Open Link")
+    open.action()
+    #expect(try await waitFor { daemon.asked.withLock { $0 } == asks + asks })
+    await mainActorTurns()
+    #expect(daemon.asked.withLock { $0 } == asks + asks)
+}
+
+/// A daemon that brings every port asked for (`ports.forward`) to 49152 here, and notes the ports asked.
+private final class Forwarder: Sendable {
+    let path = tmp().path + "/kelp-fwd-\(getpid()).sock", server: Int32
+    let asked = OSAllocatedUnfairLock<[Int]>(initialState: [])
+
+    init() throws {
+        server = try Unix.listen(path)
+        let (server, asked) = (server, asked)
+        Thread.detachNewThread {   // until the app's client hangs up (the test's end)
+            let fd = accept(server, nil, nil)
+            defer { Darwin.close(fd) }
+            var lines = LineBuffer(), buf = [UInt8](repeating: 0, count: 65536)
+            while case let n = read(fd, &buf, buf.count), n > 0 {
+                for line in lines.append(Data(buf[0..<n])) {
+                    guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                        let id = m["id"] as? Int, m["method"] as? String == PortsForward.name,
+                        let port = (m["params"] as? [String: Any])?["port"] as? Int
+                    else { continue }
+                    asked.withLock { $0.append(port) }
+                    let reply = #"{"jsonrpc":"2.0","id":\#(id),"result":{"port":49152}}"# + "\n"
+                    _ = Unix.writeAll(fd, Data(reply.utf8))
+                }
+            }
+        }
+    }
+
+    func close() {
+        Darwin.close(server)
+        unlink(path)
+    }
 }
 
 /// A bare word that is a Host in ~/.ssh/config puts its SSH row first and keeps what the word finds below it ("devbox"
