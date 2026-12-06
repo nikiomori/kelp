@@ -568,6 +568,8 @@ let reaching = false;   // paired, but the Mac hasn't answered since launch
 const again = () => { if (paired || reaching) { delay = 1000; sync(); } };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') again(); });
 addEventListener('online', again);
+// The network went: say so at once; a stream on a dead Wi-Fi can stay silent until TCP gives up.
+addEventListener('offline', () => { if (paired || reaching) lost(new TypeError('offline')); });
 
 // ---- answers
 

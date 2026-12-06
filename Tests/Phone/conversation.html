@@ -277,6 +277,14 @@ async function run() {
   for (let i = 0; i < 20 && stripText.textContent !== macOff; i++) await settle();
   check(stripText.textContent === macOff, 'A page whose address answers while its Mac does not: the Mac is off');
   await retryNow();
+  onLine = false;
+  dispatchEvent(new Event('offline'));
+  check(!strip.hidden && stripText.textContent === phoneOff, 'A phone that loses its network should say so at once');
+  onLine = true;
+  const dropped = window.stream;
+  dispatchEvent(new Event('online'));
+  for (let i = 0; i < 100 && (window.stream === dropped || !strip.hidden); i++) await settle();
+  check(window.stream !== dropped && strip.hidden, 'Back on the network, it connects again at once');
 
   // Detail read failures on a settled chat.
   const settled = { ...codex, id: 'settled', status: 'done' };
