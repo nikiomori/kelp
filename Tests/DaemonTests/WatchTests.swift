@@ -534,9 +534,13 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     let heard = Heard()
     heard.listen(c)
     c.notify(WatchStart(.artifacts, workspace.id))   // the panel shows: its list asks the host
-    #expect(try await waitFor(10) { heard.events(ArtifactsEvent.self).last?.items.map(\.title) == ["Files", "Plan"] })
+    // Required, not expected: the lines below index the list, and a late watch would trap the whole run there.
+    let listed = try await waitFor(10) {
+        heard.events(ArtifactsEvent.self).last?.items.map(\.title) == ["Files", "Plan"]
+    }
+    try #require(listed)
     var items = Artifacts.items(root: workspace.path)
-    #expect(items.map(\.url) == [files, plan])
+    try #require(items.map(\.url) == [files, plan])
     #expect(items.allSatisfy { $0.session == session.id })
     #expect(items[1].created == (try Date("2026-11-13T10:00:07Z", strategy: .iso8601)).timeIntervalSince1970)
     #expect(items[0].preview == nil, "its file is on the host: /etc/hosts here is another file")
@@ -557,7 +561,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     d.sessions.keepArtifactVersions(session: session.id, worktree: workspace.id, prompt: "again")
     #expect(try await waitFor(10) { reads() > before })   // that read, too
     items = Artifacts.items(root: workspace.path)
-    #expect(items.count == 2 && items[0].url == plan)
+    try #require(items.count == 2 && items[0].url == plan)
     #expect(try String(contentsOfFile: try #require(items[0].preview), encoding: .utf8) == "<p>one one</p>")
     _ = try await c.call(SessionKill(id: session.id))   // its tmux session on the "host" ends with it
 }
