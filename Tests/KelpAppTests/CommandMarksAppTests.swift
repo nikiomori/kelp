@@ -41,17 +41,21 @@ func aTerminalsTabShowsItsCommand(session: Session, mark: AgentStatus?, words: S
 }
 
 /// An ended command's tab keeps the done or failed its program reported last, red and ringed while unread when it
-/// failed; its own failed exit code marks it failed first.
+/// failed; its own failed exit code, or a crash, marks it failed first. A signal that stops it (⌃C) doesn't, nor does a
+/// terminal's last command.
 @MainActor
 @Test(arguments: [
-    (AgentStatus?.none, 0, AgentStatus.exited),
-    (.done, 0, .done),
-    (.error, 0, .error),
-    (.done, 2, .error),
-    (nil, 2, .error)
+    (Session.customAgent, AgentStatus?.none, 0, AgentStatus?.some(.exited)),
+    (Session.customAgent, .done, 0, .done),
+    (Session.customAgent, .error, 0, .error),
+    (Session.customAgent, .done, 2, .error),
+    (Session.customAgent, nil, 2, .error),
+    (Session.customAgent, nil, 139, .error),   // a segmentation fault
+    (Session.customAgent, nil, 130, .exited),   // ⌃C
+    (Session.shellAgent, nil, 1, nil)
 ])
-func anEndedCommandsTabKeepsItsLastReport(report: AgentStatus?, code: Int, mark: AgentStatus) {
-    var s = Session(cwd: "/", command: "make test", agent: Session.customAgent, status: .exited, unread: true)
+func anEndedCommandsTabKeepsItsLastReport(agent: String, report: AgentStatus?, code: Int, mark: AgentStatus?) {
+    var s = Session(cwd: "/", command: "make test", agent: agent, status: .exited, unread: true)
     s.exitCode = code
     s.lastReport = report
     let badge = TabBadge.of(s, meter: nil)

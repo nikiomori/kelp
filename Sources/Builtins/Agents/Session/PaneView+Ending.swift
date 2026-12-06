@@ -7,13 +7,15 @@ extension PaneView {
     /// "Ended" for code 0, "Exited with code 2", "Crashed: segmentation fault" for a signal that crashes a program, and
     /// "Stopped" for any other signal (Stop or closing it from Kelp, ⌃C). "Session ended" when the code isn't known.
     /// Limit: a program that exits with 129 or more by itself reads as crashed or stopped, as in `endedWithError`.
+    /// "Ended" and "Stopped" have keys of their own, so that each agrees with "session" where words have a gender.
     static func endingWords(exitCode: Int?) -> String {
         switch exitCode {
         case nil: String(localized: "Session ended")
-        case 0?: String(localized: "Ended")
+        case 0?: String(localized: "Ended (session)", defaultValue: "Ended")
         case let code? where code <= 128: String(localized: "Exited with code \(code)")
         case let code?:
-            crash(Int32(code - 128)).map { String(localized: "Crashed: \($0)") } ?? String(localized: "Stopped")
+            crash(Int32(code - 128)).map { String(localized: "Crashed: \($0)") }
+                ?? String(localized: "Stopped (session)", defaultValue: "Stopped")
         }
     }
 

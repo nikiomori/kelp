@@ -5309,7 +5309,7 @@
           },
           "lastReport" : {
             "$ref" : "#/components/schemas/AgentStatus",
-            "description" : "The done or failed its program reported last, which its mark keeps once it has ended. nil while it runs, and when the last it said was neither."
+            "description" : "The done or failed its program reported last itself (OSC 7501, `kelp report`), which its mark keeps once it has ended. nil while it runs, and when its last state was neither or came from an agent's hooks."
           },
           "limitHit" : {
             "$ref" : "#/components/schemas/LimitHit",

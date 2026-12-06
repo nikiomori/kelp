@@ -257,7 +257,10 @@ final class LiveSession: Sendable {
             st.ended = true
             st.commandDue = nil
             if st.record.status == .paused { return }
-            st.record.lastReport = [.done, .error].contains(st.record.status) ? st.record.status : nil   // it stays
+            // Only a program's own report outlives it. A hooked agent's reports are its hooks, and from tmux on a host
+            // only an agent's hooks get through (`Hooks.hostSettingsJSON`).
+            let own = st.detector.reported && !st.hooked && st.record.tmux == nil
+            st.record.lastReport = own && [.done, .error].contains(st.record.status) ? st.record.status : nil
             st.detector.exited()
             let exitCode = (code & 0x7f) == 0 ? (code >> 8) & 0xff : 0   // killed by a signal (closed, stopped) isn't a failure
             if exitCode != 0, !st.record.isTerminal, st.record.lastReport != .error {   // the program's own words stay
