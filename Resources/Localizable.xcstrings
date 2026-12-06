@@ -153944,6 +153944,108 @@
           }
         }
       }
+    },
+    "Open Kelp at login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать Kelp при входе"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp bei der Anmeldung öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Kelp al iniciar sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン時にKelpを開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录时打开 Kelp"
+          }
+        }
+      }
+    },
+    "After a restart, banners and the Dock say at once when an agent needs you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После перезагрузки баннеры и Dock сразу скажут, когда агенту нужны вы."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einem Neustart melden Banner und Dock sofort, wenn ein Agent Sie braucht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras reiniciar, los avisos y el Dock dicen al momento cuándo un agente te necesita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再起動後も、エージェントが対応を求めるとすぐにバナーとDockで知らせます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启后，智能体需要你时，横幅和程序坞会立即提示。"
+          }
+        }
+      }
+    },
+    "Login Items didn’t take the change: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Объекты входа» не приняли изменение: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Anmeldeobjekte“ hat die Änderung nicht übernommen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ítems de inicio no aceptó el cambio: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン項目に変更を反映できませんでした: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“登录项”未接受此更改：%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
