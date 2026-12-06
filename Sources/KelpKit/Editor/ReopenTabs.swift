@@ -71,6 +71,55 @@ extension EditorArea {
         }
     }
 
+    /// Closes several tabs one after another (Close Other Tabs, Close Tabs to the Right), so a tab that asks first asks
+    /// alone. Sessions among them make one banner instead of one each: it names what went, and its Undo brings every
+    /// tab back in its place.
+    func closeTabs(_ gone: [TabRef]) { Task { await closeTogether(gone) } }
+
+    /// Closes the tabs and returns what one Undo brings back, the last closed first: files and pages, and sessions held
+    /// for the minute (`AgentActions.hold`), each still running.
+    @discardableResult
+    func closeTogether(_ gone: [TabRef]) async -> [ClosedTab] {
+        let before = app.workbench.closedTabs.all
+        let sessions =
+            gone.count < 2 ? [] : Set(gone.map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body))
+        app.workbench.closingTogether.formUnion(sessions)
+        for tab in gone { await closeTabAsking(tab.id) }
+        app.workbench.closingTogether.subtract(sessions)
+        let back = app.workbench.closedTabs.all.filter { closedTab in
+            guard !before.contains(closedTab), closedTab.workspace == workspaceId else { return false }
+            return TabURI.scheme(closedTab.uri) != "session" || app.onHold[TabURI.body(closedTab.uri)] != nil
+        }
+        guard back.contains(where: { sessions.contains(TabURI.body($0.uri)) }) else { return back }
+        Banner.show(
+            Self.closedWords(back.reversed().map(\.title)),
+            action: (String(localized: "Undo"), { [app] in app.workbench.undoClose(back) }))
+        return back
+    }
+
+    /// The banner of tabs closed together: “Closed 4 tabs: npm run dev, zsh and 2 more.”
+    static func closedWords(_ names: [String]) -> String {
+        switch names.count {
+        case ..<2: String(localized: "Closed “\(names.first ?? "")”.")
+        case 2: String(localized: "Closed \(names.count) tabs: \(names[0]) and \(names[1]).")
+        default: String(localized: "Closed \(names.count) tabs: \(names[0]), \(names[1]) and \(names.count - 2) more.")
+        }
+    }
+
+    /// Brings tabs closed together back, the last closed first so each takes the slot it had: a held session the same
+    /// process, once the daemon gave it back.
+    func reopenInPlace(_ tabs: [ClosedTab]) async {
+        for closedTab in tabs {
+            let sid = TabURI.body(closedTab.uri)
+            if TabURI.scheme(closedTab.uri) == "session", app.onHold[sid] != nil, await AgentActions(app).unhold(sid) {
+                closed.remove(sid)
+                place(closedTab)
+            } else {
+                reopen(closedTab)
+            }
+        }
+    }
+
     /// Puts the closed tab back in its old pane and slot, unless that pane closed with its last tab.
     private func place(_ closedTab: ClosedTab) {
         let group = closedTab.group.flatMap { layout.groups[$0] == nil ? nil : $0 }
@@ -96,6 +145,14 @@ extension Workbench {
     package func undoClose(session sid: String) {
         guard let closedTab = reopenableTabs.first(where: { $0.uri == TabURI.session(sid) }) else { return }
         reopen(closedTab)
+    }
+
+    /// Undo on the banner of tabs closed together (`EditorArea.closeTogether`): they all come back in their places.
+    func undoClose(_ tabs: [ClosedTab]) {
+        guard let workspace = tabs.first?.workspace else { return }
+        tabs.forEach { closedTabs.forget($0) }
+        if workspace != workspaceId { show(workspace: workspace) }
+        Task { await editor?.reopenInPlace(tabs) }
     }
 
     /// The tab ⇧⌘T brings back: the last one closed in the workspace on screen.

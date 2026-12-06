@@ -242,7 +242,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: closing a session's tab holds it for Undo (`AgentActions.hold`), and the banner's Undo brings the tab back
     // (`Workbench.undoClose`).
     // +1: whether a host has tmux (`AgentAvailability.tmux(on:)`), which its card says when it hasn't.
-    #expect(declared == 449, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: tabs closed together make one banner (`Workbench.closingTogether`), so a session's tab leaves out its own.
+    #expect(declared == 450, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
