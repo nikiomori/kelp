@@ -5307,6 +5307,10 @@
             "description" : "The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a project moved to another profile keeps its running sessions on the old one until they end. nil means the default profile.",
             "type" : "string"
           },
+          "lastReport" : {
+            "$ref" : "#/components/schemas/AgentStatus",
+            "description" : "The done or failed its program reported last itself (OSC 7501, `kelp report`), which its mark keeps once it has ended. nil while it runs, and when its last state was neither or came from an agent's hooks."
+          },
           "limitHit" : {
             "$ref" : "#/components/schemas/LimitHit",
             "description" : "The plan limit that stopped the agent. It goes back to nil once the agent does anything else."
@@ -14443,7 +14447,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked.",
+      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it).",
       "name" : "session.create",
       "paramStructure" : "by-name",
       "params" : [
@@ -14480,6 +14484,13 @@
         },
         {
           "name" : "cwd",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "cwdOf",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -15176,7 +15187,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns the last `bytes` the session printed, as text.",
+      "description" : "Returns the last `bytes` the session printed, as text. With `screen`, what its screen shows now instead, as text: for a full-screen program, whose printed tail is mostly cursor moves.",
       "name" : "session.read",
       "paramStructure" : "by-name",
       "params" : [
@@ -15192,6 +15203,13 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "screen",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],

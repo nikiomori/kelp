@@ -26,14 +26,15 @@ public protocol LaunchOptions {
 /// that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of
 /// the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`).
 /// `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`);
-/// a session in a project starts under the project's, whatever is asked.
+/// a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in
+/// the folder its shell is in, when that's inside the workspace (a terminal opened from it).
 public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public static let name = "session.create"
     public typealias Result = Session
     public var cwd: String?, worktreeId: String?, agent: String?, command: String?, tmux: String?, parent: String?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?, role: SessionRole?, env: [String: String]?, args: [String]?
-    public var kelpProfile: String?
+    public var kelpProfile: String?, cwdOf: String?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
         tmux: String? = nil, model: String? = nil, prompt: String? = nil, title: String? = nil,

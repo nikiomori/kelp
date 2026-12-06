@@ -4,6 +4,9 @@ import Foundation
 
 /// What a terminal's shell tells through Kelp's integration (`ShellIntegration`): its marks, and programs' ways back.
 extension LiveSession {
+    /// The folder the shell was in at its last prompt (Kelp's marks); nil for a shell without them, or another program.
+    var shellFolder: String? { state.withLock { $0.shellFolder } }
+
     /// Takes the terminal's tag and token from the environment its shell started with.
     func useShellKeys(_ env: [String: String]) {
         state.withLock {

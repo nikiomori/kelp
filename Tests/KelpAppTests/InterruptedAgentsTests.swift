@@ -93,3 +93,17 @@ func anEndedTerminalsTabStaysAtLaunchOnlyToRunAgain(cut: Bool, kept: Bool) {
     #expect(PaneView.endedWords(ended) == nil)
     #expect(PaneView.booted().map { $0 < Date() } == true)
 }
+
+/// The bar under an ended session says how it ended, by its exit code: by itself, with an error, crashed by a signal,
+/// or stopped by any other (Stop, closing it, ⌃C). A session ended who knows how says only that.
+@MainActor
+@Test(arguments: [
+    (Int?.some(0), "Ended"), (2, "Exited with code 2"), (128, "Exited with code 128"),
+    (139, "Crashed: segmentation fault"), (138, "Crashed: bus error"), (134, "Crashed: abort"),
+    (133, "Crashed: trace trap"), (132, "Crashed: illegal hardware instruction"),
+    (136, "Crashed: floating point exception"), (130, "Stopped"), (129, "Stopped"), (137, "Stopped"),
+    (143, "Stopped"), (nil, "Session ended")
+])
+func theEndedBarSaysHowItEnded(code: Int?, words: String) {
+    #expect(PaneView.endingWords(exitCode: code) == words)
+}

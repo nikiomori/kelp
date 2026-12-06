@@ -145,6 +145,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var progress: Int?
     /// How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.
     public var exitCode: Int?
+    /// The done or failed its program reported last itself (OSC 7501, `kelp report`), which its mark keeps once it has
+    /// ended. nil while it runs, and when its last state was neither or came from an agent's hooks.
+    public var lastReport: AgentStatus?
     /// The account profile the session started with (Settings › Accounts). nil means the agent's own default login. It
     /// is kept so that a woken or restarted session comes back on the same account.
     public var profile: String?
@@ -342,12 +345,15 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// outlives the ssh that showed it (exit 255 means the connection dropped) and its tmux client (exit 1 means it was
     /// killed). tmux exits 0 when the tmux session itself ended.
     public var connectionLost: Bool { status == .exited && tmux != nil && (exitCode ?? 0) != 0 }
-    /// True when the session's program ended by itself with an error (exit code 1–127). A code of 128 and up means a
-    /// signal stopped it, as closing or Stop does. A terminal's exit code is its last command's, so it does not mean
-    /// the terminal failed. Limit: a program that exits with 128 or more by itself reads as stopped.
+    /// True when the session's program ended by itself with an error (exit code 1–127), or a signal crashed it (128
+    /// plus a segmentation fault, an abort…, the bar's "Crashed"). Any other signal stopped it, as closing, Stop or ⌃C
+    /// do. A terminal's exit code is its last command's, so it does not mean the terminal failed. Limit: a program
+    /// that exits with 128 or more by itself reads as crashed or stopped.
     public var endedWithError: Bool {
-        status == .exited && !isTerminal && (1...127).contains(exitCode ?? 0)
+        guard status == .exited, !isTerminal, let code = exitCode else { return false }
+        return (1...127).contains(code) || Self.crashSignals.contains(Int32(clamping: code - 128))
     }
+    private static let crashSignals = [SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP]
 }
 
 extension [Session] {

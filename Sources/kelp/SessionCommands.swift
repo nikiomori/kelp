@@ -56,11 +56,12 @@ extension Main {
             _ = try await c.call(
                 SessionReport(id: id, state: state, message: msg.isEmpty ? nil : msg, progress: progress, kind: kind))
         case ("terminal", "read"):
+            let screen = has("--screen")   // first, so it isn't read as the session
             show(
                 try await c.call(
                     SessionRead(
                         id: try await session(c, args.first ?? ""),
-                        bytes: args.dropFirst().first.flatMap(Int.init) ?? 8192)))
+                        bytes: args.dropFirst().first.flatMap(Int.init) ?? 8192, screen: screen ? true : nil)))
         case ("terminal", "send"):
             let enter = !has("--no-enter")
             guard args.count >= 2 else { fail("terminal send <session> <text>") }
