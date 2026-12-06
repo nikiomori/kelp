@@ -23,11 +23,11 @@ extension PaneView {
     }
 
     /// Opens a link ⌘-clicked in the terminal. Local pages open as a browser tab and other pages in the default
-    /// browser, and ⌥ swaps the two. Files open as a tab, with ⌥ or without. Nothing else opens, because a program
-    /// prints these links (OSC 8 can hide the target behind any text), and an app, a .command file or another app's
-    /// scheme would run. A link without a scheme is a path from `cwd`, or from another project
-    /// (`TerminalPaths.resolve`). Such a path is one Ghostty found in the text ("banner/x.html"), or an agent's
-    /// Markdown link to its own file.
+    /// browser, and ⌥ swaps the two. Files open as a tab, with ⌥ or without. Another app's link opens once the user
+    /// says so (`PreviewLinks.openInApp`). Nothing else opens, because a program prints these links (OSC 8 can hide the
+    /// target behind any text), and an app or a .command file would run. A link without a scheme is a path from
+    /// `cwd`, or from another project (`TerminalPaths.resolve`). Such a path is one Ghostty found in the text
+    /// ("banner/x.html"), or an agent's Markdown link to its own file.
     static func openLink(_ url: URL, cwd: String, elsewhere: [String], workspace wid: String? = nil, in app: AppModel) {
         if url.scheme == nil {
             let path = url.path(percentEncoded: false)
@@ -63,7 +63,8 @@ extension PaneView {
                 }
             }
         case .file(let path): app.workbench.open(TabURI.file(path), split: .right)
-        case .mail, .refused: PreviewLinks.openOutside(url)   // openOutside says why another app's scheme doesn't open
+        case .mail: PreviewLinks.openOutside(url)
+        case .refused: Task { await PreviewLinks.openInApp(url, in: app) }   // another app's link asks first
         }
     }
 
