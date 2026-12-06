@@ -240,7 +240,8 @@ extension AppDelegate {
         // ⌘= enlarges the text too, as in Ghostty, VS Code and Safari (+ is the shifted =).
         menuBuilder.hide(view.add("Bigger Text", key: "=") { app.extensions.run("view.biggerText") })
         menuBuilder.add(
-            view, "view.smallerText", "view.defaultTextSize", "-", "terminal.splitRight", "terminal.splitDown",
+            view, "view.smallerText", "view.defaultTextSize", "view.switchAppearance", "-", "terminal.splitRight",
+            "terminal.splitDown",
             "agents.sideBySide",
             "view.maximizePane", "view.equalizePanes")
         let panes = NSMenu(title: "Select Pane")
