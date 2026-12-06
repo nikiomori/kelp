@@ -260,7 +260,7 @@ extension Builtins {
         ) { _ in app.themes.switchAppearance() }
         command.keywords = ["dark mode", "light mode"]
         command.palette = (
-            String(localized: "Until you switch back; Match System stays chosen"), "circle.lefthalf.filled"
+            { String(localized: "Until you switch back; Match System stays chosen") }, "circle.lefthalf.filled"
         )
         return command
     }

@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import KelpKit
 import TerminalKit
 
@@ -64,11 +65,36 @@ extension PaneView {
 
     /// Types `paths` once the files from this Mac are on the host.
     private func typeOnHost(_ paths: [String]) {
-        Task { [weak self, app, sessionId] in
-            let text = await HostDrop.typed(paths) { await app.call(HostPaste(sessionId: sessionId, paths: $0)) }
-            guard let self, let text else { return }
-            insert(text)
-            focus()
-        }
+        Task { [weak self] in await self?.insertFiles(paths) }
+    }
+
+    /// Insert File…: the file picker, as a sheet. A test sets `choose`, so no panel shows.
+    static var choose: @MainActor (NSWindow?) async -> URL? = { window in
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        return await runSheet(panel, on: window) == .OK ? panel.url : nil
+    }
+
+    /// Insert File…: the file chosen in the picker goes in as a drop of it does. Returns what was typed.
+    @discardableResult func insertFile() async -> String? {
+        guard let url = await Self.choose(window) else { return nil }
+        return await insertFiles([url.path])
+    }
+
+    /// Types files' paths as a drop of them does: here as they are (a remote project's by their paths there), and in a
+    /// session on a host once the files from this Mac are copied there (`HostDrop`). Returns what was typed, nil when a
+    /// copy failed (the call's banner says why).
+    @discardableResult func insertFiles(_ paths: [String]) async -> String? {
+        let onHost = app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false
+        let text =
+            onHost
+            ? await HostDrop.typed(paths) { [app, sessionId] in
+                await app.call(HostPaste(sessionId: sessionId, paths: $0))
+            }
+            : TerminalPaste.paths(paths.map(TerminalPaths.onHost))
+        guard let text else { return nil }
+        insert(text)
+        focus()
+        return text
     }
 }

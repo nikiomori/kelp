@@ -91,7 +91,7 @@ extension QuickOpen {
             items.append(
                 Item(
                     kind: "Command", icon: spec?.palette?.icon ?? "", title: i.title,
-                    detail: spec?.palette?.detail ?? detail,
+                    detail: spec?.palette?.detail() ?? detail,
                     action: { NSApp.sendAction(action, to: i.target, from: i) },
                     alternate: id.map { id in { KeyBindings.edit(id, in: app) } },
                     image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i),
