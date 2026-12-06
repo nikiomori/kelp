@@ -112,8 +112,8 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     #expect(PaneView.link(word)?.absoluteString == link)
 }
 
-/// Right-click on a link offers Open Link and Copy Link, on a file Open, Show in Finder and Copy Path, above the menu's
-/// own items; elsewhere nothing is added.
+/// Right-click on a link offers Open Link and Copy Link, on a file Open, Quick Look, Show in Finder and Copy Path,
+/// above the menu's own items; elsewhere nothing is added.
 @MainActor @Test func aRightClickOnALinkOrAPathOffersIt() throws {
     _ = testHome
     let dir = tmp()
@@ -125,13 +125,83 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     let pane = PaneView(session: s, app: app)
     for (words, titles) in [
         (["http://localhost:5173/"], ["Open Link", "Copy Link", ""]),
-        (["src/session.ts:12", "session.ts:12"], ["Open", "Show in Finder", "Copy Path", ""]),
+        (["src/session.ts:12", "session.ts:12"], ["Open", "Quick Look", "Show in Finder", "Copy Path", ""]),
         (["redirect"], [])
     ] {
         let menu = NSMenu()
         pane.addLinkItems(to: menu, words: words)
         #expect(menu.items.map(\.title) == titles)
     }
+}
+
+/// The snapshots' right click (KELP_MENU) gets a terminal's menu as a real right click does: the terminal's own view
+/// has none, so the click goes up to its pane's.
+@MainActor @Test func theRightClickKnobOnATerminalGetsItsPanesMenu() throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    let s = Session(id: "knob", cwd: "/", command: "zsh", agent: Session.shellAgent, status: .idle)
+    app.upsert(s)
+    let pane = PaneView(session: s, app: app)
+    window.contentView?.addSubview(pane)
+    defer { pane.removeFromSuperview() }
+    let terminal = try #require(pane.ghostty)
+    let click = try #require(
+        NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    #expect(terminal.menu(for: click) == nil)
+    let titles = terminal.rightClickMenu(for: click)?.items.map(\.title)
+    #expect(titles?.contains("Paste") == true && titles == pane.menu(for: click)?.items.map(\.title))
+}
+
+/// Quick Look shows the file a path names, from the right-click menu, which shows ⌘Y (the key for the path under the
+/// pointer, no other command's), in an agent's pane as in a shell's; a word isn't a file. A remote project's path is
+/// taken too, to be copied from its host first. No session in front: ⌘Y is off.
+@MainActor @Test func quickLookShowsTheFileAPathNames() throws {
+    _ = testHome
+    _ = NSApplication.shared   // the host's banner: there is no daemon here
+    let dir = tmp()
+    try "%PDF".write(to: dir.appendingPathComponent("report.pdf"), atomically: true, encoding: .utf8)
+    let remote = URL(fileURLWithPath: Paths.root.path).appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: remote) }
+    try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+        .write(to: remote.appendingPathComponent(RemoteHost.marker))
+    let app = AppModel(builtins: Builtins.all)
+    app.extensions.reload()
+    #expect(app.extensions.command("terminal.quickLook")?.enabled?() == false)
+    #expect(app.extensions.all.commands.filter { $0.key == "cmd+y" }.map(\.id) == ["terminal.quickLook"])
+    for agent in [Session.shellAgent, "claude"] {
+        let s = Session(id: "ql-" + agent, cwd: dir.path, command: agent, agent: agent, status: .idle)
+        app.upsert(s)
+        let pane = PaneView(session: s, app: app), menu = NSMenu()
+        pane.addLinkItems(to: menu, words: ["report.pdf"])
+        let look = try #require(menu.items.first { $0.title == "Quick Look" })
+        #expect(
+            KeyBindings.display(KeySpec(key: look.keyEquivalent, mods: .init(look.keyEquivalentModifierMask))) == "⌘Y")
+        var shown: [String] = []
+        #expect(pane.quickLook(["report.pdf"]) { shown.append($0.lastPathComponent) })
+        #expect(!pane.quickLook(["redirect"]) { shown.append($0.lastPathComponent) })
+        #expect(shown == ["report.pdf"])
+    }
+    let onHost = Session(id: "ql-host", worktreeId: "w", cwd: remote.path, command: "zsh", agent: Session.shellAgent)
+    app.upsert(onHost)
+    let pane = PaneView(session: onHost, app: app)
+    #expect(pane.quickLook(["/tmp/test-results/x.png"]) { _ in })
+    #expect(!pane.quickLook(["redirect"]) { _ in })
+}
+
+/// Space in Quick Look's panel closes it, as in the Finder; other keys go to the panel.
+@MainActor @Test(arguments: [(" ", true, true), ("a", true, false), (" ", false, false)])
+func spaceClosesQuickLook(key: String, down: Bool, closes: Bool) throws {
+    let event = try #require(
+        NSEvent.keyEvent(
+            with: down ? .keyDown : .keyUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+            keyCode: key == " " ? 49 : 0))
+    #expect(PathQuickLook.closes(event) == closes)
 }
 
 /// Reset Terminal follows Clear in a terminal's right-click menu; an agent's has neither. With no terminal in front, the

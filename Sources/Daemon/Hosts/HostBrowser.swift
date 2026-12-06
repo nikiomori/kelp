@@ -207,7 +207,9 @@ extension HostBrowser {
             say.error("kelp browser: Kelp couldn't read what was sent.")
             return say.exit(1)
         }
-        say.exit(path == "/open" ? open(session, request.words.first ?? "", say) : run(session, request, say))
+        say.exit(
+            path == "/open"
+                ? open(session, request.words.first ?? "", cwd: request.cwd, say) : run(session, request, say))
     }
 
     /// What `kelp` on the host sends: its socket, the folder it runs in, its words, and stdin (when the words need it).

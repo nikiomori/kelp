@@ -107,9 +107,11 @@ extension AppDelegate {
             var queued = false   // a button tracks the mouse until its mouse-up, which has to be in the queue already
             let double = spec.hasPrefix("2:")
             var text = double ? String(spec.dropFirst(2)) : spec
-            // "r@x,y" and "r:label" are right clicks (for context menus)
+            // "r@x,y" and "r:label" are right clicks (for context menus); "c@x,y" and "c:label" hold ⌘ (a terminal's
+            // ⌘-click opens the path or link under it)
             let right = text.hasPrefix("r@") || text.hasPrefix("r:")
-            if right { text = String(text.dropFirst(text.hasPrefix("r:") ? 2 : 1)) }
+            let command = text.hasPrefix("c@") || text.hasPrefix("c:")
+            if right || command { text = String(text.dropFirst(text.dropFirst().hasPrefix(":") ? 2 : 1)) }
             if text.hasPrefix("@"), case let xy = text.dropFirst().split(separator: ",").compactMap({ Double($0) }),
                 xy.count == 2
             {
@@ -136,15 +138,15 @@ extension AppDelegate {
             var hit = root.hitTest(root.convert(point, from: nil))
             while let view = hit, !view.acceptsFirstResponder { hit = view.superview }
             if let hit { window.makeFirstResponder(hit) }
-            // KELP_MENU with a right click asks the view under the point for its menu (a table notes the row), lets the
-            // menu's delegate build it, and chooses the item. A synthesized right click shows no menu in an app in the
-            // background.
+            // KELP_MENU with a right click asks the view under the point for its menu (a table notes the row), or the
+            // nearest view around it that has one, lets the menu's delegate build it, and chooses the item. A
+            // synthesized right click shows no menu in an app in the background.
             if right, let title = ProcessInfo.processInfo.environment["KELP_MENU"], let view = hit,
                 let event = NSEvent.mouseEvent(
                     with: .rightMouseDown, location: point, modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                     eventNumber: 0, clickCount: 1, pressure: 1),
-                let menu = view.menu(for: event)
+                let menu = view.rightClickMenu(for: event)
             {
                 menu.delegate?.menuNeedsUpdate?(menu)
                 let index = menu.items.firstIndex { $0.title == title }
@@ -156,7 +158,7 @@ extension AppDelegate {
                 for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
                     guard
                         let event = NSEvent.mouseEvent(
-                            with: type, location: point, modifierFlags: [],
+                            with: type, location: point, modifierFlags: command ? [.command] : [],
                             timestamp: ProcessInfo.processInfo.systemUptime,
                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count,
                             pressure: 1)
@@ -177,6 +179,14 @@ extension NSView {
 }
 
 #if DEBUG
+    extension NSView {
+        /// The menu a right click here shows: this view's own, or the nearest superview's, since a view without one
+        /// passes the click up (a terminal's text has its pane's menu).
+        func rightClickMenu(for event: NSEvent) -> NSMenu? {
+            sequence(first: self, next: \.superview).lazy.compactMap { $0.menu(for: event) }.first
+        }
+    }
+
     extension NSWindow {
         /// KELP_SNAPSHOT_KEY: every window but a panel answers `isKeyWindow` with yes, so what Kelp draws differently
         /// in the window in front (the sidebar's chosen row, the shown profile's plate) shows as the user sees it. A

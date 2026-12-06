@@ -76,6 +76,28 @@ import Testing
     await #expect(throws: (any Error).self) { _ = try await c.call(FilesFetch(path: repo.path + "/gone.png")) }
 }
 
+/// A file outside a remote project's folder on its host (a test's screenshot in /tmp there) is copied here by its full
+/// path there, for ⌘-click on it; a relative path, or a workspace on this Mac, gets nothing.
+@Test func aHostsFileOutsideTheProjectIsCopiedHereByItsFullPath() async throws {
+    _ = localSSH
+    let (d, c, _) = try daemon()
+    defer { d.stop() }
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF]), elsewhere = tmp().path + "/x.png"
+    try png.write(to: URL(fileURLWithPath: elsewhere))
+    let remote = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
+    let local = try await c.call(RepoAdd(path: try makeRepo()))
+    let onHost = try #require(try await c.call(WorktreeList(repoId: remote.id)).first).id
+    let here = try #require(try await c.call(WorktreeList(repoId: local.id)).first).id
+    let copy = try await c.call(FilesFetch(path: elsewhere, worktreeId: onHost))
+    #expect(copy != elsewhere && copy.hasSuffix("/x.png"))
+    #expect(try Data(contentsOf: URL(fileURLWithPath: copy)) == png)
+    for (path, wid) in [("x.png", onHost), (elsewhere, here)] {
+        await #expect(throws: (any Error).self, "\(path)") {
+            _ = try await c.call(FilesFetch(path: path, worktreeId: wid))
+        }
+    }
+}
+
 /// A remote project's icon is looked for on its host where a project here would be, and kept in its folder here: shown
 /// at once next time (without the host), looked for again behind it.
 @Test func aRemoteProjectsIconIsFoundOnItsHostAndKept() async throws {

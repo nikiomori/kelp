@@ -29,10 +29,13 @@ package struct SessionStarter {
     package func newTerminal(split: SplitDirection? = nil, focus: Bool = true) {
         createSession(terminalHere, split: split, focus: focus)
     }
-    func splitTerminal(_ direction: SplitDirection) {
+    /// A new terminal beside the focused pane. With no direction it goes along the pane's long side (⌘D): below in a
+    /// pane taller than it is wide, else to the right. Measured in points, as the eye sees the pane, not in cells.
+    func splitTerminal(_ direction: SplitDirection?) {
         guard let pane = area.layout.focusedGroup, pane.selectedTab != nil else { return newTerminal() }
+        let size = area.groupViews[pane.id]?.bounds.size ?? .zero
         area.arrangedByHand()   // The new session can reach the workspace before the launch reply.
-        createSession(terminalHere, split: direction, beside: pane.id)
+        createSession(terminalHere, split: direction ?? (size.height > size.width ? .down : .right), beside: pane.id)
     }
     /// A new terminal. Opened while a terminal is in front, it starts in the folder that one's shell is in, when the
     /// daemon finds it inside the workspace (`SessionCreate.cwdOf`); else at the workspace's root.

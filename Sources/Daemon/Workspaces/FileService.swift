@@ -22,15 +22,20 @@ struct FileService: Sendable {
     }
 
     /// Copies a remote project's file into the temporary folder on this Mac, which the system empties, and returns the
-    /// copy's path. The copy keeps the file's name so a viewer knows its type. A file on this Mac is its own copy.
+    /// copy's path. A file on this Mac is its own copy.
     func fetch(_ path: String) throws -> String {
         let path = try absolute(path)
         guard let located = remotes.containing(path) else { return path }
-        let data = try remoteBytes(located.remote, located.remotePath)
+        return try fetch(located.remote, located.remotePath)
+    }
+
+    /// Copies the file at `path` on `remote`'s host, anywhere there, as `fetch(_:)` does. The copy keeps the file's
+    /// name so a viewer knows its type.
+    func fetch(_ remote: RemoteHost, _ path: String) throws -> String {
+        guard path.hasPrefix("/") else { throw RPCError.invalidParams("Not a full path on \(remote.host): \(path)") }
+        let data = try remoteBytes(remote, path)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-remote")
-            .appendingPathComponent(
-                String(Self.digest(Data((located.remote.host + ":" + located.remotePath).utf8)).dropFirst(7).prefix(16))
-            )
+            .appendingPathComponent(String(Self.digest(Data((remote.host + ":" + path).utf8)).dropFirst(7).prefix(16)))
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent((path as NSString).lastPathComponent)
         try data.write(to: copy, options: .atomic)
@@ -353,7 +358,14 @@ extension FilesStat: Handled {
 }
 extension FilesFetch: Handled {
     static let agents = AgentAccess.reads
-    func handle(_ files: FileService) throws -> String { try files.fetch(path) }
+    func handle(_ processes: SessionProcesses) throws -> String {
+        let files = FileService(remotes: processes.remotes)
+        guard let worktreeId else { return try files.fetch(path) }
+        guard let (_, remote) = processes.remote(worktreeId) else {
+            throw RPCError.invalidParams("This workspace isn't on a host.")
+        }
+        return try files.fetch(remote, path)
+    }
 }
 extension RepoIcon: Handled {
     static let agents = AgentAccess.reads

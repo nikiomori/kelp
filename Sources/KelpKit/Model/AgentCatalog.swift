@@ -28,7 +28,7 @@ package struct AgentCatalog {
     }
 
     /// The host a remote project's terminals and agents run on; nil for a project on this Mac.
-    static func host(_ worktree: Worktree?) -> String? { worktree.flatMap { RemoteHost.of($0.path)?.host } }
+    package static func host(_ worktree: Worktree?) -> String? { worktree.flatMap { RemoteHost.of($0.path)?.host } }
     /// Built-in and user agent manifests plus agents contributed by extensions.
     package var all: [AgentManifest] {
         let base = app.agents
