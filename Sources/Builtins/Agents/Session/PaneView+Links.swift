@@ -67,9 +67,9 @@ extension PaneView {
         }
     }
 
-    /// On a link under the pointer, Open Link and Copy Link head the right-click menu; on a path, Open, Show in Finder
-    /// and Copy Path. Open does what ⌘-click does. Elsewhere the menu stays as it is. `words`: the readings of the word
-    /// under the pointer (`GhosttyTerminalView.word(at:)`).
+    /// On a link under the pointer, Open Link and Copy Link head the right-click menu; on a path, Open, Quick Look,
+    /// Show in Finder and Copy Path. Open does what ⌘-click does, Quick Look what ⌘Y does. Elsewhere the menu stays as
+    /// it is. `words`: the readings of the word under the pointer (`GhosttyTerminalView.word(at:)`).
     func addLinkItems(to menu: NSMenu, words: [String]) {
         let session = app.session(sessionId), app = app, projects = app.repos.map(\.path)
         let cwd = session?.currentDir ?? "", wid = session?.worktreeId
@@ -82,6 +82,8 @@ extension PaneView {
             .first
         {
             menu.add(String(localized: "Open")) { app.workbench.open(TabURI.file(found.path, line: found.line)) }
+            let look = menu.add(String(localized: "Quick Look")) { [weak self] in self?.quickLook(words) }
+            app.extensions.showKey("terminal.quickLook", on: look)
             menu.add(String(localized: "Show in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             }
