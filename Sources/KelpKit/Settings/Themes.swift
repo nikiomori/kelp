@@ -236,6 +236,7 @@ package final class ThemeManager {
         terminal.shader = theme?.terminal?.shader
         lastTerminal = terminal
         GhosttyRuntime.apply(terminal, cleanCopy: settings[SettingKeys.cleanCopy])
+        SecureInput.always = settings[SettingKeys.secureKeyboardEntry]
 
         let editor = theme?.editor
         let palette = editor.map {

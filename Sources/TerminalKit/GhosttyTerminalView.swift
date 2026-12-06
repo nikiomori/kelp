@@ -48,6 +48,8 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     private var lastPerformKeyEvent: TimeInterval?
     private var trackingArea: NSTrackingArea?
     var echoWatch: Timer?
+    /// The program waits for a password: typing here is hidden from other apps while this has the keyboard.
+    public var hidesTyping = false { didSet { followSecureInput() } }
 
     /// Runs `command` (through the login shell, like Ghostty) in `cwd` with extra environment.
     public init(command: String, cwd: String, env: [String: String] = [:]) {
@@ -89,6 +91,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         if let observer = occlusionObserver { NotificationCenter.default.removeObserver(observer) }
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         if let surface { GhosttyRuntime.shared.retire(surface, link) }
+        SecureInput.set(ObjectIdentifier(self), asks: false)
     }
 
     static func from(_ ud: UnsafeMutableRawPointer?) -> GhosttyTerminalView? {
@@ -105,10 +108,12 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         // Focused only in the key window: another app in front, Ghostty draws this one at most 30 times a second.
         if let surface { ghostty_surface_set_focus(surface, window?.isKeyWindow != false) }
         setVisible(true)   // AppKit can miss an occlusion change (Spaces, full screen): typing here means it's on screen
+        followSecureInput(focused: true)
         return true
     }
     public override func resignFirstResponder() -> Bool {
         if let surface { ghostty_surface_set_focus(surface, false) }
+        followSecureInput(focused: false)
         return true
     }
     public func focus() { window?.makeFirstResponder(self) }
@@ -134,6 +139,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         keyObservers = []
         updateOcclusion()
+        followSecureInput()
         guard let window else { return }
         let center = NotificationCenter.default
         keyObservers = followKey(of: window)

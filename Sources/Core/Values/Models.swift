@@ -110,6 +110,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
             guard status != oldValue else { return }
             statusAt = Date()
             if status != .paused { interruptedAt = nil }   // back at work (or ended): no longer cut short
+            if status == .exited || status == .paused { passwordPrompt = nil }   // nobody waits at the prompt now
             // A Stop that waits for a subagent keeps the session working. When the turn is cut short, no hook says the
             // subagents ended, so they are cleared here.
             if status != .working && status != .waiting {
@@ -175,6 +176,10 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// pick). `session.choose` picks an answer by its label, as a click on it would. nil for any other kind of wait,
     /// and once the agent goes on.
     public var choices: [String]?
+    /// True while the program waits for a password: its terminal stopped echoing what is typed, after a prompt that
+    /// asks for a password or passphrase. The app types into it in Secure Keyboard Entry and shows a lock. nil
+    /// otherwise, and once the line is sent.
+    public var passwordPrompt: Bool?
     /// The command the agent's shell tool runs now (`AgentCommand`, from its hooks). nil between commands.
     public var running: String?
     /// The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session,

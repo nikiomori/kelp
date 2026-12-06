@@ -195,6 +195,9 @@ extension AppDelegate {
             "markdown.numbered",
             "markdown.tasks", "-", "markdown.cycleView")
         edit.add("Markdown", submenu: markdown)
+        edit.addItem(.separator())
+        // As in Terminal: every terminal, not only one at a password prompt, which is hidden by itself.
+        edit.addToggle(SettingKeys.secureKeyboardEntry, app, title: "Secure Keyboard Entry")
     }
 
     /// Builds the Selection menu, with the code editor's commands as in VS Code. It comes after View, because a key

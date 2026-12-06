@@ -241,7 +241,8 @@ func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
         "browser.agentSites": "Settings › Browser's list of sites, with Remove, and an agent row's Allow",
         "workbench.appLinks": "Settings › General's list of links to other apps, with Remove, and a link's Always",
         "workbench.lightTheme": "Match System's In light mode pop-up, under its card in Settings › Appearance",
-        "workbench.darkTheme": "Match System's In dark mode pop-up, under its card in Settings › Appearance"
+        "workbench.darkTheme": "Match System's In dark mode pop-up, under its card in Settings › Appearance",
+        "terminal.secureKeyboardEntry": "Edit › Secure Keyboard Entry, a checked item, as in Terminal"
     ]
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
