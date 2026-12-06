@@ -43,8 +43,9 @@ extension Workbench {
     package func replace(_ old: String, with new: String) { editor?.replace(old, with: new) }
     /// Gives the keyboard back to the tab in front there.
     package func focusTab() { editor?.focusSelected() }
-    /// Opens a new terminal beside the focused pane, or as the first tab in an empty workspace.
-    package func splitTerminal(_ direction: SplitDirection) {
+    /// Opens a new terminal beside the focused pane, or as the first tab in an empty workspace. With no direction,
+    /// along the pane's long side.
+    package func splitTerminal(_ direction: SplitDirection?) {
         guard let editor else { return NSSound.beep() }
         editor.starter.splitTerminal(direction)
     }
