@@ -4,7 +4,8 @@ import os
 
 /// A page a program on the host opens (`BROWSER`, which is `kelp open` there). A sign-in or any other site opens in the
 /// Mac's default browser, where the user's passwords and passkeys are; a page of the host's own (localhost) opens in a
-/// Browser tab beside the terminal, its port brought here, as a clicked link in the terminal does.
+/// Browser tab beside the terminal, its port brought here, as a clicked link in the terminal does. A file of the
+/// project there (`kelp open report.pdf`) opens in a tab, as a ⌘-click on its path does.
 extension HostBrowser {
     enum Opening: Equatable {
         /// In the default browser, after bringing the host's port a sign-in calls back on (its `redirect_uri`).
@@ -27,14 +28,15 @@ extension HostBrowser {
         return .outside(url, callback: callback)
     }
 
-    /// Opens `url` from the session's host and returns the exit code `kelp open` gives.
+    /// Opens `url` from the session's host, run in its folder `cwd` there, and returns the exit code `kelp open` gives.
     /// Limit: a sign-in calls back on its port here only when that port is free here; else it lands elsewhere.
-    func open(_ session: String, _ url: String, _ say: Say) -> Int32 {
+    func open(_ session: String, _ url: String, cwd: String, _ say: Say) -> Int32 {
         guard let channel = channel(session) else {
             say.error("This session has ended in Kelp: kelp open works again once it runs there.")
             return 1
         }
         let remote = channel.remote, wid = worktree(session)
+        if let file = Self.file(url, cwd: cwd) { return open(session, file, remote, say) }
         switch Self.opening(url) {
         case .refused:
             Log.session.info("not opening a page from \(remote.host, privacy: .public): it isn't http or https")
@@ -56,6 +58,45 @@ extension HostBrowser {
                 say.error("kelp open: " + error.rpcMessage)
                 return 1
             }
+        }
+    }
+
+    /// The file a program on the host names to `kelp open`, as a full path there: a path from the folder it runs in
+    /// (`cwd`), a full path, or a file:// link, with `:12` for a line, as `kelp open` takes them on the Mac
+    /// (`IDE.uri`). Nil for a link of any other kind.
+    static func file(_ target: String, cwd: String) -> (path: String, line: Int?)? {
+        var path = target, line: Int?
+        if let match = target.wholeMatch(of: /(.+):(\d+)/) { (path, line) = (String(match.1), Int(match.2)) }
+        if path.lowercased().hasPrefix("file://") {
+            guard let named = URL(string: path)?.path, !named.isEmpty else { return nil }
+            path = named
+        } else if path.isEmpty || path.wholeMatch(of: /[A-Za-z][A-Za-z0-9+.-]*:.*/) != nil {
+            return nil
+        }
+        return (URL(fileURLWithPath: path.hasPrefix("/") ? path : cwd + "/" + path).standardized.path, line)
+    }
+
+    /// Opens a file of the session's project on the host in a tab here, as a ⌘-click on its path does: the tab reads it
+    /// from the host, and a picture, a PDF or a page is copied here to show (`files.fetch`). The path in the project's
+    /// folder here is the one its tab has.
+    /// Limit: a file outside the project's folder there isn't opened, and a folder reached through a link on the host
+    /// (its `pwd` differs from the project's path) isn't known as the project's.
+    private func open(_ session: String, _ file: (path: String, line: Int?), _ remote: RemoteHost, _ say: Say) -> Int32
+    {
+        guard let rec = store.look("session \(session)", { try $0.session(session) }) ?? nil, let wid = rec.worktreeId,
+            let inProject = Paths.relative(file.path, to: remote.path)
+        else {
+            say.error("kelp open: \(file.path) isn't in the project's folder on \(remote.host) (\(remote.path)).")
+            return 1
+        }
+        let here = rec.cwd + "/" + inProject
+        let uri = file.line.map { URL(fileURLWithPath: here).absoluteString + "#L\($0)" } ?? here
+        do {
+            _ = try call(session, UIOpen(uri: uri, worktreeId: wid), page: nil)
+            return 0
+        } catch {
+            say.error("kelp open: " + error.rpcMessage)
+            return 1
         }
     }
 
