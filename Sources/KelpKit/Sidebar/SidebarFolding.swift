@@ -144,7 +144,7 @@ extension SidebarController {
 
     /// Places the cards. A project's card runs from the project's row to the last row under it, drawn as one shape so
     /// it grows and shrinks with the rows (when each row drew a slice of it, the card couldn't follow a project
-    /// opening). A project with nothing under it has a card only in the Filled Card look (`cardInset`). There is one
+    /// opening). A project has a card only in the Filled Card look (`cardInset`). There is one
     /// hatched card for each server's header and its projects ("s:<host>"), marking where one machine's projects end
     /// and another's begin. Every card is one step from the next (`pads`).
     func placeCards() {
@@ -203,6 +203,7 @@ extension SidebarController {
                 outline.addSubview(card, positioned: .below, relativeTo: nil)
             }
         }
+        placeGuides()
     }
 
     /// The card under the rows from `first` to `last`: the rim round their content (inside their `pads`), `past` more

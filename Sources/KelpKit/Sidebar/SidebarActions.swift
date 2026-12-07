@@ -270,7 +270,6 @@ extension SidebarController {
         if app.extensions.all.servers != nil {   // without the built-in that makes them, there are no server cards
             menu.addChoiceMenu(SettingKeys.serverLook, app, title: String(localized: "Servers"))
         }
-        menu.addChoiceMenu(SettingKeys.agentIcons, app, title: String(localized: "Agent Icons"))
         menu.addChoiceMenu(SettingKeys.closeEmptyGroups, app, title: String(localized: "Close Empty Groups"))
         menu.addToggle(SettingKeys.gitBadges, app, title: String(localized: "Changes and Pull Requests"))
         menu.addItem(.separator())

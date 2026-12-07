@@ -36,6 +36,18 @@ private func twoPanes() throws -> (WorkspaceLayout, left: String, right: String,
     _ = t
 }
 
+/// Beside the pane you're in, the others show a tab each; alone, a pane has nothing beside it.
+@Test func theTabsBesideTheFocusedPaneAreTheOtherPanesSelectedOnes() throws {
+    var (l, left, right, _) = try twoPanes()
+    l.focused = right
+    #expect(l.shownBeside.map(\.uri) == ["file:///b"])
+    l.focused = left
+    #expect(l.shownBeside.map(\.uri) == ["file:///c"])
+    var one = WorkspaceLayout()
+    _ = one.add("file:///a")
+    #expect(one.shownBeside.isEmpty)
+}
+
 /// Among panes side by side only the one you're in is being looked at; alone or zoomed, a pane is.
 @Test func onlyTheFocusedPaneIsAttendedAmongSeveral() throws {
     var (l, left, right, _) = try twoPanes()

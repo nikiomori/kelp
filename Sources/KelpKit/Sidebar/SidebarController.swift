@@ -60,6 +60,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     let outline = SidebarOutline()
     let scroll = SidebarScrollView()
+    /// The card the list and the blocks under it sit on.
+    private(set) weak var listCard: SidebarCard?
+    /// The colours and font the rows are drawn in (`SidebarInk`). The cells are made again when it changes.
+    var ink: SidebarInk?
     /// The capsule that brings back the row you're on once it scrolled out of the list (`locateCurrent`).
     let locator = EdgeLocator()
     private var addTrailing = NSLayoutConstraint(), sectionsTrailing = NSLayoutConstraint()
@@ -74,13 +78,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The stack where the built-ins' blocks go (`Contributions.sidebarSections`).
     weak var sections: NSStackView?
     /// Room on the right that belongs to the sidebar itself. It is the floating sidebar's 8 pt margin inside its
-    /// border, or 0 when docked (the gap before the editor card then lies past the column's edge). The cards, Add
-    /// Project and the limits stop short of it, and the scroller's knob runs in it, off the cards.
+    /// border, or 0 when docked (the gap before the editor card then lies past the column's edge). The list's card and
+    /// Add Project stop short of it.
     var gutter: CGFloat = 0 {
         didSet {
             guard gutter != oldValue else { return }
-            scroll.contentInsets.right = gutter
-            scroll.scrollerInsets.right = -gutter
             addTrailing.constant = -6 - gutter
             sectionsTrailing.constant = -gutter
         }
@@ -92,10 +94,12 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var folds = 0
     /// Rows that just arrived. They have no height until they open out (`settle`).
     var arriving: Set<String> = []
-    /// The key of the row the selection pill stands on, for the pill to glide from there (`glidePill`).
-    var pillAt: String?
     /// Each project's card, under its rows (`placeCards`).
     var cards: [String: ProjectCard] = [:]
+    /// The chats on screen in the panes besides the focused one, whose names get a dotted line.
+    var onScreen: Set<String> = []
+    /// The hairline down each open parent's rows, by the parent's key (`placeGuides`).
+    var guides: [String: NSView] = [:]
     /// The project whose group the pointer is over (`glow`).
     var glowing: String? {
         didSet {
@@ -210,15 +214,22 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.makeSections()
         }
         let root = NSView()
+        let card = SidebarCard()
+        listCard = card
+        followInk(card)
         // The Add Project button sits above the projects it adds to, where people look for it.
         let add = NSButton.titlebar(
             "folder.badge.plus", String(localized: "Add Project"),
             tip: String(localized: "Add a project: a folder, a clone or one over SSH"))
         add.target = self
         add.action = #selector(addMenu(_:))
-        for part in [add, scroll, machines] as [NSView] {
+        for part in [add, card] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
+        }
+        for part in [scroll, machines] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(part)
         }
         addTrailing = add.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -6)
         let addY = add.centerYAnchor.constraint(equalTo: root.topAnchor)
@@ -227,22 +238,26 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         } changed: { band in
             addY.constant = WindowBar.height + band / 2
         }
-        sectionsTrailing = machines.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+        sectionsTrailing = card.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         NSLayoutConstraint.activate([
             // The button sits under the traffic lights, in the window's second row, level with the tab strips and the
             // inspector's panel icons.
             addY,
             addTrailing,
-            // The list lines up with the project cards (SidebarRowView.band), 8 pt from the window's edge and from the
-            // editor area.
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            // The card stands off the window's edge as the editor area's does, and the editor area's own gap is the
+            // one between them.
+            card.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Card.gap), sectionsTrailing,
+            card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
+            scroll.topAnchor.constraint(equalTo: card.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: machines.topAnchor),
-            machines.leadingAnchor.constraint(equalTo: root.leadingAnchor), sectionsTrailing,
-            machines.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+            machines.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            machines.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            machines.bottomAnchor.constraint(equalTo: card.bottomAnchor)
         ])
         view = root
-        placeSummary(over: scroll, beside: add)
+        placeSummary(over: card, beside: add)
         placeLocator()
         followModel()
     }
@@ -295,11 +310,12 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         } changed: { [weak self] _ in
             self?.syncSelection()
         }
+        followPanes()
         track(owner: self) { [app] in
             Values(
                 app.gitState.stats, app.gitFolders.sorted().map { app.gitState.branch($0) },
                 app.settings[SettingKeys.gitBadges],
-                [SettingKeys.rowHeight, SettingKeys.agentDetail, SettingKeys.agentIcons].map { app.settings[$0] })
+                [SettingKeys.rowHeight, SettingKeys.agentDetail].map { app.settings[$0] })
         } changed: { [weak self] _ in
             self?.updateVisibleCells()
         }

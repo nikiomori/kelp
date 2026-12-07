@@ -24,14 +24,13 @@ import Testing
     #expect(pill?.animation(forKey: "position")?.duration == Motion.base)
 }
 
-/// A sidebar row's pill and a list's selection fade in and out instead of switching.
+/// A list's selection fades in and out instead of switching. (The sidebar's moves the line under the name instead.)
 @MainActor @Test func aSelectionFadesFromRowToRow() {
-    for row in [SidebarRowView(frame: .zero), ListRowView()] as [NSTableRowView] {
-        let window = onScreen(row)
-        defer { offScreen(window) }
-        row.isSelected = true
-        #expect(row.layer?.animation(forKey: kCATransition) != nil)   // a transition's key, whatever it was added as
-    }
+    let row = ListRowView()
+    let window = onScreen(row)
+    defer { offScreen(window) }
+    row.isSelected = true
+    #expect(row.layer?.animation(forKey: kCATransition) != nil)   // a transition's key, whatever it was added as
 }
 
 /// A project's row keeps its pill and its name where they are while the project folds or opens. The room under the row

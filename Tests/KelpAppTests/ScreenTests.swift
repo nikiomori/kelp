@@ -174,50 +174,13 @@ extension OneAtATime {
             }
             click(try fold())
             #expect(o.numberOfRows == 3)   // the project and its two screens, without their chats
-            let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true))   // feat/login's screen
-            @MainActor func stack(_ v: NSView) -> AgentStack? {
-                v as? AgentStack ?? v.subviews.lazy.compactMap(stack).first
-            }
-            #expect(stack(cell)?.toolTip == "Fix login bug · Needs your input")   // and its agents, by what they do
-            let logo = try #require(
-                stack(cell)?.subviews.compactMap { $0 as? PointerButton }.first {
-                    $0.toolTip == "Fix login bug · Needs your input"
-                })
-            logo.layoutSubtreeIfNeeded()
-            #expect(!logo.clipsToBounds)   // the state mark in the logo's corner stands out of the round fill
-            vc.app.workbench.show(workspace: "w2")
-            click(logo)
-            #expect(vc.app.workbench.workspaceId == "w1")   // a logo opens its chat
+            // feat/login's screen: its chat asks, so its name says so
+            let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true) as? SidebarCell)
+            #expect(cell.nameInk == SidebarInk.asks)
             #expect(vc.app.uiState.strings("sidebar.collapsed") == ["p:r1"])   // kept for the next launch
             click(try fold())
             #expect(o.numberOfRows == 4)   // its workspaces open as they were
             #expect(vc.app.uiState.strings("sidebar.collapsed").isEmpty)
-        }
-    }
-
-    /// "+8" after the logos is whole: the label stands inside the room the stack asks the row for.
-    @Test func aFoldedProjectsCountOfMoreAgentsFitsInItsStack() throws {
-        let agents = (0..<12).map {
-            Session(
-                worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "Chat \($0)")
-        }
-        try withSidebar(repos: [project], worktrees: [own("w1")], sessions: agents) { vc, o in
-            let project = try #require(o.item(atRow: 0) as? SidebarController.Node)
-            vc.toggle(project)
-            let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true))
-            cell.layoutSubtreeIfNeeded()
-            @MainActor func stack(_ v: NSView) -> AgentStack? {
-                v as? AgentStack ?? v.subviews.lazy.compactMap(stack).first
-            }
-            let logos = try #require(stack(cell))
-            logos.layoutSubtreeIfNeeded()
-            let more = try #require(
-                logos.subviews.compactMap { $0 as? PointerButton }.first { $0.title.hasPrefix("+") })
-            #expect(more.frame.maxX <= logos.bounds.width)
-            // The words and 2 pt on each side of them: narrower, the last digit's edge is cut.
-            #expect(more.frame.width >= ceil(more.attributedTitle.size().width) + 4)
-            click(more)
-            #expect(o.numberOfRows > 1)   // "+N" opens the row to show the rest
         }
     }
 

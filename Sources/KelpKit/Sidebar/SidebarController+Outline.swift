@@ -65,12 +65,19 @@ extension SidebarController {
             mode: app.settings[SettingKeys.agentDetail], children: app.children(of: id),
             back: app.arrangement.parkedBack[id], plans: app.extensions.all.plans) != nil
     }
-    /// The room in a row where its card opens (above a project's or a server's first row) and closes (below the last
-    /// one), half the step to the next card outside it. Every root keeps that room, on a card or not, so the cards and
-    /// the plain rows between them all stand one step apart. A server's header and its projects share one card, which
-    /// reaches the rim past its projects' cards.
+    /// The room in a row above a project and below its last row. On cards (the Filled Card look, a server's) it is
+    /// where a card opens and closes, half the step to the next card outside it, so cards stand one step apart. Off
+    /// them, an open project stands a step from the projects round it, and folded ones follow each other with none.
+    /// A server's header and its projects share one card, which reaches the rim past its projects' cards.
     func pads(_ node: Node) -> (top: CGFloat, bottom: CGFloat) {
         let root = root(of: node), pad = SidebarRowView.pad
+        if cardInset(root) == nil, host(of: root) == nil {
+            let index = roots.firstIndex { $0 === root } ?? 0
+            let opens = { (root: Node) in self.lastRow(root) !== root }
+            let gap = index == 0 ? Metrics.gap : opens(root) || opens(roots[index - 1]) ? SidebarRowView.step : 0
+            let top = node === root ? gap : 0
+            return (top, node === lastRow(root) && index == roots.count - 1 ? SidebarRowView.step : 0)
+        }
         let top = node === root ? pad : 0
         guard node === lastRow(root) else { return (top, 0) }
         let onServer = host(of: root) != nil, more = onServer && servedNext(root)
@@ -78,13 +85,13 @@ extension SidebarController {
         return (top, onServer && !more ? pad + SidebarRowView.rim : pad)
     }
     /// How far in from the sides the card under the row is (SidebarRowView.band), or nil when the row has none. A
-    /// project has a card when it holds rows, or always in the Filled Card look. A server's card reaches the rim past
-    /// the cards of its projects, when they show.
+    /// project has a card only in the Filled Card look. A server's card reaches the rim past the cards of its
+    /// projects, when they show.
     func cardInset(_ node: Node) -> CGFloat? {
         let root = root(of: node), band = SidebarRowView.cardBand
         switch root.kind {
         case .host: return servedNext(root) ? band - SidebarRowView.rim : band
-        case .project: return root.holds || app.arrangement.projectLook.style == .card ? band : nil
+        case .project: return app.arrangement.projectLook.style == .card ? band : nil
         default: return nil
         }
     }
@@ -137,6 +144,7 @@ extension SidebarController {
         rowView.pads = node.map(pads) ?? (0, 0)
         rowView.cardInset = node.flatMap(cardInset)
         rowView.content = node.map(rest) ?? 0
+        rowView.wash = ink?(.hover)
     }
     /// The cards follow rows that open, close or move, and a project's last row changes height with them. Inside an
     /// animation group, the cards move with the group. Outside one, they move the way the outline moves rows by itself
@@ -208,7 +216,6 @@ extension SidebarController {
 extension SidebarController {
     func outlineViewSelectionDidChange(_ notification: Notification) {
         card.close()
-        glidePill()
         locateCurrent()
         // With several rows selected nothing opens, because they wait for the menu.
         guard !syncing, outline.selectedRowIndexes.count == 1,

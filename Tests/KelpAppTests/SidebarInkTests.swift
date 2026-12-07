@@ -1,0 +1,136 @@
+import AppKit
+import Core
+import DesignKit
+import Testing
+
+@testable import KelpKit
+
+// The sidebar in the terminal's ink: a chat's state in its name's colour and weight, a mark on its logo for the states
+// that want you, a line under the row you're on and dotted ones under the chats in other panes, the projects spaced
+// by whether they're open, and a hairline down each open parent.
+private let atlas = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-ink-atlas")
+private let home = Worktree(id: "w1", repoId: "r1", branch: "main", path: atlas.path)
+
+private func chat(_ id: String, _ status: AgentStatus, unread: Bool = false, summary: String = "") -> Session {
+    var session = Session(
+        id: id, worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: status, title: "Chat \(id)")
+    session.unread = unread
+    session.summary = summary
+    return session
+}
+
+/// The cell of row `row`, laid out.
+@MainActor private func cell(_ vc: SidebarController, _ o: NSOutlineView, _ row: Int) throws -> SidebarCell {
+    vc.view.layoutSubtreeIfNeeded()
+    let cell = try #require(o.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell)
+    cell.layoutSubtreeIfNeeded()
+    return cell
+}
+
+extension OneAtATime {
+    /// Orange asks, red failed, bold is news, grey is paused, and the rest is the ink; a working name shimmers. Only
+    /// asking, failed and unseen done get a mark on the logo. The line under an asking chat is its question alone.
+    @Test(
+        arguments: [
+            (AgentStatus.waiting, true, "asks", true, AgentStatus.waiting, false),
+            (.error, true, "failed", true, .error, false),
+            (.working, false, "full", false, nil, true),
+            (.done, true, "full", true, .done, false),
+            (.done, false, "full", false, nil, false),
+            (.paused, false, "dim", false, nil, false)
+        ] as [(AgentStatus, Bool, String, Bool, AgentStatus?, Bool)])
+    func aChatsNameSaysItsState(
+        _ status: AgentStatus, unread: Bool, ink: String, bold: Bool, corner: AgentStatus?, shimmers: Bool
+    ) throws {
+        let session = chat("a", status, unread: unread, summary: "May I run npm test?")
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [session]) { vc, o in
+            let row = try cell(vc, o, 1)
+            let inks = [
+                "asks": SidebarInk.asks, "failed": SidebarInk.failed, "full": row.ink(.full), "dim": row.ink(.dim)
+            ]
+            #expect(row.nameInk == inks[ink])
+            #expect(row.title.font == (bold ? row.ink.bold : row.ink.font))
+            #expect(row.face.mark.status == corner)
+            #expect((row.title.layer?.mask != nil) == shimmers)
+            if status == .waiting { #expect(row.ask.stringValue == "May I run npm test?") }
+        }
+    }
+
+    /// The row you're on has a solid line under its name, in the name's colour (a grey name turns to the ink with it)
+    /// and faint while the window is behind another. A chat on screen in another pane has a dotted line, faint under a
+    /// grey name. Other rows have none.
+    @Test func theLineUnderANameMarksTheRowYoureOnAndTheChatsBesideIt() throws {
+        let sessions = [chat("a", .waiting, unread: true), chat("b", .paused), chat("c", .working)]
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: sessions) { vc, o in
+            let asks = try cell(vc, o, 1), paused = try cell(vc, o, 2), other = try cell(vc, o, 3)
+            #expect([asks, paused, other].allSatisfy { $0.underline.isHidden })
+            paused.selected = true
+            #expect(!paused.underline.isHidden && paused.underline.lineDashPattern == nil)
+            #expect(paused.title.textColor == paused.ink(.full))   // the grey name in full ink
+            #expect(paused.underline.strokeColor == paused.ink(.faint).cgColor)   // the test's window isn't key
+            asks.onScreen = true
+            other.onScreen = true
+            #expect(!asks.underline.isHidden && asks.underline.lineDashPattern != nil)
+            #expect(asks.underline.strokeColor == asks.ink(.other).cgColor)
+            paused.selected = false
+            paused.onScreen = true
+            #expect(paused.title.textColor == paused.ink(.dim) && paused.underline.lineDashPattern != nil)
+            #expect(paused.underline.strokeColor == paused.ink(.faint).cgColor)
+            // The line is as wide as the name, under it.
+            let name = paused.title.convert(paused.title.bounds, to: paused)
+            let line = try #require(paused.underline.path?.boundingBox)
+            #expect(abs(line.minX - name.minX - 2) < 0.5 && line.maxX <= name.maxX && line.maxY < name.midY)
+            // The controller marks the chats the other panes show.
+            vc.onScreen = ["c"]
+            vc.refreshCell("a:c")
+            let shown = try cell(vc, o, 3)
+            #expect(shown.onScreen)
+        }
+    }
+
+    /// An open project stands a step from the projects round it; folded ones follow each other with none. The list
+    /// opens a gap down and ends a step down.
+    @Test func openProjectsStandAStepApartAndFoldedOnesFollowEachOther() throws {
+        let repos = ["a", "b", "c", "d"].map { Repo(id: $0, name: $0.uppercased(), path: "/tmp/kelp-ink-\($0)") }
+        let homes = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
+        let busy = Session(worktreeId: "wb", cwd: "/", command: "claude", agent: "claude", status: .idle, title: "B1")
+        try withSidebar(repos: repos, worktrees: homes, sessions: [busy]) { vc, o in
+            let tops = vc.roots.map { vc.pads($0).top }
+            #expect(tops == [Metrics.gap, SidebarRowView.step, SidebarRowView.step, 0])
+            let last = try #require(o.item(atRow: o.numberOfRows - 1) as? SidebarController.Node)
+            #expect(vc.pads(last).bottom == SidebarRowView.step)
+            #expect(vc.cards.isEmpty)   // no card under a project but in the Filled Card look
+        }
+    }
+
+    /// A hairline runs down from an open project's icon to its last row.
+    @Test func aHairlineRunsDownFromAnOpenParentsIcon() throws {
+        let sessions = [chat("a", .idle), chat("b", .idle)]
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: sessions) { vc, o in
+            vc.updateCard()
+            let guide = try #require(vc.guides["p:r1"])
+            let icon = o.frameOfCell(atColumn: 0, row: 0).minX + SidebarCell.lead + Metrics.iconSlot / 2
+            #expect(abs(guide.frame.midX - icon) <= 0.5 && guide.frame.width == 1)
+            #expect(guide.frame.minY == o.rect(ofRow: 0).maxY)
+            let last = try #require(o.item(atRow: 2) as? SidebarController.Node)
+            #expect(guide.frame.maxY == o.rect(ofRow: 2).maxY - vc.pads(last).bottom - Metrics.gapTight)
+            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))   // folded: nothing under it
+            vc.updateCard()
+            #expect(vc.guides.isEmpty)
+        }
+    }
+
+    /// The rows take the terminal's colour and font, at the chrome's row size.
+    @Test func theSidebarTakesTheTerminalsInk() throws {
+        try withSidebar(
+            repos: [atlas], worktrees: [home], sessions: [],
+            settings: ["workbench.theme": .string("kelp.dark"), "terminal.fontFamily": .string("Menlo")]
+        ) { vc, o in
+            let ink = SidebarInk.of(vc.app)
+            #expect(ink.fg == NSColor(hex: "#e5e5ea"))
+            #expect(ink.font.familyName == "Menlo" && ink.font.pointSize == TextSize.of(TextSize.row))
+            let project = try cell(vc, o, 0)
+            #expect(project.title.font == ink.bold)   // a project's name is bold
+        }
+    }
+}

@@ -11,6 +11,14 @@ final class SidebarCell: NSTableCellView {
     let node: SidebarController.Node
     weak var owner: SidebarController?
     let app: AppModel
+    /// The colours and font the row is drawn in (`SidebarInk`), as they were when the row was made.
+    let ink: SidebarInk
+    /// The colour the name says its state in (`paint`), before the row you're on lights a grey one.
+    var nameInk: NSColor?
+    /// True for a chat on screen in another pane, which gets a dotted line under its name (`showUnderline`).
+    var onScreen = false { didSet { if onScreen != oldValue { showUnderline() } } }
+    /// The line under the name (`showUnderline`).
+    let underline = CAShapeLayer()
     let icon = NSImageView()
     /// A layer behind the slot in the project's colour. It lights up while the pointer is over the project's group
     /// (in the Icon style, see `glowIcon`).
@@ -21,15 +29,12 @@ final class SidebarCell: NSTableCellView {
         ProjectIcon.glow(glow, color: glowColor, on)
     }
     let title = RowLabel(labelWithString: "")
-    /// The label on the right. It shows how long ago the state changed ("4m"), or, on a project's row, what needs you.
+    /// The label on the right. It shows how long a chat has waited for you ("4m"), or on a folded row how many more of
+    /// its chats have something going on ("+2").
     let trailing = RowLabel(labelWithString: "")
-    let mark = StatusMark(.row)
-    /// The logo of the chat's agent, with the chat's state in its corner. It sits in the slot where the status mark
-    /// would be (when Agent icons is set to Always), so the name starts where the project's name does, just as it
-    /// would with the mark alone.
+    /// The logo of the chat's agent, with a mark in its corner when the chat asks, failed or is done and unseen. It
+    /// sits in the slot, so the name starts where the project's name does.
     let face = AgentFace()
-    /// Holds the status mark. It is hidden while the face shows the state.
-    let markBox = NSView()
     /// The first thing in every row, all in one column. At rest it says what the row is: an agent's mark (the column
     /// people scan to see who needs them), a project's icon, or a group's. Under the pointer it becomes the row's own
     /// action (`action`), like the slot on a tab. It is kept even when empty, so the names line up.
@@ -41,9 +46,6 @@ final class SidebarCell: NSTableCellView {
     lazy var action = PointerButton.slot { [weak self] in self?.acted() }
     /// Waits a moment after the pointer arrives, so moving across the list doesn't make the marks people read blink.
     let reveal = Debounce()
-    /// The agent's own icon in grey after the name. It shows when the agent isn't the default one (Settings ›
-    /// Appearance › Agent icons).
-    let glyph = NSImageView()
     /// A crossed-out bell after the name of a muted row. It goes on the row that was muted (`Mutes`), not on the rows
     /// inside it. A click unmutes the row, as the hover card's Unmute does.
     lazy var muted: PointerButton = {
@@ -76,8 +78,8 @@ final class SidebarCell: NSTableCellView {
         button.isHidden = true
         return button
     }()
-    /// The line under an agent that asks or failed. It shows the question or what went wrong (Settings › Appearance ›
-    /// What agents ask).
+    /// The line under a chat that asks or failed: the question or what went wrong (Settings › Appearance › What agents
+    /// ask). The name's colour says which, so the line has no word for it.
     let ask = NSTextField(labelWithString: "")
     var rowY: NSLayoutConstraint?
     /// What the second line shows, empty while there is none (`setAsk`).
@@ -112,8 +114,6 @@ final class SidebarCell: NSTableCellView {
     /// agents do while it is folded, and the fold button.
     /// On a heading's row, it shows the branch of the heading's folder, when that folder has code of its own.
     let detail = NSTextField(labelWithString: "")
-    /// The chats of a folded project or group, shown as their agents' logos (AgentStack).
-    let stack = AgentStack()
     /// On an empty group's row, the hourglass that counts down the last of its time (`showCountdown`).
     let hourglass = NSImageView()
     /// The hourglass symbol on show, so the sand runs out once, when it changes.
@@ -121,12 +121,14 @@ final class SidebarCell: NSTableCellView {
     /// Whether the chevron last showed the row folded. When this changes, the chevron turns instead of switching.
     var shownFolded: Bool?
     var hovering = false
-    /// True when the row is on the selection pill (SidebarRowView). Grey text is a step lighter there, because the
-    /// secondary label colour gives only 3.3:1 on the pill.
-    var selected = false { didSet { if selected != oldValue { update() } } }
-    /// The grey for text on the pill. In dark mode, 78 % white on the 12 % white pill gives 5.3:1. In light mode, the
-    /// white pill already gives the secondary label 6:1.
-    static let onPill = NSColor.dynamic(light: .secondaryLabelColor, dark: NSColor.white.withAlphaComponent(0.78))
+    /// True when the row is the one you're on (or one of those picked), which has a line under its name.
+    var selected = false {
+        didSet {
+            guard selected != oldValue else { return }
+            update()
+            moveUnderline(selected: selected)
+        }
+    }
     /// Badges on rows that stand for a folder: uncommitted changes, the PR, and the PR's CI. The changes badge is a
     /// quiet dot, as on the title bar's branch, with the counts in its tooltip (from GitFolders; the CI is from
     /// FolderCI). When the row is short of room, the dot goes first and the CI mark goes last.
@@ -146,11 +148,13 @@ final class SidebarCell: NSTableCellView {
         self.node = node
         self.owner = owner
         app = owner.app
+        ink = owner.ink ?? .of(owner.app)
         ciMark = CIMarkSlot(owner.app)
         super.init(frame: .zero)
         title.lineBreakMode = .byTruncatingTail
-        trailing.font = .uiDigits(TextSize.caption, weight: .regular)
-        trailing.textColor = .secondaryLabelColor
+        title.font = ink.font
+        trailing.font = ink.font
+        trailing.textColor = ink(.faint)
         trailing.lineBreakMode = .byTruncatingTail
         // Not the cell's textField: the source list would restyle it, drawing a project's name as a grey group heading
         // and a selected row's name in bold, which here means "something new". Type-select reads the name from the
@@ -159,10 +163,8 @@ final class SidebarCell: NSTableCellView {
         switch node.kind {
         case .project(let id):
             // Styled as the project's name, not as a section label, because what is under it belongs to the project.
-            // The right side shows only what needs doing. Regular weight, as every name in this column: semibold
-            // here means news.
-            title.font = .ui(TextSize.body)
-            title.textColor = .labelColor
+            // It is bold, the one name in the column that always is: on a chat, bold means news.
+            title.font = ink.bold
             let button = Self.newChatButton { [weak owner] in owner?.newChat(id) }
             add = button   // shown on hover, like Finder's sidebar
             icon.imageScaling = .scaleProportionallyUpOrDown
@@ -172,35 +174,25 @@ final class SidebarCell: NSTableCellView {
             slot.wantsLayer = true
             glow.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
             slot.layer?.insertSublayer(glow, at: 0)
-            detail.font = .ui(TextSize.caption)
-            detail.textColor = .secondaryLabelColor
-            detail.lineBreakMode = .byTruncatingMiddle
-            detail.setContentCompressionResistancePriority(.init(240), for: .horizontal)
-            layout(row: [slot, title, detail, muted, stack, changes, pr, ci, locate, button])
+            styleBranch()
+            layout(row: [slot, title, detail, muted, trailing, changes, pr, ci, locate, button])
         case .workspace:
             // A group is a row like any other, with its contents a step further in, because a heading didn't show
             // where the group ended.
-            title.font = .ui(TextSize.body)
             styleBranch()
+            icon.symbolConfiguration = .chrome()
             fillSlot(icon)
             hourglass.symbolConfiguration = .chrome(Metrics.iconSmall)
-            hourglass.contentTintColor = .secondaryLabelColor
+            hourglass.contentTintColor = ink(.dim)
             hourglass.isHidden = true
-            layout(row: [slot, title, detail, muted, stack, changes, pr, ci, remove, hourglass, trailing])
+            layout(row: [slot, title, detail, muted, trailing, changes, pr, ci, remove, hourglass])
         case .agent:
-            title.font = .ui(TextSize.body)
-            glyph.imageScaling = .scaleProportionallyUpOrDown
-            NSLayoutConstraint.activate([
-                glyph.widthAnchor.constraint(equalToConstant: Metrics.mark),
-                glyph.heightAnchor.constraint(equalToConstant: Metrics.mark)
-            ])
-            glyph.alphaValue = 0.75
             chip.isHidden = true
             fillSlot(lead())
             action.image = .symbol("xmark", String(localized: "Close Chat"))
             action.toolTip = String(localized: "Close Chat")
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
-            layout(row: [slot, title, muted, glyph, chip, family, markButton, stack, changes, pr, ci, trailing])
+            layout(row: [slot, title, muted, chip, family, markButton, changes, pr, ci, trailing])
             addAsk()
         case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
@@ -217,7 +209,6 @@ final class SidebarCell: NSTableCellView {
             badge.restFill = badge === pr ? .fillRest : nil
             badge.target = self
         }
-        stack.onMore = { [weak owner, node] in owner?.toggle(node) }
         for badge in [changes, ci, pr] { badge.onHover = { [weak self, weak badge] in self?.spell(badge, $0) } }
         changes.action = #selector(openChanges)
         pr.action = #selector(openPR)
@@ -245,7 +236,7 @@ final class SidebarCell: NSTableCellView {
         rowStack.spacing = Metrics.gap
         rowStack.alignment = .centerY
         rowStack.detachesHiddenViews = true
-        for view in row where view === changes || view === pr || view === ci || view === stack {
+        for view in row where view === changes || view === pr || view === ci {
             rowStack.setVisibilityPriority(.notVisible, for: view)
         }
         rowStack.translatesAutoresizingMaskIntoConstraints = false
@@ -266,6 +257,15 @@ final class SidebarCell: NSTableCellView {
         super.setFrameSize(size)
         if size.width != old { fitBadges() }
     }
+    /// The shimmer's band and the line under the name follow the name's width.
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        title.layer?.mask?.frame = title.layer?.bounds ?? .zero
+        CATransaction.commit()
+        showUnderline()
+    }
 
     func update() {
         defer { trailing.isHidden = trailing.stringValue.isEmpty }   // an empty label would still take its spacing
@@ -284,23 +284,12 @@ final class SidebarCell: NSTableCellView {
             } else {
                 icon.image = missing ? .symbol("questionmark.folder") : nil
             }
-            icon.contentTintColor = .secondaryLabelColor
+            icon.contentTintColor = ink(.dim)
             // Leave the name alone during a rename, because a status change re-reads the row. A remote project's
             // server heads its card, so the name leaves the server out.
             if !title.isEditable {
                 title.stringValue = owner?.projectHosts[id] == nil ? app.projectName(id) ?? "" : repo?.name ?? ""
             }
-            // A project with no agents is a quieter, grey name the eye passes over. Its weight doesn't change:
-            // semibold is kept for news.
-            let busy =
-                !missing
-                && (!node.hidden.isEmpty
-                    || node.children.contains {
-                        if case .agent = $0.kind { true } else { !$0.children.isEmpty || !$0.hidden.isEmpty }
-                    })
-            // Above workspace headings the project is their parent, so its name stays primary, never greyer than the
-            // rows under it.
-            title.textColor = busy || selected || node.holds ? .labelColor : .secondaryLabelColor
             toolTip =
                 missing
                 ? String(localized: "\(repo?.path ?? "") isn’t there anymore. Right-click › Locate… if it moved.")
@@ -314,10 +303,9 @@ final class SidebarCell: NSTableCellView {
             let current = folder.flatMap { app.gitState.branch($0.id) }
             detail.stringValue = current.flatMap { $0 == repo?.baseBranch ? nil : $0 } ?? ""
             detail.isHidden = detail.stringValue.isEmpty
+            // Folded, a project with one screen says what its chats do; one with more leaves that to its screens.
             let folded = owner?.isCollapsed(node) == true
-            if let was = shownFolded, was != folded { stack.crossfade(Motion.base) }   // on a fold, not a status change
-            // Folded, a project with one screen holds its chats as logos; one with more leaves them to its screens.
-            stack.show(folded ? node.hidden.compactMap(app.session) : [], app)
+            showFolded(folded ? node.hidden.compactMap(app.session) : [])
             fitBadges()
             showFold()
         case .workspace(let id):
@@ -328,22 +316,16 @@ final class SidebarCell: NSTableCellView {
             title.stringValue =
                 own && (worktree.note.isEmpty || worktree.isUnnamed)
                 ? app.gitState.branch(id) ?? worktree.branch : worktree.displayName
-            title.textColor = .labelColor
             // A branch splits the code and a group splits the screen, so the icon in the slot always tells them apart.
             let onBranch = worktree.path != app.repo(worktree.repoId)?.path
             icon.image = Self.groupIcon(onBranch: onBranch, own: own)
             showGroupLine(worktree, onBranch: onBranch)
             showFold()
-            // When the workspace is expanded, its agents show their own state. When collapsed, its row sums them up.
+            // When the workspace is expanded, its agents show their own state. When folded (or in a folded project),
+            // its name says what they do.
             let collapsed = owner?.isCollapsed(node) ?? false
-            let lead = app.lead(in: id)
-            trailing.stringValue =
-                collapsed
-                ? shortAgo(lead.map { $0.statusAt ?? $0.createdAt })
-                : node.children.isEmpty ? "" : "\(node.children.count)"
-            // In a folded project, the screen's row holds its chats as logos.
             let held = node.hidden.compactMap(app.session)
-            stack.show(!held.isEmpty ? held : collapsed ? AgentStack.chats(under: node, app) : [], app)
+            showFolded(!held.isEmpty ? held : collapsed ? Self.chats(under: node, app) : [])
             showCountdown(worktree)
             fitBadges()
             toolTip = nil   // the hover card shows the workspace in full
@@ -351,33 +333,20 @@ final class SidebarCell: NSTableCellView {
         case .agent(let sid):
             guard let session = app.session(sid) else { return }
             showIcon(session)
+            onScreen = owner?.onScreen.contains(sid) == true
             title.stringValue = app.catalog.displayName(session)
-            title.font = .ui(TextSize.body, weight: session.isNews ? .semibold : .regular)
-            // The face's corner mark says what the row's mark says.
-            for m in [mark, face.mark] {
-                m.status = session.shownStatus
-                m.unread = session.unread
-                m.follow(session)
-            }
+            title.font = session.isNews ? ink.bold : ink.font
+            face.mark.status = Self.corner(session)
+            face.mark.unread = true
+            face.mark.follow(session)
             face.cut()
             // How long an agent has waited for you is worth the room. How long the others have been working isn't, so
-            // the name gets the room. A chat with no project that works in a folder you picked shows that folder's
-            // name (the chat's own folders are only dates).
-            let repo = app.worktree(session.worktreeId).flatMap { app.repo($0.repoId) }
-            let picked =
-                NoProject.holds(repo) && (session.cwd as NSString).deletingLastPathComponent != repo?.path
-                ? (session.cwd as NSString).lastPathComponent : ""
-            // An agent working with no news for minutes says "quiet" where the time goes, because the ring alone would
-            // say it is busy (`quietSince`).
-            let quiet =
-                session.shownStatus == .working
-                ? session.quietSince.map { String(localized: "quiet \(shortAgo($0))") } : nil
+            // the name gets the room.
             let waited = [.waiting, .error].contains(session.shownStatus)
             trailing.stringValue =
                 waited
                 ? shortAgo(session.statusAt ?? session.createdAt)
-                : app.arrangement.parked[sid].flatMap { app.arrangement.isParked(sid) ? Parking.until($0) : nil }
-                    ?? quiet ?? picked
+                : app.arrangement.parked[sid].flatMap { app.arrangement.isParked(sid) ? Parking.until($0) : nil } ?? ""
             // On a narrow sidebar the waited time keeps its room; the rest gives way to the name first.
             trailing.setContentCompressionResistancePriority(waited ? .defaultHigh : .init(240), for: .horizontal)
             alphaValue = app.arrangement.isParked(sid) ? 0.55 : 1   // a parked chat is dimmed, as the canvas draws it
@@ -385,7 +354,8 @@ final class SidebarCell: NSTableCellView {
             family.show(
                 app.children(of: sid), running: session.runningSubagents, finished: session.finishedSubagents)
             showChip(session)
-            showState(session)
+            paint(nameColor(session), shimmer: session.shownStatus == .working)
+            toolTip = nil
             showAsk(session)
             speak(session)
         case .host, .parked: break
@@ -434,12 +404,11 @@ extension SidebarCell {
         return button
     }
 
-    /// Styles a group's row: the branch is quieter than the name, and this sets what gives way first.
+    /// Styles the branch after a project's or a group's name: faint, and the first to give way.
     fileprivate func styleBranch() {
-        icon.contentTintColor = .secondaryLabelColor
-        icon.symbolConfiguration = .chrome()
-        detail.font = .ui(TextSize.caption)
-        detail.textColor = .secondaryLabelColor
+        icon.contentTintColor = ink(.dim)
+        detail.font = ink.font
+        detail.textColor = ink(.faint)
         detail.lineBreakMode = .byTruncatingMiddle
         detail.setContentCompressionResistancePriority(.init(240), for: .horizontal)
     }
@@ -449,7 +418,7 @@ extension SidebarCell {
 extension SidebarCell {
     /// Adds the second line under the name, for what an agent asks.
     private func addAsk() {
-        ask.font = .ui(TextSize.caption)
+        ask.font = ink.font
         ask.lineBreakMode = .byTruncatingTail
         ask.usesSingleLineMode = true
         ask.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -504,19 +473,13 @@ extension SidebarCell {
         }
         guard let line else { return }
         // When the line and the pill are as before (most news doesn't change them), skip styling and measuring again.
-        let key = [line.prefix?.0, line.prefix?.1.description, line.text, "\(selected)"].map { $0 ?? "" }
+        let key = [line.text]
         guard key != askShown else { return }
         // A line that stays and says something new (the agent's next step) changes in place.
-        if had, askShown[2] != line.text, window != nil { ask.crossfade() }
+        if had, askShown.first != line.text, window != nil { ask.crossfade() }
         askShown = key
-        let grey = selected ? Self.onPill : NSColor.secondaryLabelColor, font = NSFont.ui(TextSize.caption)
-        let styled = NSMutableAttributedString()
-        // The prefix keeps its colour on the pill too, because the text shades hold 4.5:1 there (light 5.5, dark 4.9)
-        // and the row it marks is the one you're on.
-        if let (word, color) = line.prefix {
-            styled.append(NSAttributedString(string: word + " ", attributes: [.font: font, .foregroundColor: color]))
-        }
-        styled.append(NSAttributedString(string: line.text, attributes: [.font: font, .foregroundColor: grey]))
+        let styled = NSMutableAttributedString(
+            string: line.text, attributes: [.font: ink.font, .foregroundColor: ink(.line)])
         // The string needs its own paragraph style, because without one it is cut off at the edge instead of ending in
         // "…" (the field's line break mode isn't used).
         let tail = NSMutableParagraphStyle()

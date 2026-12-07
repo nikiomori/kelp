@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import KelpKit
 
 /// Switching the main window between groups: the new group is there at once, a picture of the old one leaves over it,
-/// the new one settles, and the sidebar's pill glides to its row. Under Reduce Motion it just shows.
+/// the new one settles, and the line under the sidebar's row moves to the new row. Under Reduce Motion it just shows.
 
 /// A tab that is only a view.
 @MainActor private final class Plain: TabContent {
@@ -94,7 +94,10 @@ import WorkbenchKit
         }
         return row.flatMap { outline.rowView(atRow: $0, makeIfNecessary: false) } as? SidebarRowView
     }
-    var glides: [PillGlide] { main.sidebar.outline.subviews.compactMap { $0 as? PillGlide } }
+    /// The line under the name of workspace `id`'s row.
+    func underline(_ id: String) -> CAShapeLayer? {
+        row(id)?.subviews.lazy.compactMap { ($0 as? SidebarCell)?.underline }.first
+    }
 }
 
 extension OneAtATime {
@@ -144,24 +147,24 @@ extension OneAtATime {
         #expect(try await waitFor(5) { rig.pictures(over: card).isEmpty })
     }
 
-    /// The sidebar's pill travels from the old group's row to the new one's, which draws its own once it's there. The
-    /// group's name in the window bar rolls in, up: Beta is below Alpha. Both move on the spring the group settles on.
-    @Test func aSwitchGlidesTheSidebarsPillToTheNewRow() async throws {
+    /// The line under the old group's name runs out to its right, and the new group's draws in from the left once the
+    /// old one is half gone. The group's name in the window bar rolls in, up: Beta is below Alpha, on the spring the
+    /// group settles on.
+    @Test func aSwitchMovesTheLineUnderTheNameToTheNewRow() async throws {
         let rig = Switching(reduced: false)
         defer { rig.done() }
-        let outline = rig.main.sidebar.outline
         #expect(try await waitFor(5) { rig.row("a")?.isSelected == true && rig.row("b") != nil })
-        let start = try #require(rig.row("a")), end = try #require(rig.row("b"))
-        let from = start.convert(start.pillRect, to: outline), to = end.convert(end.pillRect, to: outline)
+        let old = try #require(rig.underline("a")), new = try #require(rig.underline("b"))
+        #expect(!old.isHidden && new.isHidden && old.lineDashPattern == nil)
         #expect(rig.app.workbench.goesDown(from: "a", to: "b") == true)
+        let before = CACurrentMediaTime()
         rig.app.workbench.show(workspace: "b")
-        #expect(try await waitFor(5) { !rig.glides.isEmpty })
-        let glide = try #require(rig.glides.first)
-        #expect(glide.frame == to && end.pillWaits)
-        let move = try #require(glide.layer?.animation(forKey: "glide") as? CABasicAnimation)
-        let leaves = try #require((move.fromValue as? NSValue)?.pointValue)
-        let lands = try #require((move.toValue as? NSValue)?.pointValue)
-        #expect(abs(leaves.y - lands.y - (from.minY - to.minY)) < 0.5 && abs(leaves.x - lands.x) < 0.5)
+        #expect(try await waitFor(5) { new.animation(forKey: "draw") != nil })
+        let run = try #require(old.animation(forKey: "run") as? CABasicAnimation)
+        #expect(run.keyPath == "strokeStart" && run.duration == Motion.runOut)
+        let draw = try #require(new.animation(forKey: "draw") as? CABasicAnimation)
+        #expect(draw.keyPath == "strokeEnd" && draw.duration == Motion.appear && !new.isHidden)
+        #expect(draw.beginTime >= before + Motion.drawInAfter)
         let settles = Motion.switchSpring("transform")
         /// Whether an animation moves on the switch's spring.
         func onTheSwitchSpring(_ animation: CAAnimation?) -> Bool {
@@ -169,12 +172,11 @@ extension OneAtATime {
             return spring.duration == settles.duration && spring.stiffness == settles.stiffness
                 && spring.damping == settles.damping
         }
-        #expect(onTheSwitchSpring(move))
         let name = rig.main.bar.context.arrangedSubviews.compactMap { $0 as? NSTextField }.first
         #expect(try await waitFor(5) { name?.stringValue == "Beta" })
         #expect(onTheSwitchSpring(name?.layer?.animation(forKey: "roll")))
         #expect(onTheSwitchSpring(name?.layer?.animation(forKey: "slide")))
-        #expect(try await waitFor(5) { rig.glides.isEmpty && !end.pillWaits })
+        #expect(try await waitFor(5) { old.isHidden })   // once it has run out
     }
 
     /// Under Reduce Motion a switch is the swap it always was: no picture, no spring, no glide.
@@ -187,6 +189,7 @@ extension OneAtATime {
         #expect(rig.asked.isEmpty && rig.pictures(over: rig.card).isEmpty)
         #expect(rig.springs().allSatisfy { $0.strip == nil && $0.pane == nil })
         #expect(try await waitFor(5) { rig.row("b")?.isSelected == true })
-        #expect(rig.glides.isEmpty)
+        #expect(rig.underline("a")?.isHidden == true && rig.underline("b")?.isHidden == false)
+        #expect(rig.underline("b")?.animationKeys() == nil)
     }
 }
