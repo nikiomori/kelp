@@ -250,6 +250,45 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     #expect(!pane.quickLook(["redirect"]) { _ in })
 }
 
+/// ⌘Y lists the files the pane shows, the lowest (newest) first, each once, and starts at the one under the pointer,
+/// else at the first; a web link or a word isn't one. A file under the pointer that isn't read off the screen whole (a
+/// path broken across rows) comes first.
+@Test(arguments: [
+    ([], ["report.pdf", "index.html", "demo.mp4"], 0),
+    (["out/index.html"], ["report.pdf", "index.html", "demo.mp4"], 1),
+    (["redirect"], ["report.pdf", "index.html", "demo.mp4"], 0),
+    (["out/notes.md"], ["notes.md", "report.pdf", "index.html", "demo.mp4"], 0)
+])
+func quickLookListsTheFilesOnScreen(under: [String], files: [String], start: Int) throws {
+    let dir = tmp()
+    try FileManager.default.createDirectory(at: dir.appendingPathComponent("out"), withIntermediateDirectories: true)
+    for name in ["demo.mp4", "index.html", "report.pdf", "notes.md"] {
+        try "x".write(to: dir.appendingPathComponent("out/" + name), atomically: true, encoding: .utf8)
+    }
+    let screen = """
+        ⏺ Done. Three files are ready (see https://example.com/x.html):
+          out/demo.mp4
+          out/index.html, then out/demo.mp4 again
+          out/report.pdf.
+        > \u{20}
+        """
+    let shown = PaneView.filesShown(screen, under: under, cwd: dir.path, elsewhere: [])
+    #expect(shown.files.map { ($0 as NSString).lastPathComponent } == files)
+    #expect(shown.start == start)
+    #expect(PaneView.filesShown("nothing here", under: [], cwd: dir.path, elsewhere: []).files.isEmpty)
+}
+
+/// Quick Look's list of files hands the panel each of them, ← and → stepping through; one file is a list of one.
+@MainActor @Test func quickLookTakesSeveralFiles() {
+    let files = [URL(fileURLWithPath: "/tmp/a.png"), URL(fileURLWithPath: "/tmp/b.pdf")]
+    let many = QuickLookList(urls: { files }), one = QuickLookList(url: { files[1] }),
+        none = QuickLookList(url: { nil })
+    #expect(many.numberOfPreviewItems(in: nil) == 2)
+    #expect(many.previewPanel(nil, previewItemAt: 1) as? URL == files[1])
+    #expect(one.numberOfPreviewItems(in: nil) == 1 && one.previewPanel(nil, previewItemAt: 0) as? URL == files[1])
+    #expect(none.numberOfPreviewItems(in: nil) == 0)
+}
+
 /// Space in Quick Look's panel closes it, as in the Finder; other keys go to the panel.
 @MainActor @Test(arguments: [(" ", true, true), ("a", true, false), (" ", false, false)])
 func spaceClosesQuickLook(key: String, down: Bool, closes: Bool) throws {

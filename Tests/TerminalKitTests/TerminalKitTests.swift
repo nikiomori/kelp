@@ -119,6 +119,7 @@ let wrappedRows = [
     #expect(TerminalCopy.word(in: line, at: 12)?.start == 9)
     #expect(TerminalCopy.word(in: line, at: 40)?.text == "docs/x.md")
     #expect(TerminalCopy.word(in: line, at: 1) == nil)
+    #expect(TerminalCopy.words(in: line) == ["Edited", "Sources/App.swift:12:5", "see", "docs/x.md"])
 }
 
 /// A word that runs to the right edge goes on at the next row's first word, as Claude Code breaks a long path.
