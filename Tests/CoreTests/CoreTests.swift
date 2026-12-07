@@ -733,3 +733,16 @@ final class Flag: @unchecked Sendable {   // the bool under lock
     #expect(Paths.relative("/p", to: "/p") == nil)
     #expect(Paths.relative("/a", to: "/") == nil)   // as written: "/" + "/" isn't a prefix
 }
+
+/// A copy of a host's file names its host from where it is kept; any other file, even in a folder of that name, none.
+@Test(
+    arguments: [
+        (RemoteHost.copies(on: "devbox").path + "/0a1b2c/error.log", "devbox"),
+        ("/private" + RemoteHost.copies(on: "devbox").path + "/0a1b2c/error.log", "devbox"),
+        (RemoteHost.copies(on: "devbox").path + "/error.log", nil),
+        ("/Users/me/kelp-remote/devbox/0a1b2c/error.log", nil),
+        ("/tmp/error.log", nil)
+    ] as [(String, String?)])
+func aCopyOfAHostsFileNamesItsHost(path: String, host: String?) {
+    #expect(RemoteHost.copied(path) == host)
+}

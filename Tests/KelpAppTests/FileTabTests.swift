@@ -466,6 +466,41 @@ extension AppOfItsOwn {
         #expect(gap == (conflicted ? frame(conflictBar).height : 0))
         if conflicted { #expect(gap > 0) }
     }
+
+    /// A copy of a host's file (⌘-click on a path outside the project there) opens read only, and a banner says why: an
+    /// edit would reach the copy, never the host. Its tab names the host, dimmed as a folder is. A file here stays
+    /// editable.
+    @Test func aHostsFileCopyIsReadOnlyAndNamesItsHost() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.orderFrontRegardless()   // a banner shows in a window on screen
+        defer { window.orderOut(nil) }
+        let dir = RemoteHost.copies(on: "devbox").appendingPathComponent(String(UUID().uuidString.prefix(8)))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let copy = dir.appendingPathComponent("error.log").path
+        try "boom\n".write(toFile: copy, atomically: true, encoding: .utf8)
+        let tab = await opened(copy, in: rig)
+        #expect(tab.editor?.textView.isEditable == false)
+        #expect(bannerWords().contains("error.log opens read only: it’s a copy of the file on devbox."))
+        var layout = WorkspaceLayout()
+        let tabs = [layout.add(TabURI.file(copy))]
+        let item = TabStrip.Item(id: tabs[0].id, title: "error.log", icon: nil, toolTip: nil)
+        #expect(EditorArea.disambiguated([item], tabs).first?.folder == "devbox")
+        #expect(await opened(try file("x\n"), in: rig).editor?.textView.isEditable == true)
+    }
+}
+
+/// The words of the banners standing in the app's windows.
+@MainActor private func bannerWords() -> [String] {
+    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+    let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
+    return views.filter { String(describing: type(of: $0)) == "BannerCard" }.flatMap {
+        all($0).compactMap { ($0 as? NSTextField)?.stringValue }
+    }
 }
 
 /// A picture bigger than the window is shown smaller: it used to grow the window to its own size (#39).

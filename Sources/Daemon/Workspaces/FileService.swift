@@ -30,14 +30,14 @@ struct FileService: Sendable {
     }
 
     /// Copies the file at `path` on `remote`'s host, anywhere there, as `fetch(_:)` does. The copy keeps the file's
-    /// name so a viewer knows its type.
-    /// A path from the home there ("~/x") is read from the home.
+    /// name so a viewer knows its type, in the host's own folder (`RemoteHost.copies(on:)`). A path from the home there
+    /// ("~/x") is read from the home.
     func fetch(_ remote: RemoteHost, _ path: String) throws -> String {
         guard path.hasPrefix("/") || path.hasPrefix("~/") else {
             throw RPCError.invalidParams("Not a full path on \(remote.host): \(path)")
         }
         let data = try remoteBytes(remote, path)
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-remote")
+        let dir = RemoteHost.copies(on: remote.host)
             .appendingPathComponent(String(Self.digest(Data((remote.host + ":" + path).utf8)).dropFirst(7).prefix(16)))
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent((path as NSString).lastPathComponent)
