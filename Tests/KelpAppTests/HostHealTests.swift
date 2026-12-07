@@ -25,49 +25,54 @@ import Testing
     return s
 }
 
-/// After the Mac wakes, a terminal on screen whose host dropped attaches again by itself when its turn comes, its bar
-/// saying so with only Close, also while a try is under way; after two failed tries its bar says the connection is lost
-/// and offers Reconnect, as before. One out of sight doesn't try: it attaches when it is shown. Nothing ends a
-/// terminal's `kelp attach` here: as in the app, it streams on when its session ends, and only the record says that the
-/// host dropped after the terminal attached.
-@MainActor @Test func aTerminalOnScreenReconnectsByItselfAfterAWake() async throws {
+/// A host that doesn't answer until told to, and when it was asked.
+@MainActor private final class StandIn {
+    var asked: [Date] = [], away = true
+}
+
+/// A terminal on screen whose host dropped keeps trying by itself, no wake needed, the pauses growing between tries
+/// that fail; meanwhile its bar names the host and ssh's reason, counts down, and offers Reconnect. Once the host
+/// answers, it attaches again. One out of sight doesn't try: it attaches when it is shown. Nothing ends a terminal's
+/// `kelp attach` here: as in the app, it streams on when its session ends, and only the record says that the host
+/// dropped after the terminal attached.
+@MainActor @Test func aTerminalOnScreenKeepsTryingAndSaysWhyItCant() async throws {
     _ = testHome
     let app = AppModel(builtins: Builtins.all)
     app.connected = true
     let heal = HostHeal.of(app)
-    heal.spacing = 0.2
+    heal.spacing = 0.05
+    heal.pauses = [0.4, 0.8, 1.2]
+    let devbox = StandIn()
+    heal.ask = { host in
+        devbox.asked.append(Date())
+        let error = "ssh: connect to host devbox port 22: Operation timed out"
+        return HostStats(host: host, connected: !devbox.away, error: devbox.away ? error : nil)
+    }
     var lost = try lostOnHost(app, id: "heal1")
     let shown = PaneView(session: lost, app: app)
     let hidden = PaneView(session: try lostOnHost(app, id: "heal2"), app: app)
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
     window.contentView?.addSubview(shown)
-    func dropsAgain() {   // what the daemon says when the wake an attach made fails: up a moment, then lost again
-        lost.status = .idle
-        lost.status = .exited
-        app.upsert(lost)
-        shown.update(lost)   // as its tab passes each record on
-    }
-    dropsAgain()   // the tab's own attach woke it, and the host was still away
+    lost.status = .idle   // the tab's own attach woke it, and the host was still away
+    lost.status = .exited
+    app.upsert(lost)
+    shown.update(lost)
     hidden.letGo()
     #expect(!shown.attached)
-    #expect(shown.endedLabel.stringValue == "Connection lost" && !shown.restartButton.isHidden)
-    heal.happened(.wake)
-    #expect(try await waitFor { shown.endedLabel.stringValue == "Reconnecting to devbox… (after the Mac woke)" })
-    #expect(shown.restartButton.isHidden && shown.heal.tries == 0)
-    var tried = 0, meanwhile: [String] = []
+    var bars: Set<String> = []
     #expect(
-        try await waitFor {
-            if shown.heal.tries > tried {   // a try went: until the record says how, the bar says it reconnects
-                tried = shown.heal.tries
-                meanwhile.append("\(shown.attached) \(shown.restartButton.isHidden) \(shown.endedLabel.stringValue)")
-                dropsAgain()
-            }
-            return tried == HostHeal.tries && shown.heal.due == nil
+        try await waitFor(10) {
+            if !shown.restartButton.isHidden { bars.insert(shown.endedLabel.stringValue) }
+            return devbox.asked.count == 4
         })
-    #expect(meanwhile == Array(repeating: "true true Reconnecting to devbox… (after the Mac woke)", count: 2))
-    #expect(shown.endedLabel.stringValue == "Connection lost" && !shown.restartButton.isHidden)
-    #expect(shown.restartButton.title == "Reconnect" && !shown.attached)
+    #expect(bars.contains("Can’t reach devbox: Operation timed out. Trying again in 1 s."))
+    #expect(!bars.contains { $0.hasPrefix("Connection lost") } && !shown.attached)
+    let pauses = zip(devbox.asked.dropFirst(), devbox.asked).map { $0.timeIntervalSince($1) }
+    #expect(zip(pauses, heal.pauses).allSatisfy { $0 >= $1 - 0.05 }, "\(pauses)")
+    devbox.away = false
+    #expect(try await waitFor(10) { shown.attached })   // the host answers: the terminal attaches again
+    #expect(shown.endedLabel.stringValue == "Reconnecting to devbox…" && shown.restartButton.isHidden)
     #expect(hidden.heal.tries == 0 && hidden.heal.due == nil && !hidden.attached)
 }
 
@@ -77,6 +82,38 @@ import Testing
 ])
 @MainActor func theBarSaysWhyItReconnects(cause: HostHeal.Cause, words: String) {
     #expect(PaneView.healWords(host: "devbox", cause: cause) == words)
+}
+
+/// Between tries the bar quotes ssh's reason, as ssh says it, and counts down; without one it says only the connection
+/// is lost.
+@Test(arguments: [
+    (
+        "ssh: connect to host devbox port 22: Operation timed out",
+        "Can’t reach devbox: Operation timed out. Trying again in 30 s."
+    ),
+    (
+        "ssh: connect to host devbox port 22: Connection refused",
+        "Can’t reach devbox: Connection refused. Trying again in 30 s."
+    ),
+    (
+        "ssh: Could not resolve hostname devbox: nodename nor servname provided, or not known",
+        "Can’t reach devbox: Could not resolve hostname devbox. Trying again in 30 s."
+    ),
+    (
+        "git@devbox: Permission denied (publickey).",
+        "Can’t reach devbox: git@devbox: Permission denied (publickey). Trying again in 30 s."
+    ),
+    ("ssh timed out", "Can’t reach devbox: ssh timed out. Trying again in 30 s."),
+    (nil, "Connection lost. Trying again in 30 s.")
+])
+@MainActor func theBarSaysWhyItCantReachTheHost(said: String?, words: String) {
+    #expect(PaneView.waitWords(host: "devbox", reason: said.map(PaneView.sshWords), seconds: 30) == words)
+}
+
+/// After a try that failed the next goes 10 s later, then 30 s, then every minute.
+@Test(arguments: [(1, 10.0), (2, 30), (3, 60), (9, 60)])
+@MainActor func thePausesGrowToAMinute(tries: Int, pause: TimeInterval) {
+    #expect(HostHeal().pause(after: tries) == pause)
 }
 
 /// The network came back only when it is there and wasn't when last heard: the monitor's first word is how it is.
