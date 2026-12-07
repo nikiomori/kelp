@@ -100,7 +100,8 @@ extension TerminalPaths {
         guard let (path, line) = onHost(token, root: remote.path) else {
             guard let (path, line) = elsewhere(token) else { return false }
             Task {
-                guard let copy = await app.call(FilesFetch(path: path, worktreeId: workspace)) else { return }
+                let fetch = FilesFetch(path: path, worktreeId: workspace)
+                guard let copy = await HostCopy.fetch(fetch, from: remote.host, in: app) else { return }
                 await then(copy, line)
             }
             return true
