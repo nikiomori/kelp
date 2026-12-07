@@ -169,6 +169,7 @@ extension Builtins {
                 id: "agents.markUnread", title: "Mark Chat as Unread", target: { chatInFront(app) },
                 when: { !$0.unread }
             ) { agents.markUnread($0.id) },
+            muteTab(app),
             .front(id: "agents.restart", title: "Restart Agent", target: { chatInFront(app) }) {
                 agents.restart($0.id)
             },
@@ -211,13 +212,28 @@ extension Builtins {
         return tabs.isEmpty ? nil : tabs
     }
 
-    /// The chat whose tab has the focus on the screen in front. It is nil on a terminal, a file or a page, and while no
-    /// workspace has the keyboard (a server's page is over it).
-    private static func chatInFront(_ app: AppModel) -> Session? {
-        guard let uri = app.workbench.editor?.layout.focusedGroup?.selectedTab?.uri, TabURI.scheme(uri) == "session",
-            let session = app.session(TabURI.body(uri)), session.isChat
+    /// The agent or terminal whose tab has the focus on the screen in front. It is nil on a file or a page, and while
+    /// no workspace has the keyboard (a server's page is over it).
+    static func sessionInFront(_ app: AppModel) -> Session? {
+        guard let uri = app.workbench.editor?.layout.focusedGroup?.selectedTab?.uri, TabURI.scheme(uri) == "session"
         else { return nil }
-        return session
+        return app.session(TabURI.body(uri))
+    }
+
+    /// The chat whose tab has the focus on the screen in front. It is nil on a terminal too.
+    private static func chatInFront(_ app: AppModel) -> Session? {
+        sessionInFront(app).flatMap { $0.isChat ? $0 : nil }
+    }
+
+    /// Mute Notifications for the agent or terminal in front, until you unmute it; once it is muted, Unmute
+    /// Notifications (`AppDelegate.validateMenuItem` names which). It mutes what its tab's menu mutes, but plainly,
+    /// with no submenu of how long, so a key can do it.
+    private static func muteTab(_ app: AppModel) -> CommandSpec {
+        var command = CommandSpec.front(
+            id: "agents.muteTab", title: "Mute Notifications", target: { sessionInFront(app) }
+        ) { app.arrangement.mute([$0.id], until: app.arrangement.mutedUntil([$0.id]) == nil ? Mutes.forever : nil) }
+        command.palette = ({ "" }, "bell.slash")   // the bell the muted row shows; the line stays the menu's name
+        return command
     }
 
     /// The group on screen. It is nil on a project's own screen, which is no group and can't be renamed or archived.

@@ -68,17 +68,19 @@ extension PaneView {
         Task { [weak self] in await self?.insertFiles(paths) }
     }
 
-    /// Insert File…: the file picker, as a sheet. A test sets `choose`, so no panel shows.
-    static var choose: @MainActor (NSWindow?) async -> URL? = { window in
+    /// Insert File…: the file picker, as a sheet, which takes several files. A test sets `choose`, so no panel shows.
+    static var choose: @MainActor (NSWindow?) async -> [URL] = { window in
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
-        return await runSheet(panel, on: window) == .OK ? panel.url : nil
+        panel.allowsMultipleSelection = true
+        return await runSheet(panel, on: window) == .OK ? panel.urls : []
     }
 
-    /// Insert File…: the file chosen in the picker goes in as a drop of it does. Returns what was typed.
+    /// Insert File…: the files chosen in the picker go in as a drop of them does. Returns what was typed.
     @discardableResult func insertFile() async -> String? {
-        guard let url = await Self.choose(window) else { return nil }
-        return await insertFiles([url.path])
+        let urls = await Self.choose(window)
+        guard !urls.isEmpty else { return nil }
+        return await insertFiles(urls.map(\.path))
     }
 
     /// Types files' paths as a drop of them does: here as they are (a remote project's by their paths there), and in a

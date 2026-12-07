@@ -249,7 +249,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a command's line in the palette (`CommandSpec.palette`), which Insert File… names the tab in front with.
     // +1: the host a remote project's terminals run on (`AgentCatalog.host`), which a terminal names on its bar while
     // it reconnects by itself after a wake.
-    #expect(declared == 454, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: Quick Look on several files (`QuickLookList(urls:)`), the paths a terminal shows when ⌘Y has none under the
+    // pointer.
+    #expect(declared == 455, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -528,6 +530,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
+        "Builtins/Agents/Session/HostCopy.swift": (1, "a copy from a host says so only past a second"),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),

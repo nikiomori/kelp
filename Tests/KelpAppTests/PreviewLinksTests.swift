@@ -253,15 +253,15 @@ import Testing
     #expect(TerminalPaths.onHost("hello", root: root) == nil)
 }
 
-/// A full path in a remote project's terminal that isn't in the project's folder there names a file elsewhere on the
-/// host, with its line; a relative path, one from the home there, or a word doesn't.
+/// A full path in a remote project's terminal that isn't in the project's folder there, or one from the home there,
+/// names a file elsewhere on the host, with its line; a relative path or a word doesn't.
 @MainActor
 @Test(
     arguments: [
         ("/tmp/test-results/x.png", "/tmp/test-results/x.png"),
         ("/tmp/run.log:12.", "/tmp/run.log:12"),
         ("@/var/log/app.log", "/var/log/app.log"),
-        ("~/x.md", nil),
+        ("~/x.md", "~/x.md"),
         ("src/x.ts", nil),
         ("hello", nil)
     ] as [(String, String?)])
@@ -360,13 +360,13 @@ func aLinkToAnotherAppAsksFirst(_ row: AppLinkCase) async throws {
     #expect(rig.app.settings[SettingKeys.appLinks] == row.after)
 }
 
-/// `kelp open` of another app's link asks as a ⌘-click on it does. Kelp's own tabs, pages, files and a kind no app here
-/// opens go on as before.
+/// `kelp open` of another app's link asks as a ⌘-click on it does, and of a mail link opens Mail. Kelp's own tabs,
+/// pages, files and a kind no app here opens go on as before.
 @MainActor
 @Test(arguments: [
     ("linear://acme/issue/ENG-212", true), ("session:abc", false), ("terminal:?cmd=ls", false),
     ("https://example.com/", false), ("/tmp/a.txt", false), ("file:///tmp/a.txt", false),
-    ("kelp://open?path=/tmp/a.txt", false), ("nobody-here://x", false)
+    ("kelp://open?path=/tmp/a.txt", false), ("nobody-here://x", false), ("mailto:a@b.example", true)
 ])
 func kelpOpenAsksForAnotherAppsLink(uri: String, asks: Bool) {
     let app = BareApp().app

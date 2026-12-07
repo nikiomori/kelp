@@ -316,6 +316,22 @@ public struct DaemonBackgroundAllowed: InternalMethod {
     public init() {}
 }
 
+/// Whether macOS lets kelpd's programs into the folders it protects (Full Disk Access), and the app it asks about: the
+/// one it holds responsible for kelpd. Reading it never makes macOS ask. Settings › General shows a row while it's off.
+public struct DaemonDiskAccess: InternalMethod {
+    public static let name = "daemon.diskAccess"
+    public struct Result: Codable, Sendable, Equatable {
+        /// The name that app has in the Full Disk Access list: "Kelp", or "kelpd" when kelpd answers for itself.
+        public var app: String
+        public var granted: Bool
+        public init(app: String, granted: Bool) {
+            self.app = app
+            self.granted = granted
+        }
+    }
+    public init() {}
+}
+
 /// Sets whether this connection wants the daemon's broadcast events. The control connection of `kelp attach` only sends
 /// sizes, and without this every open terminal would be one more reader of every event.
 public struct ClientEvents: InternalMethod {

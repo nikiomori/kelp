@@ -19,7 +19,7 @@ import WorkbenchKit
         let pane = PaneView(session: Session(id: id, cwd: "/", command: agent, agent: agent, status: .idle), app: app)
         let menu = NSMenu()
         pane.addSend(to: menu, selection: "error: call can throw")
-        let send = menu.items.first
+        let send = menu.items.last
         #expect(send?.title == "Send Selection to Agent")
         #expect(
             send.map { KeyBindings.display(KeySpec(key: $0.keyEquivalent, mods: .init($0.keyEquivalentModifierMask))) }
@@ -29,6 +29,37 @@ import WorkbenchKit
         #expect(none.items.isEmpty)
         #expect(!pane.sendSelectionToAgent())
     }
+}
+
+/// In an agent's own pane a selection can be quoted back to it: Quote in Reply comes before Send Selection to Agent,
+/// with no key of its own, and ⌘P has it while that agent is in front with text selected. A shell's pane has none.
+@MainActor
+@Test(arguments: [
+    ("codex", ["Quote in Reply", "Send Selection to Agent"]), (Session.shellAgent, ["Send Selection to Agent"])
+])
+func anAgentsPaneQuotesASelectionInReply(agent: String, titles: [String]) {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    app.extensions.reload()
+    let s = Session(id: "q-" + agent, cwd: "/", command: agent, agent: agent, status: .idle)
+    app.upsert(s)
+    let pane = PaneView(session: s, app: app), menu = NSMenu()
+    pane.addSend(to: menu, selection: "/settings still lands on /home")
+    #expect(menu.items.map(\.title) == titles)
+    #expect(menu.items.first { $0.title == "Quote in Reply" }?.keyEquivalent ?? "" == "")
+    #expect(app.extensions.command("terminal.quoteInReply")?.key == nil)
+    #expect(app.extensions.command("terminal.quoteInReply")?.enabled?() == false)   // no agent in front
+    #expect(!pane.quoteInReply())   // nothing selected
+}
+
+/// Quote in Reply puts "> " before each line of the selection, and a new line after it for the answer.
+@Test(arguments: [
+    ("its guard runs first.", "> its guard runs first.\n"),
+    ("one\ntwo\n", "> one\n> two\n"),
+    ("one\n\nthree", "> one\n> \n> three\n")
+])
+func quoteInReplyQuotesEachLine(selection: String, typed: String) {
+    #expect(PaneView.quoted(selection) == typed)
 }
 
 /// A terminal out of sight lets go of its surface after a while, Pause idle agents off or not (only sooner when it's
@@ -56,6 +87,32 @@ import WorkbenchKit
     window.contentView?.addSubview(pane)
     #expect(pane.ghostty != nil && !pane.released && pane.offScreen == nil)
     #expect(pane.endedHeight.constant == 0)
+}
+
+/// A terminal let go of while hidden, whose session ended meanwhile, shows its last screen when shown again: its log
+/// printed back above the ended bar, not an empty area.
+@MainActor @Test func anEndedPaneShownAgainShowsItsLastScreen() throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    let s = Session(id: "s3", cwd: "/", command: "make test", agent: Session.shellAgent, status: .idle)
+    app.upsert(s)
+    app.connected = true
+    let pane = PaneView(session: s, app: app)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView?.addSubview(pane)
+    pane.removeFromSuperview()
+    pane.offScreen?.cancel()
+    pane.letGo()
+    #expect(pane.ghostty == nil)
+    var ended = s
+    ended.status = .exited
+    ended.exitCode = 2
+    app.upsert(ended)
+    pane.update(ended)   // it ends while hidden
+    window.contentView?.addSubview(pane)
+    #expect(pane.ghostty != nil && !pane.released)
+    #expect(pane.endedHeight.constant > 0)
 }
 
 /// A file dragged over an agent's pane shows where it will land, as over an editor pane: the drop hint across the pane,
@@ -191,6 +248,45 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     let pane = PaneView(session: onHost, app: app)
     #expect(pane.quickLook(["/tmp/test-results/x.png"]) { _ in })
     #expect(!pane.quickLook(["redirect"]) { _ in })
+}
+
+/// ⌘Y lists the files the pane shows, the lowest (newest) first, each once, and starts at the one under the pointer,
+/// else at the first; a web link or a word isn't one. A file under the pointer that isn't read off the screen whole (a
+/// path broken across rows) comes first.
+@Test(arguments: [
+    ([], ["report.pdf", "index.html", "demo.mp4"], 0),
+    (["out/index.html"], ["report.pdf", "index.html", "demo.mp4"], 1),
+    (["redirect"], ["report.pdf", "index.html", "demo.mp4"], 0),
+    (["out/notes.md"], ["notes.md", "report.pdf", "index.html", "demo.mp4"], 0)
+])
+func quickLookListsTheFilesOnScreen(under: [String], files: [String], start: Int) throws {
+    let dir = tmp()
+    try FileManager.default.createDirectory(at: dir.appendingPathComponent("out"), withIntermediateDirectories: true)
+    for name in ["demo.mp4", "index.html", "report.pdf", "notes.md"] {
+        try "x".write(to: dir.appendingPathComponent("out/" + name), atomically: true, encoding: .utf8)
+    }
+    let screen = """
+        ⏺ Done. Three files are ready (see https://example.com/x.html):
+          out/demo.mp4
+          out/index.html, then out/demo.mp4 again
+          out/report.pdf.
+        > \u{20}
+        """
+    let shown = PaneView.filesShown(screen, under: under, cwd: dir.path, elsewhere: [])
+    #expect(shown.files.map { ($0 as NSString).lastPathComponent } == files)
+    #expect(shown.start == start)
+    #expect(PaneView.filesShown("nothing here", under: [], cwd: dir.path, elsewhere: []).files.isEmpty)
+}
+
+/// Quick Look's list of files hands the panel each of them, ← and → stepping through; one file is a list of one.
+@MainActor @Test func quickLookTakesSeveralFiles() {
+    let files = [URL(fileURLWithPath: "/tmp/a.png"), URL(fileURLWithPath: "/tmp/b.pdf")]
+    let many = QuickLookList(urls: { files }), one = QuickLookList(url: { files[1] }),
+        none = QuickLookList(url: { nil })
+    #expect(many.numberOfPreviewItems(in: nil) == 2)
+    #expect(many.previewPanel(nil, previewItemAt: 1) as? URL == files[1])
+    #expect(one.numberOfPreviewItems(in: nil) == 1 && one.previewPanel(nil, previewItemAt: 0) as? URL == files[1])
+    #expect(none.numberOfPreviewItems(in: nil) == 0)
 }
 
 /// Space in Quick Look's panel closes it, as in the Finder; other keys go to the panel.

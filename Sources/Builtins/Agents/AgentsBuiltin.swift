@@ -142,8 +142,15 @@ extension CommandsEvent: Pushed {
         return tab.pane
     }
     let terminal: @MainActor () -> GhosttyTerminalView? = { pane()?.ghostty }
+    let quoting: @MainActor () -> PaneView? = {   // the agent in front, with text selected in its reply
+        guard let pane = (app.workbench.focusedContent as? SessionTab)?.pane,
+            app.session(pane.sessionId)?.isAgent == true, pane.ghostty?.hasSelection == true
+        else { return nil }
+        return pane
+    }
     return [
         .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },
+        .front(id: "terminal.quoteInReply", title: "Quote in Reply", target: quoting) { $0.quoteInReply() },
         // ⌘Y, as in the Finder: Quick Look on the path under the pointer, in an agent's pane as in a shell's.
         .front(
             id: "terminal.quickLook", title: "Quick Look", key: "cmd+y",
@@ -158,7 +165,7 @@ extension CommandsEvent: Pushed {
     ]
 }
 
-/// Insert File…: the file picker, whose file goes into the agent or terminal in front as a drop of it does (on a host,
+/// Insert File…: the file picker, whose files go into the agent or terminal in front as a drop of them does (on a host,
 /// copied there first). In the palette it says which tab that is.
 @MainActor private func insertFileCommand(_ app: AppModel) -> CommandSpec {
     let tab: @MainActor () -> SessionTab? = {

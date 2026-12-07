@@ -140,6 +140,12 @@ public enum TerminalCopy {
         character == " " || character == "\t" || character == "\u{00A0}"
     }
 
+    /// The words of a screen row, as `word(in:at:)` reads each: up to blanks, quotes and brackets, without sentence
+    /// punctuation at their end.
+    public static func words(in line: String) -> [String] {
+        line.split(whereSeparator: stops.contains).map { trimPunctuation(String($0)) }.filter { !$0.isEmpty }
+    }
+
     /// The word around column `col` of a screen row: up to blanks, quotes and brackets, without sentence punctuation
     /// at its end. `start` is its first column and `width` the columns it covers (a wide character takes two).
     public static func word(in line: String, at col: Int) -> (text: String, start: Int, width: Int)? {

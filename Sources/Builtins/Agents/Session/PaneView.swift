@@ -38,7 +38,7 @@ final class PaneView: NSView {
     private(set) var attached = true
     private var attachedTo: Int
     /// When the terminal attached. A session that lost its host after that ended this attach, though it streams on.
-    private var attachedAt = Date()
+    private(set) var attachedAt = Date()
     /// The status seen last. When a session goes from running to paused, the daemon ends `kelp attach` for all of its
     /// terminals, this one included.
     /// Limit: a pause and a wake handled in one run-loop turn look like no change; a per-session pause count would see it.
@@ -153,9 +153,7 @@ final class PaneView: NSView {
                         "Not pasted: a program put these lines on the clipboard, and this terminal would run them as typed. Copy them yourself to paste here."
                 ))
         }
-        terminal.onOpenPath = { token, flags in
-            TerminalPaths.open(token, cwd: cwd(), elsewhere: projects(), workspace: wid, flags: flags, in: app)
-        }
+        terminal.onOpenPath = { [weak self] in self?.openPath($0, $1) ?? false }
         terminal.onPathAt = { tokens in
             let dir = cwd(), roots = projects()
             // The lookup stats files in every project: off the main thread, so a slow volume doesn't stall the window.
@@ -219,6 +217,12 @@ final class PaneView: NSView {
             model.connections != attachedTo || shown && !attached
         {
             reattach(session)
+        }
+        // A pane let go of while hidden, whose session ended meanwhile, shows its last screen again: the session's log
+        // printed back above the ended bar, as if it had stayed.
+        if released, let session, session.status == .exited, window != nil {
+            released = false
+            buildTerminal(session, Self.replay(session))
         }
         healIfDue(session)
         let paused = !attached && session?.status == .paused

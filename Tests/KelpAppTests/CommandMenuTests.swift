@@ -279,6 +279,50 @@ extension OneAtATime {
         }
     }
 
+    /// Mute Notifications, in File and ⌘P, mutes the agent or terminal in front until you unmute it, and then reads
+    /// Unmute Notifications, which ends the mute. ⌘P shows it with the bell of a muted row. It is off while the tab in
+    /// front is no agent or terminal.
+    @Test(arguments: [false, true]) func theCommandMutesTheTabInFrontUntilUnmuted(terminal: Bool) throws {
+        _ = testHome
+        _ = NSApplication.shared
+        let before = NSApp.mainMenu
+        defer { NSApp.mainMenu = before }
+        let chats = Builtin("test.chats", "Chats", "", icon: "doc") { _ in   // first, so no terminal is made
+            Contributions(tabs: [TabProvider(schemes: ["session"]) { EmptyTab($0) }])
+        }
+        let delegate = AppDelegate(builtins: [chats] + Builtins.all), app = delegate.app
+        app.extensions.reload()
+        delegate.buildMenu()
+        let item = try #require(
+            NSApp.mainMenu?.leaves().map(\.item).first { $0.identifier?.rawValue == "agents.muteTab" })
+        func offered() -> String? { delegate.validateMenuItem(item) ? item.title : nil }
+        let folder = tmp().path
+        let session = Session(
+            id: "s", worktreeId: "w", cwd: folder, command: terminal ? "zsh" : "claude",
+            agent: terminal ? Session.shellAgent : "claude")
+        try withExtendedLifetime(MainWindowController(app: app)) {   // the workbench holds its window weakly
+            app.repos = [Repo(id: "r", name: "Atlas", path: folder)]
+            app.worktrees = [Worktree(id: "w", repoId: "r", branch: "main", path: folder, createdAt: .distantPast)]
+            app.sessions = [session]
+            app.workbench.layouts["w"].add(TabURI.session("s"))
+            app.workbench.show(workspace: "w")
+            #expect(offered() == "Mute Notifications")
+            let palette = QuickOpen(app: app)
+            palette.commandsOnly = true
+            palette.collect()
+            let row = try #require(palette.all.first { $0.title == "Mute Notifications" })
+            #expect(row.icon == "bell.slash" && row.detail == "File")
+            app.extensions.run("agents.muteTab")
+            #expect(app.arrangement.mutedUntil(["s"]) == Mutes.forever)
+            #expect(offered() == "Unmute Notifications")
+            app.extensions.run("agents.muteTab")
+            #expect(!Mutes.isMuted(session, in: app))
+            let other = app.workbench.layouts["w"].add(TabURI.session("gone"), select: false)
+            app.workbench.layouts["w"].select(other.id)
+            #expect(offered() == nil)
+        }
+    }
+
     /// A search of the commands that finds nothing says so in the list's place, as the line and symbol modes say
     /// theirs. One that finds something has rows and no such line.
     @Test func thePaletteSaysWhenNothingMatches() async throws {

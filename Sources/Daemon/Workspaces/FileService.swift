@@ -31,8 +31,11 @@ struct FileService: Sendable {
 
     /// Copies the file at `path` on `remote`'s host, anywhere there, as `fetch(_:)` does. The copy keeps the file's
     /// name so a viewer knows its type.
+    /// A path from the home there ("~/x") is read from the home.
     func fetch(_ remote: RemoteHost, _ path: String) throws -> String {
-        guard path.hasPrefix("/") else { throw RPCError.invalidParams("Not a full path on \(remote.host): \(path)") }
+        guard path.hasPrefix("/") || path.hasPrefix("~/") else {
+            throw RPCError.invalidParams("Not a full path on \(remote.host): \(path)")
+        }
         let data = try remoteBytes(remote, path)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-remote")
             .appendingPathComponent(String(Self.digest(Data((remote.host + ":" + path).utf8)).dropFirst(7).prefix(16)))
@@ -251,7 +254,7 @@ struct FileService: Sendable {
     private func remoteBytes(_ remote: RemoteHost, _ path: String) throws -> Data {
         let limit = Unopenable.openLimit
         let script =
-            "f=\(ShellQuote.word(path)); if [ ! -e \"$f\" ]; then echo missing; "
+            "f=\(RemoteHost.cdArg(path)); if [ ! -e \"$f\" ]; then echo missing; "
             + "elif [ ! -f \"$f\" ]; then echo special; "
             + "else n=$(wc -c < \"$f\") || exit 1; echo $n; [ $n -gt \(limit) ] || head -c \(limit + 1) -- \"$f\"; fi"
         let out = try remote.run(script)
