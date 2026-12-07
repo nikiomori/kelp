@@ -17,14 +17,29 @@ extension TabStrip {
         var run: NSColor?
         /// An agent's tab: under the pointer it shows the sidebar's card for that agent instead of a tooltip.
         var card: SidebarItem.Kind?
-        /// Whether the title ends with what tells it apart from a namesake ("README.md — docs"). Such a title truncates
-        /// in the middle, so the end stays.
-        var keepsEnd = false
+        /// The folder that tells it apart from a namesake ("apps/web"), shown dimmed after the title. Such a title
+        /// truncates in the middle, so the folder stays.
+        var folder: String?
         /// A mark after the title in blue, the user's own colour: a page an agent drives with the user's login.
         var trailing: NSImage?
         /// A muted agent's or terminal's tab: a grey crossed-out bell after the title, as a muted row has, so a finish
         /// that makes no sound isn't taken for a missed banner.
         var muted = false
+    }
+}
+
+extension TabStrip.Item {
+    /// The title as the tab shows it: the name in `color`, then its folder in `dim`.
+    func shownTitle(font: NSFont, color: NSColor, dim: NSColor) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = folder == nil ? .byTruncatingTail : .byTruncatingMiddle
+        let text = NSMutableAttributedString(
+            string: title, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+        if let folder {
+            text.append(
+                .init(string: " — " + folder, attributes: [.font: font, .foregroundColor: dim, .paragraphStyle: style]))
+        }
+        return text
     }
 }
 

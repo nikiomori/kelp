@@ -36,6 +36,7 @@ extension QuickOpen {
                         kind: "Server", icon: "server.rack", title: host, detail: projects.joined(separator: ", "),
                         action: { app.workbench.openServer(host) }))
             }
+            let folders = app.workbench.editor?.terminalFolders ?? [:]
             for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) {
                 let wt = app.worktree(s.worktreeId)
                 items.append(
@@ -49,7 +50,7 @@ extension QuickOpen {
                         .joined(separator: " · "),
                         action: { app.workbench.focus(session: s.id) },
                         split: { app.workbench.open(TabURI.session(s.id), split: .right, workspace: s.worktreeId) },
-                        session: s))
+                        session: s, folder: folders[s.id]))
             }
             filesLoad?.cancel()
             if let wid = app.workbench.workspaceId, let root = app.worktree(wid)?.path {
