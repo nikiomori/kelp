@@ -220,6 +220,12 @@ final class PaneView: NSView {
         {
             reattach(session)
         }
+        // A pane let go of while hidden, whose session ended meanwhile, shows its last screen again: the session's log
+        // printed back above the ended bar, as if it had stayed.
+        if released, let session, session.status == .exited, window != nil {
+            released = false
+            buildTerminal(session, Self.replay(session))
+        }
         healIfDue(session)
         let paused = !attached && session?.status == .paused
         // A pane let go of while hidden has not stopped. Otherwise the ended bar would greet the tab when it is shown
