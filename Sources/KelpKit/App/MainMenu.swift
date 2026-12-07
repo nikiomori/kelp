@@ -147,7 +147,8 @@ extension AppDelegate {
             "editor.closeTabsToRight", "workspace.close")
         // What the rows' menus in the sidebar do, for what is in front: the chat, then its group, then its project.
         menuBuilder.add(
-            file, "-", "agents.rename", "agents.markUnread", "agents.restart", "agents.fork", "agents.copyContext",
+            file, "-", "agents.rename", "agents.markUnread", "agents.muteTab", "agents.restart", "agents.fork",
+            "agents.copyContext",
             "-", "workspace.renameGroup", "workspace.archiveGroup", "-", "workspace.renameProject",
             "workspace.removeProject")
     }

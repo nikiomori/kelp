@@ -88,10 +88,11 @@ extension QuickOpen {
             let detail = path.filter { $0.submenu !== appMenu }.map(\.title).joined(separator: " › ")
             // ⌘↩ sets its shortcut in Settings › Keyboard.
             let id = i.identifier?.rawValue, spec = id.flatMap { specs[$0] }
+            let line = spec?.palette?.detail() ?? ""   // none keeps the menu's name
             items.append(
                 Item(
                     kind: "Command", icon: spec?.palette?.icon ?? "", title: i.title,
-                    detail: spec?.palette?.detail() ?? detail,
+                    detail: line.isEmpty ? detail : line,
                     action: { NSApp.sendAction(action, to: i.target, from: i) },
                     alternate: id.map { id in { KeyBindings.edit(id, in: app) } },
                     image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i),

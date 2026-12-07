@@ -93,25 +93,29 @@ func aMutedSessionsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell
     #expect(tab()?.accessibilityLabel()?.contains("Notifications muted") == bell)
 }
 
-/// A terminal's tab mutes the terminal for the time picked, and then offers Unmute, which ends the mute.
-@MainActor @Test func aTerminalsTabMutesItAndUnmutesIt() throws {
+/// A terminal's or an agent's tab starts its menu with Mute Notifications, which mutes it for the time picked, as the
+/// agent's row does. Then the menu offers Unmute there, which ends the mute.
+@MainActor @Test(arguments: [true, false]) func aSessionsTabMutesItAndUnmutesIt(terminal: Bool) throws {
     _ = NSApplication.shared   // a menu item's action goes through NSApp
     let app = AppModel()
-    let shell = Session(worktreeId: "w", cwd: "/", command: "zsh", agent: Session.shellAgent, status: .idle)
-    app.upsert(shell)
+    let session = Session(
+        worktreeId: "w", cwd: "/", command: terminal ? "zsh" : "claude",
+        agent: terminal ? Session.shellAgent : "claude", status: .idle)
+    app.upsert(session)
     @MainActor func menu() -> NSMenu {
         let m = NSMenu()
-        AgentActions(app).addSessionItems(to: m, shell.id) {}   // what the tab's menu shows (`SessionTab.menu`)
+        AgentActions(app).addSessionItems(to: m, session.id) {}   // what the tab's menu shows (`SessionTab.menu`)
         return m
     }
-    let times = try #require(menu().items.first { $0.title == "Mute Notifications" }?.submenu)
+    #expect(menu().items.first?.title == "Mute Notifications")
+    let times = try #require(menu().items.first?.submenu)
     #expect(times.items.map(\.title) == ["For 1 Hour", "For Today", "Until I Unmute"])
     times.performActionForItem(at: 2)
-    #expect(Mutes.isMuted(shell, in: app))
+    #expect(app.arrangement.mutedUntil([session.id]) == Mutes.forever)
     let muted = menu()
-    let unmute = try #require(muted.items.firstIndex { $0.title == "Unmute Notifications" })
-    muted.performActionForItem(at: unmute)
-    #expect(!Mutes.isMuted(shell, in: app))
+    #expect(muted.items.first?.title == "Unmute Notifications")
+    muted.performActionForItem(at: 0)
+    #expect(!Mutes.isMuted(session, in: app))
 }
 
 /// A window laid out round where the pointer is now, `at` its point under the pointer, never shown: what's under a

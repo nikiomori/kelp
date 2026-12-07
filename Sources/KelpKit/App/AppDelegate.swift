@@ -301,6 +301,12 @@ extension AppDelegate: NSMenuItemValidation {
                 main?.inspectorShown == true
                 ? String(localized: "Hide Inspector") : String(localized: "Show Inspector")
         case "agents.nextNeedingYou": item.title = app.workbench.needingYouTitle
+        case "agents.muteTab":
+            let tab = Builtins.sessionInFront(app)
+            item.title =
+                tab.flatMap { app.arrangement.mutedUntil([$0.id]) } == nil
+                ? String(localized: "Mute Notifications") : String(localized: "Unmute Notifications")
+            return tab != nil
         case "view.switchAppearance":
             item.title =
                 app.themes.isDark
