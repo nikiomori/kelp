@@ -158,7 +158,7 @@ extension CommandsEvent: Pushed {
     ]
 }
 
-/// Insert File…: the file picker, whose file goes into the agent or terminal in front as a drop of it does (on a host,
+/// Insert File…: the file picker, whose files go into the agent or terminal in front as a drop of them does (on a host,
 /// copied there first). In the palette it says which tab that is.
 @MainActor private func insertFileCommand(_ app: AppModel) -> CommandSpec {
     let tab: @MainActor () -> SessionTab? = {
