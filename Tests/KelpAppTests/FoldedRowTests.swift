@@ -5,7 +5,7 @@ import Testing
 
 @testable import KelpKit
 
-// A folded project's row: its name, its chats' logos and count, its git marks.
+// A folded project's row: its name in its chats' ink, the count of the others, its git marks.
 private let atlas = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-screen-atlas")
 private let home = Worktree(id: "w1", repoId: "r1", branch: "main", path: atlas.path)
 
@@ -24,12 +24,6 @@ private func chats(_ statuses: [AgentStatus]) -> [Session] {
     let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
     cell.layoutSubtreeIfNeeded()
     return cell
-}
-
-/// The logos shown and the number after them.
-@MainActor private func marks(_ cell: SidebarCell) -> (logos: Int, words: String) {
-    let buttons = cell.stack.subviews.compactMap { $0 as? PointerButton }.filter { !$0.isHidden }
-    return (buttons.filter(\.title.isEmpty).count, buttons.first { !$0.title.isEmpty }?.title ?? "")
 }
 
 /// The words of each row, top to bottom.
@@ -104,7 +98,7 @@ extension OneAtATime {
     }
 
     /// A project with a second screen gives its own screen a row, named by its branch. Folded, it keeps both screens'
-    /// rows, each with its chats' logos, and picking one of them leaves the project folded.
+    /// rows, each with its name in its chats' ink, and picking one of them leaves the project folded.
     @Test func aFoldedProjectKeepsItsScreensRows() throws {
         let group = Worktree(
             id: "g", repoId: "r1", branch: "main", path: atlas.path, note: "Release",
@@ -133,57 +127,30 @@ extension OneAtATime {
             #expect(names(o).count == 5)
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             let screen = try #require(o.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarCell)
-            #expect(screen.stack.total == 1)   // There, as a logo
+            #expect(screen.nameInk == SidebarInk.asks)   // There asks
             o.selectRowIndexes([2], byExtendingSelection: false)
             #expect(names(o).count == 3)
         }
     }
 
-    /// Only chats at work or waiting for you show their logo, two at most; the rest are one number.
-    @Test func aFoldedProjectShowsALogoOnlyForChatsAtWork() throws {
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: chats([.idle, .working, .idle, .idle, .idle])) {
-            vc, o in
+    /// A folded project's name takes the ink of its most pressing chat: orange while one asks, red when one failed,
+    /// the shimmer while one works (and none asks). "+N" counts the other chats with something going on.
+    @Test(
+        arguments: [
+            ([.idle, .working, .idle, .idle, .idle], "full", true, ""),
+            ([.waiting, .working, .working, .idle], "asks", false, "+2"),
+            ([.working, .error], "failed", false, "+1"),
+            ([.idle, .paused], "full", false, ""),
+            (Array(repeating: .working, count: 12), "full", true, "+11")
+        ] as [([AgentStatus], String, Bool, String)])
+    func aFoldedProjectsNameSaysItsChats(_ statuses: [AgentStatus], ink: String, shimmers: Bool, more: String) throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: chats(statuses)) { vc, o in
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             let cell = try foldedRow(vc, o, width: 280)
-            #expect(marks(cell).logos == 1 && marks(cell).words == "+4")
-            #expect(cell.stack.toolTip?.split(separator: "\n").count == 5)   // the tooltip still names them all
-        }
-        let busy = chats([.waiting, .working, .working, .idle])
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: busy) { vc, o in
-            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
-            let cell = try foldedRow(vc, o, width: 280)
-            #expect(marks(cell).logos == 2 && marks(cell).words == "+2")
-        }
-    }
-
-    /// A chat that only waits for its command is a ring of dots on its folded project's logo, as in its tab and on its
-    /// own row, and an arc again once the command ended, on the same logo. The logos copied the status alone, so the
-    /// chat turned there as an arc while its tab showed the dots.
-    @Test func aFoldedProjectsLogoSaysItsChatWaitsForItsCommand() throws {
-        var waiting = chats([.working])
-        waiting[0].awaiting = "swift test"
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: waiting) { vc, o in
-            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
-            let cell = try foldedRow(vc, o, width: 280)
-            @MainActor func mark(_ view: NSView) -> StatusMark? {
-                view as? StatusMark ?? view.subviews.lazy.compactMap(mark).first
-            }
-            let logo = try #require(mark(cell.stack))
-            #expect(logo.waitsForCommand)
-            waiting[0].awaiting = nil
-            cell.stack.show(waiting, vc.app)
-            #expect(!logo.waitsForCommand && mark(cell.stack) === logo)
-        }
-    }
-
-    /// Nobody at work: the count alone, which unfolds the row as "+N" did.
-    @Test func aFoldedProjectWithOnlyReadyChatsShowsTheirCount() throws {
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: chats([.idle, .paused])) { vc, o in
-            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
-            let cell = try foldedRow(vc, o, width: 280)
-            #expect(marks(cell).logos == 0 && marks(cell).words == "2")
-            click(try #require(cell.stack.subviews.compactMap { $0 as? PointerButton }.first { $0.title == "2" }))
-            #expect(o.numberOfRows > 1)
+            let inks = ["full": cell.ink(.full), "asks": SidebarInk.asks, "failed": SidebarInk.failed]
+            #expect(cell.nameInk == inks[ink])
+            #expect((cell.title.layer?.mask != nil) == shimmers)
+            #expect(cell.trailing.stringValue == more && cell.trailing.isHidden == more.isEmpty)
         }
     }
 

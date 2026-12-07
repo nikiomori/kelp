@@ -28,17 +28,15 @@ private let home = Worktree(id: "w1", repoId: "r1", branch: "main", path: atlas.
 
 /// The mark that ends a project's row in each case, and how to make it the last.
 enum RowEnd: CaseIterable, Sendable {
-    case dot, pr, ci, count, plus
+    case dot, pr, ci, plus
 }
 
 extension OneAtATime {
-    /// Whichever mark ends a project's row (the changes dot, the PR's pill, the CI mark, a folded project's count, the
-    /// "+" under the pointer), it ends on one line, the cell's edge, 8 pt inside the card, and so does what it draws.
+    /// Whichever mark ends a project's row (the changes dot, the PR's pill, the CI mark, the "+" under the pointer),
+    /// it ends on one line, the cell's edge, and so does what it draws.
     @Test(arguments: RowEnd.allCases)
     func aRowsLastMarkEndsOnTheRowsEdge(_ last: RowEnd) throws {
-        let idle = Session(worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .idle, title: "A")
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: last == .count ? [idle] : []) { vc, o in
-            if last == .count { vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node)) }
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
             vc.view.frame.size.width = 280
             vc.view.layoutSubtreeIfNeeded()
             let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
@@ -58,18 +56,14 @@ extension OneAtATime {
                 case .dot: cell.changes
                 case .pr: cell.pr
                 case .ci: cell.ci
-                case .count: cell.stack
                 case .plus: try #require(cell.add)
                 }
             #expect(end === expected)
             let edge = cell.bounds.maxX
             let lined = cell.convert(end.alignmentRect(forFrame: end.frame), from: row)
             #expect(abs(lined.maxX - edge) < 0.01, "\(last): lined up at \(lined.maxX), the edge is \(edge)")
-            // What it draws ends there too: the dot, the pill, the CI mark's place, the count's words, the "+".
-            let button = try #require(
-                last == .count
-                    ? end.subviews.compactMap { $0 as? PointerButton }.first { !$0.isHidden && !$0.title.isEmpty }
-                    : end as? PointerButton)
+            // What it draws ends there too: the dot, the pill, the CI mark's place, the "+".
+            let button = try #require(end as? PointerButton)
             let ink = cell.convert(drawn(button), from: button)
             #expect(abs(ink.maxX - edge) <= 0.5, "\(last): drawn to \(ink.maxX), the edge is \(edge)")
         }
@@ -78,8 +72,10 @@ extension OneAtATime {
     /// Under the pointer a project's marks step aside for its +: each one that showed still shows, whole, and the +
     /// comes after the last of them, a row's spacing clear of it, so it neither hides them nor touches them ("1+").
     @Test func aProjectsPlusStepsTheMarksAsideWithoutHidingThem() throws {
-        let idle = Session(worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .idle, title: "A")
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: [idle]) { vc, o in
+        let busy = ["A", "B"].map {
+            Session(worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working, title: $0)
+        }
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: busy) { vc, o in
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             vc.view.frame.size.width = 280
             vc.view.layoutSubtreeIfNeeded()
@@ -90,7 +86,7 @@ extension OneAtATime {
             cell.layoutSubtreeIfNeeded()
             let row = try #require(cell.changes.superview as? NSStackView)
             let marks = row.arrangedSubviews.filter { !$0.isHidden && $0 !== add && $0.frame.width > 0 }
-            #expect(marks.contains { $0 === cell.stack } && marks.contains { $0 === cell.changes })   // the count, the dot
+            #expect(marks.contains { $0 === cell.trailing } && marks.contains { $0 === cell.changes })   // +1, the dot
             cell.showHoverControls(true)
             cell.layoutSubtreeIfNeeded()
             for mark in marks { #expect(!mark.isHidden && mark.alphaValue == 1 && mark.frame.width > 0) }
@@ -104,7 +100,7 @@ extension OneAtATime {
     }
 
     /// The pointer on a folded project's row brings in its + and moves the marks aside, but never changes which of them
-    /// show: at any width the same logos, count and dot show at rest and under the pointer.
+    /// show: at any width the same count and dot show at rest and under the pointer.
     @Test func thePointerNeverChangesWhichMarksAFoldedProjectShows() throws {
         let agro = Repo(id: "r1", name: "AgroStorage", path: "/tmp/kelp-edge-agro")
         let main = Worktree(id: "w1", repoId: "r1", branch: "main", path: agro.path)
@@ -112,10 +108,10 @@ extension OneAtATime {
             Session(worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "A\($0)")
         }
         try withSidebar(repos: [agro], worktrees: [main], sessions: chats) { vc, o in
-            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))   // folded: the chats as logos
+            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))   // folded: "+4" after the name
             let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
             cell.hasBadge = (true, false, false)
-            @MainActor func shown() -> [Int] { [cell.stack.cap, cell.stack.isHidden ? 0 : 1, cell.changes.isHidden ? 0 : 1] }
+            @MainActor func shown() -> [Int] { [cell.trailing.isHidden ? 0 : 1, cell.changes.isHidden ? 0 : 1] }
             for width in stride(from: 200, through: 320, by: 2) {
                 cell.showHoverControls(false)
                 vc.view.frame.size.width = CGFloat(width)

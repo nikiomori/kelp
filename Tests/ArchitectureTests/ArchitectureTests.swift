@@ -319,8 +319,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 359, "lines over 120: \(over120)")
-    #expect(over120 >= 359, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 358, "lines over 120: \(over120)")
+    #expect(over120 >= 358, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -969,7 +969,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // The two left: the commit agent's note logo.
     exactly(sizes.filter { path in !pictures.contains { path.contains($0) } }, 2, "sizes")
     let alphas = try matches(#"withAlphaComponent\(0?\.[0-9]|\.opacity\(0?\.[0-9]"#, in: appDirs)
-    exactly(alphas.filter { path in !pictures.contains { path.contains($0) } }, 18, "opacities")
+    exactly(alphas.filter { path in !pictures.contains { path.contains($0) } }, 14, "opacities")
     // The editor's too: a fold's plate and its dots.
     exactly(
         try matches(#"withAlphaComponent\(0?\.[0-9]|\.opacity\(0?\.[0-9]"#, in: ["Sources/EditorKit"]), 2,

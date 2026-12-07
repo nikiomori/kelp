@@ -2,9 +2,9 @@ import AppKit
 import Core
 import DesignKit
 
-/// A sidebar row, drawn like Safari's tab groups. A project with rows under it sits on a quiet card (ProjectCard), and
-/// the row you're on is a raised pill. The pill has no accent colour, so the text and the status marks keep theirs. A
-/// project with nothing under it is a plain row, on a card only in the Filled Card look.
+/// A sidebar row. It is plain: the row under the pointer gets a faint wash of the ink, and the row you're on has a line
+/// under its name (SidebarCell). A project sits on a card only in the Filled Card look, and a server's projects on
+/// the server's.
 @MainActor
 final class SidebarRowView: NSTableRowView {
     /// Room above and below the row's content: where its card opens and closes, and half the step to the next card
@@ -41,6 +41,8 @@ final class SidebarRowView: NSTableRowView {
     var menuTarget = false { didSet { if menuTarget != oldValue { showHover() } } }
     /// True when the summary above the list points at this row (its count is hovered), so the row shows the hover pill.
     var lit = false { didSet { if lit != oldValue { showHover() } } }
+    /// The wash under the pointer, in the ink (`SidebarInk`).
+    var wash: NSColor? { didSet { if wash != oldValue { needsDisplay = true } } }
 
     private func showHover() {
         // `animate` turns off the layer's own 0.25 s change, which showed again under the fade once that ended.
@@ -59,23 +61,8 @@ final class SidebarRowView: NSTableRowView {
     /// How far a pill sits inside its card, on every side: as far as from the next pill.
     static let pillInset: CGFloat = 4
 
-    /// True while the pill glides here from the row it stood on (`PillGlide`): the row draws its own once it's here.
-    var pillWaits = false { didSet { if pillWaits != oldValue { needsDisplay = true } } }
-    /// Where the pill stands in the row.
+    /// Where the hover wash stands in the row.
     var pillRect: NSRect { Self.pill(in: bounds, pads: pads, card: cardInset, content: content) }
-    private var dark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
-    private var front: Bool { window?.isKeyWindow ?? true }
-    /// The pill's fill. When another window is in front, the pill stays but quieter, as Finder's selection goes grey.
-    var pillFill: NSColor { NSColor.white.withAlphaComponent(dark ? (front ? 0.12 : 0.055) : (front ? 1 : 0.6)) }
-    /// In light, a hairline shadow lifts the pill off the card. Dark has none: lighter reads nearer.
-    var pillShadow: NSShadow? {
-        guard !dark, front else { return nil }
-        let shadow = NSShadow()
-        shadow.shadowColor = .black.withAlphaComponent(0.12)
-        shadow.shadowBlurRadius = 2
-        shadow.shadowOffset = .init(width: 0, height: -0.5)
-        return shadow
-    }
 
     override func drawBackground(in dirtyRect: NSRect) {
         let pill = pillRect
@@ -85,22 +72,8 @@ final class SidebarRowView: NSTableRowView {
         CATransaction.setDisableActions(true)
         hoverLayer.frame = bounds
         hoverLayer.path = path.cgPath
-        hoverLayer.fillColor = NSColor.fillHover.cgColor   // drawing runs in the row's appearance
+        hoverLayer.fillColor = (wash ?? .fillHover).cgColor   // drawing runs in the row's appearance
         CATransaction.commit()
-        // The outline draws no selection itself (selectionHighlightStyle .none).
-        guard isSelected, !pillWaits else { return }
-        NSGraphicsContext.saveGraphicsState()
-        pillShadow?.set()
-        pillFill.setFill()
-        path.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {   // the pill alone is 1.5:1 to its card
-            (dark ? NSColor.white.withAlphaComponent(0.35) : NSColor.black.withAlphaComponent(0.25)).setStroke()
-            let edge = NSBezierPath(
-                roundedRect: pill.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
-            edge.lineWidth = 1
-            edge.stroke()
-        }
     }
     /// The pill of a row that fills `bounds`. In a card (`card` is its inset), the pill is 4 pt inside the card on
     /// every side, as far as from the next pill, and its corners follow the card's (radiusLG − 4). A row on its own
@@ -114,14 +87,14 @@ final class SidebarRowView: NSTableRowView {
     ) -> NSRect {
         func edge(_ pad: CGFloat) -> CGFloat { card != nil ? rim : pad > 0 ? -rim : 1 }   // from the content
         let top = edge(pads.top), bottom = edge(pads.bottom)
-        var pill = band(bounds, card.map { $0 + pillInset } ?? cardBand)
+        var pill = card.map { band(bounds, $0 + pillInset) } ?? bounds.insetBy(dx: Metrics.gapTight, dy: 0)
         pill.origin.y += pads.top + top
         let room = bounds.height - pads.top - top - bottom
         pill.size.height = max(0, content > 0 ? min(content - top - bottom, room) : room - pads.bottom)
         return pill
     }
-    /// Returns the pill's corner radius: a card's for a row on its own, or 4 pt less (radiusSM) for a row in a card.
-    static func pillRadius(inCard: Bool) -> CGFloat { inCard ? Metrics.radiusLG - pillInset : Metrics.radiusLG }
+    /// Returns the wash's corner radius: 4 pt less than a card's (radiusSM), in a card and out of one.
+    static func pillRadius(inCard: Bool) -> CGFloat { Metrics.radiusLG - pillInset }
     /// The row inset by `inset` on the left and 8 pt less on the right. Past the sidebar's right edge come the divider
     /// and the editor area's own margin, so a card leaves the same 8 pt gap to the window's edge and to the editor.
     private func band(_ inset: CGFloat) -> NSRect { Self.band(bounds, inset) }
@@ -130,8 +103,8 @@ final class SidebarRowView: NSTableRowView {
     }
     /// The outline sizes a row's cell once, so when the row's height changes (a project's last row gains or loses the
     /// card foot), the cell would only stretch and its text drift off the chevron. This puts the cell where the outline
-    /// says, except in a closing row, whose cell stays put, cut off by its edge. The cell's width is the row's
-    /// less 8 pt (`frameOfCell`), as a wider sidebar's old width let a long name run past the card, cut, not truncated.
+    /// says, except in a closing row, whose cell stays put, cut off by its edge. The cell's width is the row's less its
+    /// end (`frameOfCell`), as a wider sidebar's old width let a long name run past the card, cut, not truncated.
     override func resizeSubviews(withOldSize old: NSSize) {
         super.resizeSubviews(withOldSize: old)
         guard bounds.height > 1, let outline = superview as? NSOutlineView, case let row = outline.row(for: self),
@@ -142,15 +115,12 @@ final class SidebarRowView: NSTableRowView {
         let cellFrame = outline.frameOfCell(atColumn: 0, row: row)
         cell.frame = NSRect(
             x: cell.frame.minX, y: cellFrame.minY - outline.rect(ofRow: row).minY,
-            width: max(0, bounds.width - 8 - cell.frame.minX), height: cellFrame.height)
+            width: max(0, bounds.width - SidebarOutline.trail - cell.frame.minX), height: cellFrame.height)
     }
     override var isSelected: Bool {
         didSet {
             guard isSelected != oldValue else { return }
-            if window != nil { crossfade() }   // the pill fades in and out, as the hover grey under it does
-            needsDisplay = true
-            showHover()   // the pill takes over from the hover grey
-            // The cell's grey text turns a step lighter on the pill.
+            showHover()   // the line under the name takes over from the wash
             for case let cell as SidebarCell in subviews { cell.selected = isSelected }
         }
     }
@@ -160,7 +130,6 @@ final class SidebarRowView: NSTableRowView {
         super.prepareForReuse()
         clipsToBounds = true   // a project's row lets the glow of its icon out (SidebarController.glow)
         layer?.removeAnimation(forKey: "cascade")   // the row may have scrolled away while it was coming in
-        pillWaits = false
         hovering = false
         menuTarget = false
     }
@@ -189,7 +158,7 @@ final class SidebarRowView: NSTableRowView {
             cell.showHoverControls(hovering)
         }
     }
-    /// The pill dims while another window is in front.
+    /// The line under the name goes faint while another window is in front.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         keyWatch.forEach(NotificationCenter.default.removeObserver)
@@ -199,7 +168,9 @@ final class SidebarRowView: NSTableRowView {
             : [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
                 NotificationCenter.default.addObserver(forName: name, object: newWindow, queue: .main) {
                     [weak self] _ in
-                    MainActor.assumeIsolated { if self?.isSelected == true { self?.needsDisplay = true } }   // queue: .main
+                    MainActor.assumeIsolated {   // queue: .main
+                        for case let cell as SidebarCell in self?.subviews ?? [] { cell.showUnderline() }
+                    }
                 }
             }
     }
@@ -207,9 +178,9 @@ final class SidebarRowView: NSTableRowView {
         super.didAddSubview(subview)
         (subview as? SidebarCell)?.selected = isSelected   // for a cell made for a row that was already selected
     }
-    /// In the sidebar's vibrant material a dark fill would come out lighter; the card and pill are drawn as they are.
+    /// The wash and the cards are drawn as they are, not lightened by the material.
     override var allowsVibrancy: Bool { false }
-    /// The pill isn't the accent colour, so the cell draws as unselected (white text on it would vanish).
+    /// No accent fill under the row you're on, so the cell draws as unselected.
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 }
 

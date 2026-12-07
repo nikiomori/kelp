@@ -5,55 +5,45 @@ import DesignKit
 import WorkbenchKit
 
 extension SidebarCell {
-    /// Shows the agent's icon. It goes before the name when Agent icons is Always, as a grey glyph after the name for
-    /// an agent other than the default one (Other Agents Only), and not at all for Never. The icon is in colour while
-    /// the agent is loaded. A paused agent gets the same icon without its colour (not see-through, because a faded tile
-    /// read wider than the others), so what's unloaded reads at a glance.
+    /// Shows the chat's agent's logo in the slot: in colour while the agent is loaded, grey and faded while it is
+    /// paused, so what's unloaded reads at a glance.
     func showIcon(_ session: Session) {
-        let mode = app.settings[SettingKeys.agentIcons],
-            image = app.catalog.icon(session.agent, size: 16)
-        face.isHidden = mode != "always"
-        markBox.isHidden = !face.isHidden
-        face.image = session.status == .paused ? image.map(app.agentIcons.grey) : image
-        face.alphaValue = session.status == .paused ? 0.7 : 1
-        glyph.isHidden = mode != "others" || session.agent == app.catalog.defaultAgent
-        let mark = glyph.isHidden ? nil : image.map(app.agentIcons.grey)
-        if glyph.image !== mark { glyph.image = mark }
-        glyph.toolTip = app.catalog.name(session.agent)
-        glyph.setAccessibilityLabel(glyph.toolTip)
+        let image = app.catalog.icon(session.agent, size: 16), paused = session.status == .paused
+        face.image = paused ? image.map(app.agentIcons.grey) : image
+        face.alphaValue = paused ? Self.pausedLogo : 1
+        face.toolTip = app.catalog.name(session.agent)
     }
+    /// How much of a paused agent's grey logo shows.
+    static let pausedLogo: CGFloat = 0.5
 
-    /// Makes the slot's two looks, of which `showIcon` shows one: the mark, or the logo with the mark in its corner.
+    /// Puts the logo in the middle of the slot.
     func lead() -> NSView {
         let view = NSView()
-        markBox.addSubview(mark)
-        for (child, side) in [(markBox, 16.0), (face, AgentFace.side)] as [(NSView, CGFloat)] {
-            child.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(child)
-            NSLayoutConstraint.activate([
-                child.widthAnchor.constraint(equalToConstant: side),
-                child.heightAnchor.constraint(equalToConstant: side),
-                child.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                child.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-            ])
-        }
+        face.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(face)
         NSLayoutConstraint.activate([
-            mark.centerXAnchor.constraint(equalTo: markBox.centerXAnchor),
-            mark.centerYAnchor.constraint(equalTo: markBox.centerYAnchor),
+            face.widthAnchor.constraint(equalToConstant: AgentFace.side),
+            face.heightAnchor.constraint(equalToConstant: AgentFace.side),
+            face.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            face.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             view.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
             view.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         return view
     }
 
+    /// The chats under `node`: those of its own screen first, then those of its groups.
+    static func chats(under node: SidebarController.Node, _ app: AppModel) -> [Session] {
+        node.children.flatMap { $0.children.isEmpty ? [$0] : $0.children }
+            .compactMap { if case .agent(let id) = $0.kind { app.session(id) } else { nil } }
+    }
+
     /// VoiceOver reads the row as one sentence: "Fix login, needs your input, Asks: may I run npm test?, Atlas, now",
     /// not its mark, name, line and time one by one.
     func speak(_ session: Session) {
-        let st = session.shownStatus, project = app.projectName(app.worktree(session.worktreeId)?.repoId)
-        let state = mark.isHidden ? nil : st.words
-        let line = askShown.isEmpty ? nil : ask.stringValue, quiet = muted.isHidden ? nil : muted.toolTip
-        say([title.stringValue, state, line, quiet, project, trailing.stringValue])
-        mark.announces = false
+        let project = app.projectName(app.worktree(session.worktreeId)?.repoId)
+        let line = askShown.isEmpty ? nil : askSpoken, quiet = muted.isHidden ? nil : muted.toolTip
+        say([title.stringValue, session.shownStatus.words, line, quiet, project, trailing.stringValue])
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
     }
 
@@ -69,16 +59,6 @@ extension SidebarCell {
     func speakGroup(onBranch: Bool) {
         let chats = node.children.isEmpty ? nil : String(localized: "\(node.children.count) chats")
         say([title.stringValue, onBranch ? String(localized: "Branch") : String(localized: "Group"), chats])
-    }
-
-    /// Styles the row as one line, as Mail lists mailboxes. An agent asking for you, or done and unseen, is bold
-    /// (isNews), and its mark says which. The colour stays on the mark, because orange text on a light sidebar is 2:1.
-    /// What the agent asks or did is on the hover card.
-    func showState(_ session: Session) {
-        // An agent cut short when Kelp closed reads as news until it is looked at, though its logo stays grey.
-        title.textColor = session.status == .paused && !session.showsInterrupted ? .secondaryLabelColor : .labelColor
-        trailing.textColor = selected ? Self.onPill : .secondaryLabelColor
-        toolTip = nil
     }
 
     /// Shows a chip for the goal the agent works toward, or else for what runs beside it (as on its tab), or else for
@@ -251,7 +231,7 @@ extension SidebarCell {
     /// itself, the stack squeezes the name instead ("kdrde…  +2 −1").
     func fitBadges() {
         guard let rowStack = changes.superview as? NSStackView else { return }
-        let others = rowStack.views.filter { $0 !== changes && $0 !== pr && $0 !== ci && $0 !== stack && !$0.isHidden }
+        let others = rowStack.views.filter { $0 !== changes && $0 !== pr && $0 !== ci && !$0.isHidden }
         var room = bounds.width - 2 - others.reduce(0) { $0 + width(of: $1) + rowStack.spacing }
         let gap = rowStack.spacing
         // A project's + counts at rest too, so the pointer changes only where the marks stand, not which of them show:
@@ -264,25 +244,16 @@ extension SidebarCell {
             if show { room -= need + gap }
             rowStack.setVisibilityPriority(show ? .mustHold : .notVisible, for: badge)
         }
-        // Room goes first to what stays longest: a failed CI, then the chats (one logo, or else their count, with all
-        // of them named in the tooltip), the changes, the PR, and last the second logo.
+        // Room goes first to what stays longest: a failed CI, then the changes and the PR.
         take(ci, hasBadge.ci, ci.intrinsicContentSize.width + ciMark.overhang)
-        var logos = stack.total == 0 ? nil : [min(1, stack.count), 0].first { stack.width(showing: $0) + gap <= room }
-        if let least = logos { room -= stack.width(showing: least) + gap }
         // On a chat, its branch's mark (or its PR) is what the row is about, so it keeps its room before the dot.
         if case .agent = node.kind {
             take(pr, hasBadge.pr, pr.intrinsicContentSize.width)
-            take(changes, hasBadge.changes, changes.intrinsicContentSize.width)
+            let prShows = !hasBadge.pr || rowStack.visibilityPriority(for: pr) == .mustHold
+            take(changes, hasBadge.changes && prShows, changes.intrinsicContentSize.width)
         } else {
             take(changes, hasBadge.changes, changes.intrinsicContentSize.width)
             take(pr, hasBadge.pr, pr.intrinsicContentSize.width)
         }
-        if let least = logos {
-            logos = (least...max(least, stack.count)).last {
-                stack.width(showing: $0) - stack.width(showing: least) <= room
-            }
-        }
-        stack.cap = logos ?? 0
-        rowStack.setVisibilityPriority(logos == nil ? .notVisible : .mustHold, for: stack)
     }
 }

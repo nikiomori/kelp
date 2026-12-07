@@ -45,17 +45,22 @@ extension OneAtATime {
                 let row = try projectRow(title)
                 return o.frameOfCell(atColumn: 0, row: row).offsetBy(dx: 0, dy: -o.rect(ofRow: row).minY)
             }
-            let own = TextSize.of(vc.rowBase), ends = (top: SidebarRowView.pad, bottom: SidebarRowView.pad)
+            let own = TextSize.of(vc.rowBase)
+            /// The room over Beta's row: a step while a project beside it is open, none once both are folded.
+            @MainActor func top() throws -> CGFloat {
+                vc.pads(try #require(o.item(atRow: try projectRow("Beta")) as? SidebarController.Node)).top
+            }
             for title in ["Beta", "Atlas"] {   // the lower one folds first, then the one above it
                 vc.toggle(try #require(o.item(atRow: try projectRow(title)) as? SidebarController.Node))
                 let beta = try name("Beta")
-                #expect(beta.minY == ends.top && beta.height == own, "after \(title) folded: \(beta)")
+                #expect(beta.minY == (try top()) && beta.height == own, "after \(title) folded: \(beta)")
             }
+            #expect(try top() == 0)
             // The list of heights by row number goes stale when rows trade places and their count stays (only the
             // rows with news are asked again): another row's height at this number must not move the name.
             vc.rowHeights = vc.rowHeights.map { _ in own }
             let beta = try name("Beta")
-            #expect(beta.minY == ends.top && beta.height == own, "with a stale list of heights: \(beta)")
+            #expect(beta.minY == (try top()) && beta.height == own, "with a stale list of heights: \(beta)")
         }
     }
 }

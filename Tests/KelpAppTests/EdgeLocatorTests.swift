@@ -7,8 +7,8 @@ import Testing
 
 // The capsule that brings back the row or tab you're on once it scrolled out of view.
 
-/// Thirty projects, more than the 600 pt list shows; the first has a group with a chat in it.
-private let projects = (0..<30).map { Repo(id: "r\($0)", name: "Project \($0)", path: "/tmp/kelp-locator-\($0)") }
+/// Sixty projects, more than twice what the 600 pt list shows; the first has a group with a chat in it.
+private let projects = (0..<60).map { Repo(id: "r\($0)", name: "Project \($0)", path: "/tmp/kelp-locator-\($0)") }
 private let screens = projects.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
 private let group = Worktree(id: "g", repoId: "r0", branch: "main", path: projects[0].path, note: "Release")
 private let chat = Session(
@@ -74,6 +74,21 @@ extension OneAtATime {
             vc.locator.wait.flush()
             #expect(vc.locator.edge == nil)
         }
+    }
+
+    /// The capsule's wait can end after its list was taken down (a window closing, a test ending): it then stays put
+    /// rather than standing on a list it is no longer beside.
+    @Test func aCapsuleWhoseListWasTakenDownStaysPut() {
+        let parent = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 400)),
+            list = NSScrollView(frame: parent.bounds)
+        parent.addSubview(list)
+        let locator = EdgeLocator()
+        locator.place(over: list)
+        locator.point(to: .top, image: nil, label: "Atlas")
+        list.removeFromSuperview()
+        locator.removeFromSuperview()
+        locator.wait.flush()
+        #expect(locator.edge == nil)
     }
 
     /// A click on the capsule scrolls the row back into view, a third of the way down where there's room, and the

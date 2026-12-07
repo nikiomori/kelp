@@ -2,10 +2,13 @@ import AppKit
 import Core
 import DesignKit
 
-/// The sidebar's outline: a project, then its chats and groups in the same two columns (the slot under the project's
-/// icon, the name under its name), since the card shows what the project holds. A group's chats sit 12 pt further in.
+/// The sidebar's outline: a project, then its screens and chats a step further in at each level, with a hairline
+/// down from each parent's icon to its last row (`placeGuides`).
 final class SidebarOutline: NSOutlineView {
-    static let lead: CGFloat = 14, step: CGFloat = 12
+    /// Where a project's icon starts (with the cell's own `SidebarCell.lead`), how much further in each level is, and
+    /// where a row's content ends before the card's right edge. The blocks under the list (Machines, the plan limits)
+    /// stand on the same columns.
+    static let lead: CGFloat = 14, step: CGFloat = 14, trail: CGFloat = 8
     /// Extra indent steps beyond a row's level, for a group under the chat that made it and for that group's chats.
     var steps: (Int) -> Int = { _ in 0 }
     /// Room above and below a row's content, where its card opens and closes (SidebarRowView.pads).
@@ -27,11 +30,10 @@ final class SidebarOutline: NSOutlineView {
     override func frameOfOutlineCell(atRow row: Int) -> NSRect { .zero }
     override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
         var cellFrame = padded(super.frameOfCell(atColumn: column, row: row), row)
-        // Content ends as far inside the card's right as a project's icon starts from its left (SidebarRowView.band).
-        // Rows under a heading sit a step further in than those beside it, so the group ends at the indent.
-        let left = Self.lead + Self.step * CGFloat((level(forRow: row) >= 2 ? 1 : 0) + steps(row))
+        // Content ends inside the hover wash's edge by the content's own margin.
+        let left = Self.lead + Self.step * CGFloat(level(forRow: row) + steps(row))
         cellFrame.origin.x = left
-        cellFrame.size.width = bounds.width - 8 - left
+        cellFrame.size.width = bounds.width - Self.trail - left
         return cellFrame
     }
     /// The row a right-click opened the menu for. `clickedRow` stays -1, see `menu(for:)`.

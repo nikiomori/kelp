@@ -157,7 +157,7 @@ extension SidebarController {
 
     /// Places the summary of who needs you and who's working in the window's second row, beside Add Project. The row is
     /// always there, so the list under it doesn't move when the first agent starts.
-    func placeSummary(over list: NSScrollView, beside add: NSView) {
+    func placeSummary(over list: NSView, beside add: NSView) {
         let summary = AgentSummary(app: app)
         summary.light = { [weak self] ids in self?.light(sessions: ids) }
         summary.translatesAutoresizingMaskIntoConstraints = false

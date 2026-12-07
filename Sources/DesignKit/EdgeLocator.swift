@@ -26,6 +26,8 @@ public final class EdgeLocator: PointerControl {
     private let icon = NSImageView()
     private let arrow = NSImageView()
     private var places: [Edge: [NSLayoutConstraint]] = [:]
+    /// The list it stands over (`place(over:)`).
+    private weak var area: NSView?
 
     override public init(frame: NSRect) {
         super.init(frame: frame)
@@ -65,6 +67,7 @@ public final class EdgeLocator: PointerControl {
     /// shows at.
     public func place(over area: NSView) {
         guard let parent = area.superview else { return }
+        self.area = area
         translatesAutoresizingMaskIntoConstraints = false
         parent.addSubview(self, positioned: .above, relativeTo: area)
         let inset = Metrics.gapWide
@@ -108,6 +111,8 @@ public final class EdgeLocator: PointerControl {
     }
 
     private func show(at edge: Edge) {
+        // The wait can end after the list was taken down: the capsule is then no longer beside it to stand on.
+        guard let parent = superview, area?.superview === parent else { return }
         if glass == nil {
             let made = FloatingCard.capsuleGlass(radius: Self.height / 2)
             made.translatesAutoresizingMaskIntoConstraints = false

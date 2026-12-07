@@ -146,6 +146,12 @@ public enum Motion {
     public static let linger: TimeInterval = 1.5   // how long "Copied" stays, or a banner after the pointer leaves it
     public static let stagger: TimeInterval = 0.05   // between things that come one after another
     public static let settle: TimeInterval = 0.1   // a row that just got its place, before it moves
+    // The line under the row you're on, when you go to another: the old line runs out to its right in two thirds of
+    // `appear`, and the new one draws in from the left (in `appear`) once the old is half gone.
+    public static let runOut: TimeInterval = 0.16
+    public static let drawInAfter: TimeInterval = 0.08
+    // How often a band of full ink crosses a working chat's name.
+    public static let shimmer: TimeInterval = 1.6
     // A coloured project's group lighting up under the pointer, and going out. It is slow both ways and eased at both
     // ends, a glow that swells and fades rather than switches (at 240 / 160 ms it read as a flash).
     public static let glowIn: TimeInterval = 0.45

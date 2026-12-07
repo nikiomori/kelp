@@ -36,6 +36,11 @@ public struct WorkspaceLayout: Codable, Equatable {
         let panes = zoomed.map { [$0] } ?? root?.sessions ?? []
         return (panes.count > 1 ? [focusedGroup?.id].compactMap { $0 } : panes).compactMap { groups[$0]?.selectedTab }
     }
+    /// The tabs on screen in the panes besides the focused one.
+    public var shownBeside: [TabRef] {
+        let panes = root?.sessions ?? [], focused = focusedGroup?.id
+        return panes.count > 1 ? panes.filter { $0 != focused }.compactMap { groups[$0]?.selectedTab } : []
+    }
     public func group(of tab: String) -> String? { groups.first { $0.value.tabs.contains { $0.id == tab } }?.key }
     public func tab(uri: String) -> TabRef? { allTabs.first { $0.uri == uri } }
 

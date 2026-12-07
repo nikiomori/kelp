@@ -36,7 +36,6 @@ extension SettingKeys {
     static let sidebarAutoHide = Setting("workbench.sidebar.autoHide", false)
     static let rowHeight = Setting("workbench.sidebar.rowHeight", "system")
     static let agentDetail = Setting("workbench.sidebar.agentDetail", "needsYou")
-    static let agentIcons = Setting("workbench.sidebar.agentIcons", "others")
     static let projectColor = Setting("workbench.sidebar.projectColor", "icon")
     static let serverLook = Setting("workbench.sidebar.serverLook", "stripes")
     static let sidebarOrder = Setting("workbench.sidebar.order", "manual")
@@ -172,11 +171,6 @@ extension Builtins {
             "A second line under an agent: its question, or what went wrong.",
             options: ["needsYou", "always", "never"], labels: ["needsYou": String(localized: "When They Need You")],
             look: .pictures, group: "Sidebar"),
-        s(
-            SettingKeys.agentIcons, "Agent icons", .enum,
-            "Other Agents Only hides the default agent’s icon.",
-            options: ["others", "always", "never"], labels: ["others": String(localized: "Other Agents Only")],
-            group: "Sidebar"),
         s(
             SettingKeys.gitBadges, "Changes and pull requests", .boolean,
             "“+6 −2” and “#128” beside folders.",
