@@ -15,6 +15,11 @@ set -e KELP_SHELL_MARKS
 status is-interactive; or exit
 
 function __kelp_prompt --on-event fish_prompt
+    # On a host, Kelp's `kelp` there goes first on PATH once your files, which may set PATH anew, have run.
+    if set -q KELP_BIN
+        set -gx PATH $KELP_BIN $PATH
+        set -eg KELP_BIN
+    end
     # Your prompt is defined after this file is read, so it gets its marks at the first prompt.
     if not functions -q __kelp_your_prompt; and functions -q fish_prompt
         functions -c fish_prompt __kelp_your_prompt

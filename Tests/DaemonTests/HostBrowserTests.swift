@@ -254,8 +254,9 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     defer { d.stop() }
     let repo = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
     let shell = AgentManifest(id: Session.shellAgent, name: "Shell", command: "/bin/zsh", args: ["-l"])
-    let launch = { (cwd: String) in
-        try d.sessions.setup.launchArgv(["/bin/zsh", "-l"], cwd: cwd, manifest: shell, env: ["KELP_SESSION": "s1"])
+    let launch = { (cwd: String) throws -> [String] in
+        var env = ["KELP_SESSION": "s1"]
+        return try d.sessions.setup.launchArgv(["/bin/zsh", "-l"], cwd: cwd, manifest: shell, env: &env)
     }
     let dir = try #require(ProcessInfo.processInfo.environment["KELP_HOST_DIR"])
     let onHost = try #require(launch(repo.path).last)

@@ -122,8 +122,9 @@ import Testing
             (try await c.call("session.read", .obj(["id": .string(s.id)])).string ?? "").contains(real)
         })
     // A command line runs in sh on the host, not in this Mac's zsh; cwd (the project's folder) picks the host for another workspace's tab.
+    var env: [String: String] = [:]
     let ssh = try d.sessions.setup.launchArgv(
-        ["/bin/zsh", "-lc", "claude update"], cwd: repo.path, manifest: .custom("claude update"))
+        ["/bin/zsh", "-lc", "claude update"], cwd: repo.path, manifest: .custom("claude update"), env: &env)
     #expect(ssh.last?.hasSuffix(ShellQuote.word("'sh' '-c' 'claude update'")) == true)
     let other: Session = try await c.call(
         "session.create", .obj(["cwd": .string(repo.path), "command": "pwd -P"]), as: Session.self)
