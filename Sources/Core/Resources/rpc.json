@@ -1779,6 +1779,22 @@
         ],
         "type" : "object"
       },
+      "DaemonDiskAccess.Result" : {
+        "properties" : {
+          "app" : {
+            "description" : "The name that app has in the Full Disk Access list: \"Kelp\", or \"kelpd\" when kelpd answers for itself.",
+            "type" : "string"
+          },
+          "granted" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "app",
+          "granted"
+        ],
+        "type" : "object"
+      },
       "DaemonInfo.Result" : {
         "properties" : {
           "binaryMTime" : {
@@ -9104,6 +9120,21 @@
         "name" : "result",
         "schema" : {
           "type" : "boolean"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Whether macOS lets kelpd's programs into the folders it protects (Full Disk Access), and the app it asks about: the one it holds responsible for kelpd. Reading it never makes macOS ask. Settings › General shows a row while it's off.",
+      "name" : "daemon.diskAccess",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/DaemonDiskAccess.Result"
         }
       },
       "x-internal" : true

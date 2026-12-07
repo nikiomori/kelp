@@ -9,6 +9,7 @@ import WorkbenchKit
 ///   KELP_SNAPSHOT_WORKTREE / _OPEN / _INSPECTOR / _SIZE / _SHEET / _WINDOW / _DELAY / _UPDATE  set the scene first
 ///   KELP_SNAPSHOT_KEY=1  draw Kelp's windows as the key one (a snapshot's app stays in the background)
 ///   KELP_SNAPSHOT_BACKGROUND=1  Settings › General shows a bundled app's Background rows (`BackgroundItem.rowsShown`)
+///   KELP_SNAPSHOT_DISK=off  Settings › General shows Full Disk Access off for Kelp (`GeneralSettings.diskAccess`)
 extension AppDelegate {
     /// KELP_HANG_WATCH=1: logs every main-thread stall over 150 ms (what users feel as freezes).
     static func watchHangs() {
