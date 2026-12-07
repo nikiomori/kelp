@@ -91,6 +91,7 @@ import Testing
     let here = try #require(try await c.call(WorktreeList(repoId: local.id)).first).id
     let copy = try await c.call(FilesFetch(path: elsewhere, worktreeId: onHost))
     #expect(copy != elsewhere && copy.hasSuffix("/x.png"))
+    #expect(RemoteHost.copied(copy) == "box")   // its tab names the host
     #expect(try Data(contentsOf: URL(fileURLWithPath: copy)) == png)
     // A path from the home there ("~/…"): the stand-in host's home is this Mac's, so it climbs back to the file.
     let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()

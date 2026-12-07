@@ -244,8 +244,8 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 
 /// `kelp open` of a file on the host opens the project's file in a tab here, as a ⌘-click on its path does (the tab
 /// copies a picture or a PDF here to show it): by its path from the folder it runs in, its full path or a file:// link,
-/// with a line. A file elsewhere on the host opens as a copy here ("…/" ends with its name), and one that isn't there
-/// not at all, the agent hearing why.
+/// with a line. A file elsewhere on the host opens as a copy here, in the host's own folder ("…/" ends with its name),
+/// and one that isn't there not at all, the agent hearing why.
 @Test func aHostsKelpOpenOpensTheProjectsFileHere() throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
@@ -267,7 +267,10 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         let run = try page.kelp(["open", words], cwd: cwd)
         let open = page.asked.withLock { $0.count > before ? $0.last?.method as? UIOpen : nil }
         let copy = opens.flatMap { $0.hasPrefix("…/") ? String($0.dropFirst(2)) : nil }
-        let matches = copy.map { open?.uri.contains("/kelp-remote/") == true && open?.uri.hasSuffix("/" + $0) == true }
+        let matches = copy.map { name in   // kept in the host's own folder, so its tab names the host
+            open.flatMap { URL(string: $0.uri)?.path }.flatMap(RemoteHost.copied) == page.remote.host
+                && open?.uri.hasSuffix("/" + name) == true
+        }
         #expect((matches ?? (open?.uri == opens)) && run.status == (opens == nil ? 1 : 0), "\(words): \(run)")
         #expect(open.map { $0.worktreeId == "w1" && $0.split == nil } ?? run.err.contains("It isn't on box"))
     }

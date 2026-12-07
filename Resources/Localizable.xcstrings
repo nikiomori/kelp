@@ -154522,6 +154522,40 @@
           }
         }
       }
+    },
+    "%@ opens read only: it’s a copy of the file on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ открыт только для чтения: это копия файла с %2$@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wird schreibgeschützt geöffnet: Es ist eine Kopie der Datei auf %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ se abre solo para leer: es una copia del archivo de %2$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ は読み取り専用で開きます：%2$@ にあるファイルのコピーです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 以只读方式打开：它是 %2$@ 上文件的副本。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
