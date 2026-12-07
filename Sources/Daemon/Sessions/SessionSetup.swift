@@ -44,22 +44,22 @@ final class SessionSetup: Sendable {
     func launch(
         _ argv: [String], cwd: String, manifest: AgentManifest, tmux: String?, env: inout [String: String]
     ) throws -> [String] {
-        let run = try launchArgv(argv, cwd: cwd, manifest: manifest, tmux: tmux, env: env)
+        let run = try launchArgv(argv, cwd: cwd, manifest: manifest, tmux: tmux, env: &env)
         return ShellIntegration.start(run, manifest, env: &env, root: root)
     }
 
     /// The command line that runs: `argv` itself, or for a remote project, ssh running it in the project's folder on
     /// the host. Records keep the plain argv, so a restart or a wake wraps it once (older records kept the ssh line,
     /// which runs as it is).
-    /// A session on a host opens pages on the Mac (`BROWSER`), and an agent there gets `kelp browser` too
-    /// (`hostBrowsing`), set up anew at each start and attach.
+    /// A session on a host opens pages on the Mac (`BROWSER`), an agent there gets `kelp browser` too, and a terminal
+    /// gets Kelp's shell integration, with its tag and token added to `env` (`hostBrowsing`), set up anew at each start
+    /// and attach.
     func launchArgv(
-        _ argv: [String], cwd: String, manifest: AgentManifest, tmux: String? = nil, env: [String: String] = [:]
+        _ argv: [String], cwd: String, manifest: AgentManifest, tmux: String? = nil, env: inout [String: String]
     ) throws -> [String] {
         var run = argv
         if let remote = remotes.of(cwd), argv.first != remote.ssh {
             var (own, secret) = Self.hostEnv(manifest, env)
-            let envFile = try Self.sendEnv(secret, to: remote)
             // A command line (`.custom`: zsh -lc "…") goes to sh there, because the host may have no zsh.
             var onHost = Session.customCommand(agent: manifest.id, argv).map { ["sh", "-c", $0] } ?? argv
             // Added here, not in the record, so every start gets this kelpd's hook settings, and a title or a restart
@@ -71,15 +71,24 @@ final class SessionSetup: Sendable {
                 onHost.insert(contentsOf: CodexHooks.hostArgs, at: 1)
             }
             let browses = HostBrowser.wanted(manifest, tmux: tmux)
+            let loginShell = manifest.id == Session.shellAgent && Tmux.session(argv) == nil
+            var shell = RemoteHost.loginShell
             if let session = env["KELP_SESSION"], let browsing = hostBrowsing(session, cwd: cwd, remote, skill: browses)
             {
                 Self.opensOnTheMac(&own, browsing)
                 if browses { onHost = Self.withHostKelp(onHost, &own, browsing, flag: manifest.pluginDirFlag) }
+                if loginShell, tmux == nil, HostKelp.shellScripts != nil {
+                    shell = ShellIntegration.onHost(browsing.dir)
+                    // In the env file, not on the command line, where a program there could read the tag and forge
+                    // marks with it.
+                    ShellIntegration.tag(&env)
+                    for key in [ShellMarks.tagVariable, ProgramResume.tokenVariable] { secret[key] = env[key] }
+                }
             }
-            let loginShell = manifest.id == Session.shellAgent && Tmux.session(argv) == nil
+            let envFile = try Self.sendEnv(secret, to: remote)
             let command =
                 tmux.map { remote.command(loginShell ? [] : onHost, inTmux: $0, envFile: envFile, exports: own) }
-                ?? remote.command(loginShell ? nil : onHost, envFile: envFile, exports: own)
+                ?? remote.command(loginShell ? nil : onHost, envFile: envFile, exports: own, shell: shell)
             run = [remote.ssh] + remote.sshArgs(tty: true) + [command]
         }
         let box = run == argv ? devContainer(cwd) : nil

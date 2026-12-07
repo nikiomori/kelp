@@ -12,6 +12,9 @@ for _kelp_rc in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
     fi
 done
 builtin unset _kelp_rc
+# On a host, Kelp's `kelp` there goes first on PATH, after the login files, which may set PATH anew.
+[ -z "${KELP_BIN-}" ] || PATH=$KELP_BIN:$PATH
+builtin unset KELP_BIN
 
 _kelp_ran=0 _kelp_at_prompt=0
 # First in PROMPT_COMMAND, for the command's exit code; `_kelp_prompt` last, so the commands between aren't taken for

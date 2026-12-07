@@ -174,6 +174,52 @@ func aRealShellMarksItsCommands(shell: String) async throws {
     #expect(ls.snapshot.title == "usr")
 }
 
+/// A terminal on a host starts the host's shell with Kelp's integration from Kelp's folder there: its commands are
+/// marked with the terminal's own tag, the login files run once (.profile reads .bashrc), and Kelp's `kelp` there comes
+/// first on PATH though .profile and .zprofile set PATH anew. The same terminal on this Mac starts as before. The host
+/// is this Mac, through the stand-in ssh, which sends no environment of the terminal's.
+@Test(.timeLimit(minutes: 1), arguments: [("/bin/bash", 1), ("/bin/zsh", 0)])
+func aHostTerminalsShellMarksItsCommandsAndFindsKelp(shell: String, bashrcReads: Int) async throws {
+    _ = localSSH
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let repo = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
+    let home = tmp(), reset = "PATH=/usr/bin:/bin; export PATH\n"
+    let files = [
+        ".profile": reset + "[ -z \"$BASH_VERSION\" ] || . \"$HOME/.bashrc\"\n", ".zprofile": reset,
+        ".bashrc": "echo read >> \"$HOME/bashrc-reads\"\nPS1='$ '\n", ".zshrc": "PS1='$ '\n"
+    ]
+    for (name, text) in files {
+        try text.write(to: home.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+    let session = "h" + ProgramResume.token().prefix(8)
+    var env = [
+        "HOME": home.path, "ZDOTDIR": home.path, "PATH": "/usr/bin:/bin", "SHELL": shell,
+        "BASH_SILENCE_DEPRECATION_WARNING": "1", "KELP_SESSION": session
+    ]
+    let manifest = AgentManifest(id: Session.shellAgent, name: "Shell", command: shell, args: ["-l"])
+    let argv = try d.sessions.setup.launch([shell, "-l"], cwd: repo.path, manifest: manifest, tmux: nil, env: &env)
+    defer { d.sessions.setup.hostBrowser.end(session) }
+    let ls = try LiveSession(
+        record: Session(cwd: repo.path, command: shell, agent: Session.shellAgent), manifest: manifest, argv: argv,
+        env: env, historyDir: tmp(), cols: 100, rows: 30, callbacks: .init())
+    ls.start()
+    defer { _ = ls.discard() }
+    let line = "command -v kelp > \"$HOME/found\"; false"
+    ls.write(Data((line + "\r").utf8))
+    #expect(try await waitFor(20) { ls.snapshot.shellCommand?.exit == 1 })
+    #expect(ls.snapshot.shellCommand?.line == line)
+    let dir = try #require(ProcessInfo.processInfo.environment["KELP_HOST_DIR"])
+    #expect(String(contentsIfAny: home.appendingPathComponent("found")) == dir + "/bin/kelp\n")
+    let reads = String(contentsIfAny: home.appendingPathComponent("bashrc-reads"))
+    #expect(reads?.split(separator: "\n").count ?? 0 == bashrcReads)
+
+    var here: [String: String] = [:]
+    let mac = try d.sessions.setup.launch([shell, "-l"], cwd: root.path, manifest: manifest, tmux: nil, env: &here)
+    let bash = [shell, "--rcfile", root.appendingPathComponent("shell/kelp.bash").path]
+    #expect(mac == (shell == "/bin/bash" ? bash : [shell, "-l"]) && here[ShellMarks.tagVariable] != nil)
+}
+
 /// A program's desktop notification (OSC 9, OSC 777) in a terminal is its news: a done report with its line, unread.
 /// One in 10 s at most; an agent's are left to its hooks and reports.
 @Test func aProgramsNotificationIsATerminalsNews() {

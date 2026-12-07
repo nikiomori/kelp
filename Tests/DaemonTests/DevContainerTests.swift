@@ -107,8 +107,10 @@ private func run(_ argv: [String], in folder: String, bin: URL, env: [String: St
     try FileManager.default.createDirectory(atPath: repo.path + "/.devcontainer", withIntermediateDirectories: true)
     try "{}".write(toFile: repo.path + "/.devcontainer/devcontainer.json", atomically: true, encoding: .utf8)
     #expect(setup.devContainer(repo.path + "/sub")?.folder == repo.path)
+    var env: [String: String] = [:]
     let run = try setup.launchArgv(
-        ["/bin/zsh", "-l"], cwd: repo.path, manifest: AgentManifest(id: "shell", name: "Shell", command: "/bin/zsh"))
+        ["/bin/zsh", "-l"], cwd: repo.path, manifest: AgentManifest(id: "shell", name: "Shell", command: "/bin/zsh"),
+        env: &env)
     #expect(run.first == "/bin/sh" && run[2].contains("--workspace-folder"))
 }
 
