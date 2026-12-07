@@ -319,7 +319,8 @@ extension AppDelegate: NSMenuItemValidation {
             item.state =
                 app.settings[SettingKeys.wordWrap, language: CodeEditor.focused?.languageId] ? .on : .off
             return app.workbench.editor?.focusedContent?.fileURL != nil
-        case "editor.reopenTab": return app.workbench.nextClosedTab != nil   // off elsewhere, so a terminal still gets the key
+        case "editor.reopenTab":   // off elsewhere, so a terminal still gets the key
+            return app.workbench.nextClosedTab != nil || app.workbench.nextClosedGroup != nil
         // Disabled outside a file, so a terminal still gets their keys.
         case "editor.runFile", "editor.testAtCursor", "editor.format":
             return app.workbench.editor?.focusedContent?.fileURL != nil

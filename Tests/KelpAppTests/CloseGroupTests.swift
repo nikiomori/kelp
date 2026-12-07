@@ -20,12 +20,14 @@ func aClosedGroupsBannerSaysWhatWent(tabs: Int, agents: Int, words: String) {
 
 extension OneAtATime {
     /// Closing a group asks nothing, though a terminal runs there, and removes nothing yet: it leaves the sidebar
-    /// archived, its folder and branch kept, while a banner offers Undo. Undo brings it back; the banner going
-    /// unanswered removes it, a branch's folder too.
-    @Test(arguments: [(true, true), (true, false), (false, false)])
-    func aClosedGroupStaysUntilItsBannerGoes(branch: Bool, undo: Bool) async throws {
+    /// archived, its folder and branch kept, while a banner offers Undo. Undo brings it back, and so does ⇧⌘T in the
+    /// project for the whole minute, after the banner has gone; once the minute is over it is removed, a branch's
+    /// folder too.
+    @Test(arguments: [(true, "undo"), (true, "reopen"), (true, "none"), (false, "none")])
+    func aClosedGroupCanComeBackForItsMinute(branch: Bool, back: String) async throws {
         let rig = try await AppRig()
         defer { rig.done() }
+        if back == "none" { rig.app.workbench.groupUndoFor = 2 }
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
@@ -50,15 +52,21 @@ extension OneAtATime {
         #expect(FileManager.default.fileExists(atPath: group.path))
         #expect(Git.branchExists(rig.repo, "fix-login", remotes: .none) == branch)
         #expect(try await waitFor { rig.app.worktree(group.id)?.archived == true })
-        if undo {
+        if back == "undo" {
             click(try #require(undoButton(on: words)))
-            #expect(try await waitFor { try await listed()?.archived == false })
         } else {
             Banner.dismissTop()
-            #expect(try await waitFor { try await listed() == nil })
+            await mainActorTurns()
+            #expect(try await listed()?.archived == true)   // the banner went, the minute goes on
         }
-        #expect(FileManager.default.fileExists(atPath: group.path) == (undo || !branch))
-        #expect(Git.branchExists(rig.repo, "fix-login", remotes: .none) == (branch && undo))
+        if back == "reopen" {
+            rig.app.workbench.workspaceId = rig.workspace.id
+            WorkspaceActions(rig.app).reopenClosed()
+        }
+        let kept = back != "none"
+        #expect(try await waitFor { try await kept ? listed()?.archived == false : listed() == nil })
+        #expect(FileManager.default.fileExists(atPath: group.path) == (kept || !branch))
+        #expect(Git.branchExists(rig.repo, "fix-login", remotes: .none) == (branch && kept))
     }
 }
 
