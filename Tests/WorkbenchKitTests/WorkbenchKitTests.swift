@@ -506,3 +506,28 @@ func backStepsBetweenTabsToo(noted: [String], current: String, back: String?) {
 func aShortcutReadsOnlyAsModifiersAndOneKey(spec: String, readable: Bool) {
     #expect(KeySpec.readable(spec) == readable)
 }
+
+/// The pane on a pane's right: the first of what follows it side by side, at any depth; none past the right edge or in
+/// a stack.
+@Test(
+    arguments: [
+        (LayoutNode.pane("a"), "a", nil),
+        (.split(vertical: true, children: [.pane("a"), .pane("b")]), "a", "b"),
+        (.split(vertical: true, children: [.pane("a"), .pane("b")]), "b", nil),
+        (.split(vertical: false, children: [.pane("a"), .pane("b")]), "a", nil),
+        (
+            .split(vertical: true, children: [.split(vertical: false, children: [.pane("a"), .pane("b")]), .pane("c")]),
+            "b", "c"
+        ),
+        (
+            .split(vertical: true, children: [.pane("a"), .split(vertical: false, children: [.pane("b"), .pane("c")])]),
+            "a", "b"
+        ),
+        (
+            .split(vertical: true, children: [.pane("a"), .split(vertical: true, children: [.pane("b"), .pane("c")])]),
+            "b", "c"
+        )
+    ] as [(LayoutNode, String, String?)])
+func thePaneOnTheRight(layout: LayoutNode, of pane: String, right: String?) {
+    #expect(layout.pane(rightOf: pane) == right)
+}
