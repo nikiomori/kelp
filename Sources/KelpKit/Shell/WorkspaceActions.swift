@@ -147,9 +147,9 @@ package struct WorkspaceActions {
     }
 
     /// Closes a group at once and leaves the project's files: it goes out of the sidebar as Archive takes it (its
-    /// agents paused, its folder, branch and tabs kept) while a banner offers Undo, and is removed once that banner
-    /// goes. Only what couldn't come back is asked first: work on its branch that is nowhere else, its pages, unsaved
-    /// files. A project's own screen stays.
+    /// agents paused, its folder, branch and tabs kept) while a banner offers Undo, and is removed once a minute is
+    /// over, which ⇧⌘T can undo too. Only what couldn't come back is asked first: work on its branch that is nowhere
+    /// else, its pages, unsaved files. A project's own screen stays.
     func close(_ worktree: Worktree) {
         guard let repo = app.repo(worktree.repoId),
             worktree.id != mainWorkspace(of: repo, among: app.workspaces(of: repo))?.id
@@ -169,9 +169,9 @@ package struct WorkspaceActions {
         }
     }
 
-    /// Archives the group, and removes it once the banner offering Undo leaves unanswered. Until then nothing is
-    /// removed, so Kelp quitting meanwhile leaves it archived (Window › Archived Groups), and one brought back from
-    /// there meanwhile stays. Undo puts it back, on screen if it was.
+    /// Archives the group, and removes it once its minute is over and the banner offering Undo has left unanswered.
+    /// Until then nothing is removed, so Kelp quitting meanwhile leaves it archived (Window › Archived Groups), and one
+    /// brought back from there meanwhile stays. Undo or ⇧⌘T puts it back, on screen if it was.
     private func closeWithUndo(_ worktree: Worktree) async {
         let app = self.app, id = worktree.id, wasOnScreen = app.workbench.workspaceId == id
         let agents = app.sessions.count { $0.worktreeId == id && $0.isAgent && $0.status != .exited }
@@ -181,22 +181,11 @@ package struct WorkspaceActions {
             if wasOnScreen { app.workbench.show(workspace: id) }
             return
         }
-        func undo() {
-            Task {
-                await app.call(WorktreeUnarchive(id: id))
-                if wasOnScreen { app.workbench.show(workspace: id) }
-            }
-        }
+        let group = ClosedGroup(id: id, at: Date(), wasOnScreen: wasOnScreen)
+        app.workbench.closedGroups.append(group)
         Banner.show(
-            words, action: (String(localized: "Undo"), undo),
-            gone: {
-                // One brought back from Archived Groups meanwhile stays.
-                guard app.worktree(id)?.archived == true else { return }
-                Task {
-                    // Refused (something was written there at the last moment): it comes back, and the error says why.
-                    if await app.call(WorktreeRemove(id: id)) == nil { await app.call(WorktreeUnarchive(id: id)) }
-                }
-            })
+            words, action: (String(localized: "Undo"), { WorkspaceActions(app).reopen(group) }),
+            gone: { WorkspaceActions(app).removeWhenOver(group) })
     }
 
     /// The banner's words for a closed group: "Closed “fix-login” and its 3 tabs. Its agent is paused."
