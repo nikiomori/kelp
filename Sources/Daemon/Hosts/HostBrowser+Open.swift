@@ -28,6 +28,11 @@ extension HostBrowser {
         return .outside(url, callback: callback)
     }
 
+    /// Opens each of `words` (`kelp open report.pdf ../notes.md`), and returns 0 when all of them opened, else 1.
+    func open(_ session: String, _ words: [String], cwd: String, _ say: Say) -> Int32 {
+        words.isEmpty ? open(session, "", cwd: cwd, say) : words.map { open(session, $0, cwd: cwd, say) }.max() ?? 0
+    }
+
     /// Opens `url` from the session's host, run in its folder `cwd` there, and returns the exit code `kelp open` gives.
     /// Limit: a sign-in calls back on its port here only when that port is free here; else it lands elsewhere.
     func open(_ session: String, _ url: String, cwd: String, _ say: Say) -> Int32 {
@@ -76,26 +81,27 @@ extension HostBrowser {
         return (URL(fileURLWithPath: path.hasPrefix("/") ? path : cwd + "/" + path).standardized.path, line)
     }
 
-    /// Opens a file of the session's project on the host in a tab here, as a ⌘-click on its path does: the tab reads it
-    /// from the host, and a picture, a PDF or a page is copied here to show (`files.fetch`). The path in the project's
-    /// folder here is the one its tab has.
-    /// Limit: a file outside the project's folder there isn't opened, and a folder reached through a link on the host
-    /// (its `pwd` differs from the project's path) isn't known as the project's.
+    /// Opens a file on the host in a tab here, as a ⌘-click on its path does. A file of the session's project opens by
+    /// its path in the project's folder here: the tab reads it from the host, and a picture, a PDF or a page is copied
+    /// here to show (`files.fetch`). A file elsewhere on the host is copied here first, and its tab shows the copy.
+    /// Limit: a folder reached through a link on the host (its `pwd` differs from the project's path) isn't known as
+    /// the project's, so its files open as copies.
     private func open(_ session: String, _ file: (path: String, line: Int?), _ remote: RemoteHost, _ say: Say) -> Int32
     {
-        guard let rec = store.look("session \(session)", { try $0.session(session) }) ?? nil, let wid = rec.worktreeId,
-            let inProject = Paths.relative(file.path, to: remote.path)
+        guard let rec = store.look("session \(session)", { try $0.session(session) }) ?? nil, let wid = rec.worktreeId
         else {
-            say.error("kelp open: \(file.path) isn't in the project's folder on \(remote.host) (\(remote.path)).")
+            say.error("kelp open: This session has ended in Kelp: kelp open works again once it runs there.")
             return 1
         }
-        let here = rec.cwd + "/" + inProject
-        let uri = file.line.map { URL(fileURLWithPath: here).absoluteString + "#L\($0)" } ?? here
         do {
+            let here =
+                try Paths.relative(file.path, to: remote.path).map { rec.cwd + "/" + $0 }
+                ?? FileService(remotes: remotes).fetch(remote, file.path)
+            let uri = file.line.map { URL(fileURLWithPath: here).absoluteString + "#L\($0)" } ?? here
             _ = try call(session, UIOpen(uri: uri, worktreeId: wid), page: nil)
             return 0
         } catch {
-            say.error("kelp open: " + error.rpcMessage)
+            say.error("kelp open: \(file.path): " + error.rpcMessage)
             return 1
         }
     }
