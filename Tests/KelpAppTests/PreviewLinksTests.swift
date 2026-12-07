@@ -360,13 +360,13 @@ func aLinkToAnotherAppAsksFirst(_ row: AppLinkCase) async throws {
     #expect(rig.app.settings[SettingKeys.appLinks] == row.after)
 }
 
-/// `kelp open` of another app's link asks as a ⌘-click on it does. Kelp's own tabs, pages, files and a kind no app here
-/// opens go on as before.
+/// `kelp open` of another app's link asks as a ⌘-click on it does, and of a mail link opens Mail. Kelp's own tabs,
+/// pages, files and a kind no app here opens go on as before.
 @MainActor
 @Test(arguments: [
     ("linear://acme/issue/ENG-212", true), ("session:abc", false), ("terminal:?cmd=ls", false),
     ("https://example.com/", false), ("/tmp/a.txt", false), ("file:///tmp/a.txt", false),
-    ("kelp://open?path=/tmp/a.txt", false), ("nobody-here://x", false)
+    ("kelp://open?path=/tmp/a.txt", false), ("nobody-here://x", false), ("mailto:a@b.example", true)
 ])
 func kelpOpenAsksForAnotherAppsLink(uri: String, asks: Bool) {
     let app = BareApp().app
