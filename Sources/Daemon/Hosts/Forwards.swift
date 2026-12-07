@@ -86,14 +86,23 @@ final class Forwards: Sendable {
         }
     }
 
-    /// Reads a target typed as "8000", "localhost:8000" or "db.internal:5432", and returns it as host:port.
+    /// Reads a target typed as "8000", "localhost:8000" or "db.internal:5432", or pasted as the address a server
+    /// printed ("http://localhost:5173/login"), and returns it as host:port.
     static func target(_ text: String) throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespaces),
-            full = Int(trimmed) != nil ? "localhost:" + trimmed : trimmed
+            full = Int(trimmed) != nil ? "localhost:" + trimmed : address(trimmed) ?? trimmed
         guard full.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._-]*:[0-9]{1,5}/) != nil else {
             throw RPCError.invalidParams("“\(trimmed)” is no port or host:port.")
         }
         return full
+    }
+
+    /// Returns an http(s) address as host:port, its port 80 or 443 when it names none; nil for anything else.
+    private static func address(_ text: String) -> String? {
+        guard let url = URLComponents(string: text), let scheme = url.scheme?.lowercased(),
+            ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty
+        else { return nil }
+        return "\(host):\(url.port ?? (scheme == "https" ? 443 : 80))"
     }
 
     /// Forwards `target` and returns its port on this Mac. That is the port it had before, or else the same number when

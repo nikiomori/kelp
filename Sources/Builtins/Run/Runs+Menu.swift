@@ -211,14 +211,30 @@ extension Runs {
         stop.keyEquivalentModifierMask = .option
     }
 
-    /// Forwards a port Kelp didn't find, on the host or on what the host reaches. It stays until it's turned off.
+    /// Forwards a port Kelp didn't find, on the host or on what the host reaches. It stays until it's turned off. A
+    /// pasted address ("http://localhost:5173/login") opens its page too, through the port here.
     private func forwardByHand(_ host: String, _ wid: String) {
         Task {
             let info = String(localized: "A port on the host, or an address it can reach: 5432, db.internal:5432.")
             guard let text = await prompt(String(localized: "Forward a Port from \(host)"), info), !text.isEmpty else {
                 return
             }
-            if await app.call(PortsForward(worktreeId: wid, target: text)) != nil { app.watchAgain(.ports, wid) }
+            guard let forwarded = await app.call(PortsForward(worktreeId: wid, target: text)) else { return }
+            app.watchAgain(.ports, wid)
+            if let page = Self.page(text, here: forwarded.port) {
+                app.workbench.open(page, split: .right, workspace: wid, focus: false)
+            }
         }
+    }
+
+    /// Returns a pasted http(s) address as this Mac reaches it once forwarded: on localhost, at `port`. nil for a port
+    /// or host:port, which name no page.
+    static func page(_ text: String, here port: Int) -> String? {
+        guard var url = URLComponents(string: text.trimmingCharacters(in: .whitespaces)),
+            ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host?.isEmpty == false
+        else { return nil }
+        url.host = "localhost"
+        url.port = port
+        return url.string
     }
 }
