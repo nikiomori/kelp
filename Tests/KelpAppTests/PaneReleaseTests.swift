@@ -19,7 +19,7 @@ import WorkbenchKit
         let pane = PaneView(session: Session(id: id, cwd: "/", command: agent, agent: agent, status: .idle), app: app)
         let menu = NSMenu()
         pane.addSend(to: menu, selection: "error: call can throw")
-        let send = menu.items.first
+        let send = menu.items.last
         #expect(send?.title == "Send Selection to Agent")
         #expect(
             send.map { KeyBindings.display(KeySpec(key: $0.keyEquivalent, mods: .init($0.keyEquivalentModifierMask))) }
@@ -29,6 +29,37 @@ import WorkbenchKit
         #expect(none.items.isEmpty)
         #expect(!pane.sendSelectionToAgent())
     }
+}
+
+/// In an agent's own pane a selection can be quoted back to it: Quote in Reply comes before Send Selection to Agent,
+/// with no key of its own, and ⌘P has it while that agent is in front with text selected. A shell's pane has none.
+@MainActor
+@Test(arguments: [
+    ("codex", ["Quote in Reply", "Send Selection to Agent"]), (Session.shellAgent, ["Send Selection to Agent"])
+])
+func anAgentsPaneQuotesASelectionInReply(agent: String, titles: [String]) {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    app.extensions.reload()
+    let s = Session(id: "q-" + agent, cwd: "/", command: agent, agent: agent, status: .idle)
+    app.upsert(s)
+    let pane = PaneView(session: s, app: app), menu = NSMenu()
+    pane.addSend(to: menu, selection: "/settings still lands on /home")
+    #expect(menu.items.map(\.title) == titles)
+    #expect(menu.items.first { $0.title == "Quote in Reply" }?.keyEquivalent ?? "" == "")
+    #expect(app.extensions.command("terminal.quoteInReply")?.key == nil)
+    #expect(app.extensions.command("terminal.quoteInReply")?.enabled?() == false)   // no agent in front
+    #expect(!pane.quoteInReply())   // nothing selected
+}
+
+/// Quote in Reply puts "> " before each line of the selection, and a new line after it for the answer.
+@Test(arguments: [
+    ("its guard runs first.", "> its guard runs first.\n"),
+    ("one\ntwo\n", "> one\n> two\n"),
+    ("one\n\nthree", "> one\n> \n> three\n")
+])
+func quoteInReplyQuotesEachLine(selection: String, typed: String) {
+    #expect(PaneView.quoted(selection) == typed)
 }
 
 /// A terminal out of sight lets go of its surface after a while, Pause idle agents off or not (only sooner when it's
