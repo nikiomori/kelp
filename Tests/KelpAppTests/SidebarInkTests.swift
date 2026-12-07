@@ -39,9 +39,8 @@ extension OneAtATime {
             (.done, false, "full", false, nil, false),
             (.paused, false, "dim", false, nil, false)
         ] as [(AgentStatus, Bool, String, Bool, AgentStatus?, Bool)])
-    func aChatsNameSaysItsState(
-        _ status: AgentStatus, unread: Bool, ink: String, bold: Bool, corner: AgentStatus?, shimmers: Bool
-    ) throws {
+    func aChatsNameSaysItsState(_ row: (AgentStatus, Bool, String, Bool, AgentStatus?, Bool)) throws {
+        let (status, unread, ink, bold, corner, shimmers) = row
         let session = chat("a", status, unread: unread, summary: "May I run npm test?")
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [session]) { vc, o in
             let row = try cell(vc, o, 1)
