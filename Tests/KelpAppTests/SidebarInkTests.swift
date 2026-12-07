@@ -60,6 +60,8 @@ extension OneAtATime {
     /// and faint while the window is behind another. A chat on screen in another pane has a dotted line, faint under a
     /// grey name. Other rows have none.
     @Test func theLineUnderANameMarksTheRowYoureOnAndTheChatsBesideIt() throws {
+        Motion.pinned = true   // the line goes at once, not running out
+        defer { Motion.pinned = nil }
         let sessions = [chat("a", .waiting, unread: true), chat("b", .paused), chat("c", .working)]
         try withSidebar(repos: [atlas], worktrees: [home], sessions: sessions) { vc, o in
             let asks = try cell(vc, o, 1), paused = try cell(vc, o, 2), other = try cell(vc, o, 3)

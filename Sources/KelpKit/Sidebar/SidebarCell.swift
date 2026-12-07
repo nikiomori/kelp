@@ -19,6 +19,8 @@ final class SidebarCell: NSTableCellView {
     var onScreen = false { didSet { if onScreen != oldValue { showUnderline() } } }
     /// The line under the name (`showUnderline`).
     let underline = CAShapeLayer()
+    /// True while the line under the name runs out, after the row stopped being the one you're on (`moveUnderline`).
+    var leaving = false
     let icon = NSImageView()
     /// A layer behind the slot in the project's colour. It lights up while the pointer is over the project's group
     /// (in the Icon style, see `glowIcon`).
@@ -84,6 +86,8 @@ final class SidebarCell: NSTableCellView {
     var rowY: NSLayoutConstraint?
     /// What the second line shows, empty while there is none (`setAsk`).
     var askShown: [String] = []
+    /// The second line as VoiceOver reads it, with the word its colour says ("Asks: may I run npm test?").
+    var askSpoken: String?
     /// What the agent works on by itself: its /goal, or a command it started in the background.
     let chip = Chip()
     /// On an agent's row, a badge for the agents it started.
@@ -125,6 +129,7 @@ final class SidebarCell: NSTableCellView {
     var selected = false {
         didSet {
             guard selected != oldValue else { return }
+            leaving = !selected && !underline.isHidden && window != nil && !Motion.reduced
             update()
             moveUnderline(selected: selected)
         }
@@ -478,6 +483,7 @@ extension SidebarCell {
         // A line that stays and says something new (the agent's next step) changes in place.
         if had, askShown.first != line.text, window != nil { ask.crossfade() }
         askShown = key
+        askSpoken = [line.prefix?.0, line.text].compactMap { $0 }.joined(separator: " ")
         let styled = NSMutableAttributedString(
             string: line.text, attributes: [.font: ink.font, .foregroundColor: ink(.line)])
         // The string needs its own paragraph style, because without one it is cut off at the edge instead of ending in

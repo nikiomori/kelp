@@ -87,7 +87,7 @@ final class SidebarRowView: NSTableRowView {
     ) -> NSRect {
         func edge(_ pad: CGFloat) -> CGFloat { card != nil ? rim : pad > 0 ? -rim : 1 }   // from the content
         let top = edge(pads.top), bottom = edge(pads.bottom)
-        var pill = card.map { band(bounds, $0 + pillInset) } ?? bounds.insetBy(dx: Metrics.rowPlateInset, dy: 0)
+        var pill = card.map { band(bounds, $0 + pillInset) } ?? bounds.insetBy(dx: Metrics.gapTight, dy: 0)
         pill.origin.y += pads.top + top
         let room = bounds.height - pads.top - top - bottom
         pill.size.height = max(0, content > 0 ? min(content - top - bottom, room) : room - pads.bottom)

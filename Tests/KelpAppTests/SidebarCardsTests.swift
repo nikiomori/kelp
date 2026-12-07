@@ -90,14 +90,10 @@ extension OneAtATime {
         }
     }
 
-    /// On the Icon, a project with nothing under it has no card, and keeps the room one would take: the cards round it
-    /// stay on the same step.
-    @Test func aPlainRowKeepsTheRoomOfACard() throws {
+    /// On the Icon, no project is a card, open or not: only the servers keep theirs.
+    @Test func onTheIconOnlyServersAreCards() throws {
         try withCards("icon", coloured: false) { _, cards in
-            #expect(cards["p:r2"] == nil && cards["p:np"] == nil)
-            let atlas = try #require(cards["p:r1"]), beet = try #require(cards["s:beet"])
-            let plain: CGFloat = 8 + 36 + 8   // a step, the card Beta would have, a step
-            #expect(beet.minY - atlas.maxY == plain)
+            #expect(Set(cards.keys) == ["s:beet", "s:kale"])
         }
     }
 }

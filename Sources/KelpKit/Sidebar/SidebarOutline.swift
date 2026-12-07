@@ -6,8 +6,9 @@ import DesignKit
 /// down from each parent's icon to its last row (`placeGuides`).
 final class SidebarOutline: NSOutlineView {
     /// Where a project's icon starts (with the cell's own `SidebarCell.lead`), how much further in each level is, and
-    /// where a row's content ends before the card's right edge.
-    static let lead: CGFloat = 10, step: CGFloat = 14, trail: CGFloat = 14
+    /// where a row's content ends before the card's right edge. The blocks under the list (Machines, the plan limits)
+    /// stand on the same columns.
+    static let lead: CGFloat = 14, step: CGFloat = 14, trail: CGFloat = 8
     /// Extra indent steps beyond a row's level, for a group under the chat that made it and for that group's chats.
     var steps: (Int) -> Int = { _ in 0 }
     /// Room above and below a row's content, where its card opens and closes (SidebarRowView.pads).

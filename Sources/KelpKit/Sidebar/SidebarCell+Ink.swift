@@ -72,6 +72,7 @@ extension SidebarCell {
     /// Draws the line under the name: solid in the name's colour on the row you're on (faint while the window is
     /// behind another), dotted under a chat on screen in another pane, none otherwise. It is as wide as the name.
     func showUnderline() {
+        guard !leaving else { return }
         let solid = selected, dotted = !selected && onScreen
         underline.isHidden = !(solid || dotted) || title.isEditable
         guard !underline.isHidden else { return }
@@ -106,6 +107,8 @@ extension SidebarCell {
     func moveUnderline(selected now: Bool) {
         guard window != nil, !Motion.reduced else { return showUnderline() }
         if now {
+            leaving = false
+            underline.removeAnimation(forKey: "run")
             showUnderline()
             let draw = CABasicAnimation(keyPath: "strokeEnd")
             draw.fromValue = 0
@@ -117,12 +120,14 @@ extension SidebarCell {
             underline.add(draw, forKey: "draw")
             return
         }
-        guard !underline.isHidden else { return }
+        guard leaving else { return showUnderline() }
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {   // Core Animation runs the completion on the main thread
-                self?.underline.removeAnimation(forKey: "run")
-                self?.showUnderline()
+                guard let self, self.leaving else { return }
+                self.leaving = false
+                self.underline.removeAnimation(forKey: "run")
+                self.showUnderline()
             }
         }
         let run = CABasicAnimation(keyPath: "strokeStart")

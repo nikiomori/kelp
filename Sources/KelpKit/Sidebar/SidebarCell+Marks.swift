@@ -42,7 +42,7 @@ extension SidebarCell {
     /// not its mark, name, line and time one by one.
     func speak(_ session: Session) {
         let project = app.projectName(app.worktree(session.worktreeId)?.repoId)
-        let line = askShown.isEmpty ? nil : ask.stringValue, quiet = muted.isHidden ? nil : muted.toolTip
+        let line = askShown.isEmpty ? nil : askSpoken, quiet = muted.isHidden ? nil : muted.toolTip
         say([title.stringValue, session.shownStatus.words, line, quiet, project, trailing.stringValue])
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
     }
@@ -249,7 +249,8 @@ extension SidebarCell {
         // On a chat, its branch's mark (or its PR) is what the row is about, so it keeps its room before the dot.
         if case .agent = node.kind {
             take(pr, hasBadge.pr, pr.intrinsicContentSize.width)
-            take(changes, hasBadge.changes, changes.intrinsicContentSize.width)
+            let prShows = !hasBadge.pr || rowStack.visibilityPriority(for: pr) == .mustHold
+            take(changes, hasBadge.changes && prShows, changes.intrinsicContentSize.width)
         } else {
             take(changes, hasBadge.changes, changes.intrinsicContentSize.width)
             take(pr, hasBadge.pr, pr.intrinsicContentSize.width)
