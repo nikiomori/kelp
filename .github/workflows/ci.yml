@@ -45,7 +45,7 @@ jobs:
             test: |
               scripts/whole-run.sh swift test --manifest-cache local --skip-build --no-parallel --filter KelpAppTests \
                 --skip 'KelpAppTests\.(\w+/)?a' || app=$?
-              # DaemonTests: the jobs below
+              # DaemonTests: the tsan job
               scripts/whole-run.sh swift test --manifest-cache local --skip-build --skip 'KelpAppTests|DaemonTests'
               exit ${app:-0}
           - name: Release build
@@ -60,36 +60,9 @@ jobs:
             build: >-
               swift build --manifest-cache local -c release -debug-info-format none -Xswiftc -Onone
             test: "true"
-          # DaemonTests sanitized take longer than all the rest: two runners share them, those named a… (aSendIsTyped)
-          # and the others, about half each.
-          - name: Daemon under Thread Sanitizer (a…)
-            cache: tsan
-            pick: filter
-            # Only what DaemonTests needs, sanitized: kelp, kelpd and kelp-resume too (the PTY tests run them), not the app.
-            # tmux (Kelp's tmux terminals, a pane's caller: those tests skip without it) installs while the build runs.
-            build: &tsan-build |
-              (command -v tmux || brew install tmux) & tmux=$!
-              for p in DaemonTests kelp kelpd kelp-resume; do swift build --manifest-cache local --sanitize=thread --product $p; done
-              wait $tmux
-            # `swift test --skip-build` wants every test bundle built, so its helper runs this one as swift test would.
-            # Limit: the helper is SwiftPM's own, not an interface; if it moves, use `swift test --sanitize=thread`.
-            test: &tsan-test |
-              X=$(xcode-select -p); T=$X/Toolchains/XcodeDefault.xctoolchain/usr; P=$X/Platforms/MacOSX.platform/Developer
-              B=.build/debug/DaemonTests.xctest/Contents/MacOS/DaemonTests
-              scripts/whole-run.sh \
-                env KELP_TEST_SLOW=4 DYLD_INSERT_LIBRARIES=$(ls $T/lib/clang/*/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib | head -1) \
-                DYLD_FRAMEWORK_PATH=$P/Library/Frameworks DYLD_LIBRARY_PATH=$P/usr/lib \
-                $T/libexec/swift/pm/swiftpm-testing-helper --test-bundle-path $B --build-system swiftbuild $B --testing-library swift-testing \
-                --$PICK 'DaemonTests\.(\w+/)?a'
-          - name: Daemon under Thread Sanitizer (the rest)
-            cache: tsan
-            save: true
-            pick: skip
-            build: *tsan-build
-            test: *tsan-test
     runs-on: xcode-27
     permissions: { contents: read }
-    steps:
+    steps: &steps
       - uses: actions/checkout@v7
       - run: sudo xcode-select -s /Applications/Xcode_$XCODE.app
       # SwiftPM keys its manifest cache by the whole environment, and a runner's differs in every step (GITHUB_SHA, the
@@ -162,11 +135,65 @@ jobs:
         with:
           path: .build
           key: ${{ steps.image.outputs.kind }}${{ github.sha }}
+  # A pull request that changes only what DaemonTests never build or read (the app's modules, other test bundles, the
+  # app bundle's resources) leaves them out: 44 of 71 merged ones, two of the five macOS runners free for other runs.
+  # Anything else, or a list that can't be read, runs them; a push always does (main's cache too).
+  daemon:
+    runs-on: ubuntu-latest
+    outputs: { run: "${{ steps.files.outputs.run }}" }
+    steps:
+      - id: files
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[].filename') \
+            && [ -n "$files" ] && ! awk '/^Tests\/(DaemonTests|TestSupport)/ || !/^(Sources\/(KelpKit|KelpApp|Builtins|DesignKit|EditorKit|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest)\/|Tests\/|Resources\/|docs\/|[^\/]+\.md$|scripts\/ui-smoke\.sh$)/ { found = 1 } END { exit !found }' <<< "$files"
+          then run=false; fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+  tsan:
+    needs: daemon
+    if: needs.daemon.outputs.run == 'true'
+    name: ${{ matrix.name }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # DaemonTests sanitized take longer than all the rest: two runners share them, those named a… (aSendIsTyped)
+          # and the others, about half each.
+          - name: Daemon under Thread Sanitizer (a…)
+            cache: tsan
+            pick: filter
+            # Only what DaemonTests needs, sanitized: kelp, kelpd and kelp-resume too (the PTY tests run them), not the app.
+            # tmux (Kelp's tmux terminals, a pane's caller: those tests skip without it) installs while the build runs.
+            build: &tsan-build |
+              (command -v tmux || brew install tmux) & tmux=$!
+              for p in DaemonTests kelp kelpd kelp-resume; do swift build --manifest-cache local --sanitize=thread --product $p; done
+              wait $tmux
+            # `swift test --skip-build` wants every test bundle built, so its helper runs this one as swift test would.
+            # Limit: the helper is SwiftPM's own, not an interface; if it moves, use `swift test --sanitize=thread`.
+            test: &tsan-test |
+              X=$(xcode-select -p); T=$X/Toolchains/XcodeDefault.xctoolchain/usr; P=$X/Platforms/MacOSX.platform/Developer
+              B=.build/debug/DaemonTests.xctest/Contents/MacOS/DaemonTests
+              scripts/whole-run.sh \
+                env KELP_TEST_SLOW=4 DYLD_INSERT_LIBRARIES=$(ls $T/lib/clang/*/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib | head -1) \
+                DYLD_FRAMEWORK_PATH=$P/Library/Frameworks DYLD_LIBRARY_PATH=$P/usr/lib \
+                $T/libexec/swift/pm/swiftpm-testing-helper --test-bundle-path $B --build-system swiftbuild $B --testing-library swift-testing \
+                --$PICK 'DaemonTests\.(\w+/)?a'
+          - name: Daemon under Thread Sanitizer (the rest)
+            cache: tsan
+            save: true
+            pick: skip
+            build: *tsan-build
+            test: *tsan-test
+    runs-on: xcode-27
+    permissions: { contents: read }
+    steps: *steps
   # A branch keeps only its newest cache of each kind this run saved, deleted once every job is done: a job still
   # restoring the older one (it started late, waiting for a runner) lost it midway and built from nothing. A fork's pull
   # request can't delete: its old caches go as the store fills.
   prune:
-    needs: test
+    needs: [test, tsan]
     if: always()
     runs-on: ubuntu-latest
     permissions: { actions: write }
