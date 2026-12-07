@@ -72,12 +72,12 @@ package struct AgentActions {
     }
 
     /// Adds the items a session's row offers wherever it shows outside its project's list (Activity). With `lastTurn`
-    /// it builds the menu of the session's tab instead, which has the changes of its last turn after Copy Context,
-    /// Restart last, and no Stop, and for a terminal Mute Notifications first.
+    /// it builds the menu of the session's tab instead, which has Mute Notifications first, the changes of its last
+    /// turn after Copy Context, Restart last, and no Stop.
     package func addSessionItems(to menu: NSMenu, _ sid: String, lastTurn: (@MainActor () -> Void)? = nil) {
-        // A terminal has no row of its own, so its tab is where its banners are muted (a watcher that notifies on
-        // every rebuild); its news still marks the tab and the workspace's row.
-        if lastTurn != nil, app.session(sid)?.isTerminal == true {
+        // The tab mutes what an agent's row mutes, and a terminal, which has no row of its own, is muted only here (a
+        // watcher that notifies on every rebuild); its news still marks the tab and the workspace's row.
+        if lastTurn != nil {
             Mutes.addItem(to: menu, [sid], in: app)
             menu.addItem(.separator())
         }
