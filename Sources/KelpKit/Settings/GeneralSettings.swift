@@ -1,5 +1,6 @@
 import Core
 import DesignKit
+import ServiceManagement
 import SwiftUI
 
 /// Settings › General, under Language: how Kelp updates itself, whether its agents outlive a quit (through the
@@ -10,7 +11,7 @@ struct GeneralSettings: View {
     @State private var checks = false
     @State private var downloads = false
     @State private var blocked: Bool?
-    @State private var atLogin = false
+    @State private var atLogin = SMAppService.Status.notRegistered
 
     /// The app's name and version, such as "Kelp 0.9.0 (10)". A build run from .build has no version, only its name.
     static let name: String = {
@@ -64,9 +65,9 @@ struct GeneralSettings: View {
             if BackgroundItem.rowsShown {
                 Toggle(
                     isOn: Binding(
-                        get: { atLogin },
+                        get: { atLogin.isOn },
                         set: { on in
-                            atLogin = on
+                            atLogin = on ? .enabled : .notRegistered
                             Task { atLogin = await LoginItem.set(on) }
                         })
                 ) {
@@ -74,8 +75,15 @@ struct GeneralSettings: View {
                         "power", 0x007AFF, Text("Open Kelp at login"),
                         help: String(
                             localized: "After a restart, banners and the Dock say at once when an agent needs you."))
+                    // On, but macOS waits for you: Open Login Items is on the next row. It goes once you approve.
+                    if atLogin == .requiresApproval {
+                        Text("Waiting for your approval in Login Items.").foregroundStyle(Color.textOrange)
+                    }
                 }
-                .task { atLogin = await LoginItem.isOn }
+                .task { atLogin = await LoginItem.status }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    Task { atLogin = await LoginItem.status }   // back from System Settings
+                }
                 LabeledContent {
                     Button("Open Login Items") { BackgroundItem.openSettings() }
                 } label: {
