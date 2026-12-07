@@ -247,6 +247,7 @@ func aHostWordKeepsWhatItFindsBelowItsRow(typed: String, shown: [String]) async 
 @MainActor
 @Test(arguments: [
     ("zoom", "Bigger Text"), ("zoom", "Smaller Text"), ("split", "New Terminal to the Right"),
+    ("split", "New Terminal Beside"),
     ("reopen last tab", "Reopen Closed Tab"), ("font size", "Default Text Size")
 ])
 func thePaletteKnowsEverydayWords(query: String, finds title: String) {
