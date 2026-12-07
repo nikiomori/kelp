@@ -24,10 +24,7 @@ extension EditorArea {
             item.icon = look.icon
             item.run = look.glow
         }
-        if session.isTerminal, let folder = terminalFolders[session.id] {
-            item.title += " — " + folder
-            item.keepsEnd = true
-        }
+        if session.isTerminal { item.folder = terminalFolders[session.id] }
         if let port = runs?.port(session) { item.title += " · :\(port)" }
         return item
     }
@@ -42,18 +39,18 @@ extension EditorArea {
     }
 
     /// Tells apart terminals that read the same in the window (two "npm run dev" in a monorepo): while another reads
-    /// the same, each adds the last part of the folder its shell ran the command in, "npm run dev — web", as namesake
-    /// files add theirs. Only a name that is the running command does: one set by hand stays as it is, and terminals
-    /// that run it in one folder add nothing. By session; `port` is what the tab adds after the name.
+    /// the same, each adds the folder its shell ran the command in, from its last part up until they differ
+    /// ("apps/web", "examples/web"), as namesake files add theirs. Only a name that is the running command does: one
+    /// set by hand stays as it is, and terminals that run it in one folder add nothing. By session; `port` is what the
+    /// tab adds after the name.
     static func folders(_ terminals: [Session], port: (Session) -> Int? = { _ in nil }) -> [String: String] {
         var out: [String: String] = [:]
         for same in Dictionary(grouping: terminals, by: { "\($0.title) \(port($0) ?? 0)" }).values where same.count > 1
         {
             let dirs = same.map(commandFolder)
             guard Set(dirs).count > 1 else { continue }
-            for (session, dir) in zip(same, dirs) {
-                if let dir { out[session.id] = dir == NSHomeDirectory() ? "~" : (dir as NSString).lastPathComponent }
-            }
+            let named = zip(same, dirs).compactMap { session, dir in dir.map { (session.id, $0) } }
+            for (id, tail) in zip(named.map(\.0), tails(named.map(\.1))) { out[id] = tail }
         }
         return out
     }
@@ -84,20 +81,33 @@ extension EditorArea {
         return item
     }
 
-    /// Tells apart the tabs of two files with one name (README.md twice): each such tab adds its folder,
-    /// "README.md — docs", as Xcode does.
+    /// Tells apart the tabs of two files with one name (README.md twice): each such tab adds its folder, from its last
+    /// part up until they differ, "index.ts — src/auth" and "index.ts — test/auth", as Xcode does.
     static func disambiguated(_ items: [TabStrip.Item], _ tabs: [TabRef]) -> [TabStrip.Item] {
         let paths = tabs.map { TabURI.scheme($0.uri) == "file" ? TabURI.filePath($0.uri).path as NSString : nil }
-        let names = paths.map { $0?.lastPathComponent }
         return zip(items, paths).map { item, path in
             // A tab named otherwise (an agent's page by its title) is told apart by that name already.
-            guard let path, item.title == path.lastPathComponent,
-                names.filter({ $0 == path.lastPathComponent }).count > 1
+            let dirs = paths.compactMap { $0?.lastPathComponent == path?.lastPathComponent ? $0 : nil }
+                .map(\.deletingLastPathComponent)
+            guard let path, item.title == path.lastPathComponent, dirs.count > 1,
+                let mine = dirs.firstIndex(of: path.deletingLastPathComponent)
             else { return item }
             var item = item
-            item.title = path.lastPathComponent + " — " + (path.deletingLastPathComponent as NSString).lastPathComponent
-            item.keepsEnd = true
+            item.folder = tails(dirs)[mine]
             return item
+        }
+    }
+
+    /// The end of each folder that tells it apart from the others: its last part, and the parts before it until no
+    /// other folder ends the same way ("apps/web" and "examples/web"). A folder in the home folder reads from "~".
+    static func tails(_ dirs: [String]) -> [String] {
+        let parts = dirs.map { ($0 as NSString).abbreviatingWithTildeInPath.split(separator: "/") }
+        return parts.map { mine in
+            var k = 1
+            while k < mine.count, parts.contains(where: { $0 != mine && $0.suffix(k).elementsEqual(mine.suffix(k)) }) {
+                k += 1
+            }
+            return mine.isEmpty ? "/" : mine.suffix(k).joined(separator: "/")
         }
     }
 

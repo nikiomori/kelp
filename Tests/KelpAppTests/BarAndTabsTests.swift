@@ -283,10 +283,10 @@ extension OneAtATime {
     }
 }
 
-/// Terminals that read the same in the window add the folder their shell ran the command in, “npm run dev — web”: not
-/// a lone one, not two in one folder, not a name set by hand, not a name that is the folder, and not two a port already
-/// tells apart. A row is the window's terminals: "name @folder" runs the command it is named after in that folder,
-/// "!name" was named by hand, ":port" is the port its tab shows.
+/// Terminals that read the same in the window add the folder their shell ran the command in, “npm run dev — web”, up
+/// a level while the last parts are the same: not a lone one, not two in one folder, not a name set by hand, not a name
+/// that is the folder, and not two a port already tells apart. A row is the window's terminals: "name @folder" runs the
+/// command it is named after in that folder, "!name" was named by hand, ":port" is the port its tab shows.
 @Test(
     arguments: [
         (["npm run dev @/p/web", "npm run dev @/p/api", "zsh"], ["web", "api", nil]),
@@ -295,7 +295,9 @@ extension OneAtATime {
         (["!npm run dev @/p/web", "npm run dev @/p/api"], [nil, "api"]),
         (["web", "web"], [nil, nil]),
         (["npm run dev @/p/web :5173", "npm run dev @/p/api :5174"], [nil, nil]),
-        (["npm run dev @/p/web :5173", "npm run dev @/p/api :5173"], ["web", "api"])
+        (["npm run dev @/p/web :5173", "npm run dev @/p/api :5173"], ["web", "api"]),
+        (["npm run dev @/p/apps/web", "npm run dev @/p/examples/web"], ["apps/web", "examples/web"]),
+        (["npm run dev @/p/a/web", "npm run dev @/p/b/web", "npm run dev @/p/api"], ["a/web", "b/web", "api"])
     ] as [([String], [String?])])
 @MainActor func terminalsThatReadAlikeAddTheirFolders(terminals: [String], folders: [String?]) {
     var ports: [String: Int] = [:]
@@ -334,6 +336,56 @@ extension OneAtATime {
             area.layout.tab(uri: TabURI.session(session.id)) ?? area.layout.add(TabURI.session(session.id))
         }
         let item = area.runLook(.init(id: tabs[1].id, title: "npm run dev", icon: nil, toolTip: nil), tabs[1])
-        #expect(item.title == "npm run dev — api" && item.keepsEnd)
+        #expect(item.title == "npm run dev" && item.folder == "api")
+        // ⌘P's row of the terminal shows the same folder after its name.
+        let main = MainWindowController(app: rig.app)
+        defer { withExtendedLifetime(main) {} }
+        main.showWorkspace(rig.workspace.id)
+        let shown = try #require(main.editors.current)
+        sessions.forEach { shown.open(TabURI.session($0.id)) }
+        let palette = QuickOpen(app: rig.app)
+        palette.collect()
+        let rows = palette.all.filter { $0.kind == "Terminal" }
+        #expect(rows.map(\.title) == ["npm run dev", "npm run dev"] && rows.map(\.folder) == ["web", "api"])
     }
+}
+
+/// The end of a folder that tells it apart: its last part, then up a level while another ends the same way; a folder in
+/// home from "~". A row is the folders and what each shows.
+@Test(arguments: [
+    (["/p/web", "/p/api"], ["web", "api"]),
+    (["/p/apps/web", "/p/examples/web"], ["apps/web", "examples/web"]),
+    (["/r/src/auth", "/r/test/auth", "/r/lib"], ["src/auth", "test/auth", "lib"]),
+    (["/a/web", "/x/a/web"], ["a/web", "x/a/web"]),
+    ([NSHomeDirectory(), NSHomeDirectory() + "/web"], ["~", "web"])
+])
+@MainActor func aFoldersEndGoesUpUntilItDiffers(dirs: [String], shown: [String]) {
+    #expect(EditorArea.tails(dirs) == shown)
+}
+
+/// Two files with one name in a pane add their folders, up until they differ; a lone name and a tab named otherwise add
+/// nothing.
+@MainActor @Test func namesakeFilesAddTheFolderThatTellsThemApart() {
+    let paths = ["/r/src/auth/index.ts", "/r/test/auth/index.ts", "/r/README.md"]
+    var layout = WorkspaceLayout()
+    let tabs = paths.map { layout.add(TabURI.file($0)) }
+    let items = zip(tabs, paths).map { tab, path in
+        TabStrip.Item(id: tab.id, title: (path as NSString).lastPathComponent, icon: nil, toolTip: nil)
+    }
+    let shown = EditorArea.disambiguated(items, tabs)
+    #expect(shown.map(\.title) == ["index.ts", "index.ts", "README.md"])
+    #expect(shown.map(\.folder) == ["src/auth", "test/auth", nil])
+}
+
+/// The folder after a name is drawn in the secondary colour, the name in the tab's own.
+@MainActor @Test func aTabsFolderIsDimmed() {
+    let tab = TabButton()
+    tab.set(
+        TabStrip.Item(id: "a", title: "npm run dev", icon: nil, toolTip: nil, folder: "apps/web"), selected: true,
+        groupFocused: true)
+    let title = tab.subviews.flatMap { [$0] + $0.subviews }.compactMap { $0 as? NSTextField }
+        .first { $0.stringValue == "npm run dev — apps/web" }
+    let text = title?.attributedStringValue
+    #expect(text?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
+    #expect(text?.attribute(.foregroundColor, at: 13, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
 }

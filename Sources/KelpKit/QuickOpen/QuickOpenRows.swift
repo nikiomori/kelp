@@ -33,6 +33,9 @@ extension QuickOpen {
         var accessory: (@MainActor () -> NSView?)?
         var note = ""
         var mono = false
+        /// A terminal's folder, as its tab shows it beside a namesake (`EditorArea.terminalFolders`), dimmed after the
+        /// title.
+        var folder: String?
     }
     /// A setting's choices on screen: the setting's key, the saved value to go back to, whether moving the selection
     /// tries each choice on, and the query and the setting's row (its title) to return to.

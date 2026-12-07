@@ -159,6 +159,7 @@ extension QuickOpen {
         }
         cell.show(lead: icon, session: it.session)
         cell.title.attributedStringValue = Self.highlighted(it.title, field.stringValue, mono: it.mono)
+        cell.show(folder: it.folder)
         cell.detail.stringValue = it.detail
         cell.detail.lineBreakMode = it.kind == "Setting" ? .byTruncatingTail : .byTruncatingMiddle   // paths keep both ends, prose its start
         // With the field empty, the agents on ⌘1–⌘6 show their shortcut (counted past the heading).
