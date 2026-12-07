@@ -127,11 +127,19 @@ extension Workbench {
     }
 
     /// Opens `uri` in a tab. `settings:<section>` opens Settings there instead, for a built-in's own control that
-    /// leads to its section (a page's "Your login" chip).
-    package func open(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
+    /// leads to its section (a page's "Your login" chip). A file ⌘-clicked in a terminal names its session
+    /// (`rightOf`), whose pane on the right takes it (`EditorArea.open(_:split:rightOf:)`).
+    package func open(
+        _ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true,
+        rightOf session: String? = nil
+    ) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
         if raiseOwnWindow(uri) || raiseMini(uri) { return }
-        area(workspace)?.open(uri, split: split, focus: focus)
+        if let session {
+            area(workspace)?.open(uri, split: split, rightOf: session)
+        } else {
+            area(workspace)?.open(uri, split: split, focus: focus)
+        }
     }
 
     /// Opens a tab in a workspace that isn't on screen, without showing it (for a run started there).
