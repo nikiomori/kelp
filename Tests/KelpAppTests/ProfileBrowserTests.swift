@@ -74,9 +74,12 @@ extension OneAtATime {
         #expect(tab.web.configuration.websiteDataStore.identifier == work.browserStore)
     }
 
-    /// Deleting a profile deletes its store, and Sign Out of All Sites empties the profiles' stores too.
+    /// Sign Out clears cookies but not explicitly saved passwords. Deleting the profile forgets both.
     @Test func aProfilesStoreGoesWithItAndWithSignOut() async throws {
         let work = profile(UUID().uuidString, separate: true)
+        let passwords = BrowserPasswords(store: work.browserStore)
+        let login = try #require(BrowserPasswords.Login(site: "example.com", username: "test"))
+        try await passwords.save("test only", for: login)
         let cookie = try #require(
             HTTPCookie(properties: [.domain: "example.com", .path: "/", .name: "signed", .value: "in"]))
         do {   // let go of before it's deleted, as a closed tab lets go of it
@@ -85,9 +88,11 @@ extension OneAtATime {
             #expect(await cookies.allCookies().count == 1)
             await BrowserSettings.signOutEverywhere()
             #expect(await cookies.allCookies().isEmpty)
+            #expect(try await passwords.password(for: login) == "test only")
         }
         #expect(await WKWebsiteDataStore.allDataStoreIdentifiers.contains(work.browserStore))
-        await ProfilesSettings.removeBrowser(work)
+        try await ProfilesSettings.removeBrowser(work)
+        #expect(try await passwords.logins().isEmpty)
         #expect(await !WKWebsiteDataStore.allDataStoreIdentifiers.contains(work.browserStore))
     }
 }

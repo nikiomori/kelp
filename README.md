@@ -146,6 +146,8 @@ Language servers, several cursors, VS Code's editing commands, Markdown and note
 <b>Browser</b><br/>
 A tab beside your code. A blank one lists the ports your agents and terminals are serving. Agents open, read and click
 pages in it too, while you watch.
+Save a website login manually in Settings › Browser › Saved Passwords. On its HTTPS sign-in page, choose
+<b>⋯ › Fill Saved Password</b> in your own tab. Passwords stay in the Mac’s Keychain, separate from agent permissions.
 </td>
 <td width="33%" valign="top">
 <b>Run</b><br/>

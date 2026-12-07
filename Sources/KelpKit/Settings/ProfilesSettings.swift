@@ -120,7 +120,8 @@ struct ProfilesSettings: View {
 
     /// Deletes the profile's own browser store. Its data goes first, so a tab still open on it is signed out too.
     /// Limit: WebKit keeps a store a tab still has open, so its emptied folder stays (and the failure is logged).
-    static func removeBrowser(_ profile: Profile) async {
+    static func removeBrowser(_ profile: Profile) async throws {
+        try await BrowserPasswords(store: profile.browserStore).removeAll()
         await WKWebsiteDataStore(forIdentifier: profile.browserStore).removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         do { try await WKWebsiteDataStore.remove(forIdentifier: profile.browserStore) } catch {
@@ -264,8 +265,13 @@ struct ProfilesSettings: View {
                     : String(localized: "Its projects move to \(home), and its variables’ values leave the keychain."),
                 action: String(localized: "Delete"), destructive: true)
         else { return }
+        if browser {
+            do { try await Self.removeBrowser(profile) } catch {
+                Banner.show(AppModel.message(error), style: .error)
+                return
+            }
+        }
         for name in profile.env ?? [] { await app.call(ProfileSetSecret(profile: profile.id, name: name)) }
-        if browser { await Self.removeBrowser(profile) }
         selection = Profile.defaultId
         profiles.removeAll { $0.id == profile.id }
     }
