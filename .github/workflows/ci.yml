@@ -42,16 +42,14 @@ jobs:
             cache: tests
             build: *tests-build
             # The other bundles (DaemonTests: the jobs below) run beside the app's, which leave the runner's cores mostly
-            # idle: 100 s less. Their output follows the app's; the step fails if either run did. --ignore-lock: SwiftPM
+            # idle: 100 s less. Their lines start [other]; the step fails if either run did. --ignore-lock: SwiftPM
             # otherwise waits for the other `swift test` on .build, which --skip-build doesn't write.
             test: |
-              scripts/whole-run.sh swift test --manifest-cache local --skip-build --ignore-lock \
-                --skip 'KelpAppTests|DaemonTests' > "$RUNNER_TEMP/other.log" 2>&1 & other=$!
+              (timeout 600 scripts/whole-run.sh swift test --manifest-cache local --skip-build --ignore-lock \
+                --skip 'KelpAppTests|DaemonTests' 2>&1 | sed -u 's/^/[other] /'; exit ${PIPESTATUS[0]}) & other=$!
               scripts/whole-run.sh swift test --manifest-cache local --skip-build --ignore-lock --no-parallel \
                 --filter KelpAppTests --skip 'KelpAppTests\.(\w+/)?a' || app=$?
               wait $other || others=$?
-              echo "::group::Other tests"; cat "$RUNNER_TEMP/other.log"; echo "::endgroup::"
-              [ "${others:-0}" = 0 ] || echo "::error::Other tests failed: see their group above"
               exit $(( ${app:-0} | ${others:-0} ))
           - name: Release build
             cache: release
