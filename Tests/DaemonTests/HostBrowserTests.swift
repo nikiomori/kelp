@@ -156,7 +156,8 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// What a program on the host opens (`BROWSER`): a site in the Mac's default browser, after bringing the port its
-/// sign-in calls back on; the host's own page in a Browser tab; anything but http and https not at all.
+/// sign-in calls back on; the host's own page in a Browser tab; mail and another app's link in the app, as `kelp open`
+/// on the Mac; anything else not at all.
 @Test func aPageFromTheHostOpensWhereItBelongs() {
     let cases: [(String, HostBrowser.Opening)] = [
         ("https://github.com/login/device", .outside("https://github.com/login/device", callback: nil)),
@@ -182,8 +183,11 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         ),
         ("file:///etc/passwd", .refused),
         ("javascript:alert(1)", .refused),
-        ("mailto:a@b.example", .refused),
-        ("ftp://a.example/x", .refused),
+        ("mailto:a@b.example", .app("mailto:a@b.example")),
+        ("ftp://a.example/x", .app("ftp://a.example/x")),
+        ("linear://acme/issue/ENG-212", .app("linear://acme/issue/ENG-212")),
+        ("kelp://open?path=/etc/passwd", .refused),
+        ("session:abc", .refused),
         ("https://", .refused)
     ]
     for (url, opening) in cases {
@@ -217,6 +221,25 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     let refused = try page.kelp(["open", "file:///nowhere/x.pdf"])
     #expect(refused.status == 1 && refused.err.contains("kelp open: /nowhere/x.pdf: It isn't on box"), "\(refused)")
     #expect(opened.withLock { $0.count } == 1 && page.asked.withLock { $0.count } == 1)
+}
+
+/// `kelp open` on the host hands mail and another app's link to the app, in the session's workspace, which opens mail
+/// in Mail and asks before another app opens; what it refuses, and no argument at all, it says why.
+@Test func aHostsKelpOpenSendsMailAndAppLinksToTheApp() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    for link in ["mailto:a@b.example?subject=Hi", "linear://acme/issue/ENG-212"] {
+        #expect(try page.kelp(["open", link]).status == 0)
+        let open = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
+        #expect(open.uri == link && open.worktreeId == "w1" && open.split == nil)
+    }
+    let refused = try page.kelp(["open", "javascript:alert(1)"])
+    #expect(refused.status == 1, "\(refused)")
+    #expect(
+        refused.err.contains("Kelp opens web pages, files, mail and links to other apps, not “javascript:alert(1)”."))
+    let none = try page.kelp(["open"])
+    #expect(none.status == 1 && none.err.contains("kelp open <path|url>"), "\(none)")
+    #expect(page.asked.withLock { $0.count } == 2)
 }
 
 /// `kelp open` of a file on the host opens the project's file in a tab here, as a ⌘-click on its path does (the tab

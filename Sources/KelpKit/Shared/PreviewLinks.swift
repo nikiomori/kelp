@@ -150,11 +150,12 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
-    /// The link to another app that `kelp open` names (linear://…), which asks as a ⌘-click on it does. Nil for what
-    /// opens as before: Kelp's tabs, a page, a file, and a kind no app here opens.
+    /// The mail (mailto:) or link to another app (linear://…) that `kelp open` names: mail opens in Mail, and another
+    /// app's link asks as a ⌘-click on it does (`openInApp`). Nil for what opens as before: Kelp's tabs, a page, a
+    /// file, and a kind no app here opens.
     static func appLink(_ uri: String, in app: AppModel, opener: ((URL) -> URL?)? = nil) -> URL? {
         guard !TabURI.runs(uri), app.extensions.tabProvider(for: uri) == nil, let url = URL(string: uri),
-            target(url) == .refused, appName(url, opener: opener) != nil
+            target(url) == .mail(url) || target(url) == .refused && appName(url, opener: opener) != nil
         else { return nil }
         return url
     }
