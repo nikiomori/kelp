@@ -72,8 +72,8 @@ package enum LanguageName {
         [
             "plaintext": "Plain Text", "javascript": "JavaScript", "typescript": "TypeScript", "tsx": "TSX",
             "json": "JSON", "yaml": "YAML",
-            "html": "HTML", "css": "CSS", "toml": "TOML", "sql": "SQL", "php": "PHP", "cpp": "C++", "c_sharp": "C#",
-            "objc": "Objective-C"
+            "html": "HTML", "css": "CSS", "toml": "TOML", "sql": "SQL", "php": "PHP", "cpp": "C++", "c-sharp": "C#",
+            "objc": "Objective-C", "ocaml": "OCaml", "go-mod": "go.mod"
         ][id]
             ?? id.prefix(1).uppercased() + id.dropFirst()
     }

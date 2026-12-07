@@ -200,7 +200,7 @@ final class FileTab: SavableTab {
         editor = codeEditor
         lastSaved = text
         known = (file.stamp, text)
-        let bar = EditorStatusBar(url: url, text: text)
+        let bar = EditorStatusBar(url: url, language: codeEditor.languageId)
         wire(bar, to: codeEditor)
         bar.show(cursor: codeEditor.cursor)
         statusBar = bar
