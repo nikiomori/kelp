@@ -154183,6 +154183,74 @@
         }
       }
     },
+    "Full Disk Access": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полный доступ к диску"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenvollzugriff"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceso total al disco"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フルディスクアクセス"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全磁盘访问权限"
+          }
+        }
+      }
+    },
+    "If %@ isn’t in the list, add it with +.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если %@ нет в списке, добавьте его кнопкой +."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn %@ nicht in der Liste ist, fügen Sie es mit + hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si %@ no está en la lista, añádelo con +."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@がリストにない場合は、+で追加します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果列表中没有 %@，请用 + 添加。"
+          }
+        }
+      }
+    },
     "Login Items didn’t take the change: %@": {
       "localizations": {
         "ru": {
@@ -154213,6 +154281,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "“登录项”未接受此更改：%@"
+          }
+        }
+      }
+    },
+    "Off for %@: its terminals can’t open folders macOS protects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключено для %@: его терминалы не могут открыть папки, которые защищает macOS."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus für %@: Seine Terminals können von macOS geschützte Ordner nicht öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado para %@: sus terminales no pueden abrir las carpetas que protege macOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ではオフ：そのターミナルはmacOSが保護するフォルダを開けません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未开启：其终端无法打开 macOS 保护的文件夹。"
+          }
+        }
+      }
+    },
+    "Open Full Disk Access": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «Полный доступ к диску»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Festplattenvollzugriff“ öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Acceso total al disco"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フルディスクアクセスを開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“完全磁盘访问权限”"
           }
         }
       }

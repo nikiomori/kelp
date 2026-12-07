@@ -94,6 +94,6 @@ extension DaemonBackgroundAllowed: Handled {
 
 extension Methods {
     static let daemonMethods: [any Answered.Type] = [
-        Ping.self, DaemonShutdown.self, DaemonUpgrade.self, DaemonBackgroundAllowed.self
+        Ping.self, DaemonShutdown.self, DaemonUpgrade.self, DaemonBackgroundAllowed.self, DaemonDiskAccess.self
     ]
 }

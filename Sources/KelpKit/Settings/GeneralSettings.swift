@@ -11,6 +11,7 @@ struct GeneralSettings: View {
     @State private var downloads = false
     @State private var blocked: Bool?
     @State private var atLogin = false
+    @State private var disk: DaemonDiskAccess.Result?
 
     /// The app's name and version, such as "Kelp 0.9.0 (10)". A build run from .build has no version, only its name.
     static let name: String = {
@@ -90,12 +91,28 @@ struct GeneralSettings: View {
                 }
                 .task { blocked = await BackgroundItem.blocked }
             }
+            // Shown only while it's off, as the line above: nothing to do while it's on.
+            if let disk, let line = Self.diskLine(disk) {
+                LabeledContent {
+                    Button("Open Full Disk Access") { Self.openDiskAccess() }
+                } label: {
+                    Self.row(
+                        "lock.fill", 0x007AFF, Text("Full Disk Access"),
+                        help: String(localized: "If \(disk.app) isn’t in the list, add it with +."))
+                    Text(verbatim: line).foregroundStyle(Color.textOrange)
+                }
+            }
             LabeledContent {
                 Button("Restart…") { app.extensions.run("workbench.restartService") }
             } label: {
                 Self.row(
                     "arrow.clockwise", 0x8E8E93, Text("Background service"),
                     help: String(localized: "Runs the agents and terminals. Restarting keeps them when it can."))
+            }
+            // Read again on coming back to Kelp, so the row goes once access was given in System Settings.
+            .task { disk = await Self.diskAccess(app) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { disk = await Self.diskAccess(app) }
             }
         }
         let links = app.settings[SettingKeys.appLinks]
@@ -114,6 +131,32 @@ struct GeneralSettings: View {
                 }
             }
         }
+    }
+
+    /// The line under Full Disk Access while macOS keeps kelpd's programs out of the folders it protects, naming the
+    /// app it asks about; nil while access is on, and then there is no row.
+    static func diskLine(_ access: DaemonDiskAccess.Result) -> String? {
+        access.granted
+            ? nil : String(localized: "Off for \(access.app): its terminals can’t open folders macOS protects.")
+    }
+
+    /// What kelpd says of Full Disk Access; nil when it doesn't answer. A debug build's snapshot gets it off with
+    /// KELP_SNAPSHOT_DISK=off.
+    private static func diskAccess(_ app: AppModel) async -> DaemonDiskAccess.Result? {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["KELP_SNAPSHOT_DISK"] == "off" {
+                return DaemonDiskAccess.Result(app: "Kelp", granted: false)
+            }
+        #endif
+        return await app.quiet(DaemonDiskAccess())
+    }
+
+    /// Opens Privacy & Security › Full Disk Access in System Settings. Kelp only shows the list; it changes nothing.
+    private static func openDiskAccess() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") else {
+            return
+        }
+        PreviewLinks.openOutside(url)
     }
 
     /// A row's title as the generated rows show it (`SettingRow`), with its tile and the rest of the help behind a ⓘ.

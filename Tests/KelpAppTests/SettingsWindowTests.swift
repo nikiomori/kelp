@@ -291,6 +291,16 @@ func aCardsTitlesStartInOneColumn(tile: Bool, tiled: Bool, shift: CGFloat) {
     #expect(width(tile ? tiledRow : plain, tiled: tiled) - width(tiledRow, tiled: true) == shift)
 }
 
+/// Settings › General shows Full Disk Access only while kelpd says it's off, naming the app macOS asks about.
+@MainActor
+@Test(arguments: [
+    ("Kelp", false, "Off for Kelp: its terminals can’t open folders macOS protects."),
+    ("kelpd", false, "Off for kelpd: its terminals can’t open folders macOS protects."), ("Kelp", true, nil)
+])
+func theDiskAccessRowShowsOnlyWhileItIsOff(app: String, granted: Bool, line: String?) {
+    #expect(GeneralSettings.diskLine(DaemonDiskAccess.Result(app: app, granted: granted)) == line)
+}
+
 /// A change fades only when rows wait for it: "When an agent needs you" brings "Remind if an agent still waits" and
 /// fades; a value no row waits for (the theme) changes at once, as it did.
 @MainActor
