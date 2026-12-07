@@ -105,14 +105,19 @@ import Testing
 
 /// Two machines woken a moment apart never get the same port, though neither listens on it yet: a port is claimed (a
 /// lock in the machines' folder, `flock`'s, so another kelp-vm's too) until its claim is let go.
-@Test func twoMachinesNeverClaimOnePort() throws {
+@Test func twoMachinesNeverClaimOnePort() async throws {
     let machines = tmp().appendingPathComponent("vms-\(UUID().uuidString.prefix(6))")
     defer { try? FileManager.default.removeItem(at: machines) }
     let a = Lifecycle.claimPort(from: 9300, in: machines), b = Lifecycle.claimPort(from: 9300, in: machines)
     defer { close(b.fd) }
     #expect(a.fd >= 0 && b.fd >= 0 && a.port != b.port)
     close(a.fd)
-    let c = Lifecycle.claimPort(from: 9300, in: machines)
-    defer { close(c.fd) }
-    #expect(c.port == a.port, "let go, it's free again")
+    // Limit: macOS holds a lock a moment past its close while another thread starts a process (the suites beside this
+    // one start stand-ins), so a claim let go is free again shortly, not at once.
+    #expect(
+        try await waitFor(2) {
+            let c = Lifecycle.claimPort(from: 9300, in: machines)
+            close(c.fd)
+            return c.port == a.port
+        }, "let go, it's free again")
 }

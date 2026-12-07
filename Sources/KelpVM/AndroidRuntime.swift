@@ -224,7 +224,8 @@ final class AndroidRuntime: MachineRuntime {
         Lifecycle.remember(process.processIdentifier, in: folder, as: "emulator")
         shown = nextBootShown
         nextBootShown = false
-        Task { await awaitBoot(since: now()) }
+        // The boot's time counts from here: the task may start late, on a busy main actor.
+        Task { [since = now()] in await awaitBoot(since: since) }
     }
 
     /// Marks the machine ready once Android says it finished booting.
