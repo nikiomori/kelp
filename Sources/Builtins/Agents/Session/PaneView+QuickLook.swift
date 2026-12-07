@@ -53,7 +53,9 @@ extension PaneView {
             return true
         }
         return words.contains { word in
-            TerminalPaths.fileOnHost(word, cwd: cwd, workspace: session?.worktreeId, in: app) { path, _ in
+            TerminalPaths.fileOnHost(
+                word, cwd: cwd, folder: session?.shellCommand?.dir, workspace: session?.worktreeId, in: app
+            ) { path, _ in
                 if let copy = await app.call(FilesFetch(path: path)) { show(URL(fileURLWithPath: copy)) }
             }
         }

@@ -253,15 +253,15 @@ import Testing
     #expect(TerminalPaths.onHost("hello", root: root) == nil)
 }
 
-/// A full path in a remote project's terminal that isn't in the project's folder there names a file elsewhere on the
-/// host, with its line; a relative path, one from the home there, or a word doesn't.
+/// A full path in a remote project's terminal that isn't in the project's folder there, or one from the home there,
+/// names a file elsewhere on the host, with its line; a relative path or a word doesn't.
 @MainActor
 @Test(
     arguments: [
         ("/tmp/test-results/x.png", "/tmp/test-results/x.png"),
         ("/tmp/run.log:12.", "/tmp/run.log:12"),
         ("@/var/log/app.log", "/var/log/app.log"),
-        ("~/x.md", nil),
+        ("~/x.md", "~/x.md"),
         ("src/x.ts", nil),
         ("hello", nil)
     ] as [(String, String?)])

@@ -80,9 +80,10 @@ extension PaneView {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             }
             menu.add(String(localized: "Copy Path")) { copyText(found.path) }
-        } else if wid != nil, let onHost = Self.hostPath(words, cwd: cwd) {
+        } else if wid != nil, let onHost = Self.hostPath(words, cwd: cwd, folder: session?.shellCommand?.dir) {
+            let folder = session?.shellCommand?.dir
             menu.add(String(localized: "Open")) {
-                _ = TerminalPaths.openOnHost(onHost.word, cwd: cwd, workspace: wid, in: app)
+                _ = TerminalPaths.openOnHost(onHost.word, cwd: cwd, folder: folder, workspace: wid, in: app)
             }
             addQuickLook()
             menu.add(String(localized: "Copy Path")) { copyText(onHost.path) }
@@ -102,18 +103,21 @@ extension PaneView {
         let session = app.session(sessionId)
         return TerminalPaths.open(
             token, cwd: session?.currentDir ?? "", elsewhere: app.repos.map(\.path), workspace: session?.worktreeId,
-            flags: flags, in: app)
+            folder: session?.shellCommand?.dir, flags: flags, in: app)
     }
 
     /// The first of `words` that names a path in a remote project's terminal (`cwd`, the project's folder here), and
-    /// its full path on the host; nil on this Mac, and for a word that isn't a path.
-    static func hostPath(_ words: [String], cwd: String) -> (word: String, path: String)? {
+    /// its path on the host, a relative one read from `folder`, the shell's folder there (`TerminalPaths.inFolder`);
+    /// nil on this Mac, and for a word that isn't a path.
+    static func hostPath(_ words: [String], cwd: String, folder: String? = nil) -> (word: String, path: String)? {
         guard let remote = TerminalPaths.host(cwd) else { return nil }
         for word in words {
-            if let inProject = TerminalPaths.onHost(word, root: remote.path) {
-                return (word, remote.path + "/" + inProject.path)
+            for reading in [TerminalPaths.inFolder(word, folder), word].compactMap({ $0 }) {
+                if let inProject = TerminalPaths.onHost(reading, root: remote.path) {
+                    return (word, remote.path + "/" + inProject.path)
+                }
+                if let full = TerminalPaths.elsewhere(reading) { return (word, full.path) }
             }
-            if let full = TerminalPaths.elsewhere(word) { return (word, full.path) }
         }
         return nil
     }
