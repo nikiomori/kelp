@@ -76,6 +76,21 @@ extension OneAtATime {
         }
     }
 
+    /// The capsule's wait can end after its list was taken down (a window closing, a test ending): it then stays put
+    /// rather than standing on a list it is no longer beside.
+    @Test func aCapsuleWhoseListWasTakenDownStaysPut() {
+        let parent = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 400)),
+            list = NSScrollView(frame: parent.bounds)
+        parent.addSubview(list)
+        let locator = EdgeLocator()
+        locator.place(over: list)
+        locator.point(to: .top, image: nil, label: "Atlas")
+        list.removeFromSuperview()
+        locator.removeFromSuperview()
+        locator.wait.flush()
+        #expect(locator.edge == nil)
+    }
+
     /// A click on the capsule scrolls the row back into view, a third of the way down where there's room, and the
     /// capsule goes. Reveal Current Group does the same.
     @Test func aClickBringsTheRowBack() throws {
