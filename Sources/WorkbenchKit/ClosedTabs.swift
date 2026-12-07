@@ -7,6 +7,8 @@ public struct ClosedTab: Equatable, Sendable {
     /// The tab's pane (which may be gone by the time the tab comes back) and its place among the pane's tabs.
     public let group: String?, index: Int?
     public let at: Date
+    /// The tabs closed together (Close Other Tabs) share one mark: ⇧⌘T brings them back whole.
+    public internal(set) var together: UUID?
     public init(uri: String, title: String, workspace: String, group: String?, index: Int?, at: Date = Date()) {
         self.uri = uri
         self.title = title
@@ -31,6 +33,12 @@ public struct ClosedTabs: Equatable, Sendable {
         if all.count > Self.limit { all.removeLast(all.count - Self.limit) }
     }
     public mutating func forget(_ closedTab: ClosedTab) { all.removeAll { $0 == closedTab } }
+    /// Marks `tabs` as closed together, and returns them as they are kept now.
+    public mutating func together(_ tabs: [ClosedTab]) -> [ClosedTab] {
+        let mark = UUID()
+        for i in all.indices where tabs.contains(all[i]) { all[i].together = mark }
+        return all.filter { $0.together == mark }
+    }
     /// Called when a workspace's row went away with its last tab. The tabs closed there come back on the row shown
     /// instead.
     public mutating func move(from workspace: String, to other: String) {
