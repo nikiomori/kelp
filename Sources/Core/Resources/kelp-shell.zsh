@@ -18,6 +18,8 @@ if [[ -o interactive ]]; then
         builtin local ret=$?
         (( _kelp_ran )) && builtin print -rn -- $'\e]133;D;'"$ret;aid=$_kelp_aid"$'\a'
         _kelp_ran=0
+        # On a host, Kelp's `kelp` there goes first on PATH once the login files, which may set PATH anew, have run.
+        [[ -z ${KELP_BIN-} ]] || { path=($KELP_BIN $path); builtin unset KELP_BIN }
         _kelp_marks
         # A theme may set the prompt anew in a hook of its own, so the marks go on last, from the next prompt.
         [[ ${precmd_functions[-1]} == _kelp_marks ]] || precmd_functions=(${precmd_functions:#_kelp_marks} _kelp_marks)

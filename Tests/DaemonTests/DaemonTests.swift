@@ -40,6 +40,7 @@ let localSSH: String = {
     slow="$(dirname "$0")/slow-host"   # held, saying so, when asked to be
     case "$1" in *slow-host*) [ -e "$slow" ] && : > "$slow-asked"; while [ -e "$slow" ]; do sleep 0.1; done;; esac
     case "$1" in *held-host*) while [ -e "$(dirname "$0")/held-host" ]; do sleep 0.1; done;; esac   # no answer, while asked for none
+    unset KELP_SHELL_MARKS OSC7577_TOKEN   # ssh sends no environment: the host gets them only in the command
     exec /bin/sh -c "$1"
     """.write(to: shim, atomically: true, encoding: .utf8)
     chmod(shim.path, 0o755)

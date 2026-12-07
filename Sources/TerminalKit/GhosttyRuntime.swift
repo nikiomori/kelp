@@ -88,17 +88,20 @@ public final class GhosttyRuntime {
     /// Surfaces whose view is gone and which aren't freed yet.
     private(set) var retiring = 0
 
-    /// Frees a surface whose view is gone, once its program has ended and nothing more comes from it. `ghostty_surface_free`
-    /// waits for the surface's threads, and its reader first goes through all it has read (megabytes), posting to the app's
-    /// mailbox (64 messages for all surfaces, one per title a program sets, thousands in a replayed history), which only a
-    /// tick on this thread empties: freed at once, with programs printing, the app stopped for good. So the program ends
-    /// first and the reader finishes with the ticks going on; the exit alone says little, it can come before or after that.
-    /// Limit: one that ignores its hangup and keeps printing stays until the app quits, rather than stopping it.
+    /// Frees a surface whose view is gone, once nothing has come from it for 2 s. `ghostty_surface_free` waits for the
+    /// surface's threads, and its reader first goes through all it has read, up to its buffers (256 KiB) and what the
+    /// tty holds, posting to the app's mailbox (64 messages for all surfaces, one per title a program sets, thousands
+    /// in a replayed history), which only a tick on this thread empties: freed with the reader behind, the app stopped
+    /// for good. So the program gets the hangup and the reader finishes with the ticks going on. Neither the exit nor
+    /// one quiet look says it has: the reader runs below this thread, and a busy Mac can leave it unrun for a look or
+    /// more with thousands of titles still to post.
+    /// Limit: one that ignores its hangup and keeps printing stays until the app quits, rather than stopping it; a
+    /// reader left unrun for the whole 2 s would still stop the app.
     func retire(_ surface: ghostty_surface_t, _ link: SurfaceLink) {
         retiring += 1
         _ = Task {
             var quiet = 0   // looks in a row with nothing from it
-            while !(ghostty_surface_process_exited(surface) && quiet > 0), quiet < 40 {
+            while quiet < 40 {
                 Self.hangUp(surface)
                 link.heard = false
                 try await Task.sleep(for: .milliseconds(50))   // never cancelled: nothing holds this task

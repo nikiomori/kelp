@@ -77,14 +77,19 @@ public struct RemoteHost: Codable, Sendable, Equatable {
 
     /// Returns the line the host's shell runs: `argv` in the project's folder, through an interactive login shell so
     /// the host's PATH applies. The shell is interactive as well, because nvm and npm's global bin are set in .bashrc,
-    /// which `bash -lc` skips. A nil argv runs an interactive login shell.
-    public func command(_ argv: [String]?, envFile: String? = nil, exports: [String: String] = [:]) -> String {
+    /// which `bash -lc` skips. A nil argv runs an interactive login shell, as the sh `shell` starts it.
+    public func command(
+        _ argv: [String]?, envFile: String? = nil, exports: [String: String] = [:], shell: String = Self.loginShell
+    ) -> String {
         let cd = "cd \(Self.cdArg(path)) && " + Self.prelude(envFile, exports)
-        guard let argv, !argv.isEmpty else { return cd + "exec \"$SHELL\" -l" }
+        guard let argv, !argv.isEmpty else { return cd + shell }
         // A local absolute path means nothing on the host, so the host finds the program by name.
         let words = [(argv[0] as NSString).lastPathComponent] + argv.dropFirst()
         return cd + "exec \"$SHELL\" -ilc " + ShellQuote.word(words.map(ShellQuote.word).joined(separator: " "))
     }
+
+    /// The sh that starts the host's own login shell, as a terminal there starts it.
+    public static let loginShell = #"exec "$SHELL" -l"#
 
     /// Returns the sh path of the file on the host where a program's environment waits for the program to start
     /// (`prelude`). Only the user can read it (it is written with umask 077), and its name can't be guessed.
