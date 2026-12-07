@@ -86,10 +86,11 @@ extension EditorArea {
         app.workbench.closingTogether.formUnion(sessions)
         for tab in gone { await closeTabAsking(tab.id) }
         app.workbench.closingTogether.subtract(sessions)
-        let back = app.workbench.closedTabs.all.filter { closedTab in
+        var back = app.workbench.closedTabs.all.filter { closedTab in
             guard !before.contains(closedTab), closedTab.workspace == workspaceId else { return false }
             return TabURI.scheme(closedTab.uri) != "session" || app.onHold[TabURI.body(closedTab.uri)] != nil
         }
+        if back.count > 1 { back = app.workbench.closedTabs.together(back) }   // ⇧⌘T brings them back whole too
         guard back.contains(where: { sessions.contains(TabURI.body($0.uri)) }) else { return back }
         Banner.show(
             Self.closedWords(back.reversed().map(\.title)),
@@ -158,12 +159,14 @@ extension Workbench {
     /// The tab ⇧⌘T brings back: the last one closed in the workspace on screen.
     var nextClosedTab: ClosedTab? { reopenableTabs.first { $0.workspace == workspaceId && editor?.shows($0) != true } }
 
+    /// ⇧⌘T: the last tab closed here, or the whole set closed with it (Close Other Tabs), as the banner's Undo does.
     func reopenClosedTab() {
         guard let closedTab = nextClosedTab else {
             NSSound.beep()
             return
         }
-        reopen(closedTab)
+        let set = reopenableTabs.filter { $0 == closedTab || ($0.together != nil && $0.together == closedTab.together) }
+        if set.count > 1 { undoClose(set) } else { reopen(closedTab) }
     }
 
     func reopen(_ closedTab: ClosedTab) {

@@ -318,6 +318,32 @@ extension OneAtATime {
         #expect(area.layout.allTabs.map(\.uri) == uris)
         for s in sessions { #expect(rig.app.session(s.id)?.pid == s.pid) }
     }
+
+    /// ⇧⌘T after Close Other Tabs brings the whole set back at once, each tab in its place, as the banner's Undo does;
+    /// the next ⇧⌘T brings the tab closed before it. Recently Closed still lists each tab.
+    @Test func reopeningBringsBackTabsClosedTogetherWhole() async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n", "d.txt": "d\n"])
+        let app = rig.app, main = MainWindowController(app: rig.app)
+        defer {
+            withExtendedLifetime(main) {}
+            rig.done()
+        }
+        app.extensions.reload()
+        main.showWorkspace(rig.workspace.id)
+        let area = try #require(main.editors.current)
+        let uris = ["a", "b", "c", "d"].map { TabURI.file(rig.repo + "/\($0).txt") }
+        uris.forEach { area.open($0) }
+        _ = await area.closeTabAsking(try #require(area.layout.tab(uri: uris[3])?.id))
+        await area.closeTogether(area.tabs(beside: try #require(area.layout.tab(uri: uris[1])?.id)))
+        #expect(area.layout.allTabs.map(\.uri) == [uris[1]])
+        #expect(app.workbench.reopenableTabs.map(\.uri) == [uris[2], uris[0], uris[3]])
+        app.workbench.reopenClosedTab()
+        #expect(try await waitFor { area.layout.allTabs.map(\.uri) == Array(uris.prefix(3)) })
+        app.workbench.reopenClosedTab()
+        #expect(try await waitFor { area.layout.allTabs.map(\.uri) == uris })
+        #expect(app.workbench.reopenableTabs.isEmpty)
+    }
 }
 
 /// The banners standing in the app's windows, by their text.
