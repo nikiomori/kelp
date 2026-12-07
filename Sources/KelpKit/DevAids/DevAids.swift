@@ -200,12 +200,15 @@ extension AppDelegate {
                 "WINDOWS",
                 NSApp.windows.filter(\.isVisible).map { "\($0.title.isEmpty ? "-" : $0.title)(\(type(of: $0)))" }
                     .joined(separator: ", "))
+            // A password editor's secure fields are NSTextFields too. Never print their contents in snapshot logs.
+            func labels(in window: NSWindow) -> [String] {
+                (window.contentView?.allSubviews(of: NSTextField.self) ?? []).compactMap { field in
+                    guard !(field is NSSecureTextField), !(field.cell is NSSecureTextFieldCell) else { return nil }
+                    return field.stringValue.isEmpty ? nil : field.stringValue
+                }
+            }
             if let sheet = window.attachedSheet {
-                print(
-                    "SHEET", sheet.className,
-                    (sheet.contentView?.allSubviews(of: NSTextField.self) ?? []).map(\.stringValue).filter {
-                        !$0.isEmpty
-                    })
+                print("SHEET", sheet.className, labels(in: sheet))
                 // A sheet is its own window, so it is drawn next to the snapshot as "<name>-sheet.png".
                 Self.snap(sheet, to: path.replacingOccurrences(of: ".png", with: "-sheet.png"))
             }
@@ -213,11 +216,7 @@ extension AppDelegate {
             // A popover (limits details…) is its own window, drawn next to the snapshot as "<name>-popover.png".
             // An alert shown on its own (a background app has no window to put the sheet on) is "<name>-alert.png".
             for alert in NSApp.windows where alert.isVisible && alert.className.contains("AlertPanel") {
-                print(
-                    "ALERT",
-                    (alert.contentView?.allSubviews(of: NSTextField.self) ?? []).map(\.stringValue).filter {
-                        !$0.isEmpty
-                    })
+                print("ALERT", alert.className, labels(in: alert))
                 Self.snap(alert, to: path.replacingOccurrences(of: ".png", with: "-alert.png"))
             }
             for pop in NSApp.windows where pop.isVisible && pop.className.contains("Popover") {

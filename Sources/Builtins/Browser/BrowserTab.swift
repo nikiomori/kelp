@@ -47,6 +47,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     let ownerSession: String?
     /// Whether this is an agent's page (`kelp browser open`), whose own cookies and storage go when the tab closes.
     let agent: Bool
+    let openedByPage: Bool
     /// The site where an agent drives this page with the user's login (`AgentSites`), or nil; and the site's entry
     /// that the strip's Stop took away, which its Undo puts back.
     var loginSite: String?
@@ -81,6 +82,9 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     /// What `kelp browser` keeps on this tab once an agent drives the page (`watch()`). It is nil on a page only the
     /// user browses.
     @ObservationIgnored var drive: AgentDrive?
+    /// Once a password has been sent to this web view, no agent may inspect it (even through Back or a restored
+    /// shared-tab reference). The user's cookies can still be shared in a fresh tab.
+    @ObservationIgnored var usedSavedPassword = false
     /// The downloads under way (BrowserDownloads.swift), with each download's destination, source and page.
     @ObservationIgnored var downloading: [ObjectIdentifier: (to: URL, source: URL?, page: URL?)] = [:]
     /// When WebKit last decided a navigation is a download with no destination yet. An action's answer waits for the
@@ -136,6 +140,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         // A window the user's page opened (BrowserDialogs.swift) was made by WebKit, with the opener's cookies and a
         // `window.opener`, and WebKit is loading it already.
         let opened = agent ? nil : BrowserTab.opened.removeValue(forKey: start)
+        openedByPage = opened != nil
         web = opened ?? WKWebView(frame: .zero, configuration: cfg)
         web.allowsBackForwardNavigationGestures = true
         web.isInspectable = true
