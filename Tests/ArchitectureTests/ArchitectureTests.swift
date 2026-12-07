@@ -530,6 +530,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
+        "Builtins/Agents/Session/HostCopy.swift": (1, "a copy from a host says so only past a second"),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),

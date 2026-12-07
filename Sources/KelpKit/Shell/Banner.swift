@@ -22,11 +22,11 @@ package enum Banner {
     /// known time (an Undo the daemon keeps for a minute). With `stays`, it stays until it is answered or closed, for
     /// what waits on the user's choice whenever they come back (agents to continue). `gone` runs once the banner leaves
     /// with its button unpressed (its time, its ✕, Dismiss Banner, newer banners), or at once when no window can show
-    /// it: what waits for an Undo goes ahead then.
+    /// it: what waits for an Undo goes ahead then. With `until`, it leaves once that is over (a copy it waits on).
     package static func show(
         _ text: String, style: Style = .info, action: (title: String, run: @MainActor () -> Void)? = nil,
         title: String? = nil, subtitle: String? = nil, icon: NSImage? = nil, lasts: TimeInterval? = nil,
-        stays: Bool = false, gone: (@MainActor () -> Void)? = nil
+        stays: Bool = false, gone: (@MainActor () -> Void)? = nil, until: (@MainActor () async -> Void)? = nil
     ) {
         guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }),
             let stack = stack(in: window)
@@ -63,6 +63,12 @@ package enum Banner {
                 .priority: (style == .error ? NSAccessibilityPriorityLevel.high : .medium).rawValue
             ])
         if !card.stays { card.leave(after: lasts ?? (action != nil ? 10 : style == .error ? 6 : 4)) }
+        if let until {
+            Task { [weak card] in
+                await until()
+                if card?.leaving == false { card?.dismiss() }
+            }
+        }
     }
 
     /// What VoiceOver says for a banner. An error says that it is one, which sighted eyes read off its red sign.

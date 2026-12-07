@@ -111,7 +111,8 @@ extension TerminalPaths {
         guard let first = inProject.first else {
             guard let (path, line) = readings.lazy.compactMap(elsewhere).first else { return false }
             Task {
-                guard let copy = await app.call(FilesFetch(path: path, worktreeId: workspace)) else { return }
+                let fetch = FilesFetch(path: path, worktreeId: workspace)
+                guard let copy = await HostCopy.fetch(fetch, from: remote.host, in: app) else { return }
                 await then(copy, line)
             }
             return true

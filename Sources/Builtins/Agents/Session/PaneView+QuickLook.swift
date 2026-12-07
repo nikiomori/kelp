@@ -52,12 +52,15 @@ extension PaneView {
             show(URL(fileURLWithPath: found.path))
             return true
         }
-        return words.contains { word in
-            TerminalPaths.fileOnHost(
-                word, cwd: cwd, folder: session?.shellCommand?.dir, workspace: session?.worktreeId, in: app
-            ) { path, _ in
-                if let copy = await app.call(FilesFetch(path: path)) { show(URL(fileURLWithPath: copy)) }
+        let copied: @MainActor (String, Int?) async -> Void = { path, _ in
+            let host = Remotes(home: Paths.root).containing(path)?.remote.host
+            if let copy = await HostCopy.fetch(FilesFetch(path: path), from: host, in: app) {
+                show(URL(fileURLWithPath: copy))
             }
+        }
+        return words.contains {
+            TerminalPaths.fileOnHost(
+                $0, cwd: cwd, folder: session?.shellCommand?.dir, workspace: session?.worktreeId, in: app, then: copied)
         }
     }
 }
