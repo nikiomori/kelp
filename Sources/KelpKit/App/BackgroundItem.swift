@@ -61,27 +61,34 @@ enum BackgroundItem {
 @MainActor
 enum LoginItem {
     struct Service: Sendable {
-        var isOn: @Sendable () -> Bool
+        var status: @Sendable () -> SMAppService.Status
         var set: @Sendable (Bool) throws -> Void
     }
     static var service = Service(
-        isOn: { SMAppService.mainApp.status == .enabled },
+        status: {
+            #if DEBUG   // a snapshot's scene: KELP_SNAPSHOT_BACKGROUND=waiting
+                if ProcessInfo.processInfo.environment["KELP_SNAPSHOT_BACKGROUND"] == "waiting" {
+                    return .requiresApproval
+                }
+            #endif
+            return SMAppService.mainApp.status
+        },
         set: { on in
             guard BackgroundItem.bundled else { return }   // a build run from .build is never a login item
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         })
 
-    /// Whether Kelp opens at login, read off the main thread, because `status` waits for the system.
-    static var isOn: Bool {
+    /// Where Open Kelp at login stands, read off the main thread, because `status` waits for the system.
+    static var status: SMAppService.Status {
         get async {
             let service = self.service
-            return await Task.detached(priority: .utility) { service.isOn() }.value
+            return await Task.detached(priority: .utility) { service.status() }.value
         }
     }
 
-    /// Turns it on or off and returns whether it is on now. When macOS refuses, it stays as it was and a banner says
+    /// Turns it on or off and returns where it stands now. When macOS refuses, it stays as it was and a banner says
     /// why, with the way to Login Items.
-    static func set(_ on: Bool) async -> Bool {
+    static func set(_ on: Bool) async -> SMAppService.Status {
         let service = self.service
         do {
             try await Task.detached(priority: .userInitiated) { try service.set(on) }.value
@@ -90,6 +97,12 @@ enum LoginItem {
                 String(localized: "Login Items didn’t take the change: \(error.localizedDescription)"), style: .error,
                 action: (String(localized: "Open Login Items"), { SMAppService.openSystemSettingsLoginItems() }))
         }
-        return await isOn
+        return await status
     }
+}
+
+extension SMAppService.Status {
+    /// Whether the switch shows on: turned on, or turned on and waiting for your approval in Login Items, which a
+    /// line under it says.
+    var isOn: Bool { self == .enabled || self == .requiresApproval }
 }
