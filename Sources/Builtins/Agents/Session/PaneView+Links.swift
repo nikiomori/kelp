@@ -55,11 +55,17 @@ extension PaneView {
     }
 
     /// On a link under the pointer, Open Link and Copy Link head the right-click menu; on a path, Open, Quick Look,
-    /// Show in Finder and Copy Path. Open does what ⌘-click does, Quick Look what ⌘Y does. Elsewhere the menu stays as
-    /// it is. `words`: the readings of the word under the pointer (`GhosttyTerminalView.word(at:)`).
+    /// Show in Finder and Copy Path. Open does what ⌘-click does, Quick Look what ⌘Y does. On a path a remote
+    /// project's terminal printed, Open, Quick Look and Copy Path, its path on the host: the file is copied here to
+    /// open, as ⌘-click and ⌘Y do there, so it isn't in the Finder. Elsewhere the menu stays as it is. `words`: the
+    /// readings of the word under the pointer (`GhosttyTerminalView.word(at:)`).
     func addLinkItems(to menu: NSMenu, words: [String]) {
         let session = app.session(sessionId), app = app, projects = app.repos.map(\.path)
         let cwd = session?.currentDir ?? "", wid = session?.worktreeId
+        let addQuickLook = { [weak self] in
+            let look = menu.add(String(localized: "Quick Look")) { self?.quickLook(words) }
+            app.extensions.showKey("terminal.quickLook", on: look)
+        }
         if let url = words.lazy.compactMap(Self.link).first {
             menu.add(String(localized: "Open Link")) {
                 Self.openLink(url, cwd: cwd, elsewhere: projects, workspace: wid, in: app)
@@ -69,16 +75,47 @@ extension PaneView {
             .first
         {
             menu.add(String(localized: "Open")) { app.workbench.open(TabURI.file(found.path, line: found.line)) }
-            let look = menu.add(String(localized: "Quick Look")) { [weak self] in self?.quickLook(words) }
-            app.extensions.showKey("terminal.quickLook", on: look)
+            addQuickLook()
             menu.add(String(localized: "Show in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             }
             menu.add(String(localized: "Copy Path")) { copyText(found.path) }
+        } else if wid != nil, let onHost = Self.hostPath(words, cwd: cwd) {
+            menu.add(String(localized: "Open")) {
+                _ = TerminalPaths.openOnHost(onHost.word, cwd: cwd, workspace: wid, in: app)
+            }
+            addQuickLook()
+            menu.add(String(localized: "Copy Path")) { copyText(onHost.path) }
         } else {
             return
         }
         menu.addItem(.separator())
+    }
+
+    /// ⌘-click on a path the terminal printed (`GhosttyTerminalView.onOpenPath`) opens it (`TerminalPaths.open`), and
+    /// ⇧⌘-click previews it in Quick Look, as ⌘Y does, on this Mac and on a host; `show` is given the file to preview.
+    func openPath(
+        _ token: String, _ flags: NSEvent.ModifierFlags,
+        show: @escaping @MainActor (URL) -> Void = PathQuickLook.show
+    ) -> Bool {
+        if flags.contains(.shift) { return quickLook([token], show: show) }
+        let session = app.session(sessionId)
+        return TerminalPaths.open(
+            token, cwd: session?.currentDir ?? "", elsewhere: app.repos.map(\.path), workspace: session?.worktreeId,
+            flags: flags, in: app)
+    }
+
+    /// The first of `words` that names a path in a remote project's terminal (`cwd`, the project's folder here), and
+    /// its full path on the host; nil on this Mac, and for a word that isn't a path.
+    static func hostPath(_ words: [String], cwd: String) -> (word: String, path: String)? {
+        guard let remote = TerminalPaths.host(cwd) else { return nil }
+        for word in words {
+            if let inProject = TerminalPaths.onHost(word, root: remote.path) {
+                return (word, remote.path + "/" + inProject.path)
+            }
+            if let full = TerminalPaths.elsewhere(word) { return (word, full.path) }
+        }
+        return nil
     }
 
     /// The web address in a word of the terminal, without the punctuation that ends a sentence after it. A file:// link

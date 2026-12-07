@@ -153,9 +153,7 @@ final class PaneView: NSView {
                         "Not pasted: a program put these lines on the clipboard, and this terminal would run them as typed. Copy them yourself to paste here."
                 ))
         }
-        terminal.onOpenPath = { token, flags in
-            TerminalPaths.open(token, cwd: cwd(), elsewhere: projects(), workspace: wid, flags: flags, in: app)
-        }
+        terminal.onOpenPath = { [weak self] in self?.openPath($0, $1) ?? false }
         terminal.onPathAt = { tokens in
             let dir = cwd(), roots = projects()
             // The lookup stats files in every project: off the main thread, so a slow volume doesn't stall the window.
