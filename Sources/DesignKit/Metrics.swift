@@ -142,6 +142,7 @@ public enum Motion {
     public static let goneScale: CGFloat = 0.98
     public static let disappear: TimeInterval = 0.27   // the glow going, two thirds of the 0.4 it was
     public static let press: TimeInterval = 0.3   // a click's dip and spring
+    public static let hold: TimeInterval = 0.5   // a button held this long opens its menu, as Safari's Back does
     public static let linger: TimeInterval = 1.5   // how long "Copied" stays, or a banner after the pointer leaves it
     public static let stagger: TimeInterval = 0.05   // between things that come one after another
     public static let settle: TimeInterval = 0.1   // a row that just got its place, before it moves
