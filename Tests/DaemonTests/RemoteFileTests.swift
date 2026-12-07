@@ -77,7 +77,8 @@ import Testing
 }
 
 /// A file outside a remote project's folder on its host (a test's screenshot in /tmp there) is copied here by its full
-/// path there, for ⌘-click on it; a relative path, or a workspace on this Mac, gets nothing.
+/// path there, or its path from the home there, for ⌘-click on it; a relative path, or a workspace on this Mac, gets
+/// nothing.
 @Test func aHostsFileOutsideTheProjectIsCopiedHereByItsFullPath() async throws {
     _ = localSSH
     let (d, c, _) = try daemon()
@@ -91,6 +92,11 @@ import Testing
     let copy = try await c.call(FilesFetch(path: elsewhere, worktreeId: onHost))
     #expect(copy != elsewhere && copy.hasSuffix("/x.png"))
     #expect(try Data(contentsOf: URL(fileURLWithPath: copy)) == png)
+    // A path from the home there ("~/…"): the stand-in host's home is this Mac's, so it climbs back to the file.
+    let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+    let fromHome = "~" + String(repeating: "/..", count: home.split(separator: "/").count) + elsewhere
+    let homeCopy = try await c.call(FilesFetch(path: fromHome, worktreeId: onHost))
+    #expect(try Data(contentsOf: URL(fileURLWithPath: homeCopy)) == png)
     for (path, wid) in [("x.png", onHost), (elsewhere, here)] {
         await #expect(throws: (any Error).self, "\(path)") {
             _ = try await c.call(FilesFetch(path: path, worktreeId: wid))
