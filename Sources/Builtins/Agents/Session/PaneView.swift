@@ -38,7 +38,7 @@ final class PaneView: NSView {
     private(set) var attached = true
     private var attachedTo: Int
     /// When the terminal attached. A session that lost its host after that ended this attach, though it streams on.
-    private var attachedAt = Date()
+    private(set) var attachedAt = Date()
     /// The status seen last. When a session goes from running to paused, the daemon ends `kelp attach` for all of its
     /// terminals, this one included.
     /// Limit: a pause and a wake handled in one run-loop turn look like no change; a per-session pause count would see it.

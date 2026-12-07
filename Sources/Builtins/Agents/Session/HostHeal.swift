@@ -1,31 +1,40 @@
 import AppKit
+import Core
 import KelpKit
 import Network
 import Observation
 
-/// The Mac woke or the network came back: for a minute, terminals on an SSH host whose connection dropped attach again
-/// by themselves if they are on screen (`PaneView.healIfDue`), each a few seconds after the one before. One out of
-/// sight attaches again when it is shown, as it always has, so nothing wakes that isn't looked at.
+/// How terminals on an SSH host whose connection dropped try again while they are on screen (`PaneView.healIfDue`):
+/// their tries go a few seconds apart, the pause after a failed one grows, and when the Mac wakes or the network comes
+/// back they try again soon. One out of sight attaches again when it is shown, as it always has, so nothing wakes that
+/// isn't looked at.
 @MainActor @Observable
 final class HostHeal {
-    static func of(_ app: AppModel) -> HostHeal { app.part { HostHeal() } }
+    static func of(_ app: AppModel) -> HostHeal {
+        app.part { HostHeal { [weak app] in await app?.quiet(HostStatsRead(host: $0, connect: true)) } }
+    }
     enum Cause { case wake, network }
     /// A new number each time the Mac wakes or the network comes back: the panes on a host follow it.
     private(set) var round = 0
-    /// What opened the minute. The network coming back just after a wake leaves it the wake.
+    /// What opened the minute after the last round. The network coming back just after a wake leaves it the wake.
     @ObservationIgnored private(set) var cause = Cause.wake
-    /// Until when a terminal whose host dropped tries again by itself. ssh hears that a connection died in the sleep
-    /// only once its keep-alives go unanswered (30 s), so a terminal can lose its host well after the wake.
+    /// Until when the bar names the round's cause.
     @ObservationIgnored private var until = Date.distantPast
     /// How far apart the tries go (tests make it short).
     @ObservationIgnored var spacing: TimeInterval = 3
-    /// How many times a terminal tries in a round before its bar offers Reconnect again, and how long a round lasts.
-    static let tries = 2, window: TimeInterval = 60
+    /// How long a round lasts, and how long a connection must have held for the tries to start over when it drops.
+    static let window: TimeInterval = 60
+    /// The pauses after the first failed try, the second, and every one after (tests make them short).
+    @ObservationIgnored var pauses: [TimeInterval] = [10, 30, 60]
+    /// Asks ssh whether a host answers, dialling it when no connection is open: `host.stats`, whose error is ssh's last
+    /// line. ssh's options say BatchMode, so a host that wants a password fails here and Reconnect is its way in.
+    @ObservationIgnored var ask: @MainActor (String) async -> HostStats?
     @ObservationIgnored private var next = Date.distantPast
     @ObservationIgnored private var network: NWPath.Status?
     @ObservationIgnored private var monitor: NWPathMonitor?
 
-    init() {}   // the app's own (`of`); tests make theirs
+    /// The app's own asks kelpd (`of`); tests make theirs.
+    init(ask: @escaping @MainActor (String) async -> HostStats? = { _ in nil }) { self.ask = ask }
 
     var isOpen: Bool { Date() < until }
 
@@ -36,6 +45,9 @@ final class HostHeal {
         next = now + spacing
         round += 1
     }
+
+    /// Returns the pause before a terminal's next try after `tries` of its tries failed.
+    func pause(after tries: Int) -> TimeInterval { pauses[min(max(tries, 1), pauses.count) - 1] }
 
     /// Returns how long the next try waits: `spacing` after the one before, of any terminal.
     func slot(at now: Date = Date()) -> TimeInterval {

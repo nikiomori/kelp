@@ -154386,6 +154386,74 @@
           }
         }
       }
+    },
+    "Can’t reach %@: %@. Trying again in %lld s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся подключиться к %1$@: %2$@. Новая попытка через %3$lld с."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ nicht erreichbar: %2$@. Neuer Versuch in %3$lld s."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede conectar con %1$@: %2$@. Se reintentará en %3$lld s."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@に接続できません: %2$@。%3$lld秒後に再試行します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 %1$@：%2$@。%3$lld 秒后重试。"
+          }
+        }
+      }
+    },
+    "Connection lost. Trying again in %lld s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединение потеряно. Новая попытка через %lld с."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung verloren. Neuer Versuch in %lld s."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexión perdida. Se reintentará en %lld s."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続が切れました。%lld秒後に再試行します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接已断开。%lld 秒后重试。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
