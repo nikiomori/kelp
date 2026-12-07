@@ -309,16 +309,48 @@ private func sh(_ shell: String, _ cmd: String) throws -> String {
     var h = WorkspaceHistory()
     for id in ["a", "b", "c", "d"] { h.visit(id) }
     let open: Set = ["a", "b", "d"]   // c was closed
-    let back = try #require(h.target(-1, current: "d", exists: open.contains))
+    let exists = { (place: WorkspaceHistory.Place) in open.contains(place.workspace) }
+    let back = try #require(h.target(-1, current: .init("d"), exists: exists))
     #expect(h.visits[back] == "b")
-    #expect(h.go(to: back) == "b")
-    #expect(h.visits[try #require(h.target(1, current: "b", exists: open.contains))] == "d")
-    #expect(h.target(-1, current: "b", exists: open.contains).map { h.visits[$0] } == "a")
+    #expect(h.go(to: back).workspace == "b")
+    #expect(h.visits[try #require(h.target(1, current: .init("b"), exists: exists))] == "d")
+    #expect(h.target(-1, current: .init("b"), exists: exists).map { h.visits[$0] } == "a")
     h.visit("e")
     #expect(h.visits == ["a", "b", "e"])
-    #expect(h.target(1, current: "e", exists: { _ in true }) == nil)
+    #expect(h.target(1, current: .init("e"), exists: { _ in true }) == nil)
     for i in 0..<60 { h.visit("w\(i)") }
     #expect(h.visits.count == 50 && h.visits.last == "w59")
+}
+
+/// Back also steps between the tabs chosen in a workspace: from a file ⌘-clicked in an agent's output back to the agent.
+/// A tab closed since is skipped, and a workspace noted without a tab is where you are, whatever tab is in front. Each
+/// place is "workspace tab".
+@Test(arguments: [
+    (["w agent", "w file"], "w file", "w agent"),
+    (["w agent", "x main", "w file"], "w file", "x main"),
+    (["w agent", "w gone", "w file"], "w file", "w agent"),
+    (["w", "w file"], "w file", nil)
+])
+func backStepsBetweenTabsToo(noted: [String], current: String, back: String?) {
+    func place(_ text: String) -> WorkspaceHistory.Place {
+        let words = text.split(separator: " ").map(String.init)
+        return .init(words[0], tab: words.count > 1 ? words[1] : nil)
+    }
+    var h = WorkspaceHistory()
+    for p in noted.map(place) { h.visit(p.workspace, tab: p.tab) }
+    #expect(h.target(-1, current: place(current)) { $0.tab != "gone" }.map { h.places[$0] } == back.map(place))
+}
+
+/// Selecting the tab Back went to notes nothing new, so Forward still goes where you came from.
+@Test func theTabBackSelectsKeepsForward() throws {
+    var h = WorkspaceHistory()
+    h.visit("w", tab: "agent")
+    h.visit("w", tab: "file")
+    let back = try #require(h.target(-1, current: .init("w", tab: "file")) { _ in true })
+    #expect(h.go(to: back) == .init("w", tab: "agent"))
+    h.visit("w", tab: "agent")
+    #expect(
+        h.target(1, current: .init("w", tab: "agent")) { _ in true }.map { h.places[$0] } == .init("w", tab: "file"))
 }
 
 /// A new chat stays where you are: only from another project does it go to that project's own screen.
@@ -463,4 +495,39 @@ private func sh(_ shell: String, _ cmd: String) throws -> String {
         LayoutTemplate(name: "x", spec: "page | shell", agents: [], commands: []).layout.allTabs.map(\.uri) == [
             "terminal:"
         ])
+}
+
+/// A shortcut reads only as modifiers and then one key: a misspelt modifier, two keys or no key doesn't, so settings.json
+/// can name it instead of taking it for another key.
+@Test(arguments: [
+    ("cmd+shift+k", true), ("Command+Alt+S", true), ("ctrl+up", true), ("cmd+plus", true), ("k", true),
+    ("cmd+sihft+k", false), ("cmd+kk", false), ("cmd+shift", false), ("cmd+", false), ("cmd+f5", false)
+])
+func aShortcutReadsOnlyAsModifiersAndOneKey(spec: String, readable: Bool) {
+    #expect(KeySpec.readable(spec) == readable)
+}
+
+/// The pane on a pane's right: the first of what follows it side by side, at any depth; none past the right edge or in
+/// a stack.
+@Test(
+    arguments: [
+        (LayoutNode.pane("a"), "a", nil),
+        (.split(vertical: true, children: [.pane("a"), .pane("b")]), "a", "b"),
+        (.split(vertical: true, children: [.pane("a"), .pane("b")]), "b", nil),
+        (.split(vertical: false, children: [.pane("a"), .pane("b")]), "a", nil),
+        (
+            .split(vertical: true, children: [.split(vertical: false, children: [.pane("a"), .pane("b")]), .pane("c")]),
+            "b", "c"
+        ),
+        (
+            .split(vertical: true, children: [.pane("a"), .split(vertical: false, children: [.pane("b"), .pane("c")])]),
+            "a", "b"
+        ),
+        (
+            .split(vertical: true, children: [.pane("a"), .split(vertical: true, children: [.pane("b"), .pane("c")])]),
+            "b", "c"
+        )
+    ] as [(LayoutNode, String, String?)])
+func thePaneOnTheRight(layout: LayoutNode, of pane: String, right: String?) {
+    #expect(layout.pane(rightOf: pane) == right)
 }

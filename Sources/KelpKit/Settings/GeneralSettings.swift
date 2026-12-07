@@ -1,17 +1,21 @@
+import Core
 import DesignKit
+import ServiceManagement
 import SwiftUI
 
-/// Settings › General, under Language: how Kelp updates itself, and whether its agents outlive a quit (through the
-/// background service, which macOS allows in Login Items). It keeps what the Kelp menu and a banner say where the
-/// settings are.
+/// Settings › General, under Language: how Kelp updates itself, whether its agents outlive a quit (through the
+/// background service, which macOS allows in Login Items), and the kinds of link to another app that open without
+/// asking, each removable. It keeps what the Kelp menu and a banner say where the settings are.
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var app
     @State private var checks = false
     @State private var downloads = false
     @State private var blocked: Bool?
+    @State private var atLogin = SMAppService.Status.notRegistered
+    @State private var disk: DaemonDiskAccess.Result?
 
     /// The app's name and version, such as "Kelp 0.9.0 (10)". A build run from .build has no version, only its name.
-    private static let name: String = {
+    static let name: String = {
         let info = Bundle.main.infoDictionary ?? [:]
         guard let version = info["CFBundleShortVersionString"] as? String else { return "Kelp" }
         return (info["CFBundleVersion"] as? String).map { "Kelp \(version) (\($0))" } ?? "Kelp \(version)"
@@ -42,7 +46,7 @@ struct GeneralSettings: View {
                 }
                 .disabled(!checks)
                 LabeledContent {
-                    Button("Check Now") { controller.checkForUpdates(nil) }
+                    Button("Check Now") { app.updates.check() }
                 } label: {
                     Self.row("shippingbox.fill", 0x8E8E93, Text(verbatim: Self.name))
                 }
@@ -59,7 +63,28 @@ struct GeneralSettings: View {
             downloads = app.updates.controller?.updater.automaticallyDownloadsUpdates ?? false
         }
         TitledSection("Background") {
-            if BackgroundItem.bundled {
+            if BackgroundItem.rowsShown {
+                Toggle(
+                    isOn: Binding(
+                        get: { atLogin.isOn },
+                        set: { on in
+                            atLogin = on ? .enabled : .notRegistered
+                            Task { atLogin = await LoginItem.set(on) }
+                        })
+                ) {
+                    Self.row(
+                        "power", 0x007AFF, Text("Open Kelp at login"),
+                        help: String(
+                            localized: "After a restart, banners and the Dock say at once when an agent needs you."))
+                    // On, but macOS waits for you: Open Login Items is on the next row. It goes once you approve.
+                    if atLogin == .requiresApproval {
+                        Text("Waiting for your approval in Login Items.").foregroundStyle(Color.textOrange)
+                    }
+                }
+                .task { atLogin = await LoginItem.status }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    Task { atLogin = await LoginItem.status }   // back from System Settings
+                }
                 LabeledContent {
                     Button("Open Login Items") { BackgroundItem.openSettings() }
                 } label: {
@@ -74,6 +99,17 @@ struct GeneralSettings: View {
                 }
                 .task { blocked = await BackgroundItem.blocked }
             }
+            // Shown only while it's off, as the line above: nothing to do while it's on.
+            if let disk, let line = Self.diskLine(disk) {
+                LabeledContent {
+                    Button("Open Full Disk Access") { Self.openDiskAccess() }
+                } label: {
+                    Self.row(
+                        "lock.fill", 0x007AFF, Text("Full Disk Access"),
+                        help: String(localized: "If \(disk.app) isn’t in the list, add it with +."))
+                    Text(verbatim: line).foregroundStyle(Color.textOrange)
+                }
+            }
             LabeledContent {
                 Button("Restart…") { app.extensions.run("workbench.restartService") }
             } label: {
@@ -81,7 +117,54 @@ struct GeneralSettings: View {
                     "arrow.clockwise", 0x8E8E93, Text("Background service"),
                     help: String(localized: "Runs the agents and terminals. Restarting keeps them when it can."))
             }
+            // Read again on coming back to Kelp, so the row goes once access was given in System Settings.
+            .task { disk = await Self.diskAccess(app) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { disk = await Self.diskAccess(app) }
+            }
         }
+        let links = app.settings[SettingKeys.appLinks]
+        if !links.isEmpty {
+            TitledSection("Links that open other apps") {
+                ForEach(links, id: \.self) { kind in
+                    LabeledContent {
+                        Button("Remove") { app.settings.set(SettingKeys.appLinks, links.filter { $0 != kind }) }
+                    } label: {
+                        Text(verbatim: kind + "://")
+                        if let name = URL(string: kind + "://").flatMap({ PreviewLinks.appName($0) }) {
+                            Text("Opens in \(name) without asking").font(.ui(TextSize.caption))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The line under Full Disk Access while macOS keeps kelpd's programs out of the folders it protects, naming the
+    /// app it asks about; nil while access is on, and then there is no row.
+    static func diskLine(_ access: DaemonDiskAccess.Result) -> String? {
+        access.granted
+            ? nil : String(localized: "Off for \(access.app): its terminals can’t open folders macOS protects.")
+    }
+
+    /// What kelpd says of Full Disk Access; nil when it doesn't answer. A debug build's snapshot gets it off with
+    /// KELP_SNAPSHOT_DISK=off.
+    private static func diskAccess(_ app: AppModel) async -> DaemonDiskAccess.Result? {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["KELP_SNAPSHOT_DISK"] == "off" {
+                return DaemonDiskAccess.Result(app: "Kelp", granted: false)
+            }
+        #endif
+        return await app.quiet(DaemonDiskAccess())
+    }
+
+    /// Opens Privacy & Security › Full Disk Access in System Settings. Kelp only shows the list; it changes nothing.
+    private static func openDiskAccess() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") else {
+            return
+        }
+        PreviewLinks.openOutside(url)
     }
 
     /// A row's title as the generated rows show it (`SettingRow`), with its tile and the rest of the help behind a ⓘ.

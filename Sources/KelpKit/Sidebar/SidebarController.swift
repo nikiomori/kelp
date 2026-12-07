@@ -179,6 +179,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.target = self
         outline.doubleAction = #selector(doubleClicked)
         outline.registerForDraggedTypes([.fileURL, Self.rowType])   // a Finder folder becomes a project; rows reorder
+        outline.springs = { [weak self] in self?.agent(atRow: $0) != nil }   // a file held over an agent opens it
         outline.addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],

@@ -51,7 +51,7 @@ final class SurfaceLink {
 public final class GhosttyRuntime {
     public static let shared = GhosttyRuntime()
     private(set) var app: ghostty_app_t?
-    private let surfaces = NSHashTable<GhosttyTerminalView>.weakObjects()
+    let surfaces = NSHashTable<GhosttyTerminalView>.weakObjects()
     /// Set before the first terminal opens; `configure` changes it later.
     static var appearance = TerminalAppearance()
     public private(set) static var started = false
@@ -61,6 +61,8 @@ public final class GhosttyRuntime {
     static var programCopy: Int?
     /// The clipboard terminals copy to and paste from: tests give their own, so they leave the user's alone.
     static var pasteboard = NSPasteboard.general
+    /// Typing hides the pointer, moving the mouse shows it (`mouse-hide-while-typing`): tests see it here.
+    static var hidePointer: @MainActor (Bool) -> Void = { NSCursor.setHiddenUntilMouseMoves($0) }
 
     /// Settings' look and copying for terminals: those to come start with them, the open ones change now.
     public static func apply(_ appearance: TerminalAppearance, cleanCopy: Bool) {
@@ -86,17 +88,20 @@ public final class GhosttyRuntime {
     /// Surfaces whose view is gone and which aren't freed yet.
     private(set) var retiring = 0
 
-    /// Frees a surface whose view is gone, once its program has ended and nothing more comes from it. `ghostty_surface_free`
-    /// waits for the surface's threads, and its reader first goes through all it has read (megabytes), posting to the app's
-    /// mailbox (64 messages for all surfaces, one per title a program sets, thousands in a replayed history), which only a
-    /// tick on this thread empties: freed at once, with programs printing, the app stopped for good. So the program ends
-    /// first and the reader finishes with the ticks going on; the exit alone says little, it can come before or after that.
-    /// Limit: one that ignores its hangup and keeps printing stays until the app quits, rather than stopping it.
+    /// Frees a surface whose view is gone, once nothing has come from it for 2 s. `ghostty_surface_free` waits for the
+    /// surface's threads, and its reader first goes through all it has read, up to its buffers (256 KiB) and what the
+    /// tty holds, posting to the app's mailbox (64 messages for all surfaces, one per title a program sets, thousands
+    /// in a replayed history), which only a tick on this thread empties: freed with the reader behind, the app stopped
+    /// for good. So the program gets the hangup and the reader finishes with the ticks going on. Neither the exit nor
+    /// one quiet look says it has: the reader runs below this thread, and a busy Mac can leave it unrun for a look or
+    /// more with thousands of titles still to post.
+    /// Limit: one that ignores its hangup and keeps printing stays until the app quits, rather than stopping it; a
+    /// reader left unrun for the whole 2 s would still stop the app.
     func retire(_ surface: ghostty_surface_t, _ link: SurfaceLink) {
         retiring += 1
         _ = Task {
             var quiet = 0   // looks in a row with nothing from it
-            while !(ghostty_surface_process_exited(surface) && quiet > 0), quiet < 40 {
+            while quiet < 40 {
                 Self.hangUp(surface)
                 link.heard = false
                 try await Task.sleep(for: .milliseconds(50))   // never cancelled: nothing holds this task
@@ -142,12 +147,20 @@ public final class GhosttyRuntime {
     /// colours over 0.14 luminance go black. A light theme that's see-through picks its palette for it (Frost does).
     /// Scrollback: 4 MB per terminal (bytes, the visible screen included; Ghostty's default is 10 MB, grown lazily). A
     /// replayed agent history fills it, and every open terminal holds its own. Here, not in `overrides`: the user's own
-    /// Ghostty config may set another.
-    private static let defaults = "minimum-contrast = 2.9\nscrollback-limit = 4000000\n"
+    /// Ghostty config may set another. Typing hides the pointer until the mouse moves, as in Terminal and Xcode.
+    private static let defaults = """
+        minimum-contrast = 2.9
+        scrollback-limit = 4000000
+        mouse-hide-while-typing = true
+        """
 
+    // Full-screen programs (vim, htop, lazygit) fill the margin with their own background, not a frame of the theme's.
     // App shortcuts (⌘T, ⌘D, ⌘W…) belong to Kelp; Ghostty keeps only terminal ones. Text size too: Ghostty's would change
     // one terminal, Kelp's commands change them all and the editor.
     // ⇧↩ types a line feed: a new line in agent prompts (Claude Code, Codex) instead of sending the message.
+    // `clear` drops Ghostty's Mac editing keys too, so they come back as Ghostty has them: ⌘← ⌘→ to the line's ends
+    // (^A ^E), ⌘⌫ deletes the line (^U), ⌥← ⌥→ by word (Esc b, Esc f). ⌘↑ ⌘↓ are Kelp's Previous and Next Prompt.
+    // A `text:` escape is Ghostty's, so its backslash is doubled here: Swift's own `\n` left ⇧↩ typing nothing.
     static let overrides = """
         keybind = clear
         keybind = super+c=copy_to_clipboard
@@ -156,14 +169,20 @@ public final class GhosttyRuntime {
         keybind = super+k=clear_screen
         keybind = shift+page_up=scroll_page_up
         keybind = shift+page_down=scroll_page_down
-        keybind = shift+enter=text:\n
+        keybind = shift+enter=text:\\n
         keybind = super+home=scroll_to_top
         keybind = super+end=scroll_to_bottom
+        keybind = super+left=text:\\x01
+        keybind = super+right=text:\\x05
+        keybind = super+backspace=text:\\x15
+        keybind = alt+left=esc:b
+        keybind = alt+right=esc:f
         confirm-close-surface = false
         clipboard-paste-protection = true
         clipboard-write = ask
         window-padding-x = 12
         window-padding-y = 8
+        window-padding-color = extend
         abnormal-command-exit-runtime = 0
         """
 
@@ -214,6 +233,7 @@ public final class GhosttyRuntime {
                         pb.clearContents()
                         pb.setString(text, forType: .string)
                         GhosttyRuntime.programCopy = fromProgram ? pb.changeCount : nil
+                        if !fromProgram, let view { view.onCopy?(view.selectionRects) }
                     }
                 }
             }
@@ -258,6 +278,9 @@ public final class GhosttyRuntime {
                 view.window?.invalidateCursorRects(for: view)
             }
             return true
+        case GHOSTTY_ACTION_MOUSE_VISIBILITY:
+            Self.hidePointer(action.action.mouse_visibility == GHOSTTY_MOUSE_HIDDEN)
+            return true
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
             let link = action.action.mouse_over_link
             view?.overLink(
@@ -287,7 +310,7 @@ public final class GhosttyRuntime {
             return true
         case GHOSTTY_ACTION_SCROLLBAR:
             let scrollbar = action.action.scrollbar
-            view?.scrollIndicator.show(
+            view?.scrolled(
                 total: Double(scrollbar.total), offset: Double(scrollbar.offset), length: Double(scrollbar.len))
             return true
         default:

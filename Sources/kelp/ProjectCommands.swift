@@ -44,7 +44,7 @@ extension Main {
             } else {
                 show(try await client.call(WorktreeArchive(id: id)))
             }
-        default: print(usage)
+        default: misuse(cmd, sub)
         }
     }
 }

@@ -482,16 +482,18 @@ final class Flag: @unchecked Sendable {   // the bool under lock
 }
 
 /// A failed run is told by its exit code, not by the words of its summary (which an agent's or a rewording changes):
-/// 1–127 failed, a signal (closing it, Stop) didn't, nor did a terminal whose last command failed.
+/// 1–127 failed, and so did a signal that crashes it; one that stops it (closing it, Stop) didn't, nor did a terminal
+/// whose last command failed.
 @Test func aSessionEndedWithAnErrorByItsExitCode() {
     func ended(_ code: Int?, agent: String = "custom") -> Session {
         var s = Session(cwd: "/", command: "", agent: agent, status: .exited, summary: "npm run dev")
         s.exitCode = code
         return s
     }
-    #expect(ended(2).endedWithError && ended(127).endedWithError)
-    #expect(!ended(0).endedWithError && !ended(143).endedWithError && !ended(nil).endedWithError)
-    #expect(!ended(1, agent: "shell").endedWithError)
+    #expect(ended(2).endedWithError && ended(127).endedWithError && ended(139).endedWithError)
+    #expect(!ended(0).endedWithError && !ended(143).endedWithError && !ended(130).endedWithError)
+    #expect(!ended(nil).endedWithError)
+    #expect(!ended(1, agent: "shell").endedWithError && !ended(139, agent: "shell").endedWithError)
     var running = ended(1)
     running.status = .working
     #expect(!running.endedWithError)
@@ -730,4 +732,17 @@ final class Flag: @unchecked Sendable {   // the bool under lock
     #expect(Paths.relative("/pq/a.swift", to: "/p") == nil)
     #expect(Paths.relative("/p", to: "/p") == nil)
     #expect(Paths.relative("/a", to: "/") == nil)   // as written: "/" + "/" isn't a prefix
+}
+
+/// A copy of a host's file names its host from where it is kept; any other file, even in a folder of that name, none.
+@Test(
+    arguments: [
+        (RemoteHost.copies(on: "devbox").path + "/0a1b2c/error.log", "devbox"),
+        ("/private" + RemoteHost.copies(on: "devbox").path + "/0a1b2c/error.log", "devbox"),
+        (RemoteHost.copies(on: "devbox").path + "/error.log", nil),
+        ("/Users/me/kelp-remote/devbox/0a1b2c/error.log", nil),
+        ("/tmp/error.log", nil)
+    ] as [(String, String?)])
+func aCopyOfAHostsFileNamesItsHost(path: String, host: String?) {
+    #expect(RemoteHost.copied(path) == host)
 }

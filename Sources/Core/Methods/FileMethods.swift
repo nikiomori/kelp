@@ -126,12 +126,18 @@ public struct FilesCreate: RPCMethod {
 
 /// Copies a remote project's file to this Mac for a viewer that reads files (an image, a PDF, what Quick Look shows),
 /// and returns the copy's path. For a file on this Mac, it returns the file's own path. It refuses files the way
-/// `files.read` does (a pipe, past the size limit), whether they are text or not.
+/// `files.read` does (a pipe, past the size limit), whether they are text or not. With `worktreeId`, a remote project's
+/// workspace, `path` is a full path on its host, outside the project's folder there too (a test's screenshot in /tmp),
+/// or a path from the home there ("~/notes.md").
 public struct FilesFetch: InternalMethod {
     public static let name = "files.fetch"
     public typealias Result = String
     public var path: String
-    public init(path: String) { self.path = path }
+    public var worktreeId: String?
+    public init(path: String, worktreeId: String? = nil) {
+        self.path = path
+        self.worktreeId = worktreeId
+    }
 }
 
 /// Lists the project's files as relative paths.

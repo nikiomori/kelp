@@ -35,7 +35,7 @@ import Testing
 
 /// A control that counts its clicks.
 @MainActor private final class Counted: PointerControl {
-    var clicks = 0
+    var clicks = 0, holds = 0
     override func clicked() { clicks += 1 }
 }
 
@@ -85,6 +85,27 @@ extension OneAtATime {
         #expect(control.clicks == clicks)
         #expect(press(control)?.steps == 3 && press(control)?.end == 1)   // sprung back from the hold
         #expect(fill(control) == nil)   // lighter again
+    }
+
+    /// A button that does something of its own when held (Back lists its places) still clicks when let go at once on
+    /// it, and does nothing let go off it. Held until `Motion.hold` runs out, it does its hold instead of the click,
+    /// and the let-go after it does nothing more. The test steps the time itself (`Debounce.flush`).
+    @Test(arguments: [
+        (false, NSPoint(x: 20, y: 8), 1), (false, NSPoint(x: 300, y: 8), 0), (true, NSPoint(x: 20, y: 8), 0)
+    ])
+    func aHeldButtonDoesItsHoldInPlaceOfTheClick(held: Bool, up: NSPoint, clicks: Int) {
+        let count = Counted()
+        let button = PointerButton(title: "Back") { count.clicks += 1 }
+        button.onHold = { count.holds += 1 }
+        let window = onScreen(button)
+        defer { offScreen(window) }
+        button.mouseDown(with: mouse(.leftMouseDown, at: NSPoint(x: 20, y: 8), in: button))
+        #expect(press(button)?.held == true)
+        if held { button.holdTimer.flush() }
+        button.mouseUp(with: mouse(.leftMouseUp, at: up, in: button))
+        button.holdTimer.flush()   // the time running out after a let-go does nothing
+        #expect(count.clicks == clicks && count.holds == (held ? 1 : 0))
+        #expect(fill(button) == nil)   // lighter again
     }
 
     /// Under the pointer and held, a control goes a step past what it rests on: on the chosen grey (an option that is

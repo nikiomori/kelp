@@ -45,11 +45,18 @@ extension Main {
             _ = try await client.call(SettingsSet(key: key, value: nil))
         case ("ui", "state"): show(try await client.call(UIStateGet()))
         case ("run", let id?):
+            // A command the app doesn't have would only show a banner there. With no app, the daemon says so.
+            let known = try await client.call(UIStateGet()).commands ?? []
+            if !known.isEmpty, !known.contains(where: { $0.id == id }), !UICommand.forAgents.contains(id) {
+                let group = id.prefix { $0 != "." } + "."
+                let close = known.filter { $0.id?.hasPrefix(group) == true }
+                notFound("no command \(id)", (close.isEmpty ? known : close).map { "\($0.id ?? "")  \($0.title)" })
+            }
             show(
                 try .from(
                     try await client.call(
                         UICommand(id: id, args: args.isEmpty ? nil : jsonOrText(args.joined(separator: " "))))))
-        default: print(usage)
+        default: misuse(cmd, sub)
         }
     }
 

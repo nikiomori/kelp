@@ -161,8 +161,8 @@ struct ExtensionsSettings: View {
 extension Workbench {
     /// Opens a file in a tab of the main window and brings the window up over Settings, because left behind Settings,
     /// the click seemed to do nothing.
-    func showFile(_ url: URL) {
-        open(TabURI.file(url.path))
+    func showFile(_ url: URL, line: Int? = nil) {
+        open(TabURI.file(url.path, line: line))
         bringToFront()
     }
 }

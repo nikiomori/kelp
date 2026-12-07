@@ -62,6 +62,7 @@ extension LiveSession {
         state.withLock { st in
             let before = st.record
             body(&st.record)
+            st.nameAfterShell()   // a terminal renamed to nothing is named after what runs in it again
             return st.record != before
         }
     }

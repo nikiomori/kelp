@@ -66,3 +66,14 @@ import Testing
     app.handle(DevServerEvent(worktree: "w", url: "http://localhost:3000", session: "s"))
     #expect(runs.state.active["s"]?.url == "http://localhost:3000")
 }
+
+/// Forward a Port… opens the page of a pasted address through the port it got here; a port or host:port opens nothing.
+@Test(arguments: [
+    ("http://localhost:5173/login", "http://localhost:10173/login"),
+    (" https://127.0.0.1:8443/a?b=1#c ", "https://localhost:10173/a?b=1#c"),
+    ("http://db.internal/", "http://localhost:10173/"),
+    ("5173", nil), ("localhost:5173", nil), ("db.internal:5432", nil), ("ftp://a.example:21/", nil)
+])
+@MainActor func aPastedAddressOpensItsPageThroughThePortHere(text: String, page: String?) {
+    #expect(Runs.page(text, here: 10173) == page)
+}

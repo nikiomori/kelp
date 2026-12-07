@@ -43,6 +43,15 @@ import Testing
     #expect(SettingsSearch.find("nothing here", in: sections).isEmpty)
 }
 
+/// A link into Settings lights the row it opened, except under Reduce Motion, where nothing moves by itself.
+@MainActor
+@Test(arguments: [(false, "a.key", "a.key"), (true, "a.key", nil), (false, "", nil)] as [(Bool, String, String?)])
+func aLinkLightsTheRowItOpened(reduced: Bool, key: String, lit: String?) {
+    Motion.pinned = reduced
+    defer { Motion.pinned = nil }
+    #expect(SettingsLink.lit(key) == lit)
+}
+
 /// Every section of Settings with all built-ins on, after `reload` (the theme applies to NSApp).
 @MainActor private func allSections() -> (AppModel, [SettingsSection]) {
     _ = testHome
@@ -50,6 +59,17 @@ import Testing
     let m = AppModel(builtins: Builtins.all)
     m.extensions.reload()
     return (m, m.extensions.all.settings.sorted { $0.order < $1.order })
+}
+
+/// Settings' search finds a row by the names of its choices ("sound" finds Banner + Sound) and by its keywords.
+@MainActor
+@Test(arguments: [
+    ("sound", SettingKeys.onWaiting.key), ("beep", SettingKeys.onFinish.key), ("zoom", SettingKeys.textSize.key),
+    ("dark mode", SettingKeys.theme.key)
+])
+func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
+    let sections = allSections().1
+    #expect(SettingsSearch.find(query, in: sections).flatMap(\.specs).contains { $0.key == key })
 }
 
 /// Settings open on General, as a Mac app's do, with Appearance (everything you see) next.
@@ -218,7 +238,11 @@ func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
         "usage.bars.hidden": "the eyes beside the limits in the plan limits' hover card",
         "usage.hiddenAgents": "the Agents checks in the plan limits' right-click menu",
         "workbench.inspector.panelOrder": "the inspector's icons as they were dragged",
-        "browser.agentSites": "Settings › Browser's list of sites, with Remove, and an agent row's Allow"
+        "browser.agentSites": "Settings › Browser's list of sites, with Remove, and an agent row's Allow",
+        "workbench.appLinks": "Settings › General's list of links to other apps, with Remove, and a link's Always",
+        "workbench.lightTheme": "Match System's In light mode pop-up, under its card in Settings › Appearance",
+        "workbench.darkTheme": "Match System's In dark mode pop-up, under its card in Settings › Appearance",
+        "terminal.secureKeyboardEntry": "Edit › Secure Keyboard Entry, a checked item, as in Terminal"
     ]
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
@@ -265,6 +289,16 @@ func aCardsTitlesStartInOneColumn(tile: Bool, tiled: Bool, shift: CGFloat) {
     var tiledRow = plain
     tiledRow.icon = ("bell", .systemBlue)
     #expect(width(tile ? tiledRow : plain, tiled: tiled) - width(tiledRow, tiled: true) == shift)
+}
+
+/// Settings › General shows Full Disk Access only while kelpd says it's off, naming the app macOS asks about.
+@MainActor
+@Test(arguments: [
+    ("Kelp", false, "Off for Kelp: its terminals can’t open folders macOS protects."),
+    ("kelpd", false, "Off for kelpd: its terminals can’t open folders macOS protects."), ("Kelp", true, nil)
+])
+func theDiskAccessRowShowsOnlyWhileItIsOff(app: String, granted: Bool, line: String?) {
+    #expect(GeneralSettings.diskLine(DaemonDiskAccess.Result(app: app, granted: granted)) == line)
 }
 
 /// A change fades only when rows wait for it: "When an agent needs you" brings "Remind if an agent still waits" and

@@ -241,7 +241,17 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // strip, the server pages and Artifacts' Sync… go to as the sidebar does.
     // +2: closing a session's tab holds it for Undo (`AgentActions.hold`), and the banner's Undo brings the tab back
     // (`Workbench.undoClose`).
-    #expect(declared == 448, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: whether a host has tmux (`AgentAvailability.tmux(on:)`), which its card says when it hasn't.
+    // +1: tabs closed together make one banner (`Workbench.closingTogether`), so a session's tab leaves out its own.
+    // +1: a local link in a project on a host reaches the host's port (`PreviewLinks.hostLink`), from a terminal's
+    // ⌘-click and from a link pasted into ⌘P alike.
+    // +1: a link to another app asks first (`PreviewLinks.openInApp`), from a terminal's ⌘-click as from `kelp open`.
+    // +1: a command's line in the palette (`CommandSpec.palette`), which Insert File… names the tab in front with.
+    // +1: the host a remote project's terminals run on (`AgentCatalog.host`), which a terminal names on its bar while
+    // it reconnects by itself after a wake.
+    // +1: Quick Look on several files (`QuickLookList(urls:)`), the paths a terminal shows when ⌘Y has none under the
+    // pointer.
+    #expect(declared == 455, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -309,8 +319,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 367, "lines over 120: \(over120)")
-    #expect(over120 >= 367, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 359, "lines over 120: \(over120)")
+    #expect(over120 >= 359, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -437,7 +447,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 }
 
 /// A URL goes to another app through `PreviewLinks.openOutside` only, which lets web pages, mail and System Settings
-/// through: links come from pages, forges and agents, and a file or another app's scheme would run something.
+/// through: links come from pages, forges and agents, and a file or another app's scheme would run something. Another
+/// app's link goes from the same file once the user says so (`PreviewLinks.openInApp`).
 /// (TerminalKit's fallback is unused: Kelp's terminals hand their links to `PaneView.openLink`.)
 @Test func urlsLeaveKelpThroughOneDoor() throws {
     let opens = try matches(#"NSWorkspace\.shared\.open\((?!\s*\[)|\.open\(\s*\w+, configuration:"#, in: appDirs)
@@ -504,6 +515,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Agents/Session/PaneView.swift": (
             1, "a terminal out of sight lets go of its agent once it could pause idle"
         ),
+        "Builtins/Agents/Session/PaneView+Heal.swift": (
+            1,
+            "a terminal whose host dropped attaches again a few seconds after the Mac woke, each after the one before"
+        ),
         "Builtins/Agents/Session/CommandsBar.swift": (1, "a running command's time goes on (\"12s\" becomes \"13s\")"),
         "Builtins/Issues/CIRunRow.swift": (1, "a running job's time goes on, counted from when it began"),
         "Builtins/Files/FileTab+Saving.swift": (1, "typing settles before the language server hears it"),
@@ -515,6 +530,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
+        "Builtins/Agents/Session/HostCopy.swift": (1, "a copy from a host says so only past a second"),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),
@@ -538,6 +554,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Shell/WorkspaceActions+Idle.swift": (
             1, "an empty group's row shows its sand run out for a moment before the group goes"
         ),
+        "KelpKit/Shell/ClosedGroups.swift": (1, "a closed group is removed once its minute for Undo and ⇧⌘T is over"),
         "Builtins/Browser/BrowserRecording.swift": (
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
@@ -650,6 +667,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Daemon": 37, "KelpKit": 39, "Core": 27, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
+        "KelpResume": 0,
         "WorkbenchKit": 0, "DesignKit": 0
     ]
     // Every module is in it: a new one gets its count here, not none.
@@ -686,8 +704,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 5)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 6)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -769,6 +787,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/HostDrop.swift": (
+            2, "a file from this Mac dropped or pasted for a host's session, and a pasted image, copied there"
+        ),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"

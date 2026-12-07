@@ -83,16 +83,13 @@ extension AppDelegate {
         app.addItem(
             withTitle: "About Kelp", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: "")
-        if let ready = self.app.updates.ready {
-            let model = self.app
+        let model = self.app
+        if let ready = model.updates.ready {
             app.add(String(localized: "Update Kelp to \(ready.version)")) {
                 Task { await model.updates.install(model) }
             }
-        } else if let controller = updater {
-            app.addItem(
-                withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
-                keyEquivalent: ""
-            ).target = controller
+        } else if updater != nil {
+            app.add("Check for Updates…") { model.updates.check() }
         }
         menuBuilder.add(app, "-", "workbench.openSettings", "workbench.openExtensions", "workbench.restartService", "-")
         // The standard application menu: Services, Hide / Hide Others / Show All, Quit.
@@ -150,7 +147,8 @@ extension AppDelegate {
             "editor.closeTabsToRight", "workspace.close")
         // What the rows' menus in the sidebar do, for what is in front: the chat, then its group, then its project.
         menuBuilder.add(
-            file, "-", "agents.rename", "agents.markUnread", "agents.restart", "agents.fork", "agents.copyContext",
+            file, "-", "agents.rename", "agents.markUnread", "agents.muteTab", "agents.restart", "agents.fork",
+            "agents.copyContext",
             "-", "workspace.renameGroup", "workspace.archiveGroup", "-", "workspace.renameProject",
             "workspace.removeProject")
     }
@@ -165,6 +163,7 @@ extension AppDelegate {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menuBuilder.add(edit, "terminal.insertFile")
         edit.addItem(.separator())
         // Find, as in every Mac editor, has the panel, next / previous, and use selection.
         let find = NSMenu(title: "Find")
@@ -197,6 +196,9 @@ extension AppDelegate {
             "markdown.numbered",
             "markdown.tasks", "-", "markdown.cycleView")
         edit.add("Markdown", submenu: markdown)
+        edit.addItem(.separator())
+        // As in Terminal: every terminal, not only one at a password prompt, which is hidden by itself.
+        edit.addToggle(SettingKeys.secureKeyboardEntry, app, title: "Secure Keyboard Entry")
     }
 
     /// Builds the Selection menu, with the code editor's commands as in VS Code. It comes after View, because a key
@@ -243,7 +245,8 @@ extension AppDelegate {
         // ⌘= enlarges the text too, as in Ghostty, VS Code and Safari (+ is the shifted =).
         menuBuilder.hide(view.add("Bigger Text", key: "=") { app.extensions.run("view.biggerText") })
         menuBuilder.add(
-            view, "view.smallerText", "view.defaultTextSize", "-", "terminal.splitRight", "terminal.splitDown",
+            view, "view.smallerText", "view.defaultTextSize", "view.switchAppearance", "-", "terminal.splitBeside",
+            "terminal.splitRight", "terminal.splitDown",
             "agents.sideBySide",
             "view.maximizePane", "view.equalizePanes")
         let panes = NSMenu(title: "Select Pane")
@@ -314,7 +317,7 @@ extension AppDelegate {
     /// Builds the Help menu, where macOS puts its menu search.
     private func helpMenu(_ menuBuilder: MenuBuilder) {
         let help = menuBuilder.sub("Help")
-        menuBuilder.add(help, "help.guide", "help.extensionGuide")
+        menuBuilder.add(help, "help.guide", "help.extensionGuide", "-", "help.copyDebugInfo")
         NSApp.helpMenu = help
     }
 }

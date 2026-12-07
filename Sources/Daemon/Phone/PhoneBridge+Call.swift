@@ -92,6 +92,8 @@ extension PhoneBridge {
             return .refused(503)
         }
         self.pairing = nil
+        // The Mac says which phone just paired, with Remove, in case it wasn't the user's.
+        if let clients { clients.notify(PhonePairedEvent(phone: phone(id, device.kept)), to: clients.apps) }
         return .answer(answer)
     }
 
@@ -133,7 +135,7 @@ extension PhoneBridge {
         }
         guard parts.count == 2 || parts.count == 3, parts[0] == "agents", let id = parts[1].removingPercentEncoding,
             parts.count == 2
-                ? method == "GET" : method == "POST" && ["choose", "reply", "read", "stop"].contains(parts[2])
+                ? method == "GET" : method == "POST" && ["choose", "reply", "read", "stop", "photo"].contains(parts[2])
         else { return .failed(404, "No such path.") }
         guard let session = session(id), PhoneAgent.shown(session) else { return .failed(404, "This agent is gone.") }
         guard asker != nil else { return .failed(503, "The Mac is not answering.") }
@@ -148,14 +150,21 @@ extension PhoneBridge {
                 _ = try await call(SessionWrite(id: id, text: "\u{1B}"))
                 return Reply(status: 204)
             case "choose":
-                guard let answer = sent?["answer"]?.string, ["allow", "deny"].contains(answer),
-                    let question = sent?["question"]?.string, !question.isEmpty,
-                    let questionId = sent?["questionId"]?.string, UUID(uuidString: questionId) != nil
-                else {
-                    return Reply(status: 200, body: .object(["ok": .bool(false)]))
+                let no = Reply(status: 200, body: .object(["ok": .bool(false)]))
+                guard let answer = sent?["answer"]?.string, let question = sent?["question"]?.string,
+                    !question.isEmpty
+                else { return no }
+                // One of the question's own answers, by its label, as a click on Kelp's banner picks it.
+                if session.choices?.contains(answer) == true {
+                    let chose = SessionChoose(id: id, answer: answer, question: question)
+                    return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
                 }
+                guard ["allow", "deny"].contains(answer), let questionId = sent?["questionId"]?.string,
+                    UUID(uuidString: questionId) != nil
+                else { return no }
                 let chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
                 return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
+            case "photo": return await photo(sent, from: device, to: session)
             case "reply":
                 guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
                 _ = try await call(SessionSend(id: id, text: text))
@@ -168,5 +177,15 @@ extension PhoneBridge {
         } catch {
             return .failed(403, error.rpcMessage)   // The Mac refused, and the phone shows the Mac's message.
         }
+    }
+}
+
+extension PhoneBridge {
+    /// A paired phone as Settings › Phone lists it: connected while it holds an event stream, and when it last called.
+    func phone(_ id: String, _ kept: PhoneKept) -> PairedPhone {
+        PairedPhone(
+            id: id, name: kept.name, push: devices[id]?.push != nil,
+            connected: streams.values.contains { $0.device == id },
+            used: PhoneDevice.time(max(devices[id]?.last ?? 0, kept.last)))
     }
 }

@@ -26,14 +26,15 @@ public protocol LaunchOptions {
 /// that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of
 /// the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`).
 /// `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`);
-/// a session in a project starts under the project's, whatever is asked.
+/// a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in
+/// the folder its shell is in, when that's inside the workspace (a terminal opened from it).
 public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public static let name = "session.create"
     public typealias Result = Session
     public var cwd: String?, worktreeId: String?, agent: String?, command: String?, tmux: String?, parent: String?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?, role: SessionRole?, env: [String: String]?, args: [String]?
-    public var kelpProfile: String?
+    public var kelpProfile: String?, cwdOf: String?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
         tmux: String? = nil, model: String? = nil, prompt: String? = nil, title: String? = nil,
@@ -63,16 +64,21 @@ public struct TmuxList: InternalMethod {
     public init(worktreeId: String) { self.worktreeId = worktreeId }
 }
 
-/// Restarts the same command in the same folder, resuming its conversation unless `resume` is false.
+/// Restarts the same command in the same folder, resuming its conversation unless `resume` is false. With `runAgain`,
+/// a terminal starts again and runs what Kelp's going down ended in it (`Session.runAgain`): the line typed, or the
+/// command the program said brings it back. That is refused for anything else, for `sudo`, and to agents.
 public struct SessionRestart: RPCMethod, LaunchOptions {
     public static let name = "session.restart"
     public typealias Result = Session
-    public var id: String, resume: Bool?
+    public var id: String, resume: Bool?, runAgain: Bool?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?
-    public init(id: String, resume: Bool? = nil, profile: String? = nil, openURLs: Bool? = nil) {
+    public init(
+        id: String, resume: Bool? = nil, profile: String? = nil, openURLs: Bool? = nil, runAgain: Bool? = nil
+    ) {
         self.id = id
         self.resume = resume
+        self.runAgain = runAgain
         self.profile = profile
         self.openURLs = openURLs
     }
@@ -288,7 +294,11 @@ public struct DaemonInfo: InternalMethod {
     public static var timeout: TimeInterval? { 10 }
     public struct Result: Codable, Sendable {
         public var path: String, binaryMTime: Double?, pid: Int, liveSessions: Int   // binaryMTime since 2026-10-19
-        public init(path: String, binaryMTime: Double?, pid: Int, liveSessions: Int) {
+        /// The version kelpd was launched as, such as "0.22.0 (220)"; nil from a kelpd older than the field, or a build
+        /// run from .build.
+        public var version: String?
+        public init(path: String, binaryMTime: Double?, pid: Int, liveSessions: Int, version: String? = nil) {
+            self.version = version
             self.path = path
             self.binaryMTime = binaryMTime
             self.pid = pid
@@ -303,6 +313,22 @@ public struct DaemonInfo: InternalMethod {
 public struct DaemonBackgroundAllowed: InternalMethod {
     public static let name = "daemon.backgroundAllowed"
     public typealias Result = Bool
+    public init() {}
+}
+
+/// Whether macOS lets kelpd's programs into the folders it protects (Full Disk Access), and the app it asks about: the
+/// one it holds responsible for kelpd. Reading it never makes macOS ask. Settings › General shows a row while it's off.
+public struct DaemonDiskAccess: InternalMethod {
+    public static let name = "daemon.diskAccess"
+    public struct Result: Codable, Sendable, Equatable {
+        /// The name that app has in the Full Disk Access list: "Kelp", or "kelpd" when kelpd answers for itself.
+        public var app: String
+        public var granted: Bool
+        public init(app: String, granted: Bool) {
+            self.app = app
+            self.granted = granted
+        }
+    }
     public init() {}
 }
 

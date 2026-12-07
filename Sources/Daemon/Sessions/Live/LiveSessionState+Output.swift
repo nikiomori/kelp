@@ -31,18 +31,42 @@ extension LiveSession.State {
         return probe
     }
 
-    /// Reads the shell's OSC 133 marks. Kelp's own say which command runs and how it ended (`ShellCommand`); any prompt
-    /// ends what a program there said of its work (OSC 7501's working and blocked, a progress bar), as the program is
-    /// gone. Returns whether the record changed.
+    /// A desktop notification from a program in a terminal or a command (OSC 9, OSC 777) is its news: a done report
+    /// with the notification's text as its line, so the rules for a program's reports apply. One in 10 s at most, so
+    /// a chatty program can't ring on. An agent's own aren't read: its hooks or reports say more. Returns whether it
+    /// told.
+    @discardableResult
+    mutating func readNotifications(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
+        guard !record.isAgent,
+            data.range(of: Data("\u{1B}]9;".utf8)) != nil || data.range(of: Data("\u{1B}]777;".utf8)) != nil
+                || !notifyCarry.isEmpty
+        else { return false }
+        var told = false
+        for line in ProgramStatus.notifications(text, carry: &notifyCarry) where now >= notifiedAt + 10 {
+            notifiedAt = now
+            apply(.init(state: "done", msg: line))
+            record.unread = true   // news again, even when it was done before
+            told = true
+        }
+        return told
+    }
+
+    /// Reads the shell's OSC 133 marks. Kelp's own (tagged `marksTag`) say which command runs, in which folder, and
+    /// how it ended (`ShellCommand`); any prompt ends what a program there said of its work (OSC 7501's working and
+    /// blocked, a progress bar), as the program is gone. Returns whether the record changed.
     @discardableResult
     mutating func readMarks(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
         guard data.range(of: Data(ShellMarks.prefix.utf8)) != nil || !marksCarry.isEmpty else { return false }
-        let before = (record.shellCommand, record.unread, record.progress, record.subagents)
-        for (mark, kelp) in ShellMarks.scan(text, carry: &marksCarry) {
+        let before = (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+        for (mark, aid) in ShellMarks.scan(text, carry: &marksCarry) {
+            let kelp = aid != nil && aid == marksTag
             switch mark {
-            case .prompt: promptBack()
-            case .command(let line) where kelp:
-                record.shellCommand = ShellCommand(line: line ?? "", started: now)
+            case .prompt:
+                promptBack()
+                if kelp { shellFolder = PTY.folder(of: record.pid) }
+            case .command(let line, let dir) where kelp:
+                record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
+                if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
                 commandDue = now + ShellCommand.long
             case .ended(let exit) where kelp:
@@ -55,7 +79,38 @@ extension LiveSession.State {
             default: break
             }
         }
-        return before != (record.shellCommand, record.unread, record.progress, record.subagents)
+        nameAfterShell(at: now)
+        return before != (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+    }
+
+    /// Names a terminal after what runs in it (`shellName`), unless it was named by hand. Returns whether that changed
+    /// its name.
+    @discardableResult
+    mutating func nameAfterShell(at now: Date = Date()) -> Bool {
+        guard !record.titleManual, let name = shellName(at: now), name != record.title else { return false }
+        record.title = name
+        return true
+    }
+
+    /// What a terminal's shell says runs in it: the command as typed once it has run a second (a shorter one would
+    /// only blink), and while its done or failed mark shows; else the folder the shell waits in, `~` at home. nil until
+    /// the shell's first prompt, and for a shell without Kelp's marks.
+    func shellName(at now: Date) -> String? {
+        if let command = record.shellCommand, let line = command.line.split(whereSeparator: \.isNewline).first,
+            command.mark != nil || (command.ended == nil && now >= command.started + 1)
+        {
+            return line.trimmingCharacters(in: .whitespaces)
+        }
+        return shellFolder.map { $0 == NSHomeDirectory() ? "~" : ($0 as NSString).lastPathComponent }
+    }
+
+    /// Run Again's line started the program: it is recorded as the program's own arguments, as the bar shows them, and
+    /// they stay its way back (a new one it says replaces them), so running it again never reads them as shell text.
+    private mutating func ranAgain(_ command: ResumeCommand, at now: Date) {
+        againTyped = nil
+        record.shellCommand?.line = RunAgain.argv(command).shown
+        record.resume = command
+        record.resume?.at = now
     }
 
     /// Shows the running command on its tab once it has run `ShellCommand.long` seconds. Returns whether it did.
@@ -73,6 +128,7 @@ extension LiveSession.State {
     private mutating func promptBack() {
         guard !hooked else { return }
         record.progress = nil
+        record.reportedBy = nil
         record.subagents = nil
         record.subagentTasks = nil
         if [.working, .waiting].contains(detector.status) {
@@ -142,13 +198,9 @@ extension LiveSession.State {
 
     /// The first local URL the session prints (a dev server's), with 0.0.0.0 and [::] read as localhost.
     mutating func localURL(_ plain: String) -> String? {
-        guard !sawURL, wantsURL,
-            let match = LiveSession.urlRegex.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)),
-            let range = Range(match.range, in: plain)
-        else { return nil }
+        guard !sawURL, wantsURL, let url = LocalURL.first(in: plain) else { return nil }
         sawURL = true
-        return String(plain[range]).replacingOccurrences(of: "0.0.0.0", with: "localhost").replacingOccurrences(
-            of: "[::]", with: "localhost")
+        return url
     }
 
     /// The port a server couldn't get, once. A run that already printed its page's URL got a port.

@@ -59,6 +59,31 @@ extension NSView {
         layer.add(spring, forKey: "press")
     }
 
+    /// What was just copied answers once: `rects`, in the view's own coordinates (a terminal's selected rows), light
+    /// up in the pressed fill and go out over `Motion.disappear`, as a glow does. Nothing under Reduce Motion.
+    public func flash(_ rects: [NSRect]) {
+        guard !Motion.reduced, !rects.isEmpty else { return }
+        let light = PassThrough(frame: bounds)
+        light.wantsLayer = true
+        light.layer?.masksToBounds = true   // a selection's rows past the view's edge light nothing outside it
+        var fill: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance { fill = NSColor.fillPressed.cgColor }
+        for rect in rects {
+            let part = CALayer()
+            part.frame = rect
+            part.backgroundColor = fill
+            light.layer?.addSublayer(part)
+        }
+        addSubview(light)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Motion.disappear
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            light.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated { light.removeFromSuperview() }   // AppKit ends the group on the main thread
+        }
+    }
+
     /// A scale about `part`'s centre, in the view's own coordinates.
     private func scaled(_ scale: CGFloat, _ part: NSRect) -> CATransform3D {
         CATransform3DConcat(
@@ -66,4 +91,9 @@ extension NSView {
                 CATransform3DMakeTranslation(-part.midX, -part.midY, 0), CATransform3DMakeScale(scale, scale, 1)),
             CATransform3DMakeTranslation(part.midX, part.midY, 0))
     }
+}
+
+/// A view drawn over others that lets the pointer through to them.
+private final class PassThrough: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

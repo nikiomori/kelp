@@ -60,6 +60,14 @@ public struct SessionResize: RPCMethod {
         self.rows = rows
     }
 }
+/// Asks the program in front in a session's terminal to draw its screen again, as after a resize: the second half of
+/// Reset Terminal, once the app has reset its terminal.
+public struct SessionRedraw: InternalMethod {
+    public static let name = "session.redraw"
+    public typealias Result = Done
+    public var id: String
+    public init(id: String) { self.id = id }
+}
 /// The first line `kelp attach` sends. From then on the connection is the session's terminal, with raw bytes both ways
 /// (history and output going out, the user's typing coming in) and no JSON-RPC. A paused session wakes at `cols` ×
 /// `rows`. An ended session shows what it last printed, and then the connection ends.
@@ -154,14 +162,16 @@ public struct SessionCommands: RPCMethod {
     public var id: String
     public init(id: String) { self.id = id }
 }
-/// Returns the last `bytes` the session printed, as text.
+/// Returns the last `bytes` the session printed, as text. With `screen`, what its screen shows now instead, as text:
+/// for a full-screen program, whose printed tail is mostly cursor moves.
 public struct SessionRead: RPCMethod {
     public static let name = "session.read"
     public typealias Result = String
-    public var id: String, bytes: Int?
-    public init(id: String, bytes: Int? = nil) {
+    public var id: String, bytes: Int?, screen: Bool?
+    public init(id: String, bytes: Int? = nil, screen: Bool? = nil) {
         self.id = id
         self.bytes = bytes
+        self.screen = screen
     }
 }
 /// The same as session.read, with room for "Copy Context".

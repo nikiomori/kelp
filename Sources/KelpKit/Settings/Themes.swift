@@ -71,6 +71,8 @@ package final class ThemeManager {
     init(app: AppModel) { self.app = app }
     @ObservationIgnored private var lastTerminal: TerminalAppearance?
     @ObservationIgnored private var appearanceObserver: NSKeyValueObservation?
+    /// The look Switch to Dark (or Light) Appearance put Match System in, until it is switched back; nil follows macOS.
+    @ObservationIgnored private var flipped: NSAppearance.Name?
     /// Counts the changes of the editors' look (`CodeEditor.apply(look:)`, which Observation can't see), for code
     /// shown in that look outside an editor (a diff, a page's preview). The editors themselves follow on their own.
     private(set) package var editorRevision = 0
@@ -130,9 +132,20 @@ package final class ThemeManager {
     /// colors.
     var shown: Theme? {
         let id = chosen
-        return id == "ghostty"
-            ? nil : themes.first { $0.id == (id == "auto" ? (isDark ? "kelp.dark" : "kelp.light") : id) }
+        return id == "ghostty" ? nil : themes.first { $0.id == (id == "auto" ? matched(dark: isDark) : id) }
     }
+
+    /// The theme Match System shows while macOS is dark (or light): the one picked for that mode, or Kelp's own when
+    /// that one is gone.
+    func matched(dark: Bool) -> String {
+        let setting = dark ? SettingKeys.darkTheme : SettingKeys.lightTheme
+        let picked = app.settings[setting], id = Self.removed[picked] ?? picked
+        return themes.contains { $0.id == id } ? id : setting.fallback
+    }
+
+    /// The themes Match System can show while macOS is dark (or light): all but those made for the other mode, since
+    /// the window around them follows macOS.
+    func fitting(dark: Bool) -> [Theme] { themes.filter { $0.appearance != (dark ? "light" : "dark") } }
 
     /// The theme setting, with a theme Kelp no longer has read as the one that took its place.
     var chosen: String {
@@ -164,15 +177,8 @@ package final class ThemeManager {
     static func warmTerminals() { _ = GhosttyRuntime.shared }
 
     func apply() {
-        // One choice, as in VS Code. A theme with its own appearance (Kelp Light, Dracula…) sets the whole window's
-        // appearance, and Match System and Ghostty follow macOS.
-        let want: NSAppearance.Name? =
-            switch themes.first(where: { $0.id == chosen })?.appearance {
-            case "light": .aqua
-            case "dark": .darkAqua
-            default: nil
-            }
-        if NSApp.appearance?.name != want { NSApp.appearance = want.flatMap { NSAppearance(named: $0) } }
+        if chosen != "auto" { flipped = nil }
+        setAppearance()
         if appearanceObserver == nil {
             // When macOS switches light/dark, "auto" themes follow (colors only, because setting the appearance here
             // would loop).
@@ -181,6 +187,29 @@ package final class ThemeManager {
             }
         }
         applyColors()
+    }
+
+    /// One choice, as in VS Code. A theme with its own appearance (Kelp Light, Dracula…) sets the whole window's
+    /// appearance, and Match System and Ghostty follow macOS, unless Match System was switched to the other look.
+    private func setAppearance() {
+        let want: NSAppearance.Name? =
+            switch themes.first(where: { $0.id == chosen })?.appearance {
+            case "light": .aqua
+            case "dark": .darkAqua
+            default: flipped
+            }
+        if NSApp.appearance?.name != want { NSApp.appearance = want.flatMap { NSAppearance(named: $0) } }
+    }
+
+    /// Switch to Dark (or Light) Appearance: Kelp alone takes the other look until it is switched back, and the setting
+    /// stays Match System. Switching back follows macOS again. The colors follow the appearance (`apply`).
+    func switchAppearance() {
+        guard chosen == "auto" else { return }
+        let dark = !isDark
+        flipped = nil
+        setAppearance()   // what macOS shows by itself
+        if isDark != dark { flipped = dark ? .darkAqua : .aqua }
+        setAppearance()
     }
 
     func applyColors() {
@@ -207,6 +236,7 @@ package final class ThemeManager {
         terminal.shader = theme?.terminal?.shader
         lastTerminal = terminal
         GhosttyRuntime.apply(terminal, cleanCopy: settings[SettingKeys.cleanCopy])
+        SecureInput.always = settings[SettingKeys.secureKeyboardEntry]
 
         let editor = theme?.editor
         let palette = editor.map {

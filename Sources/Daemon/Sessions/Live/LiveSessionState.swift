@@ -87,10 +87,21 @@ extension LiveSession {
         var ended = false
 
         // What the output says.
-        var oscCarry = "", titleCarry = "", marksCarry = "", lastTopic: String?
+        var oscCarry = "", titleCarry = "", marksCarry = "", resumeCarry = "", lastTopic: String?
+        /// A terminal's own tag on its shell's marks (`ShellMarks.tagVariable`) and its token for programs' ways back
+        /// (`ProgramResume`); nil for any other session.
+        var marksTag: String?, resumeToken: String?
+        /// The time of the last way back taken from each program (`readResume`).
+        var resumeTimes: [Int32: Int] = [:]
+        /// The line Run Again typed for a program's way back, and that way back: the command it starts is the program.
+        var againTyped: (line: String, command: ResumeCommand)?
+        /// A desktop notification cut off at the end of a read, and when the last one was told (`readNotifications`).
+        var notifyCarry = "", notifiedAt = Date.distantPast
         /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
         /// or ended (`commandRanLong`).
         var commandDue: Date?
+        /// The folder the shell was in at its last prompt (Kelp's marks), which names the terminal while it waits.
+        var shellFolder: String?
         var utf8Carry = Data()   // the start of a character the last chunk was cut in (`UTF8Chunks`)
         var pasteCarry = Data()
         var sawURL = false, sawBusy = false, lastLimits: [LimitScreens.Reading] = []
@@ -112,6 +123,8 @@ extension LiveSession {
         var commands: [AgentCommand] = [], commandChanges = 0
         /// The subagent of each kept command, by tool call id, when its hook said (`browsing`).
         var commandAgents: [String: String] = [:]
+        /// The files of the Reads in a row the row's step counts (`took`).
+        var readFiles: Set<String> = []
         /// The file its tools changed last, and how many edits so far (`edits` watchers).
         var lastEdit: String?, edits = 0
         /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut

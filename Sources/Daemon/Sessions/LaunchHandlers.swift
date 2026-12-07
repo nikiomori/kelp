@@ -23,9 +23,13 @@ extension SessionCreate: Handled {
             let worktree = try sessions.store.worktree(named: worktreeId)
             // An agent with no project ("No Project"): a folder of its own for its task, not the shared one.
             let agentHere = tmux == nil && command == nil && !Session.isTerminal(agent)
+            // A terminal opened from another starts where that one's shell is, if it's in the workspace.
+            let shellIn = cwdOf.flatMap { sessions.existing($0)?.shellFolder }.flatMap {
+                Paths.inside($0, worktree.path) ? $0 : nil
+            }
             dir =
                 agentHere && ScratchChats(root: sessions.root).holds(worktree.path)
-                ? try ScratchChats(root: sessions.root).newChat() : worktree.path
+                ? try ScratchChats(root: sessions.root).newChat() : shellIn ?? worktree.path
         }
         guard let dir else { throw RPCError.invalidParams("cwd or worktreeId required") }
         var launch = Sessions.Launch(self)
@@ -67,7 +71,8 @@ extension SessionRestart: Handled {
     static let agents = AgentAccess.acts
     var fence: Fence { Fence(actsOn: id) }   // it stops the session, and may brief it anew
     func handle(_ sessions: Sessions) throws -> Session {
-        guard try sessions.store.session(id) != nil else { throw RPCError.noSession(id) }
+        guard let stored = try sessions.store.session(id) else { throw RPCError.noSession(id) }
+        let again = runAgain == true ? try Self.typedAgain(stored, root: sessions.root) : nil
         // The session comes back, so its children stay and its parent hears nothing. Only one restart runs at a time,
         // because a second one meanwhile would find the old record still there and start a second copy of the
         // conversation.
@@ -92,7 +97,9 @@ extension SessionRestart: Handled {
             return session
         }
         do {
-            return try start(after: old, sessions, owed: owed)
+            let session = try start(after: old, sessions, owed: owed)
+            if let again, let ls = sessions.existing(session.id) { ls.runAgain(again.lines, again.again) }
+            return session
         } catch {
             sessions.restartFailed(id)
             throw error

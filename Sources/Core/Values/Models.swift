@@ -110,12 +110,14 @@ public struct Session: Codable, Sendable, Equatable, Revised {
             guard status != oldValue else { return }
             statusAt = Date()
             if status != .paused { interruptedAt = nil }   // back at work (or ended): no longer cut short
+            if status == .exited || status == .paused { passwordPrompt = nil }   // nobody waits at the prompt now
             // A Stop that waits for a subagent keeps the session working. When the turn is cut short, no hook says the
             // subagents ended, so they are cleared here.
             if status != .working && status != .waiting {
                 subagents = nil
                 subagentTasks = nil
                 subagentRuns = nil
+                step = nil
             }
         }
     }
@@ -144,6 +146,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var progress: Int?
     /// How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.
     public var exitCode: Int?
+    /// The done or failed its program reported last itself (OSC 7501, `kelp report`), which its mark keeps once it has
+    /// ended. nil while it runs, and when its last state was neither or came from an agent's hooks.
+    public var lastReport: AgentStatus?
     /// The account profile the session started with (Settings › Accounts). nil means the agent's own default login. It
     /// is kept so that a woken or restarted session comes back on the same account.
     public var profile: String?
@@ -171,11 +176,24 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// pick). `session.choose` picks an answer by its label, as a click on it would. nil for any other kind of wait,
     /// and once the agent goes on.
     public var choices: [String]?
+    /// True while the program waits for a password: its terminal stopped echoing what is typed, after a prompt that
+    /// asks for a password or passphrase. The app types into it in Secure Keyboard Entry and shows a lock. nil
+    /// otherwise, and once the line is sent.
+    public var passwordPrompt: Bool?
     /// The command the agent's shell tool runs now (`AgentCommand`, from its hooks). nil between commands.
     public var running: String?
     /// The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session,
     /// and for a shell that doesn't mark its commands.
     public var shellCommand: ShellCommand?
+    /// The command a program in the terminal said brings it back (OSC 7577), the last one accepted. nil for any other
+    /// session, and once the terminal is closed on purpose.
+    public var resume: ResumeCommand?
+    /// What the agent's tool does now (`SessionStep`), from its hooks: the last tool of its own that started, kept
+    /// until the next one. nil before its first tool, for a tool Kelp has no words for, and once it stops working.
+    public var step: SessionStep?
+    /// The program that reports this session's status itself, by the id it gives (OSC 7501's `app`, "codex"). nil when
+    /// none named itself, and once its prompt comes back.
+    public var reportedBy: String?
     /// The plan limit that stopped the agent. It goes back to nil once the agent does anything else.
     public var limitHit: LimitHit?
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it
@@ -332,12 +350,15 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// outlives the ssh that showed it (exit 255 means the connection dropped) and its tmux client (exit 1 means it was
     /// killed). tmux exits 0 when the tmux session itself ended.
     public var connectionLost: Bool { status == .exited && tmux != nil && (exitCode ?? 0) != 0 }
-    /// True when the session's program ended by itself with an error (exit code 1–127). A code of 128 and up means a
-    /// signal stopped it, as closing or Stop does. A terminal's exit code is its last command's, so it does not mean
-    /// the terminal failed. Limit: a program that exits with 128 or more by itself reads as stopped.
+    /// True when the session's program ended by itself with an error (exit code 1–127), or a signal crashed it (128
+    /// plus a segmentation fault, an abort…, the bar's "Crashed"). Any other signal stopped it, as closing, Stop or ⌃C
+    /// do. A terminal's exit code is its last command's, so it does not mean the terminal failed. Limit: a program
+    /// that exits with 128 or more by itself reads as crashed or stopped.
     public var endedWithError: Bool {
-        status == .exited && !isTerminal && (1...127).contains(exitCode ?? 0)
+        guard status == .exited, !isTerminal, let code = exitCode else { return false }
+        return (1...127).contains(code) || Self.crashSignals.contains(Int32(clamping: code - 128))
     }
+    private static let crashSignals = [SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP]
 }
 
 extension [Session] {

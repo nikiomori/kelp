@@ -1,0 +1,26 @@
+import Core
+import WorkbenchKit
+
+extension EditorArea {
+    /// Opens a file ⌘-clicked in a session's terminal. Once the panes are yours, it opens as a tab in the pane on the
+    /// right of the session's, which the first such file makes, so the files you look at gather beside the agent. A
+    /// file already open shows where it is; before any split by hand, Kelp's own layout places it as ever.
+    func open(_ uri: String, split: SplitDirection?, rightOf session: String) {
+        guard layout.manual == true, let tab = layout.tab(uri: TabURI.session(session)),
+            let pane = layout.group(of: tab.id)
+        else {
+            open(uri, split: split)
+            return
+        }
+        guard layout.fileTab(sameFileAs: uri, real: Self.realPath) == nil else {
+            open(uri)
+            return
+        }
+        zoomed = nil
+        if let right = layout.root?.pane(rightOf: pane) {
+            open(uri, beside: right)
+        } else {
+            open(uri, split: .right, beside: pane)
+        }
+    }
+}

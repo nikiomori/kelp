@@ -72,7 +72,8 @@ package enum Help {
                 ## The middle: tabs and splits
                 The **+** at the end of a pane’s tabs opens an agent, a terminal, a browser or what extensions add; the \
                 agent’s icon before it starts the default agent (Settings › Agents) in one click. \
-                \(k("terminal.splitRight")) opens a new terminal to the right, \(k("terminal.splitDown")) below. To \
+                \(k("terminal.splitBeside")) opens a new terminal along the pane’s long side (to the right, or below \
+                in a tall pane), \(k("terminal.splitDown")) below. To \
                 move an existing tab, right-click its title or drag it to an edge or another pane. Dividers stay where \
                 you drag them (View › Equalize Panes evens them \
                 out); \(panes) move to the pane on that side. \(k("view.maximizePane")) lets the focused pane fill the \
@@ -133,7 +134,7 @@ package enum Help {
             (bound(["browser.new"]), String(localized: "browser")),
             (bound(["files.quickOpen"]), String(localized: "open file")),
             (bound(["workbench.commandPalette"]), String(localized: "commands")),
-            (bound(["terminal.splitRight", "terminal.splitDown"]), String(localized: "new terminal in a split")),
+            (bound(["terminal.splitBeside", "terminal.splitDown"]), String(localized: "new terminal in a split")),
             (bound(["agents.sideBySide"]), String(localized: "agents side by side / as tabs")),
             (bound(["view.maximizePane"]), String(localized: "maximize pane")),
             (bound(["editor.tab.1", "editor.tab.9"], "…"), String(localized: "tabs")),

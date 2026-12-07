@@ -2,30 +2,24 @@ import Core
 import Foundation
 
 /// What Kelp puts on a host for an agent that drives a page from there: `kelp` (a sh script that knows only
-/// `kelp browser`), the browser skill told where it runs, and the socket ssh brings back to kelpd (`HostBrowser`). It
-/// all goes in `/tmp/kelp-<uid>`, which only the user can open, and nothing goes in the home folder. Not in
-/// `/run/user/<uid>`, which systemd removes when the last login ends while the agent in tmux lives on.
+/// `kelp browser`), the browser skill told where it runs, and the socket ssh brings back to kelpd (`HostBrowser`); for
+/// a terminal there, Kelp's shell integration (`ShellIntegration.onHost`). It all goes in `/tmp/kelp-<uid>`, which
+/// only the user can open, and nothing goes in the home folder. Not in `/run/user/<uid>`, which systemd removes when
+/// the last login ends while the agent in tmux lives on.
 enum HostKelp {
     /// The sh that makes the folder and its files on the host, removes the socket an earlier connection left (a new
     /// forwarding can't bind over it), and prints the folder, then a line that says whether the project looks like a
     /// web app there (`webApp`). The folder must be the user's own: on a shared host another user could make it first.
     static func setup(session: String, project: String, skill: String) -> String {
         """
-        umask 077
-        d=\(dir)
-        mkdir -p "$d" 2>/dev/null
-        if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]
-        then
-          echo "$d isn't this user's own folder" >&2
-          exit 1
-        fi
-        chmod 700 "$d" && mkdir -p "$d/bin" "$d/shots" "$d/downloads" "$d/plugin/.claude-plugin" \
-          "$d/plugin/skills/kelp-browser" || exit 1
+        \(folder)
+        mkdir -p "$d/bin" "$d/shots" "$d/downloads" "$d/plugin/.claude-plugin" "$d/plugin/skills/kelp-browser" || exit 1
         cat > "$d/bin/kelp" <<'KELP_FILE_END'
         \(shim)KELP_FILE_END
         chmod 700 "$d/bin/kelp"
         printf '#!/bin/sh\\nexec "$(dirname "$0")/kelp" open "$@"\\n' > "$d/bin/kelp-open"
         chmod 700 "$d/bin/kelp-open"
+        \(shellScripts ?? "")
         cat > "$d/plugin/.claude-plugin/plugin.json" <<'KELP_FILE_END'
         {"name": "kelp-browser", "description": "Kelp's browser, from this host"}
         KELP_FILE_END
@@ -60,6 +54,20 @@ enum HostKelp {
     /// The program a host's sessions open pages with (`BROWSER`): `kelp open`, beside `kelp` in the folder.
     static func browser(_ dir: String) -> String { dir + "/bin/kelp-open" }
 
+    /// The sh that makes Kelp's folder on the host, `$d`, only the user's own: on a shared host another user could make
+    /// it first.
+    static let folder = """
+        umask 077
+        d=\(dir)
+        mkdir -p "$d" 2>/dev/null
+        if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]
+        then
+          echo "$d isn't this user's own folder" >&2
+          exit 1
+        fi
+        chmod 700 "$d" || exit 1
+        """
+
     /// Files that say a project is a web app, at the top of the project or one folder in. On a host only their names
     /// are read, not what they hold (`WebApp.found` reads that on this Mac).
     static let webFiles = [
@@ -83,6 +91,18 @@ enum HostKelp {
     /// with the exit code last. With no answer at all, Kelp isn't connected.
     /// It needs curl or python3 to reach the socket, and one of them is on nearly every host.
     static var shim: String { Paths.resource("kelp-on-host", "sh") ?? "" }
+
+    /// The sh that writes Kelp's shell integration in `shell` in the folder, as `ShellIntegration` lays it out. nil
+    /// when a script is missing, and terminals there start without it.
+    static let shellScripts: String? = {
+        var sh = ""
+        for (shell, file) in ShellIntegration.scripts {
+            guard let script = Paths.resource("kelp-shell", shell) else { return nil }
+            let path = "\"$d/shell/\(file)\""
+            sh += "mkdir -p \"$(dirname \(path))\" || exit 1\ncat > \(path) <<'KELP_FILE_END'\n\(script)KELP_FILE_END\n"
+        }
+        return sh
+    }()
 
     /// The browser skill as an agent on `host` reads it: the same text, with what is different there first.
     static func skill(_ text: String, host: String) -> String {

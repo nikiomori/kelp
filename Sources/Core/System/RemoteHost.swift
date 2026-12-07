@@ -28,6 +28,21 @@ public struct RemoteHost: Codable, Sendable, Equatable {
             && host != ".."
     }
 
+    /// Where copies of `host`'s files are kept on this Mac (`files.fetch`): a folder per host, so a copy's tab can name
+    /// the host it came from (`copied`).
+    public static func copies(on host: String) -> URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kelp-remote").appendingPathComponent(host)
+    }
+
+    /// The host whose file `path` is a copy of (`copies(on:)`, then the copy's own folder), or nil for any other file.
+    public static func copied(_ path: String) -> String? {
+        let parts = (path as NSString).pathComponents
+        guard parts.count > 4, parts[parts.count - 4] == "kelp-remote" else { return nil }
+        let host = parts[parts.count - 3]
+        let plain = { (p: String) in p.hasPrefix("/private/") ? String(p.dropFirst("/private".count)) : p }
+        return plain(path).hasPrefix(plain(copies(on: host).path) + "/") ? host : nil
+    }
+
     /// Returns the `Host` names in ~/.ssh/config and the files it includes, leaving out patterns. A host field offers
     /// these names.
     public static func configHosts(_ file: String = NSHomeDirectory() + "/.ssh/config", depth: Int = 0) -> [String] {
@@ -77,14 +92,19 @@ public struct RemoteHost: Codable, Sendable, Equatable {
 
     /// Returns the line the host's shell runs: `argv` in the project's folder, through an interactive login shell so
     /// the host's PATH applies. The shell is interactive as well, because nvm and npm's global bin are set in .bashrc,
-    /// which `bash -lc` skips. A nil argv runs an interactive login shell.
-    public func command(_ argv: [String]?, envFile: String? = nil, exports: [String: String] = [:]) -> String {
+    /// which `bash -lc` skips. A nil argv runs an interactive login shell, as the sh `shell` starts it.
+    public func command(
+        _ argv: [String]?, envFile: String? = nil, exports: [String: String] = [:], shell: String = Self.loginShell
+    ) -> String {
         let cd = "cd \(Self.cdArg(path)) && " + Self.prelude(envFile, exports)
-        guard let argv, !argv.isEmpty else { return cd + "exec \"$SHELL\" -l" }
+        guard let argv, !argv.isEmpty else { return cd + shell }
         // A local absolute path means nothing on the host, so the host finds the program by name.
         let words = [(argv[0] as NSString).lastPathComponent] + argv.dropFirst()
         return cd + "exec \"$SHELL\" -ilc " + ShellQuote.word(words.map(ShellQuote.word).joined(separator: " "))
     }
+
+    /// The sh that starts the host's own login shell, as a terminal there starts it.
+    public static let loginShell = #"exec "$SHELL" -l"#
 
     /// Returns the sh path of the file on the host where a program's environment waits for the program to start
     /// (`prelude`). Only the user can read it (it is written with umask 077), and its name can't be guessed.

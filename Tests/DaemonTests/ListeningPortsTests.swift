@@ -59,12 +59,19 @@ private func socket(listening: Bool) throws -> (fd: Int32, port: Int) {
     #expect(HostPorts.parse("no ports here\n").isEmpty)
 }
 
-@Test func whatAPortForwardingMayName() throws {
-    #expect(try Forwards.target("8000") == "localhost:8000")
-    #expect(try Forwards.target(" db.internal:5432 ") == "db.internal:5432")
-    #expect(throws: (any Error).self) { try Forwards.target("-oProxyCommand=x:1") }
-    #expect(throws: (any Error).self) { try Forwards.target("a b:1") }
-    #expect(Forwards.spec(8001, "localhost:8000") == "127.0.0.1:8001:localhost:8000")   // this Mac only
+/// A port, host:port, or the address a server printed, pasted whole; nil where nothing is forwarded.
+@Test(arguments: [
+    ("8000", "localhost:8000"), (" db.internal:5432 ", "db.internal:5432"),
+    ("http://localhost:5173/login", "localhost:5173"), ("https://127.0.0.1:8443/", "127.0.0.1:8443"),
+    ("http://db.internal/", "db.internal:80"), ("https://dev.internal/x?y=1", "dev.internal:443"),
+    ("-oProxyCommand=x:1", nil), ("a b:1", nil), ("ftp://a.example:21/", nil), ("http://", nil)
+])
+func whatAPortForwardingMayName(text: String, target: String?) {
+    #expect((try? Forwards.target(text)) == target)
+}
+
+@Test func aForwardingIsForThisMacOnly() {
+    #expect(Forwards.spec(8001, "localhost:8000") == "127.0.0.1:8001:localhost:8000")
 }
 
 @Test func aServerSaysItsPortIsTaken() {

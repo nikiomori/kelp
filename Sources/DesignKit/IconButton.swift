@@ -33,6 +33,29 @@ public final class IconButton: PointerButton {
     /// VoiceOver says the tip, so a button that changes what it does (Reload → Stop) is heard by its new name.
     override public var toolTip: String? { didSet { setAccessibilityLabel(toolTip) } }
 
+    /// The glyph's colour. In a window that isn't in front a grey one shows a step quieter (`NSColor.inactive`), as
+    /// the system's toolbar does; nil, the title bar's label colour, too. It changes at once, with no fade.
+    override public var contentTintColor: NSColor? {
+        get { super.contentTintColor }
+        set {
+            tint = newValue
+            showTint()
+        }
+    }
+    private var tint: NSColor?
+    private var activeWatch: ActiveWatch?
+    private func showTint() {
+        super.contentTintColor = window?.looksActive == false ? (tint ?? .labelColor).inactive : tint
+    }
+    override public func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        activeWatch = newWindow?.watchActive { [weak self] in self?.showTint() }
+    }
+    override public func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        showTint()
+    }
+
     /// Where an icon button stands, which names its symbol's size: a bar's (13), the window bar's (14, as the title
     /// bar's own toggles), or a row's (11).
     public enum Size: Sendable, CaseIterable {

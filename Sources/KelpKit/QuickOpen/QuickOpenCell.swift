@@ -13,6 +13,8 @@ final class QuickOpenCell: PaletteCell {
     let mark = StatusMark(.menu)
     private let markBox = NSView()
     let title = NSTextField(labelWithString: "")
+    /// A terminal's folder beside a namesake, dimmed right after the title (" — apps/web").
+    let folder = NSTextField(labelWithString: "")
     let detail = NSTextField(labelWithString: "")
     let key = NSTextField.keyHint("")
     let kind = NSTextField(labelWithString: "")
@@ -29,6 +31,10 @@ final class QuickOpenCell: PaletteCell {
         mark.translatesAutoresizingMaskIntoConstraints = false
         markBox.addSubview(mark)
         title.lineBreakMode = .byTruncatingTail
+        folder.font = .ui(TextSize.body)
+        folder.textColor = .secondaryLabelColor
+        folder.setContentHuggingPriority(.required, for: .horizontal)
+        folder.setContentCompressionResistancePriority(.init(255), for: .horizontal)
         detail.font = .ui(TextSize.row)
         detail.textColor = .secondaryLabelColor
         kind.font = .ui(TextSize.caption)
@@ -42,7 +48,7 @@ final class QuickOpenCell: PaletteCell {
         title.setContentHuggingPriority(.required, for: .horizontal)
         detail.setContentCompressionResistancePriority(.init(250), for: .horizontal)
         detail.setContentHuggingPriority(.init(1), for: .horizontal)   // takes the row's width, so the shortcut sits at its end
-        for v in [image, markBox, title, detail, key, kind, chevron, tick] { stack.addArrangedSubview(v) }
+        for v in [image, markBox, title, folder, detail, key, kind, chevron, tick] { stack.addArrangedSubview(v) }
         stack.detachesHiddenViews = true
         stack.spacing = Metrics.gapWide
         stack.distribution = .fill
@@ -72,6 +78,13 @@ final class QuickOpenCell: PaletteCell {
         mark.status = session.status
         mark.unread = session.unread
         mark.follow(session)
+    }
+
+    /// Shows a terminal's folder right after its title, or nothing.
+    func show(folder text: String?) {
+        folder.stringValue = text.map { " — " + $0 } ?? ""
+        folder.isHidden = text == nil
+        stack.setCustomSpacing(text == nil ? Metrics.gapWide : 0, after: title)
     }
 
     /// Shows a built-in's view at the end, before the tick, and removes the view the reused row had.

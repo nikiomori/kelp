@@ -50,6 +50,13 @@ open class PointerButton: NSButton {
     /// Makes the button a link, with no fill; under the pointer its words are underlined, as links are. A link is
     /// made with `PointerButton.link`.
     public var underlinesOnHover = false { didSet { showFill() } }
+    /// What holding the button down for `Motion.hold` does in place of a click (Back lists its places). A click still
+    /// clicks, and let go off the button, it does nothing.
+    public var onHold: (() -> Void)?
+    /// Whether a press waits for `holdTimer` to make it a hold.
+    private var holding = false
+    private(set) lazy var holdTimer = Debounce()
+
     /// For a quiet glyph that brightens under the pointer (the sidebar row's "+"): its tint at rest and under the
     /// pointer. Nil keeps `contentTintColor`.
     public var tints: (rest: NSColor, hover: NSColor)? { didSet { showFill() } }
@@ -143,6 +150,27 @@ open class PointerButton: NSButton {
         pressed = false
     }
     override open var isEnabled: Bool { didSet { showFill() } }
+
+    /// With `onHold`, the press is the button's own and not AppKit's loop, which would keep the click from waiting.
+    override open func mouseDown(with event: NSEvent) {
+        guard onHold != nil, isEnabled else { return super.mouseDown(with: event) }
+        highlight(true)
+        holding = true
+        holdTimer.after(Motion.hold) { [weak self] in
+            guard let self, holding else { return }
+            holding = false
+            onHold?()   // a menu it opens takes the mouse until it closes
+            highlight(false)
+        }
+    }
+    override open func mouseUp(with event: NSEvent) {
+        guard onHold != nil else { return super.mouseUp(with: event) }
+        guard holding else { return }   // held: the hold had it
+        holding = false
+        holdTimer.cancel()
+        highlight(false)
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { sendAction(action, to: target) }
+    }
 
     /// AppKit says when the button is held down (and let go, or dragged off): it darkens and dips, and springs back.
     override open func highlight(_ flag: Bool) {

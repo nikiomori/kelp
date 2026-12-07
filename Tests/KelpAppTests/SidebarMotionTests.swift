@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import SwiftUI
 import TestSupport
 import Testing
 
@@ -94,5 +95,63 @@ extension OneAtATime {
             #expect(count.frame.minX > before)   // beside the capsule now
             #expect(count.layer?.animation(forKey: "slide") != nil)   // and on its way there
         }
+    }
+
+    /// With Second Line › Always, a working agent's line says its tool's step, and a new step crossfades in, at once
+    /// under Reduce Motion. A step that repeats the title says "Working"; When They Need You shows no line.
+    @Test func aWorkingAgentsLineSaysItsStep() throws {
+        var agent = Session(
+            id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working,
+            title: "Fix login redirect")
+        agent.step = .init(.reading, "auth.ts", files: 3)
+        let always: [String: JSONValue] = ["workbench.sidebar.agentDetail": "always"]
+        for reduced in [false, true] {
+            Motion.pinned = reduced
+            defer { Motion.pinned = nil }
+            try withSidebar(
+                repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent], settings: always
+            ) { vc, o in
+                let index = o.row(forItem: try #require(vc.node("a:a")))
+                let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
+                #expect(cell.ask.stringValue == "Reading 3 files")
+                var next = agent
+                next.step = .init(.editing, "callback.ts")
+                vc.app.sessions = [next]
+                vc.sessionsChanged([next])
+                #expect(cell.ask.stringValue == "Editing callback.ts")
+                #expect((cell.ask.layer?.animationKeys()?.isEmpty == false) == !reduced)   // a CATransition's key
+                next.step = .init(.editing, "Fix login redirect")
+                vc.app.sessions = [next]
+                vc.sessionsChanged([next])
+                #expect(cell.ask.stringValue == "Working")
+            }
+        }
+        try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent]) { vc, o in
+            let index = o.row(forItem: try #require(vc.node("a:a")))
+            let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
+            #expect(cell.ask.isHidden)
+        }
+    }
+
+    /// The hover card shows an agent's question up to 12 lines; anything else it says, and a question past that, stop
+    /// at their limit with "…".
+    @Test func theHoverCardShowsAWholeQuestion() throws {
+        let question = (1...30).map { "Line \($0) of what the agent asks before its question." }.joined(separator: " ")
+        @MainActor func height(_ status: AgentStatus, _ summary: String) throws -> CGFloat {
+            let agent = Session(
+                id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: status,
+                title: "Price cache", summary: summary)
+            var tall: CGFloat = 0
+            try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent]) { vc, _ in
+                let card = try #require(CardModel(.agent("a"), app: vc.app))
+                tall = NSHostingView(rootView: CardView(model: card)).fittingSize.height
+            }
+            return tall
+        }
+        let line = NSLayoutManager().defaultLineHeight(for: .ui(TextSize.row))
+        let short = try height(.waiting, "Where should the cache live?"), asked = try height(.waiting, question)
+        #expect(asked - short > 10 * line && asked - short < 12 * line)   // 12 lines, not all 30
+        let shortFailure = try height(.error, "Rate limit"), failed = try height(.error, question)
+        #expect(failed - shortFailure > line && failed - shortFailure < 3 * line)   // 3 lines
     }
 }

@@ -20,15 +20,20 @@ package enum Banner {
     /// little longer. `title`, `subtitle` and `icon` are what an agent's banner leads with (its name and what it did,
     /// where, and its icon), with the text under them. `lasts` is the seconds on screen, when the action holds for a
     /// known time (an Undo the daemon keeps for a minute). With `stays`, it stays until it is answered or closed, for
-    /// what waits on the user's choice whenever they come back (agents to continue).
+    /// what waits on the user's choice whenever they come back (agents to continue). `gone` runs once the banner leaves
+    /// with its button unpressed (its time, its ✕, Dismiss Banner, newer banners), or at once when no window can show
+    /// it: what waits for an Undo goes ahead then. With `until`, it leaves once that is over (a copy it waits on).
     package static func show(
         _ text: String, style: Style = .info, action: (title: String, run: @MainActor () -> Void)? = nil,
         title: String? = nil, subtitle: String? = nil, icon: NSImage? = nil, lasts: TimeInterval? = nil,
-        stays: Bool = false
+        stays: Bool = false, gone: (@MainActor () -> Void)? = nil, until: (@MainActor () async -> Void)? = nil
     ) {
         guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }),
             let stack = stack(in: window)
-        else { return }
+        else {
+            gone?()
+            return
+        }
         // A known error carries its fix, which is the command and a button that copies it.
         let fix = style == .error ? FixRecipes.fix(for: text) : nil
         var text = text, action = action
@@ -46,6 +51,7 @@ package enum Banner {
         let card = BannerCard(
             text: text, style: style, title: title, subtitle: subtitle, icon: icon, action: action,
             stays: stays || fix?.blocking == true)   // when git can't run at all, it stays until closed
+        card.gone = gone
         stack.rearrange { stack.insertArrangedSubview(card, at: 0) }
         card.appear()
         cards.dropFirst(most).forEach { $0.dismiss() }   // the oldest fades out, as one whose time came does
@@ -57,6 +63,12 @@ package enum Banner {
                 .priority: (style == .error ? NSAccessibilityPriorityLevel.high : .medium).rawValue
             ])
         if !card.stays { card.leave(after: lasts ?? (action != nil ? 10 : style == .error ? 6 : 4)) }
+        if let until {
+            Task { [weak card] in
+                await until()
+                if card?.leaving == false { card?.dismiss() }
+            }
+        }
     }
 
     /// What VoiceOver says for a banner. An error says that it is one, which sighted eyes read off its red sign.
@@ -125,6 +137,8 @@ private final class BannerCard: NSView {
     let stays: Bool
     /// True once the banner is on its way out.
     private(set) var leaving = false
+    /// What runs when the banner leaves unanswered (`Banner.show`).
+    var gone: (@MainActor () -> Void)?
     private var hovering = false {
         didSet {
             let shown: CGFloat = hovering || stays ? 1 : 0
@@ -199,6 +213,7 @@ private final class BannerCard: NSView {
         var buttons: NSStackView?
         if let action {
             let button = ClosureButton(title: action.title) { [weak self] in
+                self?.gone = nil
                 action.run()
                 self?.dismiss()
             }
@@ -272,6 +287,9 @@ private final class BannerCard: NSView {
     func dismiss() {
         leaving = true
         leaveAt = nil
+        let unanswered = gone
+        gone = nil
+        unanswered?()
         NSAnimationContext.runAnimationGroup({
             $0.duration = Motion.duration(Motion.leave)
             $0.timingFunction = CAMediaTimingFunction(name: .easeIn)   // what leaves eases in, what comes eases out

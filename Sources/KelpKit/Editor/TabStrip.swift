@@ -36,6 +36,8 @@ final class TabStrip: NSView {
     var onCloseOthers: ((String) -> Void)?
     var onMenu: ((String) -> NSMenu?)?
     var onDropTab: ((String, Int) -> Void)?   // tab id, index in this strip
+    /// A file dropped on one of the tabs, and whether that tab is in front (`GroupView.drop`).
+    var onDropFile: ((NSDraggingInfo, Bool) -> Bool)?
     var addMenu: (() -> NSMenu)?
     var onNewAgent: (() -> Void)?
     var onUnzoom: (() -> Void)?
@@ -69,7 +71,7 @@ final class TabStrip: NSView {
         }
     }
     let stack = NSStackView()
-    private let scroll = NSScrollView()
+    private let scroll = StripScroll()
     private lazy var edgeMask: CAGradientLayer = {
         let gradient = CAGradientLayer()
         gradient.startPoint = CGPoint(x: 0, y: 0.5)

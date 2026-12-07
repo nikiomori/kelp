@@ -36,6 +36,7 @@ extension QuickOpen {
                         kind: "Server", icon: "server.rack", title: host, detail: projects.joined(separator: ", "),
                         action: { app.workbench.openServer(host) }))
             }
+            let folders = app.workbench.editor?.terminalFolders ?? [:]
             for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) {
                 let wt = app.worktree(s.worktreeId)
                 items.append(
@@ -49,7 +50,7 @@ extension QuickOpen {
                         .joined(separator: " · "),
                         action: { app.workbench.focus(session: s.id) },
                         split: { app.workbench.open(TabURI.session(s.id), split: .right, workspace: s.worktreeId) },
-                        session: s))
+                        session: s, folder: folders[s.id]))
             }
             filesLoad?.cancel()
             if let wid = app.workbench.workspaceId, let root = app.worktree(wid)?.path {
@@ -76,6 +77,7 @@ extension QuickOpen {
         // menu, because "Kelp" beside each said nothing.
         // Extension commands are in the menus (Tools) already. Services ("Convert Text to Chinese"…) aren't listed.
         let appMenu = NSApp.mainMenu?.items.first?.submenu
+        let specs = Dictionary(app.extensions.all.commands.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (i, path) in NSApp.mainMenu?.leaves() ?? [] {
             guard let action = i.action, !i.isHidden, !i.title.isEmpty else { continue }
             // Take only what the menu would offer now: something handles it and it's enabled (Run File needs a
@@ -85,11 +87,17 @@ extension QuickOpen {
             else { continue }
             // No icon unless the menu item has one, because the same ⌘ on every row said nothing.
             let detail = path.filter { $0.submenu !== appMenu }.map(\.title).joined(separator: " › ")
+            // ⌘↩ sets its shortcut in Settings › Keyboard.
+            let id = i.identifier?.rawValue, spec = id.flatMap { specs[$0] }
+            let line = spec?.palette?.detail() ?? ""   // none keeps the menu's name
             items.append(
                 Item(
-                    kind: "Command", icon: "", title: i.title, detail: detail,
+                    kind: "Command", icon: spec?.palette?.icon ?? "", title: i.title,
+                    detail: line.isEmpty ? detail : line,
                     action: { NSApp.sendAction(action, to: i.target, from: i) },
-                    image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i)))
+                    alternate: id.map { id in { KeyBindings.edit(id, in: app) } },
+                    image: i.image, key: i.keyEquivalent.isEmpty ? "" : Self.shortcut(i),
+                    keywords: spec?.keywords ?? []))
         }
         // Every setting is listed. One with choices (Color Theme…) lists them here, and the others open their page.
         for section in app.extensions.all.settings {
@@ -99,7 +107,7 @@ extension QuickOpen {
                     items.append(
                         Item(
                             kind: "Setting", icon: section.icon, title: title, detail: loc(spec.description ?? ""),
-                            action: { SettingsWindow.show(app, section: section.id) }))
+                            action: { SettingsWindow.show(app, section: section.id, row: spec.key) }))
                     continue
                 }
                 let now = app.settings.value(spec.key)
@@ -111,6 +119,13 @@ extension QuickOpen {
             }
         }
         all = items
+    }
+
+    /// Returns the shortcut of a menu item. An uppercase key equivalent means ⇧ too.
+    static func shortcut(_ menuItem: NSMenuItem) -> String {
+        var mods = KeySpec.Modifiers(menuItem.keyEquivalentModifierMask)
+        if menuItem.keyEquivalent != menuItem.keyEquivalent.lowercased() { mods.insert(.shift) }
+        return KeyBindings.display(KeySpec(key: menuItem.keyEquivalent, mods: mods))
     }
 
     /// Returns the item for the file at `index` in `files`.

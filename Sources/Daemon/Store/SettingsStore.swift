@@ -17,6 +17,11 @@ final class SettingsStore: Sendable {
     /// Runs in `set` between the merge and the look that the file didn't change meanwhile: a test saves a hand edit
     /// there, as an editor might.
     private let merged: @Sendable () -> Void
+    /// The save of settings.json last read that didn't parse: its date and the line of its first mistake. nil while the
+    /// file reads.
+    private let mistake = OSAllocatedUnfairLock<(at: Date?, line: Int?)?>(initialState: nil)
+    /// The settings Kelp's window declared, with what each holds (`settings.declare`).
+    let declared = OSAllocatedUnfairLock<[String: SettingKind]>(initialState: [:])
 
     init(root: URL, merged: @escaping @Sendable () -> Void = {}) {
         url = root.appendingPathComponent("settings.json")
@@ -50,8 +55,9 @@ final class SettingsStore: Sendable {
                 var values = self.values
                 if let data = Data(contentsIfAny: url) {
                     guard case .object(let onDisk)? = try? JSONDecoder().decode(JSONValue.self, from: data) else {
+                        let at = Self.mistakeLine(data).map { " on line \($0)" } ?? ""
                         throw RPCError.invalidParams(
-                            "settings.json has an error, so the change wasn't saved. Fix the file (or remove it) and try again."
+                            "settings.json has an error\(at), so the change wasn't saved. Fix the file (or remove it) and try again."
                         )
                     }
                     values = onDisk
@@ -83,11 +89,74 @@ final class SettingsStore: Sendable {
         // good copy is used.
         let kept = onDisk == nil && state.withLock({ $0.values.isEmpty }) ? Self.read(lastGood)?.values : nil
         if kept != nil { Log.store.fault("settings.json doesn't parse: running on the last settings that did") }
+        // A file that's gone isn't a mistake: the last settings stay, and its next save is read.
+        let data = onDisk == nil ? Data(contentsIfAny: url) : nil
+        mistake.withLock { $0 = data.map { (mtime, Self.mistakeLine($0)) } }
         state.withLock { st in
             st.mtime = mtime
             if let loaded = onDisk ?? kept { st.values = loaded }
         }
         return onDisk != nil
+    }
+
+    /// Whether settings.json read when it was last read, with the line of its mistake when it didn't.
+    var problem: SettingsProblemEvent {
+        mistake.withLock { $0 }.map { SettingsProblemEvent(broken: true, line: $0.line) } ?? .init(broken: false)
+    }
+    /// The date of the save that didn't parse, nil while the file reads: a new date is a new broken save.
+    var brokenSave: Date?? { mistake.withLock { $0 }.map(\.at) }
+
+    /// Returns the line of `data`'s first JSON mistake, or nil when the parser names none.
+    static func mistakeLine(_ data: Data) -> Int? {
+        do {
+            _ = try JSONSerialization.jsonObject(with: data)
+            return nil
+        } catch {
+            guard let at = (error as NSError).userInfo["NSJSONSerializationErrorIndex"] as? Int else { return nil }
+            return data.prefix(at).filter { $0 == UInt8(ascii: "\n") }.count + 1
+        }
+    }
+
+    /// Returns why `value` can't be set as `key` from outside Kelp's window, or nil when it can. A key no setting has
+    /// but one is a letter or two from (a typo: "terminal.fontsize") is refused with that one, as a value of the wrong
+    /// kind is. A key settings.json already holds, a language's block, and any key while no window has declared its
+    /// settings, pass. A number or true/false for a text setting is taken as its text (`kelp settings set` reads `80`
+    /// as a number).
+    func refusal(_ key: String, _ value: inout JSONValue) -> String? {
+        let kinds = declared.withLock { $0 }
+        guard !kinds.isEmpty, !key.hasPrefix("[") else { return nil }
+        guard let kind = kinds[key] else {
+            guard self[key] == nil, let near = Self.nearest(key, in: kinds.keys) else { return nil }
+            return "“\(key)” isn't a setting Kelp knows. Did you mean \(near)?"
+        }
+        switch (kind, value) {
+        case (.any, _), (.boolean, .bool), (.number, .int), (.number, .double), (.text, .string): return nil
+        case (.text, .int(let n)): value = .string(String(n))
+        case (.text, .double(let n)): value = .string(String(n))
+        case (.text, .bool(let on)): value = .string(String(on))
+        case (.boolean, _): return "“\(key)” is true or false."
+        case (.number, _): return "“\(key)” is a number."
+        case (.text, _): return "“\(key)” is text."
+        }
+        return nil
+    }
+
+    /// Returns the declared key `key` is most likely a typo of: the same but for case, or one to two letters away.
+    static func nearest(_ key: String, in keys: some Sequence<String>) -> String? {
+        let typed = Array(key.lowercased())
+        return keys.map { ($0, distance(typed, Array($0.lowercased()))) }.filter { $0.1 <= 2 }
+            .min { ($0.1, $0.0) < ($1.1, $1.0) }?.0
+    }
+
+    /// The letters to add, remove or change to turn `a` into `b` (Levenshtein).
+    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
+        var row = Array(0...b.count)
+        for (i, x) in a.enumerated() {
+            var next = [i + 1]
+            for (j, y) in b.enumerated() { next.append(min(row[j + 1] + 1, next[j] + 1, row[j] + (x == y ? 0 : 1))) }
+            row = next
+        }
+        return row[b.count]
     }
 
     /// Converts what older Kelps wrote into today's settings; nil when there's nothing to change. The artifacts switch
@@ -140,7 +209,7 @@ final class SettingsStore: Sendable {
 /// the whole of the settings). Keep Mac Awake follows at once.
 final class SettingsEvents: Sendable {
     let store: SettingsStore
-    private let clients: Clients
+    let clients: Clients
     /// What else follows each change, after the clients hear it (Keep Mac Awake, the phone).
     private let followed: @Sendable () -> Void
     private let queue = DispatchQueue(label: "kelp.settings-events")
@@ -174,8 +243,11 @@ final class SettingsEvents: Sendable {
     func watch() {
         let file = store.url.resolvingSymlinksInPath(), name = "/" + file.lastPathComponent
         let fw = FileWatcher(root: file.deletingLastPathComponent().path, deliver: queue) { [weak self] paths in
-            guard let self, paths.contains(where: { $0.hasSuffix(name) }), store.reloadIfChanged() else { return }
-            changed()
+            guard let self, paths.contains(where: { $0.hasSuffix(name) }) else { return }
+            let broken = store.brokenSave
+            if store.reloadIfChanged() { changed() }
+            // Each broken save is told, so the app says so each time; and once that the file reads again.
+            if store.brokenSave != broken { clients.notify(store.problem) }
         }
         if fw == nil { Log.store.error("settings.json isn't watched: hand edits are read when the daemon restarts") }
         let old = watcher.withLock { current in
@@ -223,18 +295,39 @@ extension SettingsSet: Handled {
         "editor.suggestion", "editor.nextEdit",   // the Files built-in's keys, by prefix as `phone.`
         // the sites where agents act as the user: an agent adding one would let itself in. Limit: as for every key
         // here, the fence is on `settings.set`; a program running as the user can still edit settings.json.
-        SettingKeys.agentSites.key
+        SettingKeys.agentSites.key,
+        // the kinds of link to another app that open without asking: an agent adding one would skip the question
+        SettingKeys.appLinks.key
     ]
     var fence: Fence {
         Fence(
             notForAgents: Self.usersOnly.contains { key.hasPrefix($0) } || key == "keys"
                 ? "“\(key)” is the user's to set: in Settings, or `kelp settings set` in a terminal of theirs." : nil)
     }
-    func handle(_ settings: SettingsEvents) throws -> [String: JSONValue] {
+    func handle(_ settings: SettingsEvents, conn: Int) throws -> [String: JSONValue] {
+        var value = value
+        if var checked = value, !settings.clients.isApp(conn) {
+            if let refusal = settings.store.refusal(key, &checked) { throw RPCError.invalidParams(refusal) }
+            value = checked
+        }
         let all = try settings.store.set(key, value)
         settings.changedBeforeReply()
         return all
     }
+}
+
+extension SettingsDeclare: Handled {
+    static var quick: Bool { true }
+    var fence: Fence { Fence(onlyFromKelp: "Only Kelp's window declares its settings.") }
+    func handle(_ settings: SettingsStore) throws -> Done {
+        settings.declared.withLock { $0 = kinds }
+        return Done()
+    }
+}
+
+extension SettingsProblemGet: Handled {
+    static var quick: Bool { true }
+    func handle(_ settings: SettingsStore) throws -> SettingsProblemEvent { settings.problem }
 }
 
 /// The user's Stop and Undo on a page with their login, and Remove in Settings › Browser. The user's alone, as the key
@@ -251,5 +344,7 @@ extension SettingsAgentSite: Handled {
 }
 
 extension Methods {
-    static let settingsMethods: [any Answered.Type] = [SettingsGet.self, SettingsSet.self, SettingsAgentSite.self]
+    static let settingsMethods: [any Answered.Type] = [
+        SettingsGet.self, SettingsSet.self, SettingsAgentSite.self, SettingsDeclare.self, SettingsProblemGet.self
+    ]
 }

@@ -22,6 +22,8 @@ package final class Workbench {
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
     var timeUp: Set<String> = []
+    /// The sessions whose tabs are closing together (`EditorArea.closeTogether`): one banner speaks for them all.
+    package internal(set) var closingTogether: Set<String> = []
 
     // What an extension may ask of the window (it never gets the window itself).
     /// Brings the window of the workspace on screen to the front, as after a sheet or a settings change made elsewhere.
@@ -111,6 +113,10 @@ package final class Workbench {
     @ObservationIgnored lazy var layouts = WorkspaceLayouts(state: app.uiState)
     /// What ⇧⌘T brings back. It lives here, not in `EditorArea`, because an area not seen lately leaves memory.
     @ObservationIgnored var closedTabs = ClosedTabs()
+    /// The groups closed in the last minute, latest last, which ⇧⌘T brings back too (`nextClosedGroup`).
+    @ObservationIgnored var closedGroups: [ClosedGroup] = []
+    /// How long a closed group can come back, the minute Kelp holds a closed tab's session. Tests shorten it.
+    @ObservationIgnored var groupUndoFor: TimeInterval = 60
     /// The history for Back / Forward (⌃⌘← / ⌃⌘→). It is observed, so the title bar's arrows follow it.
     var history = WorkspaceHistory()
     /// Columns × rows of the last terminal seen on screen, used to size the next terminal before it's shown. It is kept

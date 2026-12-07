@@ -84,7 +84,7 @@ public enum Metrics {
     public static let iconGap: CGFloat = 2   // between two icon buttons side by side
     public static let iconGlow: CGFloat = 7   // the blur of a project's colour around its icon
     public static let paneDim: CGFloat = 0.5   // how far a pane without focus fades toward the background
-    public static let unlit: CGFloat = 0.25   // what is off the pointer's path in a drawn map
+    public static let unlit: CGFloat = 0.25   // off the pointer's path in a drawn map; a lapsed pairing code
     public static let stroke: CGFloat = 1.4   // a drawn ring or curve: a map's nodes, a list's lanes
     public static let hairline: CGFloat = 1   // the thinnest drawn line: hatching
     public static let strokeBold: CGFloat = 2   // a drawn line that stands out: a lit path, a selection ring
@@ -142,6 +142,7 @@ public enum Motion {
     public static let goneScale: CGFloat = 0.98
     public static let disappear: TimeInterval = 0.27   // the glow going, two thirds of the 0.4 it was
     public static let press: TimeInterval = 0.3   // a click's dip and spring
+    public static let hold: TimeInterval = 0.5   // a button held this long opens its menu, as Safari's Back does
     public static let linger: TimeInterval = 1.5   // how long "Copied" stays, or a banner after the pointer leaves it
     public static let stagger: TimeInterval = 0.05   // between things that come one after another
     public static let settle: TimeInterval = 0.1   // a row that just got its place, before it moves

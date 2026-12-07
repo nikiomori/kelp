@@ -13,7 +13,7 @@ extension RPCError {
     }
 
     static func noSession(_ id: String) -> RPCError {
-        .invalidParams("No session \(id): it was deleted, or the id is wrong. `kelp session list` lists the sessions.")
+        .invalidParams("No session \(id): it was deleted, or the id is wrong. `kelp session list --all` lists the sessions.")
     }
 
     /// The session is known but no longer runs, so nothing can be typed into it or read from it live.

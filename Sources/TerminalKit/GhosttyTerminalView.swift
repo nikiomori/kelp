@@ -25,12 +25,17 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     var ghosttyLink = "", shownLink = "", overPath = false   // GhosttyTerminalView+Link
     var lastWord: (texts: [String], path: String?)?
     let underline = NSView()   // under such a path: Ghostty underlines only the links it found itself
+    /// You copied (⌘C, Edit › Copy): the selection's rects in this view (`selectionRects`), for the app to light up.
+    public var onCopy: (([NSRect]) -> Void)?
     /// ⌘V was refused: a program put that text on the clipboard and here its line breaks would run it.
     public var onPasteRefused: (() -> Void)?
     private var hoverTimer: Timer?
     private var hovered: NSRect?
     private var clickTaken = false
+    var firstMouse: Int?   // the click that brought the window forward (`acceptsFirstMouse`)
     let scrollIndicator = ScrollIndicator()
+    var scrolledTo: Double?   // the scroll offset Ghostty last reported
+    var searchStep: SearchStep?   // GhosttyTerminalView+Search
     private var glide: ScrollGlide?   // made at the first scroll
     private let sizeBadge = SizeBadge()
     var shownGrid: (cols: Int, rows: Int)?
@@ -43,6 +48,8 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
     private var lastPerformKeyEvent: TimeInterval?
     private var trackingArea: NSTrackingArea?
     var echoWatch: Timer?
+    /// The program waits for a password: typing here is hidden from other apps while this has the keyboard.
+    public var hidesTyping = false { didSet { followSecureInput() } }
 
     /// Runs `command` (through the login shell, like Ghostty) in `cwd` with extra environment.
     public init(command: String, cwd: String, env: [String: String] = [:]) {
@@ -84,6 +91,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         if let observer = occlusionObserver { NotificationCenter.default.removeObserver(observer) }
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         if let surface { GhosttyRuntime.shared.retire(surface, link) }
+        SecureInput.set(ObjectIdentifier(self), asks: false)
     }
 
     static func from(_ ud: UnsafeMutableRawPointer?) -> GhosttyTerminalView? {
@@ -100,10 +108,12 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         // Focused only in the key window: another app in front, Ghostty draws this one at most 30 times a second.
         if let surface { ghostty_surface_set_focus(surface, window?.isKeyWindow != false) }
         setVisible(true)   // AppKit can miss an occlusion change (Spaces, full screen): typing here means it's on screen
+        followSecureInput(focused: true)
         return true
     }
     public override func resignFirstResponder() -> Bool {
         if let surface { ghostty_surface_set_focus(surface, false) }
+        followSecureInput(focused: false)
         return true
     }
     public func focus() { window?.makeFirstResponder(self) }
@@ -129,6 +139,7 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         keyObservers = []
         updateOcclusion()
+        followSecureInput()
         guard let window else { return }
         let center = NotificationCenter.default
         keyObservers = followKey(of: window)
@@ -270,7 +281,11 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         Self.mods(Self.linkMods(flags, captured: surface.map(ghostty_surface_mouse_captured) ?? false))
     }
 
+    /// A click that focuses the pane, or brings the window forward, only does that: the program doesn't get it, so
+    /// vim's cursor stays where it was. ⌘-click still opens what's under it.
     public override func mouseDown(with event: NSEvent) {
+        let focusing = window?.firstResponder !== self || event.eventNumber == firstMouse
+        firstMouse = nil
         if window?.firstResponder !== self { window?.makeFirstResponder(self) }
         guard let surface else { return }
         endHover()
@@ -278,6 +293,10 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         if event.modifierFlags.contains(.command), let hit = word(at: convert(event.locationInWindow, from: nil)),
             open(hit.texts, event.modifierFlags)
         {
+            clickTaken = true
+            return
+        }
+        if focusing {
             clickTaken = true
             return
         }
@@ -360,40 +379,6 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         onHoverWord?([], .zero)
     }
 
-    /// The run of characters under `point` up to blanks and brackets, with its parts on the rows it wraps onto — so
-    /// "App.swift:12:5" stays whole (Ghostty's own words stop at ":"), and so does a path Claude Code broke in two.
-    /// `texts`: the joined word first, then the row's own part (see `TerminalCopy.wrappedWord`); `rect`: that part.
-    public func word(at point: NSPoint) -> (texts: [String], rect: NSRect)? {
-        guard let surface else { return nil }
-        let size = ghostty_surface_size(surface), scale = window?.backingScaleFactor ?? 2
-        let cw = Double(size.cell_width_px) / scale, ch = Double(size.cell_height_px) / scale
-        guard cw > 0, ch > 0, size.columns > 0 else { return nil }
-        let padX = Self.padX, padY = Self.padY
-        let col = Int((point.x - padX) / cw), row = Int((bounds.height - point.y - padY) / ch)
-        guard row >= 0, row < Int(size.rows), col >= 0, col < Int(size.columns) else { return nil }
-        let rowText = { (index: Int) -> String? in
-            guard index >= 0, index < Int(size.rows) else { return nil }
-            var text = ghostty_text_s()
-            let left = ghostty_point_s(
-                tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_EXACT, x: 0, y: UInt32(index))
-            let right = ghostty_point_s(
-                tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_EXACT, x: UInt32(size.columns - 1),
-                y: UInt32(index))
-            let sel = ghostty_selection_s(top_left: left, bottom_right: right, rectangle: false)
-            guard ghostty_surface_read_text(surface, sel, &text) else { return nil }
-            defer { ghostty_surface_free_text(surface, &text) }
-            return String(cString: text.text)
-        }
-        guard let wrapped = TerminalCopy.wrappedWord(rows: rowText, row: row, at: col, columns: Int(size.columns))
-        else {
-            return nil
-        }
-        let rect = NSRect(
-            x: padX + Double(wrapped.start) * cw, y: bounds.height - padY - Double(row + 1) * ch,
-            width: Double(wrapped.width) * cw,
-            height: ch)
-        return (wrapped.texts, rect)
-    }
     public override func mouseDragged(with event: NSEvent) { mouseMoved(with: event) }
     public override func rightMouseDragged(with event: NSEvent) { mouseMoved(with: event) }
     public override func otherMouseDragged(with event: NSEvent) { mouseMoved(with: event) }

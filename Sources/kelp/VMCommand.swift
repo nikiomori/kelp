@@ -95,7 +95,7 @@ extension Main {
                 to.ssh + [
                     tty ? "-t" : "-T", "--", to.prefix + VMs.command(args.joined(separator: " "), session: session)
                 ])
-        default: fail("usage: kelp " + vmUsage)
+        default: misuse("vm", sub)
         }
     }
 

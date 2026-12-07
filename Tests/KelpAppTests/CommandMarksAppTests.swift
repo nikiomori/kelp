@@ -40,6 +40,28 @@ func aTerminalsTabShowsItsCommand(session: Session, mark: AgentStatus?, words: S
     #expect(TabBadge.of(ended, meter: nil).status == nil)
 }
 
+/// An ended command's tab keeps the done or failed its program reported last, red and ringed while unread when it
+/// failed; its own failed exit code, or a crash, marks it failed first. A signal that stops it (⌃C) doesn't, nor does a
+/// terminal's last command.
+@MainActor
+@Test(arguments: [
+    (Session.customAgent, AgentStatus?.none, 0, AgentStatus?.some(.exited)),
+    (Session.customAgent, .done, 0, .done),
+    (Session.customAgent, .error, 0, .error),
+    (Session.customAgent, .done, 2, .error),
+    (Session.customAgent, nil, 2, .error),
+    (Session.customAgent, nil, 139, .error),   // a segmentation fault
+    (Session.customAgent, nil, 130, .exited),   // ⌃C
+    (Session.shellAgent, nil, 1, nil)
+])
+func anEndedCommandsTabKeepsItsLastReport(agent: String, report: AgentStatus?, code: Int, mark: AgentStatus?) {
+    var s = Session(cwd: "/", command: "make test", agent: agent, status: .exited, unread: true)
+    s.exitCode = code
+    s.lastReport = report
+    let badge = TabBadge.of(s, meter: nil)
+    #expect(badge.status == mark && (badge.attention == .systemRed) == (mark == .error))
+}
+
 /// Only the record that ends the long command that was running is its end: news to tell and to mark.
 @MainActor
 @Test(arguments: [
@@ -93,4 +115,36 @@ func aLongCommandsEndIsToldOnce(old: Session, new: Session, ends: Bool) {
         #expect(others.isEmpty, "\(others)")
         #expect(rig.app.extensions.command(id)?.enabled?() == false)
     }
+}
+
+/// The hover card says which program reports a session's status, when one named itself.
+@Test func aSessionsCardNamesTheProgramThatReports() {
+    var s = Session(cwd: "/", command: "zsh", agent: Session.shellAgent)
+    #expect(s.reporterLine == nil)
+    s.reportedBy = "codex"
+    #expect(s.reporterLine == "Reported by codex")
+}
+
+/// A terminal's program told news (a desktop notification, a done report): a banner when its line is new, or news
+/// again once seen. A chat's done is told with its change of status, and a line that says nothing isn't told.
+@MainActor
+@Test(arguments: [
+    (Session?.none, "Build finished", true, true),
+    (told("Build finished"), "Build finished", true, false),
+    (told("Build finished", unread: false), "Build finished", true, true),
+    (told("Build finished"), "All passed", true, true),
+    (Session?.none, "", true, false),
+    (Session?.none, "Build finished", false, false)
+])
+func aTerminalsProgramToldItsNews(old: Session?, line: String, terminal: Bool, banner: Bool) {
+    var now = told(line)
+    if !terminal { now.agent = "claude" }
+    #expect(Notifier.tells(now, after: old) == banner)
+}
+
+private func told(_ line: String, unread: Bool = true) -> Session {
+    var s = Session(id: "t", cwd: "/", command: "zsh", agent: Session.shellAgent, unread: unread)
+    s.status = .done
+    s.summary = line
+    return s
 }

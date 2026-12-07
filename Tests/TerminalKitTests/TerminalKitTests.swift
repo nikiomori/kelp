@@ -7,8 +7,8 @@ import Testing
 
 /// Tests that start a terminal take turns: two logins started at once can fail, and Ghostty then prints "failed to launch
 /// the requested command" over what the program shows (it did on CI).
-@MainActor private var terminalTaken = false
-@MainActor private func takeTerminal() async throws {
+@MainActor var terminalTaken = false
+@MainActor func takeTerminal() async throws {
     #expect(try await waitFor(120) { !terminalTaken })
     terminalTaken = true
 }
@@ -44,8 +44,10 @@ import Testing
     closing?.onTitle = { _ in titles += 1 }
     stays.onTitle = { _ in titles += 1 }
     #expect(try await waitFor(15) { titles >= 500 })
-    closing?.removeFromSuperview()
-    closing = nil
+    autoreleasepool {   // gone now, not when the run loop next turns: the wait below is for its surface
+        closing?.removeFromSuperview()
+        closing = nil
+    }
     // A program that went on printing would never let it go.
     #expect(try await waitFor(15) { GhosttyRuntime.shared.retiring == 0 })
     let before = titles
@@ -117,6 +119,7 @@ let wrappedRows = [
     #expect(TerminalCopy.word(in: line, at: 12)?.start == 9)
     #expect(TerminalCopy.word(in: line, at: 40)?.text == "docs/x.md")
     #expect(TerminalCopy.word(in: line, at: 1) == nil)
+    #expect(TerminalCopy.words(in: line) == ["Edited", "Sources/App.swift:12:5", "see", "docs/x.md"])
 }
 
 /// A word that runs to the right edge goes on at the next row's first word, as Claude Code breaks a long path.
@@ -181,6 +184,58 @@ let wrappedRows = [
     #expect(opened?.absoluteString == link, "\(rows)")
 }
 
+/// A click on a terminal whose pane isn't focused, or in a window in the back, focuses it and nothing more: the program
+/// (vim, with the mouse on) doesn't get it. A click in the focused one does. What the program reads first tells: the
+/// click's report (Esc…), or the "z" typed after it.
+@Test(arguments: [
+    (focused: false, windowInBack: false, reachesProgram: false),
+    (true, true, false),
+    (true, false, true)
+])
+@MainActor func aClickThatFocusesStaysOutOfTheProgram(focused: Bool, windowInBack: Bool, reachesProgram: Bool)
+    async throws
+{
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let script = tmp().appendingPathComponent("kelp-click-\(UUID().uuidString).sh")
+    try #"stty raw -echo; printf '\033[?1000h\033[?1006h'; echo READY; od -An -tx1 -N 1; echo GOT; sleep 20"#.write(
+        to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let other = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 800, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = NSView(frame: w.contentLayoutRect)
+    other.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+    v.frame = NSRect(x: 400, y: 0, width: 400, height: 300)
+    w.contentView?.addSubview(other)
+    w.contentView?.addSubview(v)
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    w.makeFirstResponder(focused ? v : other)
+    #expect(try await waitFor(15) { v.visibleText.contains("READY") })
+    let surface = try #require(v.surface)
+    #expect(try await waitFor(5) { ghostty_surface_mouse_captured(surface) })
+    let at = v.convert(NSPoint(x: 200, y: 150), to: nil)
+    for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let e = try #require(
+            NSEvent.mouseEvent(
+                with: t, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                context: nil, eventNumber: 7, clickCount: 1, pressure: 1))
+        if t == .leftMouseDown {
+            if windowInBack { #expect(v.acceptsFirstMouse(for: e)) }
+            v.mouseDown(with: e)
+        } else {
+            v.mouseUp(with: e)
+        }
+    }
+    #expect(w.firstResponder === v)
+    v.insert("z")
+    #expect(try await waitFor(5) { v.visibleText.contains("GOT") })
+    #expect(v.visibleText.contains(reachesProgram ? "1b" : "7a"), "\(v.visibleText)")
+}
+
 /// The same command on screen, selected from its first character and copied with ⌘C: Ghostty's selection gives the column.
 @Test @MainActor func copyingAWrappedCommandGivesOneLine() async throws {
     try await takeTerminal()
@@ -239,6 +294,75 @@ let wrappedRows = [
     #expect(TerminalCopy.word(in: line, at: 4) == nil)
 }
 
+/// The cells a selection covers, row by row, from what Ghostty reads of it: a line breaks to a new row, and so does a
+/// line longer than what's left of its row.
+@Test(arguments: [
+    ("beta", 6, [[0, 6, 10]]),
+    ("beta\ngamma", 6, [[0, 6, 10], [1, 0, 5]]),
+    ("abcdefghijklmnopqrst", 6, [[0, 6, 16], [1, 0, 10]]),
+    ("a\n\nb", 0, [[0, 0, 1], [1, 0, 0], [2, 0, 1]]),
+    ("日本", 15, [[0, 15, 16], [1, 0, 3]])
+])
+func aSelectionsRunsFollowItsRows(text: String, column: Int, runs: [[Int]]) {
+    #expect(TerminalCopy.runs(of: text, from: column, columns: 16).map { [$0.row, $0.start, $0.end] } == runs)
+}
+
+/// What a copy lights up is what was selected: a rect per row, over its cells.
+@Test @MainActor func aCopyTellsWhereTheSelectionIs() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let script = tmp().appendingPathComponent("kelp-lit-\(UUID().uuidString).sh")
+    try #"clear; printf 'one\ntwo\nalpha beta\ngamma\n'; sleep 20"#.write(to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    #expect(try await waitFor(15) { v.visibleText.contains("gamma") })
+    let s = ghostty_surface_size(surface), scale = w.backingScaleFactor
+    let cw = Double(s.cell_width_px) / scale, ch = Double(s.cell_height_px) / scale
+    let row = try #require(v.visibleText.components(separatedBy: "\n").firstIndex { $0.hasPrefix("alpha") })
+    #expect(row == 2)
+    func at(_ col: Double, _ row: Int) -> NSPoint {
+        v.convert(NSPoint(x: 12 + col * cw, y: v.bounds.height - 8 - (Double(row) + 0.5) * ch), to: nil)
+    }
+    for (t, p) in [
+        (NSEvent.EventType.mouseMoved, at(6.2, row)), (.leftMouseDown, at(6.2, row)),
+        (.leftMouseDragged, at(4.8, row + 1)), (.leftMouseUp, at(4.8, row + 1))
+    ] {
+        let e = try #require(
+            NSEvent.mouseEvent(
+                with: t, location: p, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        switch t {
+        case .mouseMoved: v.mouseMoved(with: e)
+        case .leftMouseDown: v.mouseDown(with: e)
+        case .leftMouseDragged: v.mouseDragged(with: e)
+        default: v.mouseUp(with: e)
+        }
+    }
+    let pb = NSPasteboard.withUniqueName()   // not the user's clipboard
+    GhosttyRuntime.pasteboard = pb
+    defer {
+        GhosttyRuntime.pasteboard = .general
+        pb.releaseGlobally()
+    }
+    var lit: [NSRect]?
+    v.onCopy = { lit = $0 }
+    v.copy(nil)
+    #expect(try await waitFor { lit != nil })
+    let top = v.bounds.height - 8 - Double(row) * ch
+    #expect(
+        lit == [
+            NSRect(x: 12 + 6 * cw, y: top - ch, width: 4 * cw, height: ch),
+            NSRect(x: 12, y: top - 2 * ch, width: 5 * cw, height: ch)
+        ], "\(String(describing: lit)), \(pb.string(forType: .string) ?? "")")
+}
+
 @MainActor
 /// Programs may copy (OSC 52: Claude Code over ssh), flagged so that `confirmClipboard` keeps those lines from running on
 /// ⌘V where pastes aren't bracketed — which needs paste protection on.
@@ -259,6 +383,44 @@ let wrappedRows = [
     }
     ghostty_config_free(cfg)
     #expect(problems.isEmpty, "\(problems)")
+}
+
+/// A terminal edits like a Mac text field: what a key sends, as the program reads it. ⌘-keys go through the window first
+/// (a binding the terminal takes), the rest are typed.
+@Test(arguments: [
+    ("⌘←", UInt16(123), NSEvent.ModifierFlags.command, "\u{F702}", "01"),
+    ("⌘→", 124, .command, "\u{F703}", "05"),
+    ("⌘⌫", 51, .command, "\u{7f}", "15"),
+    ("⌥←", 123, .option, "\u{F702}", "1b 62"),
+    ("⌥→", 124, .option, "\u{F703}", "1b 66"),
+    ("⇧↩", 36, .shift, "\r", "0a")
+])
+@MainActor func macEditingKeysReachTheProgram(
+    key: String, code: UInt16, mods: NSEvent.ModifierFlags, chars: String, sent: String
+) async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let bytes = sent.split(separator: " ").count
+    let script = tmp().appendingPathComponent("kelp-keys-\(UUID().uuidString).sh")
+    try "stty raw -echo; echo READY; od -An -tx1 -N \(bytes) | tr -s ' '; echo; echo DONE; sleep 20".write(
+        to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    w.makeFirstResponder(v)
+    #expect(try await waitFor(15) { v.visibleText.contains("READY") })
+    let e = try #require(
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: w.windowNumber,
+            context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code))
+    if !w.performKeyEquivalent(with: e) { v.keyDown(with: e) }
+    #expect(try await waitFor(5) { v.visibleText.contains("DONE") })
+    #expect(v.visibleText.contains(" \(sent)"), "\(key): \(v.visibleText)")
 }
 
 /// A command that ends at once (a quick `ls`, a script) shows Kelp's "Session ended" bar alone: on macOS Ghostty takes
@@ -296,6 +458,40 @@ let wrappedRows = [
     #expect(try await waitFor(15) { ghostty_surface_process_exited(surface) })
     #expect(v.visibleText.contains("DONE"), "\(v.visibleText)")
     #expect(!v.visibleText.contains("Process exited"), "\(v.visibleText)")
+}
+
+/// Typing in a terminal hides the pointer until the mouse moves, as in Terminal and Xcode.
+@Test @MainActor func typingHidesThePointerUntilTheMouseMoves() async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    var hidden: [Bool] = []
+    let original = GhosttyRuntime.hidePointer
+    GhosttyRuntime.hidePointer = { hidden.append($0) }
+    defer { GhosttyRuntime.hidePointer = original }
+    let script = tmp().appendingPathComponent("kelp-cat-\(UUID().uuidString).sh")
+    try "echo READY; exec cat".write(to: script, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: script) }
+    let v = GhosttyTerminalView(command: "/bin/sh " + script.path, cwd: tmp().path)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = v
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    w.makeFirstResponder(v)
+    #expect(try await waitFor(15) { v.visibleText.contains("READY") })
+    let key = try #require(
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+            context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+    v.keyDown(with: key)
+    #expect(try await waitFor(5) { hidden == [true] })
+    let move = try #require(
+        NSEvent.mouseEvent(
+            with: .mouseMoved, location: NSPoint(x: 100, y: 100), modifierFlags: [], timestamp: 0,
+            windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    v.mouseMoved(with: move)
+    #expect(try await waitFor(5) { hidden == [true, false] }, "\(hidden)")
 }
 
 /// Lines a program copied (OSC 52) aren't typed on ⌘V where they would run, unseen; lines you copied are.
@@ -678,4 +874,35 @@ func aScrollSettlesWhenTheGestureEnds(phase: NSEvent.Phase, momentum: NSEvent.Ph
     v.setFrameSize(NSSize(width: v.frame.width, height: height))
     #expect(try await waitFor(5) { v.gridSize?.rows == all })   // the rows back are blank: the text leaves them out
     #expect(rows().first == "row01")
+}
+
+/// Stepping to a match out of view brings it a few rows below the find card that floats over the top of the terminal.
+/// Ghostty put it on the top row, under the card, so the line looked for was the one hidden.
+@Test(arguments: [true, false]) @MainActor func aFoundMatchLandsBelowTheFindCard(forward: Bool) async throws {
+    try await takeTerminal()
+    defer { terminalTaken = false }
+    let v = GhosttyTerminalView(command: "/bin/sh -c 'seq 1 300; sleep 20'", cwd: tmp().path)
+    let surface = try #require(v.surface)
+    let w = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 240), styleMask: [.titled], backing: .buffered, defer: false
+    )
+    w.contentView = NSView(frame: w.contentLayoutRect)
+    v.frame = w.contentView?.bounds ?? .zero
+    w.contentView?.addSubview(v)
+    let card = NSView(frame: NSRect(x: 180, y: v.frame.maxY - 12 - 40, width: 200, height: 40))
+    w.contentView?.addSubview(card)
+    w.orderFront(nil)
+    defer { w.orderOut(nil) }
+    let rows = { v.visibleText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
+    #expect(try await waitFor(15) { rows().contains("300") })
+    var total = -1
+    v.onSearch = { if case .total(let count) = $0 { total = count } }
+    v.perform(action: "search:150")
+    #expect(try await waitFor(5) { total == 1 })
+    v.stepSearch(forward: forward, clearOf: card)
+    #expect(try await waitFor(5) { (rows().firstIndex(of: "150") ?? 0) > 0 })
+    let row = Double(ghostty_surface_size(surface).cell_height_px) / (w.backingScaleFactor)
+    let top = GhosttyTerminalView.padY + Double(try #require(rows().firstIndex(of: "150"))) * row
+    #expect(top >= 52)   // clear of the card
+    #expect(top < 52 + 3 * row)   // and a few rows below it, not further
 }

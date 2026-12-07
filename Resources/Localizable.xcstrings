@@ -69,6 +69,74 @@
         }
       }
     },
+    "%@ ended when Kelp closed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: остановлено, когда Kelp закрылся"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wurde beim Beenden von Kelp beendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ terminó al cerrarse Kelp"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@はKelpの終了で終了しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 因 Kelp 关闭而结束"
+          }
+        }
+      }
+    },
+    "%@ ended when the Mac restarted": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: остановлено перезапуском Mac"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wurde beim Neustart des Mac beendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ terminó al reiniciarse el Mac"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@はMacの再起動で終了しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 因 Mac 重新启动而结束"
+          }
+        }
+      }
+    },
     "%@ is answering": {
       "localizations": {
         "ru": {
@@ -711,6 +779,74 @@
         }
       }
     },
+    "Closed “%@” and its %lld tabs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» закрыт вместе с вкладками: %2$lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ samt %2$lld Tabs geschlossen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» cerrado con sus %2$lld pestañas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”と%2$lld個のタブを閉じました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭“%1$@”及其 %2$lld 个标签页。"
+          }
+        }
+      }
+    },
+    "Closed “%@” and its tab.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» закрыт вместе с вкладкой."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ samt Tab geschlossen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» cerrado con su pestaña."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”とそのタブを閉じました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭“%@”及其标签页。"
+          }
+        }
+      }
+    },
     "Closed “%@”.": {
       "localizations": {
         "ru": {
@@ -809,6 +945,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "已关闭“%@”。这一轮已停止。"
+          }
+        }
+      }
+    },
+    "Closed %lld tabs: %@ and %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Tabs geschlossen: %2$@ und %3$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerraron %1$lld pestañas: %2$@ y %3$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld個のタブを閉じました: %2$@、%3$@。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыты вкладки (%1$lld): %2$@ и %3$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭 %1$lld 个标签页：%2$@ 和 %3$@。"
+          }
+        }
+      }
+    },
+    "Closed %lld tabs: %@, %@ and %lld more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Tabs geschlossen: %2$@, %3$@ und %4$lld weitere."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerraron %1$lld pestañas: %2$@, %3$@ y %4$lld más."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld個のタブを閉じました: %2$@、%3$@、ほか%4$lld件。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыты вкладки (%1$lld): %2$@, %3$@ и ещё %4$lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭 %1$lld 个标签页：%2$@、%3$@ 及另外 %4$lld 个。"
           }
         }
       }
@@ -1292,6 +1496,40 @@
         }
       }
     },
+    "Its %lld agents are paused.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты поставлены на паузу: %lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %lld Agenten sind pausiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus %lld agentes están en pausa."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld個のエージェントは一時停止中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其 %lld 个智能体已暂停。"
+          }
+        }
+      }
+    },
     "Its Own Login": {
       "localizations": {
         "ru": {
@@ -1322,6 +1560,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "自己的登录"
+          }
+        }
+      }
+    },
+    "Its agent is paused.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент поставлен на паузу."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent ist pausiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su agente está en pausa."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントは一時停止中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其智能体已暂停。"
           }
         }
       }
@@ -2478,6 +2750,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "待回复的审查、待检查的标记和智能体的问题会显示在这里。"
+          }
+        }
+      }
+    },
+    "Run Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить снова"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut ausführen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a ejecutar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度実行"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次运行"
           }
         }
       }
@@ -54030,6 +54336,40 @@
         }
       }
     },
+    "Secure Keyboard Entry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защищённый ввод с клавиатуры"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichere Tastatureingabe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrada de teclado segura"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セキュアキーボード入力"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全键盘输入"
+          }
+        }
+      }
+    },
     "Select Pane": {
       "extractionState": "manual",
       "localizations": {
@@ -54197,6 +54537,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "将所选内容发送给智能体"
+          }
+        }
+      }
+    },
+    "Quote in Reply": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цитировать в ответе"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Antwort zitieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citar en la respuesta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返信に引用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在回复中引用"
           }
         }
       }
@@ -71099,6 +71473,40 @@
         }
       }
     },
+    "Typing is hidden from other apps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввод скрыт от других приложений"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingaben sind vor anderen Apps verborgen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que escribes está oculto para otras apps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力はほかのアプリから見えません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入内容对其他应用隐藏"
+          }
+        }
+      }
+    },
     "Reconnect": {
       "extractionState": "manual",
       "localizations": {
@@ -71130,6 +71538,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新连接"
+          }
+        }
+      }
+    },
+    "Reconnecting to %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переподключение к %@…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut verbinden mit %@ …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volviendo a conectar con %@…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に再接続中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接到 %@…"
+          }
+        }
+      }
+    },
+    "Reconnecting to %@… (after the Mac woke)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переподключение к %@… (Mac вышел из сна)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut verbinden mit %@ … (nach dem Ruhezustand)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volviendo a conectar con %@… (tras reactivarse el Mac)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に再接続中…（Macのスリープ解除後）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接到 %@…（Mac 唤醒后）"
           }
         }
       }
@@ -104586,6 +105062,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "## 中间区域：标签页与拆分\n窗格标签页末尾的 **+** 可打开智能体、终端、浏览器或扩展添加的内容；它前面的智能体图标可一键启动默认智能体（Settings › Agents）。%@ 在右侧打开新终端，%@ 在下方打开。要移动现有标签页，请右键点按其标题，或将其拖到边缘或另一个窗格。分隔线会停在你拖到的位置（View › Equalize Panes 可使其均等）；%@ 移到该方向的窗格。%@ 让聚焦的窗格占满区域，再按一次恢复其他窗格。智能体并排打开，各占一个窗格（四个组成 2×2 网格）；终端和文件共用另一个窗格。搜索框右侧的按钮（%@；右键点按可隐藏）会将它们改为在一个窗格中以标签页显示，也可切换回来；拆分或将标签页拖到另一个窗格后，窗格从此由你手动排列。\n%@ 关闭标签页（在空工作区中则关闭工作区）；%@ 将其恢复到原位，智能体连同其对话一起恢复，File › Recently Closed 列出其余项目。已编辑的文件会在其标签页和窗口的关闭按钮上显示圆点；%@ 存储。\n\n在终端中，⌘F 在回滚内容中查找文本（⌘G / ⇧⌘G 下一个 / 上一个，⌘E 使用所选内容查找）。右键点按可拷贝、粘贴以及在拆分视图中新建终端。拖放文件可输入其路径；⌘K 清屏，%@ / %@ 更改文字大小。\n在代码编辑器中，%@ 选择光标处的单词或添加下一个匹配项。"
+          }
+        }
+      }
+    },
+    "## The middle: tabs and splits\nThe **+** at the end of a pane’s tabs opens an agent, a terminal, a browser or what extensions add; the agent’s icon before it starts the default agent (Settings › Agents) in one click. %@ opens a new terminal along the pane’s long side (to the right, or below in a tall pane), %@ below. To move an existing tab, right-click its title or drag it to an edge or another pane. Dividers stay where you drag them (View › Equalize Panes evens them out); %@ move to the pane on that side. %@ lets the focused pane fill the area and brings the others back. Agents open side by side, each in a pane of its own (four make a 2×2 grid); terminals and files share one more pane. The button right of the search (%@; right-click hides it) shows them as tabs in one pane instead, and back; splitting or dragging a tab to another pane arranges the panes by hand from then on.\n%@ closes a tab (in an empty workspace, the workspace); %@ brings it back in its place, an agent with its conversation, and File › Recently Closed lists the rest. Edited files show a dot on their tab and in the window’s close button; %@ saves.\n\nIn a terminal ⌘F finds text in its scrollback (⌘G / ⇧⌘G next / previous, ⌘E the selection). Right-click for copy, paste and new terminals in splits. Drop files to type their paths; ⌘K clears, %@ / %@ change the text size.\nIn the code editor, %@ selects the word at the cursor or adds the next occurrence.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## Середина: вкладки и сплиты\n**+** в конце вкладок панели открывает агента, терминал, браузер или то, что добавили расширения; значок агента перед ним запускает агента по умолчанию (Settings › Agents) в один щелчок. %1$@ открывает новый терминал вдоль длинной стороны панели (справа, а в высокой панели снизу), %2$@ снизу. Чтобы перенести вкладку, щёлкните правой кнопкой по её заголовку или перетащите её к краю или в другую панель. Разделители остаются, где вы их оставили (View › Equalize Panes выравнивает); %3$@ переходят к панели с той стороны. %4$@ разворачивает панель в фокусе на всю область и возвращает остальные. Агенты открываются рядом, каждый в своей панели (четыре — сетка 2×2); терминалы и файлы делят ещё одну панель. Кнопка справа от поиска (%5$@; правый клик её прячет) показывает их вкладками в одной панели и обратно; после сплита или переноса вкладки в другую панель панели расставляются вручную.\n%6$@ закрывает вкладку (в пустом воркспейсе — воркспейс); %7$@ возвращает её на место, агента — с разговором, а File › Recently Closed хранит остальные. У изменённых файлов точка на вкладке и на кнопке закрытия окна; %8$@ сохраняет.\n\nВ терминале ⌘F ищет текст в истории (⌘G / ⇧⌘G — следующий / предыдущий, ⌘E — выделенное). По правому щелчку доступны копирование, вставка и открытие терминала в новой панели. Перетащите файлы, чтобы вписать их пути; ⌘K очищает, %9$@ / %10$@ меняют размер текста.\nВ редакторе кода %11$@ выделяет слово под курсором или добавляет к выделению следующее вхождение."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## Die Mitte: Tabs und Teilungen\nDas **+** am Ende der Tabs eines Bereichs öffnet einen Agenten, ein Terminal, einen Browser oder was Erweiterungen hinzufügen; das Agentensymbol davor startet den Standardagenten (Settings › Agents) mit einem Klick. %@ öffnet ein neues Terminal entlang der langen Seite des Bereichs (rechts, in einem hohen Bereich darunter), %@ darunter. Um einen vorhandenen Tab zu bewegen, mit der rechten Maustaste auf seinen Titel klicken oder ihn an einen Rand oder in einen anderen Bereich ziehen. Trennlinien bleiben dort, wohin sie gezogen werden (View › Equalize Panes gleicht sie an); %@ wechseln zum Bereich auf dieser Seite. %@ lässt den aktiven Bereich die Fläche füllen und holt die anderen zurück. Agenten öffnen sich nebeneinander, jeder in einem eigenen Bereich (vier ergeben ein 2×2-Raster); Terminals und Dateien teilen sich einen weiteren Bereich. Die Taste rechts neben der Suche (%@; Rechtsklick blendet sie aus) zeigt sie stattdessen als Tabs in einem Bereich und wieder zurück; wird geteilt oder ein Tab in einen anderen Bereich gezogen, werden die Bereiche ab dann von Hand angeordnet.\n%@ schließt einen Tab (in einem leeren Arbeitsbereich den Arbeitsbereich); %@ holt ihn an seinen Platz zurück, einen Agenten mit seiner Unterhaltung, und File › Recently Closed listet den Rest. Bearbeitete Dateien zeigen einen Punkt in ihrem Tab und in der Schließtaste des Fensters; %@ sichert.\n\nIn einem Terminal sucht ⌘F Text im Verlauf (⌘G / ⇧⌘G nächster / vorheriger, ⌘E die Auswahl). Rechtsklick zum Kopieren, Einfügen und für neue Terminals in Teilungen. Dateien ablegen, um ihre Pfade einzutippen; ⌘K leert, %@ / %@ ändern die Textgröße.\nIm Code-Editor wählt %@ das Wort am Cursor aus oder fügt das nächste Vorkommen hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## El centro: pestañas y divisiones\nEl **+** al final de las pestañas de un panel abre un agente, un terminal, un navegador o lo que añadan las extensiones; el icono del agente que hay delante inicia el agente predeterminado (Settings › Agents) con un clic. %@ abre un terminal nuevo a lo largo del lado largo del panel (a la derecha, o debajo en un panel alto), %@ debajo. Para mover una pestaña, haz clic derecho en su título o arrástrala a un borde o a otro panel. Los divisores se quedan donde los arrastras (View › Equalize Panes los iguala); %@ pasan al panel de ese lado. %@ hace que el panel activo ocupe toda el área y recupera los demás. Los agentes se abren lado a lado, cada uno en su propio panel (cuatro forman una cuadrícula de 2×2); los terminales y los archivos comparten otro panel más. El botón a la derecha de la búsqueda (%@; el clic derecho lo oculta) los muestra como pestañas en un solo panel, y viceversa; dividir o arrastrar una pestaña a otro panel hace que a partir de entonces los paneles se organicen a mano.\n%@ cierra una pestaña (en un espacio de trabajo vacío, el espacio de trabajo); %@ la recupera en su sitio, un agente con su conversación, y File › Recently Closed lista el resto. Los archivos editados muestran un punto en su pestaña y en el botón de cerrar de la ventana; %@ guarda.\n\nEn un terminal, ⌘F busca texto en su historial (⌘G / ⇧⌘G siguiente / anterior, ⌘E la selección). Haz clic derecho para copiar, pegar y abrir terminales nuevos en divisiones. Suelta archivos para escribir sus rutas; ⌘K borra, %@ / %@ cambian el tamaño del texto.\nEn el editor de código, %@ selecciona la palabra del cursor o añade la siguiente coincidencia."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## 中央: タブと分割\nペインのタブの最後にある **+** で、エージェント、ターミナル、ブラウザ、または拡張機能が追加したものを開きます。その前のエージェントのアイコンをクリックすると、デフォルトのエージェント（Settings › Agents）を1クリックで起動します。%1$@でペインの長い辺に沿って（右に、縦長のペインでは下に）、%2$@で下に新しいターミナルを開きます。既存のタブを移動するには、タイトルを右クリックするか、端やほかのペインにドラッグします。区切りはドラッグした位置に留まります（View › Equalize Panesで均等にします）。%3$@でその方向のペインに移動します。%4$@でフォーカスのあるペインを領域全体に広げ、もう一度押すとほかのペインを戻します。エージェントはそれぞれ専用のペインに並んで開きます（4つで2×2のグリッド）。ターミナルとファイルはもう1つのペインを共有します。検索の右のボタン（%5$@。右クリックで非表示）で、それらを1つのペインのタブとして表示したり元に戻したりします。分割したりタブをほかのペインにドラッグしたりすると、以降はペインを手動で配置します。\n%6$@でタブを閉じます（空のワークスペースではワークスペースを閉じます）。%7$@で元の位置に戻し、エージェントは会話ごと戻ります。File › Recently Closedにはそれ以外が並びます。編集したファイルはタブとウインドウのクローズボタンに点が付きます。%8$@で保存します。\n\nターミナルでは⌘Fでスクロールバック内のテキストを検索します（⌘G / ⇧⌘Gで次 / 前、⌘Eで選択範囲）。右クリックでコピー、ペースト、分割での新規ターミナルを使えます。ファイルをドロップするとパスを入力します。⌘Kで消去、%9$@ / %10$@で文字サイズを変更します。\nコードエディタでは、%11$@でカーソル位置の単語を選択するか、次の一致箇所を追加します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## 中间区域：标签页与拆分\n窗格标签页末尾的 **+** 可打开智能体、终端、浏览器或扩展添加的内容；它前面的智能体图标可一键启动默认智能体（Settings › Agents）。%@ 沿窗格的长边打开新终端（在右侧，窄高的窗格则在下方），%@ 在下方打开。要移动现有标签页，请右键点按其标题，或将其拖到边缘或另一个窗格。分隔线会停在你拖到的位置（View › Equalize Panes 可使其均等）；%@ 移到该方向的窗格。%@ 让聚焦的窗格占满区域，再按一次恢复其他窗格。智能体并排打开，各占一个窗格（四个组成 2×2 网格）；终端和文件共用另一个窗格。搜索框右侧的按钮（%@；右键点按可隐藏）会将它们改为在一个窗格中以标签页显示，也可切换回来；拆分或将标签页拖到另一个窗格后，窗格从此由你手动排列。\n%@ 关闭标签页（在空工作区中则关闭工作区）；%@ 将其恢复到原位，智能体连同其对话一起恢复，File › Recently Closed 列出其余项目。已编辑的文件会在其标签页和窗口的关闭按钮上显示圆点；%@ 存储。\n\n在终端中，⌘F 在回滚内容中查找文本（⌘G / ⇧⌘G 下一个 / 上一个，⌘E 使用所选内容查找）。右键点按可拷贝、粘贴以及在拆分视图中新建终端。拖放文件可输入其路径；⌘K 清屏，%@ / %@ 更改文字大小。\n在代码编辑器中，%@ 选择光标处的单词或添加下一个匹配项。"
           }
         }
       }
@@ -152717,6 +153227,2216 @@
           "stringUnit": {
             "state": "translated",
             "value": "用户名"
+          }
+        }
+      }
+    },
+    "settings.json has an error. Kelp keeps your last good settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В settings.json ошибка. Kelp работает на последних исправных настройках."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json enthält einen Fehler. Kelp behält die letzten funktionierenden Einstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json tiene un error. Kelp mantiene tus últimos ajustes válidos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json にエラーがあります。Kelp は最後に正しく読めた設定を使い続けます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json 有错误。Kelp 继续使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "settings.json has an error on line %lld. Kelp keeps your last good settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В settings.json ошибка в строке %lld. Kelp работает на последних исправных настройках."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json enthält einen Fehler in Zeile %lld. Kelp behält die letzten funktionierenden Einstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json tiene un error en la línea %lld. Kelp mantiene tus últimos ajustes válidos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json の %lld 行目にエラーがあります。Kelp は最後に正しく読めた設定を使い続けます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings.json 第 %lld 行有错误。Kelp 继续使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "%@ isn’t a shortcut Kelp can read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — не сочетание клавиш, которое Kelp может прочитать."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist kein Tastenkürzel, das Kelp lesen kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no es un atajo que Kelp pueda leer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は Kelp が読み取れるショートカットではありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不是 Kelp 能识别的快捷键。"
+          }
+        }
+      }
+    },
+    "In light mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В светлом режиме"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im hellen Modus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo claro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライトモード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色模式下"
+          }
+        }
+      }
+    },
+    "In dark mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В тёмном режиме"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im dunklen Modus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo oscuro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダークモード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色模式下"
+          }
+        }
+      }
+    },
+    "%@ or %@, as macOS is": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ или %2$@ — как в macOS"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ oder %2$@, wie macOS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ o %2$@, como macOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSに合わせて%1$@または%2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 或 %2$@，跟随 macOS"
+          }
+        }
+      }
+    },
+    "The window, terminal and editor together. Match System switches with macOS between the light and dark themes picked under it; Ghostty keeps your Ghostty terminal colors.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно, терминал и редактор вместе. «Как в системе» переключает вместе с macOS светлую и тёмную темы, выбранные под ней; Ghostty оставляет цвета вашего терминала Ghostty."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fenster, Terminal und Editor zusammen. „Wie System“ wechselt mit macOS zwischen dem hellen und dem dunklen Thema, die darunter gewählt sind; Ghostty behält Ihre Ghostty-Terminalfarben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ventana, el terminal y el editor juntos. Como el sistema cambia con macOS entre los temas claro y oscuro elegidos debajo; Ghostty conserva los colores de tu terminal Ghostty."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウ、ターミナル、エディタをまとめて。「システムに合わせる」はmacOSに合わせて、その下で選んだライトとダークのテーマを切り替えます。GhosttyはGhosttyのターミナルの色を維持します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口、终端和编辑器一起。“跟随系统”会随 macOS 在其下方选定的浅色和深色主题之间切换；Ghostty 保留你的 Ghostty 终端颜色。"
+          }
+        }
+      }
+    },
+    "Editing %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правит %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitet %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editando %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を編集中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在编辑 %@"
+          }
+        }
+      }
+    },
+    "Editing %lld files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правит файлов: %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitet %lld Dateien"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editando %lld archivos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld個のファイルを編集中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在编辑 %lld 个文件"
+          }
+        }
+      }
+    },
+    "Writing %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишет %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibt %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribiendo %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を書き込み中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在写入 %@"
+          }
+        }
+      }
+    },
+    "Reading %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyendo %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を読み込み中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取 %@"
+          }
+        }
+      }
+    },
+    "Reading %lld files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает файлов: %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest %lld Dateien"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyendo %lld archivos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld個のファイルを読み込み中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取 %lld 个文件"
+          }
+        }
+      }
+    },
+    "Searching for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищет %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sucht nach %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を検索中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜索 %@"
+          }
+        }
+      }
+    },
+    "Collapse Other Projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свернуть другие проекты"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Projekte einklappen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraer los demás proyectos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのプロジェクトを折りたたむ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折叠其他项目"
+          }
+        }
+      }
+    },
+    "No tmux here: agents stop when the connection drops.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь нет tmux: агенты останавливаются, когда соединение обрывается."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier gibt es kein tmux: Agenten stoppen, wenn die Verbindung abbricht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí no hay tmux: los agentes se detienen cuando se corta la conexión."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここにはtmuxがありません：接続が切れるとエージェントは止まります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里没有 tmux：连接断开时智能体会停止。"
+          }
+        }
+      }
+    },
+    "Open Pull Request #%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть pull request #%lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request #%lld öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir pull request #%lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プルリクエスト #%lld を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开拉取请求 #%lld"
+          }
+        }
+      }
+    },
+    "Open Project “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть проект «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt „%@“ öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el proyecto «%@»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト「%@」を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开项目“%@”"
+          }
+        }
+      }
+    },
+    "Add Project “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить проект «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt „%@“ hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir el proyecto «%@»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト「%@」を追加"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加项目“%@”"
+          }
+        }
+      }
+    },
+    "Open “%@” over SSH…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «%@» по SSH…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ über SSH öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir «%@» por SSH…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」をSSHで開く…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 SSH 打开“%@”…"
+          }
+        }
+      }
+    },
+    "as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "как %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "als %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "como %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@として"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 %@ 身份"
+          }
+        }
+      }
+    },
+    "Copy Debug Info": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать отладочные сведения"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug-Infos kopieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar información de depuración"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバッグ情報をコピー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝调试信息"
+          }
+        }
+      }
+    },
+    "Debug info copied": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отладочные сведения скопированы"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug-Infos kopiert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Información de depuración copiada"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバッグ情報をコピーしました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调试信息已拷贝"
+          }
+        }
+      }
+    },
+    "Reset Terminal": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить терминал"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer terminal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターミナルをリセット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置终端"
+          }
+        }
+      }
+    },
+    "Reported by %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщает %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeldet von %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informado por %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ が報告"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 %@ 报告"
+          }
+        }
+      }
+    },
+    "Exited with code %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершена с кодом %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beendet mit Code %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminó con el código %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了コード%lldで終了"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以退出码 %lld 结束"
+          }
+        }
+      }
+    },
+    "Crashed: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбой: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgestürzt: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se bloqueó: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クラッシュ：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "崩溃：%@"
+          }
+        }
+      }
+    },
+    "segmentation fault": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка сегментации"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherzugriffsfehler"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "violación de segmento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セグメンテーション違反"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "段错误"
+          }
+        }
+      }
+    },
+    "bus error": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка шины"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busfehler"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error de bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バスエラー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总线错误"
+          }
+        }
+      }
+    },
+    "illegal hardware instruction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "недопустимая инструкция"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ungültiger Maschinenbefehl"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "instrucción de hardware no válida"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不正なハードウェア命令"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非法硬件指令"
+          }
+        }
+      }
+    },
+    "abort": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "аварийное завершение"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbruch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abortado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "異常終了"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中止"
+          }
+        }
+      }
+    },
+    "floating point exception": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка вычислений с плавающей точкой"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleitkommafehler"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "excepción de coma flotante"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浮動小数点例外"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浮点异常"
+          }
+        }
+      }
+    },
+    "trace trap": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ловушка трассировки"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace-Trap"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trampa de traza"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーストラップ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟踪陷阱"
+          }
+        }
+      }
+    },
+    "Ended (session)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершена"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结束"
+          }
+        }
+      }
+    },
+    "Stopped (session)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлена"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestoppt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detenido"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止済み"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        }
+      }
+    },
+    "Kelp’s service is older than the app: restart it to use this.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служба Kelp старее приложения: перезапустите её, чтобы этим воспользоваться."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst von Kelp ist älter als die App: Zum Verwenden neu starten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio de Kelp es más antiguo que la app: reinícialo para usar esto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpのサービスがアプリより古いバージョンです。使うには再起動してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 的服务比应用旧：重新启动它以使用此功能。"
+          }
+        }
+      }
+    },
+    "Connected now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас на связи"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt verbunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado ahora"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已连接"
+          }
+        }
+      }
+    },
+    "Last used %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний раз %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt verwendet %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usado por última vez %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最終使用：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次使用：%@"
+          }
+        }
+      }
+    },
+    "This code has expired.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок действия кода истёк."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Code ist abgelaufen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este código ha caducado."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このコードは期限切れです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此代码已过期。"
+          }
+        }
+      }
+    },
+    "A phone can’t pair with it any more.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон больше не сможет с ним подключиться."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Telefon kann damit nicht mehr gekoppelt werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya no sirve para vincular un teléfono."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このコードではスマートフォンをペアリングできません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机无法再用它配对。"
+          }
+        }
+      }
+    },
+    "“%@” paired with this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» подключён к этому Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist mit diesem Mac gekoppelt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» se vinculó con este Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”がこのMacとペアリングされました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已与这台 Mac 配对。"
+          }
+        }
+      }
+    },
+    "Kelp is up to date: %@ is the newest.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У вас последняя версия Kelp: %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp ist aktuell: %@ ist die neueste Version."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp está al día: %@ es la más reciente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpは最新です：%@が最新バージョンです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 已是最新：%@ 是最新版本。"
+          }
+        }
+      }
+    },
+    "Kelp %@ is downloading. The pill says when it’s ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ загружается. Капсула над боковой панелью скажет, когда она будет готова."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ wird geladen. Die Kapsel sagt, wann es bereit ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ se está descargando. La cápsula avisará cuando esté lista."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@をダウンロードしています。準備ができたらピルでお知らせします。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 Kelp %@。准备好后，胶囊会提示你。"
+          }
+        }
+      }
+    },
+    "Couldn’t check for updates: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить обновления: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Updates suchen fehlgeschlagen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo buscar actualizaciones: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップデートを確認できませんでした：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法检查更新：%@"
+          }
+        }
+      }
+    },
+    "Open the link in %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть ссылку в %@?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Link in %@ öffnen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Abrir el enlace en %@?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクを%@で開きますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要在“%@”中打开链接吗？"
+          }
+        }
+      }
+    },
+    "Always open %@:// links": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда открывать ссылки %@://"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@://-Links immer öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir siempre los enlaces %@://"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@:// のリンクを常に開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终打开 %@:// 链接"
+          }
+        }
+      }
+    },
+    "Links that open other apps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылки, открывающие другие приложения"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links, die andere Apps öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlaces que abren otras apps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのアプリを開くリンク"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开其他应用的链接"
+          }
+        }
+      }
+    },
+    "Opens in %@ without asking": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывается в %@ без вопроса"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet ohne Nachfrage in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abre en %@ sin preguntar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認せずに%@で開きます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不经询问在“%@”中打开"
+          }
+        }
+      }
+    },
+    "Switch to Dark Appearance": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить на тёмное оформление"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum dunklen Erscheinungsbild wechseln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar a apariencia oscura"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダーク外観に切り替える"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到深色外观"
+          }
+        }
+      }
+    },
+    "Switch to Light Appearance": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить на светлое оформление"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum hellen Erscheinungsbild wechseln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar a apariencia clara"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライト外観に切り替える"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到浅色外观"
+          }
+        }
+      }
+    },
+    "Until you switch back; Match System stays chosen": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не переключите обратно; «Как в системе» остаётся выбранным"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis Sie zurückwechseln; „Wie System“ bleibt ausgewählt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta que vuelvas a cambiar; «Como el sistema» sigue elegido"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元に戻すまで。「システムに合わせる」は選択されたままです"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直到你切换回来；仍选择“跟随系统”"
+          }
+        }
+      }
+    },
+    "Insert File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить файл…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei einfügen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insertar archivo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを挿入…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插入文件…"
+          }
+        }
+      }
+    },
+    "Its path goes into “%@”, as a drop does": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путь попадёт в «%@», как при перетаскивании"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Pfad geht in „%@“, wie beim Ablegen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su ruta va a «%@», como al soltar un archivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドロップと同じく、パスを「%@」に入力します"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路径会输入到“%@”，与拖放相同"
+          }
+        }
+      }
+    },
+    "Open Kelp at login": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать Kelp при входе"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp bei der Anmeldung öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Kelp al iniciar sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン時にKelpを開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录时打开 Kelp"
+          }
+        }
+      }
+    },
+    "After a restart, banners and the Dock say at once when an agent needs you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После перезагрузки баннеры и Dock сразу скажут, когда агенту нужны вы."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einem Neustart melden Banner und Dock sofort, wenn ein Agent Sie braucht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras reiniciar, los avisos y el Dock dicen al momento cuándo un agente te necesita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再起動後も、エージェントが対応を求めるとすぐにバナーとDockで知らせます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启后，智能体需要你时，横幅和程序坞会立即提示。"
+          }
+        }
+      }
+    },
+    "Full Disk Access": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полный доступ к диску"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenvollzugriff"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceso total al disco"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フルディスクアクセス"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全磁盘访问权限"
+          }
+        }
+      }
+    },
+    "If %@ isn’t in the list, add it with +.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если %@ нет в списке, добавьте его кнопкой +."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn %@ nicht in der Liste ist, fügen Sie es mit + hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si %@ no está en la lista, añádelo con +."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@がリストにない場合は、+で追加します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果列表中没有 %@，请用 + 添加。"
+          }
+        }
+      }
+    },
+    "Login Items didn’t take the change: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Объекты входа» не приняли изменение: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Anmeldeobjekte“ hat die Änderung nicht übernommen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ítems de inicio no aceptó el cambio: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン項目に変更を反映できませんでした: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“登录项”未接受此更改：%@"
+          }
+        }
+      }
+    },
+    "Off for %@: its terminals can’t open folders macOS protects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключено для %@: его терминалы не могут открыть папки, которые защищает macOS."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus für %@: Seine Terminals können von macOS geschützte Ordner nicht öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado para %@: sus terminales no pueden abrir las carpetas que protege macOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ではオフ：そのターミナルはmacOSが保護するフォルダを開けません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未开启：其终端无法打开 macOS 保护的文件夹。"
+          }
+        }
+      }
+    },
+    "Open Full Disk Access": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «Полный доступ к диску»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Festplattenvollzugriff“ öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Acceso total al disco"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フルディスクアクセスを開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“完全磁盘访问权限”"
+          }
+        }
+      }
+    },
+    "Waiting for your approval in Login Items.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт вашего разрешения в «Объектах входа»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf Ihre Genehmigung in „Anmeldeobjekte“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando tu aprobación en Ítems de inicio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ログイン項目」での承認を待っています。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待你在“登录项”中批准。"
+          }
+        }
+      }
+    },
+    "Can’t reach %@: %@. Trying again in %lld s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся подключиться к %1$@: %2$@. Новая попытка через %3$lld с."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ nicht erreichbar: %2$@. Neuer Versuch in %3$lld s."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede conectar con %1$@: %2$@. Se reintentará en %3$lld s."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@に接続できません: %2$@。%3$lld秒後に再試行します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 %1$@：%2$@。%3$lld 秒后重试。"
+          }
+        }
+      }
+    },
+    "Connection lost. Trying again in %lld s.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединение потеряно. Новая попытка через %lld с."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung verloren. Neuer Versuch in %lld s."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexión perdida. Se reintentará en %lld s."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続が切れました。%lld秒後に再試行します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接已断开。%lld 秒后重试。"
+          }
+        }
+      }
+    },
+    "Copying %@ from %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копирование %1$@ с %2$@…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wird von %2$@ kopiert …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiando %1$@ desde %2$@…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@から%1$@をコピー中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从 %2$@ 拷贝 %1$@…"
+          }
+        }
+      }
+    },
+    "New Terminal Beside": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый терминал рядом"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Terminal daneben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo terminal al lado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隣に新規ターミナル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在旁边新建终端"
+          }
+        }
+      }
+    },
+    "%@ opens read only: it’s a copy of the file on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ открыт только для чтения: это копия файла с %2$@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wird schreibgeschützt geöffnet: Es ist eine Kopie der Datei auf %2$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ se abre solo para leer: es una copia del archivo de %2$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ は読み取り専用で開きます：%2$@ にあるファイルのコピーです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 以只读方式打开：它是 %2$@ 上文件的副本。"
           }
         }
       }

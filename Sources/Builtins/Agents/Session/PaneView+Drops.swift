@@ -1,4 +1,6 @@
 import AppKit
+import Core
+import DesignKit
 import KelpKit
 import TerminalKit
 
@@ -13,6 +15,7 @@ extension PaneView {
     override func draggingEnded(_ sender: NSDraggingInfo) { dropHint.hide() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let pb = sender.draggingPasteboard
+        if pasteFiles(pb) { return true }
         var paths = (pb.readObjects(forClasses: [NSURL.self]) as? [URL])?.map { TerminalPaths.onHost($0.path) } ?? []
         if paths.isEmpty, let png = TerminalPaste.savedImage(pb) { paths = [png] }
         if paths.isEmpty, let text = pb.string(forType: .string) {
@@ -23,5 +26,77 @@ extension PaneView {
         insert(TerminalPaste.paths(paths))
         focus()
         return true
+    }
+
+    /// ⌘V in a session on a host, for files or an image (`pasteFiles`); the terminal pastes everything else itself.
+    /// Limit: Edit › Paste clicked with the mouse goes to the terminal, which types an image's path on this Mac.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if Self.isPaste(event), let ghostty, window?.firstResponder === ghostty, pasteFiles(.general) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// ⌘V: the key's letter, or the key where V is when the layout puts no Latin letter there (Russian's "м").
+    static func isPaste(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+            return false
+        }
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        return key == "v" || (!key.allSatisfy(\.isASCII) && event.keyCode == 9)
+    }
+
+    /// The right-click menu's Paste: files and an image as `pasteFiles` takes them, the rest as the terminal pastes.
+    @objc func pasteHere(_ sender: Any?) {
+        if !pasteFiles(.general) { ghostty?.paste(sender) }
+    }
+
+    /// In a session whose project is on a host, types the files or the image on the pasteboard by their paths there,
+    /// once they are copied (`HostDrop`). Returns false for a session on this Mac, and for text, which goes as it is.
+    func pasteFiles(_ pb: NSPasteboard) -> Bool {
+        guard let session = app.session(sessionId), TerminalPaths.host(session.cwd) != nil else { return false }
+        let files = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if !files.isEmpty {
+            typeOnHost(files.map(\.path))
+            return true
+        }
+        guard pb.string(forType: .string) == nil, let image = HostDrop.savedImage(pb) else { return false }
+        typeOnHost([image])
+        return true
+    }
+
+    /// Types `paths` once the files from this Mac are on the host.
+    private func typeOnHost(_ paths: [String]) {
+        Task { [weak self] in await self?.insertFiles(paths) }
+    }
+
+    /// Insert File…: the file picker, as a sheet, which takes several files. A test sets `choose`, so no panel shows.
+    static var choose: @MainActor (NSWindow?) async -> [URL] = { window in
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        return await runSheet(panel, on: window) == .OK ? panel.urls : []
+    }
+
+    /// Insert File…: the files chosen in the picker go in as a drop of them does. Returns what was typed.
+    @discardableResult func insertFile() async -> String? {
+        let urls = await Self.choose(window)
+        guard !urls.isEmpty else { return nil }
+        return await insertFiles(urls.map(\.path))
+    }
+
+    /// Types files' paths as a drop of them does: here as they are (a remote project's by their paths there), and in a
+    /// session on a host once the files from this Mac are copied there (`HostDrop`). Returns what was typed, nil when a
+    /// copy failed (the call's banner says why).
+    @discardableResult func insertFiles(_ paths: [String]) async -> String? {
+        let onHost = app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false
+        let text =
+            onHost
+            ? await HostDrop.typed(paths) { [app, sessionId] in
+                await app.call(HostPaste(sessionId: sessionId, paths: $0))
+            }
+            : TerminalPaste.paths(paths.map(TerminalPaths.onHost))
+        guard let text else { return nil }
+        insert(text)
+        focus()
+        return text
     }
 }

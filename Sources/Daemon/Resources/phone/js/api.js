@@ -4,17 +4,19 @@ import { markdown } from './md.js';
 
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
-/** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text). */
+/** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
+    A question may list `choices`, the labels of its answers, one of which `choose` takes. */
 export function agentFrom(raw) {
+  const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: raw.ask.kind === 'permission' && typeof raw.ask.id === 'string' && raw.ask.id ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id }
+    ? { kind: raw.ask.kind === 'permission' && typeof raw.ask.id === 'string' && raw.ask.id ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices }
     : null;
   return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
     asked, {role: "did", text} what the agent did, in a line, {role: "agent", text} what it said. The page then shows
-    those; without them, `lastReply` alone. */
+    those; without them, `lastReply` alone; with neither, `unreadable: true` says Kelp can't read this agent's. */
 
 /** lastReply as DOM nodes. Plain text reads fine through the Markdown parser; swap it here if a format flag arrives. */
 export const replyNodes = text => markdown(text ?? '');
@@ -88,15 +90,16 @@ function send(phone, n, method, path, body, signal) {
 async function request(phone, method, path, body, signal) {
   if (!phone) throw { status: 401, message: '' };
   const n = stamp();
-  let status, data;
+  let status, data, reached = false;   // reached: the page's own address answered (the Mac, or a relay for it)
   try {
     const res = await send(phone, n, method, path, body, signal);
+    reached = true;
     if (res.ok) ({ status, body: data } = await unseal(phone.key, 'r' + n, (await res.json()).box));
     else status = res.status;
   } catch {
-    throw { status: 0, message: '' };
+    throw { status: 0, message: '', reached };
   }
-  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: data?.error ?? '' };
+  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: data?.error ?? '', reached };
   return data ?? null;
 }
 
@@ -182,6 +185,15 @@ export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, se
 export const choose = (agent, answer, question, questionId) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId });
 export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
+/** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64. */
+export const photoPart = 48 << 10;
+export async function photo(agent, bytes) {
+  const upload = encode(crypto.getRandomValues(new Uint8Array(9))), parts = Math.ceil(bytes.length / photoPart);
+  for (let part = 0; part < parts; part++) {
+    const data = encode(bytes.subarray(part * photoPart, (part + 1) * photoPart));
+    await api('POST', `agents/${id(agent)}/photo`, { upload, part, parts, data });
+  }
+}
 /** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);
 /** `GET agents` may also carry `projects` [{id, name, icon, color?}], every project of the Mac, the ones with no agent too,
@@ -212,7 +224,7 @@ export function events() {
     const phone = me;
     if (!phone) throw { status: 401 };
     const n = stamp(), res = await send(phone, n, 'GET', 'events', undefined, stop.signal);
-    if (!res.ok || !res.body) throw { status: res.status };
+    if (!res.ok || !res.body) throw { status: res.status, reached: true };
     stream.onopen?.(stop.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     for (let lines = '', i = 0; ;) {

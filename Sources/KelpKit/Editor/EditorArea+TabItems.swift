@@ -18,13 +18,51 @@ extension EditorArea {
         }
         var item = item
         if !session.isTerminal { item.card = .agent(session.id) }   // an agent's tab shows the sidebar's card; a terminal keeps its tooltip
+        item.muted = Mutes.isMuted(session, in: app)
         let runs = app.extensions.all.runs
         if let look = runs?.look(session) {
             item.icon = look.icon
             item.run = look.glow
         }
+        if session.isTerminal { item.folder = terminalFolders[session.id] }
         if let port = runs?.port(session) { item.title += " · :\(port)" }
         return item
+    }
+
+    /// The folder each terminal of this window adds to its name (`folders`), by session.
+    var terminalFolders: [String: String] {
+        let runs = app.extensions.all.runs
+        let terminals = layout.allTabs.compactMap { tab in
+            TabURI.scheme(tab.uri) == "session" ? app.session(TabURI.body(tab.uri)) : nil
+        }
+        return Self.folders(terminals.filter(\.isTerminal)) { runs?.port($0) }
+    }
+
+    /// Tells apart terminals that read the same in the window (two "npm run dev" in a monorepo): while another reads
+    /// the same, each adds the folder its shell ran the command in, from its last part up until they differ
+    /// ("apps/web", "examples/web"), as namesake files add theirs. Only a name that is the running command does: one
+    /// set by hand stays as it is, and terminals that run it in one folder add nothing. By session; `port` is what the
+    /// tab adds after the name.
+    static func folders(_ terminals: [Session], port: (Session) -> Int? = { _ in nil }) -> [String: String] {
+        var out: [String: String] = [:]
+        for same in Dictionary(grouping: terminals, by: { "\($0.title) \(port($0) ?? 0)" }).values where same.count > 1
+        {
+            let dirs = same.map(commandFolder)
+            guard Set(dirs).count > 1 else { continue }
+            let named = zip(same, dirs).compactMap { session, dir in dir.map { (session.id, $0) } }
+            for (id, tail) in zip(named.map(\.0), tails(named.map(\.1))) { out[id] = tail }
+        }
+        return out
+    }
+
+    /// The folder the shell ran the command in that names the terminal (`Session.shellCommand`); nil for a name set by
+    /// hand, or one that isn't that command.
+    private static func commandFolder(_ session: Session) -> String? {
+        guard !session.titleManual, let command = session.shellCommand,
+            command.line.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces)
+                == session.title
+        else { return nil }
+        return command.dir
     }
 
     /// Gives a tab an agent drives (a page, `TabProvider.driven`) the agent's logo as its icon, the agent's card under
@@ -43,20 +81,39 @@ extension EditorArea {
         return item
     }
 
-    /// Tells apart the tabs of two files with one name (README.md twice): each such tab adds its folder,
-    /// "README.md — docs", as Xcode does.
+    /// Tells apart the tabs of two files with one name (README.md twice): each such tab adds its folder, from its last
+    /// part up until they differ, "index.ts — src/auth" and "index.ts — test/auth", as Xcode does. A copy of a host's
+    /// file names the host instead, "error.log — devbox", so nobody takes it for the host's file.
     static func disambiguated(_ items: [TabStrip.Item], _ tabs: [TabRef]) -> [TabStrip.Item] {
         let paths = tabs.map { TabURI.scheme($0.uri) == "file" ? TabURI.filePath($0.uri).path as NSString : nil }
-        let names = paths.map { $0?.lastPathComponent }
         return zip(items, paths).map { item, path in
+            if let host = path.flatMap({ RemoteHost.copied($0 as String) }) {
+                var item = item
+                item.folder = host
+                return item
+            }
             // A tab named otherwise (an agent's page by its title) is told apart by that name already.
-            guard let path, item.title == path.lastPathComponent,
-                names.filter({ $0 == path.lastPathComponent }).count > 1
+            let dirs = paths.compactMap { $0?.lastPathComponent == path?.lastPathComponent ? $0 : nil }
+                .map(\.deletingLastPathComponent)
+            guard let path, item.title == path.lastPathComponent, dirs.count > 1,
+                let mine = dirs.firstIndex(of: path.deletingLastPathComponent)
             else { return item }
             var item = item
-            item.title = path.lastPathComponent + " — " + (path.deletingLastPathComponent as NSString).lastPathComponent
-            item.keepsEnd = true
+            item.folder = tails(dirs)[mine]
             return item
+        }
+    }
+
+    /// The end of each folder that tells it apart from the others: its last part, and the parts before it until no
+    /// other folder ends the same way ("apps/web" and "examples/web"). A folder in the home folder reads from "~".
+    static func tails(_ dirs: [String]) -> [String] {
+        let parts = dirs.map { ($0 as NSString).abbreviatingWithTildeInPath.split(separator: "/") }
+        return parts.map { mine in
+            var k = 1
+            while k < mine.count, parts.contains(where: { $0 != mine && $0.suffix(k).elementsEqual(mine.suffix(k)) }) {
+                k += 1
+            }
+            return mine.isEmpty ? "/" : mine.suffix(k).joined(separator: "/")
         }
     }
 

@@ -77,7 +77,7 @@ extension Sessions {
         wakeTries.withLock { $0 += 1 }
         guard var rec = try store.session(id) else { throw RPCError.noSession(id) }
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
-        rec.exitCode = nil
+        (rec.exitCode, rec.lastReport) = (nil, nil)
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
         let argv = setup.resumeArgv(rec, manifest)
         rec.argv = argv   // the conversation it found is this session's from now on

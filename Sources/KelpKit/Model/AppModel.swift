@@ -250,6 +250,7 @@ package final class AppModel {
             },
             commands: reg.all.commands.map { ShownUI.Item(id: $0.id, title: $0.title) },
             panels: reg.all.panels.map { ShownUI.Item(id: $0.id, title: $0.title) }, away: away ? true : nil)
+        declare(reg)
         guard state != published else { return }
         published = state
         // This is a call, not a notification, though it is still applied in order. A daemon that isn't this app's own
@@ -264,6 +265,16 @@ package final class AppModel {
         }
     }
     @ObservationIgnored private var publishRefused = false
+
+    /// Tells the daemon the settings the extensions declare and what each holds, when that changed, so `kelp settings
+    /// set` of a misspelt key or a value of the wrong kind is refused.
+    private func declare(_ reg: ExtensionRegistry) {
+        let kinds = reg.specs.mapValues(\.kind)
+        guard kinds != declared else { return }
+        declared = kinds
+        Task { _ = await quiet(SettingsDeclare(kinds: kinds)) }
+    }
+    @ObservationIgnored private var declared: [String: SettingKind]?
 
     /// Waits up to ~5 s for the first connection (and the lists it brings), for things asked for at launch.
     func waitForConnection() async {
@@ -305,6 +316,7 @@ package final class AppModel {
             if connections > 1 || extensions.loadedWithoutState || switched { extensions.reload() }
         }
         published = nil
+        declared = nil
         publishRefused = false   // a new daemon hasn't refused anything yet
         publishUIState()
         tellWatches(connection)   // tells what the views watch that this connection hasn't heard (all of it, if new)
@@ -448,6 +460,7 @@ package final class AppModel {
             if old != session { upsert(session) }   // the views follow `sessions`
             notifier?.statusChanged(session, old)
             notifier?.commandEnded(session, old)
+            notifier?.programTold(session, old)
             workbench.noteTurn(session, was: old)
             if old?.status != session.status { arrangement.followParked(session) }
         case let repo as Repo: record(repo, in: \.repos)
@@ -465,6 +478,7 @@ package final class AppModel {
                         localized: "“\(landed.name)” is in \(landed.base) now: its folder and branch were removed."))
         case let clone as CloneEvent: CloneSheet.cloneProgress(id: clone.id, line: clone.line)
         case let change as SettingsEvent: settings.received(change.settings)
+        case let problem as SettingsProblemEvent: settings.heard(problem)
         case let request as UIEvent: UIRequests(self).handle(request)
         default:
             if extensions.all.events.contains(where: { $0(event) }) { return }
@@ -505,9 +519,16 @@ package final class AppModel {
     /// Calls a daemon method and shows an error as a banner, never a blocking alert. It takes only typed methods, so a
     /// renamed field fails to compile.
     @discardableResult
-    package func call<M: RPCMethod>(_ method: M) async -> M.Result? { Self.banner(await tryCall(method)) }
-    private static func banner<T>(_ result: (value: T?, error: String?)) -> T? {
-        if let error = result.error { Banner.show(error, style: .error) }
+    package func call<M: RPCMethod>(_ method: M) async -> M.Result? {
+        let result = await tryCall(method)
+        if let error = result.error {
+            // The service from before an update ("Later") doesn't know this call yet: restarting it is the way out.
+            let restart: (title: String, run: @MainActor @Sendable () -> Void) = (
+                String(localized: "Restart Service"),
+                { [weak self] in self?.extensions.run("workbench.restartService") }
+            )
+            Banner.show(error, style: .error, action: error == Self.olderService ? restart : nil)
+        }
         return result.value
     }
 
@@ -524,8 +545,12 @@ package final class AppModel {
         return try await client.call(method)
     }
     package static func message(_ error: Error) -> String {
-        (error as? RPCError)?.message ?? error.localizedDescription
+        guard let rpc = error as? RPCError else { return error.localizedDescription }
+        return rpc.code == RPCError.methodNotFound.code ? olderService : rpc.message
     }
+    /// What a call the background service doesn't know says. After "Later" on an update, the service still running is
+    /// the one from before it.
+    static let olderService = String(localized: "Kelp’s service is older than the app: restart it to use this.")
 
     /// Whether the terminal was on screen as its long command ended, with someone at the Mac and Kelp in front: they
     /// saw it end, and the daemon is told it was read. `seen` stands for the sessions looked at now.

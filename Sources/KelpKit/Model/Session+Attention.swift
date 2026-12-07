@@ -4,9 +4,10 @@ import DesignKit
 
 extension Session {
     /// The status the session's mark shows. A terminal or a command (not an agent) shows as working while a program
-    /// in it reports how far it got, and a terminal shows its long command (`commandMark`).
+    /// in it reports how far it got, a terminal shows its long command (`commandMark`), and an ended session the done
+    /// or failed its program reported last (`lastReport`).
     package var markStatus: AgentStatus {
-        progress != nil && !isAgent ? .working : commandMark ?? status
+        progress != nil && !isAgent ? .working : commandMark ?? lastReport ?? status
     }
     /// What a terminal's long command shows on its tab while the shell runs: working, done or failed.
     var commandMark: AgentStatus? {
@@ -32,6 +33,27 @@ extension Session {
         if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
         return shown == .working ? progress.map { "\(shown.words) · \($0) %" } ?? shown.words : shown.words
     }
+    /// What a working agent's tool does now, in words ("Editing callback.ts", "Reading 3 files"), from its hooks. nil
+    /// when they don't say, while its turn is over and it waits for a command, and when the words would repeat the
+    /// title.
+    var stepWords: String? {
+        guard let step, status == .working, !waitsForCommand else { return nil }
+        let files = (step.files ?? 1) > 1 ? step.files : nil
+        let words =
+            switch step.doing {
+            case .running: String(localized: "Running \(step.what)")
+            case .editing:
+                files.map { String(localized: "Editing \($0) files") } ?? String(localized: "Editing \(step.what)")
+            case .writing: String(localized: "Writing \(step.what)")
+            case .reading:
+                files.map { String(localized: "Reading \($0) files") } ?? String(localized: "Reading \(step.what)")
+            case .searching: String(localized: "Searching for \(step.what)")
+            }
+        let title = displayTitle.lowercased()
+        return [words, step.what].contains { $0.lowercased() == title } ? nil : words
+    }
+    /// "Reported by codex": the program that says itself how the session is doing (`reportedBy`), on its hover card.
+    var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.
     package var workingElsewhere: String? {
         guard let dir = workDir else { return nil }
@@ -97,9 +119,9 @@ extension Session {
     /// Returns the second line on an agent's row, or nil for none. It is "Limit: resets 3:40 PM" when a plan limit
     /// stopped the agent. For an agent that needs you, it is what the agent wants in its own words (its summary), such
     /// as "Asks: may I run npm test?" or "Failed: rate limit until 14:00". With `always`, every agent says what it is
-    /// working on.
+    /// working on: the step its tool takes when its hooks say (`stepWords`), else its status.
     @MainActor func askLine(mode: String, plans: PlanWords? = nil) -> (prefix: (String, NSColor)?, text: String)? {
-        let st = shownStatus, text = summary.isEmpty ? statusWords : summary
+        let st = shownStatus, text = summary.isEmpty ? (st == .working ? stepWords : nil) ?? statusWords : summary
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil

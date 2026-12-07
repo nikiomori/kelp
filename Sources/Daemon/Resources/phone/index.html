@@ -70,6 +70,7 @@
   <p id="offline" class="strip warn" role="status" hidden>
     <svg aria-hidden="true"><use href="/icons/marks.svg#warn"/></svg>
     <span id="offline-text"></span>
+    <button id="offline-retry" type="button"></button>
   </p>
   <p id="home-hint" class="strip" hidden>
     <svg aria-hidden="true"><use href="/icons/marks.svg#bell"/></svg>
@@ -110,8 +111,11 @@
       <article id="a-reply"></article>
       <!-- What it asks you, as the last line of the terminal: answered in the prompt below. -->
       <p id="a-question" hidden><span aria-hidden="true">?</span><span id="a-question-text"></span></p>
+      <div id="a-choices" hidden></div>
       <p id="a-ended" class="dim" hidden></p>
     </div>
+    <!-- New turns below the place the reader scrolled up to; a tap goes down to them. -->
+    <button id="a-new" class="glass" type="button" hidden></button>
     <div id="dock">
     <!-- What it runs now, and for how long. -->
     <p id="a-live" class="glass" hidden>
@@ -120,7 +124,7 @@
     </p>
     <section id="a-ask" class="glass" hidden>
       <p id="a-ask-lead"></p>
-      <code id="a-ask-text"></code>
+      <div class="code"><code id="a-ask-text"></code><button id="a-ask-copy" class="copy" type="button" hidden></button></div>
       <div id="a-ask-buttons" class="answer">
         <button id="a-deny" type="button"></button>
         <button id="a-allow" type="button" class="primary"></button>
@@ -136,6 +140,11 @@
         <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg><span id="answer-lead-text"></span>
       </p>
       <form id="send-form" class="glass">
+        <!-- Library, Camera and Files, as iOS offers them for a picture. -->
+        <button id="photo" type="button">
+          <svg aria-hidden="true"><use href="/icons/marks.svg#photo"/></svg>
+        </button>
+        <input id="photo-file" type="file" accept="image/*" hidden>
         <textarea id="text" rows="1" enterkeyhint="enter" autocapitalize="sentences" placeholder=" "></textarea>
         <button id="send" type="submit" class="primary">
           <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>

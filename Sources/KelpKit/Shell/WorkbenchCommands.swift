@@ -15,7 +15,8 @@ extension Builtins {
         var contributions = Contributions()
         contributions.commands = [
             CommandSpec(id: "workbench.openSettings", title: "Settings…", key: "cmd+,") { args in
-                SettingsWindow.show(app, section: args["section"]?.string, group: args["group"]?.string)
+                SettingsWindow.show(
+                    app, section: args["section"]?.string, group: args["group"]?.string, row: args["row"]?.string)
             },
             cmd("workbench.openExtensions", "Extensions…") { SettingsWindow.show(app, section: "extensions") },
             cmd("workbench.restartService", "Restart Background Service…") { restartService(app) },
@@ -64,9 +65,12 @@ extension Builtins {
             ) { _ in
                 Banner.dismissTop()
             },
-            cmd("view.biggerText", "Bigger Text", "cmd+plus") { zoomText(app, 1) },
-            cmd("view.smallerText", "Smaller Text", "cmd+-") { zoomText(app, -1) },
-            cmd("view.defaultTextSize", "Default Text Size") { zoomText(app, nil) },
+            cmd("view.biggerText", "Bigger Text", "cmd+plus", keywords: ["zoom in", "font size"]) { zoomText(app, 1) },
+            cmd("view.smallerText", "Smaller Text", "cmd+-", keywords: ["zoom out", "font size"]) { zoomText(app, -1) },
+            cmd("view.defaultTextSize", "Default Text Size", keywords: ["zoom reset", "font size"]) {
+                zoomText(app, nil)
+            },
+            switchAppearance(app),
             cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") { editor(app)?.toggleZoom() },
             cmd("view.equalizePanes", "Equalize Panes") { editor(app)?.equalizePanes() },
             cmd("view.nextPane", "Next Pane", "cmd+]") { editor(app)?.focusGroup(1) },
@@ -90,7 +94,9 @@ extension Builtins {
                     area.closeFocusedTab()
                 }
             },
-            cmd("editor.reopenTab", "Reopen Closed Tab", "shift+cmd+t") { app.workbench.reopenClosedTab() },
+            cmd("editor.reopenTab", "Reopen Closed Tab", "shift+cmd+t", keywords: ["undo close", "last tab"]) {
+                WorkspaceActions(app).reopenClosed()
+            },
             cmd("workspace.new", "New Chat", "cmd+n") { app.workbench.newChat() },
             cmd("workspace.newChatInGroup", "New Chat in New Group") { app.workbench.newChatInGroup() },
             cmd("workspace.newGroup", "New Group", "shift+cmd+n") { app.workbench.newGroup() },
@@ -119,7 +125,8 @@ extension Builtins {
             },
             cmd("help.extensionGuide", "Writing Extensions") {
                 app.workbench.open(TabURI.file(ExtensionRegistry.userDir.appendingPathComponent("EXTENSIONS.md").path))
-            }
+            },
+            cmd("help.copyDebugInfo", "Copy Debug Info") { DebugInfo.copy(app) }
         ]
         contributions.commands += frontCommands(app)
         // Like VS Code's openEditorAtIndex1…9: one id per number, so each can be rebound.
@@ -162,6 +169,7 @@ extension Builtins {
                 id: "agents.markUnread", title: "Mark Chat as Unread", target: { chatInFront(app) },
                 when: { !$0.unread }
             ) { agents.markUnread($0.id) },
+            muteTab(app),
             .front(id: "agents.restart", title: "Restart Agent", target: { chatInFront(app) }) {
                 agents.restart($0.id)
             },
@@ -204,13 +212,28 @@ extension Builtins {
         return tabs.isEmpty ? nil : tabs
     }
 
-    /// The chat whose tab has the focus on the screen in front. It is nil on a terminal, a file or a page, and while no
-    /// workspace has the keyboard (a server's page is over it).
-    private static func chatInFront(_ app: AppModel) -> Session? {
-        guard let uri = app.workbench.editor?.layout.focusedGroup?.selectedTab?.uri, TabURI.scheme(uri) == "session",
-            let session = app.session(TabURI.body(uri)), session.isChat
+    /// The agent or terminal whose tab has the focus on the screen in front. It is nil on a file or a page, and while
+    /// no workspace has the keyboard (a server's page is over it).
+    static func sessionInFront(_ app: AppModel) -> Session? {
+        guard let uri = app.workbench.editor?.layout.focusedGroup?.selectedTab?.uri, TabURI.scheme(uri) == "session"
         else { return nil }
-        return session
+        return app.session(TabURI.body(uri))
+    }
+
+    /// The chat whose tab has the focus on the screen in front. It is nil on a terminal too.
+    private static func chatInFront(_ app: AppModel) -> Session? {
+        sessionInFront(app).flatMap { $0.isChat ? $0 : nil }
+    }
+
+    /// Mute Notifications for the agent or terminal in front, until you unmute it; once it is muted, Unmute
+    /// Notifications (`AppDelegate.validateMenuItem` names which). It mutes what its tab's menu mutes, but plainly,
+    /// with no submenu of how long, so a key can do it.
+    private static func muteTab(_ app: AppModel) -> CommandSpec {
+        var command = CommandSpec.front(
+            id: "agents.muteTab", title: "Mute Notifications", target: { sessionInFront(app) }
+        ) { app.arrangement.mute([$0.id], until: app.arrangement.mutedUntil([$0.id]) == nil ? Mutes.forever : nil) }
+        command.palette = ({ "" }, "bell.slash")   // the bell the muted row shows; the line stays the menu's name
+        return command
     }
 
     /// The group on screen. It is nil on a project's own screen, which is no group and can't be renamed or archived.
@@ -244,6 +267,19 @@ extension Builtins {
         for setting in [SettingKeys.terminalFontSize, SettingKeys.editorFontSize] {
             settings.set(setting.key, .double(step.map { min(40, max(8, settings[setting] + $0)) } ?? setting.fallback))
         }
+    }
+
+    /// Switch to Dark (or Light) Appearance, while the theme is Match System. Its title says where it goes
+    /// (`AppDelegate.validateMenuItem`).
+    private static func switchAppearance(_ app: AppModel) -> CommandSpec {
+        var command = CommandSpec(
+            id: "view.switchAppearance", title: "Switch to Dark Appearance", enabled: { app.themes.chosen == "auto" }
+        ) { _ in app.themes.switchAppearance() }
+        command.keywords = ["dark mode", "light mode"]
+        command.palette = (
+            { String(localized: "Until you switch back; Match System stays chosen") }, "circle.lefthalf.filled"
+        )
+        return command
     }
 
     /// Restarts the service. A kelpd that runs itself again in place keeps every agent running, so nothing is asked. An

@@ -5,6 +5,9 @@ import Core
 /// rows in Settings follow below.
 extension SettingKeys {
     static let theme = Setting("workbench.theme", "auto")
+    /// The themes Match System ("auto") shows while macOS is light, and while it is dark.
+    static let lightTheme = Setting("workbench.lightTheme", "kelp.light")
+    static let darkTheme = Setting("workbench.darkTheme", "kelp.dark")
     static let textSize = Setting("workbench.textSize", "normal")
     static let terminalOpacity = Setting("terminal.opacity", "theme")
     /// "regular", "compact", or "auto" (compact once the tabs no longer fit).
@@ -50,18 +53,18 @@ extension Builtins {
                 SettingKeys.theme, "Color theme", .theme,
                 "The window, terminal and editor together.",
                 help:
-                    "The window, terminal and editor together. Match System switches Kelp Light / Dark with macOS; Ghostty keeps your Ghostty terminal colors.",
+                    "The window, terminal and editor together. Match System switches with macOS between the light and dark themes picked under it; Ghostty keeps your Ghostty terminal colors.",
                 choices: SettingChoices(
                     options: { ["auto", "ghostty"] + app.themes.themes.map(\.id) },
                     name: { value in
                         ThemeGallery.name(following: value) ?? app.themes.themes.first { $0.id == value }?.name ?? value
-                    })),
+                    }), keywords: ["dark mode", "light mode", "colors"]),
             s(
                 SettingKeys.textSize, "Text size", .enum,
                 "Everything but code.",
                 help:
                     "Everything but code: sidebar, inspector, tabs, bars and popovers. The terminal and the editor have their own font sizes.",
-                options: ["normal", "large", "larger"], look: .pictures),
+                options: ["normal", "large", "larger"], look: .pictures, keywords: ["zoom", "font size"]),
             s(
                 SettingKeys.tabWidth, "Tab width", .enum,
                 "Compact keeps six letters of a title, so more agents fit in a pane.",
@@ -85,7 +88,7 @@ extension Builtins {
                     uniqueKeysWithValues: ["100", "90", "80", "70", "60", "50", "40"].map {
                         ($0, "\($0)%")
                     }
-                ).merging(["theme": String(localized: "From Theme")]) { $1 })
+                ).merging(["theme": String(localized: "From Theme")]) { $1 }, keywords: ["transparency"])
         ] + sidebarRows + inspectorRows + [
             s(
                 SettingKeys.sideBySideButton, "Agents side by side button", .boolean,

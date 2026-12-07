@@ -12,7 +12,7 @@ import Testing
 // The phone bridge: the envelope as the page seals it, no call twice, a push as RFC 8291 seals one, a session as the
 // page's agent, and a phone's calls from pairing to Allow.
 
-private func key(_ text: String) throws -> SymmetricKey { SymmetricKey(data: try #require(Data(base64URL: text))) }
+func key(_ text: String) throws -> SymmetricKey { SymmetricKey(data: try #require(Data(base64URL: text))) }
 private func json(_ text: String) throws -> JSONValue {
     try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
 }
@@ -170,6 +170,15 @@ private func json(_ text: String) throws -> JSONValue {
     #expect(PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]?["kind"]?.string == "question")
     s.summary = "CSV or JSON by default?"
     #expect(PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]?["kind"]?.string == "question")
+    // A question that lists its answers is one to pick from, even when its words ask to allow something.
+    s.choices = ["Allow once", "Always allow"]
+    s.summary = "Allow the cache in Redis?"
+    let picks = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: questionId)["ask"]
+    #expect(
+        picks
+            == (try json(
+                #"{"kind":"question","text":"Allow the cache in Redis?","choices":["Allow once","Always allow"]}"#)))
+    s.choices = nil
 
     s.status = .paused
     s.progress = nil
@@ -193,7 +202,7 @@ private func json(_ text: String) throws -> JSONValue {
 }
 
 /// The phone seals its pairing call under the invitation key and its later calls under its device key.
-private struct Phone {
+struct Phone {
     let bridge: PhoneBridge
     var device = PhoneSeal.random(16).base64URL
     var key: SymmetricKey
@@ -259,7 +268,8 @@ private struct Phone {
     let other = Phone(bridge: bridge, key: invitation.key)
     #expect(try await other.ask("POST", "pair", n: next()).status == -401, "a pairing key works once")
     let paired = try await p.c.call(PhoneStatus())
-    #expect(paired.phones == [PairedPhone(id: phone.device, name: "Niko’s iPhone", push: false)] && paired.link == nil)
+    #expect(paired.phones.map(\.name) == ["Niko’s iPhone"] && paired.phones.first?.id == phone.device)
+    #expect(paired.phones.first?.push == false && paired.link == nil)
 
     let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
     _ = try await p.c.call(SessionCreate(worktreeId: w.id, command: "cat"))   // a terminal isn't an agent
@@ -276,6 +286,7 @@ private struct Phone {
 
     let one = try await phone.ask("GET", "agents/\(s.id)", n: next())
     #expect(one.status == 200 && one.body?["id"]?.string == s.id && one.body?["lastReply"] == .null)
+    #expect(one.body?["unreadable"] == .bool(true), "Kelp reads no conversation of this agent, and says so")
     #expect(try await phone.ask("GET", "agents/nobody", n: next()).status == 404)
     #expect(try await phone.ask("GET", "nowhere", n: next()).status == 404)
     #expect(try await phone.ask("POST", "agents/\(s.id)/read", n: next()).status == 204)
@@ -611,6 +622,11 @@ private func size(_ png: Data) -> [Int] {
                 [{"role":"user","text":"Why is it slow?","at":"2026-11-12T05:00:00.000Z"},
                  {"role":"did","text":"Ran 1 command"},{"role":"agent","text":"The loop."}]
                 """#)))
+    // Limit: a photo is kept on this Mac, so an agent on a server can't open it, and the phone is told so.
+    let photo: JSONValue = .object([
+        "upload": .string("u"), "part": .int(0), "parts": .int(1), "data": .string(Data([0xFF, 0xD8, 0xFF]).base64URL)
+    ])
+    #expect(try await phone.ask("POST", "agents/\(session.id)/photo", photo, n: n + 2).status == 409)
     // No connection to the host: nothing is dialled for a phone, and the answer is there at once.
     var down = try #require(d.remotes.of(repo.path))
     down.ssh = "/usr/bin/false"
@@ -662,4 +678,70 @@ private func aPhoneWritesAndRunsATask(
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
     let started = try await run(list, try #require(task["id"]?.string))
     #expect(started.status == 200 && started.body?["id"]?.string != nil)
+}
+
+/// The moment a phone pairs, Kelp's windows are told which (an agent's `kelp` isn't), and Settings › Phone lists it as
+/// used just now, not connected until its page holds the Mac's events open.
+@Test func aPairingIsToldToKelpsWindows() async throws {
+    let p = try await world()
+    defer { p.d.stop() }
+    _ = try await p.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
+    #expect(try await waitFor { try await p.c.call(PhoneStatus()).relay != nil })
+    let link = try #require(try await p.c.call(PhonePair()).link)
+    let invitation = Phone(
+        bridge: p.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
+    let window = EventBox(), outsider = EventBox(), agent = try client(p.root)
+    p.c.onNotification = { window.add($0, $1) }
+    agent.onNotification = { outsider.add($0, $1) }
+    _ = try await p.c.call("ui.publish", .obj(["state": .obj([:])]))   // this client is Kelp's window
+
+    let phone = try await invitation.paired(
+        "Niko’s iPhone", n: Double(Int64(Date().timeIntervalSince1970 * 1000) * 4096))
+    #expect(try await waitFor { window.last(PhonePairedEvent.name)?["phone"]?["name"] == "Niko’s iPhone" })
+    #expect(outsider.last(PhonePairedEvent.name) == nil)
+    let listed = try #require(try await p.c.call(PhoneStatus()).phones.first)
+    #expect(listed.id == phone.device && listed.connected == false)
+    #expect(abs(listed.used?.timeIntervalSinceNow ?? .infinity) < 60, "its pairing call was its first")
+}
+
+/// A question's answers reach the phone as its choices, and the phone picks one by its label, as Kelp's own banner
+/// does; a label the question doesn't list picks nothing.
+@Test func aPhonePicksAQuestionsAnswerByItsLabel() async throws {
+    let script =
+        #"stty -icanon -echo; printf 'Which layout?\n\xe2\x9d\xaf 1. Grid\n  2. List\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo PICKED; sleep 30"#
+    let p = try await world(agents: [
+        AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
+    ])
+    defer { p.d.stop() }
+    _ = try await p.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
+    #expect(try await waitFor { try await p.c.call(PhoneStatus()).relay != nil })
+    let link = try #require(try await p.c.call(PhonePair()).link)
+    let invitation = Phone(
+        bridge: p.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
+    var n = Double(Int64(Date().timeIntervalSince1970 * 1000) * 4096)
+    let phone = try await invitation.paired("Phone", n: n)
+    let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
+    #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("2. List") })
+    try #require(p.d.sessions.existing(s.id)).hook(.waiting, message: "Which layout?", choices: ["Grid", "List"])
+    n += 1
+    let ask = try await phone.ask("GET", "agents/\(s.id)", n: n).body?["ask"]
+    #expect(ask == (try json(#"{"kind":"question","text":"Which layout?","choices":["Grid","List"]}"#)))
+    func choose(_ answer: String, _ question: String = "Which layout?") async throws -> JSONValue? {
+        n += 1
+        let sent: JSONValue = .object(["answer": .string(answer), "question": .string(question)])
+        return try await phone.ask("POST", "agents/\(s.id)/choose", sent, n: n).body?["ok"]
+    }
+    #expect(try await choose("Table") == .bool(false), "not one of its answers")
+    #expect(try await choose("Grid", "Which colour?") == .bool(false), "not the question the phone showed")
+    #expect(try await choose("Grid") == .bool(true))
+    #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("PICKED") })
+}
+
+/// An agent whose conversation Kelp reads, with nothing in it yet, is an empty page; any other says Kelp can't show it.
+@Test(arguments: [("claude", false), ("codex", false), ("aider", true)])
+func onlyAnAgentKelpCantReadIsUnreadable(agent: String, unreadable: Bool) async throws {
+    let (d, _, _) = try daemon()
+    defer { d.stop() }
+    let fields = await d.sessions.phone.conversationFields(of: Session(cwd: tmp().path, command: agent, agent: agent))
+    #expect(fields["lastReply"] == .null && (fields["unreadable"] == .bool(true)) == unreadable)
 }

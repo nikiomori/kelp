@@ -47,6 +47,49 @@ import os
     #expect(try await c.call(DaemonBackgroundAllowed()))
 }
 
+/// Full Disk Access is read by opening a file only it opens: a refusal is "off", an open or a file that isn't there
+/// is not. The file here is a stand-in, so the test reads nothing macOS protects.
+@Test(arguments: [("readable", true), ("refused", false), ("missing", true)])
+func diskAccessIsOffOnlyWhenTheFileIsRefused(file: String, granted: Bool) throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let path = dir.appendingPathComponent(file).path
+    if file != "missing" { try Data("x".utf8).write(to: URL(fileURLWithPath: path)) }
+    if file == "refused" { try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path) }
+    #expect(DiskAccess.opens(path) == granted)
+    #expect(DiskAccess.read(probe: path).granted == granted)
+}
+
+/// kelpd answers which app macOS asks about for it, by name. Whether that app has the access depends on the Mac. Only
+/// Full Disk Access opens the file it reads, and Full Disk Access is never asked for, so this asks nobody anything.
+@Test func theDaemonNamesTheAppMacOSAsksAboutForIt() async throws {
+    let (d, c, _) = try daemon()
+    defer { d.stop() }
+    #expect(try await !c.call(DaemonDiskAccess()).app.isEmpty)
+}
+
+/// The Full Disk Access list names an app's own program by the app (Kelp.app's KelpApp is "Kelp") and any other
+/// program by its own name: kelpd, which is signed on its own inside Kelp.app, or a shell.
+@Test(arguments: [
+    ("Kelp.app/Contents/MacOS/KelpApp", "Kelp"), ("Kelp.app/Contents/MacOS/kelpd", "kelpd"), ("bin/zsh", "zsh")
+])
+func theDiskAccessRowNamesWhatTheListShows(program: String, app: String) throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let contents = dir.appendingPathComponent("Kelp.app/Contents")
+    try FileManager.default.createDirectory(
+        at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: dir.appendingPathComponent("bin"), withIntermediateDirectories: true)
+    let plist: [String: Any] = ["CFBundleExecutable": "KelpApp", "CFBundleIdentifier": "test.kelp.\(UUID().uuidString)"]
+    try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        .write(to: contents.appendingPathComponent("Info.plist"))
+    for file in ["Kelp.app/Contents/MacOS/KelpApp", "Kelp.app/Contents/MacOS/kelpd", "bin/zsh"] {
+        try Data().write(to: dir.appendingPathComponent(file))
+    }
+    #expect(DiskAccess.app(of: dir.appendingPathComponent(program).path) == app)
+}
+
 /// With the PATH given (KELP_LOGIN_PATH, as in tests) a refresh runs no shell and keeps it: `process.which` finds
 /// what it found before.
 @Test func aRefreshWithThePathGivenKeepsIt() async throws {

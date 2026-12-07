@@ -76,6 +76,20 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         }
     }
 
+    /// A local link (localhost, 127.0.0.1) opened in a remote project points at its host. Returns `url` with the port
+    /// forwarded to it on this Mac. Any other link, or one in a project on this Mac, comes back unchanged; nil when the
+    /// port can't be forwarded (a banner says why). A terminal's ⌘-click and ⌘P's pasted link both come here.
+    package static func hostLink(_ url: String, in wid: String?, _ app: AppModel) async -> String? {
+        guard let wid, app.worktree(wid).flatMap({ RemoteHost.of($0.path) }) != nil,
+            var components = URLComponents(string: url), ["localhost", "127.0.0.1"].contains(components.host)
+        else { return url }
+        guard let forward = await app.call(PortsForward(worktreeId: wid, port: components.port ?? 80)) else {
+            return nil
+        }
+        components.port = forward.port
+        return components.string
+    }
+
     /// Opens an HTML file Kelp wrote (a page exported to show it at its own width) in the default web browser, as that
     /// browser's page: never by the file's own handler, so nothing else runs it.
     package static func openInBrowser(_ file: URL) {
@@ -87,10 +101,63 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
 
     /// The one place Kelp hands a URL to macOS to open in another app (ArchitectureTests enforces that). It opens a web
     /// page, mail, or a pane of System Settings. A file, an app or another app's scheme could run something, so those
-    /// are refused.
+    /// are refused here; another app's link opens once the user says so (`openInApp`).
     package static func openOutside(_ url: URL) {
         guard opensOutside(url) else { return refuse(url) }
-        NSWorkspace.shared.open(url)
+        hand(url)
+    }
+    private static func hand(_ url: URL) { NSWorkspace.shared.open(url) }
+
+    /// Opens a link to another app (vscode://, linear://), from a terminal's ⌘-click or an agent's `kelp open`, once
+    /// the user says so in a sheet naming the app macOS would use. Its Always keeps the answer for that kind of link
+    /// (`SettingKeys.appLinks`, listed in Settings › General). Web pages, mail and System Settings go as `openOutside`
+    /// sends them. A file's link, Kelp's own and a kind no app here opens are refused, as before. `opener`, `ask` and
+    /// `open` stand in for macOS and the sheet in tests.
+    package static func openInApp(
+        _ url: URL, in app: AppModel, opener: ((URL) -> URL?)? = nil, ask: (@MainActor (NSAlert) async -> Bool)? = nil,
+        open: (@MainActor (URL) -> Void)? = nil
+    ) async {
+        if opensOutside(url) { return openOutside(url) }
+        guard let kind = url.scheme?.lowercased(), let name = appName(url, opener: opener) else { return refuse(url) }
+        if !app.settings[SettingKeys.appLinks].contains(kind) {
+            let alert = question(url, app: name)
+            guard await (ask ?? { await runSheet($0) == .alertFirstButtonReturn })(alert) else { return }
+            if alert.suppressionButton?.state == .on {
+                app.settings.set(
+                    SettingKeys.appLinks, app.settings[SettingKeys.appLinks].filter { $0 != kind } + [kind])
+            }
+        }
+        (open ?? hand)(url)
+    }
+
+    /// The question before a link opens in another app: which app, the link itself, and Always for its kind.
+    static func question(_ url: URL, app name: String) -> NSAlert {
+        let alert = NSAlert(
+            question: String(localized: "Open the link in \(name)?"), detail: url.absoluteString,
+            action: String(localized: "Open"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Always open \(url.scheme?.lowercased() ?? ""):// links")
+        return alert
+    }
+
+    /// The name of the app macOS would open a link to another app in. Nil for a page, a file and Kelp's own links,
+    /// which never go to another app this way, and for a kind no app here opens.
+    static func appName(_ url: URL, opener: ((URL) -> URL?)? = nil) -> String? {
+        guard let kind = url.scheme?.lowercased(), !["http", "https", "file", "kelp"].contains(kind),
+            let app = (opener ?? { NSWorkspace.shared.urlForApplication(toOpen: $0) })(url)
+        else { return nil }
+        let name = FileManager.default.displayName(atPath: app.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+
+    /// The mail (mailto:) or link to another app (linear://…) that `kelp open` names: mail opens in Mail, and another
+    /// app's link asks as a ⌘-click on it does (`openInApp`). Nil for what opens as before: Kelp's tabs, a page, a
+    /// file, and a kind no app here opens.
+    static func appLink(_ uri: String, in app: AppModel, opener: ((URL) -> URL?)? = nil) -> URL? {
+        guard !TabURI.runs(uri), app.extensions.tabProvider(for: uri) == nil, let url = URL(string: uri),
+            target(url) == .mail(url) || target(url) == .refused && appName(url, opener: opener) != nil
+        else { return nil }
+        return url
     }
     static func opensOutside(_ url: URL) -> Bool {
         ["http", "https", "mailto", "x-apple.systempreferences"].contains(url.scheme?.lowercased() ?? "")

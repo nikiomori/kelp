@@ -14,6 +14,8 @@ public enum ProgramStatus {
     /// attached nobody else answers it, so Kelp does (as a VT220, which is all they read from it).
     public static let attributesQuery = "\u{1B}[c", attributesReply = "\u{1B}[?62;22c"
     public static let states: Set<String> = ["idle", "working", "done", "blocked", "error", "clear"]
+    /// What a blocked program waits for; any other `kind` counts as none.
+    public static let kinds: Set<String> = ["permission", "question", "auth"]
 
     public struct Report: Equatable, Sendable {
         /// nil for the program itself, or else the id of one of its children (a subagent).
@@ -25,20 +27,24 @@ public enum ProgramStatus {
         public var title: String?
         /// Progress from 0 to 100, while the program works.
         public var progress: Int?
+        /// The program that reports, by the id it gives itself ("codex"), as its hover card says.
+        public var app: String?
         /// Sent from a remote project's host (`Hooks.hostReport`): the input that the hook of a dialog or a failed turn
         /// got, and the conversation the agent is in.
         public var hook: JSONValue?, conv: String?
         public init(
             id: String? = nil, state: String, kind: String? = nil, msg: String? = nil, title: String? = nil,
-            progress: Int? = nil, hook: JSONValue? = nil, conv: String? = nil
+            progress: Int? = nil, app: String? = nil, hook: JSONValue? = nil, conv: String? = nil
         ) {
+            self.app = app
             self.hook = hook
             self.conv = conv
             self.id = id
             self.state = state
             self.kind = kind
-            self.msg = msg
-            self.title = title
+            // OSC 7501 and `kelp report` both come here: what a program says shows on its row and in notifications.
+            self.msg = msg?.plainLine
+            self.title = title?.plainLine
             self.progress = progress
         }
     }
@@ -71,15 +77,52 @@ public enum ProgramStatus {
                 }
         }
         let progress = state == "working" ? pairs["progress"].flatMap { Int($0) }.map { min(100, max(0, $0)) } : nil
-        let kind = state == "blocked" ? pairs["kind"] : nil
+        let kind = state == "blocked" ? pairs["kind"].flatMap { kinds.contains($0) ? $0 : nil } : nil
+        // An id, shown as it is: letters, digits, "." "_" "-", up to 64.
+        let app = pairs["app"].flatMap {
+            (1...64).contains($0.count)
+                && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) } ? $0 : nil
+        }
         var report = Report(
-            id: pairs["id"], state: state, kind: kind, msg: text("msg"), title: text("title"), progress: progress)
+            id: pairs["id"], state: state, kind: kind, msg: text("msg"), title: text("title"), progress: progress,
+            app: app)
         report.conv = pairs["conv"].flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
         if state == "blocked" || state == "error", let hook = text("hook") {
             // A hook payload that doesn't decode counts as none, and the row says what it can.
             do { report.hook = try JSONDecoder().decode(JSONValue.self, from: Data(hook.utf8)) } catch {}
         }
         return .report(report)
+    }
+
+    /// The ask line of a blocked program that said only what it waits for ("Needs a password" for `auth`).
+    public static func ask(_ kind: String?) -> String? {
+        switch kind {
+        case "permission": "Needs your permission"
+        case "question": "Needs your answer"
+        case "auth": "Needs a password"
+        default: nil
+        }
+    }
+
+    /// What starts a program's desktop notification: iTerm2's OSC 9, and urxvt's OSC 777, also Ghostty's.
+    public static let notificationStarts = ["\u{1B}]9;", "\u{1B}]777;notify;"]
+    /// The line of each desktop notification in a chunk: OSC 9's text, or OSC 777's body (its title when it has none).
+    /// ConEmu's OSC 9 commands (`9;4;…`, a progress bar) aren't notifications, and a line with control characters is
+    /// dropped. `carry` keeps one cut off at the end of a read for the next.
+    public static func notifications(_ chunk: String, carry: inout String) -> [String] {
+        oscMessages(chunk, starts: notificationStarts, limit: 4096, carry: &carry).compactMap { start, body in
+            let text: Substring
+            if start == notificationStarts[0] {
+                guard body.prefixMatch(of: #/\d+(;|$)/#) == nil else { return nil }
+                text = body[...]
+            } else {
+                let parts = body.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+                text = parts.count > 1 && !parts[1].isEmpty ? parts[1] : parts[0]
+            }
+            let line = text.trimmingCharacters(in: .whitespaces)
+            let control = line.unicodeScalars.contains { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) }
+            return line.isEmpty || control ? nil : line
+        }
     }
 
     public static let conEmuPrefix = "\u{1B}]9;4;"

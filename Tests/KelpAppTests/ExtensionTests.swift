@@ -205,8 +205,11 @@ extension OneAtATime {
         let splits = [moveRight, "Move Tab to New Pane Below", "-", "Close Tab", "Close Other Tabs"]
         let width = ["-", "Tab Width", "Tab Height"]
         #expect(
-            titles(agent.id) == ["Rename…", "Hand Off to", "Copy Context", "Changes in Its Last Turn", "Restart", "-"]
-                + splits + ["Close Tabs to the Right"] + width)
+            titles(agent.id) == [
+                "Mute Notifications", "-", "Rename…", "Hand Off to", "Copy Context", "Changes in Its Last Turn",
+                "Restart",
+                "-"
+            ] + splits + ["Close Tabs to the Right"] + width)
         let open = WorkspaceActions.installedEditors.isEmpty ? [] : ["Open In"]
         #expect(
             titles(page.id) == ["Send to Agent", "Open Preview to the Side", "-", "Reveal in Finder"] + open + [

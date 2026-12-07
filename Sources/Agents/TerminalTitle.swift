@@ -18,7 +18,7 @@ public enum TerminalTitle {
     public static func topic(_ title: String, names: [String]) -> String? {
         let bare = String(
             String.UnicodeScalarView(
-                title.unicodeScalars.filter {
+                title.plainLine.unicodeScalars.filter {
                     !(0x2800...0x28FF).contains($0.value) && $0.properties.generalCategory != .privateUse
                 })
         ).split(separator: " ").joined(separator: " ")
@@ -32,16 +32,23 @@ public enum TerminalTitle {
 /// The bodies of OSC sequences opened by one of `starts` (BEL or ESC ends one), in order. `carry` keeps a sequence cut
 /// off at the end of one read for the next; one still open after `limit` bytes is dropped.
 func oscBodies(_ chunk: String, starts: [String], limit: Int, carry: inout String) -> [String] {
+    oscMessages(chunk, starts: starts, limit: limit, carry: &carry).map(\.body)
+}
+
+/// `oscBodies`, each with the start that opened it.
+func oscMessages(
+    _ chunk: String, starts: [String], limit: Int, carry: inout String
+) -> [(start: String, body: String)] {
     var rest = carry + chunk
     carry = ""
-    var out: [String] = []
+    var out: [(start: String, body: String)] = []
     while let start = starts.compactMap({ rest.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) {
-        let body = rest[start.upperBound...]
+        let opened = String(rest[start]), body = rest[start.upperBound...]
         guard let end = body.firstIndex(where: { $0 == "\u{07}" || $0 == "\u{1B}" }) else {
             if body.utf8.count < limit { carry = String(rest[start.lowerBound...]) }   // unfinished: wait for the rest
             return out
         }
-        out.append(String(body[..<end]))
+        out.append((opened, String(body[..<end])))
         rest = String(body[body.index(after: end)...])
     }
     // A "…\u{1B}]" at the very end is the start of a sequence that the next read completes.

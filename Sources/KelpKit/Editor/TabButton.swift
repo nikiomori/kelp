@@ -31,6 +31,8 @@ final class TabButton: NSControl, NSDraggingSource {
     /// The item's mark after the title (`TabStrip.Item.trailing`).
     private let trailing = NSImageView()
     private let edgeGlow = EdgeGlow(radius: Metrics.radiusSM, spread: 3, strength: 0.5)
+    /// Where a file dragged over the tab lands: the tab, in the drop's look. Made once a file comes.
+    lazy var dropHint = DropHint()
     private(set) var hover = false {
         didSet {
             if hover != oldValue { slot.crossfade() }   // the close button takes the icon's place in a fade, as a row's "+" comes in
@@ -100,13 +102,13 @@ final class TabButton: NSControl, NSDraggingSource {
         ])
         full.font = .uiDigits(TextSize.micro, weight: .medium)
         trailing.symbolConfiguration = .chrome(Metrics.iconSmall)   // as big as the tab's icon, to be seen
-        trailing.contentTintColor = .systemBlue   // the user's own: blue whatever the accent (Graphite is grey)
         trailing.setAccessibilityElement(false)
         for part in [slot, title, trailing, chip, meter, full] as [NSView] { row.addArrangedSubview(part) }
         applyWidth()
         pin(row)
         content = row
         pin(edgeGlow)   // over the row, as the pane's ring is over its content; clicks go through it
+        registerForDraggedTypes([.fileURL])   // a file held over the tab brings it forward (TabStrip+Drops)
         NSLayoutConstraint.activate([
             tall, widest, narrowest,
             slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
@@ -139,14 +141,16 @@ final class TabButton: NSControl, NSDraggingSource {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private static let muted = NSImage.symbol("bell.slash", String(localized: "Notifications muted"))
+
     /// Shows item `it`, and returns true when the tab's width may have changed (then the strip measures again).
     @discardableResult func set(_ it: TabStrip.Item, selected: Bool, groupFocused: Bool) -> Bool {
         let before = sizeKey
         item = it
         self.selected = selected
         self.groupFocused = groupFocused
-        title.stringValue = it.title
-        title.lineBreakMode = it.keepsEnd ? .byTruncatingMiddle : .byTruncatingTail
+        title.stringValue = it.title + (it.folder.map { " — " + $0 } ?? "")
+        title.lineBreakMode = it.folder != nil ? .byTruncatingMiddle : .byTruncatingTail
         if icon.image !== it.icon { icon.image = it.icon }
         mark.status = it.badge?.status
         mark.unread = it.badge?.unread ?? false
@@ -160,8 +164,11 @@ final class TabButton: NSControl, NSDraggingSource {
         full.isHidden = level < 3
         full.stringValue = it.badge?.meter.map { "\(Int(Double($0.used) / Double(max($0.window, 1)) * 100))%" } ?? ""
         full.textColor = .textRed
-        trailing.image = it.trailing
-        trailing.isHidden = it.trailing == nil
+        let after = it.muted ? Self.muted : it.trailing
+        trailing.image = after
+        trailing.isHidden = after == nil
+        // The user's own is blue whatever the accent (Graphite is grey); a muted agent's bell grey, as on its row.
+        trailing.contentTintColor = it.muted ? .secondaryLabelColor : .systemBlue
         chip.isHidden = (it.badge?.background ?? 0) == 0
         chip.show("terminal", count: it.badge?.background ?? 0)
         chip.toolTip = it.card == nil ? it.badge?.backgroundTip : nil   // the card lists them
@@ -170,7 +177,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // VoiceOver hears the agent's state too ("Claude Code, Needs your input"), because on screen the state replaces
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
-            it.title, it.trailing?.accessibilityDescription, it.badge?.status?.words,
+            title.stringValue, after?.accessibilityDescription, it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
         setAccessibilityLabel(said.compactMap { $0 }.joined(separator: ", "))
@@ -222,14 +229,22 @@ final class TabButton: NSControl, NSDraggingSource {
         icon.isHidden = hover || edited || showsState
         mark.alphaValue = hover || edited || !showsState ? 0 : 1   // StatusMark hides itself when there's no state
         let active = selected && groupFocused, call = callText
-        title.textColor = call ?? (selected ? .labelColor : .secondaryLabelColor)
+        // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
+        // colours (the call, the mark, the glow) stay.
+        let front = window?.looksActive ?? true
+        let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
+        let color = call ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : active ? .medium : .regular)
+        if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
+            title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
+        }
         titleMin.constant = Self.minTitle(
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
-        icon.contentTintColor = active ? .labelColor : .secondaryLabelColor   // no accent: it is not a focus ring
+        icon.contentTintColor = quiet(active ? .labelColor : .secondaryLabelColor)   // no accent: not a focus ring
         // The window has one plate, on the tab you're in; another pane's chosen tab stands out by its brighter title.
-        let fill = active ? NSColor.fillSelected : hover ? .fillHover : nil
+        let fill = active ? quiet(.fillSelected) : hover ? .fillHover : nil
         fadeBackground(to: fill)   // the state's colour is in the glow and the title, not a fill under them
         // With Increase Contrast the capsule gets an edge, as the system's controls do; its state is in the mark's
         // shape already.
@@ -282,17 +297,24 @@ final class TabButton: NSControl, NSDraggingSource {
         return max(76, 8 + 16 + 6 + text + others + 10)
     }
 
-    /// Returns the width of up to `letters` letters of `text` (all of a shorter text), so many tabs don't leave four
-    /// letters of each.
-    static func minTitle(_ text: String, font: NSFont, letters: Int = 12) -> CGFloat {
-        let most = NSAttributedString(string: String(repeating: "n", count: letters), attributes: [.font: font]).size()
-            .width
-        return ceil(min(most, NSAttributedString(string: text, attributes: [.font: font]).size().width))
-    }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         updateLook()
     }
+    /// The tab follows its window to the front and behind (`updateLook`) at once, the plate too: a state, not a motion.
+    private func followWindow() {
+        updateLook()
+        layer?.removeAnimation(forKey: "backgroundColor")   // `fadeBackground`'s
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        activeWatch = newWindow?.watchActive { [weak self] in self?.followWindow() }
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        followWindow()
+    }
+    private var activeWatch: ActiveWatch?
     /// The whole tab takes the click, label and icon included: in the title bar they would move the window instead.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }

@@ -150,7 +150,15 @@ import WebKit
                         {
                             continue
                         }
-                        NSApp.sendEvent(event)
+                        // Through the event queue, as a real key comes, so the key is `NSApp.currentEvent` while it's
+                        // handled (⌘D tells its key from its menu item by it), and taken at once, as before (else the
+                        // run loop takes it).
+                        NSApp.postEvent(event, atStart: true)
+                        if let queued = NSApp.nextEvent(
+                            matching: [.keyDown, .keyUp], until: .distantPast, inMode: .default, dequeue: true)
+                        {
+                            NSApp.sendEvent(queued)
+                        }
                     }
                 }
             }

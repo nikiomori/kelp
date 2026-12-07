@@ -219,7 +219,12 @@ extension PhoneBridge {
                     return .object(fields)
                 })
         }
-        guard fields != ["lastReply": .null] else { return fields }
+        // Nothing to show: the page says Kelp can't read this agent's conversation, unless it is one Kelp reads and
+        // there is nothing in it yet.
+        guard fields != ["lastReply": .null] else {
+            return Conversations.readsTurns(of: session.agent)
+                ? fields : ["lastReply": .null, "unreadable": .bool(true)]
+        }
         let print = String(UInt(bitPattern: fields.hashValue), radix: 36)
         if print == seen { return ["conversation": .string(print), "same": .bool(true)] }
         fields["conversation"] = .string(print)

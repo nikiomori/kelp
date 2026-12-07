@@ -506,6 +506,8 @@ extension SidebarCell {
         // When the line and the pill are as before (most news doesn't change them), skip styling and measuring again.
         let key = [line.prefix?.0, line.prefix?.1.description, line.text, "\(selected)"].map { $0 ?? "" }
         guard key != askShown else { return }
+        // A line that stays and says something new (the agent's next step) changes in place.
+        if had, askShown[2] != line.text, window != nil { ask.crossfade() }
         askShown = key
         let grey = selected ? Self.onPill : NSColor.secondaryLabelColor, font = NSFont.ui(TextSize.caption)
         let styled = NSMutableAttributedString()

@@ -25,14 +25,28 @@ package struct SessionStarter {
         (create.env, create.args) = (env, args)
         createSession(create, split: split, focus: focus, created: created)
     }
+    /// Opens a terminal (⌘T, "+"), in the folder of the focused terminal's shell (`terminalHere`).
     package func newTerminal(split: SplitDirection? = nil, focus: Bool = true) {
-        createSession(SessionCreate(worktreeId: workspaceId, agent: Session.shellAgent), split: split, focus: focus)
+        createSession(terminalHere, split: split, focus: focus)
     }
-    func splitTerminal(_ direction: SplitDirection) {
+    /// A new terminal beside the focused pane. With no direction it goes along the pane's long side (⌘D): below in a
+    /// pane taller than it is wide, else to the right. Measured in points, as the eye sees the pane, not in cells.
+    func splitTerminal(_ direction: SplitDirection?) {
         guard let pane = area.layout.focusedGroup, pane.selectedTab != nil else { return newTerminal() }
+        let size = area.groupViews[pane.id]?.bounds.size ?? .zero
         area.arrangedByHand()   // The new session can reach the workspace before the launch reply.
-        createSession(
-            SessionCreate(worktreeId: workspaceId, agent: Session.shellAgent), split: direction, beside: pane.id)
+        createSession(terminalHere, split: direction ?? (size.height > size.width ? .down : .right), beside: pane.id)
+    }
+    /// A new terminal. Opened while a terminal is in front, it starts in the folder that one's shell is in, when the
+    /// daemon finds it inside the workspace (`SessionCreate.cwdOf`); else at the workspace's root.
+    var terminalHere: SessionCreate {
+        var create = SessionCreate(worktreeId: workspaceId, agent: Session.shellAgent)
+        if let uri = area.layout.focusedGroup?.selectedTab?.uri, TabURI.scheme(uri) == "session",
+            app.session(TabURI.body(uri))?.isTerminal == true
+        {
+            create.cwdOf = TabURI.body(uri)
+        }
+        return create
     }
     /// Opens a terminal attached to tmux session `name`, which is started if tmux has none. If a tab is already
     /// attached to it, that tab is shown instead.
@@ -52,8 +66,8 @@ package struct SessionStarter {
         command: String?, title: String? = nil, cwd: String? = nil, env: [String: String]? = nil,
         split: SplitDirection? = nil, focus: Bool = true, created: ((Session) -> Void)? = nil
     ) {
-        guard let command, !command.isEmpty else {
-            newTerminal(split: split, focus: focus)
+        guard let command, !command.isEmpty else {   // a `terminal:` link: at the workspace's root
+            createSession(SessionCreate(worktreeId: workspaceId, agent: Session.shellAgent), split: split, focus: focus)
             return
         }
         var create = SessionCreate(cwd: cwd, worktreeId: workspaceId, command: command, title: title)

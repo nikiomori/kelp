@@ -19,7 +19,7 @@ private struct HostPage {
     init(answer: @escaping @Sendable (any Answered) throws -> JSONValue) throws {
         let remotes = Remotes(home: home, ssh: localSSH)
         try FileManager.default.createDirectory(atPath: remotes.controlDir, withIntermediateDirectories: true)
-        remote = remotes.host("box", path: home.path)
+        remote = remotes.host("box", path: Paths.real(home.path) ?? home.path)   // as the host's shell says it
         let store = try Store()   // the session, whose workspace its page opens in
         session = try store.save(
             Session(worktreeId: "w1", cwd: home.path, command: "claude", agent: "claude", argv: [])
@@ -156,7 +156,8 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// What a program on the host opens (`BROWSER`): a site in the Mac's default browser, after bringing the port its
-/// sign-in calls back on; the host's own page in a Browser tab; anything but http and https not at all.
+/// sign-in calls back on; the host's own page in a Browser tab; mail and another app's link in the app, as `kelp open`
+/// on the Mac; anything else not at all.
 @Test func aPageFromTheHostOpensWhereItBelongs() {
     let cases: [(String, HostBrowser.Opening)] = [
         ("https://github.com/login/device", .outside("https://github.com/login/device", callback: nil)),
@@ -182,8 +183,11 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         ),
         ("file:///etc/passwd", .refused),
         ("javascript:alert(1)", .refused),
-        ("mailto:a@b.example", .refused),
-        ("ftp://a.example/x", .refused),
+        ("mailto:a@b.example", .app("mailto:a@b.example")),
+        ("ftp://a.example/x", .app("ftp://a.example/x")),
+        ("linear://acme/issue/ENG-212", .app("linear://acme/issue/ENG-212")),
+        ("kelp://open?path=/etc/passwd", .refused),
+        ("session:abc", .refused),
         ("https://", .refused)
     ]
     for (url, opening) in cases {
@@ -192,7 +196,8 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// `kelp open` on the host, as BROWSER runs it: a sign-in opens in the default browser with its callback's port brought
-/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file not at all.
+/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file that isn't there
+/// not at all.
 @Test func aHostsKelpOpenOpensThePageOnTheMac() throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
@@ -213,9 +218,74 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     let tab = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
     #expect(tab.uri == "http://localhost:4173/" && tab.split == "right" && tab.worktreeId == "w1")
 
-    let refused = try page.kelp(["open", "file:///etc/passwd"])
-    #expect(refused.status == 1 && refused.err.isEmpty)
+    let refused = try page.kelp(["open", "file:///nowhere/x.pdf"])
+    #expect(refused.status == 1 && refused.err.contains("kelp open: /nowhere/x.pdf: It isn't on box"), "\(refused)")
     #expect(opened.withLock { $0.count } == 1 && page.asked.withLock { $0.count } == 1)
+}
+
+/// `kelp open` on the host hands mail and another app's link to the app, in the session's workspace, which opens mail
+/// in Mail and asks before another app opens; what it refuses, and no argument at all, it says why.
+@Test func aHostsKelpOpenSendsMailAndAppLinksToTheApp() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    for link in ["mailto:a@b.example?subject=Hi", "linear://acme/issue/ENG-212"] {
+        #expect(try page.kelp(["open", link]).status == 0)
+        let open = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
+        #expect(open.uri == link && open.worktreeId == "w1" && open.split == nil)
+    }
+    let refused = try page.kelp(["open", "javascript:alert(1)"])
+    #expect(refused.status == 1, "\(refused)")
+    #expect(
+        refused.err.contains("Kelp opens web pages, files, mail and links to other apps, not “javascript:alert(1)”."))
+    let none = try page.kelp(["open"])
+    #expect(none.status == 1 && none.err.contains("kelp open <path|url>"), "\(none)")
+    #expect(page.asked.withLock { $0.count } == 2)
+}
+
+/// `kelp open` of a file on the host opens the project's file in a tab here, as a ⌘-click on its path does (the tab
+/// copies a picture or a PDF here to show it): by its path from the folder it runs in, its full path or a file:// link,
+/// with a line. A file elsewhere on the host opens as a copy here, in the host's own folder ("…/" ends with its name),
+/// and one that isn't there not at all, the agent hearing why.
+@Test func aHostsKelpOpenOpensTheProjectsFileHere() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    let there = page.remote.path, sub = page.home.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+    let cases: [(words: String, cwd: URL, opens: String?)] = [
+        ("report.pdf", page.home, page.home.path + "/report.pdf"),
+        ("shot.png", sub, page.home.path + "/out/shot.png"),
+        ("../report.pdf", sub, page.home.path + "/report.pdf"),
+        (there + "/out/shot.png", page.home, page.home.path + "/out/shot.png"),
+        ("file://" + there + "/report.pdf", sub, page.home.path + "/report.pdf"),
+        ("src/x.ts:12", page.home, URL(fileURLWithPath: page.home.path + "/src/x.ts").absoluteString + "#L12"),
+        ("/etc/hosts", page.home, "…/hosts"),
+        ("file:///etc/hosts:3", sub, "…/hosts#L3"),
+        ("../../nowhere.pdf", sub, nil)
+    ]
+    for (words, cwd, opens) in cases {
+        let before = page.asked.withLock { $0.count }
+        let run = try page.kelp(["open", words], cwd: cwd)
+        let open = page.asked.withLock { $0.count > before ? $0.last?.method as? UIOpen : nil }
+        let copy = opens.flatMap { $0.hasPrefix("…/") ? String($0.dropFirst(2)) : nil }
+        let matches = copy.map { name in   // kept in the host's own folder, so its tab names the host
+            open.flatMap { URL(string: $0.uri)?.path }.flatMap(RemoteHost.copied) == page.remote.host
+                && open?.uri.hasSuffix("/" + name) == true
+        }
+        #expect((matches ?? (open?.uri == opens)) && run.status == (opens == nil ? 1 : 0), "\(words): \(run)")
+        #expect(open.map { $0.worktreeId == "w1" && $0.split == nil } ?? run.err.contains("It isn't on box"))
+    }
+}
+
+/// `kelp open a b` opens each of them, and fails when one of them didn't open, after opening the rest.
+@Test func aHostsKelpOpenOpensEveryArgument() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    let run = try page.kelp(["open", "report.pdf", "/nowhere/x.pdf", "notes.md:4"])
+    let uris = page.asked.withLock { $0.compactMap { ($0.method as? UIOpen)?.uri } }
+    let notes = URL(fileURLWithPath: page.home.path + "/notes.md").absoluteString + "#L4"
+    #expect(uris == [page.home.path + "/report.pdf", notes])
+    #expect(run.status == 1 && run.err.contains("/nowhere/x.pdf"), "\(run)")
+    #expect(try page.kelp(["open", "report.pdf", "notes.md"]).status == 0)
 }
 
 /// Every session on a host opens pages on the Mac: its BROWSER is `kelp open` beside Kelp's `kelp` there, which reaches
@@ -226,8 +296,9 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     defer { d.stop() }
     let repo = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
     let shell = AgentManifest(id: Session.shellAgent, name: "Shell", command: "/bin/zsh", args: ["-l"])
-    let launch = { (cwd: String) in
-        try d.sessions.setup.launchArgv(["/bin/zsh", "-l"], cwd: cwd, manifest: shell, env: ["KELP_SESSION": "s1"])
+    let launch = { (cwd: String) throws -> [String] in
+        var env = ["KELP_SESSION": "s1"]
+        return try d.sessions.setup.launchArgv(["/bin/zsh", "-l"], cwd: cwd, manifest: shell, env: &env)
     }
     let dir = try #require(ProcessInfo.processInfo.environment["KELP_HOST_DIR"])
     let onHost = try #require(launch(repo.path).last)
@@ -238,10 +309,14 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// BROWSER on the host is `kelp-open`, which Kelp's setup puts beside `kelp` there: it runs `kelp open` with the URL.
+/// It runs from a folder of its own, beside a stand-in `kelp`: other tests' setups rewrite the host folder's `kelp`.
 @Test func kelpOpenIsBesideKelpOnTheHost() throws {
     let setup = HostKelp.setup(session: "s1", project: "/nowhere", skill: "")
     let out = try Subprocess.output(["/bin/sh", "-s"], cwd: tmp().path, stdin: Data(setup.utf8))
-    let dir = try #require(HostKelp.parse(String(decoding: out, as: UTF8.self))?.dir)
+    let host = try #require(HostKelp.parse(String(decoding: out, as: UTF8.self))?.dir)
+    let dir = tmp().path
+    try FileManager.default.createDirectory(atPath: dir + "/bin", withIntermediateDirectories: true)
+    try FileManager.default.copyItem(atPath: HostKelp.browser(host), toPath: HostKelp.browser(dir))
     try "#!/bin/sh\nprintf '%s|' \"$@\"\n".write(toFile: dir + "/bin/kelp", atomically: true, encoding: .utf8)
     chmod(dir + "/bin/kelp", 0o700)
     let ran = try Subprocess.output([HostKelp.browser(dir), "https://a.example/?q=1 2"], cwd: dir)

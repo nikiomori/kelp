@@ -215,6 +215,26 @@ import WorkbenchKit
     }
 }
 
+/// Match System shows the theme picked for each mode, Kelp's own when none is picked or the picked one is gone. Each
+/// mode's pop-up lists no theme made for the other mode.
+@MainActor
+@Test(
+    arguments: [
+        ([:], false, "kelp.light"), ([:], true, "kelp.dark"),
+        ([SettingKeys.lightTheme.key: "github-light"], false, "github-light"),
+        ([SettingKeys.lightTheme.key: "github-light"], true, "kelp.dark"),
+        ([SettingKeys.darkTheme.key: "nord"], true, "nord"),
+        ([SettingKeys.darkTheme.key: "kelp.neon"], true, "kelp.dark"),
+        ([SettingKeys.darkTheme.key: "gone"], true, "kelp.dark")
+    ] as [([String: String], Bool, String)])
+func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: Bool, shows: String) {
+    let app = AppModel(builtins: Builtins.all)
+    app.settings.apply(picked.mapValues(JSONValue.string))
+    #expect(app.themes.matched(dark: dark) == shows)
+    #expect(app.themes.fitting(dark: dark).allSatisfy { $0.appearance != (dark ? "light" : "dark") })
+    #expect(app.themes.fitting(dark: dark).contains { $0.id == shows })
+}
+
 @Test func coloursTakeAlpha() throws {
     #expect(try #require(NSColor(hex: "#ffffff80")).alphaComponent == CGFloat(0x80) / 255)
     #expect(try #require(NSColor(hex: "#102030")).alphaComponent == 1)

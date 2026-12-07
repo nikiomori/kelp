@@ -13,6 +13,7 @@
   <symbol id="term" viewBox="0 0 16 16"><path d="M3 4.5l3.5 3.5L3 11.5M8.5 12h4.5"/></symbol>
   <symbol id="warn" viewBox="0 0 16 16"><path d="M8 2.2l6.3 11H1.7z"/><path d="M8 6.5v3.2"/><circle cx="8" cy="11.6" r=".6" fill="currentColor"/></symbol>
   <symbol id="bell" viewBox="0 0 16 16"><path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3zM6.7 14h2.6"/></symbol>
+  <symbol id="photo" viewBox="0 0 18 18"><rect x="2" y="3.5" width="14" height="11" rx="2.5"/><circle cx="6.5" cy="7.5" r="1.4"/><path d="M2.5 13l4-3.5 3 2.5 2.5-2 3.5 3"/></symbol>
   <symbol id="send" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.3l4-4 4 4" stroke-width="2"/></symbol>
   <symbol id="back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol>
   <symbol id="more" viewBox="0 0 16 16"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></g></symbol>

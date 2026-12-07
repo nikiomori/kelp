@@ -101,7 +101,7 @@ import Testing
 
 /// The file tab's Edit / Split / Preview capsule sits centred in the bar's room under its line, clear of it.
 @MainActor @Test func theStatusBarsCapsuleClearsItsLine() throws {
-    let bar = EditorStatusBar(url: URL(fileURLWithPath: "/tmp/a.md"), text: "")
+    let bar = EditorStatusBar(url: URL(fileURLWithPath: "/tmp/a.md"), language: "markdown")
     let modes = CapsuleSegments(labels: ["Edit", "Split", "Preview"], name: "Mode")
     bar.show(modes: modes)
     bar.frame = NSRect(x: 0, y: 0, width: 600, height: bar.fittingSize.height)
@@ -194,4 +194,30 @@ extension OneAtATime {
         #expect(cell.titleRect(forBounds: folder.bounds).minX >= WindowBar.chipPadding)
         _ = window
     }
+}
+
+/// A window that says whether it's in full screen, and counts the times it's asked to go there or back without going.
+@MainActor private final class FullScreenProbe: NSWindow {
+    var full = false, toggled = 0
+    override var styleMask: NSWindow.StyleMask {
+        get { full ? [.titled, .fullScreen] : [.titled] }
+        set {}
+    }
+    override func toggleFullScreen(_ sender: Any?) { toggled += 1 }
+}
+
+/// A window left in full screen by a quit or an update comes back in full screen. One left in a window stays in a
+/// window, and one already in full screen isn't toggled out of it.
+@MainActor @Test(arguments: [(left: true, shown: false, toggles: 1), (false, false, 0), (true, true, 0)])
+func aWindowLeftInFullScreenComesBackThere(left: Bool, shown: Bool, toggles: Int) throws {
+    let suite = "kelp-test-full-screen-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let quit = FullScreenProbe(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    quit.full = left
+    MainWindowController.noteFullScreen(quit, in: defaults)
+    let next = FullScreenProbe(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    next.full = shown
+    MainWindowController.comeBackInFullScreen(next, from: defaults)
+    #expect(next.toggled == toggles)
 }

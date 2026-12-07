@@ -22,11 +22,13 @@ extension EditorArea {
                 movedOut = true
                 continue
             }
-            // A session that ended while Kelp was closed (or was deleted) has nothing to show. One that ends now keeps
-            // its tab, which offers Restart. A lost connection keeps its tab too, because its agent still runs on the
-            // host; Reconnect reaches it, and closing the tab ends it.
+            // A session that ended while Kelp was closed (or was deleted) has nothing to show, unless it offers Run
+            // Again (`Session.runAgain`: what Kelp's going down cut short). One that ends now keeps its tab, which
+            // offers Restart. A lost connection keeps its tab too, because its agent still runs on the host; Reconnect
+            // reaches it, and closing the tab ends it.
             if !known.contains(sid)
-                || (!reconciledOnce && session?.status == .exited && session?.connectionLost != true)
+                || (!reconciledOnce && session?.status == .exited && session?.connectionLost != true
+                    && session?.runAgain == nil)
             {
                 contents[tab.id] = nil
                 layout.remove(tab.id)
@@ -101,5 +103,13 @@ extension EditorArea {
 
     func focus(session sid: String) {
         if let tab = layout.tab(uri: TabURI.session(sid)) { select(tab.id) } else { open(TabURI.session(sid)) }
+    }
+
+    /// The group with agent `sid`'s tab in front, if one has: a file dropped on the agent's sidebar row lands there.
+    func front(session sid: String) -> GroupView? {
+        guard let tab = layout.tab(uri: TabURI.session(sid)), let gid = layout.group(of: tab.id),
+            layout.groups[gid]?.selectedTab?.id == tab.id
+        else { return nil }
+        return groupViews[gid]
     }
 }

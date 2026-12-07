@@ -185,7 +185,9 @@ extension AndroidRuntimeOnAStandIn {
         func emulator() -> pid_t? {
             String(contentsIfAny: pidFile).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
-        try #require(try await waitFor { emulator() != nil })
+        // Waited for without letting the main actor go, as on a busy runner whose emulator is there at the first look:
+        // the boot's watch hasn't run yet, and its 10 minutes still count from the boot.
+        try #require(waitBlocking { emulator() != nil })
         let pid = try #require(emulator())
         later = 700   // past a first boot's 10 minutes
         try #require(try await waitFor { vm.state == .error })

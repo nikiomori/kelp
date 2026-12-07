@@ -193,12 +193,14 @@ private func end(_ session: String) {
     #expect(try await waitFor(10) { try await stopped() })
 }
 
-/// A remote agent whose connection dropped (a sleep, a network change) is attached to again when its tab is shown: the
-/// same session, its agent still at work in tmux on the host, nothing started over.
-@Test(.enabled(if: tmux != nil, "tmux isn't installed")) func aLostAgentIsAttachedToAgain() async throws {
+/// A remote agent whose connection dropped (a sleep, a network change) is attached to again when its tab is shown, by
+/// the app (`session.attach`) or by its terminal's `kelp attach` (`session.stream`, as on Reconnect): the same session,
+/// its agent still at work in tmux on the host, nothing started over.
+@Test(.enabled(if: tmux != nil, "tmux isn't installed"), arguments: ["session.attach", "session.stream"])
+func aLostAgentIsAttachedToAgain(by method: String) async throws {
     _ = localSSH
     let worker = AgentManifest(id: "worker", name: "Worker", command: "/bin/sh", args: ["-c", "sleep 60"])
-    let (d, c, _) = try daemon(agents: [worker])
+    let (d, c, root) = try daemon(agents: [worker])
     defer { d.stop() }
     let repo: Repo = try await c.call(
         "repo.addRemote", .obj(["host": "box", "path": .string(try makeRepo())]), as: Repo.self)
@@ -215,7 +217,17 @@ private func end(_ session: String) {
     s.exitCode = 255   // ssh's: the connection dropped
     try d.store.save(s)
     #expect(s.connectionLost)
-    _ = try await c.call("session.attach", .obj(["id": .string(s.id)]))
+    let stream = method == "session.stream" ? try Unix.connect(root.appendingPathComponent("kelp.sock").path) : -1
+    defer { if stream >= 0 { close(stream) } }
+    if stream >= 0 {
+        Unix.writeAll(stream, try Wire.line(RPCRequest(id: nil, method: method, params: .obj(["id": .string(s.id)]))))
+    } else {
+        _ = try await c.call(method, .obj(["id": .string(s.id)]))
+    }
+    #expect(
+        try await waitFor(15) {   // woken: no longer the ended record, whose output this daemon never kept
+            try await c.call("session.list", as: [Session].self).first { $0.id == s.id }?.status != .exited
+        })
     #expect(
         try await waitFor(15) {
             try await c.call("session.read", .obj(["id": .string(s.id)])).string?.contains("still at work") == true

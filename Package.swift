@@ -1,7 +1,8 @@
 // swift-tools-version:6.0
 import PackageDescription
 
-/// libghostty: Vendor/GhosttyKit.xcframework, built by scripts/build-ghostty.sh (too big for git).
+/// libghostty: Vendor/GhosttyKit.xcframework, built by scripts/build-ghostty.sh (too big for git), and beside it
+/// libghostty-vt (Vendor/GhosttyVt.xcframework), the terminal without a window, for the daemon's screen reads.
 let ghosttyLinks: [LinkerSetting] = [.linkedFramework("Metal"), .linkedFramework("MetalKit"), .linkedFramework("QuartzCore"), .linkedFramework("CoreText"),
                                       .linkedFramework("CoreGraphics"), .linkedFramework("IOSurface"), .linkedFramework("Carbon"),
                                       .linkedFramework("UniformTypeIdentifiers"), .linkedLibrary("c++")]
@@ -14,6 +15,7 @@ let package = Package(
         .executable(name: "kelpd", targets: ["kelpd"]),
         .executable(name: "KelpApp", targets: ["KelpApp"]),
         .executable(name: "kelp-vm", targets: ["KelpVM"]),
+        .executable(name: "kelp-resume", targets: ["KelpResume"]),
         .executable(name: "KelpGuest", targets: ["KelpGuest"]),
     ],
     dependencies: [
@@ -47,11 +49,14 @@ let package = Package(
         .target(name: "Daemon", dependencies: ["Core", "GitKit", "Agents", "Integrations", "AgentData", "LSPKit", .product(name: "GRDB", package: "GRDB.swift"),
                                                .product(name: "PostgresNIO", package: "postgres-nio"), .product(name: "MySQLNIO", package: "mysql-nio"),
                                                .product(name: "NIOCore", package: "swift-nio"), .product(name: "NIOPosix", package: "swift-nio"),
-                                               .product(name: "NIOSSL", package: "swift-nio-ssl"), .product(name: "Logging", package: "swift-log")],
-                resources: [.copy("Resources/phone")]),   // the phone's page, which kelpd serves itself (PhoneServer)
+                                               .product(name: "NIOSSL", package: "swift-nio-ssl"), .product(name: "Logging", package: "swift-log"), "GhosttyVt"],
+                resources: [.copy("Resources/phone")],   // the phone's page, which kelpd serves itself (PhoneServer)
+                linkerSettings: [.linkedLibrary("c++")]),   // libghostty-vt's SIMD parts
         .target(name: "TerminalKit", dependencies: ["Core", "GhosttyKit"], linkerSettings: ghosttyLinks),
         .executableTarget(name: "kelpd", dependencies: ["Daemon"]),
         .executableTarget(name: "kelp", dependencies: ["Core"]),
+        // What Run Again types in a terminal to run a program's own way back (Sources/KelpResume), beside kelp.
+        .executableTarget(name: "KelpResume"),
         // A virtual machine for agents (Core/VM/VMs.swift): the only program signed with the virtualization entitlement.
         .executableTarget(name: "KelpVM", dependencies: ["Core"], linkerSettings: [.linkedFramework("Virtualization")]),
         // Inside a macOS machine: its apps' controls for agents, over SSH (Sources/KelpGuest). Copied in as an app.
@@ -115,5 +120,6 @@ let package = Package(
         .testTarget(name: "KelpAppTests", dependencies: ["KelpApp", "KelpKit", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser", "BuiltinIssues",
                                                   "BuiltinActivity", "BuiltinRoutines", "BuiltinRun", "BuiltinMachines", "BuiltinServers", "BuiltinDatabases", "BuiltinWork", "BuiltinTasks", "Core", "Daemon", "GitKit", "WorkbenchKit", "TestSupport"]),
         .binaryTarget(name: "GhosttyKit", path: "Vendor/GhosttyKit.xcframework"),
+        .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework"),
     ]
 )

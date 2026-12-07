@@ -192,11 +192,16 @@ import Testing
     #expect(found == [], "the window reached around Workbench: \(found)")
 }
 
-/// Only TerminalKit touches libghostty: its C API moves with every Ghostty, and a second place that calls it is a second
-/// place to fix. (The app's target is given GhosttyKit too, to link it, so the compiler alone doesn't hold this.)
+/// Only TerminalKit touches libghostty, and only the daemon's screen read libghostty-vt: its C API moves with every
+/// Ghostty, and a second place that calls it is a second place to fix. (The app's target is given GhosttyKit too, to
+/// link it, so the compiler alone doesn't hold this.)
 @Test func onlyTerminalKitTouchesGhostty() throws {
-    let found = try matches(#"^import GhosttyKit\b|\bghostty_\w+\("#, in: ["Sources"])
-    #expect(found.filter { !$0.hasPrefix("Sources/TerminalKit/") } == [])
+    let found = try matches(#"^import Ghostty(?:Kit|Vt)\b|\bghostty_\w+\("#, in: ["Sources"])
+    #expect(
+        found.filter {
+            !$0.hasPrefix("Sources/TerminalKit/") && !$0.hasPrefix("Sources/Daemon/Sessions/ScreenRead.swift:")
+        } == []
+    )
 }
 
 /// State is `@Observable` and AppKit follows it with `track`: a notification of the app's own ("go read X again")
@@ -231,8 +236,9 @@ import Testing
     let all = try matches(#"\bUserDefaults\b|@AppStorage\b|@SceneStorage\b"#, in: ["Sources"])
     let app = all.filter { f in appDirs.contains { f.hasPrefix($0 + "/") } }
     // +2: reading and saving the commit writer's personal message instructions; neither names a daemon record.
-    #expect(app.count <= 79, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 79, "\(app.count) now: lower this")
+    // +2: noting at quit whether the main window was in full screen, and reading it at launch.
+    #expect(app.count <= 81, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 81, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 
@@ -258,7 +264,7 @@ import Testing
         let code = codeOnly(f.text)
         return sleep.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
     }.reduce(0, +)
-    #expect(count == 25, "sleeps in the tests: wait for the event instead (`waitFor`), or lower the count")
+    #expect(count == 26, "sleeps in the tests: wait for the event instead (`waitFor`), or lower the count")
 }
 
 /// A test clicks a button with `click(_:)`, never `performClick`: its highlight runs AppKit's own event loop, after

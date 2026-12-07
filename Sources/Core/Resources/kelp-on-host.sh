@@ -1,6 +1,6 @@
 #!/bin/sh
 # Kelp's kelp on this host: it knows only `kelp browser`, which drives a page in Kelp on the user's Mac, and
-# `kelp open <url>`, which opens a page on the Mac (BROWSER is kelp-open, beside it).
+# `kelp open <url or file>`, which opens a page, or a file of the project, on the Mac (BROWSER is kelp-open, beside it).
 s=${KELP_SOCKET:-}
 case "${1:-}" in
   browser|open) cmd=$1 ;;

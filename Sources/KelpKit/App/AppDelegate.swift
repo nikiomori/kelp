@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         Self.watchHangs()
         LatinShortcuts.install()
+        SideButtons.install(app)
         app.extensions.reload()
         app.themes.follow()
         main = MainWindowController(app: app)
@@ -189,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MainWindowController.noteFullScreen(main?.window)
         main?.leaveFocusMode()
         app.workbench.layouts.save()   // saves a tab moved in the last half second
         app.flush()
@@ -299,6 +301,17 @@ extension AppDelegate: NSMenuItemValidation {
                 main?.inspectorShown == true
                 ? String(localized: "Hide Inspector") : String(localized: "Show Inspector")
         case "agents.nextNeedingYou": item.title = app.workbench.needingYouTitle
+        case "agents.muteTab":
+            let tab = Builtins.sessionInFront(app)
+            item.title =
+                tab.flatMap { app.arrangement.mutedUntil([$0.id]) } == nil
+                ? String(localized: "Mute Notifications") : String(localized: "Unmute Notifications")
+            return tab != nil
+        case "view.switchAppearance":
+            item.title =
+                app.themes.isDark
+                ? String(localized: "Switch to Light Appearance") : String(localized: "Switch to Dark Appearance")
+            return app.themes.chosen == "auto"
         case "workbench.toggleFocusMode": item.state = main?.inFocusMode == true ? .on : .off
         case "power.keepAwake": item.state = app.settings[SettingKeys.keepAwake] == "always" ? .on : .off
         // Disabled outside a file, so a terminal still gets ⌥Z.
@@ -306,7 +319,8 @@ extension AppDelegate: NSMenuItemValidation {
             item.state =
                 app.settings[SettingKeys.wordWrap, language: CodeEditor.focused?.languageId] ? .on : .off
             return app.workbench.editor?.focusedContent?.fileURL != nil
-        case "editor.reopenTab": return app.workbench.nextClosedTab != nil   // off elsewhere, so a terminal still gets the key
+        case "editor.reopenTab":   // off elsewhere, so a terminal still gets the key
+            return app.workbench.nextClosedTab != nil || app.workbench.nextClosedGroup != nil
         // Disabled outside a file, so a terminal still gets their keys.
         case "editor.runFile", "editor.testAtCursor", "editor.format":
             return app.workbench.editor?.focusedContent?.fileURL != nil

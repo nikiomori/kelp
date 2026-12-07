@@ -8,6 +8,9 @@ import WorkbenchKit
 ///   KELP_SNAPSHOT=/x.png  render the window to a PNG and quit (no screen-recording permission needed)
 ///   KELP_SNAPSHOT_WORKTREE / _OPEN / _INSPECTOR / _SIZE / _SHEET / _WINDOW / _DELAY / _UPDATE  set the scene first
 ///   KELP_SNAPSHOT_KEY=1  draw Kelp's windows as the key one (a snapshot's app stays in the background)
+///   KELP_SNAPSHOT_BACKGROUND=1  Settings › General shows a bundled app's Background rows (`BackgroundItem.rowsShown`);
+///     =waiting also has Open Kelp at login wait for approval in Login Items (`LoginItem.service`)
+///   KELP_SNAPSHOT_DISK=off  Settings › General shows Full Disk Access off for Kelp (`GeneralSettings.diskAccess`)
 extension AppDelegate {
     /// KELP_HANG_WATCH=1: logs every main-thread stall over 150 ms (what users feel as freezes).
     static func watchHangs() {
@@ -122,6 +125,15 @@ extension AppDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + start + Double(index) * 0.8) { [self] in
                         click(text: String(target))
                     }
+                }
+            }
+            // KELP_WAKE=2 posts the Mac's wake that many seconds in, as waking from sleep does: what terminals on a
+            // host listen for to reconnect.
+            if let wake = env["KELP_WAKE"].flatMap(Double.init) {
+                Timer.scheduledTimer(withTimeInterval: wake, repeats: false) { _ in
+                    print("WAKE")
+                    let center = NSWorkspace.shared.notificationCenter
+                    center.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
                 }
             }
             // KELP_SWITCH="a,b,a" switches workspaces (by name or branch) every 0.7 s, timing each switch.

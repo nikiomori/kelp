@@ -11,9 +11,11 @@ enum SettingsWindow {
     /// The workbench language when the window first opened, which is what this launch runs in unless it changed before
     /// that.
     private(set) static var language: String?
-    static func show(_ app: AppModel, section: String? = nil, group: String? = nil) {
+    /// Opens Settings at `section`, scrolled to `group`, or to the row of setting `row`, which lights up for a moment
+    /// (not under Reduce Motion) so the eye finds it.
+    static func show(_ app: AppModel, section: String? = nil, group: String? = nil, row: String? = nil) {
         if let section { UserDefaults.standard.set(section, forKey: "settings.section") }
-        UserDefaults.standard.set(group ?? "", forKey: "settings.group")
+        UserDefaults.standard.set(row ?? group ?? "", forKey: "settings.group")
         let fresh = window == nil
         if fresh {
             language = app.settings[SettingKeys.language]
@@ -90,6 +92,14 @@ struct SettingsView: View {
                     EmptyState(String(localized: "Pick a Section"), symbol: "gearshape")
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let mistakes = app.settings.mistakes
+                if !mistakes.isEmpty {
+                    Mistakes(lines: mistakes) {
+                        app.workbench.showFile(SettingsStore.file, line: app.settings.problem.line)
+                    }
+                }
+            }
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
@@ -109,7 +119,7 @@ struct SettingsView: View {
                 SettingsTitle(text: title)
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        app.workbench.showFile(Paths.root.appendingPathComponent("settings.json"))
+                        app.workbench.showFile(SettingsStore.file)
                     } label: {
                         Label("Open settings.json", systemImage: "curlybraces")
                     }
@@ -166,6 +176,26 @@ struct SettingsView: View {
     }
 }
 
+/// What's wrong in settings.json (`SettingsStore.mistakes`), at the top of every page while it lasts: a state at the
+/// edge, as `FailureLine` is, with Open to mend it.
+private struct Mistakes: View {
+    let lines: [String]
+    let open: () -> Void
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
+            Image(systemName: "exclamationmark.triangle").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                ForEach(lines, id: \.self) { Text($0) }
+            }
+            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            Spacer(minLength: Metrics.gap)
+            Button(String(localized: "Open"), action: open).buttonStyle(BarButtonStyle())
+        }
+        .padding(Metrics.inset)
+    }
+}
+
 /// A section in the list, with its symbol drawn the way the rest of Kelp's symbols are (`SymbolIcon`: one size and
 /// weight, one column, Kelp's own branch symbol). It isn't a Label, because the sidebar list sizes a Label's icon its
 /// own way, thin and uneven.
@@ -216,8 +246,11 @@ struct SettingsIcon: View {
 
 private struct SectionForm: View {
     let section: SettingsSection
-    /// A group a menu sent us to (`SettingsWindow.show`). The form scrolls to it, then forgets it.
+    /// A group or a setting's row a link sent us to (`SettingsWindow.show`). The form scrolls to it, then forgets it.
     @AppStorage("settings.group") private var target = ""
+    /// The row a link opened, lit for a moment (`light`), and what puts it out.
+    @State private var lit: String?
+    @State private var fade = Debounce()
     /// The Editor's rows for one language's files ("" for all files), stored in settings.json as `"[markdown]": { … }`.
     @State private var language = ""
     @Environment(AppModel.self) private var app
@@ -258,16 +291,35 @@ private struct SectionForm: View {
         }
     }
 
-    private func row(_ spec: SettingSpec, tiled: Bool) -> SettingRow {
-        SettingRow(spec: spec, language: language.isEmpty ? nil : language, tiled: tiled)
+    private func row(_ spec: SettingSpec, tiled: Bool) -> some View {
+        SettingRow(spec: spec, language: language.isEmpty ? nil : language, tiled: tiled, lit: lit == spec.key)
+            .id(spec.key)
     }
 
     private func go(_ scroller: ScrollViewProxy) {
         guard !target.isEmpty else { return }
         let group = target
         target = ""
-        DispatchQueue.main.async { scroller.scrollTo(group, anchor: .top) }   // after the form has its rows
+        DispatchQueue.main.async {   // after the form has its rows
+            scroller.scrollTo(group, anchor: .top)
+            light(group)   // a setting's row, when the link named one
+        }
     }
+
+    /// Lights row `key` and lets it go out, more slowly than it came; under Reduce Motion it doesn't light.
+    private func light(_ key: String) {
+        guard let key = SettingsLink.lit(key) else { return }
+        withAnimation(.easeOut(duration: Motion.appear)) { lit = key }
+        fade.after(Motion.flash) {
+            withAnimation(.easeIn(duration: Motion.disappear)) { if lit == key { lit = nil } }
+        }
+    }
+}
+
+/// A link into Settings (⌘P, a banner) lights the row it opened, briefly.
+@MainActor enum SettingsLink {
+    /// The row to light for a link to `key`: none under Reduce Motion, where nothing moves by itself.
+    static func lit(_ key: String) -> String? { Motion.reduced || key.isEmpty ? nil : key }
 }
 
 private struct SearchResults: View {

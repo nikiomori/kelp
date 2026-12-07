@@ -132,6 +132,9 @@ public final class Daemon: Sendable {
     /// When this binary was built; the app compares it with the kelpd it ships to spot a stale daemon after an update.
     static let binaryMTime = Upgrade.modified(executable)
 
+    /// The version this process was launched as (`DaemonInfo.version`), read at launch like `binaryMTime`.
+    static let version = Upgrade.version(Bundle.main.infoDictionary)
+
     /// `handover` is what the kelpd this process ran before (an update, `daemon.upgrade`) left open for this one to
     /// take over.
     /// `takingBack` is true when this process takes its own sessions back after an update's exec failed. Its machine
@@ -165,6 +168,7 @@ public final class Daemon: Sendable {
             Thread.detachNewThread { vms.resumeMaking() }
         }
         _ = Self.binaryMTime   // read now, because after an update the file on disk is the new one
+        _ = Self.version
         DispatchQueue.global().async { _ = LoginPath.value }   // warm up so the first agent doesn't wait for the shell
         // The usage index reads gigabytes the first time: do it in the background now, not when Usage is opened.
         DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 30) { [self] in

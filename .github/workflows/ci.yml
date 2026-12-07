@@ -61,11 +61,11 @@ jobs:
           - name: Daemon under Thread Sanitizer (a…)
             cache: tsan
             pick: filter
-            # Only what DaemonTests needs, sanitized: kelp and kelpd too (the PTY tests run them), not the app.
+            # Only what DaemonTests needs, sanitized: kelp, kelpd and kelp-resume too (the PTY tests run them), not the app.
             # tmux (Kelp's tmux terminals, a pane's caller: those tests skip without it) installs while the build runs.
             build: &tsan-build |
               (command -v tmux || brew install tmux) & tmux=$!
-              for p in DaemonTests kelp kelpd; do swift build --manifest-cache local --sanitize=thread --product $p; done
+              for p in DaemonTests kelp kelpd kelp-resume; do swift build --manifest-cache local --sanitize=thread --product $p; done
               wait $tmux
             # `swift test --skip-build` wants every test bundle built, so its helper runs this one as swift test would.
             # Limit: the helper is SwiftPM's own, not an interface; if it moves, use `swift test --sanitize=thread`.
@@ -106,12 +106,12 @@ jobs:
       # libghostty takes ~12 min to build: once per build-ghostty.sh (it pins GHOSTTY_COMMIT).
       - id: ghostty
         uses: actions/cache/restore@v6
-        with: { path: Vendor/GhosttyKit.xcframework, key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+        with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
       - if: steps.ghostty.outputs.cache-hit != 'true'
         run: scripts/build-ghostty.sh
       - if: steps.ghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
-        with: { path: Vendor/GhosttyKit.xcframework, key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+        with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
       # The runner's image is in the key: GitHub rolls a new one out over days, and a build cached on the other rebuilt
       # most of the package (13 s on the same image, 199 s on the other, from one cache). The other image's is a fallback.
       - id: image

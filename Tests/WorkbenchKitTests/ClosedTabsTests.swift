@@ -32,3 +32,12 @@ private func tab(_ uri: String, on w: String = "w") -> ClosedTab {
     c.forget(first)
     #expect(c.all.map(\.uri) == ["https://x/1"])
 }
+
+@Test func tabsClosedTogetherShareOneMarkAndOthersNone() {
+    var c = ClosedTabs()
+    for uri in ["https://x/1", "https://x/2", "https://x/3"] { c.remember(tab(uri)) }
+    let set = c.together(Array(c.all.prefix(2)))
+    #expect(set.map(\.uri) == ["https://x/3", "https://x/2"])
+    #expect(set[0].together != nil && set[0].together == set[1].together)
+    #expect(c.all.last?.together == nil)
+}

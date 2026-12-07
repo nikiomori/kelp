@@ -9,6 +9,14 @@ import WorkbenchKit
 
 extension Builtins {
 
+    /// Whether the key that ran a command is held down (`event` is one of its repeats): holding ⌘T or ⌘D makes one
+    /// terminal, not one per repeat. Only a key's event is asked, as asking a click raises.
+    static func held(_ event: NSEvent? = currentEvent()) -> Bool {
+        event?.type == .keyDown && event?.isARepeat == true
+    }
+    /// The event the command at hand came with: tests give their own.
+    static var currentEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
+
     package static let agents = Builtin(
         "kelp.agents", "Agents & Terminals", "Agent sessions and terminals as tabs.",
         icon: "sparkles", essential: true
@@ -26,13 +34,18 @@ extension Builtins {
                 CommandSpec(id: "agents.new", title: "New Agent", key: "opt+cmd+t") { args in
                     starter(app)?.newAgent(args["agent"]?.string, prompt: args["prompt"]?.string)
                 },
-                cmd("terminal.new", "New Terminal", "cmd+t") { starter(app)?.newTerminal() },
+                cmd("terminal.new", "New Terminal", "cmd+t") { if !held() { starter(app)?.newTerminal() } },
                 cmd("terminal.tmux", "Attach to tmux Session…") { app.workbench.showTmuxSessions() },
-                cmd("terminal.splitRight", "New Terminal to the Right", "cmd+d") {
-                    app.workbench.splitTerminal(.right)
+                // ⌘D goes along the pane's long side: to the right in a wide pane, below in a tall one. Right and
+                // Below go where they say.
+                cmd("terminal.splitBeside", "New Terminal Beside", "cmd+d", keywords: ["split"]) {
+                    if !held() { app.workbench.splitTerminal(nil) }
                 },
-                cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d") {
-                    app.workbench.splitTerminal(.down)
+                cmd("terminal.splitRight", "New Terminal to the Right", keywords: ["split right"]) {
+                    if !held() { app.workbench.splitTerminal(.right) }
+                },
+                cmd("terminal.splitDown", "New Terminal Below", "shift+cmd+d", keywords: ["split down"]) {
+                    if !held() { app.workbench.splitTerminal(.down) }
                 },
                 cmd("agents.sideBySide", "Agents Side by Side", "ctrl+cmd+t") { app.workbench.toggleSideBySide() },
                 cmd("agents.nextNeedingYou", "Show Agent Needing You", "shift+cmd+u") {
@@ -47,7 +60,7 @@ extension Builtins {
                     let always = app.settings[SettingKeys.keepAwake] == "always"
                     app.settings.set(SettingKeys.keepAwake, always ? nil : "always")
                 }
-            ] + addonsCommands(addons) + promptCommands(app),
+            ] + addonsCommands(addons) + promptCommands(app) + [insertFileCommand(app)],
             settings: agentsSettings(app),
             tabs: [
                 TabProvider(
@@ -100,6 +113,14 @@ extension Builtins {
             dockMenu: [{ AgentStrip.of(app).dockItems($0) }],
             dockUsage: { LimitWatch.dockFace(app) },
             skills: [terminalsSkill, agentsSkill],
+            // A phone that just paired: the Mac names it, with Remove.
+            events: [
+                {
+                    guard let paired = $0 as? PhonePairedEvent else { return false }
+                    PhoneSettings.paired(paired, app: app)
+                    return true
+                }
+            ],
             quickSections: [OutputRows.section(app)]
         )
     }
@@ -113,14 +134,28 @@ extension CommandsEvent: Pushed {
 }
 
 /// ⌘↑ and ⌘↓ go to the previous and next prompt in the terminal in front (the marks of Kelp's shell integration).
-/// Elsewhere they are off, so an editor keeps the keys.
+/// Elsewhere they are off, so an editor keeps the keys. Reset Terminal is the terminal's right-click item.
 @MainActor private func promptCommands(_ app: AppModel) -> [CommandSpec] {
-    let terminal: @MainActor () -> GhosttyTerminalView? = {
+    let pane: @MainActor () -> PaneView? = {
         guard let tab = app.workbench.focusedContent as? SessionTab, app.session(tab.sessionId)?.isTerminal == true
         else { return nil }
-        return tab.pane.ghostty
+        return tab.pane
+    }
+    let terminal: @MainActor () -> GhosttyTerminalView? = { pane()?.ghostty }
+    let quoting: @MainActor () -> PaneView? = {   // the agent in front, with text selected in its reply
+        guard let pane = (app.workbench.focusedContent as? SessionTab)?.pane,
+            app.session(pane.sessionId)?.isAgent == true, pane.ghostty?.hasSelection == true
+        else { return nil }
+        return pane
     }
     return [
+        .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },
+        .front(id: "terminal.quoteInReply", title: "Quote in Reply", target: quoting) { $0.quoteInReply() },
+        // ⌘Y, as in the Finder: Quick Look on the path under the pointer, in an agent's pane as in a shell's.
+        .front(
+            id: "terminal.quickLook", title: "Quick Look", key: "cmd+y",
+            target: { (app.workbench.focusedContent as? SessionTab)?.pane }
+        ) { $0.quickLookUnderPointer() },
         .front(id: "terminal.previousPrompt", title: "Previous Prompt", key: "cmd+up", target: terminal) {
             $0.perform(action: "jump_to_prompt:-1")
         },
@@ -128,6 +163,21 @@ extension CommandsEvent: Pushed {
             $0.perform(action: "jump_to_prompt:1")
         }
     ]
+}
+
+/// Insert File…: the file picker, whose files go into the agent or terminal in front as a drop of them does (on a host,
+/// copied there first). In the palette it says which tab that is.
+@MainActor private func insertFileCommand(_ app: AppModel) -> CommandSpec {
+    let tab: @MainActor () -> SessionTab? = {
+        guard let tab = app.workbench.focusedContent as? SessionTab, app.session(tab.sessionId)?.status != .exited
+        else { return nil }
+        return tab
+    }
+    var command = CommandSpec.front(id: "terminal.insertFile", title: "Insert File…", target: tab) { tab in
+        Task { await tab.pane.insertFile() }
+    }
+    command.palette = ({ String(localized: "Its path goes into “\(tab()?.title ?? "")”, as a drop does") }, "plus")
+    return command
 }
 
 /// The Skills & MCP panel (built when first shown), for the commands that act on it. There is one per app, because

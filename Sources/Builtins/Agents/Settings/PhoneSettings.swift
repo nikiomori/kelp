@@ -12,6 +12,30 @@ struct PhoneSettings: View {
     private static let qrSide: CGFloat = 148   // the link's QR code
     let app: AppModel
     @State private var watched: Watched?
+    /// The pairing code last shown, kept after it lapses so the page says it expired instead of dropping it.
+    @State private var shown: PairingCode?
+
+    /// A pairing link and when it lapses.
+    struct PairingCode: Equatable {
+        var link: String, until: Date
+    }
+
+    /// Returns the code to show: the daemon's, or the last one shown once it lapsed. One gone before its time was used
+    /// by the phone that paired, so it isn't kept.
+    static func code(_ shown: PairingCode?, link: String?, until: Date?, now: Date = .now) -> PairingCode? {
+        if let link { return PairingCode(link: link, until: until ?? .distantFuture) }
+        return shown.flatMap { $0.until <= now ? $0 : nil }
+    }
+
+    /// What a paired phone's row says under its name: connected now or when it was last used, and its notifications.
+    static func line(_ phone: PairedPhone) -> String {
+        let seen =
+            phone.connected == true
+            ? String(localized: "Connected now")
+            : phone.used.map { String(localized: "Last used \($0.formatted(.relative(presentation: .named)))") }
+        let push = phone.push ? String(localized: "Notifications on") : String(localized: "Notifications off")
+        return [seen, push].compactMap { $0 }.joined(separator: " · ")
+    }
 
     private var state: PhoneState? { app.latest(PhoneEvent.self)?.state }
 
@@ -73,11 +97,14 @@ struct PhoneSettings: View {
         if isOn, let state {
             TitledSection("Pair a Phone") {
                 reached(state)
-                if let link = state.link {
-                    code(link, until: state.linkUntil)
+                if let code = Self.code(shown, link: state.link, until: state.linkUntil) {
+                    TimelineView(.explicit([code.until])) { _ in self.code(code, lapsed: Date() >= code.until) }
                 } else {
                     Button("Show Pairing Code") { Task { await pair() } }.disabled(state.address == nil)
                 }
+            }
+            .onChange(of: state.link, initial: true) {
+                shown = Self.code(shown, link: state.link, until: state.linkUntil)
             }
         }
         if isOn, let state, state.via != nil {
@@ -90,11 +117,7 @@ struct PhoneSettings: View {
                         Image(systemName: "iphone").font(.symbol()).foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: Metrics.lineGap) {
                             Text(phone.name)
-                            Text(
-                                phone.push
-                                    ? String(localized: "Notifications on") : String(localized: "Notifications off")
-                            )
-                            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                            Text(Self.line(phone)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: Metrics.gap)
                         Button("Remove…") {
@@ -212,24 +235,31 @@ struct PhoneSettings: View {
         .font(.ui(TextSize.caption))
     }
 
-    private func code(_ link: String, until: Date?) -> some View {
+    /// The code and its link. A lapsed one fades and says so, with only New Code.
+    private func code(_ code: PairingCode, lapsed: Bool) -> some View {
         HStack(alignment: .top, spacing: Metrics.inset) {
-            if let image = Self.qr(link) {
+            if let image = Self.qr(code.link) {
                 Image(nsImage: image).interpolation(.none).resizable().frame(width: Self.qrSide, height: Self.qrSide)
                     .padding(Metrics.gapWide).background(.white, in: RoundedRectangle(cornerRadius: Metrics.radiusMD))
-                    .accessibilityLabel("Pairing code")
+                    .opacity(lapsed ? Metrics.unlit : 1).accessibilityLabel("Pairing code")
             }
             VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                Text("Scan it with the phone’s camera, or open the link there.")
-                if let until {
-                    Text("For one phone, until \(until.formatted(date: .omitted, time: .shortened)).")
-                        .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                }
-                Text(link).font(.uiMono(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
-                    .truncationMode(.middle).textSelection(.enabled)
-                HStack(spacing: Metrics.gapWide) {
-                    Button("Copy Link") { copyText(link) }
-                    Button("New Code") { Task { await pair() } }
+                if lapsed {
+                    Text("This code has expired.")
+                    Text("A phone can’t pair with it any more.").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    Button("New Code") { Task { await pair() } }.buttonStyle(.borderedProminent)
+                } else {
+                    Text("Scan it with the phone’s camera, or open the link there.")
+                    if code.until != .distantFuture {
+                        Text("For one phone, until \(code.until.formatted(date: .omitted, time: .shortened)).")
+                            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    }
+                    Text(code.link).font(.uiMono(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
+                        .truncationMode(.middle).textSelection(.enabled)
+                    HStack(spacing: Metrics.gapWide) {
+                        Button("Copy Link") { copyText(code.link) }
+                        Button("New Code") { Task { await pair() } }
+                    }
                 }
             }
         }
@@ -244,6 +274,21 @@ struct PhoneSettings: View {
         let image = NSImage(size: output.extent.size)
         image.addRepresentation(NSCIImageRep(ciImage: output))
         return image
+    }
+}
+
+extension PhoneSettings {
+    /// The moment a phone pairs, a banner names it, with Remove, in case it wasn't the user's.
+    static func paired(_ event: PhonePairedEvent, app: AppModel) {
+        let phone = event.phone
+        Banner.show(
+            String(localized: "“\(phone.name)” paired with this Mac."),
+            action: (
+                String(localized: "Remove"),
+                {
+                    Task { if await app.call(PhoneUnpair(device: phone.id)) != nil { app.watchAgain(.phone) } }
+                }
+            ))
     }
 }
 

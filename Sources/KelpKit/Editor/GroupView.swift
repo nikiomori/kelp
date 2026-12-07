@@ -80,6 +80,7 @@ final class GroupView: NSView {
             ring.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -1)
         ])
         registerForDraggedTypes([.kelpTab, .fileURL])
+        strip.onDropFile = { [weak self] drag, inFront in self?.drop(drag, inFront: inFront) ?? false }
         track(owner: self) {
             themes.look.card
         } changed: { [strip] in
@@ -135,6 +136,14 @@ final class GroupView: NSView {
         var hintFrame = DropHint.across(container.frame)
         if let edge { hintFrame = hintFrame.share(1 / 2, from: edge) }
         hint.show(hintFrame)
+    }
+    /// A file dropped on a tab of this group (`TabButton`) or on its agent's sidebar row. On the tab in front, which
+    /// spring-loading brings a held one to, it lands as on the pane: the pane's own drop when it takes one (an agent's
+    /// types the path), else the group's. On another tab it lands on the group, where it opens, as it did before.
+    func drop(_ drag: NSDraggingInfo, inFront: Bool) -> Bool {
+        let carried = Set(drag.draggingPasteboard.types ?? [])
+        let pane = inFront ? shown.flatMap { carried.isDisjoint(with: $0.registeredDraggedTypes) ? nil : $0 } : nil
+        return (pane ?? self).performDragOperation(drag)
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {

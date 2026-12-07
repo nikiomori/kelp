@@ -9,7 +9,7 @@ extension LiveSession.State {
     mutating func apply(_ report: ProgramStatus.Report) {
         spoke()
         if report.state == "blocked" { menuID = UUID() }
-        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10)
+        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
         // Hooks on a host say nothing of a turn but its state, so a new one has to clear what the last one left.
         let fresh =
@@ -27,8 +27,9 @@ extension LiveSession.State {
                     "tool_input": hook["tool_input"] ?? .null, "cwd": hook["cwd"] ?? .null
                 ])
             }
-        let msg = report.msg ?? failed ?? asked.map(Hooks.permissionAsk)
+        let msg = report.msg ?? failed ?? asked.map(Hooks.permissionAsk) ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
+        if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil { record.choices = asked.flatMap(Hooks.choices) }
         record.progress = report.progress
         // After /clear or /resume on a host, the conversation a wake brings back is the one the agent is in now
@@ -106,21 +107,45 @@ extension LiveSession.State {
     /// something that woke it). A batch that a permission dialog held back being through means the dialog was answered,
     /// wherever that was, and with several dialogs open this is the first hook that means all of them (a PostToolUse
     /// comes with the next one still open).
+    /// A tool of the main thread that starts also puts what it does on the row (`step`, see `took`). Returns whether
+    /// that changed.
     /// Limit: when the dialog is answered outside Kelp, a long command reads Needs You until it ends.
-    mutating func tool(_ hook: String?, agent: String?) {
+    @discardableResult
+    mutating func tool(_ hook: String?, agent: String?, step: SessionStep? = nil) -> Bool {
         lastLifeUp = ProcessInfo.processInfo.systemUptime
         switch hook {
         case "PreToolUse":
-            guard agent == nil, [.done, .idle, .error].contains(detector.status) else { return }
-            detector.override(.working, because: "a tool started after its turn ended")
+            guard agent == nil else { return false }
+            let stepped = took(step)
+            if [.done, .idle, .error].contains(detector.status) {
+                detector.override(.working, because: "a tool started after its turn ended")
+            }
+            return stepped
         case "PostToolBatch":
             guard kept.asking.removeValue(forKey: agent ?? "") != nil, kept.asking.isEmpty, detector.status == .waiting
             else {
-                return
+                return false
             }
             detector.override(.working, because: "the tools it asked about ran")
         default: break
         }
+        return false
+    }
+
+    /// Puts what a tool of the main thread does on the row (`Session.step`), or nothing for a tool Kelp has no words
+    /// for. Reads in a row count their files ("Reading 3 files"). Returns whether the step changed.
+    mutating func took(_ step: SessionStep?) -> Bool {
+        var step = step
+        if let file = step?.what, step?.doing == .reading, record.step?.doing == .reading {
+            guard !readFiles.contains(file) else { return false }   // read again: the same Reads
+            readFiles.insert(file)
+            step?.files = readFiles.count
+        } else {
+            readFiles = step.map { [$0.what] } ?? []
+        }
+        guard step != record.step else { return false }
+        record.step = step
+        return true
     }
 
     static let noHooks = "No hooks from this agent: its status is read off the screen"

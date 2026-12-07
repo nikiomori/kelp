@@ -22,15 +22,23 @@ struct FileService: Sendable {
     }
 
     /// Copies a remote project's file into the temporary folder on this Mac, which the system empties, and returns the
-    /// copy's path. The copy keeps the file's name so a viewer knows its type. A file on this Mac is its own copy.
+    /// copy's path. A file on this Mac is its own copy.
     func fetch(_ path: String) throws -> String {
         let path = try absolute(path)
         guard let located = remotes.containing(path) else { return path }
-        let data = try remoteBytes(located.remote, located.remotePath)
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-remote")
-            .appendingPathComponent(
-                String(Self.digest(Data((located.remote.host + ":" + located.remotePath).utf8)).dropFirst(7).prefix(16))
-            )
+        return try fetch(located.remote, located.remotePath)
+    }
+
+    /// Copies the file at `path` on `remote`'s host, anywhere there, as `fetch(_:)` does. The copy keeps the file's
+    /// name so a viewer knows its type, in the host's own folder (`RemoteHost.copies(on:)`). A path from the home there
+    /// ("~/x") is read from the home.
+    func fetch(_ remote: RemoteHost, _ path: String) throws -> String {
+        guard path.hasPrefix("/") || path.hasPrefix("~/") else {
+            throw RPCError.invalidParams("Not a full path on \(remote.host): \(path)")
+        }
+        let data = try remoteBytes(remote, path)
+        let dir = RemoteHost.copies(on: remote.host)
+            .appendingPathComponent(String(Self.digest(Data((remote.host + ":" + path).utf8)).dropFirst(7).prefix(16)))
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent((path as NSString).lastPathComponent)
         try data.write(to: copy, options: .atomic)
@@ -246,7 +254,7 @@ struct FileService: Sendable {
     private func remoteBytes(_ remote: RemoteHost, _ path: String) throws -> Data {
         let limit = Unopenable.openLimit
         let script =
-            "f=\(ShellQuote.word(path)); if [ ! -e \"$f\" ]; then echo missing; "
+            "f=\(RemoteHost.cdArg(path)); if [ ! -e \"$f\" ]; then echo missing; "
             + "elif [ ! -f \"$f\" ]; then echo special; "
             + "else n=$(wc -c < \"$f\") || exit 1; echo $n; [ $n -gt \(limit) ] || head -c \(limit + 1) -- \"$f\"; fi"
         let out = try remote.run(script)
@@ -353,7 +361,14 @@ extension FilesStat: Handled {
 }
 extension FilesFetch: Handled {
     static let agents = AgentAccess.reads
-    func handle(_ files: FileService) throws -> String { try files.fetch(path) }
+    func handle(_ processes: SessionProcesses) throws -> String {
+        let files = FileService(remotes: processes.remotes)
+        guard let worktreeId else { return try files.fetch(path) }
+        guard let (_, remote) = processes.remote(worktreeId) else {
+            throw RPCError.invalidParams("This workspace isn't on a host.")
+        }
+        return try files.fetch(remote, path)
+    }
 }
 extension RepoIcon: Handled {
     static let agents = AgentAccess.reads

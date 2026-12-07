@@ -99,6 +99,10 @@ final class WindowBar: NSView {
             chip.menu = NSMenu()
             chip.menu?.delegate = self
         }
+        // Held, an arrow opens the list its right-click opens, as Safari's and the Finder's do.
+        for arrow in [back, forward] {
+            arrow.onHold = { [weak arrow] in if let arrow, let menu = arrow.menu { arrow.popUpMenuBelow(menu) } }
+        }
         context.setViews([profileIcon, icon, name, folder, branch, pr], in: .leading)
         context.spacing = Metrics.iconGap
         context.setCustomSpacing(Metrics.gap, after: name)

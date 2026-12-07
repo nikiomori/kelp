@@ -51,19 +51,21 @@ enum TerminalPaths {
 
     /// Opens a path on ⌘-click in Kelp at its line, in the tab that already shows the file if there is one. ⌥⌘-click
     /// shows it in the Finder. The file is never opened with its app, because a program printed the path, and a
-    /// .command file (or any script) would run, from a cloned repo, without Gatekeeper's check.
+    /// .command file (or any script) would run, from a cloned repo, without Gatekeeper's check. `folder`: on a host,
+    /// the folder there the terminal's shell is in (`openOnHost`). A file opens in the pane on the right of `session`'s
+    /// (`Workbench.open(_:rightOf:)`).
     static func open(
-        _ token: String, cwd: String, elsewhere: [String] = [], workspace: String? = nil, flags: NSEvent.ModifierFlags,
-        in app: AppModel
+        _ token: String, cwd: String, elsewhere: [String] = [], workspace: String? = nil, folder: String? = nil,
+        session: String? = nil, flags: NSEvent.ModifierFlags, in app: AppModel
     ) -> Bool {
         guard let found = resolve(token, cwd: cwd, elsewhere: elsewhere) else {
-            return openOnHost(token, cwd: cwd, workspace: workspace, in: app)
+            return openOnHost(token, cwd: cwd, folder: folder, workspace: workspace, session: session, in: app)
         }
         if flags.contains(.option) {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             return true
         }
-        app.workbench.open(TabURI.file(found.path, line: found.line))
+        app.workbench.open(TabURI.file(found.path, line: found.line), rightOf: session)
         return true
     }
 
@@ -79,21 +81,67 @@ enum TerminalPaths {
 }
 
 extension TerminalPaths {
-    /// In a remote project's terminal, a path names a file on the host, either relative to the project's folder there
-    /// or by its full path on the host. The file opens once the project's file list contains it (the list is asked of
-    /// the host, which a click may do), and its tab reads the file from the host. Hovering never previews such a path,
-    /// because the preview reads the file on this Mac.
-    static func openOnHost(_ token: String, cwd: String, workspace: String?, in app: AppModel) -> Bool {
-        guard let workspace, let remote = RemoteHost.of(cwd), let (path, line) = onHost(token, root: remote.path)
-        else { return false }
-        let uri = TabURI.file(cwd + "/" + path, line: line)
-        Task {
-            guard await app.quiet(FilesList(id: workspace))?.contains(path) == true else {
-                return Banner.show(String(localized: "No file “\(path)” in \(remote.host):\(remote.path)."))
+    /// In a remote project's terminal, a path names a file on the host: relative to the folder the terminal's shell is
+    /// in there (`folder`, else the project's folder), from the home ("~/x"), or by its full path. The file opens once
+    /// the project's file list contains it (the list is asked of the host, which a click may do), and its tab reads the
+    /// file from the host. A file outside the project's folder (a test's screenshot in /tmp) is copied to this Mac
+    /// first, and its tab shows the copy. Hovering never previews such a path, because the preview reads the file on
+    /// this Mac.
+    static func openOnHost(
+        _ token: String, cwd: String, folder: String? = nil, workspace: String?, session: String? = nil,
+        in app: AppModel
+    ) -> Bool {
+        fileOnHost(token, cwd: cwd, folder: folder, workspace: workspace, in: app) {
+            app.workbench.open(TabURI.file($0, line: $1), rightOf: session)
+        }
+    }
+
+    /// Finds the file `token` names in a remote project's terminal and gives `then` its path on this Mac and its line:
+    /// the project's file by its path in the project's folder here, once the project's file list has it, or a file
+    /// elsewhere on the host, copied here. A relative path is read from `folder` first, the folder the terminal's shell
+    /// is in on the host, then from the project's folder (a diff's paths). Returns false when `token` names no file on
+    /// a host; a banner says when the host hasn't it.
+    static func fileOnHost(
+        _ token: String, cwd: String, folder: String? = nil, workspace: String?, in app: AppModel,
+        then: @escaping @MainActor (String, Int?) async -> Void
+    ) -> Bool {
+        guard let workspace, let remote = host(cwd) else { return false }
+        // Limit: a project whose folder there is written from the home ("~/app") doesn't match the shell's full folder,
+        // so its files read from that folder are copied here instead of opening from the project.
+        let readings = [inFolder(token, folder), token].compactMap { $0 }
+        let inProject = readings.compactMap { onHost($0, root: remote.path) }
+        guard let first = inProject.first else {
+            guard let (path, line) = readings.lazy.compactMap(elsewhere).first else { return false }
+            Task {
+                let fetch = FilesFetch(path: path, worktreeId: workspace)
+                guard let copy = await HostCopy.fetch(fetch, from: remote.host, in: app) else { return }
+                await then(copy, line)
             }
-            app.workbench.open(uri)
+            return true
+        }
+        Task {
+            let listed = await app.quiet(FilesList(id: workspace)) ?? []
+            guard let (path, line) = inProject.first(where: { listed.contains($0.path) }) else {
+                return Banner.show(String(localized: "No file “\(first.path)” in \(remote.host):\(remote.path)."))
+            }
+            await then(cwd + "/" + path, line)
         }
         return true
+    }
+
+    /// Returns a relative path as the terminal's shell reads it in `folder`, its folder on the host: a full path there,
+    /// "../" climbing out of the folder. Nil without a full folder, and for a word, a full path or one from the home
+    /// ("~/x"), which need no folder.
+    static func inFolder(_ token: String, _ folder: String?) -> String? {
+        let (path, line) = split(token)
+        guard let folder, folder.hasPrefix("/"), path.contains("/") || path.contains("."), !path.hasPrefix("/"),
+            !path.hasPrefix("~")
+        else { return nil }
+        var kept: [Substring] = []
+        for part in (folder + "/" + path).split(separator: "/") where part != "." {
+            if part == ".." { _ = kept.popLast() } else { kept.append(part) }
+        }
+        return "/" + kept.joined(separator: "/") + (line.map { ":\($0)" } ?? "")
     }
 
     /// Returns a token as a path relative to `root`, the project's folder on its host. The token may be relative to
@@ -121,6 +169,16 @@ extension TerminalPaths {
         guard path.contains("/") || path.contains(".") else { return nil }   // a word, not a path
         return (path, line)
     }
+
+    /// Returns a token as a full path on the host, or one from the home there ("~/x"), for a file `onHost` doesn't
+    /// take: one outside the project's folder. Nil for a word or a relative path.
+    static func elsewhere(_ token: String) -> (path: String, line: Int?)? {
+        let (path, line) = split(token)
+        return path.hasPrefix("/") || path.hasPrefix("~/") ? (path, line) : nil
+    }
+
+    /// The host of a remote project's terminal, from the folder it runs in; nil for a terminal on this Mac.
+    static func host(_ cwd: String) -> RemoteHost? { RemoteHost.of(cwd) }
 
     /// Returns the path on the host of a remote project's file dropped on a terminal, because that is the path a
     /// program there can open.

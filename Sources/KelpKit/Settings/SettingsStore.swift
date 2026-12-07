@@ -10,6 +10,8 @@ package final class SettingsStore {
     let app: AppModel
     init(app: AppModel) { self.app = app }
     private(set) var values: [String: JSONValue] = [:]
+    /// The command Settings › Keyboard is asked to record (`KeyBindings.edit`), which the page takes when it shows.
+    var askedShortcut: String?
     /// Keys with a write still on its way. The daemon's answer to an older write (a colour dragged, a stepper held)
     /// mustn't put back a value the user already moved past.
     private var inFlight: [String: Int] = [:]
@@ -20,8 +22,39 @@ package final class SettingsStore {
     func load() async {
         // on failure a banner says that what's shown may not be settings.json
         if let fetched = await app.call(SettingsGet()) { received(fetched) }
+        if let problem = await app.quiet(SettingsProblemGet()) { self.problem = problem }
         if !loaded { loaded = true }
     }
+
+    /// Whether settings.json read when the daemon last read it. While it doesn't, Settings says so at its top.
+    private(set) var problem = SettingsProblemEvent(broken: false)
+    /// What's wrong in settings.json, a sentence each: the file not reading, then each shortcut Kelp can't read.
+    /// Settings shows them at its top while they last.
+    var mistakes: [String] {
+        (problem.broken ? [Self.sentence(problem)] : []) + KeyBindings.unreadable(self).map(Self.unreadable)
+    }
+    static func sentence(_ problem: SettingsProblemEvent) -> String {
+        guard let line = problem.line else {
+            return String(localized: "settings.json has an error. Kelp keeps your last good settings.")
+        }
+        return String(localized: "settings.json has an error on line \(line). Kelp keeps your last good settings.")
+    }
+    static func unreadable(_ shortcut: String) -> String {
+        String(localized: "\(shortcut) isn’t a shortcut Kelp can read.")
+    }
+
+    /// Takes the daemon's word on settings.json: each save that doesn't read is said in a banner, with Open.
+    func heard(_ problem: SettingsProblemEvent) {
+        self.problem = problem
+        if problem.broken { tell(Self.sentence(problem), line: problem.line) }
+    }
+    /// Shows a mistake in a banner whose Open takes to settings.json, at its line when it's known.
+    private func tell(_ text: String, line: Int? = nil) {
+        Banner.show(
+            text,
+            action: (String(localized: "Open"), { [app] in app.workbench.showFile(Self.file, line: line) }))
+    }
+    static var file: URL { Paths.root.appendingPathComponent("settings.json") }
     /// Whether the daemon's settings were asked for once (read, or not readable). The window waits for this to show
     /// its first frame.
     package internal(set) var loaded = false   // set only by `load` (tests aside)
@@ -30,7 +63,11 @@ package final class SettingsStore {
     func received(_ incoming: [String: JSONValue]) {
         var incoming = incoming
         for key in inFlight.keys { incoming[key] = values[key] }
+        let before = Set(KeyBindings.unreadable(self))
         apply(incoming)
+        // A shortcut saved so Kelp can't read it is said once, as it comes; not at launch, where Settings says it.
+        let new = KeyBindings.unreadable(self).filter { !before.contains($0) }
+        if loaded, !new.isEmpty { tell(new.map(Self.unreadable).joined(separator: "\n")) }
     }
 
     /// Applies the settings now in effect. Whatever follows them reads them under observation: the theme

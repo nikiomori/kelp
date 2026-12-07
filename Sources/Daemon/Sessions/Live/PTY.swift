@@ -258,6 +258,14 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
         return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cBuffer: name) : nil
     }
 
+    /// The folder a process works in, or nil for one that's gone.
+    static func folder(of pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
     /// The foreground's process group (its leader's pid) when it isn't the program the PTY started.
     var foregroundGroup: pid_t? {
         let pg = phase.withLock { $0.open ? tcgetpgrp(primaryFD) : -1 }
@@ -271,6 +279,24 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
                 var ws = ws
                 _ = ioctl(primaryFD, TIOCSWINSZ, &ws)
             }
+        }
+    }
+    /// Whether the terminal reads whole lines without echoing them, as at a password prompt (sudo, ssh): its program
+    /// turned echo off and left line editing on. Ghostty reads the same two flags for its own lock.
+    var hidesTyping: Bool {
+        phase.withLock {
+            var mode = termios()
+            guard $0.open, tcgetattr(primaryFD, &mode) == 0 else { return false }
+            return mode.c_lflag & tcflag_t(ECHO) == 0 && mode.c_lflag & tcflag_t(ICANON) != 0
+        }
+    }
+    /// Asks the program in front to draw its screen again, as a resize does (SIGWINCH to the foreground's group).
+    /// Limit: a program on a host behind ssh gets nothing, as its terminal there keeps its size.
+    func redraw() {
+        phase.withLock {
+            guard $0.open else { return }
+            let group = tcgetpgrp(primaryFD)
+            if group > 0 { Darwin.kill(-group, SIGWINCH) }
         }
     }
     /// Its size now; nil once closed.

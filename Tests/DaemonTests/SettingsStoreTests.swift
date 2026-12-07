@@ -170,3 +170,53 @@ private func home() throws -> URL {
     _ = try await w.c.call(SettingsAgentSite(site: "site3.com"))
     #expect(!AgentSites.entries(w.d.settings[SettingKeys.agentSites]).contains { $0.site == "site3.com" })
 }
+
+/// A mistake in settings.json is found on its line, as the parser names it; a file that reads has none.
+@Test(
+    arguments: [
+        ("{\n  \"a\": 1\n  \"b\": 2\n}\n", 3),   // a comma missing at the end of line 2
+        ("{ not json", 1),
+        ("{\n  \"editor.fontSize\": 14,\n  \"theme\": \"dark\"\n}\n", nil)
+    ] as [(String, Int?)])
+func aMistakeIsFoundOnItsLine(text: String, line: Int?) {
+    #expect(SettingsStore.mistakeLine(Data(text.utf8)) == line)
+}
+
+/// `settings.set` from outside Kelp's window, against the settings the window declared: a key a letter or two from
+/// one is a typo and refused with the key it meant, a value of the wrong kind is refused, and a number or true/false
+/// for a text setting is its text. A key no setting is near (an extension's, Kelp's own), one settings.json holds, a
+/// language's block, and removing pass.
+@Test(
+    arguments: [
+        (
+            "terminal.fontsize", JSONValue.int(14),
+            "“terminal.fontsize” isn't a setting Kelp knows. Did you mean terminal.fontSize?"
+        ),
+        (
+            "terminal.fonSize", .int(14),
+            "“terminal.fonSize” isn't a setting Kelp knows. Did you mean terminal.fontSize?"
+        ),
+        ("terminal.fontSize", .string("big"), "“terminal.fontSize” is a number."),
+        ("editor.wordWrap", .string("yes"), "“editor.wordWrap” is true or false."),
+        ("workbench.theme", .array([]), "“workbench.theme” is text."),
+        ("terminal.fontSize", .double(13.5), nil),
+        ("usage.alertAt", .int(90), nil),
+        ("myext.speed", .int(3), nil),
+        ("editor.fontSiz", .int(3), nil),
+        ("[markdown]", .object([:]), nil),
+        ("inspector.panels", .array([]), nil)
+    ] as [(String, JSONValue, String?)])
+func aSetFromOutsideTheWindowIsCheckedAgainstWhatItDeclared(key: String, value: JSONValue, refusal: String?) throws {
+    let store = SettingsStore(root: try home())
+    _ = try store.set("editor.fontSiz", .int(9))   // already in the file: whatever it is, it's the user's
+    var value = value
+    #expect(store.refusal(key, &value) == nil)   // nothing declared yet: nothing to check against
+    store.declared.withLock {
+        $0 = [
+            "terminal.fontSize": .number, "editor.wordWrap": .boolean, "workbench.theme": .text, "usage.alertAt": .text,
+            "inspector.panels": .any, "editor.fontSize": .number
+        ]
+    }
+    #expect(store.refusal(key, &value) == refusal)
+    if key == "usage.alertAt" { #expect(value == .string("90")) }
+}

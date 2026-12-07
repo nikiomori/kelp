@@ -24,6 +24,15 @@ rm -rf Vendor/GhosttyKit.xcframework; mkdir -p Vendor   # a fresh clone has no V
 cp -R "$SRC/macos/GhosttyKit.xcframework" Vendor/
 cp "$SRC/LICENSE" Vendor/GhosttyKit.xcframework/   # for the app's credits (scripts/bundle.sh)
 for h in Vendor/GhosttyKit.xcframework/*/Headers; do cp "$SRC/include/module.modulemap" "$h/"; done
+# libghostty-vt from the same checkout: the terminal without a window, for the daemon (kelp terminal read --screen).
+(cd "$SRC" && "$ZIG" build -Demit-lib-vt=true -Demit-xcframework=true -Doptimize=ReleaseFast)
+rm -rf Vendor/GhosttyVt.xcframework
+cp -R "$SRC/zig-out/lib/ghostty-vt.xcframework" Vendor/GhosttyVt.xcframework
+cp "$SRC/LICENSE" Vendor/GhosttyVt.xcframework/
+for h in Vendor/GhosttyVt.xcframework/*/Headers; do   # in a folder of its own: GhosttyKit's module map is at the top
+  mkdir "$h/GhosttyVt"; sed 's|"ghostty/vt.h"|"../ghostty/vt.h"|' "$h/module.modulemap" > "$h/GhosttyVt/module.modulemap"
+  rm "$h/module.modulemap"
+done
 # What it was built from (this script and the patches): bundle.sh builds it again when that changes.
 cat scripts/build-ghostty.sh scripts/ghostty-patches/*.patch(N) | shasum | cut -c1-40 > Vendor/GhosttyKit.xcframework/kelp-stamp
-echo "built Vendor/GhosttyKit.xcframework (ghostty $GHOSTTY_COMMIT)"
+echo "built Vendor/GhosttyKit.xcframework and Vendor/GhosttyVt.xcframework (ghostty $GHOSTTY_COMMIT)"

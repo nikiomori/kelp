@@ -10,6 +10,30 @@ import WorkbenchKit
 @testable import KelpKit
 
 extension OneAtATime {
+    /// A tab chosen in the workspace on screen is a place Back goes to: after a file opens from the agent's tab, Back
+    /// goes to the first tab. A tab an agent puts beside yours, and a tab chosen in a workspace that isn't on screen,
+    /// aren't noted.
+    @Test func aTabChosenOnScreenIsAPlaceBackGoesTo() async throws {
+        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"])
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()
+        let bench = rig.app.workbench, ws = rig.workspace.id
+        bench.workspaceId = ws
+        let area = EditorArea(app: rig.app, workspaceId: ws)
+        area.arrangedByHand()
+        let uris = [TabURI.file(rig.repo + "/a.txt"), TabURI.file(rig.repo + "/b.txt")]
+        uris.forEach { area.open($0) }
+        let tabs = try uris.map { uri in try #require(area.layout.tab(uri: uri)?.id) }
+        #expect(Array(bench.history.places.suffix(2)) == tabs.map { .init(ws, tab: $0) })
+        #expect(bench.visit(-1).map { bench.history.places[$0] } == .init(ws, tab: tabs[0]))
+        area.showAside(TabURI.file(rig.repo + "/c.txt"), split: .right)
+        #expect(bench.history.places.last == .init(ws, tab: tabs[1]))
+        bench.workspaceId = nil
+        area.select(tabs[0])
+        #expect(bench.history.places.last == .init(ws, tab: tabs[1]))
+    }
+
     /// A file comes back in its place, at the line it was on, and only once.
     @Test func aClosedFileComesBackInItsPlaceAtItsLine() async throws {
         let rig = try await AppRig(files: ["a.txt": "1\n2\n3\n4\n", "b.txt": "b\n"])
@@ -252,4 +276,91 @@ extension OneAtATime {
         #expect(try await waitFor { actions.closesAt(made.worktree) == nil })
         #expect(try await rig.client.call(WorktreeList(repoId: rig.project.id)).contains { $0.id == made.worktree.id })
     }
+}
+
+extension OneAtATime {
+    /// Close Other Tabs makes one banner for the lot, and its one Undo puts every tab back in its place: the held
+    /// sessions as the same processes, the file as it was.
+    @Test func tabsClosedTogetherComeBackWithOneUndo() async throws {
+        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n"])
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()   // the Agents built-in closes a session's tab
+        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
+        area.arrangedByHand()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = area.view
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        var sessions: [Session] = []
+        for _ in 0..<2 {
+            let s = try #require(await rig.app.call(SessionCreate(worktreeId: rig.workspace.id, command: "sleep 30")))
+            rig.app.upsert(s)
+            sessions.append(s)
+        }
+        let uris = [
+            TabURI.session(sessions[0].id), TabURI.file(rig.repo + "/a.txt"), TabURI.file(rig.repo + "/b.txt"),
+            TabURI.session(sessions[1].id)
+        ]
+        uris.forEach { area.open($0) }
+        #expect(area.layout.allTabs.map(\.uri) == uris)
+        let kept = try #require(area.layout.tab(uri: uris[2])?.id)
+        let earlier = banners()   // a banner goes to the main window, or else the first one on screen
+        let back = await area.closeTogether(area.tabs(beside: kept))
+        #expect(area.layout.allTabs.map(\.uri) == [uris[2]])
+        #expect(back.map(\.uri) == [uris[3], uris[1], uris[0]])   // the last closed first
+        #expect(banners().filter { !earlier.contains($0) } == ["Closed 3 tabs: \(back[2].title), a.txt and 1 more."])
+        for s in sessions { #expect(rig.app.onHold[s.id] != nil && kill(s.pid, 0) == 0) }
+        await area.reopenInPlace(back)
+        #expect(area.layout.allTabs.map(\.uri) == uris)
+        for s in sessions { #expect(rig.app.session(s.id)?.pid == s.pid) }
+    }
+
+    /// ⇧⌘T after Close Other Tabs brings the whole set back at once, each tab in its place, as the banner's Undo does;
+    /// the next ⇧⌘T brings the tab closed before it. Recently Closed still lists each tab.
+    @Test func reopeningBringsBackTabsClosedTogetherWhole() async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n", "d.txt": "d\n"])
+        let app = rig.app, main = MainWindowController(app: rig.app)
+        defer {
+            withExtendedLifetime(main) {}
+            rig.done()
+        }
+        app.extensions.reload()
+        main.showWorkspace(rig.workspace.id)
+        let area = try #require(main.editors.current)
+        let uris = ["a", "b", "c", "d"].map { TabURI.file(rig.repo + "/\($0).txt") }
+        uris.forEach { area.open($0) }
+        _ = await area.closeTabAsking(try #require(area.layout.tab(uri: uris[3])?.id))
+        await area.closeTogether(area.tabs(beside: try #require(area.layout.tab(uri: uris[1])?.id)))
+        #expect(area.layout.allTabs.map(\.uri) == [uris[1]])
+        #expect(app.workbench.reopenableTabs.map(\.uri) == [uris[2], uris[0], uris[3]])
+        app.workbench.reopenClosedTab()
+        #expect(try await waitFor { area.layout.allTabs.map(\.uri) == Array(uris.prefix(3)) })
+        app.workbench.reopenClosedTab()
+        #expect(try await waitFor { area.layout.allTabs.map(\.uri) == uris })
+        #expect(app.workbench.reopenableTabs.isEmpty)
+    }
+}
+
+/// The banners standing in the app's windows, by their text.
+@MainActor private func banners() -> [String] {
+    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+    let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
+    return views.filter { String(describing: type(of: $0)) == "BannerCard" }.map {
+        all($0).compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: " ")
+    }
+}
+
+/// A row is the names of tabs closed together, and the banner says them.
+@Test(arguments: [
+    (["zsh"], "Closed “zsh”."),
+    (["npm run dev", "zsh"], "Closed 2 tabs: npm run dev and zsh."),
+    (["npm run dev", "zsh", "README.md", "claude"], "Closed 4 tabs: npm run dev, zsh and 2 more.")
+])
+@MainActor func tabsClosedTogetherAreNamedOnOneBanner(names: [String], banner: String) {
+    #expect(EditorArea.closedWords(names) == banner)
 }

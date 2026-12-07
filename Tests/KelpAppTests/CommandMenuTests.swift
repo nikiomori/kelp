@@ -1,10 +1,12 @@
 import AppKit
 import Core
 import Foundation
+import TerminalKit
 import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import BuiltinAgents
 @testable import KelpApp
 @testable import KelpKit
 
@@ -82,6 +84,82 @@ extension OneAtATime {
         }
     }
 
+    /// Holding ⌘T or ⌘D makes one terminal: the key's repeats make none, the press makes one.
+    @Test(arguments: ["terminal.new", "terminal.splitBeside", "terminal.splitRight", "terminal.splitDown"])
+    func holdingTheKeyMakesOneTerminal(command: String) async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig()
+        let app = rig.app, main = MainWindowController(app: rig.app)
+        let was = Builtins.currentEvent
+        defer {
+            Builtins.currentEvent = was
+            withExtendedLifetime(main) {}
+            rig.done()
+        }
+        app.extensions.reload()
+        main.showWorkspace(rig.workspace.id)
+        func key(again: Bool) {
+            let key = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+                characters: "d", charactersIgnoringModifiers: "d", isARepeat: again, keyCode: 2)
+            Builtins.currentEvent = { key }
+            app.extensions.run(command)
+        }
+        for _ in 0..<3 { key(again: true) }
+        await mainActorTurns()   // a terminal they began would be asked for by now
+        #expect(try await app.get(SessionList()).isEmpty)
+        key(again: false)
+        #expect(try await waitFor { try await !app.get(SessionList()).isEmpty })
+        #expect(try await app.get(SessionList()).count == 1)
+    }
+
+    /// ⌘D, New Terminal Beside, splits the pane along its long side: below in a pane taller than it is wide, else to
+    /// the right. New Terminal to the Right goes right in any pane.
+    @Test(arguments: [
+        (CGSize(width: 600, height: 400), "terminal.splitBeside", "right"),
+        (CGSize(width: 400, height: 400), "terminal.splitBeside", "right"),
+        (CGSize(width: 300, height: 600), "terminal.splitBeside", "down"),
+        (CGSize(width: 300, height: 600), "terminal.splitRight", "right")
+    ])
+    func newTerminalBesideSplitsAlongThePanesLongSide(pane: CGSize, command: String, goes: String) async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig()
+        let app = rig.app, main = MainWindowController(app: rig.app)
+        defer {
+            withExtendedLifetime(main) {}
+            rig.done()
+        }
+        app.extensions.reload()
+        main.showWorkspace(rig.workspace.id)
+        let area = try #require(main.editors.current)
+        area.layout.add(TabURI.file("\(rig.repo)/a.txt"))
+        let original = try #require(area.layout.focused)
+        area.render()
+        try #require(area.groupViews[original]).frame.size = pane
+        app.extensions.run(command)
+        try await waitFor { area.layout.allTabs.count == 2 && area.layout.focused != original }
+        let new = try #require(area.layout.focused)
+        #expect(area.layout.root == .split(vertical: goes == "right", children: [.pane(original), .pane(new)]))
+    }
+
+    /// The View menu lists New Terminal Beside with ⌘D, then New Terminal to the Right with no key, then New Terminal
+    /// Below with ⇧⌘D, so each says what its key does.
+    @Test func theViewMenuNamesWhereEachNewTerminalGoes() throws {
+        _ = testHome
+        _ = NSApplication.shared
+        let before = NSApp.mainMenu
+        defer { NSApp.mainMenu = before }
+        let delegate = AppDelegate(builtins: Builtins.all)
+        delegate.app.extensions.reload()
+        delegate.buildMenu()
+        let view = try #require(NSApp.mainMenu?.item(withTitle: "View")?.submenu)
+        let first = try #require(view.items.firstIndex { $0.title == "New Terminal Beside" })
+        let items = view.items[first..<first + 3].map { ($0.title, $0.keyEquivalent, $0.keyEquivalentModifierMask) }
+        #expect(items.map(\.0) == ["New Terminal Beside", "New Terminal to the Right", "New Terminal Below"])
+        #expect(items.map(\.1) == ["d", "", "D"])   // an upper-case key is ⇧ with it
+        #expect(items[0].2 == .command && items[2].2.contains(.command))
+    }
+
     /// Every command the registry has is an item of the menu bar, and every one the menu bar offers now is a row of
     /// ⇧⌘P. A command gets both by being registered, with nothing to add by hand. Show Panel is the one the menu bar
     /// lists another way: once for each panel.
@@ -137,6 +215,33 @@ extension OneAtATime {
         #expect(ticked(blocks[0]))
     }
 
+    /// Edit › Secure Keyboard Entry hides typing in every terminal from other apps, as Terminal's does: ticked while
+    /// it's on, a click flips it, and the terminals follow the setting.
+    @Test func editMenuTurnsSecureKeyboardEntryOnForEveryTerminal() throws {
+        _ = testHome
+        _ = NSApplication.shared
+        let before = NSApp.mainMenu
+        defer { NSApp.mainMenu = before }
+        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app
+        app.extensions.reload()
+        delegate.buildMenu()
+        let edit = try #require(NSApp.mainMenu?.item(withTitle: "Edit")?.submenu)
+        let item = try #require(edit.items.first { $0.title == "Secure Keyboard Entry" })
+        func ticked() -> Bool {
+            _ = (item.target as? NSMenuItemValidation)?.validateMenuItem(item)
+            return item.state == .on
+        }
+        defer {
+            app.settings.set(SettingKeys.secureKeyboardEntry, false)
+            app.themes.applyColors()
+        }
+        #expect(!ticked())
+        _ = (item.target as? NSObject)?.perform(item.action)
+        #expect(app.settings[SettingKeys.secureKeyboardEntry] && ticked())
+        app.themes.applyColors()
+        #expect(SecureInput.always)
+    }
+
     /// The commands on what is in front are offered only while it is there: none with no screen, the folder's and the
     /// project's on a project's own screen, the chat's and the group's too on a chat in a group, the tabs' while the
     /// focused tab has others beside it or to its right, and the branch's while the folder is on a branch.
@@ -185,6 +290,50 @@ extension OneAtATime {
                 app.land(GitEvent(worktree: app.gitKey("group"), branches: info))
                 #expect(offered().contains("git.copyBranchName") == offers)
             }
+        }
+    }
+
+    /// Mute Notifications, in File and ⌘P, mutes the agent or terminal in front until you unmute it, and then reads
+    /// Unmute Notifications, which ends the mute. ⌘P shows it with the bell of a muted row. It is off while the tab in
+    /// front is no agent or terminal.
+    @Test(arguments: [false, true]) func theCommandMutesTheTabInFrontUntilUnmuted(terminal: Bool) throws {
+        _ = testHome
+        _ = NSApplication.shared
+        let before = NSApp.mainMenu
+        defer { NSApp.mainMenu = before }
+        let chats = Builtin("test.chats", "Chats", "", icon: "doc") { _ in   // first, so no terminal is made
+            Contributions(tabs: [TabProvider(schemes: ["session"]) { EmptyTab($0) }])
+        }
+        let delegate = AppDelegate(builtins: [chats] + Builtins.all), app = delegate.app
+        app.extensions.reload()
+        delegate.buildMenu()
+        let item = try #require(
+            NSApp.mainMenu?.leaves().map(\.item).first { $0.identifier?.rawValue == "agents.muteTab" })
+        func offered() -> String? { delegate.validateMenuItem(item) ? item.title : nil }
+        let folder = tmp().path
+        let session = Session(
+            id: "s", worktreeId: "w", cwd: folder, command: terminal ? "zsh" : "claude",
+            agent: terminal ? Session.shellAgent : "claude")
+        try withExtendedLifetime(MainWindowController(app: app)) {   // the workbench holds its window weakly
+            app.repos = [Repo(id: "r", name: "Atlas", path: folder)]
+            app.worktrees = [Worktree(id: "w", repoId: "r", branch: "main", path: folder, createdAt: .distantPast)]
+            app.sessions = [session]
+            app.workbench.layouts["w"].add(TabURI.session("s"))
+            app.workbench.show(workspace: "w")
+            #expect(offered() == "Mute Notifications")
+            let palette = QuickOpen(app: app)
+            palette.commandsOnly = true
+            palette.collect()
+            let row = try #require(palette.all.first { $0.title == "Mute Notifications" })
+            #expect(row.icon == "bell.slash" && row.detail == "File")
+            app.extensions.run("agents.muteTab")
+            #expect(app.arrangement.mutedUntil(["s"]) == Mutes.forever)
+            #expect(offered() == "Unmute Notifications")
+            app.extensions.run("agents.muteTab")
+            #expect(!Mutes.isMuted(session, in: app))
+            let other = app.workbench.layouts["w"].add(TabURI.session("gone"), select: false)
+            app.workbench.layouts["w"].select(other.id)
+            #expect(offered() == nil)
         }
     }
 
@@ -332,4 +481,19 @@ extension OneAtATime {
         spec.run([:])
         #expect(ran == (front.map { [$0] } ?? []))
     }
+}
+
+/// A held key is its repeats: the press itself isn't, and an event that isn't a key (a click, from a menu) never is.
+@MainActor @Test(arguments: [("repeat", true), ("press", false), ("click", false), ("none", false)])
+func aHeldKeyIsOnlyItsRepeats(event: String, held: Bool) {
+    let key = { (again: Bool) in
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "t", charactersIgnoringModifiers: "t", isARepeat: again, keyCode: 17)
+    }
+    let click = NSEvent.mouseEvent(
+        with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        eventNumber: 0, clickCount: 1, pressure: 1)
+    let events = ["repeat": key(true), "press": key(false), "click": click, "none": nil]
+    #expect(Builtins.held(events[event] ?? nil) == held)
 }

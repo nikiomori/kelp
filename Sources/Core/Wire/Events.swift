@@ -11,14 +11,16 @@ public protocol RPCEvent: Codable, Sendable {
 /// Every event the daemon sends.
 public let rpcEvents: [any RPCEvent.Type] = [
     Session.self, OutputEvent.self, DevServerEvent.self, PortBusyEvent.self, ChangedEvent.self, CloneEvent.self,
-    SettingsEvent.self, UIEvent.self, UIBrowserEvent.self, Repo.self, Worktree.self, RemovedEvent.self,
+    SettingsEvent.self, SettingsProblemEvent.self, UIEvent.self, UIBrowserEvent.self, Repo.self, Worktree.self,
+    RemovedEvent.self,
     LandedEvent.self,
     GitEvent.self, PortsEvent.self, ActivityEvent.self, CIEvent.self, PREvent.self, ContextEvent.self,
     LimitsEvent.self, FileEvent.self, FilesEvent.self, CommandsEvent.self, SubagentsEvent.self, EditsEvent.self,
     WorkEvent.self,
     HostEvent.self,
     RoutinesEvent.self, ArtifactsEvent.self, MachinesEvent.self, MachineEvent.self, DatabasesEvent.self,
-    ArtifactCheckEvent.self, PhoneEvent.self, PRsEvent.self, SuggestPullEvent.self, LSPServerEvent.self, TasksEvent.self
+    ArtifactCheckEvent.self, PhoneEvent.self, PhonePairedEvent.self, PRsEvent.self, SuggestPullEvent.self,
+    LSPServerEvent.self, TasksEvent.self
 ]
 
 /// Sent when a session's record changed. The record itself is the event.
@@ -79,6 +81,17 @@ public struct SettingsEvent: RPCEvent {
     public static let name = "event.settings"
     public var settings: [String: JSONValue]
     public init(settings: [String: JSONValue]) { self.settings = settings }
+}
+
+/// Sent each time settings.json is saved so it doesn't read, and once when it reads again. Meanwhile Kelp keeps the
+/// last settings that read. `line` is where the first mistake is, when the parser can tell.
+public struct SettingsProblemEvent: RPCEvent, Equatable {
+    public static let name = "event.settingsProblem"
+    public var broken: Bool, line: Int?
+    public init(broken: Bool, line: Int? = nil) {
+        self.broken = broken
+        self.line = line
+    }
 }
 
 /// An agent's `ui.open` or `ui.command` request, relayed to the app. It carries the request's fields and which of the

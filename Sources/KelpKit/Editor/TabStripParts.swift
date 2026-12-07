@@ -1,4 +1,4 @@
-// The tab strip's parts: an item it shows, the capsule's buttons, and a view's snapshot.
+// The tab strip's parts: an item it shows, its scroll, the capsule's buttons, a view's snapshot, a title's least width.
 import AppKit
 import Core
 import DesignKit
@@ -17,11 +17,44 @@ extension TabStrip {
         var run: NSColor?
         /// An agent's tab: under the pointer it shows the sidebar's card for that agent instead of a tooltip.
         var card: SidebarItem.Kind?
-        /// Whether the title ends with what tells it apart from a namesake ("README.md — docs"). Such a title truncates
-        /// in the middle, so the end stays.
-        var keepsEnd = false
+        /// The folder that tells it apart from a namesake ("apps/web"), shown dimmed after the title. Such a title
+        /// truncates in the middle, so the folder stays.
+        var folder: String?
         /// A mark after the title in blue, the user's own colour: a page an agent drives with the user's login.
         var trailing: NSImage?
+        /// A muted agent's or terminal's tab: a grey crossed-out bell after the title, as a muted row has, so a finish
+        /// that makes no sound isn't taken for a missed banner.
+        var muted = false
+    }
+}
+
+extension TabStrip.Item {
+    /// The title as the tab shows it: the name in `color`, then its folder in `dim`.
+    func shownTitle(font: NSFont, color: NSColor, dim: NSColor) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = folder == nil ? .byTruncatingTail : .byTruncatingMiddle
+        let text = NSMutableAttributedString(
+            string: title, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+        if let folder {
+            text.append(
+                .init(string: " — " + folder, attributes: [.font: font, .foregroundColor: dim, .paragraphStyle: style]))
+        }
+        return text
+    }
+}
+
+/// The tabs' scroll. It only goes sideways, so a mouse wheel's turn up or down moves the tabs sideways, down to the
+/// right. A trackpad's sideways swipe scrolls them as ever.
+final class StripScroll: NSScrollView {
+    override func scrollWheel(with event: NSEvent) {
+        let room = (documentView?.frame.width ?? 0) - contentView.bounds.width
+        guard room > 0, event.scrollingDeltaX == 0, event.scrollingDeltaY != 0 else {
+            return super.scrollWheel(with: event)
+        }
+        let step = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : horizontalLineScroll)
+        contentView.scroll(
+            to: NSPoint(x: min(max(contentView.bounds.minX - step, 0), room), y: contentView.bounds.minY))
+        reflectScrolledClipView(contentView)
     }
 }
 
@@ -74,5 +107,15 @@ extension NSView {
             img.addRepresentation(rep)
         }
         return img
+    }
+}
+
+extension TabButton {
+    /// Returns the width of up to `letters` letters of `text` (all of a shorter text), so many tabs don't leave four
+    /// letters of each.
+    static func minTitle(_ text: String, font: NSFont, letters: Int = 12) -> CGFloat {
+        let most = NSAttributedString(string: String(repeating: "n", count: letters), attributes: [.font: font]).size()
+            .width
+        return ceil(min(most, NSAttributedString(string: text, attributes: [.font: font]).size().width))
     }
 }

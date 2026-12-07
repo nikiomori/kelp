@@ -117,3 +117,15 @@ import Testing
     #expect(!workspace("Workspace plans").isUnnamed && workspace("Workspace plans").displayName == "Workspace plans")
     #expect(!workspace("").isUnnamed && workspace("").displayName == "main")
 }
+
+/// A dropped file's name types no line break and no mark that turns text around: a newline in it would press Return in
+/// the agent's prompt, and a direction mark would show a name other than the one typed.
+@Test(arguments: [
+    ("/tmp/a\nb.png", #"/tmp/a\ b.png"#),
+    ("/tmp/a\rb", #"/tmp/a\ b"#),
+    ("/tmp/report\u{202E}fdp.exe", "/tmp/reportfdp.exe"),
+    ("/tmp/\u{2066}x\u{2069}\u{200E}\u{200F}", "/tmp/x")
+])
+func aDroppedNameTypesOnePlainLine(name: String, typed: String) {
+    #expect(ShellQuote.escapedPath(name) == typed)
+}

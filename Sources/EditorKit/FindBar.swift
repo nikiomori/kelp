@@ -172,9 +172,31 @@ final class FindBar: NSView, NSSearchFieldDelegate {
         index = position
         let range = found[position].range
         tv.setSelectedRange(range)
-        tv.scrollRangeToVisible(range)
+        bringIn(range)
         tv.findCurrent = range
         showCount()
+    }
+
+    /// Scrolls to the match. The card floats over the top of the text, so a match out of view, or under the card, goes
+    /// two lines below it.
+    private func bringIn(_ range: NSRange) {
+        guard let tv = editor?.textView, let lm = tv.layoutManager, let tc = tv.textContainer,
+            let clip = tv.enclosingScrollView?.contentView
+        else { return }
+        superview?.layoutSubtreeIfNeeded()   // a card just opened isn't laid out yet
+        let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let match = lm.boundingRect(forGlyphRange: glyphs, in: tc).offsetBy(
+            dx: tv.textContainerOrigin.x, dy: tv.textContainerOrigin.y)
+        let seen = clip.bounds, below = clip.convert(bounds, from: self).maxY - seen.minY
+        let clear = match.minY >= seen.minY + below && match.maxY <= seen.maxY
+        tv.scrollRangeToVisible(range)   // sideways too, when lines don't wrap
+        guard !clear else { return }
+        let line = lm.lineFragmentRect(forGlyphAt: min(glyphs.location, lm.numberOfGlyphs - 1), effectiveRange: nil)
+            .height
+        var to = clip.bounds
+        to.origin.y = match.minY - below - 2 * line
+        clip.scroll(to: clip.constrainBoundsRect(to).origin)
+        tv.enclosingScrollView?.reflectScrolledClipView(clip)
     }
 
     func step(forward: Bool) {

@@ -6,6 +6,8 @@ public struct StatusDetector: Sendable {
     public private(set) var status: AgentStatus = .idle
     /// Where `status` came from, for `kelp why`.
     public private(set) var source = "the start"
+    /// Whether `status` is what the program reported itself last (`program`), not a hook's or a guess.
+    public var reported: Bool { source.hasPrefix("reported by") }
     private var lastOutput: Date?
     private var tail = ""
     /// Whether the agent reports its status itself (hooks, OSC 7501, `kelp report`), so that nothing is guessed.
@@ -134,7 +136,7 @@ public struct StatusDetector: Sendable {
     /// Takes an OSC 7501 report from the agent itself. It counts as much as a hook, so heuristics are off from here.
     /// Idle after work means a finished turn, for a program with no "done" of its own, and a finished turn stays done.
     /// `cutShort` means the user just stopped the agent, and a turn the user stopped finished nothing.
-    public mutating func program(_ state: String, cutShort: Bool = false) {
+    public mutating func program(_ state: String, cutShort: Bool = false, by app: String? = nil) {
         hooked = true
         guard !settled else { return }
         switch state {
@@ -148,7 +150,7 @@ public struct StatusDetector: Sendable {
         case "error": status = .error
         default: return
         }
-        source = "reported by the program: \(state)"
+        source = "reported by \(app ?? "the program"): \(state)"
     }
 
     /// Called when the agent's hooks never spoke after a prompt. From here on, the status is read off the screen as for
