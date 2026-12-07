@@ -89,6 +89,32 @@ func quoteInReplyQuotesEachLine(selection: String, typed: String) {
     #expect(pane.endedHeight.constant == 0)
 }
 
+/// A terminal let go of while hidden, whose session ended meanwhile, shows its last screen when shown again: its log
+/// printed back above the ended bar, not an empty area.
+@MainActor @Test func anEndedPaneShownAgainShowsItsLastScreen() throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    let s = Session(id: "s3", cwd: "/", command: "make test", agent: Session.shellAgent, status: .idle)
+    app.upsert(s)
+    app.connected = true
+    let pane = PaneView(session: s, app: app)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView?.addSubview(pane)
+    pane.removeFromSuperview()
+    pane.offScreen?.cancel()
+    pane.letGo()
+    #expect(pane.ghostty == nil)
+    var ended = s
+    ended.status = .exited
+    ended.exitCode = 2
+    app.upsert(ended)
+    pane.update(ended)   // it ends while hidden
+    window.contentView?.addSubview(pane)
+    #expect(pane.ghostty != nil && !pane.released)
+    #expect(pane.endedHeight.constant > 0)
+}
+
 /// A file dragged over an agent's pane shows where it will land, as over an editor pane: the drop hint across the pane,
 /// made only once something is dragged there. It goes when the drag leaves.
 @MainActor @Test func aDragOverAnAgentsPaneShowsWhereItLands() async throws {
