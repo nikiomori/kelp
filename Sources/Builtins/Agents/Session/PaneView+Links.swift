@@ -14,11 +14,16 @@ extension PaneView {
     /// target behind any text), and an app or a .command file would run. A link without a scheme is a path from
     /// `cwd`, or from another project (`TerminalPaths.resolve`). Such a path is one Ghostty found in the text
     /// ("banner/x.html"), or an agent's Markdown link to its own file.
-    static func openLink(_ url: URL, cwd: String, elsewhere: [String], workspace wid: String? = nil, in app: AppModel) {
+    /// A file opens in the pane on the right of `sid`'s (`Workbench.open(_:rightOf:)`).
+    static func openLink(
+        _ url: URL, cwd: String, elsewhere: [String], workspace wid: String? = nil, session sid: String? = nil,
+        in app: AppModel
+    ) {
         if url.scheme == nil {
             let path = url.path(percentEncoded: false)
             if !TerminalPaths.open(
-                path, cwd: cwd, elsewhere: elsewhere, workspace: wid, flags: NSEvent.modifierFlags, in: app)
+                path, cwd: cwd, elsewhere: elsewhere, workspace: wid, session: sid, flags: NSEvent.modifierFlags,
+                in: app)
             {
                 Banner.show(
                     String(
@@ -29,7 +34,9 @@ extension PaneView {
             return
         }
         // A file link a program on a remote project's host printed (OSC 8) names the host's file.
-        if url.isFileURL, TerminalPaths.openOnHost(url.path(percentEncoded: false), cwd: cwd, workspace: wid, in: app) {
+        if url.isFileURL,
+            TerminalPaths.openOnHost(url.path(percentEncoded: false), cwd: cwd, workspace: wid, session: sid, in: app)
+        {
             return
         }
         let option = NSEvent.modifierFlags.contains(.option)
@@ -48,7 +55,7 @@ extension PaneView {
                     app.workbench.open(here, split: .right)
                 }
             }
-        case .file(let path): app.workbench.open(TabURI.file(path), split: .right)
+        case .file(let path): app.workbench.open(TabURI.file(path), split: .right, rightOf: sid)
         case .mail: PreviewLinks.openOutside(url)
         case .refused: Task { await PreviewLinks.openInApp(url, in: app) }   // another app's link asks first
         }
@@ -60,7 +67,7 @@ extension PaneView {
     /// open, as ⌘-click and ⌘Y do there, so it isn't in the Finder. Elsewhere the menu stays as it is. `words`: the
     /// readings of the word under the pointer (`GhosttyTerminalView.word(at:)`).
     func addLinkItems(to menu: NSMenu, words: [String]) {
-        let session = app.session(sessionId), app = app, projects = app.repos.map(\.path)
+        let session = app.session(sessionId), app = app, projects = app.repos.map(\.path), sid = sessionId
         let cwd = session?.currentDir ?? "", wid = session?.worktreeId
         let addQuickLook = { [weak self] in
             let look = menu.add(String(localized: "Quick Look")) { self?.quickLook(words) }
@@ -68,13 +75,15 @@ extension PaneView {
         }
         if let url = words.lazy.compactMap(Self.link).first {
             menu.add(String(localized: "Open Link")) {
-                Self.openLink(url, cwd: cwd, elsewhere: projects, workspace: wid, in: app)
+                Self.openLink(url, cwd: cwd, elsewhere: projects, workspace: wid, session: sid, in: app)
             }
             menu.add(String(localized: "Copy Link")) { copyText(url.absoluteString) }
         } else if let found = words.lazy.compactMap({ TerminalPaths.resolve($0, cwd: cwd, elsewhere: projects) })
             .first
         {
-            menu.add(String(localized: "Open")) { app.workbench.open(TabURI.file(found.path, line: found.line)) }
+            menu.add(String(localized: "Open")) {
+                app.workbench.open(TabURI.file(found.path, line: found.line), rightOf: sid)
+            }
             addQuickLook()
             menu.add(String(localized: "Show in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
@@ -83,7 +92,8 @@ extension PaneView {
         } else if wid != nil, let onHost = Self.hostPath(words, cwd: cwd, folder: session?.shellCommand?.dir) {
             let folder = session?.shellCommand?.dir
             menu.add(String(localized: "Open")) {
-                _ = TerminalPaths.openOnHost(onHost.word, cwd: cwd, folder: folder, workspace: wid, in: app)
+                _ = TerminalPaths.openOnHost(
+                    onHost.word, cwd: cwd, folder: folder, workspace: wid, session: sid, in: app)
             }
             addQuickLook()
             menu.add(String(localized: "Copy Path")) { copyText(onHost.path) }
@@ -103,7 +113,7 @@ extension PaneView {
         let session = app.session(sessionId)
         return TerminalPaths.open(
             token, cwd: session?.currentDir ?? "", elsewhere: app.repos.map(\.path), workspace: session?.worktreeId,
-            folder: session?.shellCommand?.dir, flags: flags, in: app)
+            folder: session?.shellCommand?.dir, session: sessionId, flags: flags, in: app)
     }
 
     /// The first of `words` that names a path in a remote project's terminal (`cwd`, the project's folder here), and

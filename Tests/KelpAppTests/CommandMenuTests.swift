@@ -85,7 +85,7 @@ extension OneAtATime {
     }
 
     /// Holding ⌘T or ⌘D makes one terminal: the key's repeats make none, the press makes one.
-    @Test(arguments: ["terminal.new", "terminal.splitRight", "terminal.splitDown"])
+    @Test(arguments: ["terminal.new", "terminal.splitBeside", "terminal.splitRight", "terminal.splitDown"])
     func holdingTheKeyMakesOneTerminal(command: String) async throws {
         _ = NSApplication.shared
         let rig = try await AppRig()
@@ -113,19 +113,19 @@ extension OneAtATime {
         #expect(try await app.get(SessionList()).count == 1)
     }
 
-    /// ⌘D splits the pane along its long side: below in a pane taller than it is wide, else to the right. Chosen by
-    /// its name (the menu, ⇧⌘P), New Terminal to the Right goes right in any pane.
+    /// ⌘D, New Terminal Beside, splits the pane along its long side: below in a pane taller than it is wide, else to
+    /// the right. New Terminal to the Right goes right in any pane.
     @Test(arguments: [
-        (CGSize(width: 600, height: 400), true, "right"), (CGSize(width: 400, height: 400), true, "right"),
-        (CGSize(width: 300, height: 600), true, "down"), (CGSize(width: 300, height: 600), false, "right")
+        (CGSize(width: 600, height: 400), "terminal.splitBeside", "right"),
+        (CGSize(width: 400, height: 400), "terminal.splitBeside", "right"),
+        (CGSize(width: 300, height: 600), "terminal.splitBeside", "down"),
+        (CGSize(width: 300, height: 600), "terminal.splitRight", "right")
     ])
-    func commandDSplitsAlongThePanesLongSide(pane: CGSize, byKey: Bool, goes: String) async throws {
+    func newTerminalBesideSplitsAlongThePanesLongSide(pane: CGSize, command: String, goes: String) async throws {
         _ = NSApplication.shared
         let rig = try await AppRig()
         let app = rig.app, main = MainWindowController(app: rig.app)
-        let was = Builtins.currentEvent
         defer {
-            Builtins.currentEvent = was
             withExtendedLifetime(main) {}
             rig.done()
         }
@@ -136,14 +136,28 @@ extension OneAtATime {
         let original = try #require(area.layout.focused)
         area.render()
         try #require(area.groupViews[original]).frame.size = pane
-        let key = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
-            characters: "d", charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2)
-        Builtins.currentEvent = { byKey ? key : nil }
-        app.extensions.run("terminal.splitRight")
+        app.extensions.run(command)
         try await waitFor { area.layout.allTabs.count == 2 && area.layout.focused != original }
         let new = try #require(area.layout.focused)
         #expect(area.layout.root == .split(vertical: goes == "right", children: [.pane(original), .pane(new)]))
+    }
+
+    /// The View menu lists New Terminal Beside with ⌘D, then New Terminal to the Right with no key, then New Terminal
+    /// Below with ⇧⌘D, so each says what its key does.
+    @Test func theViewMenuNamesWhereEachNewTerminalGoes() throws {
+        _ = testHome
+        _ = NSApplication.shared
+        let before = NSApp.mainMenu
+        defer { NSApp.mainMenu = before }
+        let delegate = AppDelegate(builtins: Builtins.all)
+        delegate.app.extensions.reload()
+        delegate.buildMenu()
+        let view = try #require(NSApp.mainMenu?.item(withTitle: "View")?.submenu)
+        let first = try #require(view.items.firstIndex { $0.title == "New Terminal Beside" })
+        let items = view.items[first..<first + 3].map { ($0.title, $0.keyEquivalent, $0.keyEquivalentModifierMask) }
+        #expect(items.map(\.0) == ["New Terminal Beside", "New Terminal to the Right", "New Terminal Below"])
+        #expect(items.map(\.1) == ["d", "", "D"])   // an upper-case key is ⇧ with it
+        #expect(items[0].2 == .command && items[2].2.contains(.command))
     }
 
     /// Every command the registry has is an item of the menu bar, and every one the menu bar offers now is a row of

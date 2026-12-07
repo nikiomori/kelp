@@ -187,8 +187,11 @@ final class FileTab: SavableTab {
         root = found?.worktree.path ?? root   // the workspaces may have loaded since init
         let inside = found.map { $0.worktree.path + "/" + $0.file } ?? path   // as its project names it, not through a symlink
         let text = file.text
-        let editable = CodeEditor.canEdit(text)
-        if !editable {
+        // A copy of a host's file is read only: an edit would reach the copy, never the host.
+        let host = RemoteHost.copied(path), editable = host == nil && CodeEditor.canEdit(text)
+        if let host {
+            Banner.show(String(localized: "\(title) opens read only: it’s a copy of the file on \(host)."))
+        } else if !editable {
             Banner.show(
                 String(localized: "\(title) opens read only: it’s too large, or its lines too long, to edit here."))
         }

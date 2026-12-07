@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pure split-tree for a tab. UI is rebuilt from it, so it is easy to test and persist.
-public indirect enum LayoutNode: Codable, Equatable {
+public indirect enum LayoutNode: Codable, Equatable, Sendable {
     case pane(String)
     case split(vertical: Bool, children: [LayoutNode])   // vertical = side-by-side
 
@@ -39,6 +39,16 @@ public indirect enum LayoutNode: Codable, Equatable {
                 vertical: splitVertical,
                 children: children.map { $0.inserting(new, beside: target, vertical: vertical, before: before) })
         }
+    }
+
+    /// The pane on the right of `id`: the first pane of what follows it in the nearest side-by-side split. Nil when
+    /// nothing is on its right.
+    public func pane(rightOf id: String) -> String? {
+        guard case .split(let vertical, let children) = self,
+            let i = children.firstIndex(where: { $0.sessions.contains(id) })
+        else { return nil }
+        if let inner = children[i].pane(rightOf: id) { return inner }
+        return vertical && i + 1 < children.count ? children[i + 1].sessions.first : nil
     }
 
     /// One key per split, made from its children's first panes, under which the UI keeps divider positions.

@@ -28,6 +28,21 @@ public struct RemoteHost: Codable, Sendable, Equatable {
             && host != ".."
     }
 
+    /// Where copies of `host`'s files are kept on this Mac (`files.fetch`): a folder per host, so a copy's tab can name
+    /// the host it came from (`copied`).
+    public static func copies(on host: String) -> URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kelp-remote").appendingPathComponent(host)
+    }
+
+    /// The host whose file `path` is a copy of (`copies(on:)`, then the copy's own folder), or nil for any other file.
+    public static func copied(_ path: String) -> String? {
+        let parts = (path as NSString).pathComponents
+        guard parts.count > 4, parts[parts.count - 4] == "kelp-remote" else { return nil }
+        let host = parts[parts.count - 3]
+        let plain = { (p: String) in p.hasPrefix("/private/") ? String(p.dropFirst("/private".count)) : p }
+        return plain(path).hasPrefix(plain(copies(on: host).path) + "/") ? host : nil
+    }
+
     /// Returns the `Host` names in ~/.ssh/config and the files it includes, leaving out patterns. A host field offers
     /// these names.
     public static func configHosts(_ file: String = NSHomeDirectory() + "/.ssh/config", depth: Int = 0) -> [String] {

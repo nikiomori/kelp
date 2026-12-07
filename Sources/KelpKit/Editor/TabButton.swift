@@ -149,8 +149,8 @@ final class TabButton: NSControl, NSDraggingSource {
         item = it
         self.selected = selected
         self.groupFocused = groupFocused
-        title.stringValue = it.title
-        title.lineBreakMode = it.keepsEnd ? .byTruncatingMiddle : .byTruncatingTail
+        title.stringValue = it.title + (it.folder.map { " — " + $0 } ?? "")
+        title.lineBreakMode = it.folder != nil ? .byTruncatingMiddle : .byTruncatingTail
         if icon.image !== it.icon { icon.image = it.icon }
         mark.status = it.badge?.status
         mark.unread = it.badge?.unread ?? false
@@ -177,7 +177,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // VoiceOver hears the agent's state too ("Claude Code, Needs your input"), because on screen the state replaces
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
-            it.title, after?.accessibilityDescription, it.badge?.status?.words,
+            title.stringValue, after?.accessibilityDescription, it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
         setAccessibilityLabel(said.compactMap { $0 }.joined(separator: ", "))
@@ -233,9 +233,13 @@ final class TabButton: NSControl, NSDraggingSource {
         // colours (the call, the mark, the glow) stay.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
-        title.textColor = call ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        let color = call ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : active ? .medium : .regular)
+        if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
+            title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
+        }
         titleMin.constant = Self.minTitle(
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
         icon.contentTintColor = quiet(active ? .labelColor : .secondaryLabelColor)   // no accent: not a focus ring

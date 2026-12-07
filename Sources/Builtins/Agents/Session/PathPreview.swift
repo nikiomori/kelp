@@ -52,19 +52,20 @@ enum TerminalPaths {
     /// Opens a path on ⌘-click in Kelp at its line, in the tab that already shows the file if there is one. ⌥⌘-click
     /// shows it in the Finder. The file is never opened with its app, because a program printed the path, and a
     /// .command file (or any script) would run, from a cloned repo, without Gatekeeper's check. `folder`: on a host,
-    /// the folder there the terminal's shell is in (`openOnHost`).
+    /// the folder there the terminal's shell is in (`openOnHost`). A file opens in the pane on the right of `session`'s
+    /// (`Workbench.open(_:rightOf:)`).
     static func open(
         _ token: String, cwd: String, elsewhere: [String] = [], workspace: String? = nil, folder: String? = nil,
-        flags: NSEvent.ModifierFlags, in app: AppModel
+        session: String? = nil, flags: NSEvent.ModifierFlags, in app: AppModel
     ) -> Bool {
         guard let found = resolve(token, cwd: cwd, elsewhere: elsewhere) else {
-            return openOnHost(token, cwd: cwd, folder: folder, workspace: workspace, in: app)
+            return openOnHost(token, cwd: cwd, folder: folder, workspace: workspace, session: session, in: app)
         }
         if flags.contains(.option) {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             return true
         }
-        app.workbench.open(TabURI.file(found.path, line: found.line))
+        app.workbench.open(TabURI.file(found.path, line: found.line), rightOf: session)
         return true
     }
 
@@ -87,10 +88,11 @@ extension TerminalPaths {
     /// first, and its tab shows the copy. Hovering never previews such a path, because the preview reads the file on
     /// this Mac.
     static func openOnHost(
-        _ token: String, cwd: String, folder: String? = nil, workspace: String?, in app: AppModel
+        _ token: String, cwd: String, folder: String? = nil, workspace: String?, session: String? = nil,
+        in app: AppModel
     ) -> Bool {
         fileOnHost(token, cwd: cwd, folder: folder, workspace: workspace, in: app) {
-            app.workbench.open(TabURI.file($0, line: $1))
+            app.workbench.open(TabURI.file($0, line: $1), rightOf: session)
         }
     }
 
