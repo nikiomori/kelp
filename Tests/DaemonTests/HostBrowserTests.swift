@@ -192,7 +192,7 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// `kelp open` on the host, as BROWSER runs it: a sign-in opens in the default browser with its callback's port brought
-/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file outside the project
+/// here first, the host's page in a tab of the session's workspace beside the terminal, and a file that isn't there
 /// not at all.
 @Test func aHostsKelpOpenOpensThePageOnTheMac() throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
@@ -214,14 +214,15 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     let tab = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
     #expect(tab.uri == "http://localhost:4173/" && tab.split == "right" && tab.worktreeId == "w1")
 
-    let refused = try page.kelp(["open", "file:///etc/passwd"])
-    #expect(refused.status == 1 && refused.err.contains("/etc/passwd isn't in the project's folder on box"))
+    let refused = try page.kelp(["open", "file:///nowhere/x.pdf"])
+    #expect(refused.status == 1 && refused.err.contains("kelp open: /nowhere/x.pdf: It isn't on box"), "\(refused)")
     #expect(opened.withLock { $0.count } == 1 && page.asked.withLock { $0.count } == 1)
 }
 
 /// `kelp open` of a file on the host opens the project's file in a tab here, as a ⌘-click on its path does (the tab
 /// copies a picture or a PDF here to show it): by its path from the folder it runs in, its full path or a file:// link,
-/// with a line. A file outside the project isn't opened, and the agent hears why.
+/// with a line. A file elsewhere on the host opens as a copy here ("…/" ends with its name), and one that isn't there
+/// not at all, the agent hearing why.
 @Test func aHostsKelpOpenOpensTheProjectsFileHere() throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
@@ -234,16 +235,31 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         (there + "/out/shot.png", page.home, page.home.path + "/out/shot.png"),
         ("file://" + there + "/report.pdf", sub, page.home.path + "/report.pdf"),
         ("src/x.ts:12", page.home, URL(fileURLWithPath: page.home.path + "/src/x.ts").absoluteString + "#L12"),
-        ("/etc/hosts", page.home, nil),
-        ("../../x.pdf", sub, nil)
+        ("/etc/hosts", page.home, "…/hosts"),
+        ("file:///etc/hosts:3", sub, "…/hosts#L3"),
+        ("../../nowhere.pdf", sub, nil)
     ]
     for (words, cwd, opens) in cases {
         let before = page.asked.withLock { $0.count }
         let run = try page.kelp(["open", words], cwd: cwd)
         let open = page.asked.withLock { $0.count > before ? $0.last?.method as? UIOpen : nil }
-        #expect(open?.uri == opens && run.status == (opens == nil ? 1 : 0), "\(words): \(run)")
-        #expect(open.map { $0.worktreeId == "w1" && $0.split == nil } ?? run.err.contains("isn't in the project's"))
+        let copy = opens.flatMap { $0.hasPrefix("…/") ? String($0.dropFirst(2)) : nil }
+        let matches = copy.map { open?.uri.contains("/kelp-remote/") == true && open?.uri.hasSuffix("/" + $0) == true }
+        #expect((matches ?? (open?.uri == opens)) && run.status == (opens == nil ? 1 : 0), "\(words): \(run)")
+        #expect(open.map { $0.worktreeId == "w1" && $0.split == nil } ?? run.err.contains("It isn't on box"))
     }
+}
+
+/// `kelp open a b` opens each of them, and fails when one of them didn't open, after opening the rest.
+@Test func aHostsKelpOpenOpensEveryArgument() throws {
+    let page = try HostPage { _ in .object(["delivered": true]) }
+    defer { page.browser.end(page.session) }
+    let run = try page.kelp(["open", "report.pdf", "/nowhere/x.pdf", "notes.md:4"])
+    let uris = page.asked.withLock { $0.compactMap { ($0.method as? UIOpen)?.uri } }
+    let notes = URL(fileURLWithPath: page.home.path + "/notes.md").absoluteString + "#L4"
+    #expect(uris == [page.home.path + "/report.pdf", notes])
+    #expect(run.status == 1 && run.err.contains("/nowhere/x.pdf"), "\(run)")
+    #expect(try page.kelp(["open", "report.pdf", "notes.md"]).status == 0)
 }
 
 /// Every session on a host opens pages on the Mac: its BROWSER is `kelp open` beside Kelp's `kelp` there, which reaches
