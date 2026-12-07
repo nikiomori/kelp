@@ -34,7 +34,7 @@ final class UntitledTab: SavableTab {
         self.app = app
         title = Self.title(uri)
         editor.view.clipsToBounds = true
-        let bar = EditorStatusBar(url: URL(fileURLWithPath: "Untitled.txt"), text: "")
+        let bar = EditorStatusBar(url: URL(fileURLWithPath: "Untitled.txt"), language: editor.languageId)
         bar.show(cursor: editor.cursor)
         view.pin(stacked(editor.view, bar))
         editor.onSelection = { [weak bar, weak editor] in bar?.show(cursor: editor?.cursor) }

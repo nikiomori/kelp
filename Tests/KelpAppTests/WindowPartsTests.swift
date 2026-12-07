@@ -101,7 +101,7 @@ import Testing
 
 /// The file tab's Edit / Split / Preview capsule sits centred in the bar's room under its line, clear of it.
 @MainActor @Test func theStatusBarsCapsuleClearsItsLine() throws {
-    let bar = EditorStatusBar(url: URL(fileURLWithPath: "/tmp/a.md"), text: "")
+    let bar = EditorStatusBar(url: URL(fileURLWithPath: "/tmp/a.md"), language: "markdown")
     let modes = CapsuleSegments(labels: ["Edit", "Split", "Preview"], name: "Mode")
     bar.show(modes: modes)
     bar.frame = NSRect(x: 0, y: 0, width: 600, height: bar.fittingSize.height)

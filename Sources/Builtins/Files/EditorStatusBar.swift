@@ -55,7 +55,8 @@ final class EditorStatusBar: NSView {
         }
     }
 
-    init(url: URL, text: String) {
+    /// `language` is the editor's id for the language it reads the file as (`CodeEditor.languageId`).
+    init(url: URL, language: String) {
         super.init(frame: .zero)
         for button in [indentButton, wrap, restricted, servers, suggestions, problems] {
             button.font = .ui(TextSize.caption)
@@ -65,9 +66,7 @@ final class EditorStatusBar: NSView {
             guard let self, let button = Optional(indentButton), let menu = indentMenu?() else { return }
             button.popUpMenuBelow(menu)
         }
-        let kind = NSTextField(
-            labelWithString: UTType(filenameExtension: url.pathExtension)?.localizedDescription
-                ?? url.pathExtension.uppercased())
+        let kind = NSTextField(labelWithString: Self.kind(of: url, language: language))
         for label in [kind, place] {
             label.font = .ui(TextSize.caption)
             label.textColor = .secondaryLabelColor
@@ -102,6 +101,15 @@ final class EditorStatusBar: NSView {
         pin(bar)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// The file's kind: the system's name for its type, unless the system doesn't take the file for text (it takes a
+    /// .ts file for an MPEG-2 Transport Stream, and go.mod for a MOD audio file). Then it's the name of the language
+    /// the editor reads it as.
+    static func kind(of url: URL, language: String) -> String {
+        let type = UTType(filenameExtension: url.pathExtension)
+        if type?.conforms(to: .text) != true, language != "plaintext" { return LanguageName.of(language) }
+        return type?.localizedDescription ?? url.pathExtension.uppercased()
+    }
 
     func show(wrapping: Bool) {
         self.wrapping = wrapping
