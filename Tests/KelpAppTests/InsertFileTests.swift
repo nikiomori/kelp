@@ -9,10 +9,14 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-/// Insert File… types the chosen file's path into the pane as a drop of it does, and nothing when the picker is
+/// Insert File… types the chosen files' paths into the pane as a drop of them does, and nothing when the picker is
 /// cancelled. The picker is asked over the pane's window; a test answers for it, so no panel shows.
-@MainActor @Test(arguments: [("shot 1.png", #"shot\ 1.png "#), (nil, nil)] as [(String?, String?)])
-func insertFileTypesThePathAsADropDoes(chosen: String?, typed: String?) async throws {
+@MainActor
+@Test(
+    arguments: [
+        (["shot 1.png"], #"{}/shot\ 1.png "#), (["a.png", "b.txt"], "{}/a.png {}/b.txt "), ([], nil)
+    ] as [([String], String?)])
+func insertFileTypesThePathsAsADropDoes(chosen: [String], typed: String?) async throws {
     _ = testHome
     let folder = tmp()
     let app = AppModel(builtins: Builtins.all)
@@ -26,7 +30,7 @@ func insertFileTypesThePathAsADropDoes(chosen: String?, typed: String?) async th
         asked += 1
         return chosen.map { folder.appendingPathComponent($0) }
     }
-    #expect(await pane.insertFile() == typed.map { folder.path + "/" + $0 })
+    #expect(await pane.insertFile() == typed?.replacingOccurrences(of: "{}", with: folder.path))
     #expect(asked == 1)
 }
 
