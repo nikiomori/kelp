@@ -249,7 +249,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a command's line in the palette (`CommandSpec.palette`), which Insert File… names the tab in front with.
     // +1: the host a remote project's terminals run on (`AgentCatalog.host`), which a terminal names on its bar while
     // it reconnects by itself after a wake.
-    #expect(declared == 454, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: Quick Look on several files (`QuickLookList(urls:)`), the paths a terminal shows when ⌘Y has none under the
+    // pointer.
+    #expect(declared == 455, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
