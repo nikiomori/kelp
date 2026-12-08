@@ -59,6 +59,11 @@ public struct DatabaseInfo: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Whether the database is a server other than this Mac (elsewhere, or through SSH). Agents only read such a server
+    /// until the user says otherwise. Production is only ever the user's word (Environment), never guessed from a host,
+    /// a name or an `.env.production`.
+    public var isRemote: Bool { !engine.isFile && (ssh != nil || host.map { !Self.isLocal($0) } ?? false) }
+
     /// Whether a host is this Mac (or its Docker), meaning a loopback address or this Mac's own name. A `.local` name
     /// doesn't count, because whoever answers for it on the network could be another machine. A name without a dot
     /// doesn't count either, because it may be a compose service or a host in a search domain. A name that only starts

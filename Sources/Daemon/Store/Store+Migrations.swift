@@ -263,7 +263,7 @@ extension Store {
                     else { continue }
                     info.production = false
                     if info.environment == .production { info.environment = nil }
-                    if DatabaseFind.isRemote(info), info.access == .ask || info.access == .free { info.access = .read }
+                    if info.isRemote, info.access == .ask || info.access == .free { info.access = .read }
                     let out = String(decoding: try JSONEncoder().encode(info), as: UTF8.self)
                     try db.execute(sql: "UPDATE \(table) SET json = ? WHERE id = ?", arguments: [out, id])
                 }

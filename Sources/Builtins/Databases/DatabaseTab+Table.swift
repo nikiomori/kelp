@@ -69,7 +69,7 @@ extension DatabaseTab {
         reading?.cancel()
         if table != nil { takesEdits(false) }   // the answer replaces the rows, and edits made meanwhile with them
         let words = table.map { String(localized: "Reading \($0)…") } ?? String(localized: "Running the statement…")
-        if grid.columns.isEmpty, elsewhere {
+        if grid.columns.isEmpty, database?.isRemote == true {
             empty.show(nil)
             rowsWait.show(words)
         }

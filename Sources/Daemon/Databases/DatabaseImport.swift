@@ -87,7 +87,7 @@ extension Databases {
                 if databaseImport.useHere {
                     _ = try use(
                         databaseImport.worktreeId, name,
-                        access: db.production || DatabaseFind.isRemote(db) ? .read : nil)
+                        access: db.production || db.isRemote ? .read : nil)
                 }
             } catch let error as RPCError {
                 outcome.skipped.append("\(entry.imported.database.name): \(error.message)")

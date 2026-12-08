@@ -121,10 +121,7 @@ enum DatabaseLook {
     static func shownStage(_ db: DatabaseInfo) -> DatabaseInfo.Stage? {
         if db.production { return .production }
         if let said = db.environment { return said }
-        guard !db.engine.isFile, db.ssh != nil || db.host.map({ !DatabaseInfo.isLocal($0) }) == true else {
-            return .local
-        }
-        return nil
+        return db.isRemote ? nil : .local
     }
 
     /// "Local", "Dev", "Staging" or "Production" on a capsule, wherever a database is listed; nil when it shows none.
