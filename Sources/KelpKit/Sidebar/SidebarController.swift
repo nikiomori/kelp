@@ -71,6 +71,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var ink: SidebarInk?
     /// The capsule that brings back the row you're on once it scrolled out of the list (`locateCurrent`).
     let locator = EdgeLocator()
+    /// Add Project's place from the right, which the gutter moves (`placeBar`).
+    var addTrailing = NSLayoutConstraint()
     private var sectionsTrailing = NSLayoutConstraint()
     /// Who needs you and who's at work, which the window puts in the title bar over the list (`MainWindow`).
     private(set) lazy var summary = AgentSummary(app: app)
@@ -87,11 +89,12 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The stack where the built-ins' blocks go (`Contributions.sidebarSections`).
     weak var sections: NSStackView?
     /// Room on the right that belongs to the sidebar itself. It is the floating sidebar's 8 pt margin inside its
-    /// border, or 0 when docked (the gap before the editor card then lies past the column's edge). The list's card
-    /// stops short of it.
+    /// border, or 0 when docked (the gap before the editor card then lies past the column's edge). The list's card and
+    /// Add Project stop short of it.
     var gutter: CGFloat = 0 {
         didSet {
             guard gutter != oldValue else { return }
+            addTrailing.constant = -Metrics.gap - gutter
             sectionsTrailing.constant = -gutter
         }
     }
@@ -236,16 +239,14 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         summary.light = { [weak self] ids in self?.light(sessions: ids) }
         sectionsTrailing = card.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+        placeBar(bar, in: root, card: card, scroll: scroll)
         NSLayoutConstraint.activate([
-            // The card stands off the window's edge as the editor area's does, and starts under the title bar as it
-            // does, so the bar over the list stands level with the inspector's panel headers.
-            card.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height),
+            // The card stands off the window's edge as the editor area's does.
             card.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Card.gap), sectionsTrailing,
             card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
             bar.topAnchor.constraint(equalTo: card.topAnchor),
             bar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: machines.topAnchor),
@@ -282,7 +283,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             Values(
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
-                app.settings[SettingKeys.sidebarProjects],
+                app.settings[SettingKeys.sidebarProjects], app.settings[SettingKeys.projectsBar],
                 Self.madeWithTabs(app), app.arrangement.projectProfiles, app.arrangement.profiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()
