@@ -190,13 +190,7 @@ final class AndroidRuntime: MachineRuntime {
         env["ANDROID_AVD_HOME"] = avd.path
         env["ANDROID_SDK_ROOT"] = root.path
         process.environment = env
-        let out = folder.appendingPathComponent("emulator.log")
-        FileManager.default.createFile(atPath: out.path, contents: nil)
-        do {
-            let logFile = try FileHandle(forWritingTo: out)
-            process.standardOutput = logFile
-            process.standardError = logFile
-        } catch { log("no emulator.log: \(error.localizedDescription)") }
+        process.logging(to: folder.appendingPathComponent("emulator.log"))
         process.terminationHandler = { [weak self] ended in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {   // DispatchQueue.main runs this on the main thread

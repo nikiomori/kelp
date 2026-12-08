@@ -162,13 +162,7 @@ final class IOSRuntime: MachineRuntime {
             var env = ProcessInfo.processInfo.environment
             env["TEST_RUNNER_KELP_PORT"] = "\(port)"
             process.environment = env
-            let out = folder.appendingPathComponent("runner.log")
-            FileManager.default.createFile(atPath: out.path, contents: nil)
-            do {
-                let logFile = try FileHandle(forWritingTo: out)
-                process.standardOutput = logFile
-                process.standardError = logFile
-            } catch { log("no runner.log: \(error.localizedDescription)") }
+            process.logging(to: folder.appendingPathComponent("runner.log"))
             process.terminationHandler = { [weak self] ended in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {   // DispatchQueue.main runs this on the main thread

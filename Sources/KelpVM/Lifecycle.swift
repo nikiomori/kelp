@@ -279,3 +279,14 @@ extension Array where Element == (String?) -> Void {
         waiting.forEach { $0(error?.localizedDescription) }
     }
 }
+
+extension Process {
+    /// Sends what the process prints, both streams, to a new empty file at `url`, and says so in the log when it can't.
+    func logging(to url: URL) {
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        do {
+            let file = try FileHandle(forWritingTo: url)
+            (standardOutput, standardError) = (file, file)
+        } catch { log("no \(url.lastPathComponent): \(error.localizedDescription)") }
+    }
+}
