@@ -52,7 +52,8 @@ import Testing
         """
         const node = () => ({ style: {}, dataset: {}, classList: { toggle() {} }, children: [], append() {} });
         var window = {
-          kelpCanvas: { frames: [], el: node, sheet: { addEventListener() {} }, claims: [] }, kelpProps: {} };
+          kelpCanvas: { frames: [], el: node, sheet: { addEventListener() {} }, claims: [], markView() {} },
+          kelpProps: {} };
         var document = { createElement: node, body: { matches: () => false }, querySelector: () => null };
         var setTimeout = () => 0, clearTimeout = () => {};
         """)
@@ -117,4 +118,76 @@ import Testing
     let literal = String(data: try JSONSerialization.data(withJSONObject: [js]), encoding: .utf8) ?? "[]"
     context.evaluateScript("new Function(\(literal)[0])")
     #expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
+}
+
+/// Every part of Edit's column draws its rows and sections with `kelpProps.row` and `section`: a row is its name, its
+/// control and what comes after (Edit's ↺, else an empty span), a section its title over its rows.
+@MainActor
+@Test(arguments: [
+    ("props.row('Size', K.el('button', 'kelp-ipop'))", "div.kelp-irow[span.kelp-ilabel:Size,button.kelp-ipop,span]"),
+    (
+        "props.row('Size', K.el('input'), K.el('button', 'kelp-ireset'))",
+        "div.kelp-irow[span.kelp-ilabel:Size,input,button.kelp-ireset]"
+    ),
+    ("props.section('Fill', [K.el('p'), K.el('b')])", "div.kelp-isec[div.kelp-ititle:Fill,p,b]"),
+    ("props.section('Fill', [])", "div.kelp-isec[div.kelp-ititle:Fill]")
+])
+func theColumnDrawsItsRowsOneWay(made: String, drawn: String) throws {
+    let context = try #require(JSContext())
+    context.evaluateScript(
+        """
+        const el = (tag, cls, text) => ({ tag, cls, text, children: [], style: {},
+          append(...xs) { this.children.push(...xs); }, addEventListener() {} });
+        var window = { kelpCanvas: { el, layer: el('div'), sheet: el('div') }, kelpColumn: {} };
+        var addEventListener = () => {};
+        const shape = n => n.tag + (n.cls ? '.' + n.cls : '') + (n.text ? ':' + n.text : '')
+          + (n.children.length ? '[' + n.children.map(shape).join(',') + ']' : '');
+        """)
+    context.evaluateScript(CanvasEditMode.source(tokens: [:], labels: [:]))
+    #expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
+    let got = context.evaluateScript("const K = window.kelpCanvas, props = window.kelpProps; shape(\(made))")
+    #expect(got?.toString() == drawn)
+}
+
+/// A mark keeps how its boards were viewed (a state, a width, a language) when there was something to keep, says it
+/// after its words, and views the boards so again, before the mark's own focus, when it's shown.
+@MainActor @Test(arguments: [("rtl", "Box · Right to Left", "rtl"), ("", "Box", "as")])
+func aMarkKeepsHowTheBoardsWereViewed(viewed: String, says: String, focused: String) throws {
+    let context = try #require(JSContext())
+    context.evaluateScript(
+        """
+        const any = new Proxy(function () {}, {
+          get: (t, k) => k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => '' : any,
+          apply: () => any, construct: () => any });
+        const shown = [];
+        var window = { kelpColumn: any,
+          kelpMarks: { list: [], add(m) { this.list.push(m); }, attach() {} } };
+        var document = any, addEventListener = () => {}, setTimeout = () => 0, CSS = any;
+        """)
+    let labels = CanvasEdit.Labels(
+        pick: "", tweaks: "", check: "", askFix: "", noMarks: "", noIssues: "", of: "", escEnds: "", element: "",
+        area: "", pen: "", arrow: "", label: "", whole: "", wholePage: "")
+    // The stand-in page lacks what the script uses past `kelpCanvas` (observers and the like): only that is needed.
+    context.evaluateScript(CanvasEdit.source(tweaks: [:], before: [:], labels: labels))
+    #expect(context.evaluateScript("typeof window.kelpCanvas.markView")?.toString() == "function")
+    let got = context.evaluateScript(
+        """
+        const K = window.kelpCanvas, now = '\(viewed)';
+        K.hooks.what = m => 'Box'; K.hooks.focus = m => shown.push('own');
+        K.markView('language', () => now, v => v === 'rtl' ? 'Right to Left' : v,
+          m => shown.push(m.language || 'as'));
+        window.kelpMarks.add({});
+        const m = window.kelpMarks.list[0];
+        K.hooks.focus(m);
+        [K.hooks.what(m), shown.join(',')].join('|')
+        """)
+    #expect(got?.toString() == says + "|" + focused + ",own")
+}
+
+/// Exporting waits for a print or a page load to answer once, whether the answer came before the wait or after.
+@MainActor @Test(arguments: [(true, true), (true, false), (false, true), (false, false)])
+func anExportWaitsForItsOneAnswer(early: Bool, success: Bool) async {
+    let done = WaitOnce()
+    if early { done.finish(success) } else { Task { done.finish(success) } }
+    #expect(await done.wait() == success)
 }
