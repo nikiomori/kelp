@@ -53,15 +53,15 @@ extension SidebarCell {
                     string: (edited ? " " : "") + letter, attributes: [.font: ink.font, .foregroundColor: ink(.faint)]))
         }
         trailing.attributedStringValue = marks
-        let folder = app.gitFolder(of: screen)?.path
-        toolTip = folder.map { path.hasPrefix($0 + "/") ? String(path.dropFirst($0.count + 1)) : path } ?? path
+        toolTip = app.gitFolder(of: screen).flatMap { Paths.relative(path, to: $0.path) } ?? path
         say([title.stringValue, edited ? String(localized: "Edited") : nil, toolTip])
     }
 
     /// The file's git status as one letter: M changed, A added, D deleted, R renamed, U not tracked yet.
     private func gitLetter(_ path: String, on screen: String) -> String? {
-        guard let folder = app.gitFolder(of: screen), path.hasPrefix(folder.path + "/") else { return nil }
-        let relative = String(path.dropFirst(folder.path.count + 1))
+        guard let folder = app.gitFolder(of: screen), let relative = Paths.relative(path, to: folder.path) else {
+            return nil
+        }
         guard let change = app.latest(GitEvent.self, folder.id)?.changes?.first(where: { $0.path == relative })
         else { return nil }
         if change.index == "?" { return "U" }

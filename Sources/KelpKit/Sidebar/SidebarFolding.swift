@@ -27,12 +27,6 @@ extension SidebarController {
         placeCards()
     }
 
-    /// A click on the row of a screen's open files folds or opens it (the row isn't picked, as a heading isn't).
-    @objc func clicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? Node, case .files = node.kind else { return }
-        toggle(node)
-    }
-
     /// A double click renames the row. A single click only opens it.
     @objc func doubleClicked() {
         guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
