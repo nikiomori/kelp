@@ -57,9 +57,7 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
     private lazy var webButton = IconButton(
         .symbol("arrow.up.forward.square"), tip: String(localized: "Open in Browser")
     ) { [weak self] in self?.showPages() }
-    private lazy var moreButton = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {
-        [weak self] in self?.showMore()
-    }
+    private lazy var moreButton = IconButton.refreshMore { [weak self] in self?.reload() }
     var pages: GitWebPages.Pages?
     lazy var jobPane: CIJobPane = {
         let pane = CIJobPane(app: app)
@@ -153,12 +151,6 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
     private func showPages() {
         guard let pages else { return }
         webButton.popUpMenuBelow(Forge.menu(pages))
-    }
-
-    private func showMore() {
-        let menu = NSMenu()
-        menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        moreButton.popUpMenuBelow(menu)
     }
 
     /// When shown, the log takes about half the height and the runs keep the rest; when hidden, the runs have it all.

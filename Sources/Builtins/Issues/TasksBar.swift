@@ -25,12 +25,6 @@ extension TasksViewController {
         line.tag = -1
         source.menu?.addItem(line)
     }
-
-    func showMore() {
-        let menu = NSMenu()
-        menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        more.popUpMenuBelow(menu)
-    }
 }
 
 /// With no rows, the list gives way to the empty state, with the button that helps (show all, sign in).
