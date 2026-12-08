@@ -118,11 +118,9 @@ final class CIRunMeta: NSView {
 
     /// "#67 2f2111f", with the commit in the code font.
     private static func who(_ run: CIRuns.Run, _ extras: [String], commit: Bool) -> NSAttributedString {
-        let one = NSMutableParagraphStyle()
-        one.lineBreakMode = .byTruncatingTail
         let look: [NSAttributedString.Key: Any] = [
             .font: NSFont.uiDigits(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor,
-            .paragraphStyle: one
+            .paragraphStyle: NSParagraphStyle.truncatingTail
         ]
         let text = NSMutableAttributedString()
         if let number = run.number { text.append(NSAttributedString(string: "#\(number)", attributes: look)) }

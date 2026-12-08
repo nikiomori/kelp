@@ -16,9 +16,8 @@ extension NSAttributedString {
         text.append(
             NSAttributedString(string: " → ", attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
         text.append(part(new, .diffAddedWord, struck: false))
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingTail
-        text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+        text.addAttribute(
+            .paragraphStyle, value: NSParagraphStyle.truncatingTail, range: NSRange(location: 0, length: text.length))
         return text
     }
 }

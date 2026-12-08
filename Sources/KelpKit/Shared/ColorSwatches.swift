@@ -153,18 +153,17 @@ private final class Swatch: NSView {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {   // the menu's appearance is current here
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let color {
-            dot.fillColor = color.color.cgColor
-            dot.shadowColor = color.color.cgColor
-        } else {
-            dot.fillColor = nil
-            dot.strokeColor = NSColor.secondaryLabelColor.cgColor
+        CATransaction.still {
+            if let color {
+                dot.fillColor = color.color.cgColor
+                dot.shadowColor = color.color.cgColor
+            } else {
+                dot.fillColor = nil
+                dot.strokeColor = NSColor.secondaryLabelColor.cgColor
+            }
+            // The tick is dark on the pale dots of a dark menu, and pale on the deep dots of a light menu.
+            tick.strokeColor = NSColor.windowBackgroundColor.cgColor
         }
-        // The tick is dark on the pale dots of a dark menu, and pale on the deep dots of a light menu.
-        tick.strokeColor = NSColor.windowBackgroundColor.cgColor
-        CATransaction.commit()
     }
 
     /// Grows the dot from 14 to 16 pt with a spring that goes a touch past it, and adds its glow, over `Motion.fast`.
@@ -177,10 +176,7 @@ private final class Swatch: NSView {
         let scale = Self.grown / Self.diameter
         let fromScale =
             dot.presentation()?.value(forKeyPath: "transform.scale") ?? dot.value(forKeyPath: "transform.scale")
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        dot.setValue(scale, forKeyPath: "transform.scale")
-        CATransaction.commit()
+        CATransaction.still { dot.setValue(scale, forKeyPath: "transform.scale") }
         guard !Motion.reduced else { return }
         let spring = CASpringAnimation(keyPath: "transform.scale")
         spring.mass = 1

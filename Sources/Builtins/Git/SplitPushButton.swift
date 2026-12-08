@@ -12,7 +12,7 @@ final class SplitPushButton: NSButton {
     /// Opens the menu, with its own target and action.
     let arrow = PointerButton(frame: .zero)
     private let divider = NSView()
-    private var keyWatch: [NSObjectProtocol] = []
+    private var keyWatch: ActiveWatch?
     private let glow = EdgeGlow(radius: Metrics.radiusSM, spread: 4, strength: 0.7)
     private let ring = StatusMark(.row)
     /// What the button's action is doing. The state shows as light along the button's edge, as on a tab or a pane, and
@@ -122,15 +122,7 @@ final class SplitPushButton: NSButton {
     /// The accent fill goes grey while another window is in front, and the arrow follows it.
     override func viewWillMove(toWindow window: NSWindow?) {
         super.viewWillMove(toWindow: window)
-        keyWatch.forEach(NotificationCenter.default.removeObserver)
-        keyWatch =
-            window == nil
-            ? []
-            : [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.tint() }   // queue: .main
-                }
-            }
+        keyWatch = window?.watchActive { [weak self] in self?.tint() }
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

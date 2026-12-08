@@ -165,11 +165,8 @@ struct SwitcherRow {
 
     private static func label(_ text: NSAttributedString) -> NSTextField {
         let styled = NSMutableAttributedString(attributedString: text)
-        // The string gets its own paragraph style, because without one it is cut off at the edge instead of ending
-        // with "…".
-        let tail = NSMutableParagraphStyle()
-        tail.lineBreakMode = .byTruncatingTail
-        styled.addAttribute(.paragraphStyle, value: tail, range: NSRange(location: 0, length: styled.length))
+        styled.addAttribute(
+            .paragraphStyle, value: NSParagraphStyle.truncatingTail, range: NSRange(location: 0, length: styled.length))
         let field = NSTextField(labelWithAttributedString: styled)
         field.usesSingleLineMode = true
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

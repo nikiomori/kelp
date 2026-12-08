@@ -131,15 +131,14 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         ].compactMap { $0 }
         let text = NSMutableAttributedString()
         // One line, cut with an ellipsis: without a style of its own, the label wraps the string at a word.
-        let line = NSMutableParagraphStyle()
-        line.lineBreakMode = .byTruncatingTail
         for (index, (words, percent)) in parts.enumerated() {
             let strained = ServerReading.strained(Double(percent) / 100)
             text.append(
                 NSAttributedString(
                     string: (index > 0 ? "  " : "") + words,
                     attributes: [
-                        .font: font, .foregroundColor: strained ? NSColor.textOrange : color, .paragraphStyle: line
+                        .font: font, .foregroundColor: strained ? NSColor.textOrange : color,
+                        .paragraphStyle: NSParagraphStyle.truncatingTail
                     ]))
         }
         return text

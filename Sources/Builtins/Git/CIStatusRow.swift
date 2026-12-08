@@ -47,9 +47,9 @@ final class CIStatusRow: PointerControl {
             ? String(localized: "\(latest.count) workflows") : run.workflow
         let head = "\(name): \(CIRunLook.words(run.status, run.conclusion))"
         let job = failing ? failure?.components(separatedBy: " › ").first ?? "" : ""
-        let one = NSMutableParagraphStyle()
-        one.lineBreakMode = .byTruncatingTail
-        let look: [NSAttributedString.Key: Any] = [.font: NSFont.ui(TextSize.row), .paragraphStyle: one]
+        let look: [NSAttributedString.Key: Any] = [
+            .font: NSFont.ui(TextSize.row), .paragraphStyle: NSParagraphStyle.truncatingTail
+        ]
         let headColor: NSColor = failing ? .labelColor : .secondaryLabelColor
         let headText = NSMutableAttributedString(
             string: head, attributes: look.merging([.foregroundColor: headColor]) { $1 })

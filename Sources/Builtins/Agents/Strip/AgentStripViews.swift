@@ -278,12 +278,10 @@ final class StripButton: PointerControl {
     }
 
     private func words(_ item: StripItem) -> NSAttributedString {
-        // The string itself says to truncate, because attributed text ignores the field's line break mode and
-        // would stop dead at a word.
-        let cut = NSMutableParagraphStyle()
-        cut.lineBreakMode = .byTruncatingTail
         func text(_ string: String, _ font: NSFont, _ color: NSColor) -> NSAttributedString {
-            NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: cut])
+            NSAttributedString(
+                string: string,
+                attributes: [.font: font, .foregroundColor: color, .paragraphStyle: NSParagraphStyle.truncatingTail])
         }
         let title = NSMutableAttributedString(
             attributedString: text(item.name, .ui(TextSize.row), .labelColor))

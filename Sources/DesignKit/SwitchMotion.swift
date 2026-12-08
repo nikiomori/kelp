@@ -77,15 +77,14 @@ extension NSView {
         away.timingFunction = CAMediaTimingFunction(name: .easeIn)
         away.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + hold
         away.fillMode = .backwards   // whole until it starts to leave
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock {
-            MainActor.assumeIsolated { ghost.removeFromSuperlayer() }   // Core Animation runs it on the main thread
+        CATransaction.still {
+            CATransaction.setCompletionBlock {
+                MainActor.assumeIsolated { ghost.removeFromSuperlayer() }   // Core Animation runs it on the main thread
+            }
+            ghost.opacity = 0   // where it ends, so nothing shows it again before it goes
+            layer.addSublayer(ghost)
+            ghost.add(away, forKey: Self.leaving)
         }
-        ghost.opacity = 0   // where it ends, so nothing shows it again before it goes
-        layer.addSublayer(ghost)
-        ghost.add(away, forKey: Self.leaving)
-        CATransaction.commit()
     }
     private static func change(_ keyPath: String, _ from: Any, _ to: Any) -> CABasicAnimation {
         let change = CABasicAnimation(keyPath: keyPath)

@@ -272,10 +272,7 @@ final class SidebarCell: NSTableCellView {
     /// The shimmer's band and the line under the name follow the name's width.
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        title.layer?.mask?.frame = title.layer?.bounds ?? .zero
-        CATransaction.commit()
+        CATransaction.still { title.layer?.mask?.frame = title.layer?.bounds ?? .zero }
         showUnderline()
     }
 
@@ -497,11 +494,8 @@ extension SidebarCell {
         askSpoken = [line.prefix?.0, line.text].compactMap { $0 }.joined(separator: " ")
         let styled = NSMutableAttributedString(
             string: line.text, attributes: [.font: ink.font, .foregroundColor: ink(.line)])
-        // The string needs its own paragraph style, because without one it is cut off at the edge instead of ending in
-        // "…" (the field's line break mode isn't used).
-        let tail = NSMutableParagraphStyle()
-        tail.lineBreakMode = .byTruncatingTail
-        styled.addAttribute(.paragraphStyle, value: tail, range: NSRange(location: 0, length: styled.length))
+        styled.addAttribute(
+            .paragraphStyle, value: NSParagraphStyle.truncatingTail, range: NSRange(location: 0, length: styled.length))
         ask.attributedStringValue = styled
         ask.toolTip = line.text
     }

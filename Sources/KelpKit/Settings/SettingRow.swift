@@ -105,11 +105,9 @@ struct SettingRow: View {
         case .number:
             // Bordered, with a stepper, because borderless in a grouped form the number read as a label.
             let value = Binding<Double>(get: { number() ?? 0 }, set: { put(number: spec.clamped($0)) })
-            // The title and control are centred on each other. Aligned by baseline, the stepper (taller than the
-            // field) left the title riding high.
-            LabeledContent {
-                // The stepper keeps the number in bounds, and the field's help says what the bounds are, as macOS
-                // panels do.
+            // The stepper keeps the number in bounds, and the field's help says what the bounds are, as macOS
+            // panels do.
+            centred(
                 HStack(spacing: Metrics.gap) {
                     TextField("", value: value, format: .number).textFieldStyle(.roundedBorder).multilineTextAlignment(
                         .trailing
@@ -119,16 +117,12 @@ struct SettingRow: View {
                 }
                 .help(
                     spec.bounds.map { String(localized: "From \(Int($0.lowerBound)) to \(Int($0.upperBound))") } ?? ""
-                )
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
-            } label: {
-                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
-            }
+                ))
         case .enum where spec.look == .pictures:
             let options = Self.shown(Self.options(spec), string() ?? "")
             let grid = PictureGrid(
                 key: spec.key, name: loc(spec.title), options: options,
-                selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) }),
+                selection: text,
                 label: { Self.label(spec.key, $0, app) },
                 beside: options.count <= PictureGrid.inRow ? AnyView(title) : nil)
             if grid.beside != nil {
@@ -144,23 +138,18 @@ struct SettingRow: View {
             }
         case .enum where spec.look == .segments:
             // The segments sit beside the label, as a menu would, because a segmented picker of its own goes under a
-            // two-line label. They and the title are centred on each other: the segments have no text baseline, so by
-            // baseline they hung under the title.
+            // two-line label.
             let options = Self.shown(Self.options(spec), string() ?? "")
-            LabeledContent {
+            centred(
                 Segments(
                     labels: options.map { Self.label(spec.key, $0, app) },
                     name: loc(spec.title),
                     selection: Binding(
                         get: { options.firstIndex(of: string() ?? "") ?? -1 },
                         set: { if options.indices.contains($0) { put(.string(options[$0])) } })
-                )
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
-            } label: {
-                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
-            }
+                ))
         case .enum:
-            Picker(selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) })) {
+            Picker(selection: text) {
                 ForEach(Self.shown(Self.options(spec), string() ?? ""), id: \.self) {
                     Text(Self.label(spec.key, $0, app)).tag($0)
                 }
@@ -182,23 +171,32 @@ struct SettingRow: View {
         case .font:
             // A plain picker, like the enum rows, because in a fixed-width frame it ended short of the other rows'
             // trailing edge.
-            Picker(selection: Binding(get: { string() ?? "" }, set: { put(.string($0)) })) {
+            Picker(selection: text) {
                 Text("Default").tag("")
                 ForEach(Self.shown(Self.monospaced, string() ?? ""), id: \.self) { Text($0).tag($0) }
             } label: {
                 title
             }
         case .string, .unknown:
-            // Centred on each other, as the number row is: by baseline, the title rode above the field's text.
-            LabeledContent {
+            centred(
                 SettingTextField(key: spec.key, language: language, placeholder: spec.placeholder.map(loc))
-                    .settingFieldWidth()
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
-            } label: {
-                title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
-            }
+                    .settingFieldWidth())
         }
     }
+
+    /// The title beside `control`, the two centred on each other. By baseline, the title rode high beside a number's
+    /// stepper (taller than its field) and above a text field's text, and segments, which have no text baseline, hung
+    /// under it.
+    private func centred(_ control: some View) -> some View {
+        LabeledContent {
+            control.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
+        } label: {
+            title.alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
+        }
+    }
+
+    /// A string setting as a picker or a grid reads and writes it, "" while it's unset.
+    private var text: Binding<String> { Binding(get: { string() ?? "" }, set: { put(.string($0)) }) }
 
     /// What puts the row back: its default, or for one language's files the value for all files.
     private var reset: String {

@@ -116,15 +116,14 @@ extension SidebarCell {
         let path = CGMutablePath()
         path.move(to: CGPoint(x: frame.minX + 2, y: y))
         path.addLine(to: CGPoint(x: frame.minX + 2 + max(0, text), y: y))
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        underline.frame = bounds
-        underline.path = path
-        underline.strokeColor = color.cgColor
-        underline.lineWidth = Self.underlineWidth
-        underline.lineDashPattern = solid ? nil : [Self.underlineWidth, Self.underlineWidth] as [NSNumber]
-        underline.fillColor = nil
-        CATransaction.commit()
+        CATransaction.still {
+            underline.frame = bounds
+            underline.path = path
+            underline.strokeColor = color.cgColor
+            underline.lineWidth = Self.underlineWidth
+            underline.lineDashPattern = solid ? nil : [Self.underlineWidth, Self.underlineWidth] as [NSNumber]
+            underline.fillColor = nil
+        }
     }
     static let underlineWidth: CGFloat = 1.5
 

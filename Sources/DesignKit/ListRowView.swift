@@ -81,16 +81,8 @@ public final class ListRowView: NSTableRowView {
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch) }
-        scrollWatch = nil
-        guard window != nil, let clip = enclosingScrollView?.contentView else {
-            setHovering(false)
-            return
-        }
-        scrollWatch = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recheckPointer() }   // queue: .main
-        }
+        scrollWatch = window == nil ? nil : watchScroll { [weak self] in self?.recheckPointer() }
+        if scrollWatch == nil { setHovering(false) }
     }
     override public func prepareForReuse() {
         super.prepareForReuse()
@@ -99,9 +91,7 @@ public final class ListRowView: NSTableRowView {
     }
     private func recheckPointer() {
         guard let window else { return }
-        setHovering(
-            (tracking.contains(.activeAlways) || window.isKeyWindow)
-                && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
+        setHovering((tracking.contains(.activeAlways) || window.isKeyWindow) && pointerInside)
     }
 
     private func showHover() {
@@ -121,10 +111,7 @@ public final class ListRowView: NSTableRowView {
     }
     override public func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)   // the fill follows the row's size rather than sliding there
-        hoverFill.frame = pill
-        CATransaction.commit()
+        CATransaction.still { hoverFill.frame = pill }   // the fill follows the row's size rather than sliding there
         // On a card's first or last row the cell keeps clear of the pad, so its text sits in the middle of its pill.
         guard let card else { return }
         let top = card.first ? Self.cardPad - 1 : 0, bottom = card.last ? Self.cardPad - 1 : 0

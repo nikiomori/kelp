@@ -1,6 +1,6 @@
 # Runs a command for at most SECONDS; on timeout stops it and every process under it (swift test's
 # swiftpm-testing-helper runs in a process group of its own, so killing the group alone left it running for days),
-# printing first where each test process stood.
+# printing first where each test process and app (the UI smoke's) stood.
 # Usage: perl scripts/within.pl SECONDS command args...   (e.g. perl scripts/within.pl 900 swift test --filter X)
 use strict;
 my $secs = shift @ARGV;
@@ -15,9 +15,9 @@ sub tree {
 }
 $SIG{ALRM} = sub {
     my @procs = tree($pid);
-    # Where a hung test process stands, before it goes: its log stops at the tests it started, not the one that waits.
+    # Where a hung test process or app stands, before it goes: its log stops at what it started, not what waits.
     for my $p (@procs) {
-        next unless `ps -o command= -p $p` =~ /swiftpm-testing-helper|\.xctest/;
+        next unless `ps -o command= -p $p` =~ /swiftpm-testing-helper|\.xctest|KelpApp/;
         print STDERR "timed out: the stacks of $p\n", `sample $p 1 2>&1`;
     }
     kill 'TERM', @procs;

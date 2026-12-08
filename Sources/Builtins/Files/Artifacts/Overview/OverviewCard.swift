@@ -160,9 +160,7 @@ private final class CardView: NSView {
     private func showFill() { fadeBackground(to: chosen ? .fillSelected : hovering ? .fillHover : nil) }
 
     func recheckPointer() {
-        hovering =
-            window.map { $0.isKeyWindow && bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) }
-            ?? false
+        hovering = window?.isKeyWindow == true && pointerInside
     }
 
     override var wantsUpdateLayer: Bool { true }
