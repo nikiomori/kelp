@@ -88,8 +88,8 @@ extension Builtins {
         _ run: @escaping @MainActor (VMInfo) -> Void
     ) -> CommandSpec {
         let front: @MainActor () -> VMInfo? = {
-            guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "vm" else { return nil }
-            return Machines.machineList(app).first { $0.machine.name == TabURI.body(uri) }
+            guard let name = app.workbench.frontTab(scheme: "vm") else { return nil }
+            return Machines.machineList(app).first { $0.machine.name == name }
         }
         return .front(id: id, title: title, target: front, when: when, run: run)
     }

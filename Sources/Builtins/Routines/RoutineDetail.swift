@@ -172,8 +172,7 @@ final class RoutinePick {
 
     /// The routine chosen on the Routines tab in front, else that tab's first; nil when no Routines tab is in front.
     func front(_ app: AppModel) -> Routine? {
-        guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "routines" else { return nil }
-        let repoId = TabURI.body(uri)
+        guard let repoId = app.workbench.frontTab(scheme: "routines") else { return nil }
         let list = app.latest(RoutinesEvent.self)?.routines(of: repoId) ?? []
         return list.first { $0.id == chosen[repoId] } ?? list.first
     }
