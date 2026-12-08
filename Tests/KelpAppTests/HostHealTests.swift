@@ -41,7 +41,7 @@ import Testing
     app.connected = true
     let heal = HostHeal.of(app)
     heal.spacing = 0.05
-    heal.pauses = [0.4, 0.8, 1.2]
+    heal.pauses = [0.2, 0.4, 0.6]
     let devbox = StandIn()
     heal.ask = { host in
         devbox.asked.append(Date())
@@ -66,7 +66,8 @@ import Testing
             if !shown.restartButton.isHidden { bars.insert(shown.endedLabel.stringValue) }
             return devbox.asked.count == 4
         })
-    #expect(bars.contains("Can’t reach devbox: Operation timed out. Trying again in 1 s."))
+    // The countdown's own words are `theBarSaysWhyItCantReachTheHost`'s: these pauses round to 0 or 1 s.
+    #expect(bars.contains { $0.hasPrefix("Can’t reach devbox: Operation timed out. Trying again in ") }, "\(bars)")
     #expect(!bars.contains { $0.hasPrefix("Connection lost") } && !shown.attached)
     let pauses = zip(devbox.asked.dropFirst(), devbox.asked).map { $0.timeIntervalSince($1) }
     #expect(zip(pauses, heal.pauses).allSatisfy { $0 >= $1 - 0.05 }, "\(pauses)")

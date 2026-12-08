@@ -17,7 +17,12 @@ extension Trait where Self == TimeLimitTrait {
 /// a stand-in's `sleep`), which takes whole seconds.
 public func scaled(_ seconds: Double) -> Int { Int((seconds * testSlowness).rounded(.up)) }
 
-/// Whether `cond` holds within `timeout` seconds, asked every 50 ms: the one way a test waits for something to happen.
+/// The pauses between a wait's checks: short at first (most of what's waited for lands within a few ms, and a fixed
+/// 50 ms cost every wait that much), then every 50 ms.
+let checkPauses = [2, 4, 8, 16, 32]
+
+/// Whether `cond` holds within `timeout` seconds, asked ever less often up to every 50 ms (`checkPauses`): the one way
+/// a test waits for something to happen.
 /// A wait that runs out is an issue recorded where it waited (the caller's line), not at a later check that reads like
 /// another bug; it still returns false, so a test can add what it saw (`#expect(arrived, "\(screen)")`). In the
 /// caller's isolation (a main-actor test reads its views).
@@ -28,9 +33,11 @@ public func waitFor(
     _ cond: () async throws -> Bool
 ) async throws -> Bool {
     let end = Date().addingTimeInterval(timeout * testSlowness)
+    var checks = 0
     while Date() < end {
         if try await cond() { return true }
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(checkPauses.dropFirst(checks).first ?? 50))
+        checks += 1
     }
     if try await cond() { return true }
     Issue.record("waited \(timeout * testSlowness) s and it never held", sourceLocation: sourceLocation)
@@ -38,15 +45,17 @@ public func waitFor(
 }
 
 /// `waitFor` for a test that mustn't await (the pool it would resume on is what it holds, or a blocking read is what it
-/// waits on): asks `cond` every 50 ms on this thread, and records an issue at the caller's line when it runs out.
+/// waits on): asks `cond` on this thread as often, and records an issue at the caller's line when it runs out.
 @discardableResult
 public func waitBlocking(
     _ timeout: Double = 8, sourceLocation: SourceLocation = #_sourceLocation, _ cond: () throws -> Bool
 ) rethrows -> Bool {
     let end = Date().addingTimeInterval(timeout * testSlowness)
+    var checks = 0
     while Date() < end {
         if try cond() { return true }
-        usleep(50_000)
+        usleep(useconds_t((checkPauses.dropFirst(checks).first ?? 50) * 1000))
+        checks += 1
     }
     if try cond() { return true }
     Issue.record("waited \(timeout * testSlowness) s and it never held", sourceLocation: sourceLocation)

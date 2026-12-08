@@ -12,7 +12,7 @@ final class UnsavedBackup {
     static let limit = 2 * 1024 * 1024
     static let prefix = "backup."   // after a launch, the shell looks for keys with this prefix (`UnsavedBackups`)
     private let app: AppModel, key: String, uri: String, workspace: String
-    private let waiting = Debounce()
+    let waiting = Debounce()   // a test steps past the pause with `flush()`
     /// Whether this tab has text in the store. Saves come often, so when nothing is stored, a save doesn't ask the
     /// store to forget anything.
     private var stored: Bool

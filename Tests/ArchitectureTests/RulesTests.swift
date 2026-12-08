@@ -85,6 +85,7 @@ import Testing
     let made = try NSRegularExpression(
         pattern: handed + #"([A-Z]\w*)(?:\(|\.name\b)|\b([A-Z]\w*)\((?:[^()]|\([^()]*\))*\)\.handle\("#)
     let fenceOnly = try NSRegularExpression(pattern: #"\b[A-Z]\w*\((?:[^()]|\([^()]*\))*\)\.fence\b"#)
+    let handedName = try NSRegularExpression(pattern: handed + #"\b(\w+)(?=\s*[,)])"#)
     let names = Set(
         tests.flatMap { f in
             let all = codeOnly(f.text)
@@ -93,10 +94,13 @@ import Testing
             let direct = made.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { m in
                 [1, 2].lazy.compactMap { Range(m.range(at: $0), in: code) }.first.map { String(code[$0]) }
             }
-            // `let add = ArtifactAdd(…)`, then `c.call(add)`.
-            let kept = code.matches(of: #/\blet (\w+) = ([A-Z]\w*)\(/#).filter { m in
-                code.range(of: handed + "\\b\(m.1)\\s*[,)]", options: .regularExpression) != nil
-            }.map { String($0.2) }
+            // `let add = ArtifactAdd(…)`, then `c.call(add)`: the names handed on, gathered once.
+            let handedOn = Set(
+                handedName.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap {
+                    Range($0.range(at: 1), in: code).map { String(code[$0]) }
+                })
+            let kept = code.matches(of: #/\blet (\w+) = ([A-Z]\w*)\(/#).filter { handedOn.contains(String($0.1)) }
+                .map { String($0.2) }
             return direct + kept
         })
     // Strings kept, comments gone (a `//` after a space or at a line's start: not the one in "https://").

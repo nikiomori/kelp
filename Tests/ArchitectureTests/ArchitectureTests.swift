@@ -907,12 +907,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         let code = f.text.components(separatedBy: "\n").map { $0.components(separatedBy: "// ").first ?? "" }.joined(
             separator: "\n")
         // Used as one: run, looked up, shown or keyed by it (a setting that shares a command's name isn't the command).
-        for n in names {
-            let use = try NSRegularExpression(
-                pattern: #"(?:command|run|showPanel|key|panel)\(\s*""# + NSRegularExpression.escapedPattern(for: n)
-                    + "\"")
-            named += use.matches(in: code, range: NSRange(code.startIndex..., in: code)).map { _ in "\(f.path): \(n)" }
-        }
+        named += code.matches(of: #/(?:command|run|showPanel|key|panel)\(\s*"([\w.]+)"/#).map { String($0.1) }
+            .filter(names.contains).map { "\(f.path): \($0)" }
     }
     #expect(named.count <= 5, "the shell names built-ins: \(named.sorted())")
     #expect(named.count >= 5, "fewer now (\(named.count)): lower the ceiling")

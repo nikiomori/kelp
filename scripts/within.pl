@@ -21,7 +21,8 @@ $SIG{ALRM} = sub {
         print STDERR "timed out: the stacks of $p\n", `sample $p 1 2>&1`;
     }
     kill 'TERM', @procs;
-    sleep 3;
+    # Up to 3 s to go, then KILL; the command, our child, is reaped first (a zombie still answers kill 0).
+    for (1 .. 30) { waitpid($pid, 1); last unless grep { kill 0, $_ } @procs; select(undef, undef, undef, 0.1); }
     kill 'KILL', grep { kill 0, $_ } @procs;
     print STDERR "timed out after $secs s; stopped " . scalar(@procs) . " processes\n";
     exit 124;

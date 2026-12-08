@@ -56,8 +56,8 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
     }
 }
 
-/// Sends written one after another reach the agent in that order. (A busy program gets queued text one at a time, once it
-/// has been quiet a moment: a few sends take a while.)
+/// Sends written one after another reach the agent in that order, each its own line with its own Enter (not "m1m2"). (A
+/// busy program gets queued text one at a time, once it has been quiet a moment: a few sends take a while.)
 @Test func sendsReachTheSessionInTheOrderSent() async throws {
     let w = try await world()
     defer { w.d.stop() }

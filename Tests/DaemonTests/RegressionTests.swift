@@ -8,28 +8,6 @@ import Testing
 
 // Regressions the independent reviews found: each test failed on the code before its fix (see the commit that added it).
 
-/// Two quick sends are two submits, each with its own Enter, in order.
-@Test func twoQuickSendsAreTwoSubmits() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
-    let wt = try await workspace(w, "sends")
-    let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "stty -echo; echo ready; exec cat"]),
-        as: Session.self)
-    #expect(
-        try await waitFor(10) {
-            (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("ready") == true
-        })
-    async let a: JSONValue = w.c.call("session.send", .obj(["id": .string(s.id), "text": "first"]))
-    async let b: JSONValue = w.c.call("session.send", .obj(["id": .string(s.id), "text": "second"]))
-    _ = try await (a, b)
-    #expect(
-        try await waitFor(10) {
-            let t = (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string ?? ""
-            return t.contains("first\r\n") && t.contains("second\r\n")   // each line on its own, not "firstsecond"
-        })
-}
-
 /// A question at startup that Kelp leaves to the user holds the launch prompt back: its Enter would otherwise pick "Yes".
 /// The trust question until the user has answered (typed anything); any numbered menu (an MCP server's, say) until it
 /// gives way to the input box.

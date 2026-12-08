@@ -103,15 +103,19 @@ private let env = ProcessInfo.processInfo.environment
 @Test(arguments: [true, false]) func aProcessThatIgnoresSIGTERMIsKilledNow(startReadable: Bool) async throws {
     let set = tmp().path + "/trap-\(UUID().uuidString)"
     defer { try? FileManager.default.removeItem(atPath: set) }
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", "trap '' TERM; : > '\(set)'; exec /bin/sleep 30"]   // an ignored signal stays so across exec
-    try p.run()
+    // Spawned and reaped here, not by Foundation's Process: stopped while it execs (just after the file is made), the
+    // process is gone but `waitUntilExit` never heard of it and waited for good.
+    var pid: pid_t = 0
+    let script = "trap '' TERM; : > '\(set)'; exec /bin/sleep 30"   // an ignored signal stays so across exec
+    var args: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sh"), strdup("-c"), strdup(script), nil]
+    defer { args.forEach { free($0) } }
+    #expect(posix_spawn(&pid, "/bin/sh", nil, nil, &args, nil) == 0)
     #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: set) })
-    Subprocess.stopTreeNow(p.processIdentifier, grace: 0.2) { startReadable ? Subprocess.started($0) : nil }
-    #expect(kill(p.processIdentifier, 0) != 0 || Subprocess.isZombie(p.processIdentifier))
-    p.waitUntilExit()
-    #expect(p.terminationReason == .uncaughtSignal && p.terminationStatus == SIGKILL)
+    Subprocess.stopTreeNow(pid, grace: 0.2) { startReadable ? Subprocess.started($0) : nil }
+    #expect(kill(pid, 0) != 0 || Subprocess.isZombie(pid))
+    var status: Int32 = 0
+    #expect(waitpid(pid, &status, 0) == pid)
+    #expect(status & 0x7f == SIGKILL)   // ended by SIGKILL (WTERMSIG)
 }
 
 /// A process's parent and owner are read for another account's process too (root's `login` under a terminal): a line

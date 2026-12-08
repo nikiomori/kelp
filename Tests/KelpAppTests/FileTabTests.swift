@@ -131,6 +131,7 @@ extension AppOfItsOwn {
         let tab = await opened(p, in: rig), kept = UnsavedBackup(app: rig.app, uri: tab.uri)
         tab.editor?.setText("mine\n")
         tab.editor?.onChange?("mine\n")
+        tab.backup.waiting.flush()
         #expect(try await waitFor { kept.text != nil })
         let next = await opened(p, in: rig)
         #expect(next.editor?.text == "mine\n")
@@ -151,8 +152,10 @@ extension AppOfItsOwn {
             (String(repeating: "a", count: limit + 1), false)
         ] {
             kept.keep("short")
+            kept.waiting.flush()
             #expect(try await waitFor { kept.text == "short" })
             kept.keep(text)
+            kept.waiting.flush()
             #expect(try await waitFor { (kept.text == text) == keeps && kept.text != "short" }, "\(text.utf8.count)")
         }
     }
@@ -164,6 +167,7 @@ extension AppOfItsOwn {
         let tab = UntitledTab(uri: "untitled:1", app: rig.app), kept = UnsavedBackup(app: rig.app, uri: "untitled:1")
         tab.editor.setText("draft")
         tab.editor.onChange?("draft")
+        tab.backup.waiting.flush()
         #expect(try await waitFor { kept.text != nil })
         let next = UntitledTab(uri: "untitled:1", app: rig.app)
         #expect(next.editor.text == "draft" && next.isEdited)
