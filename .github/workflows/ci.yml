@@ -25,7 +25,9 @@ jobs:
           # The app's tests run one at a time (they share one main thread, and side by side their waits ran out on a busy
           # one), split by name over two runners as DaemonTests are: a… took 124-200 s, the rest 147-205 s. The first also
           # runs the UI smoke and saves the cache, the second every other bundle, side by side (none shares the app's main
-          # thread). Every test run goes through scripts/whole-run.sh, which fails one that ended before its summary.
+          # thread). Every test run goes through scripts/whole-run.sh, which fails one that ended before its summary, and
+          # scripts/within.pl, which stops one that hung (CoreTests once sat 25 min, until the job's limit) and prints where
+          # its test process stood: limits about three times the slowest run seen.
           # save: the one job of each cache kind that saves it (the shorter); a second save of a key is refused after it
           # has packed the whole .build, 30-50 s.
           - name: App tests (a…) and UI smoke
@@ -35,7 +37,7 @@ jobs:
             # bundle and signs them, nothing compiled or not, 40 s for a second one.
             build: &tests-build swift build --manifest-cache local --build-tests
             test: >-
-              scripts/whole-run.sh swift test --manifest-cache local --skip-build --no-parallel
+              scripts/whole-run.sh perl scripts/within.pl 720 swift test --manifest-cache local --skip-build --no-parallel
               --filter 'KelpAppTests\.(\w+/)?a'
             smoke: true
           - name: App tests (the rest) and other tests
@@ -43,10 +45,11 @@ jobs:
             build: *tests-build
             # The other bundles run even when an app test failed, and the step fails if either did.
             test: |
-              scripts/whole-run.sh swift test --manifest-cache local --skip-build --no-parallel --filter KelpAppTests \
-                --skip 'KelpAppTests\.(\w+/)?a' || app=$?
+              scripts/whole-run.sh perl scripts/within.pl 720 swift test --manifest-cache local --skip-build --no-parallel \
+                --filter KelpAppTests --skip 'KelpAppTests\.(\w+/)?a' || app=$?
               # DaemonTests: the tsan job
-              scripts/whole-run.sh swift test --manifest-cache local --skip-build --skip 'KelpAppTests|DaemonTests'
+              scripts/whole-run.sh perl scripts/within.pl 400 swift test --manifest-cache local --skip-build \
+                --skip 'KelpAppTests|DaemonTests'
               exit ${app:-0}
           - name: Release build
             cache: release
@@ -175,7 +178,7 @@ jobs:
             test: &tsan-test |
               X=$(xcode-select -p); T=$X/Toolchains/XcodeDefault.xctoolchain/usr; P=$X/Platforms/MacOSX.platform/Developer
               B=.build/debug/DaemonTests.xctest/Contents/MacOS/DaemonTests
-              scripts/whole-run.sh \
+              scripts/whole-run.sh perl scripts/within.pl 720 \
                 env KELP_TEST_SLOW=4 DYLD_INSERT_LIBRARIES=$(ls $T/lib/clang/*/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib | head -1) \
                 DYLD_FRAMEWORK_PATH=$P/Library/Frameworks DYLD_LIBRARY_PATH=$P/usr/lib \
                 $T/libexec/swift/pm/swiftpm-testing-helper --test-bundle-path $B --build-system swiftbuild $B --testing-library swift-testing \
