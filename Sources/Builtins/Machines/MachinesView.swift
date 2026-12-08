@@ -23,11 +23,12 @@ struct MachinesView: View {
     /// Made only while Machines is on (`Contributions.sidebarSections`). When it's off, nothing of it is drawn or
     /// watched.
     var body: some View { block }
+
     private var block: some View {
         // The loader hangs off a container that always exists while the block is on, because on an EmptyView `.task`
-        // never runs. The block lists the machines that run; with none it draws nothing, and a stopped one is started
-        // from Settings › Machines or the + menu.
-        let machines = Machines.machineList(app).filter(\.state.isUp)
+        // never runs. With no machine the block draws nothing (File › New Machine… makes the first), because the
+        // block is for those who have one.
+        let machines = Machines.machineList(app)
         return VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 0)
             if !machines.isEmpty, app.settings[SettingKeys.machinesInSidebar] {

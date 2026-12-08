@@ -98,32 +98,16 @@ private struct Columns { var icon: CGFloat, name: CGFloat, end: CGFloat }
     #expect(abs(a - b) <= 0.5, "\(what) is at \(a), the sidebar's column at \(b)")
 }
 
-/// A Linux machine, running unless said otherwise, with an agent running a command in it.
-private func machine(_ state: VMState = .running) -> VMInfo {
+/// A running Linux machine, with an agent running a command in it.
+private func machine() -> VMInfo {
     var info = VMInfo(
         machine: VMMachine(name: "dev", image: "ubuntu", cpus: 2, memoryMiB: 2048, diskGiB: 20, user: "kelp"),
-        state: state)
+        state: .running)
     info.sessions = ["s1"]
     return info
 }
 
 extension OneAtATime {
-    /// The Machines block shows while a machine runs (paused or starting too); asleep, off or failed, it draws nothing,
-    /// and the machine is started from Settings › Machines or the + menu.
-    @Test(arguments: [(VMState.running, true), (.paused, true), (.starting, true), (.sleeping, false), (.off, false)])
-    func theMachinesBlockShowsWhileAMachineRuns(state: VMState, shows: Bool) throws {
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, _ in
-            vc.app.extensions.reload()
-            vc.makeSections()
-            vc.app.land(MachinesEvent(machines: [machine(state)]))
-            vc.view.frame.size.width = 280
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-            vc.view.layoutSubtreeIfNeeded()
-            let block = try #require(vc.sections?.arrangedSubviews.first { $0 is NSHostingView<MachinesView> })
-            #expect((block.frame.height > 0) == shows, "\(state): \(block.frame.height)")
-        }
-    }
-
     /// The Machines heading has its chevron centred on the projects' icons, its title where their names start and its
     /// + where their last mark ends; folded, it stands in the middle between the hairlines over and under it. Each
     /// machine's mark is centred on the icons too, its name starts on the names' line and its agents end on the last
@@ -195,38 +179,39 @@ extension OneAtATime {
         }
     }
 
-    /// The foot is one line under a hairline, a row's height: the shown profile's badge on the projects' icon column
-    /// and each plan's use ending where their last mark does. With one profile and no plan used it takes no room.
-    @Test(arguments: [true, false])
-    func theFootIsOneLineOnTheSidebarsColumns(filled: Bool) throws {
-        let profiles: [String: JSONValue] = [
-            SettingKeys.kelpProfiles.key: .array([try JSONValue.from(Profile(id: "work", name: "Work"))])
-        ]
-        try withSidebar(repos: [atlas], worktrees: [home], sessions: [], settings: filled ? profiles : [:]) { vc, o in
+    /// A plan limit's row has its agent's icon centred on the projects' icons, its name where their names start and
+    /// bar under it from there, and its last percent where their last mark ends.
+    @Test func thePlanLimitsStandOnTheSidebarsColumns() throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
             vc.view.frame.size.width = 280
-            let rows = [("claude", "Claude", 0.99), ("grok", "Grok", 0.16)].map {
-                UsageView.Row(
-                    id: $0.0, name: $0.1, fullName: $0.1,
-                    lines: [UsageView.Line(label: "Week", used: $0.2, kind: "week")])
-            }
-            let limits = NSHostingView(rootView: UsageView(app: vc.app, rows: filled ? rows : []))
-            limits.sizingOptions = [.intrinsicContentSize]
-            let foot = SidebarFoot(profile: vc.profileRow, ends: [limits])
+            let row = UsageView.Row(
+                id: "claude", name: "Claude", fullName: "Claude Code",
+                lines: [UsageView.Line(label: "Week", used: 0.3, kind: "week")])
+            let foot = NSHostingView(rootView: UsageView(app: vc.app, rows: [row]))
+            foot.sizingOptions = [.intrinsicContentSize]
             let sections = try #require(vc.sections)
-            sections.arrangedSubviews.forEach { $0.removeFromSuperview() }
             sections.addArrangedSubview(foot)
             foot.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
             vc.view.layoutSubtreeIfNeeded()
-            vc.view.layoutSubtreeIfNeeded()   // the foot takes its room once it has seen what it holds
-            #expect(foot.frame.height == (filled ? Metrics.rowCard : 0))
-            #expect(foot.rule.isHidden == !filled)
-            guard filled else { return }
             let column = try columns(vc, o)
-            let badge = vc.view.convert(vc.profileRow.badge.bounds, from: vc.profileRow.badge)
-            near(badge.midX, column.icon, "the profile's badge")
-            near(vc.view.convert(limits.bounds, from: limits).maxX, column.end, "the last share")
-            #expect(vc.profileRow.name.stringValue == "Personal")
+            let left = vc.view.convert(foot.bounds, from: foot).minX
+            let ink = try Ink(foot)
+            let top = try #require(ink.hairlines.first)
+            // The icon, the name and the percents (the 16 pt the icon takes, 8 pt under the hairline), then the bar.
+            let line = ink.runs(top + 8, top + 24)
+            try #require(line.count >= 3, "\(line)")
+            let icon = try inkAlone(
+                Image(nsImage: try #require(vc.app.catalog.icon("claude"))).frame(width: 16, height: 16))
+            let name = try inkAlone(Text("Claude").font(.ui(TextSize.caption)).fontDesign(vc.app.themes.chromeDesign))
+            let share = try inkAlone(
+                Text(UsageView.percent(0.3)).font(.ui(TextSize.caption)).monospacedDigit()
+                    .fontDesign(vc.app.themes.chromeDesign))
+            near(left + line[0].midX - icon.rect.midX + icon.size.width / 2, column.icon, "the agent's icon")
+            near(left + line[1].minX - name.rect.minX, column.name, "the agent's name")
+            near(left + line[line.count - 1].maxX + share.size.width - share.rect.maxX, column.end, "the last percent")
+            let bar = try #require(ink.runs(top + 25, foot.bounds.height).first)
+            near(left + bar.minX, column.name, "the bar")
         }
     }
 }

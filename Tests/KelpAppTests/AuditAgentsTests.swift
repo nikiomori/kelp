@@ -10,6 +10,21 @@ import Testing
 @testable import KelpApp
 @testable import KelpKit
 
+/// The limit card under the sidebar opens by the hover card's rule: not the moment the pointer touches its row, at
+/// once on a click, and a close puts it away.
+@MainActor @Test func aLimitCardWaitsForThePointerToRest() async throws {
+    let card = LimitCardHover()
+    card.hover("claude", true)
+    #expect(card.shown == nil)   // the pointer only touched the row
+    #expect(try await waitFor { card.shown == "claude" })   // it rested there
+    card.close()
+    #expect(card.shown == nil)
+    card.show("codex")   // a click
+    #expect(card.shown == "codex")
+    card.hover("codex", false)
+    #expect(try await waitFor { card.shown == nil })   // the pointer left
+}
+
 extension AppOfItsOwn {
     /// A session's Stop in the Activity panel shows only while the pointer is over its row, as a row's actions do.
     @Test func activityStopShowsUnderThePointerOnly() async throws {
