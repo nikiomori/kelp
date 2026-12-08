@@ -1,0 +1,15 @@
+name: Caches
+# A closed pull request's build caches (up to 2 GB) go at once: left to the store's 10 GB limit, they pushed out main's,
+# and every pull request after built from nothing. A fork's pull request can't delete: its go as the store fills.
+on:
+  pull_request:
+    types: [closed]
+jobs:
+  drop:
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          gh cache list --ref "refs/pull/${{ github.event.pull_request.number }}/merge" --limit 100 --json id --jq '.[].id' \
+            | xargs -n1 gh cache delete || true
