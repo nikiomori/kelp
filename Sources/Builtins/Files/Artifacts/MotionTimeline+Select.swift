@@ -83,8 +83,11 @@ extension MotionTimeline {
 
     /// The box being dragged over the lanes.
     private var selectionRect: NSRect? {
-        selecting.box.map { NSRect(x: min($0.from.x, $0.to.x), y: min($0.from.y, $0.to.y),
-            width: abs($0.to.x - $0.from.x), height: abs($0.to.y - $0.from.y)) }
+        selecting.box.map {
+            NSRect(
+                x: min($0.from.x, $0.to.x), y: min($0.from.y, $0.to.y),
+                width: abs($0.to.x - $0.from.x), height: abs($0.to.y - $0.from.y))
+        }
     }
 
     func drawSelecting() {

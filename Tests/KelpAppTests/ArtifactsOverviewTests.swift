@@ -98,7 +98,7 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
     (#"{"emoji":"🎨","color":"blue"}"#, TagStyle(emoji: "🎨", color: .blue)),
     (#"{"symbol":"star"}"#, TagStyle(symbol: "star")),
     ("{}", TagStyle()),
-    (#"{"emoji":"🎨","color":"teal"}"#, nil),
+    (#"{"emoji":"🎨","color":"teal"}"#, nil)
 ])
 func tagStylesKeepTheirSavedShape(saved: String, style: TagStyle?) throws {
     let value = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"t":\#(saved)}"#.utf8))
