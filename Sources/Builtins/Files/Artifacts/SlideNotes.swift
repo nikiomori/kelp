@@ -8,12 +8,7 @@ enum SlideNotes {
     static func set(_ source: String, line: Int, text: String) -> String {
         var lines = source.components(separatedBy: "\n")
         let start = min(max(line - 1, 0), lines.count)
-        let rule = { (i: Int) in
-            let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
-            return trimmed.count >= 3 && Set(trimmed).count == 1 && "-*_".contains(trimmed.first ?? " ")
-                && (i == 0 || lines[i - 1].trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-        let end = (start..<lines.count).first { $0 > start && rule($0) } ?? lines.count
+        let end = SlideVariants.slides(source).first { $0.lines.contains(start) }?.lines.upperBound ?? lines.count
         let words = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
         if let found = (start..<end).first(where: { lines[$0].hasPrefix("Notes:") }) {
             if !words.isEmpty {
