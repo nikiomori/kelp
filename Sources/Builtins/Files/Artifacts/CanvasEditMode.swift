@@ -119,18 +119,14 @@ enum CanvasEditMode {
               out.push(Object.assign({ section: 'page', on: now === o.value }, o));
             return out;
           }
-          // A section of the column: its title over its rows.
+          // A section of the column (a title over its rows), and a row (its name, its control, then Edit's ↺ or nothing).
           function section(title, rows) {
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', title), ...rows);
-            return s;
+            const s = K.el('div', 'kelp-isec'); s.append(K.el('div', 'kelp-ititle', title), ...rows); return s;
           }
           window.kelpProps = {
             P, shown, menu, section, at: () => null,
-            // A row of the column: its name, its control, then `end` (Edit's ↺) or nothing.
             row(label, control, end) {
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', label), control, end || K.el('span'));
+              const r = K.el('div', 'kelp-irow'); r.append(K.el('span', 'kelp-ilabel', label), control, end || K.el('span'));
               return r;
             },
             // Asks the Mac for the menu of `key`'s choices, at the pointer; the choice comes back to `set`.
