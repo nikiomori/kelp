@@ -94,13 +94,17 @@ extension OneAtATime {
         }
     }
 
-    /// The counts of who needs you sit in the window's title bar, on the line of the sidebar's toggle and above the bar
-    /// over the list, ending a gap short of the toggle. With the sidebar put away, they go with it.
-    @Test(arguments: [false, true])
-    func theCountsSitInTheTitleBarShortOfTheToggle(away: Bool) throws {
+    /// The counts of who needs you sit in the window's title bar while the projects bar is on, on the line of the
+    /// sidebar's toggle and above the bar, ending a gap short of the toggle. With the bar off they sit in Add
+    /// Project's row over the list, from the list's edge to the button, as before the bar. With the sidebar put away,
+    /// they go with it.
+    @Test(arguments: [(true, false), (true, true), (false, false), (false, true)])
+    func theCountsSitInTheTitleBarOnlyWithTheBar(bar on: Bool, away: Bool) throws {
         _ = testHome
         let app = AppModel(builtins: Builtins.all)
         app.repos = [repos[0]]
+        app.settings.set(SettingKeys.projectsBar, on)
+        defer { app.settings.set(SettingKeys.projectsBar, false) }
         let main = MainWindowController(app: app)
         defer { withExtendedLifetime(main) {} }
         // The sidebar and the window's size as asked, not as another test's window left them.
@@ -112,8 +116,20 @@ extension OneAtATime {
         #expect(summary.isHiddenOrHasHiddenAncestor == away)
         guard !away else { return }
         let counts = summary.convert(summary.bounds, to: nil), button = toggle.convert(toggle.bounds, to: nil)
-        #expect(abs(counts.midY - button.midY) <= 0.5)
-        #expect(counts.maxX <= button.minX - Metrics.gap + 0.5)
-        #expect(counts.minY >= bar.convert(bar.bounds, to: nil).maxY)
+        if on {
+            #expect(abs(counts.midY - button.midY) <= 0.5)
+            #expect(counts.maxX <= button.minX - Metrics.gap + 0.5)
+            #expect(counts.minY >= bar.convert(bar.bounds, to: nil).maxY)
+            return
+        }
+        let add = try #require(
+            main.sidebar.view.allSubviews(of: NSButton.self).first { $0.toolTip?.hasPrefix("Add a project") == true })
+        let plus = add.convert(add.bounds, to: nil)
+        let card = try #require(main.sidebar.listCard)
+        let list = card.convert(card.bounds, to: nil)
+        #expect(abs(counts.midY - plus.midY) <= 0.5)
+        #expect(counts.maxY < button.minY)   // under the title bar
+        #expect(abs(counts.minX - list.minX) <= 0.5)
+        #expect(counts.maxX <= plus.minX + 0.5)
     }
 }
