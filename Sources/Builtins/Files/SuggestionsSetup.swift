@@ -74,8 +74,10 @@ extension Suggestions {
             return
         }
         app.runInTerminal(
-            "brew install --cask ollama-app && open -a Ollama", title: String(localized: "Install Ollama"), owner: self
-        ) { [weak self] in await self?.turnOn() }
+            "brew install --cask ollama-app && open -a Ollama", title: String(localized: "Install Ollama")
+        ) {
+            [weak self] in await self?.turnOn()
+        }
     }
 
     /// Suggestions on, from this Mac, with `model` (empty: the first that fills in code).
@@ -112,13 +114,11 @@ extension Suggestions {
 }
 
 extension AppModel {
-    /// Runs `command` in a terminal tab the person watches, and `then` once it has ended, while `owner` is there.
-    func runInTerminal(
-        _ command: String, title: String, owner: AnyObject, then: @escaping @MainActor () async -> Void
-    ) {
-        workbench.starter?.run(command: command, title: title) { [weak owner] made in
-            track(owner: owner, now: false) {
-                self.session(made.id).map { $0.status == .exited } ?? true
+    /// Runs `command` in a terminal tab the person watches, and `then` once it has ended.
+    func runInTerminal(_ command: String, title: String, then: @escaping @MainActor () async -> Void) {
+        workbench.starter?.run(command: command, title: title) { [weak self] made in
+            track(owner: self, now: false) {
+                self?.session(made.id).map { $0.status == .exited } ?? true
             } changed: { ended in
                 if ended { Task { await then() } }
             }
