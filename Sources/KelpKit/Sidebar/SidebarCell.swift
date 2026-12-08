@@ -128,6 +128,9 @@ final class SidebarCell: NSTableCellView {
     var shownFolded: Bool?
     var hovering = false
     /// True when the row is the one you're on (or one of those picked), which has a line under its name.
+    /// True while the pointer is over the row (or its menu is open, or a count over the list points at it): a grey name
+    /// comes up to full ink (`showRaised`), as no fill marks the row.
+    var raised = false { didSet { if raised != oldValue { showRaised() } } }
     var selected = false {
         didSet {
             guard selected != oldValue else { return }

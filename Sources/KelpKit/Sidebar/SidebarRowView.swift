@@ -2,9 +2,9 @@ import AppKit
 import Core
 import DesignKit
 
-/// A sidebar row. It is plain: the row under the pointer gets a faint wash of the ink, and the row you're on has a line
-/// under its name (SidebarCell). A project sits on a card only in the Filled Card look, and a server's projects on
-/// the server's.
+/// A sidebar row. It is plain: it draws no fill of its own, under the pointer a grey name comes up to full ink and the
+/// row's controls come in, and the row you're on has a line under its name (SidebarCell). A project sits on a card only
+/// in the Filled Card look, and a server's projects on the server's.
 @MainActor
 final class SidebarRowView: NSTableRowView {
     /// Room above and below the row's content: where its card opens and closes, and half the step to the next card
@@ -15,17 +15,13 @@ final class SidebarRowView: NSTableRowView {
     /// The row's own height, without the room its card's ends take: what the pill stands in. 0 while it isn't known.
     var content: CGFloat = 0 { didSet { if content != oldValue { needsDisplay = true } } }
     private var keyWatch: [NSObjectProtocol] = []
-    /// True while the pointer is over the row, which then fades in the pill's shape in hover grey before any click.
+    /// True while the pointer is over the row, which then raises its name (`SidebarCell.raised`).
     private var hovering = false { didSet { if hovering != oldValue { showHover() } } }
-    /// The hover pill sits over the card the row draws and under the cell, as a layer so it fades instead of switching.
-    private let hoverLayer = CAShapeLayer()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         clipsToBounds = true   // a row that is closing up (SidebarController.toggle) hides what no longer fits
-        hoverLayer.opacity = 0
-        layer?.insertSublayer(hoverLayer, at: 0)
         trackPointer(.activeInActiveApp)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -37,16 +33,14 @@ final class SidebarRowView: NSTableRowView {
         super.setFrameSize(newSize)
     }
 
-    /// True while the row's right-click menu is open, so the hover pill shows what the menu is about (`menu(for:)`).
+    /// True while the row's right-click menu is open, so the row says what the menu is about (`menu(for:)`).
     var menuTarget = false { didSet { if menuTarget != oldValue { showHover() } } }
-    /// True when the summary above the list points at this row (its count is hovered), so the row shows the hover pill.
+    /// True when the summary above the list points at this row (its count is hovered), so the row comes up as under the
+    /// pointer.
     var lit = false { didSet { if lit != oldValue { showHover() } } }
-    /// The wash under the pointer, in the ink (`SidebarInk`).
-    var wash: NSColor? { didSet { if wash != oldValue { needsDisplay = true } } }
 
     private func showHover() {
-        // `animate` turns off the layer's own 0.25 s change, which showed again under the fade once that ended.
-        hoverLayer.animate("opacity", to: Float((hovering || menuTarget || lit) && !isSelected ? 1 : 0))
+        for case let cell as SidebarCell in subviews { cell.raised = hovering || menuTarget || lit }
     }
 
     /// The one step between two cards, anywhere in the list.
@@ -61,20 +55,11 @@ final class SidebarRowView: NSTableRowView {
     /// How far a pill sits inside its card, on every side: as far as from the next pill.
     static let pillInset: CGFloat = 4
 
-    /// Where the hover wash stands in the row.
+    /// The row's pill: where the flash that finds the row you're on lights (`CurrentRow`).
     var pillRect: NSRect { Self.pill(in: bounds, pads: pads, card: cardInset, content: content) }
 
-    override func drawBackground(in dirtyRect: NSRect) {
-        let pill = pillRect
-        let radius = Self.pillRadius(inCard: cardInset != nil)
-        let path = NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        hoverLayer.frame = bounds
-        hoverLayer.path = path.cgPath
-        hoverLayer.fillColor = (wash ?? .fillHover).cgColor   // drawing runs in the row's appearance
-        CATransaction.commit()
-    }
+    /// The row draws no fill: the card under it is `ProjectCard`'s.
+    override func drawBackground(in dirtyRect: NSRect) {}
     /// The pill of a row that fills `bounds`. In a card (`card` is its inset), the pill is 4 pt inside the card on
     /// every side, as far as from the next pill, and its corners follow the card's (radiusLG − 4). A row on its own
     /// gets a pill where its card would be, the rim past its content, or 1 pt inside the row where it has no pad for
@@ -93,7 +78,7 @@ final class SidebarRowView: NSTableRowView {
         pill.size.height = max(0, content > 0 ? min(content - top - bottom, room) : room - pads.bottom)
         return pill
     }
-    /// Returns the wash's corner radius: 4 pt less than a card's (radiusSM), in a card and out of one.
+    /// Returns the pill's corner radius: 4 pt less than a card's (radiusSM), in a card and out of one.
     static func pillRadius(inCard: Bool) -> CGFloat { Metrics.radiusLG - pillInset }
     /// The row inset by `inset` on the left and 8 pt less on the right. Past the sidebar's right edge come the divider
     /// and the editor area's own margin, so a card leaves the same 8 pt gap to the window's edge and to the editor.
@@ -120,7 +105,6 @@ final class SidebarRowView: NSTableRowView {
     override var isSelected: Bool {
         didSet {
             guard isSelected != oldValue else { return }
-            showHover()   // the line under the name takes over from the wash
             for case let cell as SidebarCell in subviews { cell.selected = isSelected }
         }
     }
@@ -176,9 +160,11 @@ final class SidebarRowView: NSTableRowView {
     }
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? SidebarCell)?.selected = isSelected   // for a cell made for a row that was already selected
+        guard let cell = subview as? SidebarCell else { return }
+        cell.selected = isSelected   // for a cell made for a row that was already selected
+        cell.raised = hovering || menuTarget || lit
     }
-    /// The wash and the cards are drawn as they are, not lightened by the material.
+    /// The cards are drawn as they are, not lightened by the material.
     override var allowsVibrancy: Bool { false }
     /// No accent fill under the row you're on, so the cell draws as unselected.
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }

@@ -304,6 +304,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.refresh()
         }
         followSessions()
+        followServers()
         track(owner: self) { [app] in
             app.workbench.workspaceId
         } changed: { [weak self] _ in

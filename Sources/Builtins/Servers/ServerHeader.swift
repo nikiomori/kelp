@@ -3,10 +3,11 @@ import Core
 import DesignKit
 import KelpKit
 
-/// A server's heading over its projects, one line as tall as a project's row, in the list's ink: the server's symbol
-/// and name in grey, and a word only when something is wrong. Under the pointer its load comes after the name
-/// (memory and disk, orange from 90), with the rest in the tooltip, and the icon turns into the chevron that folds the
-/// server's projects away, as a project's icon does. A click opens the server's tab.
+/// A server's heading over its projects, in the list's ink: the server's symbol and name in grey, and a word only when
+/// something is wrong. While it is connected, its readings are on a second line under the name (CPU, memory and disk,
+/// a reading orange from 90), with the rest in the tooltip. Under the pointer the name comes up to full ink and the
+/// icon turns into the chevron that folds the server's projects away, as a project's icon does. A click opens the
+/// server's tab.
 @MainActor
 final class ServerHeader: NSTableCellView, SidebarRow {
     let host: String
@@ -15,7 +16,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     private let row: ServerRow
     let title = NSTextField(labelWithString: "")
     private let word = NSTextField(labelWithString: "")
-    /// Memory and disk, shown under the pointer; when the server is off, why.
+    /// CPU, memory and disk, on the line under the name while the server is connected.
     let load = NSTextField(labelWithString: "")
     private let glyph = NSImageView(image: .symbol("server.rack"))
     /// The same round button as a project's fold (`PointerButton.slot`).
@@ -23,6 +24,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     /// Whether the fold showed folded, so a change turns it as a project's does.
     private var shownFolded: Bool?
     private(set) var hovering = false
+    private var nameLine = NSLayoutConstraint()
 
     init(host: String, app: AppModel, row: ServerRow) {
         self.host = host
@@ -32,8 +34,8 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         glyph.symbolConfiguration = .chrome()
         title.setContentHuggingPriority(.init(2), for: .horizontal)
         title.lineBreakMode = .byTruncatingTail
-        load.lineBreakMode = .byClipping
-        load.setContentCompressionResistancePriority(.init(240), for: .horizontal)   // yields before the server's name
+        load.lineBreakMode = .byTruncatingTail
+        load.setContentCompressionResistancePriority(.init(240), for: .horizontal)
         let slot = NSView()
         for view in [glyph, fold] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -43,11 +45,15 @@ final class ServerHeader: NSTableCellView, SidebarRow {
                 view.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
             ])
         }
-        let row = NSStackView(views: [slot, title, word, load])
+        let row = NSStackView(views: [slot, title, word])
+        // With the readings under it, the name's line stands half a line up (`update`).
+        nameLine = row.centerYAnchor.constraint(equalTo: centerYAnchor)
         row.spacing = Metrics.gap
         row.detachesHiddenViews = true
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
+        for view in [row, load] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
         NSLayoutConstraint.activate([
             slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
             slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
@@ -55,8 +61,11 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             fold.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             // The same columns as a project's row (SidebarCell): the icon over the guide down to its projects.
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),   // the word and the load end on the edge
-            row.centerYAnchor.constraint(equalTo: centerYAnchor)
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),   // the word ends on the edge
+            nameLine,
+            load.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            load.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            load.topAnchor.constraint(equalTo: row.bottomAnchor, constant: Metrics.lineGap)
         ])
         addTrackingArea(
             NSTrackingArea(
@@ -89,7 +98,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         let stats = app.latest(HostEvent.self, host)?.stats
         title.stringValue = host
         title.font = font
-        title.textColor = color.ink(.dim)
+        title.textColor = color.ink(hovering ? .full : .dim)   // no fill marks the row under the pointer
         glyph.contentTintColor = color.ink(.dim)
         let said = ServerActions.serverWord(app, host)
         let up = stats?.connected == true
@@ -98,8 +107,9 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         // grey in the list's faint ink, a warning in its own colour
         word.textColor = said.map { $0.color == .secondaryLabelColor ? color.ink(.faint) : $0.color }
         load.attributedStringValue = Self.load(stats, font: font, color: color.ink(.faint))
-        load.isHidden = !hovering || !up || load.stringValue.isEmpty
-        word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the load says it then, with the rest
+        load.isHidden = !up || load.stringValue.isEmpty
+        word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the readings say it then, with the rest
+        nameLine.constant = load.isHidden ? 0 : -TextSize.of(16) / 2   // the outline gives the row 16 more
         let folded = row.folded()
         fold.isHidden = !hovering
         fold.image = .symbol(
@@ -113,9 +123,10 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             [String(localized: "Server \(host)"), said?.text, toolTip].compactMap { $0 }.joined(separator: ", "))
     }
 
-    /// The load under the pointer: "mem 51%  disk 67%", a share orange from 90.
+    /// The readings under the name: "cpu 12%  mem 51%  disk 67%", a share orange from 90.
     static func load(_ stats: HostStats?, font: NSFont, color: NSColor) -> NSAttributedString {
         let parts = [
+            stats?.cpu.map { (String(localized: "cpu \(Int($0.rounded()))%"), Int($0.rounded())) },
             HostStats.percent(stats?.memory, stats?.memoryTotal).map { (String(localized: "mem \($0)%"), $0) },
             HostStats.percent(stats?.disk, stats?.diskTotal).map { (String(localized: "disk \($0)%"), $0) }
         ].compactMap { $0 }

@@ -72,17 +72,19 @@ import Testing
     #expect(lines[2].hasPrefix("Memory ") && lines[2].hasSuffix(" · 25%"), "\(lines[2])")
 }
 
-/// Under the pointer a server's heading says its memory and disk in the list's faint ink, a share orange from 90, and
-/// leaves out what it hasn't read.
+/// Under a connected server's name its heading says its CPU, memory and disk in the list's faint ink, a share orange
+/// from 90, and leaves out what it hasn't read.
 @MainActor
 @Test(
     arguments: [
-        (51, 67, "mem 51%  disk 67%", [false, false]),
-        (51, 95, "mem 51%  disk 95%", [false, true]),
-        (nil, 67, "disk 67%", [false])
-    ] as [(Int?, Int?, String, [Bool])])
-func aServersLoadIsItsMemoryAndDisk(memory: Int?, disk: Int?, said: String, orange: [Bool]) {
+        (12, 51, 67, "cpu 12%  mem 51%  disk 67%", [false, false, false]),
+        (95, 51, 95, "cpu 95%  mem 51%  disk 95%", [true, false, true]),
+        (nil, 51, 67, "mem 51%  disk 67%", [false, false]),
+        (nil, nil, 67, "disk 67%", [false])
+    ] as [(Double?, Int?, Int?, String, [Bool])])
+func aServersLoadIsItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?, said: String, orange: [Bool]) {
     var stats = HostStats(host: "box", connected: true)
+    stats.cpu = cpu
     (stats.memory, stats.memoryTotal) = (memory, memory.map { _ in 100 })
     (stats.disk, stats.diskTotal) = (disk, disk.map { _ in 100 })
     let faint = NSColor.white.withAlphaComponent(0.32)
