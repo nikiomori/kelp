@@ -75,3 +75,25 @@ extension CheckMark.State {
         }
     }
 }
+
+/// A pull request's state as every list shows it, beside its colour (`NSColor.pullRequest`).
+extension GitHub.PullRequest {
+    /// A merged and a closed pull request each have a shape of their own, so neither is told from an open one by its
+    /// colour alone. A draft keeps the open one's, because its words say "draft".
+    package var symbol: String {
+        switch isDraft ? "DRAFT" : state {
+        case "MERGED": "arrow.triangle.merge"
+        case "CLOSED": "xmark.circle"
+        default: "arrow.triangle.pull"
+        }
+    }
+    /// "Draft", "Merged", "Closed" or "Open".
+    package var stateWord: String {
+        switch isDraft ? "DRAFT" : state {
+        case "DRAFT": String(localized: "Draft")
+        case "MERGED": String(localized: "Merged")
+        case "CLOSED": String(localized: "Closed")
+        default: String(localized: "Open (state)", defaultValue: "Open")
+        }
+    }
+}

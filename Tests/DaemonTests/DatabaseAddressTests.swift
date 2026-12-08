@@ -46,7 +46,7 @@ import Testing
         #expect(!PgPass.mayUse(for: DatabaseInfo(name: "app", engine: .postgres, source: ".env"), host: host))
     }
     let found = DatabaseInfo(name: "app", engine: .postgres, source: ".env", host: "pg.local", database: "app")
-    #expect(DatabaseFind.isRemote(found))
+    #expect(found.isRemote)
 }
 
 /// A Postgres behind an SSH host is that host's: its "localhost" isn't this Mac's, so Kelp doesn't copy it here.

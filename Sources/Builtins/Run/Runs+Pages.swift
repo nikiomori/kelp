@@ -19,8 +19,8 @@ extension Runs {
     }
     /// The run whose tab is in front; nil when the tab in front isn't a run's.
     var focusedRun: Session? {
-        guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "session",
-            let session = app.session(TabURI.body(uri)), choice(of: session) != nil
+        guard let sid = app.workbench.frontTab(scheme: "session"), let session = app.session(sid),
+            choice(of: session) != nil
         else { return nil }
         return session
     }

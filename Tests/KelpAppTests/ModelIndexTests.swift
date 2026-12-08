@@ -88,6 +88,23 @@ import Testing
     #expect(m.tellWatches(next).isEmpty)
 }
 
+/// A watched set holds one watch on each key it has now: a key it keeps isn't watched twice, and a key it drops is let go.
+@MainActor
+@Test(
+    arguments: [
+        [["a", "b"]],
+        [["a", "b"], ["b", "c"]],
+        [["a"], ["a"], ["a", "b"]],
+        [["a", "b"], []]
+    ] as [[Set<String>]])
+func aWatchedSetWatchesEachKeyItHoldsOnce(steps: [Set<String>]) {
+    let m = AppModel()
+    let watched = WatchedSet(.git, in: m)
+    for keys in steps { watched.keys = keys }
+    let counts = m.watching.filter { $0.key.topic == .git }.map { ($0.key.key, $0.value) }
+    #expect(Dictionary(uniqueKeysWithValues: counts) == Dictionary(uniqueKeysWithValues: steps.last!.map { ($0, 1) }))
+}
+
 /// The context ring is on an agent's tab, and tabs are the workspace on screen's: only its agents' context is watched
 /// (Agents watches it). One read before stays for when its workspace shows again; an agent that ended lets go of it.
 @MainActor @Test func onlyTheShownWorkspacesAgentsHaveTheirContextWatched() async throws {

@@ -106,7 +106,7 @@ struct DatabasePanelRows {
             views.append(icon)
         } else if library {
             let use = IconButton(.symbol("plus"), tip: String(localized: "Use in \(projectTitle)")) {
-                [weak panel] in panel?.use(db)
+                [weak panel] in panel?.use([db])
             }
             let plus = HoverActions([use])
             actions = plus

@@ -28,9 +28,7 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
     private lazy var loading = LoadingView(
         rows: true, rowHeight: def.subtitle == nil ? Metrics.row : Metrics.rowTwoLine)
     private lazy var tryAgain = ClosureButton(title: String(localized: "Try Again")) { [weak self] in self?.reload() }
-    private lazy var more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {
-        [weak self] in self?.showMore()
-    }
+    private lazy var more = IconButton.refreshMore { [weak self] in self?.reload() }
 
     init(def: ExtManifest.ListDef, folder: URL, app: AppModel) {
         self.def = def
@@ -85,12 +83,6 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
         loop = Task { [weak self] in
             await ExtListView.refreshing(every: every, away: { app.away }) { await self?.refresh() }
         }
-    }
-
-    private func showMore() {
-        let menu = NSMenu()
-        menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
-        more.popUpMenuBelow(menu)
     }
 
     /// A toolbar action: the first in words on the grey plate (`TextButton`: a worded button has no symbol), the
@@ -239,5 +231,18 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
         return trimmed.split(whereSeparator: \.isNewline).compactMap { line in
             line.data(using: .utf8).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         }
+    }
+}
+
+extension IconButton {
+    /// A list's ⋯ (More Actions) with Refresh alone in it, the word every panel uses.
+    package static func refreshMore(_ refresh: @escaping @MainActor () -> Void) -> IconButton {
+        let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
+        more.onClick = { [weak more] in
+            let menu = NSMenu()
+            menu.add(String(localized: "Refresh"), refresh)
+            more?.popUpMenuBelow(menu)
+        }
+        return more
     }
 }

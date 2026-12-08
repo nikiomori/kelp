@@ -25,9 +25,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     let emptyView = EmptyStateView()
     let loadingView = LoadingView(rows: true)
     /// ⋯ last in the bar, with Refresh in it as in every panel's.
-    lazy var more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) { [weak self] in
-        self?.showMore()
-    }
+    lazy var more = IconButton.refreshMore { [weak self] in self?.reload() }
     let table = NSTableView()
     let detail = NSStackView()
     var shown: Source { Source(rawValue: source.selectedTag()) ?? .pulls }

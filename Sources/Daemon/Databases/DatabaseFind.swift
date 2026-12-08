@@ -324,14 +324,6 @@ enum DatabaseFind {
 
     // MARK: Names
 
-    /// Whether the database is a server other than this Mac. Agents only read such a server until the user says
-    /// otherwise. Production is only ever the user's word (Environment), never guessed from a host, a name or an
-    /// `.env.production`.
-    static func isRemote(_ db: DatabaseInfo) -> Bool {
-        guard !db.engine.isFile else { return false }
-        return db.ssh != nil || db.host.map { !DatabaseInfo.isLocal($0) } ?? false
-    }
-
     /// Keeps one entry per place. The same server, port and database found twice (compose and .env) is kept once, as
     /// first found. Two places under one name get "-2", "-3". A compose service that publishes no port is a place of
     /// its own, whatever its database is called.
@@ -350,7 +342,7 @@ enum DatabaseFind {
                 n += 1
             }
             item.database.name = name
-            if isRemote(item.database) { item.database.access = item.database.access.atMost(.read) }
+            if item.database.isRemote { item.database.access = item.database.access.atMost(.read) }
             names.insert(name)
             kept.append(item)
         }

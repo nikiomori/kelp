@@ -56,10 +56,6 @@ extension Builtins {
         _ app: AppModel, _ id: String, _ title: String, when: @escaping @MainActor (String) -> Bool = { _ in true },
         _ run: @escaping @MainActor (String) -> Void
     ) -> CommandSpec {
-        let front: @MainActor () -> String? = {
-            guard let uri = app.workbench.focusedContent?.uri, TabURI.scheme(uri) == "host" else { return nil }
-            return TabURI.body(uri)
-        }
-        return .front(id: id, title: title, target: front, when: when, run: run)
+        .front(id: id, title: title, target: { app.workbench.frontTab(scheme: "host") }, when: when, run: run)
     }
 }

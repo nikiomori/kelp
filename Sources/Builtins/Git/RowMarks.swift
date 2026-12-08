@@ -15,7 +15,7 @@ final class RowMarks {
 
     private let app: AppModel
     var prs: [String: GitHub.PullRequest] { app.latest(PREvent.self).byKey.compactMapValues(\.pr) }
-    @ObservationIgnored private var following: [WatchTopic: Set<String>] = [:]
+    private let watchedCI: WatchedSet, watchedPRs: WatchedSet
     /// The folder whose hover card is open. Its PR is read while the card is open, with or without the folders'
     /// badges.
     var carded: String?
@@ -30,10 +30,13 @@ final class RowMarks {
 
     init(app: AppModel) {
         self.app = app
+        watchedCI = WatchedSet(.ci, in: app)
+        watchedPRs = WatchedSet(.pr, in: app)
         track(owner: self) { [weak self] in
             self?.wanted() ?? [:]
         } changed: { [weak self] in
-            self?.follow($0)
+            self?.watchedCI.keys = $0[.ci] ?? []
+            self?.watchedPRs.keys = $0[.pr] ?? []
         }
         track(owner: self) { [weak self] in
             self?.ciStates() ?? [:]
@@ -85,14 +88,6 @@ final class RowMarks {
         )
     }
 
-    private func follow(_ now: [WatchTopic: Set<String>]) {
-        for topic in Set(now.keys).union(following.keys) {
-            let ids = now[topic] ?? [], had = following[topic] ?? []
-            for id in ids.subtracting(had) { app.watch(topic, id) }
-            for id in had.subtracting(ids) { app.unwatch(topic, id) }
-        }
-        following = now
-    }
 }
 
 /// A folder's CI in one mark. It says what CI says now, but shows a pass only until the folder has been seen (in the
@@ -221,7 +216,7 @@ extension RowMarks {
     /// A push from anywhere (a terminal, an agent) starts CI, so its run is looked for now, not on the next 2-minute
     /// read.
     private func pushes(_ now: [String: BranchInfo]) {
-        for id in following[.ci] ?? [] {
+        for id in watchedCI.keys {
             if let new = now[id], let old = branches[id], new.pushed(since: old) { app.watchAgain(.ci, id) }
         }
         branches = now

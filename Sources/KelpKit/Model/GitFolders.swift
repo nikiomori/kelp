@@ -13,7 +13,7 @@ package final class GitFolders {
     var stats: [String: LineStats] { app.latest(GitEvent.self).byKey.compactMapValues(\.stats) }
     /// Folder `id`'s changes, read alone: a row asks for its own, not for every folder's.
     func stats(_ id: String) -> LineStats? { app.latest(GitEvent.self, id)?.stats }
-    @ObservationIgnored private var following: Set<String> = []
+    private let following: WatchedSet
     /// Each folder's changed and branch files as a set, with the lists it was made from. Every sidebar row asks
     /// `shared` on each update, so a set is made again only when its folder's status brings new lists.
     @ObservationIgnored private(set) var touchedSets: [String: Touched] = [:]
@@ -23,10 +23,11 @@ package final class GitFolders {
 
     init(app: AppModel) {
         self.app = app
+        following = WatchedSet(.git, in: app)
         track(owner: self) { [weak self] in
             self?.wanted() ?? []
         } changed: { [weak self] in
-            self?.follow($0)
+            self?.following.keys = $0
         }
     }
 
@@ -44,12 +45,6 @@ package final class GitFolders {
         return Set(
             app.repos.compactMap { app.gitFolder(project: $0.id)?.id }
                 + app.worktrees.compactMap { app.gitFolder(workspace: $0.id)?.id } + chats.map(\.branchKey))
-    }
-
-    private func follow(_ now: Set<String>) {
-        for id in now.subtracting(following) { app.watch(.git, id) }
-        for id in following.subtracting(now) { app.unwatch(.git, id) }
-        following = now
     }
 
     /// The branch folder `id` has out, as its last git status said. It is nil while HEAD is detached or before the

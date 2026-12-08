@@ -159,16 +159,15 @@ final class ServerHeader: NSTableCellView, SidebarRow {
 /// The servers' headers in the sidebar: what they watch and their menus.
 @MainActor
 enum ServerHeaders {
-    /// The hosts of the remote projects listed, watched for the mark on their icons (`WatchTopic.host`).
-    private final class Watched { var hosts: Set<String> = [] }
+    /// The hosts of the remote projects listed, watched for the mark on their icons (`WatchTopic.host`). A type of its
+    /// own, because the app keeps one part of each type.
+    @MainActor private final class Hosts {
+        let watched: WatchedSet
+        init(_ app: AppModel) { watched = WatchedSet(.host, in: app) }
+    }
 
     /// Watches each listed server while it's listed (every 10 s, never dialing).
-    static func watchHosts(_ hosts: Set<String>, _ app: AppModel) {
-        let watched = app.part { Watched() }
-        for host in hosts.subtracting(watched.hosts) { app.watch(.host, host) }
-        for host in watched.hosts.subtracting(hosts) { app.unwatch(.host, host) }
-        watched.hosts = hosts
-    }
+    static func watchHosts(_ hosts: Set<String>, _ app: AppModel) { app.part { Hosts(app) }.watched.keys = hosts }
 
     /// The header's menu; the sidebar adds how the card looks under it.
     static func serverMenu(_ menu: NSMenu, _ host: String, _ app: AppModel) {

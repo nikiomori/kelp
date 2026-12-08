@@ -58,7 +58,9 @@ enum DatabaseUndo {
                 }
                 let set = changed.map { "\(engine.quoted(result.columns[$0])) = \(engine.literal(was[$0]))" }
                 guard !set.isEmpty else { return nil }
-                let still = changed.map { holds($0, now[$0], result, engine) }.joined(separator: " AND ")
+                // The columns still hold what was set, as Kelp shows them (`Engine.shows`: Postgres's json has no "=").
+                let still = changed.map { engine.shows(engine.quoted(result.columns[$0]), now[$0]) }
+                    .joined(separator: " AND ")
                 return "UPDATE \(change.table) SET \(set.joined(separator: ", ")) WHERE \(found(now, result, engine))"
                     + " AND " + still
             }
@@ -71,7 +73,7 @@ enum DatabaseUndo {
         case .insert:
             return result.rows.map { row in
                 let still = result.columns.indices.filter { !key(result).contains($0) && row.indices.contains($0) }
-                    .map { holds($0, row[$0], result, engine) }
+                    .map { engine.shows(engine.quoted(result.columns[$0]), row[$0]) }
                 return "DELETE FROM \(change.table) WHERE "
                     + ([found(row, result, engine)] + still).joined(separator: " AND ")
             }
@@ -87,14 +89,6 @@ enum DatabaseUndo {
 
     private static func values(_ row: [String?], _ at: [Int]) -> [String?] {
         at.map { row.indices.contains($0) ? row[$0] : nil }
-    }
-
-    /// The condition that the column holds this value as Kelp shows it (`DatabaseInfo.Engine.shows`: Postgres's json
-    /// and xml have no "=").
-    private static func holds(
-        _ column: Int, _ value: String?, _ result: QueryResult, _ engine: DatabaseInfo.Engine
-    ) -> String {
-        engine.shows(engine.quoted(result.columns[column]), value)
     }
 
     /// The condition that finds the row with this key: "id" = '10' AND "day" = '2026-02-01'.

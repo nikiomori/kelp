@@ -263,9 +263,8 @@ final class DatabaseForm: NSObject, NSTextFieldDelegate, NSComboBoxDelegate {
     /// The environment is only what the user picks, never guessed from the host. The line beside it says what it means.
     @objc private func changed() {
         let db = typed
-        let elsewhere = db.map { $0.ssh != nil || $0.host.map { !DatabaseInfo.isLocal($0) } ?? false } ?? false
         let picked = DatabaseInfo.Stage.allCases[max(0, stage.selectedSegment)]
-        why.stringValue = Self.why(picked, elsewhere: elsewhere)
+        why.stringValue = Self.why(picked, elsewhere: db?.isRemote ?? false)
         whyRow?.isHidden = why.stringValue.isEmpty   // hides the grid's row, or its gap would stay
         let access = DatabaseInfo.Access.allCases[max(0, agents.selectedSegment)]
         agentsWhy.stringValue =

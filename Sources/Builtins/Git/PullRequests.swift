@@ -103,33 +103,21 @@ enum PullRequests {
 }
 
 /// "#123 Fix login · Open · checks passed": a PR in `NSColor.pullRequest`'s colours (open green, merged purple, draft
-/// and closed grey), with Issues & PRs' symbols (`ForgeRows.symbol`), so a closed PR's shape tells it from a draft.
+/// and closed grey), with Issues & PRs' symbols (`GitHub.PullRequest.symbol`), so a closed PR's shape tells it from
+/// a draft.
 struct PRLine: View {
     let pr: GitHub.PullRequest
     var body: some View {
-        let state =
-            switch pr.isDraft ? "DRAFT" : pr.state {
-            case "DRAFT": String(localized: "Draft")
-            case "MERGED": String(localized: "Merged")
-            case "CLOSED": String(localized: "Closed")
-            default: String(localized: "Open (state)", defaultValue: "Open")
-            }
         let color = Color(nsColor: .pullRequest(state: pr.state, draft: pr.isDraft))
-        let symbol =
-            switch pr.isDraft ? "DRAFT" : pr.state {
-            case "MERGED": "arrow.triangle.merge"
-            case "CLOSED": "xmark.circle"
-            default: "arrow.triangle.pull"
-            }
         let failed = pr.checks.failed, pending = pr.checks.pending
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: 6) {
-                SymbolIcon(symbol, size: Metrics.iconSmall).foregroundStyle(color)
+                SymbolIcon(pr.symbol, size: Metrics.iconSmall).foregroundStyle(color)
                 Text("#\(pr.number)").font(.ui(TextSize.row).monospacedDigit())
                 Text(pr.title).font(.ui(TextSize.row)).lineLimit(1)
             }
             HStack(spacing: Metrics.gap) {
-                Text(state).foregroundStyle(color)
+                Text(pr.stateWord).foregroundStyle(color)
                 // Only a failure has a colour: running checks go by themselves (the agents' ring, grey) and passed ones
                 // are a quiet filled ✓ (`CheckMark`).
                 if let check = CheckMark.State(pr.checks) {

@@ -106,7 +106,7 @@ final class Databases: Sendable {
                 db.production = mine.production
                 db.environment = mine.environment
                 db.copy = mine.copy
-            } else if !DatabaseFind.isRemote(db) {
+            } else if !db.isRemote {
                 db.access = DatabaseInfo.Access(rawValue: settings[SettingKeys.databaseAccess]) ?? .ask
             }
             let container = item.service.flatMap { service in

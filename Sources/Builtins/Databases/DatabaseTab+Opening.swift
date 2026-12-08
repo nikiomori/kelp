@@ -12,7 +12,7 @@ extension DatabaseTab {
     func connecting() {
         whole.isHidden = true
         gate.show(nil)
-        let db = database, name = address.name, elsewhere = self.elsewhere
+        let db = database, name = address.name, elsewhere = database?.isRemote == true
         reading?.cancel()
         reading = Task { [weak self] in
             if !elsewhere { do { try await Task.sleep(for: .seconds(1)) } catch { return } }
@@ -24,12 +24,6 @@ extension DatabaseTab {
                 String(localized: "Connecting to \(name)…"),
                 detail: [place, asks].compactMap { $0 }.joined(separator: "\n"))
         }
-    }
-
-    /// Whether the database is elsewhere (a server not on this Mac, or through SSH), which takes more than a moment.
-    var elsewhere: Bool {
-        database.map { !$0.engine.isFile && ($0.ssh != nil || $0.host.map { !DatabaseInfo.isLocal($0) } == true) }
-            ?? false
     }
 
     /// Says why the database didn't open, and offers the ways on: type a password, change the connection, try again.
