@@ -73,10 +73,21 @@ extension Suggestions {
             if let page = URL(string: "https://ollama.com/download") { PreviewLinks.openOutside(page) }
             return
         }
-        app.runInTerminal(
-            "brew install --cask ollama-app && open -a Ollama", title: String(localized: "Install Ollama")
-        ) {
-            [weak self] in await self?.turnOn()
+        Self.runInTerminal(
+            app, "brew install --cask ollama-app && open -a Ollama", title: String(localized: "Install Ollama")
+        ) { [weak self] in await self?.turnOn() }
+    }
+
+    /// Runs `command` (an install, a language server's too) in a terminal tab the person watches, `then` once it ends.
+    static func runInTerminal(
+        _ app: AppModel, _ command: String, title: String, then: @escaping @MainActor () async -> Void
+    ) {
+        app.workbench.starter?.run(command: command, title: title) { [weak app] made in
+            track(owner: app, now: false) {
+                app?.session(made.id).map { $0.status == .exited } ?? true
+            } changed: { ended in
+                if ended { Task { await then() } }
+            }
         }
     }
 
@@ -110,18 +121,5 @@ extension Suggestions {
         app.settings.set(SettingKeys.suggestionCloud, cloud)
         app.settings.set(SettingKeys.suggestions, .cloud)
         problem = nil
-    }
-}
-
-extension AppModel {
-    /// Runs `command` in a terminal tab the person watches, and `then` once it has ended.
-    func runInTerminal(_ command: String, title: String, then: @escaping @MainActor () async -> Void) {
-        workbench.starter?.run(command: command, title: title) { [weak self] made in
-            track(owner: self, now: false) {
-                self?.session(made.id).map { $0.status == .exited } ?? true
-            } changed: { ended in
-                if ended { Task { await then() } }
-            }
-        }
     }
 }

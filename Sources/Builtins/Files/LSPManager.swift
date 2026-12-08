@@ -204,7 +204,7 @@ final class LSPManager {
         let command = server.command
         installing.insert(command)
         // The install ends when the session in its terminal ends.
-        app.runInTerminal(cmd, title: String(localized: "Install \(command)")) { [weak self] in
+        Suggestions.runInTerminal(app, cmd, title: String(localized: "Install \(command)")) { [weak self] in
             await self?.installEnded(command)
         }
     }
