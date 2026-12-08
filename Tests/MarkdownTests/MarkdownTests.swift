@@ -304,11 +304,13 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
 }
 
 /// A page of prices renders about as fast as one without the signs: each `$` tried three regexes parsed again for it.
+/// The best of five each: one try on a busy runner took twice as long (0.49 s against 0.23 s) with nothing wrong.
 @Test func manyDollarSignsRenderWithoutParsingThePatternsEach() {
     let money = String(repeating: "It costs $5 and $10.\n\n", count: 1_000)
     let plain = money.replacingOccurrences(of: "$", with: "USD ")
     let clock = ContinuousClock()
-    let priced = clock.measure { _ = r(money) }, worded = clock.measure { _ = r(plain) }
+    func best(_ text: String) -> Duration { (0..<5).map { _ in clock.measure { _ = r(text) } }.min()! }
+    let priced = best(money), worded = best(plain)
     #expect(priced < worded * 3 / 2, "\(priced) against \(worded)")
 }
 
