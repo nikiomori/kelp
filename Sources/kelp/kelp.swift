@@ -20,12 +20,7 @@ func fail(_ message: String, code: Int32 = 1) -> Never {
 }
 
 nonisolated(unsafe) var args = Array(CommandLine.arguments.dropFirst())
-func flag(_ name: String) -> String? {
-    guard let index = args.firstIndex(of: name), index + 1 < args.count else { return nil }
-    let value = args[index + 1]
-    args.removeSubrange(index...index + 1)
-    return value
-}
+func flag(_ name: String) -> String? { args.take(after: name) }
 /// Every value of a flag given more than once (`--env A=1 --env B=2`).
 func all(_ name: String) -> [String] {
     var values: [String] = []
@@ -43,13 +38,7 @@ func variables(_ pairs: [String]) -> [String: String] {
         }
     ) { $1 }
 }
-func has(_ name: String) -> Bool {
-    if let index = args.firstIndex(of: name) {
-        args.remove(at: index)
-        return true
-    }
-    return false
-}
+func has(_ name: String) -> Bool { args.take(name) }
 
 /// Returns the daemon binary beside this binary, wherever it was started from. argv[0] is a bare "kelp" when it came
 /// off the PATH (Homebrew's link), so the path is resolved instead.

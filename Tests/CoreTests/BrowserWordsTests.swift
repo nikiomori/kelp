@@ -94,3 +94,28 @@ import Testing
     var missing = ["e1", "gone.png"]
     #expect(throws: BrowserWords.Wrong("Can't read gone.png")) { try BrowserWords.params(.upload, &missing, here) }
 }
+
+/// A command's flag is taken out wherever it stands, the first one first; a flag with nothing after it stays.
+@Test(
+    arguments: [
+        (["a", "--x", "1", "b"], "--x", "1", ["a", "b"]),
+        (["--x", "1", "--x", "2"], "--x", "1", ["--x", "2"]),
+        (["a", "--x"], "--x", nil, ["a", "--x"]),
+        (["a"], "--x", nil, ["a"])
+    ] as [([String], String, String?, [String])])
+func aFlagTakesTheWordAfterIt(words: [String], name: String, value: String?, left: [String]) {
+    var words = words
+    #expect(words.take(after: name) == value)
+    #expect(words == left)
+}
+
+@Test(
+    arguments: [
+        (["a", "--x", "b", "--x"], "--x", true, ["a", "b", "--x"]),
+        (["a"], "--x", false, ["a"])
+    ] as [([String], String, Bool, [String])])
+func aSwitchIsTakenOnce(words: [String], name: String, found: Bool, left: [String]) {
+    var words = words
+    #expect(words.take(name) == found)
+    #expect(words == left)
+}

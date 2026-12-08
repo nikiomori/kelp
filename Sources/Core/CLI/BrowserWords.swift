@@ -42,20 +42,10 @@ public enum BrowserWords {
     public static func params(_ action: BrowserAction, _ words: inout [String], _ files: Files) throws -> [String:
         JSONValue]
     {
-        func has(_ name: String) -> Bool {
-            guard let index = words.firstIndex(of: name) else { return false }
-            words.remove(at: index)
-            return true
-        }
-        func flag(_ name: String) -> String? {
-            guard let index = words.firstIndex(of: name), index + 1 < words.count else { return nil }
-            defer { words.removeSubrange(index...index + 1) }
-            return words[index + 1]
-        }
         var params: [String: JSONValue] = [:]
         switch action {
         case .open:
-            params["shared"] = .bool(has("--shared"))
+            params["shared"] = .bool(words.take("--shared"))
             guard let url = words.first else { throw Wrong("browser open <url> [--shared]") }
             params["url"] = .string(address(url))
         case .click, .hover:
@@ -73,7 +63,7 @@ public enum BrowserWords {
             params["onto"] = .string(words[1])
         case .scroll: params["to"] = .string(words.first ?? "down")
         case .type:
-            params["submit"] = .bool(has("--submit"))
+            params["submit"] = .bool(words.take("--submit"))
             guard words.count >= 2 else { throw Wrong("browser type <ref> <text> [--submit]") }
             params["ref"] = .string(words[0])
             params["text"] = .string(words.dropFirst().joined(separator: " "))
@@ -89,12 +79,14 @@ public enum BrowserWords {
                 params["path"] = .string(files.path(file))
             }
         case .wait:
-            if let text = flag("--text") { params["text"] = .string(text) }
-            if let selector = flag("--selector") { params["selector"] = .string(selector) }
-            if let timeout = flag("--timeout").flatMap(Double.init) { params["timeout"] = .double(timeout) }
-        case .console, .network: params["clear"] = .bool(has("--clear"))
+            if let text = words.take(after: "--text") { params["text"] = .string(text) }
+            if let selector = words.take(after: "--selector") { params["selector"] = .string(selector) }
+            if let timeout = words.take(after: "--timeout").flatMap(Double.init) {
+                params["timeout"] = .double(timeout)
+            }
+        case .console, .network: params["clear"] = .bool(words.take("--clear"))
         case .snapshot:
-            if let find = flag("--find") { params["find"] = .string(find) }
+            if let find = words.take(after: "--find") { params["find"] = .string(find) }
             if let ref = words.first { params["ref"] = .string(ref) }
         case .upload:
             guard words.count >= 2 else { throw Wrong("browser upload <ref> <file>…") }
