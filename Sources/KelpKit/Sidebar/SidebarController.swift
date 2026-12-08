@@ -167,7 +167,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         outline.steps = { [weak self] row in
             guard let self, let node = outline.item(atRow: row) as? Node else { return 0 }
-            return node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
+            let made = node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
+            return made + (underHeading(node) ? 1 : 0)   // a server's projects stand a step in under its heading
         }
         outline.pads = { [weak self] row in
             (self?.outline.item(atRow: row) as? Node).flatMap { self?.pads($0) } ?? (0, 0)
@@ -339,12 +340,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         followRowLooks()
         followGroupLines()
-        track(owner: self) { [app] in
-            ServerLook.of(app)
-        } changed: { [weak self] _ in
-            self?.placeCards()
-            self?.updateHeaders()
-        }
         // "now" becomes "1m": a local clock moves the times on the right forward, without asking the daemon.
         clock = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in   // main run loop
             MainActor.assumeIsolated {

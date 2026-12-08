@@ -954,7 +954,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        172, "gaps and insets")
+        171, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]
@@ -969,7 +969,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // The two left: the commit agent's note logo.
     exactly(sizes.filter { path in !pictures.contains { path.contains($0) } }, 2, "sizes")
     let alphas = try matches(#"withAlphaComponent\(0?\.[0-9]|\.opacity\(0?\.[0-9]"#, in: appDirs)
-    exactly(alphas.filter { path in !pictures.contains { path.contains($0) } }, 14, "opacities")
+    exactly(alphas.filter { path in !pictures.contains { path.contains($0) } }, 12, "opacities")
     // The editor's too: a fold's plate and its dots.
     exactly(
         try matches(#"withAlphaComponent\(0?\.[0-9]|\.opacity\(0?\.[0-9]"#, in: ["Sources/EditorKit"]), 2,

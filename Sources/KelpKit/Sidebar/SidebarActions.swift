@@ -235,7 +235,6 @@ extension SidebarController {
             menu.add(String(localized: "Close Chat")) { app.workbench.closeChat(session: sid) }
         case .host:
             builtinItems(menu, node.kind)
-            menu.addChoiceMenu(SettingKeys.serverLook, app, title: String(localized: "Servers"))
         case .parked, .files, .file: break
         }
     }
@@ -267,9 +266,6 @@ extension SidebarController {
         menu.addChoiceMenu(SettingKeys.sidebarOrder, app, title: String(localized: "Project Order"))
         menu.addChoiceMenu(SettingKeys.rowHeight, app, title: String(localized: "Row Height"))
         menu.addChoiceMenu(SettingKeys.projectColor, app, title: String(localized: "Project Color"))
-        if app.extensions.all.servers != nil {   // without the built-in that makes them, there are no server cards
-            menu.addChoiceMenu(SettingKeys.serverLook, app, title: String(localized: "Servers"))
-        }
         menu.addChoiceMenu(SettingKeys.closeEmptyGroups, app, title: String(localized: "Close Empty Groups"))
         menu.addToggle(SettingKeys.gitBadges, app, title: String(localized: "Changes and Pull Requests"))
         menu.addItem(.separator())

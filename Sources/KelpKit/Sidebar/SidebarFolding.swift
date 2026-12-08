@@ -168,11 +168,11 @@ extension SidebarController {
         var server: (host: String, header: Node, last: Node)?
         func endServer() {
             guard let current = server, let inset = cardInset(current.header) else { return }
-            // Round its projects' cards, the card reaches the rim past them.
-            let past = current.last === current.header ? 0 : SidebarRowView.rim
+            // Round its projects' cards, the band reaches the rim past them.
+            let past = current.last === current.header || !projectCards ? 0 : SidebarRowView.rim
             put(
                 "s:" + current.host, cardFrame(current.header, current.last, inset: inset, past: past),
-                ProjectCard.Look(color: nil, plain: true, remote: ServerLook.of(app)))
+                ProjectCard.Look(color: nil, plain: true, band: (ink ?? .of(app))(.band)))
             server = nil
         }
         for root in roots where outline.row(forItem: root) >= 0 {
@@ -340,15 +340,14 @@ extension SidebarController {
         foldingHost = false
     }
 
-    /// What a server's header needs from the list: whether it is folded, and the plate under its icon
-    /// (ServerLook.icon).
+    /// What a server's header needs from the list: whether it is folded, and the list's ink.
     func serverRow(_ host: String) -> ServerRow {
         ServerRow(
             folded: { [weak self] in self?.hostFolded(host) == true },
             fold: { [weak self] in self?.foldHost(host) },
-            plate: { [weak self] in
-                guard let app = self?.app, ServerLook.of(app) == .icon else { return nil }
-                return ProjectCard.stripes(over: .fillRest)
+            ink: { [weak self] in
+                let ink = self.map { $0.ink ?? .of($0.app) }
+                return (ink?.fg ?? .labelColor, ink?.font ?? .ui(TextSize.body))
             })
     }
 

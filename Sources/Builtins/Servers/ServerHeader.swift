@@ -3,32 +3,26 @@ import Core
 import DesignKit
 import KelpKit
 
-/// The first row of a server's card, one line as tall as a project's row. It shows the machine, a word only when
-/// something is wrong, and on the right CPU, memory and disk, each as a symbol and its percent (orange from 90), with
-/// the rest in the tooltip. A click opens the server's tab. Under the pointer the icon turns into the chevron that
-/// folds the server's projects away, as a project's icon does.
+/// A server's heading over its projects, one line as tall as a project's row, in the list's ink: the server's symbol
+/// and name in grey, and a word only when something is wrong. Under the pointer its load comes after the name
+/// (memory and disk, orange from 90), with the rest in the tooltip, and the icon turns into the chevron that folds the
+/// server's projects away, as a project's icon does. A click opens the server's tab.
 @MainActor
 final class ServerHeader: NSTableCellView, SidebarRow {
-    private static let plateSide: CGFloat = 20   // the plate behind the server's icon
     let host: String
     private weak var app: AppModel?
-    /// The sidebar's side of the header: the fold, and the plate that the card's look puts under the icon.
+    /// The sidebar's side of the header: the fold and the list's ink.
     private let row: ServerRow
-    /// Regular, as every name in this column: semibold means news.
-    private let title = NSTextField.label("", font: .ui(TextSize.body))
+    let title = NSTextField(labelWithString: "")
     private let word = NSTextField(labelWithString: "")
-    /// The meters at the right, or why there are none.
-    private let meters = NSStackView()
-    private let note = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    private let cpu = Meter("cpu", String(localized: "CPU")), ram = Meter("memorychip", String(localized: "Memory"))
-    private let disk = Meter("internaldrive", String(localized: "Disk"))
+    /// Memory and disk, shown under the pointer; when the server is off, why.
+    let load = NSTextField(labelWithString: "")
     private let glyph = NSImageView(image: .symbol("server.rack"))
-    /// The striped plate under the icon, when that is all the card shows of being elsewhere (`ServerRow.plate`).
-    private let plate = NSView()
     /// The same round button as a project's fold (`PointerButton.slot`).
     private lazy var fold = PointerButton.slot { [weak self] in self?.row.fold() }
     /// Whether the fold showed folded, so a change turns it as a project's does.
     private var shownFolded: Bool?
+    private(set) var hovering = false
 
     init(host: String, app: AppModel, row: ServerRow) {
         self.host = host
@@ -36,18 +30,12 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         self.row = row
         super.init(frame: .zero)
         glyph.symbolConfiguration = .chrome()
-        glyph.contentTintColor = .secondaryLabelColor
-        plate.wantsLayer = true
-        plate.layer?.cornerRadius = Metrics.radiusSM
-        plate.layer?.borderWidth = Metrics.hairline
         title.setContentHuggingPriority(.init(2), for: .horizontal)
-        word.font = .uiDigits(TextSize.caption)
-        note.setContentCompressionResistancePriority(.init(240), for: .horizontal)   // yields before the server's name
-        meters.setViews([cpu, ram, disk, note], in: .leading)
-        meters.spacing = Metrics.gap
-        meters.detachesHiddenViews = true
+        title.lineBreakMode = .byTruncatingTail
+        load.lineBreakMode = .byClipping
+        load.setContentCompressionResistancePriority(.init(240), for: .horizontal)   // yields before the server's name
         let slot = NSView()
-        for view in [plate, glyph, fold] as [NSView] {
+        for view in [glyph, fold] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             slot.addSubview(view)
             NSLayoutConstraint.activate([
@@ -55,7 +43,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
                 view.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
             ])
         }
-        let row = NSStackView(views: [slot, title, word, meters])
+        let row = NSStackView(views: [slot, title, word, load])
         row.spacing = Metrics.gap
         row.detachesHiddenViews = true
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -63,14 +51,11 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         NSLayoutConstraint.activate([
             slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
             slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
-            plate.widthAnchor.constraint(equalToConstant: Self.plateSide),
-            plate.heightAnchor.constraint(equalToConstant: Self.plateSide),
             fold.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
             fold.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
-            // The same columns as a project's row (SidebarCell): the icon under the projects' icons, the name under
-            // their names.
+            // The same columns as a project's row (SidebarCell): the icon over the guide down to its projects.
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),   // the word and the load end on the edge
             row.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         addTrackingArea(
@@ -87,61 +72,36 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func setFrameSize(_ newSize: NSSize) {
-        let old = frame.width
-        super.setFrameSize(newSize)
-        if newSize.width != old { fitMeters() }
-    }
-    /// All three meters stay while the server's name keeps its first few letters (`nameFloor`). Past that they step
-    /// aside, the disk first, then memory, then the CPU; all are in the tooltip and on the server's tab.
-    private func fitMeters() {
-        let name = min(title.intrinsicContentSize.width, Self.nameFloor)
-        let said = word.isHidden ? 0 : word.intrinsicContentSize.width + Metrics.gap
-        var room = bounds.width - (2 + 16 + Metrics.gap + name + said + Metrics.gap) + meters.spacing
-        for meter in [cpu, ram, disk] {
-            let need = meter.fittingSize.width + meters.spacing, fits = meter.has && room >= need
-            if fits { room -= need }
-            meter.isHidden = !fits
-        }
-    }
-
-    /// About seven letters, which is enough to tell servers apart.
-    static let nameFloor: CGFloat = 52
-
-    override func mouseEntered(with event: NSEvent) { showFold(true) }
-    override func mouseExited(with event: NSEvent) { showFold(false) }
-    private func showFold(_ on: Bool) {
-        guard fold.isHidden == on else { return }
+    override func mouseEntered(with event: NSEvent) { showHover(true) }
+    override func mouseExited(with event: NSEvent) { showHover(false) }
+    func showHover(_ on: Bool) {
+        guard hovering != on else { return }
+        hovering = on
         fold.superview?.crossfade()   // the icon and the fold fade into each other, as on a project's row
         fold.isHidden = !on
         glyph.alphaValue = on ? 0 : 1
-        plate.alphaValue = on ? 0 : 1
+        update()
     }
 
     func update() {
         guard let app else { return }
+        let (color, font) = row.ink()
         let stats = app.latest(HostEvent.self, host)?.stats
         title.stringValue = host
+        title.font = font
+        title.textColor = color.ink(.dim)
+        glyph.contentTintColor = color.ink(.dim)
         let said = ServerActions.serverWord(app, host)
         let up = stats?.connected == true
-        // When the server is off, the word goes to the right, where the meters would be.
-        word.stringValue = up ? said?.text ?? "" : ""
-        word.textColor = said?.color ?? .secondaryLabelColor
-        word.isHidden = word.stringValue.isEmpty
-        note.stringValue = stats == nil ? "" : up ? "" : said?.text ?? ""
-        note.textColor = said?.color ?? .secondaryLabelColor
-        note.isHidden = note.stringValue.isEmpty
-        cpu.show(up ? stats?.cpu.map { Int($0.rounded()) } : nil)
-        ram.show(up ? HostStats.percent(stats?.memory, stats?.memoryTotal) : nil)
-        disk.show(up ? HostStats.percent(stats?.disk, stats?.diskTotal) : nil)
-        fitMeters()
-        let striped = row.plate()
-        plate.isHidden = striped == nil
-        if let striped {   // the appearance is current while the row updates
-            plate.layer?.backgroundColor = striped.cgColor
-            plate.layer?.borderColor = NSColor.separatorColor.cgColor
-        }
+        word.font = font
+        word.stringValue = said?.text ?? ""
+        // grey in the list's faint ink, a warning in its own colour
+        word.textColor = said.map { $0.color == .secondaryLabelColor ? color.ink(.faint) : $0.color }
+        load.attributedStringValue = Self.load(stats, font: font, color: color.ink(.faint))
+        load.isHidden = !hovering || !up || load.stringValue.isEmpty
+        word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the load says it then, with the rest
         let folded = row.folded()
+        fold.isHidden = !hovering
         fold.image = .symbol(
             folded ? "chevron.right" : "chevron.down",
             folded ? String(localized: "Expand") : String(localized: "Collapse"))
@@ -151,6 +111,23 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         toolTip = Self.details(stats)
         setAccessibilityLabel(
             [String(localized: "Server \(host)"), said?.text, toolTip].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// The load under the pointer: "mem 51%  disk 67%", a share orange from 90.
+    static func load(_ stats: HostStats?, font: NSFont, color: NSColor) -> NSAttributedString {
+        let parts = [
+            HostStats.percent(stats?.memory, stats?.memoryTotal).map { (String(localized: "mem \($0)%"), $0) },
+            HostStats.percent(stats?.disk, stats?.diskTotal).map { (String(localized: "disk \($0)%"), $0) }
+        ].compactMap { $0 }
+        let text = NSMutableAttributedString()
+        for (index, (words, percent)) in parts.enumerated() {
+            let strained = ServerReading.strained(Double(percent) / 100)
+            text.append(
+                NSAttributedString(
+                    string: (index > 0 ? "  " : "") + words,
+                    attributes: [.font: font, .foregroundColor: strained ? NSColor.textOrange : color]))
+        }
+        return text
     }
 
     /// The tooltip: everything read, a line each.
@@ -176,33 +153,6 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             of(stats.swap, stats.swapTotal).map { String(localized: "Swap \($0)") },
             of(stats.disk, stats.diskTotal).map { String(localized: "Disk / \($0)") }
         ].compactMap { $0 }.joined(separator: "\n")
-    }
-}
-
-/// One meter on the header: a symbol and a percent without its sign (there's no room for three signs), orange from 90.
-@MainActor
-private final class Meter: NSStackView {
-    private let value = NSTextField(labelWithString: "")
-    init(_ symbol: String, _ name: String) {
-        super.init(frame: .zero)
-        let icon = NSImageView(image: .symbol(symbol, name, size: Metrics.iconTiny))
-        icon.symbolConfiguration = .chrome(Metrics.iconTiny)
-        icon.contentTintColor = .secondaryLabelColor
-        value.font = .uiDigits(TextSize.caption)
-        setViews([icon, value], in: .leading)
-        spacing = Metrics.lineGap
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// Whether the meter has a share to show. Whether it fits beside the name is for the header to say.
-    private(set) var has = false
-    func show(_ percent: Int?) {
-        has = percent != nil
-        guard let percent else { return }
-        if let old = Int(value.stringValue), old != percent { value.roll(up: percent > old) }
-        value.stringValue = "\(percent)"
-        value.setAccessibilityLabel("\(percent)%")
-        value.textColor = ServerReading.strained(Double(percent) / 100) ? .textOrange : .secondaryLabelColor
     }
 }
 

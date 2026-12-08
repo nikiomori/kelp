@@ -142,8 +142,7 @@ struct PictureArt: View {
         SettingKeys.tabHeight.key: { AnyView($0.tabBand($0.option == "compact" ? 16 : 20)) },
         SettingKeys.rowHeight.key: { AnyView($0.rows(["compact": 24, "regular": 28, "large": 32][$0.option] ?? 28)) },
         SettingKeys.agentDetail.key: { AnyView($0.agentRow) },
-        SettingKeys.projectColor.key: { AnyView($0.projectRow) },
-        SettingKeys.serverLook.key: { AnyView($0.serverRow) }
+        SettingKeys.projectColor.key: { AnyView($0.projectRow) }
     ]
 
     private static let pink = Color(nsColor: .systemPink)
@@ -257,40 +256,6 @@ struct PictureArt: View {
         }
         .padding(.horizontal, 12)
     }
-
-    /// A server's row as its card marks it: stripes under the whole row, sparser stripes in an outline, stripes by the
-    /// icon only, or stripes on its plate.
-    private var serverRow: some View {
-        let stripes = Stripes(side: option == "sparse" ? 7 : 5)
-        let shape = RoundedRectangle(cornerRadius: Metrics.radiusXS, style: .continuous)
-        return row(height: 20, fill: option == "stripes" || option == "sparse" ? .clear : Color.primary.opacity(0.05)) {
-            Image(systemName: "server.rack").font(Self.drawn(8, weight: .medium)).foregroundStyle(.secondary).frame(
-                width: 12, height: 12
-            )
-            .background {
-                if option == "icon" {
-                    stripes.frame(width: 15, height: 15).overlay(shape.stroke(Color.primary.opacity(0.15)))
-                }
-            }
-            line(30)
-            Spacer(minLength: 0)
-            line(14, Color.primary.opacity(0.25))
-        }
-        .background {
-            switch option {
-            case "stripes", "sparse": stripes.clipShape(shape)
-            case "fade":
-                stripes.clipShape(shape)
-                    .mask(
-                        LinearGradient(
-                            stops: [.init(color: .black, location: 0.12), .init(color: .clear, location: 0.5)],
-                            startPoint: .leading, endPoint: .trailing))
-            default: EmptyView()
-            }
-        }
-        .overlay { if option == "sparse" { shape.stroke(Color.primary.opacity(0.15)) } }
-        .padding(.horizontal, 12)
-    }
 }
 
 /// A cursor style, drawn in the terminal's own colors like the sample above it.
@@ -358,22 +323,5 @@ struct InspectorPanelsRow: View {
             }
         }
         .padding(.vertical, Metrics.lineGap)
-    }
-}
-
-/// Thin diagonal lines `side` apart, as a server's card draws them (ProjectCard.stripes).
-private struct Stripes: View {
-    let side: CGFloat
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            var start = -size.height
-            while start < size.width {
-                path.move(to: CGPoint(x: start, y: size.height))
-                path.addLine(to: CGPoint(x: start + size.height, y: 0))
-                start += side
-            }
-            context.stroke(path, with: .color(.primary.opacity(0.18)), lineWidth: 1)
-        }
     }
 }

@@ -103,7 +103,6 @@ func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
     let (m, sections) = allSections()
     #expect(SettingRow.label(SettingKeys.dockStrip.key, "needed", m) == "When Needed")
     #expect(SettingRow.label(SettingKeys.ciBranchChip.key, "icon", m) == "In Place of the Branch Icon")
-    #expect(SettingRow.label(SettingKeys.serverLook.key, "fade", m) == "Stripes by the Icon")
     #expect(SettingRow.label(SettingKeys.alertAt.key, "80", m) == "80%")
     #expect(SettingRow.label(SettingKeys.hibernateMinutes.key, "240", m) == "After 4 Hours")
     #expect(SettingRow.label(SettingKeys.usageLimits.key, "all", m) == "All Agents")
