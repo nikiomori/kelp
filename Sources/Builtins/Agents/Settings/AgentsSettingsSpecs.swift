@@ -80,12 +80,16 @@ extension Builtins {
                     group: "Plan limits"),
                 s(
                     SettingKeys.usageLimits, "Limits to show", .enum,
-                    "At the bottom of the sidebar: the fullest agent's use, or each agent's.",
+                    "At the bottom of the sidebar: the fullest limit, or a row for each agent.",
                     options: ["fullest", "all"],
                     labels: [
                         "fullest": String(localized: "Fullest Limit"), "all": String(localized: "All Agents")
                     ],
                     look: .segments, group: "Plan limits", requires: SettingKeys.readPlans.key),
+                s(
+                    SettingKeys.usageResets, "Reset time beside a limit", .boolean,
+                    "Only when it resets within 12 hours.",
+                    group: "Plan limits", requires: SettingKeys.readPlans.key),
                 s(
                     SettingKeys.usagePace, "Even pace mark", .boolean,
                     "A tick where an even pace would be by now.",
@@ -299,7 +303,11 @@ extension Builtins {
 /// Settings only this built-in reads (the rest are `SettingKeys` in Core).
 extension SettingKeys {
     static let commandsBar = Setting("agents.commandsBar", false)
+    static let usageResets = Setting("usage.resets", true)
     static let usagePace = Setting("usage.pace", true)
+    /// The plan limits whose bar the person showed or hid in the sidebar's foot, as "agent/kind" (`LimitBars`).
+    static let usageBarsShown = Setting<[String]>("usage.bars.shown", [])
+    static let usageBarsHidden = Setting<[String]>("usage.bars.hidden", [])
     /// The agents whose row the person hid from the sidebar's foot, by id (`UsageView.visible`).
     static let usageHiddenAgents = Setting<[String]>("usage.hiddenAgents", [])
     static let dockStripFullScreen = Setting("agents.dockStrip.fullScreen", true)

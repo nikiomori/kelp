@@ -13,6 +13,8 @@ import WorkbenchKit
 ///     =waiting also has Open Kelp at login wait for approval in Login Items (`LoginItem.service`)
 ///   KELP_SNAPSHOT_DISK=off  Settings › General shows Full Disk Access off for Kelp (`GeneralSettings.diskAccess`)
 ///   KELP_SNAPSHOT_HOST=box  the server box reads as connected, with stand-in readings (CPU 12%, memory 51%, disk 93%)
+///   KELP_SNAPSHOT_LIMITS=1  stand-in plan readings for three installed agents, never this Mac's accounts (5 hours 34%
+///     and week 72%; week 18%; week 9%)
 extension AppDelegate {
     /// KELP_HANG_WATCH=1: logs every main-thread stall over 150 ms (what users feel as freezes).
     static func watchHangs() {
@@ -65,6 +67,7 @@ extension AppDelegate {
                         if shown?.stats != stats { app.land(HostEvent(stats: stats)) }
                     }
                 }
+                if env["KELP_SNAPSHOT_LIMITS"] != nil { standInLimits() }
                 // KELP_SNAPSHOT_SIZE=1000x760 sets the window's content size (people's windows are rarely 1440 wide).
                 if let size = env["KELP_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }),
                     size.count == 2

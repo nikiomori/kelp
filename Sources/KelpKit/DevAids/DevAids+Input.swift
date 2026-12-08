@@ -1,6 +1,7 @@
 // Developer aids for debug builds: the keys KELP_TYPE sends, the hovers KELP_HOVER sends, and the end of a snapshot.
 import AppKit
 import Core
+import DesignKit
 import WebKit
 
 #if DEBUG
@@ -20,6 +21,34 @@ import WebKit
             Task {
                 await app.quiet(DaemonShutdown())
                 exit(0)
+            }
+        }
+
+        /// KELP_SNAPSHOT_LIMITS: stand-in plan readings for three of the installed agents (Claude and Grok first, if
+        /// they are), landed again whenever the daemon's own take their place.
+        func standInLimits() {
+            func standIn(_ installed: [String]) -> UsageGet.Result {
+                let now = Date().timeIntervalSince1970
+                let order = [Session.claudeAgent, "grok"] + installed
+                let ids = order.enumerated().filter { order.firstIndex(of: $1) == $0 }.map(\.element)
+                    .filter { installed.contains($0) && $0 != Session.codexAgent }.prefix(3)
+                let plans = zip(ids, [[34, 72], [18], [9]] as [[Double]]).map { id, shares in
+                    (
+                        id,
+                        zip(shares.count > 1 ? ["session", "week"] : ["week"], shares).map {
+                            UsageGet.Limit(kind: $0, percent: $1, resets: nil)
+                        }
+                    )
+                }
+                return UsageGet.Result(
+                    claude: [], codex: [], plans: Dictionary(uniqueKeysWithValues: plans),
+                    plansReadAt: Dictionary(uniqueKeysWithValues: ids.map { ($0, now) }))
+            }
+            track(owner: app) { [app] in
+                Values(app.latest(LimitsEvent.self)?.usage.plans, app.catalog.installed.map(\.id))
+            } changed: { [app] _ in
+                let usage = standIn(app.catalog.installed.map(\.id))
+                if app.latest(LimitsEvent.self)?.usage.plans != usage.plans { app.land(LimitsEvent(usage: usage)) }
             }
         }
 

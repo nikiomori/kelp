@@ -5,7 +5,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// Each plan's use at the end of the sidebar's foot line. A right-click on it sets what it shows.
+/// The plan limits at the foot of the sidebar. A right-click on them sets what they show.
 final class UsageFooter: NSHostingView<UsageView> {
     var app: AppModel?
     static func make(_ app: AppModel) -> UsageFooter {
@@ -18,6 +18,8 @@ final class UsageFooter: NSHostingView<UsageView> {
         guard let app else { return nil }
         let menu = NSMenu()
         menu.addChoices(SettingKeys.usageLimits, app, heading: String(localized: "Show"))
+        menu.addToggle(SettingKeys.usageResets, app, title: String(localized: "Reset Time"))
+        menu.addToggle(SettingKeys.usagePace, app, title: String(localized: "Pace Mark"))
         addAgents(to: menu, app)
         menu.addItem(.separator())
         menu.add(String(localized: "Open Usage")) { app.extensions.run("agents.usage") }
@@ -54,9 +56,10 @@ extension UsageFooter {
     }
 }
 
-/// A live sample of the plan limits in the sidebar's foot for Settings, with this Mac's readings. The settings rows
-/// below it change it as they are switched. It sits on the card as the rows do, because a grey plate of its own read as
-/// a box inside the box.
+/// A live sample of the sidebar's foot for Settings, with this Mac's readings. The settings rows below it change it as
+/// they are switched. It leaves out the divider above the foot, which belongs to the sidebar's edge rather than the
+/// foot. It is as wide as the row and sits on the card as the rows do, because a grey plate of its own read as a box
+/// inside the box.
 struct LimitsSample: View {
     @Environment(AppModel.self) private var app
     var body: some View {
