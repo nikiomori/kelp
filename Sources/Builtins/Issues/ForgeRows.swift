@@ -50,18 +50,8 @@ enum ForgeRows {
             tail = mark
         }
         return ForgeRowCell(
-            symbol: symbol(pr), tint: .pullRequest(state: pr.state, draft: pr.isDraft), title: pr.title,
+            symbol: pr.symbol, tint: .pullRequest(state: pr.state, draft: pr.isDraft), title: pr.title,
             meta: joined(said), check: check, tail: tail, branch: worktree, unseen: unseen)
-    }
-
-    /// A merged and a closed pull request each have a shape of their own, so neither is told from an open one by its
-    /// colour alone. A draft keeps the open one's, because its line says "draft".
-    private static func symbol(_ pr: GitHub.PullRequest) -> String {
-        switch pr.isDraft ? "DRAFT" : pr.state {
-        case "MERGED": "arrow.triangle.merge"
-        case "CLOSED": "xmark.circle"
-        default: "arrow.triangle.pull"
-        }
     }
 
     /// `task` is the issue's task line, when it is one: its row says so, or what an agent does with it.
