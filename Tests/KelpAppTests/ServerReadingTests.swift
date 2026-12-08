@@ -72,15 +72,15 @@ import Testing
     #expect(lines[2].hasPrefix("Memory ") && lines[2].hasSuffix(" · 25%"), "\(lines[2])")
 }
 
-/// Under a connected server's name its heading says its CPU, memory and disk in the list's faint ink, a share orange
-/// from 90, and leaves out what it hasn't read.
+/// Under a connected server's name its heading shows its CPU, memory and disk as an icon each (named for VoiceOver)
+/// and a share, in the list's faint ink, a share and its icon orange from 90, and leaves out what it hasn't read.
 @MainActor
 @Test(
     arguments: [
-        (12, 51, 67, "cpu 12%  mem 51%  disk 67%", [false, false, false]),
-        (95, 51, 95, "cpu 95%  mem 51%  disk 95%", [true, false, true]),
-        (nil, 51, 67, "mem 51%  disk 67%", [false, false]),
-        (nil, nil, 67, "disk 67%", [false])
+        (12, 51, 67, "CPU 12%  Memory 51%  Disk 67%", [false, false, false]),
+        (95, 51, 95, "CPU 95%  Memory 51%  Disk 95%", [true, false, true]),
+        (nil, 51, 67, "Memory 51%  Disk 67%", [false, false]),
+        (nil, nil, 67, "Disk 67%", [false])
     ] as [(Double?, Int?, Int?, String, [Bool])])
 func aServersLoadIsItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?, said: String, orange: [Bool]) {
     var stats = HostStats(host: "box", connected: true)
@@ -89,12 +89,20 @@ func aServersLoadIsItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?, s
     (stats.disk, stats.diskTotal) = (disk, disk.map { _ in 100 })
     let faint = NSColor.white.withAlphaComponent(0.32)
     let load = ServerHeader.load(stats, font: .monospacedSystemFont(ofSize: 12, weight: .regular), color: faint)
-    #expect(load.string == said)
-    let colors = said.components(separatedBy: "  ").map { part in
-        let at = (load.string as NSString).range(of: part).location
-        return load.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor == .textOrange
+    #expect(ServerHeader.spoken(load) == said)
+    // Each icon and its share in one colour: orange together, or neither.
+    var icons: [Bool] = [], shares: [Bool] = []
+    load.enumerateAttribute(.attachment, in: NSRange(location: 0, length: load.length)) { icon, range, _ in
+        let orange =
+            load.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor == .textOrange
+        if icon != nil {
+            icons.append(orange)
+        } else if load.attributedSubstring(from: range).string.contains("%") {
+            shares.append(orange)
+        }
     }
-    #expect(colors == orange)
+    #expect(icons == orange)
+    #expect(shares == orange)
 }
 
 /// The processes' table sorts by the column its header names, the other way on a second click, and rows that are
@@ -195,4 +203,17 @@ func aHostWithoutTmuxSaysSoOnItsCard(found: [String]?, line: String?) {
     let app = AppModel(builtins: [])
     if let found { app.availability.heard("box", found) }
     #expect(tmuxLine(app, "box") == line)
+}
+
+extension ServerHeader {
+    /// The readings as words: each icon by its name, then its share ("CPU 12%  Disk 93%").
+    static func spoken(_ load: NSAttributedString) -> String {
+        var words = ""
+        load.enumerateAttribute(.attachment, in: NSRange(location: 0, length: load.length)) { icon, range, _ in
+            words +=
+                (icon as? NSTextAttachment).map { ($0.image?.accessibilityDescription ?? "?") + " " }
+                ?? load.attributedSubstring(from: range).string.replacingOccurrences(of: "\u{2009}", with: "")
+        }
+        return words
+    }
 }
