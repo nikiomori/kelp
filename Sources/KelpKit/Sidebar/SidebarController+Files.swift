@@ -39,9 +39,22 @@ extension SidebarController {
         set { app.uiState["sidebar.filesOpen"] = .array(newValue.sorted().map(JSONValue.string)) }
     }
 
-    /// A click on the row of a screen's open files folds or opens it (the row isn't picked, as a heading isn't).
+    /// A click on the row of a screen's open files, or of older projects, folds or opens it (the row isn't picked, as a
+    /// heading isn't).
     @objc func clicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? Node, case .files = node.kind else { return }
-        toggle(node)
+        guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
+        pressed(node)
+    }
+
+    /// What a click does on a row that isn't picked: it folds or opens what the row holds.
+    func pressed(_ node: Node) {
+        switch node.kind {
+        case .files: toggle(node)
+        case .older:   // the projects it folds come and go as rows of their own, so the tree is made again
+            olderOpen.toggle()
+            refresh()
+            refreshCell(node.key)
+        default: break
+        }
     }
 }

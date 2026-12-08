@@ -201,6 +201,7 @@ final class SidebarCell: NSTableCellView {
             layout(row: [slot, title, muted, chip, family, markButton, changes, pr, ci, trailing])
             addAsk()
         case .files: layoutFiles()
+        case .older: layoutOlder()
         case .file: layoutFile()
         case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
@@ -368,6 +369,7 @@ final class SidebarCell: NSTableCellView {
             showAsk(session)
             speak(session)
         case .files: showFiles()
+        case .older: showOlder()
         case .file(let id, let uri): showFile(uri, on: id)
         case .host, .parked: break
         }

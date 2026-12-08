@@ -38,6 +38,8 @@ extension SettingKeys {
     static let agentDetail = Setting("workbench.sidebar.agentDetail", "needsYou")
     static let projectColor = Setting("workbench.sidebar.projectColor", "icon")
     static let sidebarOrder = Setting("workbench.sidebar.order", "manual")
+    /// "all" lists every project; "recent" folds the quiet ones not opened for a week into one row (`SidebarTree`).
+    static let sidebarProjects = Setting("workbench.sidebar.projects", "all")
     /// How long a group with no tab and no agent stays before it closes by itself: "hour", "day", "week" or "never".
     static let closeEmptyGroups = Setting("workbench.emptyGroups.close", "day")
 }
@@ -187,6 +189,12 @@ extension Builtins {
             "Agents First moves rows as agents start and stop.",
             options: ["manual", "active"],
             labels: ["manual": String(localized: "As You Arrange Them"), "active": String(localized: "Agents First")],
+            look: .segments, group: "Sidebar"),
+        s(
+            SettingKeys.sidebarProjects, "Projects", .enum,
+            "Recent folds the projects with nothing open that you haven’t opened for a week into one row at the end.",
+            options: ["all", "recent"],
+            labels: ["all": String(localized: "All"), "recent": String(localized: "Recent")],
             look: .segments, group: "Sidebar"),
         s(
             SettingKeys.closeEmptyGroups, "Close empty groups", .enum,

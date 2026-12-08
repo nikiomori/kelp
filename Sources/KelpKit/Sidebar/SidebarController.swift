@@ -28,6 +28,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         var branch: String?
         /// On a row of a folded project, the chats the fold hides, shown as logos (SidebarItem.hidden).
         var hidden: [String] = []
+        /// On the row of older projects, the projects it folds (`SidebarItem.older`).
+        var older: [String] = []
         /// Whether anything is under the row: rows, or chats a fold holds as logos. A project that holds something is
         /// drawn on its card, folded or not.
         var holds: Bool { !children.isEmpty || !hidden.isEmpty }
@@ -39,6 +41,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             case .agent(let id): "a:" + id
             case .host(let host): "h:" + host
             case .parked: "parked"
+            case .older: "older"
             case .files(let id): "o:" + id
             case .file(let id, let uri): "f:" + id + "|" + uri
             }
@@ -286,6 +289,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             Values(
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
+                app.settings[SettingKeys.sidebarProjects],
                 Self.madeWithTabs(app), app.arrangement.projectProfiles, app.arrangement.profiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()
@@ -303,6 +307,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         track(owner: self) { [app] in
             app.workbench.workspaceId
         } changed: { [weak self] _ in
+            if self?.app.settings[SettingKeys.sidebarProjects] == "recent" { self?.refresh() }   // it may be older
             self?.syncSelection()
             self?.updateCard()
         }

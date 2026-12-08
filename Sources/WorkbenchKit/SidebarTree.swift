@@ -11,13 +11,16 @@ public struct SidebarItem: Equatable, Sendable {
     /// `host` is a server's header, with its projects after it on the same card. They aren't under it, because they
     /// keep their place in the outline. `parked` is the heading over agents put out of the way, which are its children.
     /// `files` is the row that folds a screen's open files (by the screen's id), and `file` one of them (the screen's
-    /// id, the tab's URI).
+    /// id, the tab's URI). `older` is the row near the end of the list that folds the projects not opened lately
+    /// (`SidebarTree.recent`): it holds their ids, and when it's open they follow it as rows of their own.
     public enum Kind: Equatable, Sendable {
         case project(String), workspace(String), agent(String), host(String), parked, files(String),
-            file(String, String)
+            file(String, String), older
     }
     public var kind: Kind
     public var children: [SidebarItem] = []
+    /// On the `older` row, the projects it folds, by id.
+    public var older: [String] = []
     /// On a project, its own screen, which the project's row stands for, with that screen's agents right under the
     /// name.
     public var workspace: String?
@@ -55,6 +58,12 @@ public struct SidebarTree {
     /// The files open in tabs on each screen, by the screen's id, as their tabs' URIs in tab order. They follow the
     /// screen's chats, under one row that folds them.
     public var openFiles: [String: [String]] = [:]
+    /// The projects opened lately, by id, when the list shows only those (Settings › Sidebar › Projects: Recent). A
+    /// project of this Mac with nothing in it (no screen with a row, no chat) that isn't one of them folds into one
+    /// row, `older`, after the others and before the parked chats and No Project. nil lists every project.
+    public var recent: Set<String>?
+    /// Whether the `older` row is open, listing the projects it folds after it.
+    public var olderOpen = false
 
     public init(projects: [Repo], workspaces: [Worktree], sessions: [Session]) {
         self.projects = projects
@@ -148,15 +157,24 @@ public struct SidebarTree {
             !sidebarItem.hidden.isEmpty
                 || sidebarItem.children.contains { if case .agent = $0.kind { true } else { busy($0) } }
         }
-        let all = sections(activeFirst ? listed.filter(busy) + listed.filter { !busy($0) } : listed)
         func isPinned(_ sidebarItem: SidebarItem) -> Bool {
             pinnedLast != nil && sidebarItem.kind == .project(pinnedLast ?? "")
         }
+        func kept(_ item: SidebarItem) -> Bool {
+            guard let recent, case .project(let id) = item.kind else { return true }
+            return !item.children.isEmpty || !item.hidden.isEmpty || isPinned(item) || hosts[id] != nil
+                || recent.contains(id)
+        }
+        let shown = listed.filter(kept), old = listed.filter { !kept($0) }
+        let all = sections(activeFirst ? shown.filter(busy) + shown.filter { !busy($0) } : shown)
         let away = sessions.filter { parked.contains($0.id) && $0.status != .exited }.map {
             SidebarItem(kind: .agent($0.id))
         }
-        return all.filter { !isPinned($0) } + (away.isEmpty ? [] : [SidebarItem(kind: .parked, children: away)])
-            + all.filter(isPinned)
+        var folder = SidebarItem(kind: .older)
+        folder.older = old.compactMap { if case .project(let id) = $0.kind { id } else { nil } }
+        let older = old.isEmpty ? [] : [folder] + (olderOpen ? old : [])
+        return all.filter { !isPinned($0) } + older
+            + (away.isEmpty ? [] : [SidebarItem(kind: .parked, children: away)]) + all.filter(isPinned)
     }
 
     /// The agents in `items` and under them, in order.
