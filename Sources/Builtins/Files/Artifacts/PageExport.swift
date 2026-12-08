@@ -202,6 +202,11 @@ extension MarkdownTab {
     }
 
     static func png(_ image: NSImage, width: Int, height: Int) -> Data? {
+        png(width: width, height: height) { image.draw(in: NSRect(x: 0, y: 0, width: width, height: height)) }
+    }
+
+    /// A `width` × `height` pixel bitmap that `draw` paints, as PNG.
+    static func png(width: Int, height: Int, draw: () -> Void) -> Data? {
         guard
             let rep = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
@@ -209,7 +214,7 @@ extension MarkdownTab {
         else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+        draw()
         NSGraphicsContext.restoreGraphicsState()
         return rep.representation(using: .png, properties: [:])
     }

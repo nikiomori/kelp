@@ -53,19 +53,12 @@ enum PageSymbols {
     private static func png(_ name: String) -> Data? {
         let image = NSImage.symbol(name)
         let side = Metrics.iconPoint * 2
-        guard
-            let rep = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: Int(side), pixelsHigh: Int(side), bitsPerSample: 8,
-                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
-                bitsPerPixel: 0)
-        else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         let k = min(side / max(image.size.width, 1), side / max(image.size.height, 1))
         let size = NSSize(width: image.size.width * k, height: image.size.height * k)
-        image.draw(
-            in: NSRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
-        NSGraphicsContext.restoreGraphicsState()
-        return rep.representation(using: .png, properties: [:])
+        return MarkdownTab.png(width: Int(side), height: Int(side)) {
+            image.draw(
+                in: NSRect(
+                    x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+        }
     }
 }
