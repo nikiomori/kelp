@@ -128,11 +128,13 @@ private let env = ProcessInfo.processInfo.environment
 @Test func longArgumentsAreReadWhole() throws {
     let long = String(repeating: "x", count: 20_000)
     let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/sleep")
-    p.arguments = ["5", long]   // sleep reads its first; the rest is only there to be read back
+    // sh keeps running and leaves $1 alone (sleep takes every argument as a time and quit at once, so a busy runner's
+    // late read found no process); `; :` keeps sh from becoming sleep, which would change what's read.
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "sleep 5; :", "sh", long]
     try p.run()
     defer { p.terminate() }
-    #expect(Subprocess.arguments(p.processIdentifier) == ["/bin/sleep", "5", long])
+    #expect(Subprocess.arguments(p.processIdentifier) == ["/bin/sh", "-c", "sleep 5; :", "sh", long])
 }
 
 /// A child that has ended and isn't reaped is a zombie, and stops being one once its parent reaps it.

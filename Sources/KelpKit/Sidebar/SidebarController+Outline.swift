@@ -21,7 +21,10 @@ extension SidebarController {
         if case .project? = (item as? Node)?.kind { true } else { false }
     }
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        if case .parked? = (item as? Node)?.kind { return false }
+        switch (item as? Node)?.kind {
+        case .parked?, .files?: return false   // a click on the row of open files folds or opens it (`clicked`)
+        default: break
+        }
         return !Self.isHeader(item) || (item as? Node)?.workspace != nil
     }
     // Every item has an outline cell, projects too, because the outline doesn't fold an item without one. The triangle
@@ -131,6 +134,7 @@ extension SidebarController {
         case .agent(let id)?: app.session(id).map(app.catalog.displayName)
         case .host(let host)?: host
         case .parked?: String(localized: "Parked")
+        case .file(_, let uri)?: SidebarCell.fileName(uri)
         default: nil
         }
     }
@@ -171,6 +175,12 @@ extension SidebarController {
         return false
     }
     private func remember(_ notification: Notification, collapsed didCollapse: Bool) {
+        if !syncing, let node = notification.userInfo?["NSObject"] as? Node, case .files = node.kind {
+            if didCollapse { filesOpen.remove(node.key) } else { filesOpen.insert(node.key) }
+            refreshCell(node.key)   // its chevron turns
+            syncSelection()   // the line goes to the file in front, or back to the row that holds it
+            return instantly { updateCard() }
+        }
         guard !syncing, let node = notification.userInfo?["NSObject"] as? Node, node.id != nil, !Self.isHeader(node)
         else { return }
         // When a project folds, its workspaces fold with it. That isn't the user folding them, so it isn't saved.
@@ -245,7 +255,8 @@ extension SidebarController {
                 app.workbench.show(workspace: id)
             }
         case .host(let host): app.workbench.openServer(host)
-        case .parked: break
+        case .file(let id, let uri): app.workbench.open(uri, workspace: id)
+        case .parked, .files: break
         }
     }
 }

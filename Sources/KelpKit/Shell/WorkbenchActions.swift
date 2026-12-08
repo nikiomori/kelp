@@ -245,10 +245,11 @@ extension Workbench {
         _ placeholder: String, keys: String, rows: @escaping @MainActor (String) async -> [QuickItem]
     ) { app.quickOpen.showList(placeholder, keys: keys, rows: rows) }
 
-    package func closeTab(uri: String, remember: Bool = true) {
-        guard let area = window?.editors.current, area.layout.tab(uri: uri) != nil,
-            let tab = area.layout.tab(uri: uri)
-        else { return }
+    /// Closes the tab of `uri`: in the workspace on screen, or on screen `workspace` where that screen is, without
+    /// bringing it on screen. A screen not loaded since launch is shown first, because its tabs are made only then.
+    package func closeTab(uri: String, remember: Bool = true, workspace: String? = nil) {
+        let area = workspace.map { window?.editors.area($0) ?? area($0) } ?? window?.editors.current
+        guard let area, let tab = area.layout.tab(uri: uri) else { return }
         area.closeTab(tab.id, remember: remember)
     }
 

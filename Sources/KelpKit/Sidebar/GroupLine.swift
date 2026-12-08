@@ -12,7 +12,9 @@ extension SidebarCell {
         let work = onBranch ? app.gitState.ownWork(worktree.id) : nil, held = (work?.commits ?? 0) + (work?.files ?? 0)
         if let work, work.commits > 0 { parts.append(String(localized: "\(work.commits) commits")) }
         if let work, work.files > 0 { parts.append(String(localized: "\(work.files) files")) }
-        if node.children.isEmpty, node.hidden.isEmpty { parts += openWords(worktree.id) }
+        // Its open files have a row of their own, so a group with nothing else under it still says what's open.
+        let chats = node.children.contains { if case .files = $0.kind { false } else { true } }
+        if !chats, node.hidden.isEmpty { parts += openWords(worktree.id) }
         detail.stringValue = parts.joined(separator: " · ")
         detail.isHidden = parts.isEmpty
         detail.toolTip =
@@ -23,24 +25,24 @@ extension SidebarCell {
             ) : nil
         // Remove doesn't show on the group on screen, because an empty group goes by itself when the screen moves on.
         remove.isHidden =
-            !(work != nil && held == 0 && node.children.isEmpty && node.hidden.isEmpty
+            !(work != nil && held == 0 && !chats && node.hidden.isEmpty
             && app.workbench.workspaceId != worktree.id)
     }
 
-    /// The tabs of a group that has no agent's row to show, as in "Terminal · 2 files · 1 more".
+    /// The tabs of a group that has no agent's row to show, as in "Terminal · 1 more". Its files are on their own row.
     private func openWords(_ id: String) -> [String] {
-        var terminals = 0, files = 0, other = 0
+        var terminals = 0, other = 0
         for tab in app.workbench.layouts[id].allTabs {
             switch TabURI.scheme(tab.uri) {
             case "session": terminals += 1
-            case "file": files += 1
+            case "file": break
             default: other += 1
             }
         }
         return [
             terminals == 1 ? String(localized: "Terminal") : nil,
             terminals > 1 ? String(localized: "\(terminals) terminals") : nil,
-            files > 0 ? String(localized: "\(files) files") : nil, other > 0 ? String(localized: "\(other) more") : nil
+            other > 0 ? String(localized: "\(other) more") : nil
         ].compactMap { $0 }
     }
 }

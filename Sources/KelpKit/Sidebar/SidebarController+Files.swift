@@ -1,0 +1,47 @@
+// A screen's open files in the sidebar: what the tree is built from, which of their rows are open, and the click that
+// folds them.
+import AppKit
+import Core
+import DesignKit
+import WorkbenchKit
+
+extension SidebarController {
+    /// The files open in tabs on each screen, by the screen's id (`SidebarTree.openFiles`).
+    static func openFiles(_ app: AppModel) -> [String: [String]] {
+        app.worktrees.reduce(into: [:]) { files, worktree in
+            let uris = app.workbench.layouts[worktree.id].allTabs.map(\.uri).filter { TabURI.scheme($0) == "file" }
+            if !uris.isEmpty { files[worktree.id] = uris }
+        }
+    }
+
+    /// The groups chats made that have tabs open: they keep a row (`SidebarTree.withTabs`).
+    static func madeWithTabs(_ app: AppModel) -> Set<String> {
+        Set(app.worktrees.filter { $0.madeBy != nil && !app.workbench.layouts[$0.id].allTabs.isEmpty }.map(\.id))
+    }
+
+    /// Makes the rows follow the open files: which there are (the tree is made again), and what a file's row shows
+    /// besides its name, its unsaved dot and its git letter (the rows are read again: `refresh` does only that when
+    /// the tree keeps its shape).
+    func followFiles() {
+        track(owner: self) { [app] in
+            let files = Self.openFiles(app)
+            return Values(
+                files, app.workbench.editedFiles.map(\.uri),
+                files.keys.sorted().map { app.latest(GitEvent.self, app.gitKey($0))?.changes })
+        } changed: { [weak self] _ in
+            self?.refresh()
+        }
+    }
+
+    /// The rows of open files that are open, by the key of their screen's files row. They start folded.
+    var filesOpen: Set<String> {
+        get { Set(app.uiState.strings("sidebar.filesOpen")) }
+        set { app.uiState["sidebar.filesOpen"] = .array(newValue.sorted().map(JSONValue.string)) }
+    }
+
+    /// A click on the row of a screen's open files folds or opens it (the row isn't picked, as a heading isn't).
+    @objc func clicked() {
+        guard let node = outline.item(atRow: outline.clickedRow) as? Node, case .files = node.kind else { return }
+        toggle(node)
+    }
+}

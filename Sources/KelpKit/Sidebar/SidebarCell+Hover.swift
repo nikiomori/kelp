@@ -86,6 +86,7 @@ extension SidebarCell {
     func acted(option: Bool = NSApp.currentEvent?.isClick(with: .option) == true) {
         switch node.kind {
         case .agent(let id): app.workbench.closeChat(session: id)
+        case .file(let id, let uri): app.workbench.closeTab(uri: uri, workspace: id)
         case .project where option: owner?.foldAllProjects(like: node)
         default: owner?.toggle(node)
         }
@@ -94,8 +95,10 @@ extension SidebarCell {
     /// Shows the action in the slot under the pointer. A row with nothing to fold keeps what it shows.
     func showAction() {
         var on = hovering && owner?.renaming == nil
-        if case .agent = node.kind {
-        } else {
+        switch node.kind {
+        case .agent, .file: break
+        case .files: on = false   // the whole row folds it, and its chevron says how it is
+        default:
             // A folded project has no rows under it when its chats are all on one screen, and still opens.
             let folded: Bool = if case .project = node.kind { owner?.isCollapsed(node) == true } else { false }
             on = on && (!node.children.isEmpty || folded)

@@ -10,8 +10,11 @@ import Foundation
 public struct SidebarItem: Equatable, Sendable {
     /// `host` is a server's header, with its projects after it on the same card. They aren't under it, because they
     /// keep their place in the outline. `parked` is the heading over agents put out of the way, which are its children.
+    /// `files` is the row that folds a screen's open files (by the screen's id), and `file` one of them (the screen's
+    /// id, the tab's URI).
     public enum Kind: Equatable, Sendable {
-        case project(String), workspace(String), agent(String), host(String), parked
+        case project(String), workspace(String), agent(String), host(String), parked, files(String),
+            file(String, String)
     }
     public var kind: Kind
     public var children: [SidebarItem] = []
@@ -49,6 +52,9 @@ public struct SidebarTree {
     public var foldedProjects: Set<String> = []
     /// Groups with tabs open, which keep a row even with no chats (a terminal, a file, a diff).
     public var withTabs: Set<String> = []
+    /// The files open in tabs on each screen, by the screen's id, as their tabs' URIs in tab order. They follow the
+    /// screen's chats, under one row that folds them.
+    public var openFiles: [String: [String]] = [:]
 
     public init(projects: [Repo], workspaces: [Worktree], sessions: [Session]) {
         self.projects = projects
@@ -65,13 +71,20 @@ public struct SidebarTree {
         func workspace(_ worktree: Worktree) -> SidebarItem {
             let agents = agentsAt[worktree.id] ?? [], ids = Set(agents.map(\.id))
             let rows = agents.filter { agent in agent.parent.map { !ids.contains($0) } ?? true }
+            let files = openFiles[worktree.id] ?? []
             return SidebarItem(
                 kind: .workspace(worktree.id),
                 children: rows.map { chat in
                     var row = SidebarItem(kind: .agent(chat.id))
                     row.branch = ownBranch(chat)
                     return row
-                })
+                }
+                    + (files.isEmpty
+                        ? []
+                        : [
+                            SidebarItem(
+                                kind: .files(worktree.id), children: files.map { .init(kind: .file(worktree.id, $0)) })
+                        ]))
         }
         let live = workspaces.filter { !$0.archived }
         let groupAt = Set(live.map(\.path))

@@ -190,3 +190,38 @@ private func workspace(_ id: String, _ r: Repo, at t: TimeInterval = 0) -> Workt
     #expect(rows[0].children.map(\.branch) == ["session:a1", nil])
     #expect(rows[1].children.map(\.branch) == ["session:a3"])
 }
+
+/// A screen's open files follow its chats, folded under one row; a screen with none has no such row, and a folded
+/// project hides them with its chats.
+@Test(arguments: [
+    // one screen: its files under the project's own row
+    (
+        screens: ["d"], files: ["d": ["file:///a/x.swift", "file:///a/y.md"]], folded: false,
+        rows: ["p:r1", "a:a1", "o:d", "f:d|file:///a/x.swift", "f:d|file:///a/y.md"]
+    ),
+    (screens: ["d"], files: [:], folded: false, rows: ["p:r1", "a:a1"]),
+    (screens: ["d"], files: ["d": ["file:///a/x.swift"]], folded: true, rows: ["p:r1"]),
+    // two screens: each screen's files under its own row
+    (
+        screens: ["d", "g"], files: ["g": ["file:///a/z.py"]], folded: false,
+        rows: ["p:r1", "w:d", "a:a1", "w:g", "o:g", "f:g|file:///a/z.py"]
+    )
+])
+func aScreensOpenFilesFollowItsChats(screens: [String], files: [String: [String]], folded: Bool, rows: [String]) {
+    var t = tree(screens.enumerated().map { workspace($1, r1, at: Double($0)) }, [agent("a1", in: "d", .working)])
+    t.openFiles = files
+    if folded { t.foldedProjects = ["r1"] }
+    func keys(_ item: SidebarItem) -> [String] {
+        let key =
+            switch item.kind {
+            case .project(let id): "p:" + id
+            case .workspace(let id): "w:" + id
+            case .agent(let id): "a:" + id
+            case .files(let id): "o:" + id
+            case .file(let id, let uri): "f:" + id + "|" + uri
+            default: "?"
+            }
+        return [key] + item.children.flatMap(keys)
+    }
+    #expect(keys(t.build()[0]) == rows)
+}
