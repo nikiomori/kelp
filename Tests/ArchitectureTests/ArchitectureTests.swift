@@ -253,7 +253,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // pointer.
     // +4: the list's ink (`SidebarInk`: its colour, its font, its shades, and reading it), which the plan limits take at
     // the end of the sidebar's foot line, so they read as the list does.
-    #expect(declared == 459, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +7: what built-ins each wrote their own way: watching a set of keys (`WatchedSet`, its `keys` and `init`: Git's
+    // marks, the servers' headers), a pull request's symbol and state word (Git, Issues), the tab in front by its
+    // scheme (`frontTab(scheme:)`: Servers, Machines, Routines, Run), and a ⋯ with Refresh alone (`refreshMore`).
+    #expect(declared == 466, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
