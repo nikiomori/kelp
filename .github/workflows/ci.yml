@@ -153,7 +153,8 @@ jobs:
   tsan:
     needs: daemon
     if: needs.daemon.outputs.run == 'true'
-    name: ${{ matrix.name }}
+    # Skipped, the matrix never expands: without the fallback the check reads "matrix.name".
+    name: ${{ matrix.name || 'Daemon under Thread Sanitizer' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
