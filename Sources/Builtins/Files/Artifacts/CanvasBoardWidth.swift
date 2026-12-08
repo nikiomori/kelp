@@ -90,12 +90,8 @@ enum CanvasBoardWidth {
             // Whether a board is shown narrower now: only then do these findings go to the agent after its turn.
             window.kelpNarrowShown = K.frames.some(f => +f.dataset.w && +f.dataset.w < ownOf(f));
           });
-          if (!M) return;
-          const add = M.add.bind(M);
-          M.add = m => { if (m.board && now[m.board]) m.width = now[m.board]; add(m); };
-          const hooks = K.hooks, what = hooks.what, focus = hooks.focus;
-          hooks.what = m => what(m) + (m.width ? ' · @' + m.width : '');
-          hooks.focus = m => { if (m.board) show(m.board, m.width || 0); focus(m); };
+          K.markView('width', m => m.board && now[m.board], w => '@' + w,
+            m => { if (m.board) show(m.board, m.width || 0); });
         """
 
     static let style = """

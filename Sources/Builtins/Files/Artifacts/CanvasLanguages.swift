@@ -8,7 +8,7 @@ import Foundation
 enum CanvasLanguages {
     /// Its script, `L` its labels (`MarkdownTab.labeled`).
     static let body = """
-          const K = window.kelpCanvas, M = window.kelpMarks; if (!K) return;
+          const K = window.kelpCanvas; if (!K) return;
           if (document.body.matches('.kelp-motion-page, .kelp-dash')) return;
           const accents = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', c: 'ç', n: 'ñ', s: 'ś', y: 'ý', A: 'Á', E: 'É',
             O: 'Ó', U: 'Ú', а: 'á', е: 'é', о: 'ó', у: 'ý', и: 'ӣ', к: 'ќ', д: 'đ', с: 'ŝ', А: 'Á', Е: 'É', О: 'Ó' };
@@ -44,12 +44,8 @@ enum CanvasLanguages {
           // Edit writes what the boards show into their files: it sees them as they are.
           const edit = window.kelpEdit;
           if (edit) window.kelpEdit = on => { if (on && now !== 'as') show('as'); edit(on); };
-          if (!M) return;
-          const add = M.add.bind(M);
-          M.add = m => { if (now !== 'as') m.language = now; add(m); };
-          const hooks = K.hooks, what = hooks.what, focus = hooks.focus;
-          hooks.what = m => what(m) + (m.language ? ' · ' + (m.language === 'rtl' ? L.rtl : L.longer) : '');
-          hooks.focus = m => { if ((m.language || 'as') !== now) show(m.language || 'as'); focus(m); };
+          K.markView('language', () => now !== 'as' && now, v => v === 'rtl' ? L.rtl : L.longer,
+            m => { if ((m.language || 'as') !== now) show(m.language || 'as'); });
         """
 
 }
