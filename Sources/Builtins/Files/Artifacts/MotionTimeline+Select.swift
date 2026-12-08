@@ -60,12 +60,8 @@ extension MotionTimeline {
     }
 
     func selectUp() -> Bool {
-        if let drawn = selecting.box {
+        if let rect = selectionRect {
             selecting.box = nil
-            let rect = NSRect(
-                x: min(drawn.from.x, drawn.to.x), y: min(drawn.from.y, drawn.to.y),
-                width: abs(drawn.to.x - drawn.from.x),
-                height: abs(drawn.to.y - drawn.from.y))
             if rect.width < 3, rect.height < 3 {
                 selecting.ids = []
                 needsDisplay = true
@@ -76,26 +72,23 @@ extension MotionTimeline {
             return true
         }
         guard let group = selecting.group else { return false }
-        selecting.group = nil
         let moves = allClips.filter { selecting.ids.contains($0.clip.id) && !$0.clip.id.isEmpty }.map { item in
-            (was: item.clip, now: shown(item.clip, by: group.by))
+            (was: item.clip, now: shown(item.clip))
         }
+        selecting.group = nil
         if group.by != 0 { onGroup?(moves) }
         needsDisplay = true
         return true
     }
 
-    private func shown(_ clip: Clip, by: Double) -> Clip {
-        var moved = clip
-        moved.start = max(clip.start + by, 0)
-        return moved
+    /// The box being dragged over the lanes.
+    private var selectionRect: NSRect? {
+        selecting.box.map { NSRect(x: min($0.from.x, $0.to.x), y: min($0.from.y, $0.to.y),
+            width: abs($0.to.x - $0.from.x), height: abs($0.to.y - $0.from.y)) }
     }
 
     func drawSelecting() {
-        guard let drawn = selecting.box else { return }
-        let rect = NSRect(
-            x: min(drawn.from.x, drawn.to.x), y: min(drawn.from.y, drawn.to.y), width: abs(drawn.to.x - drawn.from.x),
-            height: abs(drawn.to.y - drawn.from.y))
+        guard let rect = selectionRect else { return }
         NSColor.fillTint(.controlAccentColor).setFill()
         rect.fill()
         let line = NSBezierPath(rect: rect)
