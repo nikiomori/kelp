@@ -153,8 +153,8 @@ jobs:
   tsan:
     needs: daemon
     if: needs.daemon.outputs.run == 'true'
-    # Skipped, the matrix never expands: without the fallback the check reads "matrix.name".
-    name: ${{ matrix.name || 'Daemon under Thread Sanitizer' }}
+    # The name outside the expression: a skipped job's matrix never expands, and its check shows the expression's text.
+    name: Daemon under Thread Sanitizer ${{ matrix.part }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -162,7 +162,7 @@ jobs:
         include:
           # DaemonTests sanitized take longer than all the rest: two runners share them, those named a… (aSendIsTyped)
           # and the others, about half each.
-          - name: Daemon under Thread Sanitizer (a…)
+          - part: (a…)
             cache: tsan
             pick: filter
             # Only what DaemonTests needs, sanitized: kelp, kelpd and kelp-resume too (the PTY tests run them), not the app.
@@ -181,7 +181,7 @@ jobs:
                 DYLD_FRAMEWORK_PATH=$P/Library/Frameworks DYLD_LIBRARY_PATH=$P/usr/lib \
                 $T/libexec/swift/pm/swiftpm-testing-helper --test-bundle-path $B --build-system swiftbuild $B --testing-library swift-testing \
                 --$PICK 'DaemonTests\.(\w+/)?a'
-          - name: Daemon under Thread Sanitizer (the rest)
+          - part: (the rest)
             cache: tsan
             save: true
             pick: skip
