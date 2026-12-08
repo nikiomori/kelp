@@ -33,9 +33,7 @@ final class AndroidRuntime: MachineRuntime {
     var sdk: () -> URL? = { AndroidSDK.root }
     /// How long an emulator told to end has before SIGKILL (`end`). A test whose stand-in ignores SIGTERM shortens it.
     var endGrace: TimeInterval = 2
-    /// How often a boot asks whether Android is up, and an ending emulator whether it's gone. A stand-in answers at
-    /// once, so a test asks more often.
-    var poll: Duration = .milliseconds(250)
+    var poll: Duration = .milliseconds(250)   // how often a boot and an ending emulator are checked; a test's sooner
     private var lastUse = Date()
     private var ready: [(String?) -> Void] = []
     /// `saving` is a sleep under way, and `afterSave` holds the wakes to run once it's done, because a wake meanwhile
