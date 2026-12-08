@@ -11,6 +11,7 @@ import WorkbenchKit
 ///   KELP_SNAPSHOT_BACKGROUND=1  Settings › General shows a bundled app's Background rows (`BackgroundItem.rowsShown`);
 ///     =waiting also has Open Kelp at login wait for approval in Login Items (`LoginItem.service`)
 ///   KELP_SNAPSHOT_DISK=off  Settings › General shows Full Disk Access off for Kelp (`GeneralSettings.diskAccess`)
+///   KELP_SNAPSHOT_HOST=box  the server box reads as connected, with stand-in readings (CPU 12%, memory 51%, disk 93%)
 extension AppDelegate {
     /// KELP_HANG_WATCH=1: logs every main-thread stall over 150 ms (what users feel as freezes).
     static func watchHangs() {
@@ -52,6 +53,11 @@ extension AppDelegate {
                 if let panel = env["KELP_SNAPSHOT_INSPECTOR"] { main.showInspector(panel: panel) }
                 if let version = env["KELP_SNAPSHOT_UPDATE"] {
                     app.updates.arrived(.init(version: version, notes: nil)) {}
+                }
+                if let host = env["KELP_SNAPSHOT_HOST"] {
+                    var stats = HostStats(host: host, connected: true)
+                    (stats.cpu, stats.memory, stats.memoryTotal, stats.disk, stats.diskTotal) = (12, 51, 100, 93, 100)
+                    app.land(HostEvent(stats: stats))
                 }
                 // KELP_SNAPSHOT_SIZE=1000x760 sets the window's content size (people's windows are rarely 1440 wide).
                 if let size = env["KELP_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }),
