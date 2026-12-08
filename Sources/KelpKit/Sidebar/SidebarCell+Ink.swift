@@ -41,7 +41,8 @@ extension SidebarCell {
         if quiet { paint(ink(.dim)) }
         icon.alphaValue = quiet ? 0.5 : 1
         let held = folded ? node.hidden.compactMap(app.session) : []
-        let news = held.contains(where: \.isNews)
+        let news =
+            held.contains(where: \.isNews)
             && held.allSatisfy { ![.waiting, .error, .working].contains($0.shownStatus) }
         title.font = news ? ink.bold : ink.font
     }
