@@ -32,6 +32,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// While the update pill shows, the sidebar's toggle stays clear of it (a hidden view still holds constraints).
     private lazy var clearOfPill = sidebarToggle.leadingAnchor.constraint(
         greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap)
+    /// While the update pill shows, who needs you (`AgentSummary`) starts after it.
+    private lazy var summaryClearOfPill = sidebar.summary.leadingAnchor.constraint(
+        greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap)
     /// Where the sidebar's toggle may start: after the traffic lights, or at the window's edge where they stood while
     /// the sidebar is put away (`followLights`). The toggle follows the sidebar's column as it opens and closes, and
     /// the workspace's name follows the toggle, so both move once, with the column, and never while the sidebar only
@@ -129,6 +132,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             // away.
             bar.context.leadingAnchor.constraint(greaterThanOrEqualTo: sidebarToggle.trailingAnchor, constant: 12),
             bar.context.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: 12).withPriority(700),
+            // Who needs you rides in the sidebar's part of the title bar: after the traffic lights, which ride on the
+            // sidebar too, and a gap short of its toggle. It goes with the sidebar when the sidebar goes.
+            sidebar.summary.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            sidebar.summary.leadingAnchor.constraint(equalTo: sidebar.view.leadingAnchor, constant: lights + 12)
+                .withPriority(700),
+            sidebar.summary.trailingAnchor.constraint(equalTo: sidebarToggle.leadingAnchor, constant: -Metrics.gap)
+                .withPriority(650),
             inspectorToggle.trailingAnchor.constraint(equalTo: root.view.trailingAnchor, constant: -10),
             inspectorToggle.centerYAnchor.constraint(equalTo: sidebarToggle.centerYAnchor),
             left.edge.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
@@ -215,6 +225,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             ctx.timingFunction = CAMediaTimingFunction(name: shown ? .easeOut : .easeIn)
             ctx.allowsImplicitAnimation = true
             clearOfPill.isActive = shown
+            summaryClearOfPill.isActive = shown
             window?.contentView?.layoutSubtreeIfNeeded()
         }
     }

@@ -71,7 +71,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var ink: SidebarInk?
     /// The capsule that brings back the row you're on once it scrolled out of the list (`locateCurrent`).
     let locator = EdgeLocator()
-    private var addTrailing = NSLayoutConstraint(), sectionsTrailing = NSLayoutConstraint()
+    private var sectionsTrailing = NSLayoutConstraint()
+    /// Who needs you and who's at work, which the window puts in the title bar over the list (`MainWindow`).
+    private(set) lazy var summary = AgentSummary(app: app)
+    /// The bar over the list: All, the projects' icons, ⋯N, +.
+    private(set) lazy var projectsBar = ProjectsBar(owner: self)
     /// Watches the list's frame for changes (`keepOpenInView`). It is removed with the sidebar.
     private var frameWatch: NSObjectProtocol?
     /// The timer that moves the times on the rows forward. It stops with the sidebar.
@@ -83,12 +87,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The stack where the built-ins' blocks go (`Contributions.sidebarSections`).
     weak var sections: NSStackView?
     /// Room on the right that belongs to the sidebar itself. It is the floating sidebar's 8 pt margin inside its
-    /// border, or 0 when docked (the gap before the editor card then lies past the column's edge). The list's card and
-    /// Add Project stop short of it.
+    /// border, or 0 when docked (the gap before the editor card then lies past the column's edge). The list's card
+    /// stops short of it.
     var gutter: CGFloat = 0 {
         didSet {
             guard gutter != oldValue else { return }
-            addTrailing.constant = -6 - gutter
             sectionsTrailing.constant = -gutter
         }
     }
@@ -124,6 +127,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// Project id → the host the project is on. A host's header and its projects share one hatched card
     /// (`placeCards`).
     var projectHosts: [String: String] = [:]
+    /// The projects with something in them at the last build, whether the list shows them or not (`ProjectsBar`).
+    var busyProjects: Set<String> = []
     var collapsed: Set<String> {
         get { Set(app.uiState.strings("sidebar.collapsed")) }
         set { app.uiState["sidebar.collapsed"] = try? .from(newValue.sorted()) }
@@ -220,38 +225,27 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let card = SidebarCard()
         listCard = card
         followInk(card)
-        // The Add Project button sits above the projects it adds to, where people look for it.
-        let add = NSButton.titlebar(
-            "folder.badge.plus", String(localized: "Add Project"),
-            tip: String(localized: "Add a project: a folder, a clone or one over SSH"))
-        add.target = self
-        add.action = #selector(addMenu(_:))
-        for part in [add, card] as [NSView] {
+        let bar = projectsBar
+        for part in [card, summary] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
         }
-        for part in [scroll, machines] as [NSView] {
+        for part in [bar, scroll, machines] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(part)
         }
-        addTrailing = add.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -6)
-        let addY = add.centerYAnchor.constraint(equalTo: root.topAnchor)
-        track(owner: self) { [app] in
-            TabStrip.height(app.settings)
-        } changed: { band in
-            addY.constant = WindowBar.height + band / 2
-        }
+        summary.light = { [weak self] ids in self?.light(sessions: ids) }
         sectionsTrailing = card.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         NSLayoutConstraint.activate([
-            // The button sits under the traffic lights, in the window's second row, level with the tab strips and the
-            // inspector's panel icons.
-            addY,
-            addTrailing,
-            // The card stands off the window's edge as the editor area's does, and the editor area's own gap is the
-            // one between them.
+            // The card stands off the window's edge as the editor area's does, and starts under the title bar as it
+            // does, so the bar over the list stands level with the inspector's panel headers.
+            card.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height),
             card.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Card.gap), sectionsTrailing,
             card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
-            scroll.topAnchor.constraint(equalTo: card.topAnchor),
+            bar.topAnchor.constraint(equalTo: card.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: bar.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: machines.topAnchor),
@@ -260,7 +254,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             machines.bottomAnchor.constraint(equalTo: card.bottomAnchor)
         ])
         view = root
-        placeSummary(over: card, beside: add)
         placeLocator()
         followModel()
     }

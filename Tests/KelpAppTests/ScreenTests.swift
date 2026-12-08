@@ -298,9 +298,9 @@ extension OneAtATime {
         }
     }
 
-    /// The line over the list says who needs you, what works and what finished, each in words of its own with a width;
-    /// with nobody asking or working it still names the list (on the first run too, so Add Project beside it isn't an
-    /// icon alone in a corner). The capsule goes to who waits, so it counts only them; who works is said beside it.
+    /// The line in the title bar says who needs you, what works and what finished, each in words of its own with a
+    /// width; with nobody asking, working or finished it says nothing. The capsule goes to who waits, so it counts only
+    /// them; who works is said beside it.
     @Test func theLineOverTheListSaysWhoNeedsYouWorksAndFinished() throws {
         func agent(_ w: String, _ status: AgentStatus, title: String = "A") -> Session {
             var s = Session(worktreeId: w, cwd: "/", command: "claude", agent: "claude", status: status, title: title)
@@ -312,8 +312,8 @@ extension OneAtATime {
             ((v as? NSTextField).map { [$0] } ?? []) + v.subviews.filter { !$0.isHidden }.flatMap(fields)
         }
         let cases: [(repos: [Repo], worktrees: [Worktree], sessions: [Session], words: [String])] = [
-            ([], [], [], ["Projects"]),
-            ([project], [own("w1")], [agent("w1", .idle, title: "Old chat")], ["Projects"]),
+            ([], [], [], []),
+            ([project], [own("w1")], [agent("w1", .idle, title: "Old chat")], []),
             (
                 [project], [workspace("w1", "a"), workspace("w2", "b")], [agent("w1", .working), agent("w2", .done)],
                 ["1 working", "1 done"]
@@ -326,9 +326,10 @@ extension OneAtATime {
         for c in cases {
             try withSidebar(repos: c.repos, worktrees: c.worktrees, sessions: c.sessions) { vc, o in
                 if c.repos.isEmpty { #expect(o.numberOfRows == 0) }
+                let line = inTitleBar(vc)
+                vc.view.frame.size.width = 400   // room for every count: a narrow one drops the quieter (below)
                 vc.view.layoutSubtreeIfNeeded()
-                let line = try #require(vc.view.subviews.compactMap { $0 as? AgentSummary }.first)
-                #expect(!line.isHidden)
+                #expect(fields(line).filter { !$0.isHiddenOrHasHiddenAncestor }.isEmpty == c.words.isEmpty)
                 for words in c.words {
                     let field = fields(vc.view).first { !$0.isHidden && $0.stringValue.hasPrefix(words) }
                     #expect(field.map { $0.frame.width > 0 } == true, "\(words) in \(c.sessions.map(\.status))")
@@ -350,7 +351,7 @@ extension OneAtATime {
         let sessions = [agent("w1", .waiting), agent("w2", .working), agent("w3", .done)]
         try withSidebar(repos: [project], worktrees: (1...3).map { workspace("w\($0)", "b\($0)") }, sessions: sessions)
         { vc, _ in
-            let line = try #require(vc.view.subviews.compactMap { $0 as? AgentSummary }.first)
+            let line = inTitleBar(vc)
             vc.view.frame.size.width = 200
             vc.view.layoutSubtreeIfNeeded()
             line.layoutSubtreeIfNeeded()
@@ -413,7 +414,7 @@ extension OneAtATime {
         }
         try withSidebar(repos: [project], worktrees: (1...6).map { workspace("w\($0)", "b\($0)") }, sessions: asks) {
             vc, _ in
-            let line = try #require(vc.view.subviews.compactMap { $0 as? AgentSummary }.first)
+            let line = inTitleBar(vc)
             let title = try #require(textFields(line).first { $0.stringValue == "6 need you" })
             let capsule = try #require(title.superview?.superview)
             vc.view.frame.size.width = 60
@@ -435,7 +436,8 @@ extension OneAtATime {
         try withSidebar(
             repos: [project], worktrees: [workspace("w1", "b1"), workspace("w2", "b2")], sessions: [ask, work]
         ) { vc, _ in
-            let line = try #require(vc.view.subviews.compactMap { $0 as? AgentSummary }.first)
+            let line = inTitleBar(vc)
+            vc.view.frame.size.width = 400
             vc.view.layoutSubtreeIfNeeded()
             #expect(textFields(line).contains { $0.stringValue.hasSuffix("1 working") })
             vc.view.frame.size.width = 120
@@ -443,6 +445,18 @@ extension OneAtATime {
             line.layoutSubtreeIfNeeded()
             #expect(textFields(line).contains { $0.stringValue == "1 need you" })
         }
+    }
+
+    /// The line where the window puts it, in the title bar over the list: after the traffic lights, short of the
+    /// sidebar's toggle.
+    @MainActor private func inTitleBar(_ vc: SidebarController) -> AgentSummary {
+        let line = vc.summary
+        NSLayoutConstraint.activate([
+            line.topAnchor.constraint(equalTo: vc.view.topAnchor),
+            line.leadingAnchor.constraint(equalTo: vc.view.leadingAnchor, constant: 80),
+            line.trailingAnchor.constraint(equalTo: vc.view.trailingAnchor, constant: -30)
+        ])
+        return line
     }
 
     @MainActor private func textFields(_ v: NSView) -> [NSTextField] {
@@ -466,6 +480,9 @@ extension OneAtATime {
         // w4 is archived: the daemon doesn't list it, its agent stays in the session list.
         try withSidebar(repos: [project], worktrees: (1...3).map { workspace("w\($0)", "b\($0)") }, sessions: sessions)
         { vc, o in
+            _ = inTitleBar(vc)
+            vc.view.frame.size.width = 400
+            vc.view.layoutSubtreeIfNeeded()
             #expect(texts(vc.view).contains("1 need you"))   // the question: finished reports nobody has read ask for nothing; nor the archived one's
             #expect(texts(vc.view).contains("2 done"))   // beside it in grey, those two and not the archived one
             let listed: [String] = rows(of: o).flatMap { $0 }

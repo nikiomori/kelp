@@ -3,12 +3,11 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// The row above the projects, beside Add Project. The count of agents that need you is a glass capsule, and a click
-/// on it goes to the next one, as ⇧⌘U does. Beside it, each other count is a button of its own (`SummarySegment`):
-/// working, at a limit, quiet, done. A click on a count goes to the next chat it counts. Resting the pointer on a count
-/// shows its chats (`SummaryCard`) and lights their rows in the list. A chat that just finished or hit its limit is
-/// named in its count for a few seconds. With nothing to count (or no project yet), the row shows the name of the list
-/// under it. The row keeps its place whatever it says, so nothing in the list moves.
+/// The title bar over the list, after the traffic lights. The count of agents that need you is a glass capsule, and a
+/// click on it goes to the next one, as ⇧⌘U does. Beside it, each other count is a button of its own
+/// (`SummarySegment`): working, at a limit, quiet, done. A click on a count goes to the next chat it counts. Resting
+/// the pointer on a count shows its chats (`SummaryCard`) and lights their rows in the list. A chat that just finished
+/// or hit its limit is named in its count for a few seconds. With nothing to count, it shows nothing.
 @MainActor
 final class AgentSummary: NSView {
     private let capsule = Pressable()
@@ -21,8 +20,6 @@ final class AgentSummary: NSView {
     private let sheen = NSView()
     private let mark = StatusMark(.row)
     private let title = NSTextField(labelWithString: "")
-    /// The list's name, shown when nothing else is in the row.
-    private let heading = NSTextField(labelWithString: String(localized: "Projects"))
     private let segments = SummaryKind.allCases.map { SummarySegment($0) }
     private let row = NSStackView()
     private let card: SummaryCard
@@ -70,13 +67,12 @@ final class AgentSummary: NSView {
         capsule.press = { [weak self] in self?.app.workbench.showNextNeedingAttention() }
         capsule.setAccessibilityElement(true)
         capsule.setAccessibilityRole(.button)
-        heading.textColor = .secondaryLabelColor
         for segment in segments {
             segment.press = { [weak self, kind = segment.kind] in self?.pressed(kind) }
             segment.hover = { [weak self, weak segment] on in if let segment { self?.pointer(on, segment) } }
         }
         card.changed = { [weak self] in self?.relight() }
-        for view in [capsule, heading] + segments as [NSView] { row.addArrangedSubview(view) }
+        for view in [capsule] + segments as [NSView] { row.addArrangedSubview(view) }
         row.spacing = Metrics.lineGap
         row.setCustomSpacing(Metrics.gap, after: capsule)
         row.detachesHiddenViews = true
@@ -87,7 +83,7 @@ final class AgentSummary: NSView {
         NSLayoutConstraint.activate([
             height,
             row.leadingAnchor.constraint(equalTo: leadingAnchor), row.centerYAnchor.constraint(equalTo: centerYAnchor),
-            // The row stops a gap short of Add Project.
+            // The row stops a gap short of the sidebar's toggle.
             row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.gap),
             capsuleHeight,
             content.centerYAnchor.constraint(equalTo: capsule.centerYAnchor),
@@ -102,7 +98,6 @@ final class AgentSummary: NSView {
             height.constant = TextSize.of(Self.height)
             capsuleHeight.constant = TextSize.of(Self.height)
             title.font = .ui(TextSize.row, weight: .medium)   // 12 has no semibold on the scale
-            heading.font = .ui(TextSize.caption, weight: .semibold)
             segments.forEach { $0.restyle() }
             needsLayout = true
         }
@@ -129,7 +124,7 @@ final class AgentSummary: NSView {
     /// Lays out the row and drops what doesn't fit, in steps: first the time, then the words (a count keeps its
     /// number), then whole counts, starting with those that ask for nothing (`SummaryKind.dropOrder`). The counts for
     /// who needs you and who is working always stay. While a count names a chat, the other counts show only as numbers
-    /// beside it. Everything stays a gap short of Add Project.
+    /// beside it. Everything stays a gap short of the sidebar's toggle.
     override func layout() {
         super.layout()
         let inRow = !capsule.isHidden   // also while it fades out
@@ -177,23 +172,18 @@ final class AgentSummary: NSView {
         }
     }
 
-    /// Sets the heading and the row's inset for whether the capsule is in the row (also while it fades out). What
-    /// stood at `places` (`rowPlaces`) slides from there as the capsule comes or goes, not jumping by its width.
+    /// Lays the row out again as the capsule comes or goes (also while it fades out). What stood at `places`
+    /// (`rowPlaces`) slides from there, not jumping by the capsule's width.
     private func placeRow(sliding places: [(NSView, NSPoint)] = []) {
-        let any = SummaryKind.allCases.contains { !counts[$0].isEmpty }, inRow = !capsule.isHidden
-        heading.isHidden = inRow || any
-        // When the counts are alone in the row, their words line up with the icons' column (a count's mark has its
-        // own padding). Beside the capsule, they stand a step from it.
-        row.edgeInsets.left = inRow ? 0 : any ? Metrics.gapWide - Metrics.gap : Metrics.gapWide
         needsLayout = true
         guard !places.isEmpty, window != nil else { return }
         layoutSubtreeIfNeeded()
         for (view, place) in places where !view.isHidden { view.slide(from: place, duration: Motion.base) }
     }
 
-    /// Where the heading and the counts on show stand now, for `placeRow` after the capsule comes or goes.
+    /// Where the counts on show stand now, for `placeRow` after the capsule comes or goes.
     private func rowPlaces() -> [(NSView, NSPoint)] {
-        ([heading] + segments as [NSView]).filter { !$0.isHidden }.map { ($0, $0.placeInWindow) }
+        (segments as [NSView]).filter { !$0.isHidden }.map { ($0, $0.placeInWindow) }
     }
 
     func update() {
