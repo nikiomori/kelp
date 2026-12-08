@@ -22,7 +22,7 @@ extension SidebarController {
     }
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         switch (item as? Node)?.kind {
-        case .parked?, .files?: return false   // a click on the row of open files folds or opens it (`clicked`)
+        case .parked?, .files?, .older?: return false   // a click on a row that folds folds or opens it (`clicked`)
         default: break
         }
         return !Self.isHeader(item) || (item as? Node)?.workspace != nil
@@ -261,7 +261,7 @@ extension SidebarController {
             }
         case .host(let host): app.workbench.openServer(host)
         case .file(let id, let uri): app.workbench.open(uri, workspace: id)
-        case .parked, .files: break
+        case .parked, .files, .older: break
         }
     }
 }

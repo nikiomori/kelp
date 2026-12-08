@@ -33,6 +33,8 @@ extension SidebarController {
         tree.foldedProjects = Set(collapsed.filter { $0.hasPrefix("p:") }.map { String($0.dropFirst(2)) })
         tree.withTabs = Self.madeWithTabs(app)
         tree.openFiles = Self.openFiles(app)
+        tree.recent = recentProjects
+        tree.olderOpen = olderOpen
         func node(_ item: SidebarItem) -> Node {
             let built = Node(item.kind)
             built.children = item.children.map(node)
@@ -40,6 +42,7 @@ extension SidebarController {
             built.under = item.under
             built.branch = item.branch
             built.hidden = item.hidden
+            built.older = item.older
             return built
         }
         return tree.build().map(node)
@@ -67,7 +70,8 @@ extension SidebarController {
                 let marks = [
                     node.workspace.map { "=" + $0 }, node.under.map { "<" + $0 }, node.branch.map { "^" + $0 }
                 ]
-                let shape = node.key + marks.compactMap { $0 }.joined() + node.hidden.map { "~" + $0 }.joined()
+                let shape =
+                    node.key + marks.compactMap { $0 }.joined() + (node.hidden + node.older).map { "~" + $0 }.joined()
                 return [shape] + flat(node.children)
             }
         }

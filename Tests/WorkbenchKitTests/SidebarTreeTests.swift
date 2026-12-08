@@ -225,3 +225,34 @@ func aScreensOpenFilesFollowItsChats(screens: [String], files: [String: [String]
     }
     #expect(keys(t.build()[0]) == rows)
 }
+
+/// With Recent, a project of this Mac with nothing in it that wasn't opened lately folds into the "older" row, after
+/// the rest and before No Project; open, that row lists them after it. A busy project, a server's, No Project and a
+/// recent one keep their rows. nil (All) lists every project.
+@Test(
+    arguments: [
+        (nil, false, ["r1", "r2", "r3", "box", "r4", "r5"], [String]()),
+        (["r2"], false, ["r1", "r2", "box", "r4", "older", "r5"], ["r3"]),
+        (["r2"], true, ["r1", "r2", "box", "r4", "older", "r3", "r5"], ["r3"]),
+        ([], false, ["r1", "box", "r4", "older", "r5"], ["r2", "r3"])
+    ] as [(Set<String>?, Bool, [String], [String])])
+func recentFoldsTheQuietProjectsNotOpenedLately(recent: Set<String>?, open: Bool, rows: [String], folded: [String]) {
+    let repos = ["r1", "r2", "r3", "r4", "r5"].map { Repo(id: $0, name: $0, path: "/" + $0) }
+    var t = SidebarTree(projects: repos, workspaces: [], sessions: [agent("a1", in: "r1", .working)])
+    t.workspaces = repos.map { Worktree(id: $0.id, repoId: $0.id, branch: "main", path: $0.path) }
+    t.pinnedLast = "r5"
+    t.hosts = ["r4": "box"]
+    t.recent = recent
+    t.olderOpen = open
+    let out = t.build()
+    #expect(
+        out.map { item -> String in
+            switch item.kind {
+            case .project(let id): id
+            case .host(let host): host
+            case .older: "older"
+            default: "?"
+            }
+        } == rows)
+    #expect((out.first { $0.kind == .older }?.older ?? []) == folded)
+}

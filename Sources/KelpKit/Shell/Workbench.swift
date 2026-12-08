@@ -58,6 +58,7 @@ package final class Workbench {
         guard let id = page ?? workspaceId else { return }
         app.uiState["workbench.recentWorkspaces"] = .array(
             ([id] + recentWorkspaces.filter { $0 != id }).prefix(50).map(JSONValue.string))
+        if let project = app.worktree(id)?.repoId { ProjectsOpened(app).note(project) }
     }
     /// A page that is a place of its own, such as a server's page ("host:<name>"). It fills the editor area, with no
     /// tabs, until a workspace is shown again. `workspaceId` stays the workspace the page was shown over.

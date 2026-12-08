@@ -61,7 +61,7 @@ extension SidebarController {
             return SidebarCell.groupIcon(onBranch: worktree.path != app.repo(worktree.repoId)?.path, own: own)
         case .agent(let id): return app.session(id).flatMap { app.catalog.icon($0.agent, size: AgentFace.side) }
         case .file: return .symbol("doc")
-        case .host, .parked, .files: return nil
+        case .host, .parked, .files, .older: return nil
         }
     }
 
@@ -72,7 +72,7 @@ extension SidebarController {
         case .agent(let id): app.session(id).map(app.catalog.displayName) ?? ""
         case .host(let host): host
         case .file(_, let uri): SidebarCell.fileName(uri)
-        case .parked, .files: ""
+        case .parked, .files, .older: ""
         }
     }
 }
