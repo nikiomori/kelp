@@ -164,3 +164,20 @@ package final class Watched {
     }
     isolated deinit { if let key { app.unwatch(topic, key) } }
 }
+
+/// Watches a set of keys of a topic, such as every folder a list shows. Setting `keys` watches the new ones and stops
+/// watching the ones gone.
+@MainActor
+package final class WatchedSet {
+    let topic: WatchTopic, app: AppModel
+    package var keys: Set<String> = [] {
+        didSet {
+            for key in keys.subtracting(oldValue) { app.watch(topic, key) }
+            for key in oldValue.subtracting(keys) { app.unwatch(topic, key) }
+        }
+    }
+    package init(_ topic: WatchTopic, in app: AppModel) {
+        self.topic = topic
+        self.app = app
+    }
+}
