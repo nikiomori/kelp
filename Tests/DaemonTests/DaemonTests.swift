@@ -306,8 +306,11 @@ final class NoteBox: @unchecked Sendable {
     #expect(FileManager.default.fileExists(atPath: wt.path + "/.env.secret"))   // .worktreeinclude
     #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: wt.path + "/node_modules")) != nil)   // shared
     _ = try await c.call("session.attach", .obj(["id": .string(s.id)]))
-    #expect(try await waitFor(15) { box.output(s.id).contains("TRUST-OK") })   // auto-answer
-    #expect(try await waitFor(15) { box.output(s.id).contains("GOT:Add a dark mode toggle") })   // launch prompt
+    // What the agent printed goes with a wait that ran out: a TSan run once had TRUST-OK and no prompt after 60 s.
+    let answered = try await waitFor(15) { box.output(s.id).contains("TRUST-OK") }   // auto-answer
+    #expect(answered, "\(box.output(s.id))")
+    let prompted = try await waitFor(15) { box.output(s.id).contains("GOT:Add a dark mode toggle") }   // launch prompt
+    #expect(prompted, "\(box.output(s.id))")
     #expect(
         try await waitFor(10) {
             (try await c.call("session.list", as: [Session].self)).first { $0.id == s.id }?.title.isEmpty == false
