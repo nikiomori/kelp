@@ -32,7 +32,7 @@ extension LiveSession {
     func readShell(_ text: String, _ chunk: Data, _ st: inout State) -> Bool {
         let shell = pty.pid
         let marked = st.readMarks(text, chunk)
-        let resumed = st.readResume(text, chunk, owns: { Self.runs($0, in: shell) }, folder: Self.folder)
+        let resumed = st.readResume(text, chunk, owns: { Self.runs($0, in: shell) }, folder: PTY.folder(of:))
         return marked || resumed
     }
 
@@ -40,16 +40,5 @@ extension LiveSession {
     /// multiplexer), nor one run as someone else.
     static func runs(_ pid: pid_t, in shell: pid_t) -> Bool {
         Subprocess.parent(pid) == shell && Subprocess.owner(pid) == getuid()
-    }
-
-    /// The folder a process of the user's works in now, or nil.
-    static func folder(_ pid: pid_t) -> String? {
-        var info = proc_vnodepathinfo()
-        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
-        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) {
-            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
-        }
-        return path.isEmpty ? nil : path
     }
 }
