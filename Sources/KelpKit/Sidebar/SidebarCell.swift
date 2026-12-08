@@ -118,6 +118,8 @@ final class SidebarCell: NSTableCellView {
     /// agents do while it is folded, and the fold button.
     /// On a heading's row, it shows the branch of the heading's folder, when that folder has code of its own.
     let detail = NSTextField(labelWithString: "")
+    /// On the row of a screen's open files, the chevron after the count, which says whether they show.
+    let chevron = NSImageView()
     /// On an empty group's row, the hourglass that counts down the last of its time (`showCountdown`).
     let hourglass = NSImageView()
     /// The hourglass symbol on show, so the sand runs out once, when it changes.
@@ -199,6 +201,8 @@ final class SidebarCell: NSTableCellView {
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
             layout(row: [slot, title, muted, chip, family, markButton, changes, pr, ci, trailing])
             addAsk()
+        case .files: layoutFiles()
+        case .file: layoutFile()
         case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -236,7 +240,7 @@ final class SidebarCell: NSTableCellView {
         return super.hitTest(point)
     }
 
-    private func layout(row: [NSView]) {
+    func layout(row: [NSView]) {
         let rowStack = NSStackView(views: row)
         rowStack.spacing = Metrics.gap
         rowStack.alignment = .centerY
@@ -363,6 +367,8 @@ final class SidebarCell: NSTableCellView {
             toolTip = nil
             showAsk(session)
             speak(session)
+        case .files: showFiles()
+        case .file(let id, let uri): showFile(uri, on: id)
         case .host, .parked: break
         }
     }

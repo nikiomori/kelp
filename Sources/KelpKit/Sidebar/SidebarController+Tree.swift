@@ -32,6 +32,7 @@ extension SidebarController {
         tree.folded = Set(collapsed.filter { $0.hasPrefix("h:") }.map { String($0.dropFirst(2)) })
         tree.foldedProjects = Set(collapsed.filter { $0.hasPrefix("p:") }.map { String($0.dropFirst(2)) })
         tree.withTabs = Self.madeWithTabs(app)
+        tree.openFiles = Self.openFiles(app)
         func node(_ item: SidebarItem) -> Node {
             let built = Node(item.kind)
             built.children = item.children.map(node)
@@ -94,10 +95,14 @@ extension SidebarController {
         closeUp(after: before, rows: places, cards: cardFrames)
     }
 
-    /// Expands a project and the workspaces in it that weren't folded (their children wait until the project opens).
+    /// Expands a project and the workspaces in it that weren't folded (their children wait until the project opens),
+    /// and the rows of open files that were opened.
     func expand(_ node: Node) {
         outline.expandItem(node)
-        for child in node.children where !collapsed.contains(child.key) { outline.expandItem(child) }
+        for child in node.children where !child.children.isEmpty {
+            if case .files = child.kind, !filesOpen.contains(child.key) { continue }
+            if !collapsed.contains(child.key) { expand(child) }
+        }
     }
 
     /// Selects the row of what's on screen: the agent whose tab has focus, or else its workspace. When several rows are
@@ -127,7 +132,8 @@ extension SidebarController {
             TabURI.scheme(tab) == "session"
             ? workspace.children.first { $0.kind == .agent(on) || $0.kind == .agent(parent) } : nil
         let row =
-            agent.map { outline.row(forItem: $0) }.flatMap { $0 >= 0 ? $0 : nil } ?? outline.row(forItem: workspace)
+            agent.map { outline.row(forItem: $0) }.flatMap { $0 >= 0 ? $0 : nil }
+            ?? (TabURI.scheme(tab) == "file" ? fileRow(tab, on: id) : nil) ?? outline.row(forItem: workspace)
         guard row >= 0 else { return }
         if outline.selectedRow != row {
             syncing = true
@@ -135,6 +141,14 @@ extension SidebarController {
             syncing = false
         }
         keepOpenInView()
+    }
+
+    /// The row of the file `uri` open on screen `id`: its own row, or the row of open files that folds it away.
+    private func fileRow(_ uri: String, on id: String) -> Int? {
+        guard let files = node("o:" + id) else { return nil }
+        let own = node("f:" + id + "|" + uri).map { outline.row(forItem: $0) } ?? -1
+        let row = own >= 0 && !isCollapsed(files) ? own : outline.row(forItem: files)
+        return row >= 0 ? row : nil
     }
 
     /// Closes a server's page when its last project goes, and goes back to the workspace behind it.

@@ -39,6 +39,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             case .agent(let id): "a:" + id
             case .host(let host): "h:" + host
             case .parked: "parked"
+            case .files(let id): "o:" + id
+            case .file(let id, let uri): "f:" + id + "|" + uri
             }
         }
         /// The item whose card the row shows. A project with its own screen stands for that screen.
@@ -124,10 +126,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         set { app.uiState["sidebar.collapsed"] = try? .from(newValue.sorted()) }
     }
     var syncing = false
-    /// The groups chats made that have tabs open: they keep a row (`SidebarTree.withTabs`).
-    static func madeWithTabs(_ app: AppModel) -> Set<String> {
-        Set(app.worktrees.filter { $0.madeBy != nil && !app.workbench.layouts[$0.id].allTabs.isEmpty }.map(\.id))
-    }
     /// The workspace whose project syncSelection last opened (or found open).
     var revealed: String?
     /// The workspace or project (`project`) whose name is being edited in its row.
@@ -181,6 +179,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.dataSource = self
         outline.delegate = self
         outline.target = self
+        outline.action = #selector(clicked)
         outline.doubleAction = #selector(doubleClicked)
         outline.registerForDraggedTypes([.fileURL, Self.rowType])   // a Finder folder becomes a project; rows reorder
         outline.springs = { [weak self] in self?.agent(atRow: $0) != nil }   // a file held over an agent opens it
@@ -291,6 +290,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.refresh()
         }
         followProfile()
+        followFiles()
         // A cell sets most of its fonts when it is made, so a new Text size makes the cells again.
         track(owner: self, now: false) { [app] in
             app.themes.chromeText
