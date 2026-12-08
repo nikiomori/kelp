@@ -91,7 +91,7 @@ extension SidebarCell {
             node.children.contains { $0.kind == .workspace(node.workspace ?? "") } ? nil : app.gitFolder(project: id)
         case .workspace(let id): if isOwnScreen { app.worktree(id) } else { app.gitFolder(workspace: id) }
         case .agent: app.gitPlace(node.branch)
-        case .host, .parked: nil
+        case .host, .parked, .files, .file: nil
         }
     }
     /// On a chat's row, the changes open on the chat's screen: its branch has no row, so a screen of its own would

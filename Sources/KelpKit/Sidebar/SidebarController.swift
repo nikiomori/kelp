@@ -39,6 +39,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             case .agent(let id): "a:" + id
             case .host(let host): "h:" + host
             case .parked: "parked"
+            case .files(let id): "o:" + id
+            case .file(let id, let uri): "f:" + id + "|" + uri
             }
         }
         /// The item whose card the row shows. A project with its own screen stands for that screen.
@@ -128,6 +130,18 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     static func madeWithTabs(_ app: AppModel) -> Set<String> {
         Set(app.worktrees.filter { $0.madeBy != nil && !app.workbench.layouts[$0.id].allTabs.isEmpty }.map(\.id))
     }
+    /// The files open in tabs on each screen, by the screen's id (`SidebarTree.openFiles`).
+    static func openFiles(_ app: AppModel) -> [String: [String]] {
+        app.worktrees.reduce(into: [:]) { files, worktree in
+            let uris = app.workbench.layouts[worktree.id].allTabs.map(\.uri).filter { TabURI.scheme($0) == "file" }
+            if !uris.isEmpty { files[worktree.id] = uris }
+        }
+    }
+    /// The rows of open files that are open, by the key of their screen's files row. They start folded.
+    var filesOpen: Set<String> {
+        get { Set(app.uiState.strings("sidebar.filesOpen")) }
+        set { app.uiState["sidebar.filesOpen"] = try? .from(newValue.sorted()) }
+    }
     /// The workspace whose project syncSelection last opened (or found open).
     var revealed: String?
     /// The workspace or project (`project`) whose name is being edited in its row.
@@ -181,6 +195,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.dataSource = self
         outline.delegate = self
         outline.target = self
+        outline.action = #selector(clicked)
         outline.doubleAction = #selector(doubleClicked)
         outline.registerForDraggedTypes([.fileURL, Self.rowType])   // a Finder folder becomes a project; rows reorder
         outline.springs = { [weak self] in self?.agent(atRow: $0) != nil }   // a file held over an agent opens it
@@ -286,7 +301,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             Values(
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
-                Self.madeWithTabs(app), app.arrangement.projectProfiles, app.arrangement.profiles.map(\.id))
+                Self.madeWithTabs(app), Self.openFiles(app), app.arrangement.projectProfiles,
+                app.arrangement.profiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()
         }
@@ -315,7 +331,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             Values(
                 app.gitState.stats, app.gitFolders.sorted().map { app.gitState.branch($0) },
                 app.settings[SettingKeys.gitBadges],
-                [SettingKeys.rowHeight, SettingKeys.agentDetail].map { app.settings[$0] })
+                [SettingKeys.rowHeight, SettingKeys.agentDetail].map { app.settings[$0] },
+                // a file's row: its unsaved dot and its git letter
+                app.workbench.editedFiles.map(\.uri),
+                Self.openFiles(app).keys.sorted().map { app.latest(GitEvent.self, app.gitKey($0))?.changes })
         } changed: { [weak self] _ in
             self?.updateVisibleCells()
         }

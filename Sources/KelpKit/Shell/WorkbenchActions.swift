@@ -252,6 +252,13 @@ extension Workbench {
         area.closeTab(tab.id, remember: remember)
     }
 
+    /// Closes the tab of `uri` on screen `id`, where that screen is, without bringing it on screen. A screen not
+    /// loaded since launch is shown first, because its tabs are made only then.
+    package func closeTab(uri: String, workspace id: String) {
+        guard let area = window?.editors.area(id) ?? area(id), let tab = area.layout.tab(uri: uri) else { return }
+        area.closeTab(tab.id, remember: true)
+    }
+
     /// Takes a tab off the screen without closing what it shows: a run hidden in the Run menu keeps running.
     package func hideTab(uri: String) {
         guard let area = window?.editors.current, area.layout.tab(uri: uri) != nil,

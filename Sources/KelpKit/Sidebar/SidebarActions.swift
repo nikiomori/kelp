@@ -10,7 +10,7 @@ extension SidebarController.Node {
         switch kind {
         case .project(let id): [id] + (workspace.map { [$0] } ?? [])
         case .workspace(let id), .agent(let id): [id]
-        case .host, .parked: []
+        case .host, .parked, .files, .file: []
         }
     }
 }
@@ -236,7 +236,7 @@ extension SidebarController {
         case .host:
             builtinItems(menu, node.kind)
             menu.addChoiceMenu(SettingKeys.serverLook, app, title: String(localized: "Servers"))
-        case .parked: break
+        case .parked, .files, .file: break
         }
     }
 
