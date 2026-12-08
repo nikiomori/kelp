@@ -245,3 +245,14 @@ extension NSObject {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: selector, name: name, object: nil)
     }
 }
+
+extension CATransaction {
+    /// Runs `body` with implicit actions off, so the layers it changes take their new values at once rather than
+    /// easing there over a bare layer's 0.25 s.
+    public static func still(_ body: () -> Void) {
+        begin()
+        setDisableActions(true)
+        body()
+        commit()
+    }
+}

@@ -48,10 +48,9 @@ extension SidebarController {
     }
 
     private static func folders(_ info: NSDraggingInfo) -> [String] {
-        let urls =
-            info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            as? [URL] ?? []
-        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }.map(\.path)
+        info.draggingPasteboard.fileURLs.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }.map(\.path)
     }
     /// The agent on row `row`, whose row a held file opens (`SidebarOutline.springs`).
     func agent(atRow row: Int) -> String? {

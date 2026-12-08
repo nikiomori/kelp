@@ -169,10 +169,7 @@ final class ActivityController: NSViewController, NSTableViewDataSource, NSTable
         icon.widthAnchor.constraint(equalToConstant: Metrics.appIcon).isActive = true
         cell.stop = stop
         // A row drawn again every two seconds under a still pointer keeps its Stop showing.
-        let under = table.rowView(atRow: row, makeIfNecessary: false).flatMap { view in
-            view.window.map { view.bounds.contains(view.convert($0.mouseLocationOutsideOfEventStream, from: nil)) }
-        }
-        cell.setHover(under ?? false)
+        cell.setHover(table.rowView(atRow: row, makeIfNecessary: false)?.pointerInside ?? false)
         return cell
     }
 

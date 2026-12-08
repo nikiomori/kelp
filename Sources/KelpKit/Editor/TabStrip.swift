@@ -358,16 +358,15 @@ final class TabStrip: NSView {
             return
         }
         let fade = 20 / max(scroll.bounds.width, 40)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        edgeMask.frame = scroll.bounds
-        edgeMask.colors = [
-            cutLeft ? NSColor.clear.cgColor : NSColor.black.cgColor, NSColor.black.cgColor, NSColor.black.cgColor,
-            cutRight ? NSColor.clear.cgColor : NSColor.black.cgColor
-        ]
-        edgeMask.locations = [0, NSNumber(value: fade), NSNumber(value: 1 - fade), 1]
-        scroll.layer?.mask = edgeMask
-        CATransaction.commit()
+        CATransaction.still {
+            edgeMask.frame = scroll.bounds
+            edgeMask.colors = [
+                cutLeft ? NSColor.clear.cgColor : NSColor.black.cgColor, NSColor.black.cgColor, NSColor.black.cgColor,
+                cutRight ? NSColor.clear.cgColor : NSColor.black.cgColor
+            ]
+            edgeMask.locations = [0, NSNumber(value: fade), NSNumber(value: 1 - fade), 1]
+            scroll.layer?.mask = edgeMask
+        }
     }
 
     /// Keeps the selected tab in view when the strip is scrolled or squeezed.

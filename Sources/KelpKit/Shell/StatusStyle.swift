@@ -218,17 +218,16 @@ package final class StatusMark: NSView {
             }
             ring.anchorPoint = CGPoint(x: 0.5, y: 0.5)
             ring.position = CGPoint(x: size / 2, y: size / 2)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)   // a layer of its own would ease over 0.25 s
-            // Round dots, each a zero-length dash drawn by its round caps. The line is wider than the arc's, so the dots
-            // weigh as much as the arc. Eight, and five on a small mark (a logo's corner), where eight ran together
-            // into a grey smudge.
-            let dots = role == .corner ? 5.0 : 8.0
-            ring.lineDashPattern =
-                dotted ? [0, NSNumber(value: Double.pi * (size - 3) / dots)] : dashed ? [2, 2.4] : nil
-            ring.lineWidth = dotted ? 2 : 1.5
-            ring.strokeEnd = dotted || dashed ? 1 : 0.75
-            CATransaction.commit()
+            CATransaction.still {   // a layer of its own would ease over 0.25 s
+                // Round dots, each a zero-length dash drawn by its round caps. The line is wider than the arc's, so the
+                // dots weigh as much as the arc. Eight, and five on a small mark (a logo's corner), where eight ran
+                // together into a grey smudge.
+                let dots = role == .corner ? 5.0 : 8.0
+                ring.lineDashPattern =
+                    dotted ? [0, NSNumber(value: Double.pi * (size - 3) / dots)] : dashed ? [2, 2.4] : nil
+                ring.lineWidth = dotted ? 2 : 1.5
+                ring.strokeEnd = dotted || dashed ? 1 : 0.75
+            }
             guard !still else { return }
             let spin = CABasicAnimation(keyPath: "transform.rotation.z")
             spin.fromValue = 0

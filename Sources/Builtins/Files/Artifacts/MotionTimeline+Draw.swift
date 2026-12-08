@@ -43,10 +43,9 @@ extension MotionTimeline {
     }
 
     func text(_ string: String, at point: NSPoint, font: NSFont, color: NSColor, width: CGFloat) {
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingTail
         let made = NSAttributedString(
-            string: string, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+            string: string,
+            attributes: [.font: font, .foregroundColor: color, .paragraphStyle: NSParagraphStyle.truncatingTail])
         let height = made.size().height
         made.draw(in: NSRect(x: point.x, y: point.y - height / 2, width: width, height: height))
     }

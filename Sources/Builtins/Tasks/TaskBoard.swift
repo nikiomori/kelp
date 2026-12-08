@@ -180,15 +180,14 @@ private final class TaskCard: ChoiceCard {
         outside.addPath(shape, transform: CGAffineTransform(translationX: reach, y: reach))
         mask.path = outside
         mask.fillRule = .evenOdd
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        glow.frame = bounds
-        glow.shadowPath = shape
-        glow.shadowOffset = .zero
-        glow.shadowRadius = Metrics.gap
-        glow.shadowOpacity = 1
-        glow.mask = mask
-        CATransaction.commit()
+        CATransaction.still {
+            glow.frame = bounds
+            glow.shadowPath = shape
+            glow.shadowOffset = .zero
+            glow.shadowRadius = Metrics.gap
+            glow.shadowOpacity = 1
+            glow.mask = mask
+        }
         showGlow()
     }
     override func viewDidChangeEffectiveAppearance() {

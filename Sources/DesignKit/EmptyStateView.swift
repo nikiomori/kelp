@@ -32,18 +32,8 @@ public final class EmptyStateView: NSView {
         stack.orientation = .vertical
         stack.spacing = Metrics.gapWide
         stack.setCustomSpacing(Metrics.gap, after: title)   // a title and its line read as one
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        // The block is lifted over the middle while there's room; in a short area it slides down rather than past the
-        // top.
-        let lifted = stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -Metrics.emptyLift)
-        lifted.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor), lifted,
-            stack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Metrics.inset - 8),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Metrics.inset)
-        ])
-        for label in [title, text, fix] {
+        centerLifted(stack)
+        for label in [stack, title, text, fix] {
             label.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Metrics.inset - 8).isActive =
                 true
         }
@@ -113,5 +103,20 @@ public final class EmptyStateView: NSView {
     override public func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
+    }
+}
+
+extension NSView {
+    /// Adds `block` in the middle, lifted over it by `Metrics.emptyLift` while there's room; in a short area it slides
+    /// down rather than past the top.
+    func centerLifted(_ block: NSView) {
+        block.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(block)
+        let lifted = block.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -Metrics.emptyLift)
+        lifted.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            block.centerXAnchor.constraint(equalTo: centerXAnchor), lifted,
+            block.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Metrics.inset)
+        ])
     }
 }

@@ -360,3 +360,20 @@ func aGroupCardRestsAndNeverHovers(hairline: Bool) {
     await withCheckedContinuation { done in height.slide(to: 24, in: view) { done.resume() } }
     #expect(height.constant == 24)
 }
+
+/// A row asks again where the pointer is each time its list scrolls (a scroll under a still pointer sent no exit), and
+/// a view outside a scroll view has nothing to watch.
+@MainActor @Test(arguments: [(inList: true, scrolls: 2, heard: 2), (true, 0, 0), (false, 2, 0)])
+func aListsScrollRechecksTheRowsInIt(inList: Bool, scrolls: Int, heard: Int) {
+    final class Count { var calls = 0 }
+    let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+    scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 500))
+    let row = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+    if inList { scroll.documentView?.addSubview(row) }
+    let count = Count()
+    let watch = row.watchScroll { count.calls += 1 }
+    defer { watch.map(NotificationCenter.default.removeObserver) }
+    for step in 0..<scrolls { scroll.contentView.scroll(to: NSPoint(x: 0, y: 10 * (step + 1))) }
+    #expect((watch != nil) == inList)
+    #expect(count.calls == heard)
+}

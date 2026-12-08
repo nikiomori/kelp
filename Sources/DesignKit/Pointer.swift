@@ -353,9 +353,20 @@ open class PointerControl: NSControl {
 
 extension NSView {
     /// Whether the pointer is over the view now, for a hover that a menu or a hide kept the exit from.
-    var pointerInside: Bool {
+    public var pointerInside: Bool {
         guard let window, !isHiddenOrHasHiddenAncestor else { return false }
         return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    /// Calls `recheck` each time the enclosing scroll view scrolls, for a hover that a scroll under a still pointer
+    /// kept the exit from; nil outside a scroll view. The caller removes the observer it gets.
+    public func watchScroll(_ recheck: @escaping @MainActor () -> Void) -> NSObjectProtocol? {
+        guard let clip = enclosingScrollView?.contentView else { return nil }
+        return NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { recheck() }   // queue: .main
+        }
     }
 }
 

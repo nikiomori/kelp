@@ -124,3 +124,13 @@ extension View {
     /// A line that says there's nothing here or why: 12, secondary.
     public func quietNote() -> some View { font(.ui(TextSize.row)).foregroundStyle(.secondary) }
 }
+
+extension NSParagraphStyle {
+    /// One line cut short with "…". Styled text needs it in the string itself, because it ignores the field's own line
+    /// break mode. Shared by every thread: nothing changes it after it's made.
+    nonisolated(unsafe) public static let truncatingTail: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        return style
+    }()
+}

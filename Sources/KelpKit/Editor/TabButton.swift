@@ -342,8 +342,8 @@ final class TabButton: NSControl, NSDraggingSource {
     /// Updates the hover after the tab moved under, or out from under, a pointer that stayed still, because AppKit only
     /// notices when the pointer next moves.
     func followPointer() {
-        guard let window else { return }
-        hover = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        guard window != nil else { return }
+        hover = pointerInside
     }
     // Held, a tab dips as every control does; let go, it springs back. A drag lifts it first (`mouseDragged`).
     override func mouseDown(with event: NSEvent) {

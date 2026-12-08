@@ -158,18 +158,17 @@ final class PipsView: NSView {
     }
 
     private func addDots() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        while dots.count < pips.count {
-            let dot = CALayer()
-            dot.cornerRadius = Self.side / 2
-            dot.shadowOffset = .zero
-            dot.shadowRadius = 2
-            layer?.addSublayer(dot)
-            dots.append(dot)
+        CATransaction.still {
+            while dots.count < pips.count {
+                let dot = CALayer()
+                dot.cornerRadius = Self.side / 2
+                dot.shadowOffset = .zero
+                dot.shadowRadius = 2
+                layer?.addSublayer(dot)
+                dots.append(dot)
+            }
+            place()   // the count changes the grid, and the dots move without sliding
         }
-        place()   // the count changes the grid, and the dots move without sliding
-        CATransaction.commit()
     }
 
     private func paint(_ dot: CALayer, _ pip: ChildrenBadge.Pip) {

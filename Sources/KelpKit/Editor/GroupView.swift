@@ -148,7 +148,7 @@ final class GroupView: NSView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard sender.draggingPasteboard.string(forType: .kelpTab) != nil else {
-            guard !Workbench.files(sender).isEmpty else { return [] }
+            guard !sender.draggingPasteboard.fileURLs.isEmpty else { return [] }
             showHint(nil)
             return .copy
         }
@@ -169,7 +169,7 @@ final class GroupView: NSView {
         hint.hide()
         showOuterHint?(nil)
         guard let id = sender.draggingPasteboard.string(forType: .kelpTab) else {
-            let files = Workbench.files(sender)
+            let files = sender.draggingPasteboard.fileURLs
             onDropFiles?(files)
             return !files.isEmpty
         }

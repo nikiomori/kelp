@@ -69,12 +69,11 @@ package enum ProjectIcon {
         let corner = shape.height / 2
         let path = CGPath(roundedRect: shape, cornerWidth: corner, cornerHeight: corner, transform: nil)
         let duration = on ? Motion.glowIn : Motion.glowOut
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        glow.shadowColor = color.glow.cgColor
-        glow.shadowOffset = .zero
-        glow.shadowRadius = Metrics.iconGlow
-        CATransaction.commit()
+        CATransaction.still {
+            glow.shadowColor = color.glow.cgColor
+            glow.shadowOffset = .zero
+            glow.shadowRadius = Metrics.iconGlow
+        }
         glow.animate("shadowPath", to: path, duration: duration, timing: .easeInEaseOut)
         glow.animate("shadowOpacity", to: Float(on ? 1 : 0), duration: duration, timing: .easeInEaseOut)
     }

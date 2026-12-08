@@ -84,10 +84,8 @@ final class TaskCell: NSView, Hoverable {
             task.proposed == true
             ? String(localized: "Take the agent’s proposal") : String(localized: "Done (⌥: cancel)")
         let color: NSColor = task.state == .open ? .labelColor : .tertiaryLabelColor
-        let cut = NSMutableParagraphStyle()
-        cut.lineBreakMode = .byTruncatingTail   // the words' own style wins over the field's
         var attributes: [NSAttributedString.Key: Any] = [
-            .foregroundColor: color, .font: NSFont.ui(TextSize.row), .paragraphStyle: cut
+            .foregroundColor: color, .font: NSFont.ui(TextSize.row), .paragraphStyle: NSParagraphStyle.truncatingTail
         ]
         if task.state == .cancelled { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         name.attributedStringValue = NSAttributedString(string: task.title, attributes: attributes)

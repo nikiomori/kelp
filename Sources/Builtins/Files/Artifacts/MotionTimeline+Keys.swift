@@ -1,20 +1,18 @@
 import AppKit
 import DesignKit
+import KelpKit
 
 /// What the timeline takes besides the pointer: ⌫ and ⌘D on the clip clicked last, a clip's menu, and files dropped
 /// from Finder.
 extension MotionTimeline {
     override var acceptsFirstResponder: Bool { true }
 
-    func files(_ sender: NSDraggingInfo) -> [URL] {
-        sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            as? [URL] ?? []
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.fileURLs.isEmpty ? [] : .copy
     }
 
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? [] : .copy }
-
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let urls = files(sender), x = convert(sender.draggingLocation, from: nil).x
+        let urls = sender.draggingPasteboard.fileURLs, x = convert(sender.draggingLocation, from: nil).x
         guard !urls.isEmpty, x >= track.minX else { return false }
         onDropFiles?(urls, min(max(seconds(x), 0), length))
         return true
