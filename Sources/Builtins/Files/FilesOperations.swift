@@ -130,9 +130,7 @@ extension FilesPanel {
     }
     /// ⌘V copies the files copied here or in Finder into the selected folder.
     @objc func paste(_ sender: Any?) {
-        let urls =
-            NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            as? [URL] ?? []
+        let urls = NSPasteboard.general.fileURLs
         guard !urls.isEmpty else {
             NSSound.beep()
             return

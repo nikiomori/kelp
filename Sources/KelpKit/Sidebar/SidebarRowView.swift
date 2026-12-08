@@ -14,7 +14,7 @@ final class SidebarRowView: NSTableRowView {
     var cardInset: CGFloat? { didSet { if cardInset != oldValue { needsDisplay = true } } }
     /// The row's own height, without the room its card's ends take: what the pill stands in. 0 while it isn't known.
     var content: CGFloat = 0 { didSet { if content != oldValue { needsDisplay = true } } }
-    private var keyWatch: [NSObjectProtocol] = []
+    private var keyWatch: ActiveWatch?
     /// True while the pointer is over the row, which then fades in the pill's shape in hover grey before any click.
     private var hovering = false { didSet { if hovering != oldValue { showHover() } } }
     /// The hover pill sits over the card the row draws and under the cell, as a layer so it fades instead of switching.
@@ -68,12 +68,11 @@ final class SidebarRowView: NSTableRowView {
         let pill = pillRect
         let radius = Self.pillRadius(inCard: cardInset != nil)
         let path = NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        hoverLayer.frame = bounds
-        hoverLayer.path = path.cgPath
-        hoverLayer.fillColor = (wash ?? .fillHover).cgColor   // drawing runs in the row's appearance
-        CATransaction.commit()
+        CATransaction.still {
+            hoverLayer.frame = bounds
+            hoverLayer.path = path.cgPath
+            hoverLayer.fillColor = (wash ?? .fillHover).cgColor   // drawing runs in the row's appearance
+        }
     }
     /// The pill of a row that fills `bounds`. In a card (`card` is its inset), the pill is 4 pt inside the card on
     /// every side, as far as from the next pill, and its corners follow the card's (radiusLG − 4). A row on its own
@@ -138,22 +137,14 @@ final class SidebarRowView: NSTableRowView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch) }
-        scrollWatch = nil
-        guard window != nil, let clip = enclosingScrollView?.contentView else {
-            hovering = false
-            return
-        }
-        scrollWatch = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recheckPointer() }   // queue: .main
-        }
+        scrollWatch = window == nil ? nil : watchScroll { [weak self] in self?.recheckPointer() }
+        if scrollWatch == nil { hovering = false }
     }
     /// The row's hover follows the pointer whichever window is key, as its tracking area does (`activeInActiveApp`),
     /// and the cell's "+" and slot follow the row, so only the row under the pointer shows them.
     func recheckPointer() {
-        guard let window else { return }
-        hovering = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        guard window != nil else { return }
+        hovering = pointerInside
         for case let cell as SidebarCell in subviews where cell.hovering != hovering {
             cell.showHoverControls(hovering)
         }
@@ -161,18 +152,9 @@ final class SidebarRowView: NSTableRowView {
     /// The line under the name goes faint while another window is in front.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
-        keyWatch.forEach(NotificationCenter.default.removeObserver)
-        keyWatch =
-            newWindow == nil
-            ? []
-            : [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: newWindow, queue: .main) {
-                    [weak self] _ in
-                    MainActor.assumeIsolated {   // queue: .main
-                        for case let cell as SidebarCell in self?.subviews ?? [] { cell.showUnderline() }
-                    }
-                }
-            }
+        keyWatch = newWindow?.watchActive { [weak self] in
+            for case let cell as SidebarCell in self?.subviews ?? [] { cell.showUnderline() }
+        }
     }
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)

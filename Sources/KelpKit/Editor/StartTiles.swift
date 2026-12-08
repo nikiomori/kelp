@@ -193,12 +193,11 @@ private final class PlanBar: NSView {
         place(moving: false)
     }
     private func place(moving: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)   // a layer of its own would ease these over 0.25 s
-        fill.cornerRadius = bounds.height / 2
-        fill.anchorPoint = .zero
-        fill.position = .zero
-        CATransaction.commit()
+        CATransaction.still {   // a layer of its own would ease these over 0.25 s
+            fill.cornerRadius = bounds.height / 2
+            fill.anchorPoint = .zero
+            fill.position = .zero
+        }
         fill.animate(
             "bounds", to: NSValue(rect: NSRect(x: 0, y: 0, width: bounds.width * used, height: bounds.height)),
             duration: moving ? Motion.base : 0)

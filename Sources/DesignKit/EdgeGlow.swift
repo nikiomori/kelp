@@ -129,12 +129,11 @@ public final class EdgeGlow: NSView {
         // the breathing animation.
         guard bounds.width > 0, bounds.height > 0 else { return }
         let path = Self.frame(around: bounds, radius: min(radius, bounds.height / 2, bounds.width / 2))
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        frameLayer.frame = bounds
-        frameLayer.path = path
-        frameLayer.shadowPath = path
-        CATransaction.commit()
+        CATransaction.still {
+            frameLayer.frame = bounds
+            frameLayer.path = path
+            frameLayer.shadowPath = path
+        }
     }
 
     /// A band just outside `rect`. Its rounded inner edge is wound against the outer one (mirrored), so the hole stays

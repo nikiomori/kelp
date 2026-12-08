@@ -51,14 +51,7 @@ public final class LoadingView: NSView {
         let stack = NSStackView(views: [row, detail])
         stack.orientation = .vertical
         stack.spacing = Metrics.gap
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        let lifted = stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -Metrics.emptyLift)
-        lifted.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor), lifted,
-            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Metrics.inset)
-        ])
+        centerLifted(stack)
         isHidden = true
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -211,14 +204,13 @@ final class SkeletonRows: NSView {
             }
             top += row
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)   // otherwise plain sublayers would ease into their new shape
-        bars.frame = bounds
-        bars.path = path
-        light.frame = bounds
-        lightMask.frame = bounds
-        lightMask.path = path
-        CATransaction.commit()
+        CATransaction.still {   // otherwise plain sublayers would ease into their new shape
+            bars.frame = bounds
+            bars.path = path
+            light.frame = bounds
+            lightMask.frame = bounds
+            lightMask.path = path
+        }
         updateColors()
     }
 

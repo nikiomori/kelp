@@ -108,33 +108,32 @@ final class StripGlint: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         let size = Self.size, dot = cell == .done, two = twice && cell == .asks
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let bar: CGFloat = two ? 2 : size.width - 2
-        mark.frame =
-            dot
-            ? CGRect(x: 0, y: (size.height - size.width) / 2, width: size.width, height: size.width)
-            : CGRect(x: two ? 0 : 1, y: 0, width: bar, height: size.height)
-        second.frame = CGRect(x: size.width - bar, y: 0, width: bar, height: size.height)
-        second.isHidden = !two
-        let color: NSColor =
-            switch cell {
-            case .asks: .systemOrange
-            case .failed: .systemRed
-            case .done: .labelColor
-            default: .secondaryLabelColor
+        CATransaction.still {
+            let bar: CGFloat = two ? 2 : size.width - 2
+            mark.frame =
+                dot
+                ? CGRect(x: 0, y: (size.height - size.width) / 2, width: size.width, height: size.width)
+                : CGRect(x: two ? 0 : 1, y: 0, width: bar, height: size.height)
+            second.frame = CGRect(x: size.width - bar, y: 0, width: bar, height: size.height)
+            second.isHidden = !two
+            let color: NSColor =
+                switch cell {
+                case .asks: .systemOrange
+                case .failed: .systemRed
+                case .done: .labelColor
+                default: .secondaryLabelColor
+                }
+            let glows = cell == .asks || cell == .failed
+            for layer in [mark, second] {
+                layer.cornerRadius = dot ? size.width / 2 : bar / 2
+                layer.backgroundColor = color.cgColor
+                layer.shadowColor = color.cgColor
+                layer.shadowRadius = glows ? 4 : 0
+                layer.shadowOpacity = glows ? 0.9 : 0
+                layer.shadowOffset = .zero
+                layer.removeAllAnimations()
             }
-        let glows = cell == .asks || cell == .failed
-        for layer in [mark, second] {
-            layer.cornerRadius = dot ? size.width / 2 : bar / 2
-            layer.backgroundColor = color.cgColor
-            layer.shadowColor = color.cgColor
-            layer.shadowRadius = glows ? 4 : 0
-            layer.shadowOpacity = glows ? 0.9 : 0
-            layer.shadowOffset = .zero
-            layer.removeAllAnimations()
         }
-        CATransaction.commit()
         // Only a question breathes, because it waits for the user, as a tab's glow does. Work going on is the quiet
         // state and stands still.
         guard cell == .asks, !Motion.reduced else { return }

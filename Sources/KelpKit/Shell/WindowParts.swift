@@ -316,10 +316,10 @@ final class DropRoot: NSVisualEffectView {
         state = look.solid ? .inactive : look.seeThrough ? .active : .followsWindowActiveState
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        Workbench.files(sender).isEmpty ? [] : .copy
+        sender.draggingPasteboard.fileURLs.isEmpty ? [] : .copy
     }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let files = Workbench.files(sender)
+        let files = sender.draggingPasteboard.fileURLs
         app.workbench.open(files: files)
         return !files.isEmpty
     }

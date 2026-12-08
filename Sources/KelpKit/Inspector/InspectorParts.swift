@@ -66,14 +66,13 @@ final class CapsuleStack: NSStackView {
         if pill.superlayer !== layer { layer.insertSublayer(pill, at: 0) }
         let frame = chosen.flatMap { $0.superview === self && !$0.isHidden ? $0.frame : nil }
         let from = pill.isHidden ? nil : pill.presentation()?.frame ?? pill.frame
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        pill.isHidden = frame == nil
-        if let frame, pill.frame != frame {   // a layout during a move lets the move go on
-            pill.frame = frame
-            pill.cornerRadius = min(frame.width, frame.height) / 2
+        CATransaction.still {
+            pill.isHidden = frame == nil
+            if let frame, pill.frame != frame {   // a layout during a move lets the move go on
+                pill.frame = frame
+                pill.cornerRadius = min(frame.width, frame.height) / 2
+            }
         }
-        CATransaction.commit()
         guard moving, let from, let frame, from != frame, !Motion.reduced else { return }
         for (key, old, new) in [
             ("position", NSValue(point: NSPoint(x: from.midX, y: from.midY)), NSValue(point: pill.position)),
@@ -207,8 +206,8 @@ final class PanelIcon: NSButton {
 
     /// Sets the hover grey from where the pointer is now, because the menu's tracking swallowed mouse-exited.
     private func refreshHover() {
-        guard let window else { return }
-        hover = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        guard window != nil else { return }
+        hover = pointerInside
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -298,19 +297,18 @@ final class CountBadge: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         let plate = capsule.isHidden ? .zero : capsule.frame
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        base.frame = plate
-        base.cornerRadius = plate.height / 2
-        base.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        // The ring is the icon row's capsule (its fill on the same solid base), as wide as a drawn ring's stroke.
-        ring.frame = plate.insetBy(dx: -Metrics.stroke, dy: -Metrics.stroke)
-        ringFill.frame = ring.bounds
-        for layer in [ring, ringFill] { layer.cornerRadius = ring.frame.height / 2 }
-        ring.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        ringFill.backgroundColor = NSColor.fillRest.cgColor
-        ring.isHidden = !chosen || plate.isEmpty
-        CATransaction.commit()
+        CATransaction.still {
+            base.frame = plate
+            base.cornerRadius = plate.height / 2
+            base.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            // The ring is the icon row's capsule (its fill on the same solid base), as wide as a drawn ring's stroke.
+            ring.frame = plate.insetBy(dx: -Metrics.stroke, dy: -Metrics.stroke)
+            ringFill.frame = ring.bounds
+            for layer in [ring, ringFill] { layer.cornerRadius = ring.frame.height / 2 }
+            ring.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            ringFill.backgroundColor = NSColor.fillRest.cgColor
+            ring.isHidden = !chosen || plate.isEmpty
+        }
     }
     override func layout() {
         super.layout()

@@ -53,7 +53,7 @@ extension PaneView {
     /// once they are copied (`HostDrop`). Returns false for a session on this Mac, and for text, which goes as it is.
     func pasteFiles(_ pb: NSPasteboard) -> Bool {
         guard let session = app.session(sessionId), TerminalPaths.host(session.cwd) != nil else { return false }
-        let files = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let files = pb.fileURLs
         if !files.isEmpty {
             typeOnHost(files.map(\.path))
             return true

@@ -167,13 +167,13 @@ extension NSView {
         // worked out from its parent behind, thousands an hour on a sidebar whose agents change state.
         let ghost = CALayer()
         ghost.name = Self.ghostName
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ghost.contents = image
-        ghost.contentsScale = window?.backingScaleFactor ?? 2
-        ghost.frame = parent.convert(bounds, from: self)   // the host's geometry follows the parent's, flipped or not
-        host.addSublayer(ghost)
-        CATransaction.commit()
+        CATransaction.still {
+            ghost.contents = image
+            ghost.contentsScale = window?.backingScaleFactor ?? 2
+            // The host's geometry follows the parent's, flipped or not.
+            ghost.frame = parent.convert(bounds, from: self)
+            host.addSublayer(ghost)
+        }
         CATransaction.begin()
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { ghost.removeFromSuperlayer() } }   // main thread
         if drift != 0 {
@@ -281,10 +281,7 @@ extension CALayer {
     ) {
         let none: Any? = keyPath.hasSuffix("Color") ? NSColor.clear.cgColor : value
         let old = presentation()?.value(forKeyPath: keyPath) ?? self.value(forKeyPath: keyPath) ?? none
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        setValue(value, forKeyPath: keyPath)
-        CATransaction.commit()
+        CATransaction.still { setValue(value, forKeyPath: keyPath) }
         let new = value ?? none
         guard !Motion.reduced, duration > 0, old.map({ ($0 as AnyObject).isEqual(new) }) != true else { return }
         let animation = CABasicAnimation(keyPath: keyPath)
