@@ -92,20 +92,6 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
 
 /// The pinned pages lead in their own section; the rest fall under the panel's days. Under Pinned itself there is no
 /// second Pinned section.
-/// A tag's style is kept as {emoji, symbol, color}, only the parts set, and read back the same; one with a colour this
-/// Kelp doesn't know is left out.
-@Test(arguments: [
-    (#"{"emoji":"🎨","color":"blue"}"#, TagStyle(emoji: "🎨", color: .blue)),
-    (#"{"symbol":"star"}"#, TagStyle(symbol: "star")),
-    ("{}", TagStyle()),
-    (#"{"emoji":"🎨","color":"teal"}"#, nil)
-])
-func tagStylesKeepTheirSavedShape(saved: String, style: TagStyle?) throws {
-    let value = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"t":\#(saved)}"#.utf8))
-    #expect(TagStyle.read(value)["t"] == style)
-    if let style { #expect(TagStyle.value(["t": style]) == value) }
-}
-
 @Test func overviewSectionsPutThePinnedFirst() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!

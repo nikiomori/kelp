@@ -5,11 +5,11 @@ import DesignKit
 /// How the user dressed a tag: an emoji or an SF Symbol in front of its name, and one of Finder's colours. A tag no one
 /// dressed is grey. The styles are one list in the window's state (`UIState`), because they are the user's view and
 /// not the pages': the pages keep only the tags' names.
-struct TagStyle: Equatable, Sendable, Codable {
+struct TagStyle: Equatable, Sendable {
     var emoji: String?, symbol: String?, color: Color?
 
     /// Finder's tag colours.
-    enum Color: String, CaseIterable, Sendable, Codable {
+    enum Color: String, CaseIterable, Sendable {
         case red, orange, yellow, green, blue, purple, gray
         var ns: NSColor {
             switch self {
@@ -43,13 +43,24 @@ struct TagStyle: Equatable, Sendable, Codable {
 
     static let key = "artifacts.tagStyles"
 
-    /// Reads the styles kept in the window's state: {tag: {emoji, symbol, color}}. A tag whose style doesn't read
-    /// (a colour this Kelp doesn't know) is left out.
+    /// Reads the styles kept in the window's state: {tag: {emoji, symbol, color}}. A part that doesn't read is left
+    /// out.
     static func read(_ value: JSONValue?) -> [String: TagStyle] {
         guard case .object(let tags)? = value else { return [:] }
-        return tags.compactMapValues { try? $0.decode() }
+        return tags.mapValues { style in
+            TagStyle(
+                emoji: style["emoji"]?.string, symbol: style["symbol"]?.string,
+                color: style["color"]?.string.flatMap(Color.init))
+        }
     }
-    static func value(_ styles: [String: TagStyle]) -> JSONValue { (try? .from(styles)) ?? .object([:]) }
+    static func value(_ styles: [String: TagStyle]) -> JSONValue {
+        .object(
+            styles.mapValues { style in
+                .object(
+                    [("emoji", style.emoji), ("symbol", style.symbol), ("color", style.color?.rawValue)]
+                        .reduce(into: [:]) { fields, part in if let v = part.1 { fields[part.0] = .string(v) } })
+            })
+    }
 }
 
 /// A tag on a card or a row: its emoji or symbol and name on a capsule of its colour, grey when it has none.
