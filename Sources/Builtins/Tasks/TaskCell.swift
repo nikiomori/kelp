@@ -66,13 +66,10 @@ final class TaskCell: NSView, Hoverable {
         show(app, row, place: place, fill: fill)
     }
 
-    /// Shows `row` in the cell as it is, wired as `init(_:_:place:fill:)` wires it: a board's card keeps its cell
-    /// and shows the task again as it changes.
+    /// Shows `row` in the cell as it is, with `place` under its words (where the line is, its issue, its tags) and the
+    /// last agent's name on ▶, wired as `init(_:_:place:fill:)` wires it: a board's card keeps its cell and shows the
+    /// task again as it changes.
     func show(_ app: AppModel, _ row: TaskRow, place: String, fill: ((NSMenu) -> Void)? = nil) {
-        show(
-            row, chats: (row.task.chats ?? []).compactMap(app.session), place: place,
-            agent: app.catalog.name(TaskActions.lastAgent(app)),
-            icon: { app.catalog.icon($0, size: Metrics.iconSmall) })
         onToggle = { cancel in cancel ? TaskActions.set(app, row, .cancelled) : TaskActions.toggle(app, row) }
         run.onClick = { TaskActions.run(app, row) }
         more.onClick = { [weak self] in
@@ -80,12 +77,7 @@ final class TaskCell: NSView, Hoverable {
             if let fill { fill(menu) } else { TaskActions.fill(menu, app, row) }
             self?.more.popUpMenuBelow(menu)
         }
-    }
-
-    /// Shows `row`, whose chats are `chats`, with `place` under the words (where the line is, its issue, its tags) and
-    /// `agent`'s name on ▶.
-    private func show(_ row: TaskRow, chats: [Session], place: String, agent: String, icon: (String?) -> NSImage?) {
-        let task = row.task
+        let task = row.task, chats = (task.chats ?? []).compactMap(app.session)
         box.state = task.state == .done ? .on : task.state == .cancelled ? .mixed : .off
         box.alphaValue = task.proposed == true ? Metrics.unavailable : 1
         box.toolTip =
@@ -102,7 +94,7 @@ final class TaskCell: NSView, Hoverable {
         line.stringValue = place
         // The chat that matters most: one that asks, then fails, then works; the newest otherwise.
         let chat = chats.max { TaskWork.of([$0]) < TaskWork.of([$1]) } ?? chats.last
-        face.image = chat.flatMap { icon($0.agent) }
+        face.image = chat.flatMap { app.catalog.icon($0.agent, size: Metrics.iconSmall) }
         face.isHidden = face.image == nil
         mark.status = chat?.status
         if let chat { mark.follow(chat) }
@@ -111,7 +103,7 @@ final class TaskCell: NSView, Hoverable {
         word.textColor = row.work == .asks || row.task.proposed == true ? .textOrange : .secondaryLabelColor
         word.isHidden = word.stringValue.isEmpty
         offersRun = task.state == .open && task.proposed != true && (row.work == .none || row.work == .review)
-        run.toolTip = String(localized: "Do with \(agent)")
+        run.toolTip = String(localized: "Do with \(app.catalog.name(TaskActions.lastAgent(app)))")
         showButtons()
         setAccessibilityLabel([task.title, place, word.stringValue].filter { !$0.isEmpty }.joined(separator: ", "))
     }
