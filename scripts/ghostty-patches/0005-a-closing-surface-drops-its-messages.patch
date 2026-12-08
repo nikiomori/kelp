@@ -1,0 +1,57 @@
+diff --git a/src/Surface.zig b/src/Surface.zig
+index ba9ff1d..980a0bc 100644
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -135,6 +135,11 @@ io: termio.Termio,
+ io_thread: termio.Thread,
+ io_thr: std.Thread,
+ 
++/// Set when the surface starts closing: from then on its threads drop
++/// messages for the app instead of waiting for room in its mailbox,
++/// which only the app thread empties and which is waiting for them.
++closing: std.atomic.Value(bool) = .init(false),
++
+ /// Terminal inspector
+ inspector: ?*inspectorpkg.Inspector = null,
+ 
+@@ -807,6 +812,8 @@ pub fn init(
+ }
+ 
+ pub fn deinit(self: *Surface) void {
++    self.closing.store(true, .release);
++
+     // Stop search thread
+     if (self.search) |*s| s.deinit();
+ 
+diff --git a/src/apprt/surface.zig b/src/apprt/surface.zig
+index 3b1a04d..1733768 100644
+--- a/src/apprt/surface.zig
++++ b/src/apprt/surface.zig
+@@ -197,12 +197,25 @@ pub const Mailbox = struct {
+         // Surface message sending is actually implemented on the app
+         // thread, so we have to rewrap the message with our surface
+         // pointer and send it to the app thread.
+-        return self.app.push(.{
++        const wrapped: App.Message = .{
+             .surface_message = .{
+                 .surface = self.surface,
+                 .message = msg,
+             },
+-        }, timeout);
++        };
++        if (timeout != .forever) return self.app.push(wrapped, timeout);
++
++        // Waiting forever: the app thread may be freeing this surface,
++        // joining the very thread that waits here. Wait in short turns
++        // and drop the message once the surface is closing: the app
++        // drops messages for a surface it no longer has anyway.
++        while (true) {
++            if (self.surface.closing.load(.acquire)) {
++                return self.app.push(wrapped, .{ .instant = {} });
++            }
++            const n = self.app.push(wrapped, .{ .ns = 10 * std.time.ns_per_ms });
++            if (n > 0) return n;
++        }
+     }
+ };
+ 

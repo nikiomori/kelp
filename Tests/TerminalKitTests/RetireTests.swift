@@ -7,7 +7,8 @@ import Testing
 
 /// A terminal closed after its program ended, its reader still behind it: a busy Mac can leave the reader unrun for a
 /// while, so neither the exit nor a quiet moment says it's done. Here the reader is held while the program prints more
-/// titles than the mailbox holds and ends, and let go a second later.
+/// titles than the mailbox holds and ends, and let go only after 2 s of quiet has freed the surface: the reader then
+/// posts into a mailbox nothing empties while the free waits for it (as on CI, where the app stopped for good).
 @Test @MainActor func closingATerminalWithItsReaderBehindLeavesTheAppRunning() async throws {
     try await takeTerminal()
     defer { terminalTaken = false }
@@ -48,14 +49,14 @@ import Testing
         })
     let held = pthread_mach_thread_np(only[0])
     thread_suspend(held)
-    // Let go after the close, and well before 2 s of quiet would free it.
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) { thread_resume(held) }
     FileManager.default.createFile(atPath: dir.appendingPathComponent("go").path, contents: nil)
     #expect(try await waitFor(15) { ghostty_surface_process_exited(surface) })
     autoreleasepool {
         v?.removeFromSuperview()
         v = nil
     }
+    // Let go once 2 s of quiet has freed it: from a thread of its own, as the free holds this one.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { thread_resume(held) }
     #expect(try await waitFor(15) { GhosttyRuntime.shared.retiring == 0 })
 }
 
