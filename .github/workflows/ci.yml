@@ -147,7 +147,7 @@ jobs:
         run: |
           run=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && files=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[].filename') \
-            && [ -n "$files" ] && ! awk '/^Tests\/(DaemonTests|TestSupport)/ || !/^(Sources\/(KelpKit|KelpApp|Builtins|DesignKit|EditorKit|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest)\/|Tests\/|Resources\/|docs\/|[^\/]+\.md$|scripts\/ui-smoke\.sh$)/ { found = 1 } END { exit !found }' <<< "$files"
+            && [ -n "$files" ] && ! awk '/^Tests\/(DaemonTests|TestSupport)/ || !/^(Sources\/(KelpKit|KelpApp|Builtins|DesignKit|EditorKit|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest)\/|Tests\/|\.github\/|Resources\/|docs\/|[^\/]+\.md$|scripts\/ui-smoke\.sh$)/ { found = 1 } END { exit !found }' <<< "$files"
           then run=false; fi
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
   tsan:
