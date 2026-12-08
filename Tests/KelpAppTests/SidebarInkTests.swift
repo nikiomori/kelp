@@ -121,7 +121,8 @@ extension OneAtATime {
         }
     }
 
-    /// The rows take the terminal's colour and font, at the chrome's row size.
+    /// The rows take the terminal's colour and the system's font, at the chrome's row size, whatever the terminal's
+    /// font is.
     @Test func theSidebarTakesTheTerminalsInk() throws {
         try withSidebar(
             repos: [atlas], worktrees: [home], sessions: [],
@@ -129,7 +130,7 @@ extension OneAtATime {
         ) { vc, o in
             let ink = SidebarInk.of(vc.app)
             #expect(ink.fg == NSColor(hex: "#e5e5ea"))
-            #expect(ink.font.familyName == "Menlo" && ink.font.pointSize == TextSize.of(TextSize.row))
+            #expect(ink.font == NSFont.ui(TextSize.row))
             let project = try cell(vc, o, 0)
             #expect(project.title.font == ink.font)   // a project's name is in the regular weight: bold is news
         }
@@ -147,6 +148,31 @@ extension OneAtATime {
             #expect(project.icon.alphaValue == (grey ? 0.5 : 1))
             let logo = try #require(project.icon.image)
             #expect((logo === ProjectIcon.greyed(ProjectIcon.image(for: atlas.path, app: vc.app))) == grey)
+        }
+    }
+
+    /// No fill marks the row under the pointer: a quiet project's grey name comes up to full ink while the pointer is
+    /// on it, while its right-click menu is open, and while a count over the list points at it, and goes back after.
+    @Test(arguments: ["pointer", "menu", "count"])
+    func aRowUnderThePointerRaisesItsName(by: String) throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
+            let project = try cell(vc, o, 0)
+            let row = try #require(o.rowView(atRow: 0, makeIfNecessary: true) as? SidebarRowView)
+            project.update()
+            #expect(project.title.textColor == project.ink(.dim))
+            for on in [true, false] {
+                switch by {
+                case "pointer":
+                    let event = try #require(
+                        NSEvent.enterExitEvent(
+                            with: on ? .mouseEntered : .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
+                            windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+                    if on { row.mouseEntered(with: event) } else { row.mouseExited(with: event) }
+                case "menu": row.menuTarget = on
+                default: row.lit = on
+                }
+                #expect(project.title.textColor == project.ink(on ? .full : .dim))
+            }
         }
     }
 }

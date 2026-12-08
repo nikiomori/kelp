@@ -39,6 +39,15 @@ import WorkbenchKit
     repos: [Repo], worktrees: [Worktree], sessions: [Session], settings: [String: JSONValue] = [:],
     _ check: @MainActor (SidebarController, NSOutlineView) throws -> Void
 ) throws {
+    let (vc, o, window) = try makeSidebar(repos: repos, worktrees: worktrees, sessions: sessions, settings: settings)
+    try withExtendedLifetime(window) { try check(vc, o) }
+}
+
+/// A sidebar in a window that is never shown, for a test that awaits what the sidebar does on a later turn. The window
+/// has to be kept for as long as the sidebar is used.
+@MainActor func makeSidebar(
+    repos: [Repo], worktrees: [Worktree], sessions: [Session], settings: [String: JSONValue] = [:]
+) throws -> (SidebarController, NSOutlineView, NSWindow) {
     _ = testHome
     let m = AppModel(builtins: Builtins.all)
     if !settings.isEmpty { m.settings.apply(settings) }
@@ -51,8 +60,7 @@ import WorkbenchKit
     window.contentViewController = vc
     vc.view.frame = NSRect(x: 0, y: 0, width: 280, height: 600)
     vc.view.layoutSubtreeIfNeeded()
-    let o = try #require(outline(in: vc.view))
-    try check(vc, o)
+    return (vc, try #require(outline(in: vc.view)), window)
 }
 
 private let project = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-screen-atlas")

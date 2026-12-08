@@ -15,6 +15,12 @@ import Testing
 @MainActor private func withCards(
     _ look: String, coloured: Bool, _ check: @MainActor (SidebarController, [String: NSRect]) throws -> Void
 ) throws {
+    let (vc, window) = try cardsSidebar(look, coloured: coloured)
+    try withExtendedLifetime(window) { try check(vc, vc.cards.mapValues(\.frame)) }
+}
+
+/// The sidebar `withCards` checks, with the window to keep while it is used.
+@MainActor private func cardsSidebar(_ look: String, coloured: Bool) throws -> (SidebarController, NSWindow) {
     func remote(_ host: String, _ name: String) throws -> String {
         let folder = Paths.root.appendingPathComponent("remote/\(host)/\(name)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -30,18 +36,16 @@ import Testing
         Repo(id: "np", name: "Chats", path: NoProject.path)
     ]
     let chat = Session(worktreeId: "a", cwd: "/", command: "claude", agent: "claude", status: .working, title: "One")
-    try withSidebar(
+    let (vc, _, window) = try makeSidebar(
         repos: repos, worktrees: [Worktree(id: "a", repoId: "r1", branch: "main", path: atlas.path)],
         sessions: [chat],
-        settings: ["workbench.sidebar.rowHeight": "large", "workbench.sidebar.projectColor": .string(look)]
-    ) { vc, _ in
-        if coloured { for id in ["r2", "r4", "np"] { vc.app.arrangement.projectColors[id] = .blue } }
-        vc.collapsed.insert("h:beet")
-        vc.app.extensions.reload()   // the server headers are the Servers built-in's
-        vc.refresh()
-        vc.placeCards()
-        try check(vc, vc.cards.mapValues(\.frame))
-    }
+        settings: ["workbench.sidebar.rowHeight": "large", "workbench.sidebar.projectColor": .string(look)])
+    if coloured { for id in ["r2", "r4", "np"] { vc.app.arrangement.projectColors[id] = .blue } }
+    vc.collapsed.insert("h:beet")
+    vc.app.extensions.reload()   // the server headers are the Servers built-in's
+    vc.refresh()
+    vc.placeCards()
+    return (vc, window)
 }
 
 /// The cards that aren't inside another, top to bottom.
@@ -92,7 +96,7 @@ extension OneAtATime {
         }
     }
 
-    /// A server is a heading in the list's ink: its name grey in the list's font, its load only under the pointer. Its
+    /// A server is a heading in the list's ink: its name grey in the list's font, its load only while connected. Its
     /// projects stand a step in, under a guide down from its icon, and it and they are on one faint band of the ink,
     /// with no stripes.
     @Test func aServerIsAGreyHeadingOverItsProjects() throws {
@@ -118,6 +122,29 @@ extension OneAtATime {
             #expect(guide.frame.maxY > webRow.minY)
             #expect(vc.guides["h:beet"] == nil)   // folded: nothing under it
         }
+    }
+
+    /// A connected server's heading has its readings on a second line, a line taller than the other rows; one that
+    /// isn't connected stays one line. Under the pointer its grey name comes up to full ink.
+    @Test(arguments: [(true, false), (false, false), (true, true)])
+    func aConnectedServerSaysItsReadingsUnderItsName(connected: Bool, pointer: Bool) async throws {
+        let (vc, window) = try cardsSidebar("icon", coloured: false)
+        defer { withExtendedLifetime(window) {} }
+        let o = vc.outline, ink = vc.ink ?? .of(vc.app)
+        await mainActorTurns()   // what the sidebar's setup left for later is done
+        let head = o.row(forItem: try #require(vc.node("h:kale")))
+        let before = o.rect(ofRow: head).height
+        var stats = HostStats(host: "kale", connected: connected)
+        (stats.cpu, stats.disk, stats.diskTotal) = (12, 93, 100)
+        vc.app.land(HostEvent(stats: stats))
+        await mainActorTurns()   // the sidebar follows the server by itself
+        #expect(o.rect(ofRow: head).height - before == (connected ? TextSize.of(16) : 0))
+        let heading = try #require(o.view(atColumn: 0, row: head, makeIfNecessary: true) as? ServerHeader)
+        if pointer { heading.showHover(true) }
+        heading.update()
+        #expect(heading.load.isHidden == !connected)
+        if connected { #expect(heading.load.stringValue == "cpu 12%  disk 93%") }
+        #expect(heading.title.textColor == ink(pointer ? .full : .dim))
     }
 
     /// On the Icon, no project is a card, open or not: only the servers keep theirs.

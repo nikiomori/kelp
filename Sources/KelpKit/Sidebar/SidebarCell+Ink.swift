@@ -56,9 +56,16 @@ extension SidebarCell {
     /// grey name is in full ink, as the line under it is.
     func paint(_ color: NSColor, shimmer: Bool = false) {
         nameInk = color
-        title.textColor = selected && color == ink(.dim) ? ink(.full) : color
+        showRaised()
         showShimmer(shimmer)
         showUnderline()
+    }
+
+    /// A grey name in full ink on the row you're on, and under the pointer (`raised`); a name in a state's colour keeps
+    /// it.
+    func showRaised() {
+        let color = nameInk ?? ink(.full)
+        title.textColor = (selected || raised) && color == ink(.dim) ? ink(.full) : color
     }
 
     /// Lays a mask over the name that leaves it at `InkShade.shimmer` but for a band of full ink, which crosses it

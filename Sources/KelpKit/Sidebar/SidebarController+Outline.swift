@@ -39,13 +39,13 @@ extension SidebarController {
         // outline throws on that.
         return rest(node) + pad.top + pad.bottom
     }
-    /// A row's own height, without the room its card's ends take: one line, two for an agent that asks, and next to
-    /// nothing for a row that is arriving or under a fold. Its pill and its name stand in this, hung from the card's
-    /// top. It is asked of the row itself: a list of heights by row number names another row once a project above
-    /// folds, and the name then stood 6 pt off its pill.
+    /// A row's own height, without the room its card's ends take: one line, two for an agent that asks and for a
+    /// connected server (its readings), and next to nothing for a row that is arriving or under a fold. Its pill and
+    /// its name stand in this, hung from the card's top. It is asked of the row itself: a list of heights by row number
+    /// names another row once a project above folds, and the name then stood 6 pt off its pill.
     func rest(_ node: Node) -> CGFloat {
         if underFold(node) || arriving.contains(node.key) { return 0.01 }
-        if case .host = node.kind { return TextSize.of(rowBase) }
+        if case .host(let host) = node.kind { return TextSize.of(rowBase + (isUp(host) ? 16 : 0)) }
         return TextSize.of(rowBase + (hasAsk(node) ? 16 : 0))
     }
     /// The row height from Settings › Appearance › Row height. Match System reads macOS's Sidebar icon size (small,
@@ -62,6 +62,17 @@ extension SidebarController {
                 ?? Metrics.rowSection
         }
     }
+    /// Whether a server is connected, so its heading has its readings under its name (`ServerHeader`).
+    func isUp(_ host: String) -> Bool { app.latest(HostEvent.self, host)?.stats.connected == true }
+    /// A server's heading grows its second line as it connects, and loses it as it drops.
+    func followServers() {
+        track(owner: self) { [app] in
+            app.latest(HostEvent.self).byKey.mapValues(\.stats.connected)
+        } changed: { [weak self] _ in
+            self?.updateCard()
+        }
+    }
+
     private func hasAsk(_ node: Node) -> Bool {
         guard case .agent(let id) = node.kind, let session = app.session(id) else { return false }
         return session.rowLine(
@@ -153,7 +164,6 @@ extension SidebarController {
         rowView.pads = node.map(pads) ?? (0, 0)
         rowView.cardInset = node.flatMap(cardInset)
         rowView.content = node.map(rest) ?? 0
-        rowView.wash = ink?(.hover)
     }
     /// The cards follow rows that open, close or move, and a project's last row changes height with them. Inside an
     /// animation group, the cards move with the group. Outside one, they move the way the outline moves rows by itself

@@ -28,20 +28,24 @@ import WebKit
                 print("HOVER no", text)
                 return
             }
-            var candidate: NSView? = label
-            while let view = candidate, view.trackingAreas.isEmpty { candidate = view.superview }
-            guard let target = candidate,
-                let event = NSEvent.enterExitEvent(
-                    with: .mouseEntered,
-                    location: target.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil),
-                    modifierFlags: [], timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)
-            else {
+            // Every view round the label that tracks the pointer is entered, as AppKit enters each tracking area under
+            // it (a sidebar row and its cell both follow it).
+            let targets = sequence(first: label as NSView, next: \.superview).filter { !$0.trackingAreas.isEmpty }
+            guard !targets.isEmpty else {
                 print("HOVER nothing tracks", text)
                 return
             }
-            target.mouseEntered(with: event)
-            print("HOVER", text, "→", type(of: target))
+            let at = label.convert(NSPoint(x: label.bounds.midX, y: label.bounds.midY), to: nil)
+            for target in targets {
+                guard
+                    let event = NSEvent.enterExitEvent(
+                        with: .mouseEntered, location: at, modifierFlags: [], timestamp: 0,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
+                        userData: nil)
+                else { continue }
+                target.mouseEntered(with: event)
+                print("HOVER", text, "→", type(of: target))
+            }
         }
 
         /// Sends real key events through NSApp (reaching menus, key equivalents, and the terminal's keyDown/IME path).
