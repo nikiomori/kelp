@@ -91,16 +91,9 @@ public enum ClaudeContext {
     /// memory files, skills and custom agents it lists. Returns nil when the print has no table of categories.
     public static func setup(_ printed: String) -> SessionContextParts.Setup? {
         let lists = ["Memory Files": "Memory files", "Skills": "Skills", "Custom Agents": "Custom agents"]
-        var section = "", parts: [SessionContextParts.Setup.Group] = [], deferred: [SessionContextParts.Item] = [],
-            buffer = 0
+        var parts: [SessionContextParts.Setup.Group] = [], deferred: [SessionContextParts.Item] = [], buffer = 0
         var items: [String: [SessionContextParts.Item]] = [:]
-        for line in printed.split(separator: "\n") {
-            if line.hasPrefix("#") {
-                section = line.drop { $0 == "#" || $0 == " " }.trimmingCharacters(in: .whitespaces)
-                continue
-            }
-            let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard line.hasPrefix("|"), cells.count >= 2 else { continue }
+        for (section, cells) in tableRows(printed) where cells.count >= 2 {
             if section == "Estimated usage by category", let count = tokens(cells[1]) {
                 switch cells[0] {
                 case "Autocompact buffer": buffer = count
@@ -120,6 +113,18 @@ public enum ClaudeContext {
             parts[index].more = max(0, list.count - 3)
         }
         return .init(parts: parts, deferred: deferred, buffer: buffer)
+    }
+
+    /// Returns the rows of the tables in a /context print, each with its cells trimmed and the heading it is under.
+    static func tableRows(_ printed: String) -> [(section: String, cells: [String])] {
+        var section = ""
+        return printed.split(separator: "\n").compactMap { line in
+            if line.hasPrefix("#") {
+                section = line.drop { $0 == "#" || $0 == " " }.trimmingCharacters(in: .whitespaces)
+            }
+            guard line.hasPrefix("|") else { return nil }
+            return (section, line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) })
+        }
     }
 
     /// Reads a token count from a table cell: "2.5k" → 2500, "~300" → 300, "1m" → 1,000,000. Returns nil for a header
