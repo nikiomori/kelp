@@ -135,6 +135,7 @@ import Testing
             name: "phone", os: "android", image: "i", cpus: 2, memoryMiB: 2048,
             diskGiB: 8, user: "u"))
     vm.sdk = { sdk }
+    vm.poll = .milliseconds(20)
     return (vm, sdk)
 }
 

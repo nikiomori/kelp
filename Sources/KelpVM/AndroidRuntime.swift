@@ -33,6 +33,9 @@ final class AndroidRuntime: MachineRuntime {
     var sdk: () -> URL? = { AndroidSDK.root }
     /// How long an emulator told to end has before SIGKILL (`end`). A test whose stand-in ignores SIGTERM shortens it.
     var endGrace: TimeInterval = 2
+    /// How often a boot asks whether Android is up, and an ending emulator whether it's gone. A stand-in answers at
+    /// once, so a test asks more often.
+    var poll: Duration = .milliseconds(250)
     private var lastUse = Date()
     private var ready: [(String?) -> Void] = []
     /// `saving` is a sleep under way, and `afterSave` holds the wakes to run once it's done, because a wake meanwhile
@@ -241,7 +244,7 @@ final class AndroidRuntime: MachineRuntime {
             if now().timeIntervalSince(since) > (first ? 600 : 180) {
                 return started(VMError("Android didn't finish booting."))
             }
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(for: poll * 2)
         }
     }
 
@@ -321,7 +324,7 @@ final class AndroidRuntime: MachineRuntime {
     /// Whether the emulator quit within 30 s of being told to.
     private func gone(_ process: Process) async -> Bool {
         let until = now().addingTimeInterval(30)
-        while process.isRunning, now() < until { try? await Task.sleep(nanoseconds: 250_000_000) }
+        while process.isRunning, now() < until { try? await Task.sleep(for: poll) }
         return !process.isRunning
     }
 
