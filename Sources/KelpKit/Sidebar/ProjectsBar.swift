@@ -193,8 +193,12 @@ extension SidebarController {
             card.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height),
             scroll.topAnchor.constraint(equalTo: bar.bottomAnchor)
         ]
+        // With the bar off, who needs you is in Add Project's row again, from the list's edge to the button.
         let off = [
-            card.topAnchor.constraint(equalTo: add.bottomAnchor), scroll.topAnchor.constraint(equalTo: card.topAnchor)
+            card.topAnchor.constraint(equalTo: add.bottomAnchor), scroll.topAnchor.constraint(equalTo: card.topAnchor),
+            summary.centerYAnchor.constraint(equalTo: add.centerYAnchor),
+            summary.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            summary.trailingAnchor.constraint(equalTo: add.leadingAnchor)
         ]
         track(owner: self) { [app] in
             app.settings[SettingKeys.projectsBar]
