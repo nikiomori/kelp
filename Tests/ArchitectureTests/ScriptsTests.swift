@@ -28,6 +28,23 @@ import Testing
     #expect(try run("10", "exit 3") == 3)
 }
 
+/// A test process `scripts/within.pl` stops (CI's runs go through it) has its stacks printed first: a hung run's log
+/// ends at the tests it started, not at the one that waits.
+@Test func withinPrintsWhereAHungTestProcessStood() throws {
+    let process = Process(), err = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+    process.arguments = [
+        root.appendingPathComponent("scripts/within.pl").path, "1", "/bin/bash", "-c",
+        "exec -a fake-swiftpm-testing-helper sleep 30"
+    ]
+    process.standardError = err
+    try process.run()
+    let printed = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 124)
+    #expect(printed.contains("timed out: the stacks of") && printed.contains("Call graph"))
+}
+
 /// `scripts/whole-run.sh` fails a test run that ended before its summary, as a test process that quit midway with exit
 /// code 0 does, and otherwise keeps the command's exit status.
 @Test(
