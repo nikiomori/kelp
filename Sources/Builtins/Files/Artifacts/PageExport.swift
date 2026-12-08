@@ -202,6 +202,11 @@ extension MarkdownTab {
     }
 
     static func png(_ image: NSImage, width: Int, height: Int) -> Data? {
+        png(width: width, height: height) { image.draw(in: NSRect(x: 0, y: 0, width: width, height: height)) }
+    }
+
+    /// A `width` × `height` pixel bitmap that `draw` paints, as PNG.
+    static func png(width: Int, height: Int, draw: () -> Void) -> Data? {
         guard
             let rep = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
@@ -209,7 +214,7 @@ extension MarkdownTab {
         else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+        draw()
         NSGraphicsContext.restoreGraphicsState()
         return rep.representation(using: .png, properties: [:])
     }
@@ -237,12 +242,7 @@ extension MarkdownTab {
     /// The slides as a PDF, a page a slide, their words still words.
     private func exportSlidesPDF(_ to: URL) async throws {
         let document = PDFDocument()
-        try await eachSlide { _, box in
-            let config = WKPDFConfiguration()
-            config.rect = box
-            let data = try await web.pdf(configuration: config)
-            if let page = PDFDocument(data: data)?.page(at: 0) { document.insert(page, at: document.pageCount) }
-        }
+        try await eachSlide { _, box in try await Self.addPage(document, web, box) }
         guard document.write(to: to) else { throw CocoaError(.fileWriteUnknown) }
     }
 
@@ -289,25 +289,29 @@ extension MarkdownTab {
     }
 }
 
-/// Waits for a web view's page to finish loading (or fail).
+/// Waits for a delegate's one answer, whether it came before the wait or after: whether it went well.
 @MainActor
-final class PageLoaded: NSObject, WKNavigationDelegate {
-    private var waiting: CheckedContinuation<Void, Never>?
-    private var done = false
-    func wait() async {
-        if done { return }
-        await withCheckedContinuation { waiting = $0 }
+class WaitOnce: NSObject {
+    private var waiting: CheckedContinuation<Bool, Never>?
+    private var result: Bool?
+    @discardableResult func wait() async -> Bool {
+        if let result { return result }
+        return await withCheckedContinuation { waiting = $0 }
     }
-    private func finish() {
-        done = true
-        waiting?.resume()
+    func finish(_ success: Bool) {
+        result = success
+        waiting?.resume(returning: success)
         waiting = nil
     }
+}
+
+/// Waits for a web view's page to finish loading (or fail).
+final class PageLoaded: WaitOnce, WKNavigationDelegate {
     nonisolated func webView(_: WKWebView, didFinish _: WKNavigation!) {
-        MainActor.assumeIsolated { finish() }   // WebKit calls its delegate on the main thread
+        MainActor.assumeIsolated { finish(true) }   // WebKit calls its delegate on the main thread
     }
     nonisolated func webView(_: WKWebView, didFail _: WKNavigation!, withError _: any Error) {
-        MainActor.assumeIsolated { finish() }   // WebKit calls its delegate on the main thread
+        MainActor.assumeIsolated { finish(false) }   // WebKit calls its delegate on the main thread
     }
 }
 

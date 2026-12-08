@@ -119,8 +119,16 @@ enum CanvasEditMode {
               out.push(Object.assign({ section: 'page', on: now === o.value }, o));
             return out;
           }
+          // A column's section (a title over its rows) and row (its name, its control, then Edit's ↺ or nothing).
+          function section(title, rows) {
+            const s = K.el('div', 'kelp-isec'); s.append(K.el('div', 'kelp-ititle', title), ...rows); return s;
+          }
           window.kelpProps = {
-            P, shown, menu, at: () => null,
+            P, shown, menu, section, at: () => null,
+            row(label, control, end) {
+              const r = K.el('div', 'kelp-irow');
+              r.append(K.el('span', 'kelp-ilabel', label), control, end || K.el('span')); return r;
+            },
             // Asks the Mac for the menu of `key`'s choices, at the pointer; the choice comes back to `set`.
             open(key) {
               const at = window.kelpProps.at(); if (!at) return;
@@ -206,13 +214,12 @@ enum CanvasEditMode {
           }
           // One row: its name, what it is now, ↺ while it's changed by hand.
           function row(label, control, wasSet, reset) {
-            const r = K.el('div', 'kelp-irow'), back = K.el('button', 'kelp-ireset');
+            const back = K.el('button', 'kelp-ireset');
             if (wasSet) {
               back.append(K.el('span', 'kelp-sym-arrow-uturn-backward'));
               back.title = L.reset; back.onclick = reset;
             }
-            r.append(K.el('span', 'kelp-ilabel', label), control, back);
-            return r;
+            return window.kelpProps.row(label, control, back);
           }
           function popup(key) {
             const s = shown(key, at.e), b = K.el('button', 'kelp-ipop'), name = K.el('span', 'kelp-itok');
@@ -244,11 +251,6 @@ enum CanvasEditMode {
             return box;
           }
           function pair(a, b) { const p = K.el('span', 'kelp-ipair'); p.append(a, b); return p; }
-          function section(title, rows) {
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', title), ...rows);
-            return s;
-          }
           // Where a motion page's element is in time: its own (a scene, a picture) or its animation's.
           function timing(e) {
             if (e.dataset.start != null) return [+e.dataset.start || 0, +e.dataset.duration || 0];

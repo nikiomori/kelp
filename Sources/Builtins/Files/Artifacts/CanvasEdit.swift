@@ -318,8 +318,17 @@ enum CanvasEdit {
             post({ kind: 'giveID', board: f.dataset.board, tag, index, id });
             return id;
           }
+          // A mark made keeps how the boards were viewed (`key`: what `view(m)` gives, if anything), says it after its
+          // words (" · " and `label` of it), and `focus` views the boards so again when the mark is shown.
+          function markView(key, view, label, focus) {
+            const M = window.kelpMarks; if (!M) return;
+            const add = M.add.bind(M), what = hooks.what, was = hooks.focus;
+            M.add = m => { const v = view(m); if (v) m[key] = v; add(m); };
+            hooks.what = m => what(m) + (m[key] ? ' · ' + label(m[key]) : '');
+            hooks.focus = m => { focus(m); was(m); };
+          }
           window.kelpCanvas = { frames, light, box, place, el, post, sheet, layer, under, setMode, mode: () => mode,
-            hooks, find, inPage, describe, need, nameOf, claims, tool: () => tool };
+            hooks, find, inPage, describe, need, nameOf, claims, tool: () => tool, markView };
           for (const h of document.querySelectorAll('.row h2')) {
             const b = el('button', 'kelp-pick', L.pick);
             b.onclick = () => post({ kind: 'pick', row: h.firstChild.textContent });

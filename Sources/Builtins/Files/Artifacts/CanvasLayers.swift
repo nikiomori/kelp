@@ -110,8 +110,7 @@ enum CanvasLayers {
               props.choose({ f: at.f, e: next });
               setTimeout(() => document.querySelector('.kelp-layers')?.focus());   // the column was drawn again
             });
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.layers), list, K.el('div', 'kelp-hint kelp-layers-keys', L.keys));
+            const s = props.section(L.layers, [list, K.el('div', 'kelp-hint kelp-layers-keys', L.keys)]);
             const like = shared(e);
             if (like) {
               const box = K.el('label', 'kelp-like'), check = K.el('input');

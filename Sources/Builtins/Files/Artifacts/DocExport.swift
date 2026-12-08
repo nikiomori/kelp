@@ -51,22 +51,11 @@ extension MarkdownTab {
 
 /// Waits for a print operation run as a sheet to end.
 @MainActor
-final class PrintDone: NSObject {
-    private var waiting: CheckedContinuation<Bool, Never>?
-    private var result: Bool?
-    func wait() async -> Bool {
-        if let result { return result }
-        return await withCheckedContinuation { waiting = $0 }
-    }
+final class PrintDone: WaitOnce {
     /// AppKit calls it on the thread the saving ran on, not always the main one.
     @objc nonisolated func printOperationDidRun(
         _: NSPrintOperation, success: Bool, contextInfo _: UnsafeMutableRawPointer?
     ) {
         Task { @MainActor in finish(success) }
-    }
-    private func finish(_ success: Bool) {
-        result = success
-        waiting?.resume(returning: success)
-        waiting = nil
     }
 }

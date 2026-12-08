@@ -53,13 +53,7 @@ enum CanvasData {
             // Once it takes a column; the first table is chosen from the element's menu (Take from a Table…).
             if (!e.getAttribute('data-field')) return [];
             const { file, col } = field(e), table = rows[file], board = props.at().f.dataset.board;
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.fromData));
-            const row = (label, control) => {
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', label), control, K.el('span'));
-              s.append(r);
-            };
+            const rows = [], row = (label, control) => rows.push(props.row(label, control));
             const pop = (title, post) => {
               const b = K.el('button', 'kelp-ipop');
               b.append(K.el('span', 'kelp-itok', title));
@@ -80,7 +74,7 @@ enum CanvasData {
               seg.append(back, K.el('span', '', at + ' / ' + count()), next);
               row(L.row, seg);
             }
-            return [s];
+            return [props.section(L.fromData, rows)];
           }]);
         """
 }

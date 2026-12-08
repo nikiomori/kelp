@@ -141,29 +141,22 @@ enum MotionSound {
             throw writer.error ?? reader.error ?? CocoaError(.fileWriteUnknown)
         }
         writer.startSession(atSourceTime: .zero)
+        // A sample from `output` into `input` once it's ready for one: whether it moved; `done` once `output` ran out.
+        func pump(_ output: AVAssetReaderOutput, _ input: AVAssetWriterInput, _ done: inout Bool) -> Bool {
+            guard !done, input.isReadyForMoreMediaData else { return false }
+            if let sample = output.copyNextSampleBuffer() {
+                input.append(sample)
+            } else {
+                input.markAsFinished()
+                done = true
+            }
+            return true
+        }
         var pictureDone = false, soundDone = false
         while !pictureDone || !soundDone {
             guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-            var moved = false
-            if !pictureDone, pictureIn.isReadyForMoreMediaData {
-                if let sample = pictures.copyNextSampleBuffer() {
-                    pictureIn.append(sample)
-                } else {
-                    pictureIn.markAsFinished()
-                    pictureDone = true
-                }
-                moved = true
-            }
-            if !soundDone, soundIn.isReadyForMoreMediaData {
-                if let sample = sound.copyNextSampleBuffer() {
-                    soundIn.append(sample)
-                } else {
-                    soundIn.markAsFinished()
-                    soundDone = true
-                }
-                moved = true
-            }
-            if !moved { await Task.yield() }
+            let movedPicture = pump(pictures, pictureIn, &pictureDone), movedSound = pump(sound, soundIn, &soundDone)
+            if !movedPicture, !movedSound { await Task.yield() }
         }
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }

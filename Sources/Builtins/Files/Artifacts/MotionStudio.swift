@@ -5,23 +5,12 @@ import DesignKit
 /// The studio under a motion page, as a video editor has it: a row of controls (play, a frame back and forward, the
 /// time and the frame, the size, Export Video) over the timeline (`MotionTimeline`). The page plays itself
 /// (`MotionPage`) and tells the studio where it is (`show`); the controls call the page, and a scene moved or
-/// trimmed on the timeline, or an element chosen, goes to the tab (`onClip`, `onChoose`).
+/// trimmed on the timeline, or an element chosen, goes to the tab (the timeline's `onClip`, `onChoose`).
 @MainActor
 final class MotionStudio {
     private(set) lazy var view: NSView = {
         timeline.onSeek = { [weak self] at in self?.act("window.kelpMotion?.seek(\(at))") }
-        timeline.onClip = { [weak self] was, now, lane in self?.onClip?(was, now, lane) }
-        timeline.onRemove = { [weak self] id in self?.onRemove?(id) }
-        timeline.onCut = { [weak self] kind, id in self?.onCut?(kind, id) }
-        timeline.onGroup = { [weak self] moves in self?.onGroup?(moves) }
-        timeline.onMany = { [weak self] kind, ids in self?.onMany?(kind, ids) }
-        timeline.onDropFiles = { [weak self] files, at in self?.onDropFiles?(files, at) }
-        timeline.onTypedCaptions = { [weak self] in self?.onTypedCaptions?() }
-        timeline.onHide = { [weak self] id, hide in self?.onHide?(id, hide) }
-        timeline.onLock = { [weak self] id, lock in self?.onLock?(id, lock) }
-        timeline.onRestack = { [weak self] ids in self?.onRestack?(ids) }
         timeline.onMark = { [weak self] id in self?.act("window.kelpMarks?.reveal(\(id))") }
-        timeline.onDuplicate = { [weak self] id in self?.onDuplicate?(id) }
         timeline.onChoose = { [weak self] id in
             self?.chose(id)
             self?.onChoose?(id)
@@ -113,7 +102,8 @@ final class MotionStudio {
     private let frame = NSTextField.label("", font: .uiDigits(TextSize.caption), color: .secondaryLabelColor)
     private let size = PointerPopUpButton()
     private var stage = (width: 1920, height: 1080)
-    private let timeline = MotionTimeline()
+    /// What the user does on the timeline (a clip moved, cut or dropped on) goes to the tab from its own `on…`.
+    let timeline = MotionTimeline()
     private lazy var export = TextButton(String(localized: "Export Video…")) { [weak self] in self?.chooseExport() }
     /// How the last video was made, offered again.
     private(set) var exportOptions = MotionExport()
@@ -126,8 +116,6 @@ final class MotionStudio {
     var onExport: ((MotionExport) -> Void)?, onSaveFrame: (() -> Void)?
     /// The time typed subtitles share: the work area, or from the time shown to the end.
     var captionSpan: ClosedRange<Double> { exportOptions.range ?? at...max(at + 1, timeline.length) }
-    /// A clip moved or trimmed on the timeline: as it was, as it is now, and its lane (0 for the scenes).
-    var onClip: ((MotionTimeline.Clip, MotionTimeline.Clip, Int) -> Void)?
     /// The time shown, kept so the page comes back to it when it's drawn again.
     private(set) var at = 0.0
     /// The page's scenes, as the timeline shows them.
@@ -138,26 +126,10 @@ final class MotionStudio {
     var fps = 30.0
     /// An element's block clicked on the timeline: its `data-id`, to choose on the stage.
     var onChoose: ((String) -> Void)?
-    /// Files dropped on the timeline, and the second they were dropped at.
-    var onDropFiles: (([URL], Double) -> Void)?, onTypedCaptions: (() -> Void)?
-    /// A clip cut, trimmed, copied or pasted: the kind, and the clip clicked last on the timeline.
-    var onCut: ((String, String?) -> Void)?
     /// K, or ◆: a keyframe at the time.
     var onKeyframe: (() -> Void)?
-    /// The lane clicked last on the timeline.
-    var picked: String? { timeline.picked }
-    /// What the timeline's keyframes do (moved, chosen, their menu).
-    func keyframes(_ set: (inout MotionTimeline.Keyframing) -> Void) { set(&timeline.keyframing) }
-    /// Clips moved together on the timeline, and several acted on at once (`remove`, `copy`, `cut`).
-    var onGroup: (([(was: MotionTimeline.Clip, now: MotionTimeline.Clip)]) -> Void)?
-    var onMany: ((String, [String]) -> Void)?
-
     /// A shape chosen for the stage: its width and height in pixels.
     var onFormat: ((Int, Int) -> Void)?
-    /// An element hidden or shown on the timeline, and the elements restacked there, the frontmost first.
-    var onHide: ((String, Bool) -> Void)?, onRestack: (([String]) -> Void)?, onLock: ((String, Bool) -> Void)?
-    /// A clip taken out or copied on the timeline: its `data-id`.
-    var onRemove: ((String) -> Void)?, onDuplicate: ((String) -> Void)?
 
     /// `act` runs a call on the page (`window.kelpMotion`).
     init(act: @escaping (String) -> Void) { self.act = act }

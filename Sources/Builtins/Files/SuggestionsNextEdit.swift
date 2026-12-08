@@ -56,7 +56,8 @@ extension Suggestions {
             }
             return
         }
-        runInTerminal("brew install llama.cpp", title: String(localized: "Install llama.cpp")) { [weak self] in
+        Self.runInTerminal(app, "brew install llama.cpp", title: String(localized: "Install llama.cpp")) {
+            [weak self] in
             await self?.startNextEdit()
         }
     }

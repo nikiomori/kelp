@@ -18,7 +18,7 @@ extension MarkdownTab {
 
     /// The element K acts on: the one chosen on the stage, or else the lane clicked last.
     private var keyed: MotionTimeline.Clip? {
-        let id = chosen?.id ?? motionStudio.picked
+        let id = chosen?.id ?? motionStudio.timeline.picked
         return motionStudio.tracks.first { $0.id == id && !$0.id.isEmpty }
     }
 

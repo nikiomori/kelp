@@ -250,17 +250,21 @@ final class MotionTimeline: NSView {
         NSRect(x: 0, y: Self.ruler + marksLane, width: bounds.width, height: bounds.height - Self.ruler - marksLane)
     }
 
+    /// A diamond a point inside `rect`, filled with `color`: a mark, a keyframe.
+    static func fillDiamond(in rect: NSRect, _ color: NSColor) {
+        let rect = rect.insetBy(dx: 1, dy: 1), shape = NSBezierPath()
+        shape.move(to: NSPoint(x: rect.midX, y: rect.minY))
+        shape.line(to: NSPoint(x: rect.maxX, y: rect.midY))
+        shape.line(to: NSPoint(x: rect.midX, y: rect.maxY))
+        shape.line(to: NSPoint(x: rect.minX, y: rect.midY))
+        shape.close()
+        color.setFill()
+        shape.fill()
+    }
+
     private func drawClips(_ font: NSFont) {
         for mark in marks {
-            let shape = NSBezierPath()
-            let rect = diamond(mark).insetBy(dx: 1, dy: 1)
-            shape.move(to: NSPoint(x: rect.midX, y: rect.minY))
-            shape.line(to: NSPoint(x: rect.maxX, y: rect.midY))
-            shape.line(to: NSPoint(x: rect.midX, y: rect.maxY))
-            shape.line(to: NSPoint(x: rect.minX, y: rect.midY))
-            shape.close()
-            (mark.yours ? NSColor.systemOrange : NSColor.tertiaryLabelColor).setFill()
-            shape.fill()
+            Self.fillDiamond(in: diamond(mark), mark.yours ? .systemOrange : .tertiaryLabelColor)
         }
         NSGraphicsContext.saveGraphicsState()
         lanesArea.clip()
