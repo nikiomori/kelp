@@ -172,11 +172,22 @@ extension SidebarCell {
     /// Shows the changes as a quiet dot at rest. Under the pointer it shows the counts on a pill, as the PR's number is
     /// shown, because bare counts read as part of the name.
     func showChanges() {
-        let full = spelling === changes ? counts : nil, title = full ?? Self.dot(shared: shares)
+        let full = spelling === changes ? counts.map(Self.centred) : nil, title = full ?? Self.dot(shared: shares)
         if changes.attributedTitle != title { changes.attributedTitle = title }
         changes.padding = full == nil ? Metrics.iconGap : Metrics.gap
         changes.restFill = full == nil ? nil : .fillRest
     }
+    /// `text` in the middle of its pill. The counts' own style (one line, cut short) lines them up on the left, which
+    /// drew them against the pill's left end with both sides' room on the right.
+    static func centred(_ text: NSAttributedString) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.setParagraphStyle(.truncatingTail)
+        style.alignment = .center
+        let centred = NSMutableAttributedString(attributedString: text)
+        centred.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: centred.length))
+        return centred
+    }
+
     /// The grey changes dot, `Dot`'s size drawn in the badge's title, two dots 2 pt apart when another folder changes
     /// the same files. That is a state to see, not a call to answer, so its form tells it, not orange. It is drawn
     /// (`circle.fill`), not a typed "•", so it is round and the same size in every look's typeface. The window bar's
