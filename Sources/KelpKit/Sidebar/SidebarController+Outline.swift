@@ -66,8 +66,8 @@ extension SidebarController {
     func isUp(_ host: String) -> Bool { app.latest(HostEvent.self, host)?.stats.connected == true }
     /// A server's heading grows its second line as it connects, and loses it as it drops.
     func followServers() {
-        track(owner: self) { [weak self] in
-            (self?.projectHosts.values.sorted() ?? []).map { self?.isUp($0) == true }
+        track(owner: self) { [app] in
+            app.latest(HostEvent.self).byKey.mapValues(\.stats.connected)
         } changed: { [weak self] _ in
             self?.updateCard()
         }

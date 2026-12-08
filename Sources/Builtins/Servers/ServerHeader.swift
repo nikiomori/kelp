@@ -35,7 +35,6 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         title.setContentHuggingPriority(.init(2), for: .horizontal)
         title.lineBreakMode = .byTruncatingTail
         load.lineBreakMode = .byTruncatingTail
-        load.setContentCompressionResistancePriority(.init(240), for: .horizontal)
         let slot = NSView()
         for view in [glyph, fold] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -131,12 +130,17 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             HostStats.percent(stats?.disk, stats?.diskTotal).map { (String(localized: "disk \($0)%"), $0) }
         ].compactMap { $0 }
         let text = NSMutableAttributedString()
+        // One line, cut with an ellipsis: without a style of its own, the label wraps the string at a word.
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingTail
         for (index, (words, percent)) in parts.enumerated() {
             let strained = ServerReading.strained(Double(percent) / 100)
             text.append(
                 NSAttributedString(
                     string: (index > 0 ? "  " : "") + words,
-                    attributes: [.font: font, .foregroundColor: strained ? NSColor.textOrange : color]))
+                    attributes: [
+                        .font: font, .foregroundColor: strained ? NSColor.textOrange : color, .paragraphStyle: line
+                    ]))
         }
         return text
     }
