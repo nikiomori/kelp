@@ -78,4 +78,21 @@ extension OneAtATime {
             #expect(fold.action.isHidden)
         }
     }
+
+    /// A group with no chats still says what else is open there ("2 terminals"), its files on their own row under it.
+    @Test func aGroupWithFilesStillSaysWhatElseIsOpen() throws {
+        let group = Worktree(
+            id: "w2", repoId: "r1", branch: "main", path: atlas.path + "/g", createdAt: Date(timeIntervalSince1970: 1))
+        try withSidebar(repos: [atlas], worktrees: [home, group], sessions: [chat]) { vc, o in
+            for uri in [TabURI.session("t1"), TabURI.session("t2"), files[0]] {
+                vc.app.workbench.layouts["w2"].add(uri)
+            }
+            vc.refresh(moving: false)
+            let row = o.row(forItem: try #require(vc.node("w:w2")))
+            let screen = try cell(o, row)
+            screen.update()
+            #expect(screen.detail.stringValue == "2 terminals")
+            #expect(try cell(o, row + 1).node.key == "o:w2")
+        }
+    }
 }
