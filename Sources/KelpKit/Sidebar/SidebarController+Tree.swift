@@ -10,8 +10,10 @@ extension SidebarController {
     // MARK: model → tree
 
     private func build() -> [Node] {
-        // With profiles, the projects of the one shown, and the chats outside every project started in it.
+        // With profiles, the projects of the one shown, and the chats outside every project started in it. Narrowed to
+        // one (the bar over the list), that project alone.
         let projects = app.arrangement.shownProjects
+        let scope = self.scope
         var tree = SidebarTree(
             projects: projects, workspaces: projects.flatMap { app.workspaces(of: $0) },
             sessions: app.arrangement.shownChats(app.workbench.shownSessions))
@@ -45,7 +47,19 @@ extension SidebarController {
             built.older = item.older
             return built
         }
-        return tree.build().map(node)
+        // Every project is built, for the bar to know which have something in them; the list may show one.
+        let built = tree.build()
+        busyProjects = Set(
+            built.compactMap { item in
+                guard case .project(let id) = item.kind, !item.children.isEmpty || !item.hidden.isEmpty else {
+                    return nil
+                }
+                return id
+            })
+        guard let scope else { return built.map(node) }
+        tree.recent = nil
+        tree.projects = projects.filter { $0.id == scope }
+        return tree.build().filter { if case .parked = $0.kind { false } else { true } }.map(node)
     }
 
     /// The ways to add a project, as the File menu shows them: a folder (new or existing), a clone, a project over SSH.
@@ -76,6 +90,7 @@ extension SidebarController {
             }
         }
         let nextShape = flat(next)
+        projectsBar.reload()
         if nextShape == shape {
             updateVisibleCells()
             return
@@ -171,21 +186,6 @@ extension SidebarController {
         syncing = true
         outline.selectRowIndexes([row], byExtendingSelection: false)
         syncing = false
-    }
-
-    /// Places the summary of who needs you and who's working in the window's second row, beside Add Project. The row is
-    /// always there, so the list under it doesn't move when the first agent starts.
-    func placeSummary(over list: NSView, beside add: NSView) {
-        let summary = AgentSummary(app: app)
-        summary.light = { [weak self] ids in self?.light(sessions: ids) }
-        summary.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(summary)
-        NSLayoutConstraint.activate([   // in line with the project cards (SidebarRowView.band), 8 pt from the edge
-            summary.centerYAnchor.constraint(equalTo: add.centerYAnchor),
-            summary.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            summary.trailingAnchor.constraint(equalTo: add.leadingAnchor),
-            list.topAnchor.constraint(equalTo: add.bottomAnchor)   // the list opens with a little air of its own
-        ])
     }
 
     /// Lights the rows of these chats as if the pointer were on them. A chat in a folded project or group lights that

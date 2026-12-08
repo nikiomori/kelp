@@ -1,0 +1,94 @@
+import AppKit
+import Core
+import DesignKit
+import Testing
+
+@testable import KelpApp
+@testable import KelpKit
+
+// The bar over the sidebar's list: All, each project's icon, ⋯N for those that don't fit, and +.
+private let repos = (1...10).map { Repo(id: "r\($0)", name: "P\($0)", path: "/tmp/kelp-bar-\($0)") }
+private let screens = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
+private let chat = Session(
+    id: "a", worktreeId: "wr1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "Fix login")
+
+@MainActor private func buttons(_ vc: SidebarController) -> [IconButton] {
+    vc.projectsBar.layoutSubtreeIfNeeded()
+    vc.projectsBar.reload()
+    return vc.projectsBar.allSubviews(of: IconButton.self)
+}
+
+@MainActor private func projectRows(_ vc: SidebarController) -> [String] {
+    (0..<vc.outline.numberOfRows).compactMap { row in
+        guard let node = vc.outline.item(atRow: row) as? SidebarController.Node, case .project(let id) = node.kind
+        else { return nil }
+        return id
+    }
+}
+
+/// How many icons fit beside All, ⋯N and +: all of them while they fit, all but one only by taking ⋯N's place, and
+/// otherwise as many as fit before ⋯N.
+@MainActor
+@Test(arguments: [
+    (260.0, 3, 3), (260.0, 7, 7), (260.0, 8, 6), (260.0, 20, 6), (120.0, 5, 1), (60.0, 5, 0)
+])
+func theBarFitsTheIconsThatHaveRoom(width: Double, count: Int, shown: Int) {
+    #expect(ProjectsBar.fit(width: width, count: count, words: (all: 20, more: 24)) == shown)
+}
+
+extension OneAtATime {
+    /// With ten projects in a 280 pt sidebar the bar shows All, six icons, ⋯4 and +. A project with nothing in it has
+    /// its icon greyed at half; the one with a chat doesn't.
+    @Test func theBarShowsWhatFitsAndGreysTheQuietProjects() throws {
+        try withSidebar(repos: repos, worktrees: [], sessions: []) { vc, _ in
+            vc.app.worktrees = [screens[0]]
+            vc.app.sessions = [chat]
+            vc.refresh()
+            let tips = buttons(vc).map { $0.toolTip ?? "" }
+            #expect(tips.first == "All Projects" && tips.contains("More Projects"))
+            #expect(tips.filter { $0.hasPrefix("P") } == (1...6).map { "P\($0)" })
+            #expect(buttons(vc).first { $0.title.hasPrefix("⋯") }?.title == "⋯4")
+            let icons = buttons(vc).filter { ($0.toolTip ?? "").hasPrefix("P") }
+            #expect(icons.map(\.alphaValue) == [1, 0.5, 0.5, 0.5, 0.5, 0.5])
+        }
+    }
+
+    /// A click on an icon narrows the list to that project: its rows alone, the other icons faded. All lists every
+    /// project again. A scope naming a project that is gone lists every project.
+    @Test(arguments: [("r2", ["r2"]), (nil, ["r1", "r2", "r3"]), ("gone", ["r1", "r2", "r3"])] as [(String?, [String])])
+    func anIconNarrowsTheListToItsProject(scope: String?, shown: [String]) throws {
+        try withSidebar(repos: Array(repos.prefix(3)), worktrees: Array(screens.prefix(3)), sessions: []) { vc, _ in
+            // The icon's own click (performClick ends a test run, #204).
+            if scope == "r2" { buttons(vc).first { $0.toolTip == "P2" }?.onClick?() } else { vc.scope = scope }
+            #expect(vc.scope == (scope == "gone" ? nil : scope))
+            #expect(projectRows(vc) == shown)
+            let faded = buttons(vc).filter { ($0.toolTip ?? "").hasPrefix("P") && $0.alphaValue < 0.5 }
+            #expect(faded.count == (scope == "r2" ? 2 : 0))
+            vc.scope = nil
+            #expect(projectRows(vc) == ["r1", "r2", "r3"])
+        }
+    }
+
+    /// The counts of who needs you sit in the window's title bar, on the line of the sidebar's toggle and above the bar
+    /// over the list, ending a gap short of the toggle. With the sidebar put away, they go with it.
+    @Test(arguments: [false, true])
+    func theCountsSitInTheTitleBarShortOfTheToggle(away: Bool) throws {
+        _ = testHome
+        let app = AppModel(builtins: Builtins.all)
+        app.repos = [repos[0]]
+        let main = MainWindowController(app: app)
+        defer { withExtendedLifetime(main) {} }
+        // The sidebar and the window's size as asked, not as another test's window left them.
+        main.left.item.isCollapsed = away
+        main.window?.setFrame(NSRect(x: 0, y: 0, width: 1060, height: 850), display: false)
+        let content = try #require(main.window?.contentView)
+        content.layoutSubtreeIfNeeded()
+        let summary = main.sidebar.summary, toggle = main.sidebarToggle, bar = main.sidebar.projectsBar
+        #expect(summary.isHiddenOrHasHiddenAncestor == away)
+        guard !away else { return }
+        let counts = summary.convert(summary.bounds, to: nil), button = toggle.convert(toggle.bounds, to: nil)
+        #expect(abs(counts.midY - button.midY) <= 0.5)
+        #expect(counts.maxX <= button.minX - Metrics.gap + 0.5)
+        #expect(counts.minY >= bar.convert(bar.bounds, to: nil).maxY)
+    }
+}
