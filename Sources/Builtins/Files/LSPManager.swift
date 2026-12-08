@@ -201,15 +201,11 @@ final class LSPManager {
     func install(_ server: LanguageSpec.Server) {
         guard let cmd = server.install else { return }
         if let workspace = app.workbench.workspaceId { app.workbench.show(workspace: workspace) }   // a page on screen gives way to it
-        let command = server.command, app = app
+        let command = server.command
         installing.insert(command)
-        app.workbench.starter?.run(command: cmd, title: String(localized: "Install \(command)")) { [weak self] made in
-            // The install ends when the session in its terminal ends.
-            track(owner: self, now: false) {
-                app.session(made.id).map { $0.status == .exited } ?? true
-            } changed: { [weak self] ended in
-                if ended { Task { await self?.installEnded(command) } }
-            }
+        // The install ends when the session in its terminal ends.
+        app.runInTerminal(cmd, title: String(localized: "Install \(command)"), owner: self) { [weak self] in
+            await self?.installEnded(command)
         }
     }
 }
