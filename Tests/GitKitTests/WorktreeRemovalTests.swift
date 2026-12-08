@@ -88,3 +88,20 @@ import Testing
     try Git.forgetWorktree(repo: repo, path: kept, branch: "kept", dropCommits: true, remotes: .none)
     #expect(try Git.linkedWorktrees(repo, remotes: .none).isEmpty && !Git.branchExists(repo, "kept", remotes: .none))
 }
+
+/// A branch is the group's when it was made at the group's start, however old the commit it was made on (a project's
+/// last commit mostly is): removing the group deletes it, and once it has moved Tidy Up keeps it. One made an hour away
+/// from that is someone else's.
+@Test(arguments: [(0.0, true), (3600, false)])
+func aBranchIsMadeWhenItsRefWasNotItsCommit(madeAway: TimeInterval, made: Bool) throws {
+    let repo = try tempRepo()
+    let old = ["GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z"]
+    try Git.run(["commit", "-q", "--allow-empty", "-m", "old"], cwd: repo, env: old, remotes: .none)
+    try Git.run(["branch", "fix-login"], cwd: repo, remotes: .none)
+    let at = Date().addingTimeInterval(madeAway)
+    #expect(try Git.made(repo: repo, "fix-login", at: at, remotes: .none) == made)
+    #expect(try !Git.moved(repo: repo, "fix-login", since: at, remotes: .none))
+    try Git.run(["commit", "-q", "--allow-empty", "-m", "new"], cwd: repo, remotes: .none)
+    try Git.run(["branch", "-f", "fix-login", "main"], cwd: repo, remotes: .none)
+    #expect(try Git.moved(repo: repo, "fix-login", since: at, remotes: .none) == made)
+}
