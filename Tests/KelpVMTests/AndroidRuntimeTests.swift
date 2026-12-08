@@ -121,11 +121,15 @@ import Testing
         echo "$*" >> '\(log)'; \(booting)
         echo $$ > '\(pid)'; exec sleep 60
         """)
+    // Booted once the emulator is its `sleep`: stopped while it execs, a process's end goes unheard (`Process`).
     try script(
         sdk.appendingPathComponent("platform-tools/adb"),
         """
         echo "$*" >> '\(asked)'
-        case "$*" in \(adb) *getprop*) [ -s '\(pid)' ] && echo 1 ;; *"emu kill"*) kill "$(cat '\(pid)')"; rm -f '\(pid)'; mkdir -p '\(saved)'; touch '\(saved)/snapshot.pb' ;; esac
+        case "$*" in \(adb)
+        *getprop*) [ "$(ps -o comm= -p "$(cat '\(pid)' 2>/dev/null)" 2>/dev/null)" = sleep ] && echo 1 ;;
+        *"emu kill"*) kill "$(cat '\(pid)')"; rm -f '\(pid)'; mkdir -p '\(saved)'; touch '\(saved)/snapshot.pb' ;;
+        esac
         """)
     let folder = sdk.appendingPathComponent("machine")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
