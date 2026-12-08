@@ -122,24 +122,34 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             [String(localized: "Server \(host)"), said?.text, toolTip].compactMap { $0 }.joined(separator: ", "))
     }
 
-    /// The readings under the name: "cpu 12%  mem 51%  disk 67%", a share orange from 90.
+    /// The readings under the name: a chip, a memory stick and a drive, each with its share ("12%"), a share and its
+    /// icon orange from 90. The tooltip and the row's label name them in words.
     static func load(_ stats: HostStats?, font: NSFont, color: NSColor) -> NSAttributedString {
         let parts = [
-            stats?.cpu.map { (String(localized: "cpu \(Int($0.rounded()))%"), Int($0.rounded())) },
-            HostStats.percent(stats?.memory, stats?.memoryTotal).map { (String(localized: "mem \($0)%"), $0) },
-            HostStats.percent(stats?.disk, stats?.diskTotal).map { (String(localized: "disk \($0)%"), $0) }
+            stats?.cpu.map { ("cpu", String(localized: "CPU"), Int($0.rounded())) },
+            HostStats.percent(stats?.memory, stats?.memoryTotal).map {
+                ("memorychip", String(localized: "Memory"), $0)
+            },
+            HostStats.percent(stats?.disk, stats?.diskTotal).map { ("internaldrive", String(localized: "Disk"), $0) }
         ].compactMap { $0 }
         let text = NSMutableAttributedString()
-        // One line, cut with an ellipsis: without a style of its own, the label wraps the string at a word.
-        for (index, (words, percent)) in parts.enumerated() {
-            let strained = ServerReading.strained(Double(percent) / 100)
-            text.append(
-                NSAttributedString(
-                    string: (index > 0 ? "  " : "") + words,
-                    attributes: [
-                        .font: font, .foregroundColor: strained ? NSColor.textOrange : color,
-                        .paragraphStyle: NSParagraphStyle.truncatingTail
-                    ]))
+        for (index, (symbol, name, percent)) in parts.enumerated() {
+            let ink = ServerReading.strained(Double(percent) / 100) ? NSColor.textOrange : color
+            let part = NSMutableAttributedString(string: index > 0 ? "  " : "")
+            if let image = NSImage.symbol(symbol, name).withSymbolConfiguration(.chrome(font.pointSize)) {
+                let icon = NSTextAttachment()
+                icon.image = image
+                // On the digits' middle, as `NSAttributedString.signed` sets its arrow.
+                icon.bounds = NSRect(
+                    origin: NSPoint(x: 0, y: (font.capHeight - image.size.height) / 2), size: image.size)
+                part.append(NSAttributedString(attachment: icon))
+            }
+            part.append(NSAttributedString(string: "\u{2009}\(percent)%"))   // a thin space after the icon
+            // One line, cut with an ellipsis: without a style of its own, the label wraps the string at a word.
+            part.addAttributes(
+                [.font: font, .foregroundColor: ink, .paragraphStyle: NSParagraphStyle.truncatingTail],
+                range: NSRange(location: 0, length: part.length))
+            text.append(part)
         }
         return text
     }

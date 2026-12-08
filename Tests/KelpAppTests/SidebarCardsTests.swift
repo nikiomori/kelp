@@ -143,7 +143,7 @@ extension OneAtATime {
         if pointer { heading.showHover(true) }
         heading.update()
         #expect(heading.load.isHidden == !connected)
-        if connected { #expect(heading.load.stringValue == "cpu 12%  disk 93%") }
+        if connected { #expect(ServerHeader.spoken(heading.load.attributedStringValue) == "CPU 12%  Disk 93%") }
         #expect(heading.title.textColor == ink(pointer ? .full : .dim))
     }
 
