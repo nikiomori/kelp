@@ -54,8 +54,8 @@ public enum MotionPresets {
         var used = Set<String>(), rules: [String] = []
         for tag in page.matches(of: /<[a-zA-Z][^<>]*\sdata-id="([^"]+)"[^<>]*>/) {
             let text = String(tag.output.0), id = String(tag.output.1)
-            let entrance = attribute(text, "data-kelp-in").map(parse),
-                exit = attribute(text, "data-kelp-out").map(parse)
+            let entrance = BoardEdit.attribute(inTag: text, "data-kelp-in").map(parse),
+                exit = BoardEdit.attribute(inTag: text, "data-kelp-out").map(parse)
             guard entrance != nil || exit != nil else { continue }
             var own: [String] = []
             if let entering = entrance {
@@ -141,13 +141,6 @@ public enum MotionPresets {
             parts.first ?? "fade", parts.count > 1 ? parts[1] : "0.6", parts.count > 2 ? parts[2] : "ease-out",
             parts.count > 3 ? parts[3] : "0"
         )
-    }
-
-    private static func attribute(_ tag: String, _ name: String) -> String? {
-        guard let at = tag.range(of: " \(name)=\""), let end = tag[at.upperBound...].firstIndex(of: "\"") else {
-            return nil
-        }
-        return String(tag[at.upperBound..<end])
     }
 
     static func number(_ value: Double) -> String { String(format: "%g", (value * 1000).rounded() / 1000) }

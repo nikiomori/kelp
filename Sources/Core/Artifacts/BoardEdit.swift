@@ -100,10 +100,16 @@ public enum BoardEdit {
 
     /// Returns attribute `name` of element `id` as written in its tag, unescaped, or nil when it has none.
     public static func attribute(_ source: String, id: String, name: String) -> String? {
-        guard let tag = openingTag(source, id: id), let at = source[tag].range(of: " \(name)=\""),
-            let end = source[at.upperBound..<tag.upperBound].firstIndex(of: "\"")
-        else { return nil }
-        return unescape(String(source[at.upperBound..<end]))
+        openingTag(source, id: id).flatMap { attribute(inTag: source[$0], name) }
+    }
+
+    /// Returns attribute `name` as written in `tag` (an opening tag, or the attributes in one), unescaped, or nil when
+    /// it has none.
+    static func attribute(inTag tag: some StringProtocol, _ name: String) -> String? {
+        guard let at = tag.range(of: " \(name)=\""), let end = tag[at.upperBound...].firstIndex(of: "\"") else {
+            return nil
+        }
+        return unescape(String(tag[at.upperBound..<end]))
     }
 
     /// Returns the value of `property` in element `id`'s inline style, or nil when it sets none.

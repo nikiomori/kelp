@@ -25,15 +25,19 @@ public enum BoardLinks {
     public static func controls(_ html: String, board: String) -> [Link] {
         html.matches(of: /<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/.ignoresCase()).compactMap { match in
             let tag = String(match.output.2), words = text(String(match.output.3))
-            let id = attribute(tag, "data-id") ?? ""
-            if let to = attribute(tag, "data-link") { return Link(board: board, id: id, words: words, to: to) }
-            let href = attribute(tag, "href")
+            let id = BoardEdit.attribute(inTag: tag, "data-id") ?? ""
+            if let to = BoardEdit.attribute(inTag: tag, "data-link") {
+                return Link(board: board, id: id, words: words, to: to)
+            }
+            let href = BoardEdit.attribute(inTag: tag, "href")
             if let href, href.hasPrefix("#board:") {
                 return Link(board: board, id: id, words: words, to: String(href.dropFirst("#board:".count)))
             }
             let isLink = match.output.1.lowercased() == "a"
             if isLink, let href, !href.isEmpty, href != "#" { return nil }   // goes somewhere outside the design
-            if attribute(tag, "type").map({ ["submit", "reset"].contains($0) }) == true, !isLink { return nil }
+            if BoardEdit.attribute(inTag: tag, "type").map({ ["submit", "reset"].contains($0) }) == true, !isLink {
+                return nil
+            }
             return Link(board: board, id: id, words: words, to: nil)
         }
     }
@@ -51,13 +55,6 @@ public enum BoardLinks {
             guard let to = link.to else { return from + " → (nothing)" }
             return from + " → " + to + (file(to, in: boards) == nil ? " (no such board)" : "")
         }
-    }
-
-    private static func attribute(_ tag: String, _ name: String) -> String? {
-        guard let at = tag.range(of: " \(name)=\""), let end = tag[at.upperBound...].firstIndex(of: "\"") else {
-            return nil
-        }
-        return BoardEdit.unescape(String(tag[at.upperBound..<end]))
     }
 
     private static func text(_ html: String) -> String {
