@@ -49,7 +49,10 @@ extension OneAtATime {
             vc.view.layoutSubtreeIfNeeded()
             cell.layoutSubtreeIfNeeded()
             #expect(cell.folder?.id == "b")
-            #expect(cell.hasBadge.pr && !cell.pr.isHidden)
+            #expect(cell.hasBadge.pr && cell.pr.isHidden)   // at rest the row is its name
+            cell.showHoverControls(true)
+            cell.layoutSubtreeIfNeeded()
+            #expect(!cell.pr.isHidden)
             // Under the pointer the mark spells its branch out, and the chat's card shows that branch.
             #expect(!cell.pr.attributedTitle.string.contains("fix-login"))
             cell.spell(cell.pr, true)

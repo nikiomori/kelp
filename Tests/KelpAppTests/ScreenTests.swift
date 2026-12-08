@@ -190,9 +190,12 @@ extension OneAtATime {
             title: "Структура и плотность левой панели")
         agent.background = ["cd /tmp\nnpm run dev -- --port 3000"]
         try withSidebar(repos: [project], worktrees: [own("w1")], sessions: [agent]) { _, o in
-            let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true))
-            cell.layoutSubtreeIfNeeded()
+            let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true) as? SidebarCell)
             @MainActor func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+            let chips = all(cell).compactMap { $0 as? Chip }
+            #expect(!chips.contains { !$0.isHidden })   // at rest the row is its name
+            cell.showHoverControls(true)
+            cell.layoutSubtreeIfNeeded()
             let chip = try #require(all(cell).compactMap { $0 as? Chip }.first { !$0.isHidden })
             let name = try #require(
                 all(cell).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Структура") })
