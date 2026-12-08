@@ -294,25 +294,29 @@ extension MarkdownTab {
     }
 }
 
-/// Waits for a web view's page to finish loading (or fail).
+/// Waits for a delegate's one answer, whether it came before the wait or after: whether it went well.
 @MainActor
-final class PageLoaded: NSObject, WKNavigationDelegate {
-    private var waiting: CheckedContinuation<Void, Never>?
-    private var done = false
-    func wait() async {
-        if done { return }
-        await withCheckedContinuation { waiting = $0 }
+class WaitOnce: NSObject {
+    private var waiting: CheckedContinuation<Bool, Never>?
+    private var result: Bool?
+    @discardableResult func wait() async -> Bool {
+        if let result { return result }
+        return await withCheckedContinuation { waiting = $0 }
     }
-    private func finish() {
-        done = true
-        waiting?.resume()
+    func finish(_ success: Bool) {
+        result = success
+        waiting?.resume(returning: success)
         waiting = nil
     }
+}
+
+/// Waits for a web view's page to finish loading (or fail).
+final class PageLoaded: WaitOnce, WKNavigationDelegate {
     nonisolated func webView(_: WKWebView, didFinish _: WKNavigation!) {
-        MainActor.assumeIsolated { finish() }   // WebKit calls its delegate on the main thread
+        MainActor.assumeIsolated { finish(true) }   // WebKit calls its delegate on the main thread
     }
     nonisolated func webView(_: WKWebView, didFail _: WKNavigation!, withError _: any Error) {
-        MainActor.assumeIsolated { finish() }   // WebKit calls its delegate on the main thread
+        MainActor.assumeIsolated { finish(false) }   // WebKit calls its delegate on the main thread
     }
 }
 
