@@ -188,4 +188,38 @@ extension OneAtATime {
             #expect(cell.changes.attributedTitle.string == "\u{FFFC}")   // the drawn dot
         }
     }
+
+    /// On the pointer, the counts sit in the middle of their pill, as much room on either side. They were drawn
+    /// against its left end, with all the room on the right.
+    @Test(arguments: [(2, 1), (49, 1161), (3600, 0)])
+    func theCountsSitInTheMiddleOfTheirPill(added: Int, removed: Int) throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
+            let cell = try foldedRow(vc, o, width: 280)
+            cell.counts = GitFolders.changes(added: added, removed: removed)
+            cell.hasBadge.changes = true   // as for a folder with changes
+            cell.showHoverControls(true)
+            cell.spell(cell.changes, true)
+            cell.layoutSubtreeIfNeeded()
+            // The pill as tall as a row in the app (as its +): a test's row is shorter than the counts' line.
+            let pill = cell.changes
+            pill.frame.size.height = Metrics.iconButton
+            let rep = try #require(pill.bitmapImageRepForCachingDisplay(in: pill.bounds))
+            pill.cacheDisplay(in: pill.bounds, to: rep)
+            // The columns with the counts' green or red in them.
+            let inked = (0..<rep.pixelsWide).filter { x in
+                (0..<rep.pixelsHigh).contains { y in
+                    guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.5 else {
+                        return false
+                    }
+                    return max(c.redComponent, c.greenComponent, c.blueComponent)
+                        - min(c.redComponent, c.greenComponent, c.blueComponent) > 0.3
+                }
+            }
+            let first = try #require(inked.first), last = try #require(inked.last)
+            let scale = CGFloat(rep.pixelsWide) / pill.bounds.width
+            let left = CGFloat(first) / scale, right = CGFloat(rep.pixelsWide - 1 - last) / scale
+            #expect(abs(left - right) <= 2, "\(left) pt left, \(right) pt right")
+            #expect(left >= Metrics.gap - 2)
+        }
+    }
 }
