@@ -4,11 +4,11 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// How much of the agents' plans is used, at the end of the sidebar's foot line: each agent's name and its week's share
-/// ("Claude 99%"), or only the fullest agent's, by a setting. Its tooltip has every limit; a click opens Usage, with
-/// the bars. The foot's right-click menu hides an agent. The numbers come from the agents' own /usage screens (Claude
-/// Code, Grok, Antigravity, Kimi, Copilot, Cursor, oh-my-pi; the daemon reads them) and from Codex's app server (or its
-/// session logs, when they are newer). Agents that don't report limits aren't listed.
+/// How much of the agents' plans is used, at the end of the sidebar's foot line: each agent's logo and its week's share
+/// ("72%") on a thin meter, or only the fullest agent's, by a setting. Its tooltip has every limit; a click opens
+/// Usage, with the bars. The foot's right-click menu hides an agent. The numbers come from the agents' own /usage
+/// screens (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor, oh-my-pi; the daemon reads them) and from Codex's
+/// app server (or its session logs, when they are newer). Agents that don't report limits aren't listed.
 struct UsageView: View {
     struct Line: Equatable {   // `used` is a share from 0 to 1
         var label: String
@@ -63,8 +63,10 @@ struct UsageView: View {
     /// are turned off.
     private var shown: [Row] {
         guard app.settings[SettingKeys.readPlans] else { return [] }
-        return all ? used.sorted { ($0.main?.used ?? 0) > ($1.main?.used ?? 0) } : fullest
+        return all ? Self.byUse(used) : fullest
     }
+    /// The fullest plan first: a foot short of room drops from the end.
+    nonisolated static func byUse(_ rows: [Row]) -> [Row] { rows.sorted { headline($0) > headline($1) } }
 
     var body: some View {
         // The loader hangs off a container that always exists, because on an EmptyView it would never run.
@@ -93,20 +95,35 @@ struct UsageView: View {
         .onChange(of: app.availability.ids) { load() }
     }
 
-    /// Each agent's name and its plan's use ("Claude 99%"), in the list's grey and font, the share orange from 90. A
-    /// click opens Usage, with the bars; the tooltip has every limit and when it resets.
+    /// Each agent's logo and its plan's use ("72%") in full ink, on a thin meter that fills as the plan does; the share
+    /// and its meter orange from 70 and red from 90. Short of room, the emptiest agents go first: the line never runs
+    /// over the profile before it, and Usage has them all. A click opens Usage; the tooltip has every limit and when it
+    /// resets.
     private var numbers: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(stride(from: shown.count, to: 0, by: -1)), id: \.self) { count in
+                agents(Array(shown.prefix(count)))
+            }
+        }
+        .font(Font(SidebarInk.of(app).font))
+    }
+
+    private func agents(_ rows: [Row]) -> some View {
         let ink = SidebarInk.of(app)
-        return HStack(spacing: Metrics.gapWide) {
-            ForEach(shown) { row in
+        return HStack(spacing: Metrics.gapWide + Metrics.gapTight) {
+            ForEach(rows) { row in
                 let used = Self.headline(row)
                 Button {
                     app.extensions.run("agents.usage")
                 } label: {
-                    HStack(spacing: 0) {
-                        Text(row.name + " ").lineLimit(1)
-                        Text((row.stale ? "~" : "") + Self.percent(used)).fixedSize().monospacedDigit()
-                            .foregroundStyle(used >= 0.9 ? Color.textOrange : Color(nsColor: ink(.dim)))
+                    HStack(spacing: Metrics.gapTight) {
+                        if let icon = app.catalog.icon(row.id, size: Metrics.appIcon) { Image(nsImage: icon) }
+                        Text((row.stale ? "~" : "") + Self.percent(used)).monospacedDigit()
+                            .foregroundStyle(used >= 0.7 ? Self.textTint(used) : Color(nsColor: ink(.full)))
+                    }
+                    .padding(.bottom, Metrics.gapTight)
+                    .overlay(alignment: .bottom) {
+                        MeterBar(share: used, tint: MeterBar.tint(used), height: Metrics.meterThin)
                     }
                 }
                 .buttonStyle(.plain)
@@ -114,8 +131,6 @@ struct UsageView: View {
                 .accessibilityLabel(String(localized: "\(row.fullName): \(Self.percent(used)) used"))
             }
         }
-        .font(Font(ink.font))
-        .foregroundStyle(Color(nsColor: ink(.dim)))
         .fixedSize()
     }
 

@@ -69,6 +69,7 @@ public enum Metrics {
     public static let tileRow: CGFloat = 16   // an icon tile in a row, a tab or a card
     public static let tileHero: CGFloat = 56   // the one big icon tile of a page
     public static let meter: CGFloat = 4   // a meter bar's thickness
+    public static let meterThin: CGFloat = 2   // a meter under a word: each plan's share in the sidebar's foot
     public static let letterColumn: CGFloat = 12   // a file's git letter (M, A, D) beside its name
     public static let legendDot: CGFloat = 6   // a series' dot by its name in a chart's key
     /// The weight of every symbol in the chrome. Medium draws about the 1.3 pt line of Kelp's own glyphs (the branch,

@@ -41,3 +41,11 @@ func theFootSaysAnAgentsWeek(lines: [(String, Double)], says: Double) {
         lines: [line("session", 0.99, resets: "3:40 PM"), line("week", 0.42)])
     #expect(UsageView.details(row) == "Claude Code\n5 hours 99% · 3:40 PM\nWeek 42%")
 }
+
+/// The fullest plan first, so the ones a narrow foot drops are the emptiest.
+@Test func theFootListsTheFullestFirst() {
+    let rows = [("grok", 0.09), ("claude", 0.72), ("codex", 0.18)].map {
+        UsageView.Row(id: $0.0, name: $0.0, fullName: $0.0, lines: [line("week", $0.1)])
+    }
+    #expect(UsageView.byUse(rows).map(\.id) == ["claude", "codex", "grok"])
+}

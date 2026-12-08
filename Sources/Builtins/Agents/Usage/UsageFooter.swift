@@ -8,8 +8,9 @@ import SwiftUI
 /// Each plan's use at the end of the sidebar's foot line. A right-click on it sets what it shows.
 final class UsageFooter: NSHostingView<UsageView> {
     var app: AppModel?
-    static func make(_ app: AppModel) -> UsageFooter {
-        let footer = UsageFooter(rootView: UsageView(app: app))
+    /// `rows` stand in for the daemon's readings (a test's).
+    static func make(_ app: AppModel, rows: [UsageView.Row] = []) -> UsageFooter {
+        let footer = UsageFooter(rootView: UsageView(app: app, rows: rows))
         footer.app = app
         footer.sizingOptions = [.intrinsicContentSize]
         return footer

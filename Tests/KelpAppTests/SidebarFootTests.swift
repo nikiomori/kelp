@@ -229,4 +229,50 @@ extension OneAtATime {
             #expect(vc.profileRow.name.stringValue == "Personal")
         }
     }
+
+    /// However narrow the sidebar, the plan readings never run over the profile's badge: its name gives way first, then
+    /// the emptiest agents. They were drawn over the badge (a line that kept its whole width).
+    @Test(arguments: [(280.0, 3), (200.0, 2), (160.0, 1)])   // how many agents fit
+    func theReadingsGiveWayBeforeTheProfile(width: Double, agents: Int) throws {
+        let profiles: [String: JSONValue] = [
+            SettingKeys.kelpProfiles.key: .array([try JSONValue.from(Profile(id: "work", name: "Work"))])
+        ]
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [], settings: profiles) { vc, _ in
+            vc.view.frame.size.width = width
+            let rows = [("claude", 0.72), ("grok", 0.09), ("codex", 0.18)].map {
+                UsageView.Row(
+                    id: $0.0, name: $0.0, fullName: $0.0,
+                    lines: [UsageView.Line(label: "Week", used: $0.1, kind: "week")])
+            }
+            let limits = UsageFooter.make(vc.app, rows: rows)
+            let foot = SidebarFoot(profile: vc.profileRow, ends: [limits])
+            let sections = try #require(vc.sections)
+            sections.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            sections.addArrangedSubview(foot)
+            foot.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            vc.view.layoutSubtreeIfNeeded()
+            vc.view.layoutSubtreeIfNeeded()
+            let badge = vc.view.convert(vc.profileRow.badge.bounds, from: vc.profileRow.badge)
+            let line = vc.view.convert(limits.bounds, from: limits)
+            #expect(
+                line.minX >= badge.maxX,
+                "\(width) pt: the readings start at \(line.minX), the badge ends at \(badge.maxX)")
+            #expect(line.maxX <= vc.view.convert(foot.bounds, from: foot).maxX)
+            // Short of room the line is narrower than all its agents: it dropped some rather than spread.
+            #expect((line.width < limits.intrinsicContentSize.width - 1) == (agents < 3), "\(width) pt")
+            // Nothing of the readings is drawn left of their place: with the profile out of sight, the foot left of the
+            // line is bare. They were drawn past it, over the badge.
+            vc.profileRow.alphaValue = 0
+            let rep = try #require(foot.bitmapImageRepForCachingDisplay(in: foot.bounds))
+            foot.cacheDisplay(in: foot.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / foot.bounds.width
+            let start = Int((foot.convert(limits.bounds, from: limits).minX - 1) * scale)
+            let bare = (0..<max(0, start)).allSatisfy { x in
+                (Int(scale * 4)..<rep.pixelsHigh).allSatisfy { y in (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) < 0.1
+                }
+            }
+            #expect(bare, "\(width) pt")
+        }
+    }
 }
