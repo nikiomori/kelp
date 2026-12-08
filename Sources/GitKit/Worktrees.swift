@@ -368,13 +368,14 @@ extension Git {
         try madeOn(repo, branch, at: at, remotes) != nil
     }
 
-    /// Returns the commit `branch` was made on if its oldest reflog entry (its making) is within a minute of `at`.
+    /// The commit `branch` was made on, if its oldest reflog entry was written (not committed) within a minute of `at`.
     private static func madeOn(_ repo: String, _ branch: String, at: Date, _ remotes: Remotes) throws -> String? {
         let ref = "refs/heads/" + branch
         guard isRevision(branch), succeeds(["rev-parse", "--verify", "--quiet", ref], cwd: repo, remotes: remotes),
-            let oldest = try run(["reflog", "show", "--format=%H %ct", ref], cwd: repo, remotes: remotes)
+            let oldest = try run(["reflog", "show", "--date=unix", "--format=%H %gd", ref], cwd: repo, remotes: remotes)
                 .split(separator: "\n").last?.split(separator: " "), oldest.count == 2,
-            let made = TimeInterval(String(oldest[1])), abs(made - at.timeIntervalSince1970) < 60
+            let stamp = oldest[1].firstMatch(of: /@\{(\d+)\}$/), let made = TimeInterval(String(stamp.1)),
+            abs(made - at.timeIntervalSince1970) < 60
         else { return nil }
         return String(oldest[0])
     }
