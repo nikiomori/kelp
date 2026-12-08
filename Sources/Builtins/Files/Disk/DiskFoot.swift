@@ -41,7 +41,7 @@ struct DiskFoot: View {
         .task(id: measuring) {
             slow = false
             guard measuring else { return }
-            do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }
+            guard await patienceRanOut() else { return }
             slow = true
         }
     }

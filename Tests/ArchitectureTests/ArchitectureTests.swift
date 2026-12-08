@@ -478,11 +478,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "EditorKit/CodeEditor+Hover.swift": (1, "a short wait before a signature is asked for"),
         "DesignKit/HoverPopover.swift": (1, "the hover delay before a popover shows"),
         "DesignKit/Latency.swift": (
-            2, "`whileSlow`: a spinner only once a wait passes a second; `held`: a shown wait's least time"
+            2, "`patienceRanOut`: a wait shows only once it passes a second; `held`: a shown wait's least time"
         ),
-        "DesignKit/LoadingView.swift": (
-            3, "when the loading note (and a SwiftUI page's `LoadingPage`) shows, and how long it can stay"
-        ),
+        "DesignKit/LoadingView.swift": (1, "how long the loading note can stay"),
         "KelpKit/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
         "KelpKit/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
         "KelpKit/Sidebar/SidebarController.swift": (1, "relative times on the rows (\"now\" becomes \"1m\")"),
@@ -530,9 +528,6 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/FileTab+Saving.swift": (1, "typing settles before the language server hears it"),
         "Builtins/Files/MarkdownTab+Render.swift": (1, "typing settles before the preview renders again"),
         "Builtins/Databases/DatabaseForm.swift": (1, "typing settles before Add Database connects to check it"),
-        "Builtins/Databases/DatabaseTab+Table.swift": (
-            1, "a read says Reading… only past half a second: a quick one doesn't flicker"
-        ),
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
@@ -540,7 +535,6 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),
-        "Builtins/Files/Disk/DiskFoot.swift": (1, "a measure on this Mac shows its wait only after a second"),
         "Builtins/Databases/DatabaseSheet.swift": (1, "a shown look for other apps' connections stays 0.4 s"),
         "KelpKit/Extensions/DeclarativeExtension.swift": (
             1, "an extension's own refresh interval for its panel's badge command"

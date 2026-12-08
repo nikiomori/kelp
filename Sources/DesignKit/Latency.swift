@@ -7,7 +7,7 @@ import Foundation
 @MainActor @discardableResult
 public func whileSlow(_ show: @escaping @MainActor () -> Void) -> Task<Void, Never> {
     Task { @MainActor in
-        do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }   // the answer came
+        guard await patienceRanOut() else { return }   // the answer came
         show()
     }
 }
@@ -26,6 +26,15 @@ public func whileSlow<T>(_ show: @escaping @MainActor () -> Void, during work: (
     wait.cancel()
     await held(since: shown)
     return value
+}
+
+/// Sleeps out `LoadingView.patience`; false when the answer came first (the task was cancelled). On the main actor, so
+/// it also sees an answer that came after the sleep ended but before the task got the main thread back: else its wait
+/// came up after the answer, and the answer didn't stay under it its moment.
+@MainActor
+public func patienceRanOut() async -> Bool {
+    do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return false }
+    return !Task.isCancelled
 }
 
 /// Waits out the rest of `LoadingView.held` for a wait that came up at `shown`; at once for nil (it never showed).
