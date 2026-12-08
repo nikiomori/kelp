@@ -46,10 +46,7 @@ final class AppRig {
         try daemon.start()
         client = try RPCClient(socket: root.appendingPathComponent("kelp.sock").path)
         repo = root.appendingPathComponent("repo").path
-        try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
-        for a in [["init", "-q", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]] {
-            try Git.run(a, cwd: repo, remotes: .none)
-        }
+        try FileManager.default.copyItem(atPath: try Self.empty.get(), toPath: repo)
         for (name, text) in files { try text.write(toFile: repo + "/" + name, atomically: true, encoding: .utf8) }
         if !files.isEmpty {
             try Git.run(["add", "."], cwd: repo, remotes: .none)
@@ -66,6 +63,17 @@ final class AppRig {
         m.repos = [project]
         m.worktrees = [workspace]
         wb.workspaceId = workspace.id
+    }
+
+    /// An empty repository, made once in a run and copied for every rig: its three git runs were a third of a rig's
+    /// time. The files are committed afresh, so a commit is as new as its rig (`Git.made` reads its time).
+    private static let empty: Result<String, Error> = Result {
+        let repo = tmp().path
+        try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+        for a in [["init", "-q", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]] {
+            try Git.run(a, cwd: repo, remotes: .none)
+        }
+        return repo
     }
 
     func write(_ name: String, _ text: String) throws {
