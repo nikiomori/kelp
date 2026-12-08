@@ -49,12 +49,6 @@ extension DatabasesPanel {
         }
     }
 
-    /// Uses one of All My Databases in this project, so the project's agents reach it from now on.
-    func use(_ db: DatabaseInfo) {
-        let wid = workspace
-        Task { await app.call(DatabaseUse(worktreeId: wid, name: db.name)) }
-    }
-
     func filter(_ session: String?) {
         only = session
         reload()
