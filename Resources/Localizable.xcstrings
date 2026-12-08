@@ -49448,6 +49448,74 @@
         }
       }
     },
+    "Projects Bar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Панель проектов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projektleiste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barra de proyectos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトバー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目栏"
+          }
+        }
+      }
+    },
+    "Projects bar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Панель проектов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projektleiste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barra de proyectos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトバー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目栏"
+          }
+        }
+      }
+    },
     "Projects need `gh auth refresh -s read:project`": {
       "localizations": {
         "ru": {
@@ -86712,6 +86780,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择分支…"
+          }
+        }
+      }
+    },
+    "A bar over the list with each project’s icon. A click on one lists that project alone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Панель над списком со значком каждого проекта. Нажатие на значок оставляет в списке только этот проект."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Leiste über der Liste mit dem Symbol jedes Projekts. Ein Klick auf eines listet nur dieses Projekt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una barra sobre la lista con el icono de cada proyecto. Un clic en uno muestra solo ese proyecto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストの上に各プロジェクトのアイコンを並べたバー。アイコンをクリックすると、そのプロジェクトだけを表示します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表上方显示每个项目图标的栏。点按一个图标，列表只显示该项目。"
           }
         }
       }

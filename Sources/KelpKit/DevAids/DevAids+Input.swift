@@ -52,8 +52,13 @@ import WebKit
             }
         }
 
+        /// Enters what shows `text`: a label with those words, or else a mark whose tooltip starts with them (the
+        /// changes dot's "+2 −1 not committed yet").
         static func hover(_ text: String, in root: NSView, window: NSWindow) {
-            guard let label = root.allSubviews(of: NSTextField.self).first(where: { $0.stringValue == text }) else {
+            guard
+                let label = root.allSubviews(of: NSTextField.self).first(where: { $0.stringValue == text })
+                    ?? root.allSubviews(of: NSButton.self).first(where: { $0.toolTip?.hasPrefix(text) == true })
+            else {
                 print("HOVER no", text)
                 return
             }
