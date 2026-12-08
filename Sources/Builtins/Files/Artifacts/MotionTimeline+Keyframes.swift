@@ -89,15 +89,8 @@ extension MotionTimeline {
                 let dragged = keyframing.drag.map { $0.id == id && $0.from == place } ?? false
                 let shown = dragged ? keyframing.drag?.to ?? place : place
                 let chosen = keyframing.chosen.map { $0.id == id && $0.at == place } ?? false
-                let rect = diamondRect(keys, shown, lane: lane).insetBy(dx: 1, dy: 1)
-                let shape = NSBezierPath()
-                shape.move(to: NSPoint(x: rect.midX, y: rect.minY))
-                shape.line(to: NSPoint(x: rect.maxX, y: rect.midY))
-                shape.line(to: NSPoint(x: rect.midX, y: rect.maxY))
-                shape.line(to: NSPoint(x: rect.minX, y: rect.midY))
-                shape.close()
-                (chosen || dragged ? NSColor.controlAccentColor : NSColor.labelColor).setFill()
-                shape.fill()
+                Self.fillDiamond(
+                    in: diamondRect(keys, shown, lane: lane), chosen || dragged ? .controlAccentColor : .labelColor)
             }
         }
     }
