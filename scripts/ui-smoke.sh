@@ -28,13 +28,18 @@ other="$home/other"
 mkdir -p "$other"
 git -C "$other" init -q -b other
 git -C "$other" -c user.name=kelp -c user.email=kelp@example.com commit -qm init --allow-empty
+# A scene takes about 9 s; one that hangs is stopped at 60 s with the app's stacks in its log (one sat 18 min, until
+# the job's limit, its log empty).
 scene() {
     name=$1
     shift
     started=$(now_ms)
-    if ! env KELP_HOME="$home" KELP_SNAPSHOT="$out/$name.png" "$@" "$app" > "$out/$name.log" 2>&1; then
+    status=0
+    perl scripts/within.pl 60 env KELP_HOME="$home" KELP_SNAPSHOT="$out/$name.png" "$@" "$app" > "$out/$name.log" 2>&1 \
+        || status=$?
+    if [ "$status" -ne 0 ]; then
         cat "$out/$name.log"
-        echo "$name: the app failed"
+        if [ "$status" -eq 124 ]; then echo "$name: the app didn't finish in 60 s"; else echo "$name: the app failed"; fi
         exit 1
     fi
     size=$(stat -f%z "$out/$name.png" 2>/dev/null || echo 0)
