@@ -9,20 +9,15 @@ import Foundation
 /// touched, less what its memory balloon gave back.
 @MainActor
 enum Usage {
-    private typealias Responsible = @convention(c) (pid_t) -> pid_t
-    /// A libSystem function missing from its headers. It returns the process that a launchd-started service runs for,
-    /// which is how Activity Monitor groups processes.
-    private static let responsible = dlsym(dlopen(nil, RTLD_NOW), "responsibility_get_pid_responsible_for_pid")
-        .map { unsafeBitCast($0, to: Responsible.self) }
     /// The CPU time of each process at the last call, and the time of that call, both in mach ticks.
     private static var last: (cpu: [pid_t: UInt64], at: UInt64)?
 
     /// Returns the CPU percentage since the last call (nil on the first call) and the memory footprint now, in MiB.
     static func sample() -> (cpu: Double?, memoryMiB: Int)? {
-        guard let responsible else { return nil }
         let me = getpid()
+        guard Subprocess.responsible(me) != nil else { return nil }
         var cpu: [pid_t: UInt64] = [:], bytes: UInt64 = 0
-        for pid in pids() where pid > 0 && (pid == me || responsible(pid) == me) {
+        for pid in pids() where pid > 0 && (pid == me || Subprocess.responsible(pid) == me) {
             var info = rusage_info_v2()
             let ok =
                 withUnsafeMutablePointer(to: &info) {

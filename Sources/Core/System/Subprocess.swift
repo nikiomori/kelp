@@ -254,6 +254,15 @@ public enum Subprocess {
         kinfo(pid).map { $0.kp_eproc.e_ppid }
     }
 
+    /// Returns the process macOS holds responsible for `pid`: the one a launchd-started service runs for (how Activity
+    /// Monitor groups processes), and the app privacy permissions are asked about. Nil when libSystem lacks the call.
+    public static func responsible(_ pid: pid_t) -> pid_t? { responsibleCall?(pid) }
+
+    private typealias Responsible = @convention(c) (pid_t) -> pid_t
+    /// A libSystem function missing from its headers.
+    private static let responsibleCall = dlsym(dlopen(nil, RTLD_NOW), "responsibility_get_pid_responsible_for_pid")
+        .map { unsafeBitCast($0, to: Responsible.self) }
+
     private static func kinfo(_ pid: pid_t) -> kinfo_proc? {
         var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]

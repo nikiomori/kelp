@@ -297,17 +297,9 @@ enum HostStatsReader {
             : ((args.split(separator: " ").first.map(String.init) ?? args) as NSString).lastPathComponent
                 .trimmingCharacters(in: [":"])   // "sshd:"
         let parsed = HostStats.Process(
-            pid: pid, user: String(fields[2]), cpu: cpu, memory: rss * 1024, seconds: seconds(String(fields[5])),
+            pid: pid, user: String(fields[2]), cpu: cpu, memory: rss * 1024, seconds: VMs.seconds(String(fields[5])),
             command: command, args: String(args.prefix(300)), unit: place.unit)
         return (parsed, ppid, place.docker)
-    }
-
-    /// Parses ps's elapsed time, "[[dd-]hh:]mm:ss", into seconds.
-    static func seconds(_ etime: String) -> Int {
-        let dayCut = etime.split(separator: "-", maxSplits: 1)
-        let days = dayCut.count == 2 ? Int(dayCut[0]) ?? 0 : 0
-        let clock = (dayCut.last ?? "").split(separator: ":").compactMap { Int($0) }
-        return days * 86400 + clock.reduce(0) { $0 * 60 + $1 }
     }
 
     /// Returns every process of a Kelp session (under the session's tmux pane) and the 30 busiest others, busiest

@@ -180,8 +180,8 @@ import Testing
 
     @Test func elapsedTimes() {
         #expect(
-            HostStatsReader.seconds("06:45") == 405 && HostStatsReader.seconds("01:02:03") == 3723
-                && HostStatsReader.seconds("2-00:00:01") == 172_801)
+            VMs.seconds("06:45") == 405 && VMs.seconds("01:02:03") == 3723
+                && VMs.seconds("2-00:00:01") == 172_801)
     }
 }
 

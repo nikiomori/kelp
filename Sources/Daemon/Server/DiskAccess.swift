@@ -10,16 +10,12 @@ extension DaemonDiskAccess: Handled {
 /// Whether macOS lets kelpd into the folders it protects (Mail, Messages, other apps' data), and which app it asks
 /// about: macOS gives privacy permissions to the app it holds responsible for a process.
 enum DiskAccess {
-    private typealias Responsible = @convention(c) (pid_t) -> pid_t
-    /// A libSystem function missing from its headers: the process macOS holds responsible for another (`Usage`).
-    private static let responsible = dlsym(dlopen(nil, RTLD_NOW), "responsibility_get_pid_responsible_for_pid")
-        .map { unsafeBitCast($0, to: Responsible.self) }
     /// macOS's own list of privacy permissions, which only Full Disk Access opens. Full Disk Access is never asked
     /// for, so a refused open shows nobody a question.
     static let probe = "/Library/Application Support/com.apple.TCC/TCC.db"
 
     static func read(probe: String = probe) -> DaemonDiskAccess.Result {
-        let me = getpid(), holder = responsible?(me) ?? me
+        let me = getpid(), holder = Subprocess.responsible(me) ?? me
         let path = Unix.executable(holder > 0 ? holder : me) ?? Bundle.main.executablePath ?? "kelpd"
         return DaemonDiskAccess.Result(app: app(of: path), granted: opens(probe))
     }
