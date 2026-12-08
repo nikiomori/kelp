@@ -69,7 +69,8 @@ extension SidebarCell {
             mark = beside == 0 ? app.extensions.rowMarks(.agent(session.id)).first(where: { $0.place == .chip }) : nil
         // Beside the dots there's no room for both the chip and the name, so the chip hides and the card lists what it
         // says.
-        chip.isHidden = !family.isHidden || (session.goal == nil && beside == 0 && mark == nil)
+        // Like the other marks, it shows only under the pointer.
+        chip.isHidden = !hovering || !family.isHidden || (session.goal == nil && beside == 0 && mark == nil)
         if let goal = session.goal {
             chip.show("scope")
             chip.toolTip = String(localized: "Goal: \(goal)")
@@ -238,8 +239,9 @@ extension SidebarCell {
         // counted only while it showed, a logo dropped out under the pointer.
         if let add, add.isHidden { room -= width(of: add) + gap }
         // A badge's width is asked for only when the row has the badge, as working it out takes a button's layout.
+        // The marks show only under the pointer, so the names are all the list says at rest.
         func take(_ badge: NSView, _ has: Bool, _ need: @autoclosure () -> CGFloat) {
-            guard has else { return rowStack.setVisibilityPriority(.notVisible, for: badge) }
+            guard has, hovering else { return rowStack.setVisibilityPriority(.notVisible, for: badge) }
             let need = need(), show = room >= need + gap || badge === spelling
             if show { room -= need + gap }
             rowStack.setVisibilityPriority(show ? .mustHold : .notVisible, for: badge)

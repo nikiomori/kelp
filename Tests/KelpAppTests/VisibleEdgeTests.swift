@@ -45,6 +45,7 @@ extension OneAtATime {
             cell.pr.restFill = .fillRest
             cell.pr.padding = Metrics.gap
             cell.hasBadge = (last == .dot, last == .pr, last == .ci)
+            cell.hovering = true   // the marks show under the pointer
             cell.fitBadges()
             if last == .plus { cell.showHoverControls(true) }
             cell.layoutSubtreeIfNeeded()
@@ -82,6 +83,7 @@ extension OneAtATime {
             let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
             let add = try #require(cell.add as? PointerButton)
             cell.hasBadge = (true, false, false)
+            cell.hovering = true   // the marks show under the pointer, the + a moment later
             cell.fitBadges()
             cell.layoutSubtreeIfNeeded()
             let row = try #require(cell.changes.superview as? NSStackView)
@@ -99,9 +101,9 @@ extension OneAtATime {
         }
     }
 
-    /// The pointer on a folded project's row brings in its + and moves the marks aside, but never changes which of them
-    /// show: at any width the same count and dot show at rest and under the pointer.
-    @Test func thePointerNeverChangesWhichMarksAFoldedProjectShows() throws {
+    /// At rest a folded project's row is its name and how many more chats work ("+4"); the pointer brings in its
+    /// marks and its +, and at any width the count stays where it was.
+    @Test func thePointerBringsAFoldedProjectsMarksAndKeepsItsCount() throws {
         let agro = Repo(id: "r1", name: "AgroStorage", path: "/tmp/kelp-edge-agro")
         let main = Worktree(id: "w1", repoId: "r1", branch: "main", path: agro.path)
         let chats = (1...5).map {
@@ -118,10 +120,10 @@ extension OneAtATime {
                 vc.view.layoutSubtreeIfNeeded()
                 cell.fitBadges()
                 cell.layoutSubtreeIfNeeded()
-                let rest = shown()
+                #expect(shown() == [1, 0], "at \(width) pt at rest: \(shown())")
                 cell.showHoverControls(true)
                 cell.layoutSubtreeIfNeeded()
-                #expect(shown() == rest, "at \(width) pt: \(rest) at rest, \(shown()) under the pointer")
+                #expect(shown()[0] == 1, "at \(width) pt under the pointer: \(shown())")
             }
         }
     }

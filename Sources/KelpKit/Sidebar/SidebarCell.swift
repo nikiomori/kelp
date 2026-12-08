@@ -168,8 +168,7 @@ final class SidebarCell: NSTableCellView {
         switch node.kind {
         case .project(let id):
             // Styled as the project's name, not as a section label, because what is under it belongs to the project.
-            // It is bold, the one name in the column that always is: on a chat, bold means news.
-            title.font = ink.bold
+            // It is in the regular weight, as every name is: bold means news (`showQuiet`).
             let button = Self.newChatButton { [weak owner] in owner?.newChat(id) }
             add = button   // shown on hover, like Finder's sidebar
             icon.imageScaling = .scaleProportionallyUpOrDown
@@ -285,7 +284,7 @@ final class SidebarCell: NSTableCellView {
             glowColor = repo.flatMap { app.arrangement.iconColor(folder: $0.path) }
             if glowColor == nil { glow.shadowOpacity = 0 }
             if let repo, !missing {
-                ProjectIcon.show(repo.path, in: icon, app: app)
+                ProjectIcon.show(repo.path, in: icon, app: app, grey: isQuiet)
             } else {
                 icon.image = missing ? .symbol("questionmark.folder") : nil
             }
@@ -311,6 +310,7 @@ final class SidebarCell: NSTableCellView {
             // Folded, a project with one screen says what its chats do; one with more leaves that to its screens.
             let folded = owner?.isCollapsed(node) == true
             showFolded(folded ? node.hidden.compactMap(app.session) : [])
+            showQuiet(folded: folded)
             fitBadges()
             showFold()
         case .workspace(let id):

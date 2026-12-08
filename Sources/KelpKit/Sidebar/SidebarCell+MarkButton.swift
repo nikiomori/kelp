@@ -23,7 +23,7 @@ extension SidebarCell {
         family.browsingColor = marks.lazy.compactMap(\.lightColor).first ?? .systemPurple
         let shown = buttonMark?.symbol
         buttonMark = mark
-        markButton.isHidden = mark == nil
+        markButton.isHidden = mark == nil || !hovering   // under the pointer only, as the other marks
         guard let mark else { return }
         if let symbol = mark.symbol, symbol != shown { markButton.image = .symbol(symbol, size: Metrics.iconSmall) }
         markButton.contentTintColor = mark.tint ?? .secondaryLabelColor

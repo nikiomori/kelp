@@ -131,7 +131,22 @@ extension OneAtATime {
             #expect(ink.fg == NSColor(hex: "#e5e5ea"))
             #expect(ink.font.familyName == "Menlo" && ink.font.pointSize == TextSize.of(TextSize.row))
             let project = try cell(vc, o, 0)
-            #expect(project.title.font == ink.bold)   // a project's name is bold
+            #expect(project.title.font == ink.font)   // a project's name is in the regular weight: bold is news
+        }
+    }
+
+    /// A project with nothing in it is grey, its logo grey at half; one with a chat in it is in full ink, its logo as
+    /// it is; and the quiet one you're on is in full ink too.
+    @Test(arguments: [(false, false, true), (true, false, false), (false, true, false)])
+    func aQuietProjectIsGrey(hasChat: Bool, onIt: Bool, grey: Bool) throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: hasChat ? [chat("a", .working)] : []) { vc, o in
+            let project = try cell(vc, o, 0)
+            if onIt { project.selected = true }
+            project.update()
+            #expect((project.nameInk == project.ink(.dim)) == grey)
+            #expect(project.icon.alphaValue == (grey ? 0.5 : 1))
+            let logo = try #require(project.icon.image)
+            #expect((logo === ProjectIcon.greyed(ProjectIcon.image(for: atlas.path, app: vc.app))) == grey)
         }
     }
 }

@@ -18,22 +18,27 @@ package enum ProjectIcon {
     private struct Weak {
         weak var view: NSImageView?
         let showing: NSImage?
+        var grey = false
     }
+    /// The grey copies of icons (`greyed`), by the icon they were made from.
+    private static let greys = NSMapTable<NSImage, NSImage>.weakToStrongObjects()
 
     /// Makes `view` show the project's icon: the initial at once, and the icon when found.
-    package static func show(_ repo: String, in view: NSImageView, app: AppModel) {
+    /// With `grey`, the icon is shown without its colours (a project with nothing in it), and so is one found later.
+    package static func show(_ repo: String, in view: NSImageView, app: AppModel, grey: Bool = false) {
         if NoProject.holds(path: repo) {   // chats with no project live in Kelp's own folder, not a project
             view.image = .symbol("bubble.left")
             view.shadow = nil
             return
         }
-        let image = image(for: repo, app: app), color = app.arrangement.iconColor(folder: repo)
+        let found = image(for: repo, app: app), image = grey ? greyed(found) : found
+        let color = app.arrangement.iconColor(folder: repo)
         // When the colour of the project the view already shows changes (a dot of its menu under the pointer, a pick,
         // the pointer gone), it fades over, and a new colour flares. A row reused for another project just shows it.
         let recolored = showing.object(forKey: view) as String? == repo && view.shadow?.shadowColor != color?.glow
         if recolored { view.crossfade(color == nil ? Motion.fast * 2 / 3 : Motion.fast) }
         view.image = image
-        looking[repo]?.append(Weak(view: view, showing: view.image))
+        looking[repo]?.append(Weak(view: view, showing: view.image, grey: grey))
         showing.setObject(repo as NSString, forKey: view)
         halo(on: view, color)
         if recolored, color != nil { flare(view) }
@@ -99,6 +104,20 @@ package enum ProjectIcon {
         return letter
     }
 
+    /// `image` without its colours, as light and dark as it was: grey laid over it by saturation, inside its own shape.
+    static func greyed(_ image: NSImage) -> NSImage {
+        if let made = greys.object(forKey: image) { return made }
+        let made = NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            NSColor.gray.setFill()
+            rect.fill(using: .saturation)
+            image.draw(in: rect, from: .zero, operation: .destinationIn, fraction: 1)
+            return true
+        }
+        greys.setObject(made, forKey: image)
+        return made
+    }
+
     private static func look(for repo: String, app: AppModel) {
         looking[repo] = []
         let remote = RemoteHost.of(repo) != nil
@@ -121,7 +140,9 @@ package enum ProjectIcon {
             }
             let icon = file.hasSuffix(".icns") ? IconTile.app(img) : img
             cache[repo] = icon
-            for entry in views where entry.view?.image === entry.showing { entry.view?.image = icon }
+            for entry in views where entry.view?.image === entry.showing {
+                entry.view?.image = entry.grey ? greyed(icon) : icon
+            }
         }
     }
 }

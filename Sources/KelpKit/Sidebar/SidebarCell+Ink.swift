@@ -33,6 +33,24 @@ extension SidebarCell {
         trailing.textColor = ink(.dim)
     }
 
+    /// A project with nothing in it (no screen with a row, no chat, nothing new) is grey, its logo too, at half, so the
+    /// coloured logos left are the projects you're in. The one on screen is in full ink, as the row you're on always
+    /// is. A folded project whose chats have only news that isn't a question, a failure or work going on is bold.
+    func showQuiet(folded: Bool) {
+        let quiet = isQuiet
+        if quiet { paint(ink(.dim)) }
+        icon.alphaValue = quiet ? 0.5 : 1
+        let held = folded ? node.hidden.compactMap(app.session) : []
+        let news = held.contains(where: \.isNews)
+            && held.allSatisfy { ![.waiting, .error, .working].contains($0.shownStatus) }
+        title.font = news ? ink.bold : ink.font
+    }
+    /// Nothing in the project (`showQuiet`). No Project, the chats outside any project, is no project to be quiet.
+    var isQuiet: Bool {
+        guard case .project(let id) = node.kind, let repo = app.repo(id), !NoProject.holds(repo) else { return false }
+        return !node.holds && !selected
+    }
+
     /// Sets the name's colour, and the band of full ink that crosses it while its chat works. On the row you're on, a
     /// grey name is in full ink, as the line under it is.
     func paint(_ color: NSColor, shimmer: Bool = false) {
