@@ -4,15 +4,11 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// How much of the agents' plans is used. It shows a row for each agent (or only the fullest, by a setting) with the
-/// agent's icon and name, and a bar the width of the row for each length of window the agent's limits have, such as 5
-/// hours and a week (`LimitBars`; the eye beside a limit in the hover card shows or hides its bar). Each bar's percent
-/// is named beside the name, with the time the first resets if that is within 12 hours, and each bar has a tick where
-/// an even pace would have it by now. On hover it shows that agent's limits, each with its bar and reset. When only one
-/// row is shown, the hover card lists every agent's limits. The foot's right-click menu hides an agent's row.
-/// The numbers come from the agents' own /usage screens (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor,
-/// oh-my-pi; the daemon reads them) and from Codex's app server (or its session logs, when they are newer). Agents that
-/// don't report limits aren't listed.
+/// How much of the agents' plans is used, at the end of the sidebar's foot line: each agent's name and its week's share
+/// ("Claude 99%"), or only the fullest agent's, by a setting. Its tooltip has every limit; a click opens Usage, with
+/// the bars. The foot's right-click menu hides an agent. The numbers come from the agents' own /usage screens (Claude
+/// Code, Grok, Antigravity, Kimi, Copilot, Cursor, oh-my-pi; the daemon reads them) and from Codex's app server (or its
+/// session logs, when they are newer). Agents that don't report limits aren't listed.
 struct UsageView: View {
     struct Line: Equatable {   // `used` is a share from 0 to 1
         var label: String
@@ -58,8 +54,6 @@ struct UsageView: View {
         _rows = State(initialValue: rows)
     }
     @State private var rows: [Row]
-    /// The row whose card is up, which opens and goes by the hover card's delays.
-    @State private var card = LimitCardHover()
 
     /// The agents that have used any of their plans and aren't hidden from the foot (`visible`).
     private var used: [Row] { Self.visible(rows, hidden: app.settings[SettingKeys.usageHiddenAgents]) }
@@ -74,22 +68,10 @@ struct UsageView: View {
 
     var body: some View {
         // The loader hangs off a container that always exists, because on an EmptyView it would never run.
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 0) {
             if !shown.isEmpty {
-                if ruled { Divider() }
                 // Redraws every minute, because a reading ages even while nothing else changes.
-                // The reset times show only while the bars keep their room. A narrow sidebar shows them on hover.
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    let resets = app.settings[SettingKeys.usageResets]
-                    ViewThatFits(in: .horizontal) {
-                        bars(resets: resets)
-                        bars(resets: false)
-                    }
-                    // In the sidebar, on its rows' columns: a row's pill starts 8 pt in, its icon's slot 8 pt inside
-                    // that, and its last mark ends 8 pt inside the column's edge. In Settings, a card row's inset.
-                    .padding(.leading, ruled ? Metrics.gapWide : 0)
-                    .padding(.horizontal, ruled ? Metrics.gapWide : Metrics.inset).padding(.vertical, Metrics.gapWide)
-                }
+                TimelineView(.periodic(from: .now, by: 60)) { _ in numbers }
             } else if !ruled {
                 // The preview in Settings is a row of the card, so it says why it's empty rather than leaving a blank
                 // strip.
@@ -100,143 +82,54 @@ struct UsageView: View {
                 ).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .fontDesign(app.themes.chromeDesign)
         // The limits are watched while the view is shown, so the daemon says when a plan reading or the token count
         // changed.
         .onAppear {
             app.watch(.limits)
             load()
         }
-        .onDisappear {
-            app.unwatch(.limits)
-            card.close()   // and with it the key monitor the card keeps
-        }
+        .onDisappear { app.unwatch(.limits) }
         .onChange(of: app.latest(LimitsEvent.self)?.usage) { load() }
         .onChange(of: app.availability.ids) { load() }
     }
 
-    private func bars(resets: Bool) -> some View {
-        let pace = app.settings[SettingKeys.usagePace]
-        return VStack(alignment: .leading, spacing: Metrics.gapWide) {
+    /// Each agent's name and its plan's use ("Claude 99%"), in the list's grey and font, the share orange from 90. A
+    /// click opens Usage, with the bars; the tooltip has every limit and when it resets.
+    private var numbers: some View {
+        let ink = SidebarInk.of(app)
+        return HStack(spacing: Metrics.gapWide) {
             ForEach(shown) { row in
-                // A click shows the card at once: trackpads, and anyone who'd rather click.
+                let used = Self.headline(row)
                 Button {
-                    card.show(row.id)
+                    app.extensions.run("agents.usage")
                 } label: {
-                    agentRow(row, resets: resets, pace: pace)
-                        .font(.ui(TextSize.caption))
-                        .opacity(row.stale ? Metrics.unavailable : 1)
-                        .padding(.vertical, 2)
-                }
-                // The grey fill under the pointer and the dip when pressed, as a machine's row has them. The grey
-                // reaches past the row's edges, so nothing moves.
-                .buttonStyle(PointerButtonStyle(flush: true))
-                .padding(.vertical, -2)
-                .onHover { card.hover(row.id, $0) }
-                .popover(
-                    isPresented: Binding(
-                        get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } }),
-                    arrowEdge: .top
-                ) {
-                    // With a row per agent, the card is about the agent under the pointer. With one row, the card
-                    // shows every agent, because it's the only way to see the others.
-                    let cards = all ? [row] : used
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(cards) { card in
-                            if card.id != cards.first?.id { Divider() }
-                            Details(
-                                row: card, forecast: LimitWatch.of(app).forecast, pace: pace,
-                                bars: barred(card).map(\.kind), others: used.count > 1
-                            ) { line in toggle(line, of: card) }
-                        }
-                    }
-                    .onHover { card.card($0) }   // the card stays while the pointer is on it
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)   // its press shows the card
-                .accessibilityLabel(   // a row per agent reads its own; one row reads them all, as its card shows
-                    (all ? [row] : used).flatMap { usedRow in
-                        usedRow.lines.map {
-                            String(
-                                localized:
-                                    "\(usedRow.fullName) \($0.label): \(Int(($0.used * 100).rounded()))% used")
-                        }
-                    }.joined(separator: ", "))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// An agent's row: its icon and name with each bar's percent, over its bars.
-    private func agentRow(_ row: Row, resets: Bool, pace: Bool) -> some View {
-        let bars = barred(row)
-        return HStack(alignment: .top, spacing: Metrics.gap) {
-            // The agent's icon beside the name, in colour, as in the sidebar's rows above, and spaced as there.
-            if let icon = app.catalog.icon(row.id) {
-                Image(nsImage: icon).frame(width: Metrics.appIcon, height: Metrics.appIcon)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: Metrics.gap) {
-                    Text(row.name).lineLimit(1)
-                    Spacer(minLength: Metrics.gapWide)
-                    // An old reading shows its age in place of its reset time, which it can no longer vouch
-                    // for. The row is dimmed and its share marked "~", so the age doesn't read as a reset time.
-                    if row.stale, let read = row.readAt {
-                        Text(String(localized: "\(shortAgo(read)) ago")).fixedSize().monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    } else if resets, let at = bars.lazy.compactMap({ $0.soon() }).first {
-                        Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    ForEach(bars, id: \.kind) { line in
-                        share(line, stale: row.stale, first: line.kind == bars.first?.kind)
+                    HStack(spacing: 0) {
+                        Text(row.name + " ").lineLimit(1)
+                        Text((row.stale ? "~" : "") + Self.percent(used)).fixedSize().monospacedDigit()
+                            .foregroundStyle(used >= 0.9 ? Color.textOrange : Color(nsColor: ink(.dim)))
                     }
                 }
-                // The shortest window's bar on top, as the percents run from the left.
-                ForEach(bars, id: \.kind) { line in
-                    Bar(used: line.used, pace: pace ? line.pace() : nil)
-                }
+                .buttonStyle(.plain)
+                .help(Self.details(row))
+                .accessibilityLabel(String(localized: "\(row.fullName): \(Self.percent(used)) used"))
             }
         }
+        .font(Font(ink.font))
+        .foregroundStyle(Color(nsColor: ink(.dim)))
+        .fixedSize()
     }
 
-    /// A bar's percent, named, so a lone weekly bar doesn't read as the 5 hours.
-    private func share(_ line: Line, stale: Bool, first: Bool) -> some View {
-        HStack(spacing: Metrics.gap) {
-            Text(LimitBars.tag(line.kind)).fixedSize().foregroundStyle(.secondary)
-            Text((stale ? "~" : "") + Self.percent(line.used)).fixedSize()
-                .monospacedDigit().foregroundStyle(UsageView.textTint(line.used))
-                .contentTransition(.numericText(value: line.used))   // rolls as the counts do
-                .animation(Motion.reduced ? nil : .easeOut(duration: Motion.base), value: line.used)
+    /// The share the foot says for an agent: its week's, or its fullest limit when it has no weekly one.
+    nonisolated static func headline(_ row: Row) -> Double {
+        (row.lines.first { $0.kind == "week" } ?? row.main)?.used ?? 0
+    }
+
+    /// The tooltip: each limit, its share and when it resets, a line each, and how old an old reading is.
+    nonisolated static func details(_ row: Row) -> String {
+        let lines = row.lines.map { line in
+            [line.label + " " + percent(line.used), line.resets].compactMap { $0 }.joined(separator: " · ")
         }
-        .padding(.leading, first ? 0 : Metrics.gap)
-    }
-
-    /// Returns the limits of `row` that have a bar in the foot (`LimitBars`).
-    private func barred(_ row: Row) -> [Line] {
-        LimitBars.bars(
-            row.lines, agent: row.id, shown: app.settings[SettingKeys.usageBarsShown],
-            hidden: app.settings[SettingKeys.usageBarsHidden])
-    }
-
-    /// Shows or hides the bar of `line`, as its eye in the card asks. The eye on the agent's last bar hides the agent.
-    private func toggle(_ line: Line, of row: Row) {
-        let hidden = app.settings[SettingKeys.usageHiddenAgents]
-        if let agents = Self.hiding(line, of: row, bars: barred(row).map(\.kind), hidden: hidden) {
-            if card.shown == row.id { card.close() }   // its row leaves the foot
-            app.settings.set(SettingKeys.usageHiddenAgents, agents)
-            return
-        }
-        let next = LimitBars.toggled(
-            line, in: row.lines, agent: row.id, shown: app.settings[SettingKeys.usageBarsShown],
-            hidden: app.settings[SettingKeys.usageBarsHidden])
-        app.settings.set(SettingKeys.usageBarsShown, next.shown)
-        app.settings.set(SettingKeys.usageBarsHidden, next.hidden)
-    }
-
-    /// Returns the agents hidden from the foot once the eye of `line` is clicked, when it's the agent's last bar there,
-    /// or nil when the eye only hides or shows that bar.
-    nonisolated static func hiding(_ line: Line, of row: Row, bars: [String], hidden: [String]) -> [String]? {
-        bars == [line.kind] ? hidden + [row.id] : nil
+        return ([row.fullName] + lines).joined(separator: "\n")
     }
 
     /// Returns the agents that have used any of their plans, because a row at 0% says nothing, less those hidden from

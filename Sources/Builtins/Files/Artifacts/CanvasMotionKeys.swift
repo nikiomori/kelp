@@ -98,8 +98,6 @@ enum CanvasMotionKeys {
             const i = Math.max(0, keys.frames.findIndex(f => Math.abs(f.at - curve.at) < 0.6));
             const now = keys.frames[i] ? keys.frames[i].easing : 'linear';
             const kind = /^linear[(]/.test(now) ? (now.split(',').length > 22 ? 'wiggle' : 'spring') : 'curve';
-            const s = K.el('div', 'kelp-isec');
-            const head = K.el('div', 'kelp-ititle', L.easing + ' · ' + Math.round(curve.at) + '%');
             const seg = K.el('span', 'kelp-seg kelp-fill kelp-cv-seg');
             for (const [k, name] of [['curve', L.curve], ['spring', L.spring], ['wiggle', L.wiggle]]) {
               const b = K.el('button', k === kind ? 'on' : '', name);
@@ -107,8 +105,8 @@ enum CanvasMotionKeys {
               b.onclick = () => ease(id, curve.at, first);
               seg.append(b);
             }
-            s.append(head, seg);
-            if (kind === 'curve') s.append(...plot(id, curve.at, now));
+            const rows = [seg];
+            if (kind === 'curve') rows.push(...plot(id, curve.at, now));
             else {
               const f = K.el('input', 'kelp-cv-num');
               f.value = kind === 'spring' ? 0.5 : 3;
@@ -116,9 +114,7 @@ enum CanvasMotionKeys {
               f.onchange = () => ease(id, curve.at, kind === 'spring' ? spring(Math.min(Math.max(+f.value, 0), 1))
                 : wiggle(Math.max(1, Math.round(+f.value)), 0.12));
               f.onkeydown = ev => ev.stopPropagation();
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', kind === 'spring' ? L.bounce : L.count), f, K.el('span'));
-              s.append(r);
+              rows.push(props.row(kind === 'spring' ? L.bounce : L.count, f));
             }
             const tiles = K.el('div', 'kelp-cv-tiles');
             for (const [name, value] of presets) {
@@ -126,8 +122,8 @@ enum CanvasMotionKeys {
               t.onclick = () => ease(id, curve.at, value);
               tiles.append(t);
             }
-            s.append(K.el('div', 'kelp-ititle kelp-cv-sub', L.presets), tiles);
-            return s;
+            rows.push(K.el('div', 'kelp-ititle kelp-cv-sub', L.presets), tiles);
+            return props.section(L.easing + ' · ' + Math.round(curve.at) + '%', rows);
           }
           function motionSection(e, id) {
             const keys = keysOf(e); if (!keys) return [];
@@ -149,11 +145,7 @@ enum CanvasMotionKeys {
             const easing = K.el('button', 'kelp-ipop');
             easing.append(K.el('span', 'kelp-itok', (presets.find(([, v]) => same(v, seg.easing)) || [seg.easing])[0]));
             easing.onclick = () => window.kelpCurve(id, seg.at);
-            const row = (label, control) => { const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', label), control, K.el('span')); return r; };
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.motion), row(L.keyframes, nav), row(L.easing, easing));
-            const out = [s];
+            const out = [props.section(L.motion, [props.row(L.keyframes, nav), props.row(L.easing, easing)])];
             if (curve && curve.id === id) { const c = curveSection(e, id); if (c) out.push(c); }
             return out;
           }
@@ -162,17 +154,14 @@ enum CanvasMotionKeys {
             if (!id) return [];
             const scene = e.closest('[data-start]') || e, start = +scene.dataset.start || 0;
             const end = start + (+scene.dataset.duration || window.kelpMotion.duration() - start);
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.entrance));
+            const rows = [];
             for (const which of ['in', 'out']) {
               const now = (e.dataset['kelp' + (which === 'in' ? 'In' : 'Out')] || '').split(' ');
               const ask = field => K.post({ kind: 'animMenu', id, which, field, start, end, now: now.join(' ') });
               const how = K.el('button', 'kelp-ipop');
               how.append(K.el('span', 'kelp-itok', now[0] ? (L[now[0]] || now[0]) : '—'));
               how.onclick = () => ask('how');
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', which === 'in' ? L.comes : L.goes), how, K.el('span'));
-              s.append(r);
+              rows.push(props.row(which === 'in' ? L.comes : L.goes, how));
               if (!now[0]) continue;
               const len = K.el('input', 'kelp-cv-num'); len.value = now[1] + ' s';
               len.onchange = () => K.post({ kind: 'animLength', id, which, start, end, now: now.join(' '),
@@ -180,11 +169,9 @@ enum CanvasMotionKeys {
               len.onkeydown = ev => ev.stopPropagation();
               const ease = K.el('button', 'kelp-ipop'); ease.append(K.el('span', 'kelp-itok', now[2] || 'ease-out'));
               ease.onclick = () => ask('ease');
-              const r2 = K.el('div', 'kelp-irow');
-              r2.append(K.el('span', 'kelp-ilabel', L.length + ' · ' + L.easing), len, ease);
-              s.append(r2);
+              rows.push(props.row(L.length + ' · ' + L.easing, len, ease));
             }
-            return [s];
+            return [props.section(L.entrance, rows)];
           }
           // The subtitles' look, for a cue or their block: a box, plain, an outline or a highlight; where; how big.
           function captionSection(e) {
@@ -197,15 +184,8 @@ enum CanvasMotionKeys {
             const big = K.el('input', 'kelp-cv-num'); big.value = size;
             big.onchange = () => K.post({ kind: 'captionSize', size: parseInt(big.value) || 48 });
             big.onkeydown = ev => ev.stopPropagation();
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.subtitles));
             const rows = [[L.look, pop('look', look)], [L.place, pop('place', place)], [L.size, big]];
-            for (const [label, control] of rows) {
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', label), control, K.el('span'));
-              s.append(r);
-            }
-            return [s];
+            return [props.section(L.subtitles, rows.map(([label, control]) => props.row(label, control)))];
           }
           // A sound's volume, where in its file it starts, and how it fades in and out (`data-volume`, `data-from`,
           // `data-fade-in`, `data-fade-out`).
@@ -243,16 +223,9 @@ enum CanvasMotionKeys {
             const level = choice('loudness', e.dataset.loudness,
               [['0', L.asIs], ['-23', '−23'], ['-16', '−16'], ['-14', '−14']]);
             duck.title = L.duckTip; level.title = L.loudnessTip;
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.sound));
             const rows = [[L.volume, volume], [L.from, field('from', e.dataset.from || 0, 's')], [L.fades, pair],
               [L.duck, duck], [L.loudness, level]];
-            for (const [label, control] of rows) {
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', label), control, K.el('span'));
-              s.append(r);
-            }
-            return [s];
+            return [props.section(L.sound, rows.map(([label, control]) => props.row(label, control)))];
           }
           // A video's speed (0.25–4×, `data-rate`) and whether it starts again when it ends (`data-loop`).
           function videoSection(e, id) {
@@ -268,14 +241,8 @@ enum CanvasMotionKeys {
               b.onclick = () => K.post({ kind: 'soundProp', id, name: 'loop', value: v || '0' });
               loop.append(b);
             }
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', L.video));
-            for (const [label, control] of [[L.speed, speed], [L.loop, loop]]) {
-              const r = K.el('div', 'kelp-irow');
-              r.append(K.el('span', 'kelp-ilabel', label), control, K.el('span'));
-              s.append(r);
-            }
-            return [s];
+            const rows = [[L.speed, speed], [L.loop, loop]];
+            return [props.section(L.video, rows.map(([label, control]) => props.row(label, control)))];
           }
           props.more = (props.more || []).concat([motionSection, presetSection, captionSection, soundSection,
             videoSection]);

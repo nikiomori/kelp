@@ -219,8 +219,9 @@ extension SidebarController {
         guard let sections else { return }
         sections.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let all = app.extensions.all.sidebarSections
-        // The profiles' avatars stand straight under the list, over the line that starts the blocks (Machines).
-        let blocks = [profileRow] + all.filter { !$0.foot }.map { $0.make() } + all.filter(\.foot).map { $0.make() }
+        // The blocks (Machines) under the list, then the foot's one line: the shown profile, each plan's use.
+        let foot = SidebarFoot(profile: profileRow, ends: all.filter(\.foot).map { $0.make() })
+        let blocks = all.filter { !$0.foot }.map { $0.make() } + [foot]
         for block in blocks {
             sections.addArrangedSubview(block)
             block.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true

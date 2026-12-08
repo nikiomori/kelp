@@ -17,16 +17,7 @@ enum CanvasEditMore {
     private static let body = """
           const K = window.kelpCanvas, props = window.kelpProps; if (!K || !props) return;
           const css = e => e.ownerDocument.defaultView.getComputedStyle(e);
-          function row(label, control) {
-            const r = K.el('div', 'kelp-irow');
-            r.append(K.el('span', 'kelp-ilabel', label), control, K.el('span'));
-            return r;
-          }
-          function section(title, rows) {
-            const s = K.el('div', 'kelp-isec');
-            s.append(K.el('div', 'kelp-ititle', title), ...rows);
-            return s;
-          }
+          const { row, section } = props;
           // Buttons, one per choice (a word, or an SF Symbol's name after "sym:", and its name as the tip), the one
           // `now` is on.
           function seg(choices, now, pick) {

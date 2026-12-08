@@ -7,7 +7,7 @@ import Foundation
 enum CanvasBoardStates {
     static let source = """
         (function () {
-          const K = window.kelpCanvas, M = window.kelpMarks; if (!K) return;
+          const K = window.kelpCanvas; if (!K) return;
           const now = {};   // the state shown, by board
           const holder = f => f.contentDocument?.querySelector('[data-states]');
           const statesOf = f => (holder(f)?.dataset.states || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -39,17 +39,11 @@ enum CanvasBoardStates {
             f.addEventListener('load', () => setUp(f));
             if (f.contentDocument?.readyState === 'complete') setUp(f);
           }
-          if (!M) return;
           // A mark remembers a state that isn't the board's first, and shows the board in it again.
-          const add = M.add.bind(M);
-          M.add = m => {
-            const f = m.board && K.light(m.board), first = f ? statesOf(f)[0] : null;
-            if (f && now[m.board] && now[m.board] !== first) m.inState = now[m.board];
-            add(m);
-          };
-          const hooks = K.hooks, what = hooks.what, focus = hooks.focus;
-          hooks.what = m => what(m) + (m.inState ? ' · ' + m.inState : '');
-          hooks.focus = m => { if (m.inState && m.board) show(m.board, m.inState); focus(m); };
+          K.markView('inState', m => {
+            const f = m.board && K.light(m.board);
+            return f && now[m.board] !== statesOf(f)[0] ? now[m.board] : null;
+          }, state => state, m => { if (m.inState && m.board) show(m.board, m.inState); });
         })();
         """
 

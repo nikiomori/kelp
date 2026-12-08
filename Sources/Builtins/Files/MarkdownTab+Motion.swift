@@ -15,24 +15,23 @@ extension MarkdownTab {
         let made = MotionStudio { [weak self] call in self?.runJS(call) }
         made.onExport = { [weak self] options in self?.exportVideo(options) }
         made.onSaveFrame = { [weak self] in self?.saveFrame() }
-        made.onTypedCaptions = { [weak self] in self?.typedCaptions() }
         made.onChoose = { [weak self] id in self?.chooseOnStage(id) }
-        made.onRemove = { [weak self] id in self?.removeElement(MotionPage.board, id) }
-        made.onHide = { [weak self] id, hide in self?.hideElement(id, hide) }
-        made.onLock = { [weak self] id, lock in self?.lockElement(id, lock) }
         made.onFormat = { [weak self] w, h in self?.resizeStage(w, h) }
-        made.onGroup = { [weak self] moves in self?.retimeAll(moves) }
         made.onKeyframe = { [weak self] in self?.keyframe() }
         made.marking = marking
-        made.keyframes { keyframe in
-            keyframe.onMove = { [weak self] id, from, to in self?.moveKeyframe(id, from: from, to: to) }
-            keyframe.menu = { [weak self] id, place in self?.keyframeMenu(id, place) }
-            keyframe.seamMenu = { [weak self] out, into in self?.seamMenu(out, into) }
-        }
-        made.onMany = { [weak self] kind, ids in
+        let timeline = made.timeline
+        timeline.onTypedCaptions = { [weak self] in self?.typedCaptions() }
+        timeline.onRemove = { [weak self] id in self?.removeElement(MotionPage.board, id) }
+        timeline.onHide = { [weak self] id, hide in self?.flagElement(id, "hidden", hide) }
+        timeline.onLock = { [weak self] id, lock in self?.flagElement(id, "locked", lock) }
+        timeline.onGroup = { [weak self] moves in self?.retimeAll(moves) }
+        timeline.keyframing.onMove = { [weak self] id, from, to in self?.moveKeyframe(id, from: from, to: to) }
+        timeline.keyframing.menu = { [weak self] id, place in self?.keyframeMenu(id, place) }
+        timeline.keyframing.seamMenu = { [weak self] out, into in self?.seamMenu(out, into) }
+        timeline.onMany = { [weak self] kind, ids in
             kind == "remove" ? self?.removeElements(ids) : self?.copyClips(ids, cut: kind == "cut")
         }
-        made.onCut = { [weak self] kind, id in
+        timeline.onCut = { [weak self] kind, id in
             switch kind {
             case "split": self?.splitClip(id)
             case "trimStart", "trimEnd": self?.trimClip(id, end: kind == "trimEnd")
@@ -40,12 +39,12 @@ extension MarkdownTab {
             default: self?.pasteClip()
             }
         }
-        made.onDropFiles = { [weak self] files, at in
+        timeline.onDropFiles = { [weak self] files, at in
             Task { for file in files where Self.isMedia(file) { await self?.addMedia(file, at: nil, time: at) } }
         }
-        made.onRestack = { [weak self] ids in self?.runJS("window.kelpMotion?.restack(\(Self.js(ids)))") }
-        made.onDuplicate = { [weak self] id in self?.duplicateElement(MotionPage.board, id) }
-        made.onClip = { [weak self] was, now, lane in
+        timeline.onRestack = { [weak self] ids in self?.runJS("window.kelpMotion?.restack(\(Self.js(ids)))") }
+        timeline.onDuplicate = { [weak self] id in self?.duplicateElement(MotionPage.board, id) }
+        timeline.onClip = { [weak self] was, now, lane in
             // A scene, or a picture or video with its own time (no animations), moves by its data-start
             lane == 0 || now.delays.isEmpty ? self?.retime(scene: was, as: now) : self?.retime(was, as: now)
         }

@@ -251,7 +251,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // it reconnects by itself after a wake.
     // +1: Quick Look on several files (`QuickLookList(urls:)`), the paths a terminal shows when ⌘Y has none under the
     // pointer.
-    #expect(declared == 455, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: the list's ink (`SidebarInk`: its colour, its font, its shades, and reading it), which the plan limits take at
+    // the end of the sidebar's foot line, so they read as the list does.
+    #expect(declared == 459, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -950,7 +952,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        171, "gaps and insets")
+        168, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

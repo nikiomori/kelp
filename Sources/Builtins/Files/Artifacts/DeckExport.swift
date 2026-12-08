@@ -24,12 +24,7 @@ extension MarkdownTab {
 
     func exportBoardsPDF(_ to: URL) async throws {
         let document = PDFDocument()
-        try await eachBoard { web, size in
-            let config = WKPDFConfiguration()
-            config.rect = CGRect(origin: .zero, size: size)
-            let data = try await web.pdf(configuration: config)
-            if let page = PDFDocument(data: data)?.page(at: 0) { document.insert(page, at: document.pageCount) }
-        }
+        try await eachBoard { web, size in try await Self.addPage(document, web, CGRect(origin: .zero, size: size)) }
         guard document.write(to: to) else { throw CocoaError(.fileWriteUnknown) }
     }
 
@@ -52,5 +47,13 @@ extension MarkdownTab {
             slides.append(try await Self.shot(web, size, scale: 1920 / size.width))
         }
         return (slides, texts)
+    }
+
+    /// Adds `rect` of `web`'s page to `document` as its last page, its words still words.
+    static func addPage(_ document: PDFDocument, _ web: WKWebView, _ rect: CGRect) async throws {
+        let config = WKPDFConfiguration()
+        config.rect = rect
+        let data = try await web.pdf(configuration: config)
+        if let page = PDFDocument(data: data)?.page(at: 0) { document.insert(page, at: document.pageCount) }
     }
 }
