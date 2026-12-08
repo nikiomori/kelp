@@ -104,13 +104,13 @@ extension OneAtATime {
         #expect(editor.text.contains(#"data-id="b" style="position: relative; z-index: 2""#))
         #expect(editor.text.contains(#"data-id="a" style="z-index: 1""#))
         #expect(tab.handSteps.undo.count == 1)
-        tab.hideElement("a", true)
+        tab.flagElement("a", "hidden", true)
         #expect(editor.text.contains(#"data-hidden="true""#))
-        tab.hideElement("a", false)
+        tab.flagElement("a", "hidden", false)
         #expect(!editor.text.contains("data-hidden"))
-        tab.lockElement("a", true)
+        tab.flagElement("a", "locked", true)
         #expect(editor.text.contains(#"data-locked="true""#))
-        tab.lockElement("a", false)
+        tab.flagElement("a", "locked", false)
         #expect(!editor.text.contains("data-locked"))
     }
 }

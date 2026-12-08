@@ -22,8 +22,8 @@ extension MarkdownTab {
         let timeline = made.timeline
         timeline.onTypedCaptions = { [weak self] in self?.typedCaptions() }
         timeline.onRemove = { [weak self] id in self?.removeElement(MotionPage.board, id) }
-        timeline.onHide = { [weak self] id, hide in self?.hideElement(id, hide) }
-        timeline.onLock = { [weak self] id, lock in self?.lockElement(id, lock) }
+        timeline.onHide = { [weak self] id, hide in self?.flagElement(id, "hidden", hide) }
+        timeline.onLock = { [weak self] id, lock in self?.flagElement(id, "locked", lock) }
         timeline.onGroup = { [weak self] moves in self?.retimeAll(moves) }
         timeline.keyframing.onMove = { [weak self] id, from, to in self?.moveKeyframe(id, from: from, to: to) }
         timeline.keyframing.menu = { [weak self] id, place in self?.keyframeMenu(id, place) }

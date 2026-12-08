@@ -73,25 +73,14 @@ extension MarkdownTab {
         rewrite(board, edit: edit) { BoardEdit.giveID($0, tag: tag, index: index, named: named)?.text }
     }
 
-    /// Locks element `id` in place (`data-locked`): the stage doesn't choose or move it, the timeline still does.
-    func lockElement(_ id: String, _ lock: Bool) {
+    /// Sets or clears element `id`'s flag `name` on the motion page (`data-<name>="true"`): `locked` keeps it in place
+    /// (the stage doesn't choose or move it, the timeline still does), `hidden` hides it from the page and the video.
+    func flagElement(_ id: String, _ name: String, _ on: Bool) {
         let edit = { (_: String) in
-            HandEdit(
-                board: MotionPage.board, id: id, what: "locked", from: lock ? nil : "true", to: lock ? "true" : nil)
+            HandEdit(board: MotionPage.board, id: id, what: name, from: on ? nil : "true", to: on ? "true" : nil)
         }
         rewrite(MotionPage.board, edit: edit) {
-            BoardEdit.setAttribute($0, id: id, name: "data-locked", value: lock ? "true" : nil)
-        }
-    }
-
-    /// Hides element `id` from the page and the video (`data-hidden`), or shows it again.
-    func hideElement(_ id: String, _ hide: Bool) {
-        let edit = { (_: String) in
-            HandEdit(
-                board: MotionPage.board, id: id, what: "hidden", from: hide ? nil : "true", to: hide ? "true" : nil)
-        }
-        rewrite(MotionPage.board, edit: edit) {
-            BoardEdit.setAttribute($0, id: id, name: "data-hidden", value: hide ? "true" : nil)
+            BoardEdit.setAttribute($0, id: id, name: "data-" + name, value: on ? "true" : nil)
         }
     }
 
