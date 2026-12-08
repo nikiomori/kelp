@@ -17,14 +17,9 @@ public enum ClaudeBuiltIns {
 
     /// Returns the built-in names, or nil when the print has no Skills table.
     static func read(_ printed: String) -> Set<String>? {
-        var section = "", seen = false, names = Set<String>()
-        for line in printed.split(separator: "\n") {
-            if line.hasPrefix("#") {
-                section = line.drop { $0 == "#" || $0 == " " }.trimmingCharacters(in: .whitespaces)
-                continue
-            }
-            let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard section == "Skills", line.hasPrefix("|"), cells.count >= 3, !cells[0].hasPrefix("-") else { continue }
+        var seen = false, names = Set<String>()
+        for (section, cells) in ClaudeContext.tableRows(printed)
+        where section == "Skills" && cells.count >= 3 && !cells[0].hasPrefix("-") {
             seen = true
             if cells[1] == "Built-in" { names.insert(cells[0]) }
         }

@@ -75,7 +75,7 @@ extension VMService {
             let xml = String(decoding: try run(["exec-out", "uiautomator", "dump", "/dev/tty"]), as: UTF8.self)
             return AndroidSDK.ui(String(xml[..<(xml.range(of: "</hierarchy>")?.upperBound ?? xml.endIndex)]))
         }
-        let right = words.has("--right"), double = words.has("--double")
+        let right = words.rest.take("--right"), double = words.rest.take("--double")
         switch words.action {
         case "screenshot": try run(["exec-out", "screencap", "-p"]).write(to: URL(fileURLWithPath: try words.text(0)))
         case "click":
@@ -135,7 +135,8 @@ extension VMService {
         guard let udid = to.device, let port = to.port else {
             throw RPCError.internalError("\(name)'s simulator isn't up")
         }
-        let app = words.flag("--app"), right = words.has("--right"), double = words.has("--double")
+        let app = words.rest.take(after: "--app"), right = words.rest.take("--right"),
+            double = words.rest.take("--double")
         func runner(_ op: String, _ args: [String] = []) throws -> [String: Any] {
             var request: [String: Any] = ["op": op, "args": args]
             if let app { request["app"] = app }
@@ -192,23 +193,13 @@ extension VMService {
 /// The words of a `kelp vm` screen command: the action, then the rest. Flags are taken out of the rest as they're read.
 struct ScreenWords {
     let action: String
-    private(set) var rest: [String]
+    var rest: [String]
     /// All the words as they came, with the action first. kelp-vm and Kelp Guest read these for themselves.
     var all: [String] { [action] + rest }
 
     init(_ args: [String]) {
         action = args.first ?? ""
         rest = Array(args.dropFirst())
-    }
-    mutating func has(_ name: String) -> Bool {
-        guard let index = rest.firstIndex(of: name) else { return false }
-        rest.remove(at: index)
-        return true
-    }
-    mutating func flag(_ name: String) -> String? {
-        guard let index = rest.firstIndex(of: name), index + 1 < rest.count else { return nil }
-        defer { rest.removeSubrange(index...index + 1) }
-        return rest[index + 1]
     }
     /// The word at `index`, which must be there.
     func text(_ index: Int) throws -> String {

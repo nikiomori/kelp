@@ -261,7 +261,7 @@ public enum VMs {
     }
 
     /// Converts ps's elapsed time, "[[dd-]hh:]mm:ss", into seconds.
-    static func seconds(_ etime: String) -> Int {
+    public static func seconds(_ etime: String) -> Int {
         let dayParts = etime.split(separator: "-")
         let days = dayParts.count == 2 ? Int(dayParts[0]) ?? 0 : 0
         let clock = (dayParts.last ?? "").split(separator: ":").compactMap { Int($0) }

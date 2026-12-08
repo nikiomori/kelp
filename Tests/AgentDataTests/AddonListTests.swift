@@ -213,3 +213,14 @@ private func home() throws -> (files: AddonFiles, cwd: String) {
     #expect(!FileManager.default.fileExists(atPath: real))
     #expect(inTheTrash("web-perf/SKILL.md", holding: mine))
 }
+
+/// A /context print's table rows come with their cells trimmed and the heading they're under; other lines are left out.
+@Test(arguments: [
+    ("### Skills\n| init | Built-in | ~10 |", "Skills", ["init", "Built-in", "~10"]),
+    ("## Memory Files\ntext\n|a|  b |", "Memory Files", ["a", "b"]),
+    ("| x |", "", ["x"])
+])
+func aContextTableRowKnowsItsHeading(printed: String, section: String, cells: [String]) {
+    let rows = ClaudeContext.tableRows(printed)
+    #expect(rows.count == 1 && rows.first?.section == section && rows.first?.cells == cells)
+}
