@@ -51,18 +51,6 @@ jobs:
               scripts/whole-run.sh perl scripts/within.pl 400 swift test --manifest-cache local --skip-build \
                 --skip 'KelpAppTests|DaemonTests'
               exit ${app:-0}
-          - name: Release build
-            cache: release
-            save: true
-            # What `make release` compiles: code a debug build leaves out (#if DEBUG) or puts in only there is checked too.
-            # No dSYMs, as bundle.sh: dsymutil warns of every CodeEditLanguages object (its debug map is its maker's Mac).
-            # Not optimized: what this checks is that the code compiles. Still whole-module, as -c release builds: with
-            # -no-whole-module-optimization a module compiled afresh (not in the cache) has no `<module>-primary.d` for
-            # the build system to read, and the build stops there.
-            # Limit: a fault only the optimizer meets (a crash in it) shows in `make release`, not here.
-            build: >-
-              swift build --manifest-cache local -c release -debug-info-format none -Xswiftc -Onone
-            test: "true"
     runs-on: xcode-27
     permissions: { contents: read }
     steps: &steps
@@ -125,19 +113,41 @@ jobs:
         with: { name: ui-smoke, path: ui-smoke, if-no-files-found: ignore }
       # Saved even when a test failed: on main for every pull request to build on, and on a pull request for its next push,
       # when this build took long enough that the next one would gain. Not when this very key was restored (a rerun).
-      # The release build's only on main: it is never the run's longest job, and the store holds 10 GB (a pull request's
-      # saves pushed main's out, and every pull request after built from nothing). repositories is 3.5 GB of clones
-      # nothing reads again.
+      # The store holds 10 GB (a pull request's saves pushed main's out, and every pull request after built from nothing).
+      # repositories is 3.5 GB of clones nothing reads again.
       - id: save
         if: >-
           always() && matrix.save && steps.build.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
-          && (github.event_name == 'push' || matrix.cache != 'release' && fromJSON(steps.build.outputs.seconds) > 60)
+          && (github.event_name == 'push' || fromJSON(steps.build.outputs.seconds) > 60)
         run: rm -rf .build/repositories
       - if: always() && steps.save.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: .build
           key: ${{ steps.image.outputs.kind }}${{ github.sha }}
+  # What `make release` compiles, on every push to main: in 150 pull request runs it never failed, and it took a macOS
+  # runner from each (of five, which pull requests waited up to 23 min for).
+  release:
+    if: github.event_name == 'push'
+    name: Release build
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - cache: release
+            save: true
+            # What `make release` compiles: code a debug build leaves out (#if DEBUG) or puts in only there is checked too.
+            # No dSYMs, as bundle.sh: dsymutil warns of every CodeEditLanguages object (its debug map is its maker's Mac).
+            # Not optimized: what this checks is that the code compiles. Still whole-module, as -c release builds: with
+            # -no-whole-module-optimization a module compiled afresh (not in the cache) has no `<module>-primary.d` for
+            # the build system to read, and the build stops there.
+            # Limit: a fault only the optimizer meets (a crash in it) shows in `make release`, not here.
+            build: >-
+              swift build --manifest-cache local -c release -debug-info-format none -Xswiftc -Onone
+            test: "true"
+    runs-on: xcode-27
+    permissions: { contents: read }
+    steps: *steps
   # A pull request that changes only what DaemonTests never build or read (the app's modules, other test bundles, the
   # app bundle's resources) leaves them out: 44 of 71 merged ones, two of the five macOS runners free for other runs.
   # Anything else, or a list that can't be read, runs them; a push always does (main's cache too).
@@ -196,7 +206,7 @@ jobs:
   # restoring the older one (it started late, waiting for a runner) lost it midway and built from nothing. A fork's pull
   # request can't delete: its old caches go as the store fills.
   prune:
-    needs: [test, tsan]
+    needs: [test, release, tsan]
     if: always()
     runs-on: ubuntu-latest
     permissions: { actions: write }
