@@ -47,10 +47,19 @@ final class ProjectsBar: NSView {
         reload()
     }
 
+    /// A right-click on the bar turns it off, where it's seen.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addToggle(SettingKeys.projectsBar, app, title: String(localized: "Projects Bar"))
+        menu.addItem(.separator())
+        menu.addSettingsLink(String(localized: "Sidebar Settings…"), section: "appearance", group: "Sidebar", app)
+        return menu
+    }
+
     /// Makes the items again when what they show changed: the projects, which are quiet, which one the list shows, how
     /// many fit, the ink.
     func reload() {
-        guard let owner, bounds.width > 0 else { return }
+        guard let owner, !isHidden, bounds.width > 0 else { return }
         let all = projects, scope = owner.scope, ink = SidebarInk.of(app)
         let words = (
             word(String(localized: "All"), ink: ink, bold: true) { _ in }.fittingSize.width,
@@ -161,11 +170,48 @@ final class ProjectsBar: NSView {
 }
 
 extension SidebarController {
+    /// Puts the bar at the top of the list's card while it's turned on (`SettingKeys.projectsBar`), level with the
+    /// inspector's panel headers. Off, the card starts under Add Project, which sits above the projects it adds to,
+    /// where people look for it: under the traffic lights, level with the tab strips and the inspector's panel icons.
+    func placeBar(_ bar: ProjectsBar, in root: NSView, card: NSView, scroll: NSView) {
+        let add = NSButton.titlebar(
+            "folder.badge.plus", String(localized: "Add Project"),
+            tip: String(localized: "Add a project: a folder, a clone or one over SSH"))
+        add.target = self
+        add.action = #selector(addMenu(_:))
+        add.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(add)
+        addTrailing = add.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.gap - gutter)
+        let addY = add.centerYAnchor.constraint(equalTo: root.topAnchor)
+        NSLayoutConstraint.activate([addY, addTrailing])
+        track(owner: self) { [app] in
+            TabStrip.height(app.settings)
+        } changed: { band in
+            addY.constant = WindowBar.height + band / 2
+        }
+        let on = [
+            card.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height),
+            scroll.topAnchor.constraint(equalTo: bar.bottomAnchor)
+        ]
+        let off = [
+            card.topAnchor.constraint(equalTo: add.bottomAnchor), scroll.topAnchor.constraint(equalTo: card.topAnchor)
+        ]
+        track(owner: self) { [app] in
+            app.settings[SettingKeys.projectsBar]
+        } changed: { shown in
+            NSLayoutConstraint.deactivate(shown ? off : on)
+            NSLayoutConstraint.activate(shown ? on : off)
+            bar.isHidden = !shown
+            add.isHidden = shown
+        }
+    }
+
     /// The one project the list shows (the bar over it), or nil for all of them. It is kept across launches; one that
-    /// is no longer listed (removed, or in another profile) reads as nil.
+    /// is no longer listed (removed, or in another profile) reads as nil, and so does any while the bar is off.
     var scope: String? {
         get {
-            app.uiState["sidebar.scope"]?.string.flatMap { id in
+            guard app.settings[SettingKeys.projectsBar] else { return nil }
+            return app.uiState["sidebar.scope"]?.string.flatMap { id in
                 app.arrangement.shownProjects.contains { $0.id == id } ? id : nil
             }
         }

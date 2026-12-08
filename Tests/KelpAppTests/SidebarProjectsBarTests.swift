@@ -9,6 +9,7 @@ import Testing
 // The bar over the sidebar's list: All, each project's icon, ⋯N for those that don't fit, and +.
 private let repos = (1...10).map { Repo(id: "r\($0)", name: "P\($0)", path: "/tmp/kelp-bar-\($0)") }
 private let screens = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
+private let barOn: [String: JSONValue] = ["workbench.sidebar.projectsBar": true]
 private let chat = Session(
     id: "a", worktreeId: "wr1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "Fix login")
 
@@ -40,7 +41,7 @@ extension OneAtATime {
     /// With ten projects in a 280 pt sidebar the bar shows All, six icons, ⋯4 and +. A project with nothing in it has
     /// its icon greyed at half; the one with a chat doesn't.
     @Test func theBarShowsWhatFitsAndGreysTheQuietProjects() throws {
-        try withSidebar(repos: repos, worktrees: [], sessions: []) { vc, _ in
+        try withSidebar(repos: repos, worktrees: [], sessions: [], settings: barOn) { vc, _ in
             vc.app.worktrees = [screens[0]]
             vc.app.sessions = [chat]
             vc.refresh()
@@ -57,7 +58,10 @@ extension OneAtATime {
     /// project again. A scope naming a project that is gone lists every project.
     @Test(arguments: [("r2", ["r2"]), (nil, ["r1", "r2", "r3"]), ("gone", ["r1", "r2", "r3"])] as [(String?, [String])])
     func anIconNarrowsTheListToItsProject(scope: String?, shown: [String]) throws {
-        try withSidebar(repos: Array(repos.prefix(3)), worktrees: Array(screens.prefix(3)), sessions: []) { vc, _ in
+        try withSidebar(
+            repos: Array(repos.prefix(3)), worktrees: Array(screens.prefix(3)), sessions: [], settings: barOn
+        ) {
+            vc, _ in
             // The icon's own click (performClick ends a test run, #204).
             if scope == "r2" { buttons(vc).first { $0.toolTip == "P2" }?.onClick?() } else { vc.scope = scope }
             #expect(vc.scope == (scope == "gone" ? nil : scope))
@@ -66,6 +70,27 @@ extension OneAtATime {
             #expect(faded.count == (scope == "r2" ? 2 : 0))
             vc.scope = nil
             #expect(projectRows(vc) == ["r1", "r2", "r3"])
+        }
+    }
+
+    /// The bar is a setting, off at first: the list then starts under Add Project and lists every project, even with
+    /// a project picked while the bar was on.
+    @Test(arguments: [false, true])
+    func theBarShowsOnlyWhenTurnedOn(on: Bool) throws {
+        let settings: [String: JSONValue] = on ? barOn : [:]
+        try withSidebar(
+            repos: Array(repos.prefix(3)), worktrees: Array(screens.prefix(3)), sessions: [], settings: settings
+        ) {
+            vc, _ in
+            vc.app.uiState["sidebar.scope"] = .string("r2")
+            vc.refresh()
+            vc.view.layoutSubtreeIfNeeded()
+            let add = vc.view.allSubviews(of: NSButton.self).first {
+                $0.toolTip?.hasPrefix("Add a project") == true && !$0.isDescendant(of: vc.projectsBar)
+            }
+            #expect(vc.projectsBar.isHidden == !on)
+            #expect(add?.isHidden == on)
+            #expect(projectRows(vc) == (on ? ["r2"] : ["r1", "r2", "r3"]))
         }
     }
 

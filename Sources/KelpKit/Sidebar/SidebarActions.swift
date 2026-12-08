@@ -268,6 +268,7 @@ extension SidebarController {
         menu.addChoiceMenu(SettingKeys.projectColor, app, title: String(localized: "Project Color"))
         menu.addChoiceMenu(SettingKeys.closeEmptyGroups, app, title: String(localized: "Close Empty Groups"))
         menu.addToggle(SettingKeys.gitBadges, app, title: String(localized: "Changes and Pull Requests"))
+        menu.addToggle(SettingKeys.projectsBar, app, title: String(localized: "Projects Bar"))
         menu.addItem(.separator())
         menu.addSettingsLink(String(localized: "Sidebar Settings…"), section: "appearance", group: "Sidebar", app)
     }

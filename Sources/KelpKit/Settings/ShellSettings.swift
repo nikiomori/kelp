@@ -40,6 +40,8 @@ extension SettingKeys {
     static let sidebarOrder = Setting("workbench.sidebar.order", "manual")
     /// "all" lists every project; "recent" folds the quiet ones not opened for a week into one row (`SidebarTree`).
     static let sidebarProjects = Setting("workbench.sidebar.projects", "all")
+    /// Whether the bar of the projects' icons sits over the list (`ProjectsBar`). Off, Add Project sits over it.
+    static let projectsBar = Setting("workbench.sidebar.projectsBar", false)
     /// How long a group with no tab and no agent stays before it closes by itself: "hour", "day", "week" or "never".
     static let closeEmptyGroups = Setting("workbench.emptyGroups.close", "day")
 }
@@ -196,6 +198,9 @@ extension Builtins {
             options: ["all", "recent"],
             labels: ["all": String(localized: "All"), "recent": String(localized: "Recent")],
             look: .segments, group: "Sidebar"),
+        s(
+            SettingKeys.projectsBar, "Projects bar", .boolean,
+            "A bar over the list with each project’s icon. A click on one lists that project alone.", group: "Sidebar"),
         s(
             SettingKeys.closeEmptyGroups, "Close empty groups", .enum,
             "A group with no tabs and no agents closes by itself after this long, if nothing opens there.",
