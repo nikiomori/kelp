@@ -242,12 +242,7 @@ extension MarkdownTab {
     /// The slides as a PDF, a page a slide, their words still words.
     private func exportSlidesPDF(_ to: URL) async throws {
         let document = PDFDocument()
-        try await eachSlide { _, box in
-            let config = WKPDFConfiguration()
-            config.rect = box
-            let data = try await web.pdf(configuration: config)
-            if let page = PDFDocument(data: data)?.page(at: 0) { document.insert(page, at: document.pageCount) }
-        }
+        try await eachSlide { _, box in try await document.add(web, box) }
         guard document.write(to: to) else { throw CocoaError(.fileWriteUnknown) }
     }
 
