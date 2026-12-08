@@ -20,7 +20,7 @@ final class UntitledTab: SavableTab {
     /// True when the tab holds any text, until Don't Save.
     private(set) var isEdited = false
     private var discarded = false
-    @ObservationIgnored private lazy var backup = UnsavedBackup(app: app, uri: uri)
+    @ObservationIgnored lazy var backup = UnsavedBackup(app: app, uri: uri)
     func discard() {
         discarded = true
         isEdited = false
