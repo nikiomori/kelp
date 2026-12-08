@@ -57,6 +57,11 @@ extension AppDelegate {
                 if let host = env["KELP_SNAPSHOT_HOST"] {
                     var stats = HostStats(host: host, connected: true)
                     (stats.cpu, stats.memory, stats.memoryTotal, stats.disk, stats.diskTotal) = (12, 51, 100, 93, 100)
+                    // Again every half second, as the daemon's own reading of the host (not connected) lands too.
+                    RunLoop.main.add(
+                        Timer(timeInterval: 0.5, repeats: true) { [app] _ in
+                            MainActor.assumeIsolated { _ = app.land(HostEvent(stats: stats)) }   // the main run loop
+                        }, forMode: .common)
                     app.land(HostEvent(stats: stats))
                 }
                 // KELP_SNAPSHOT_SIZE=1000x760 sets the window's content size (people's windows are rarely 1440 wide).
