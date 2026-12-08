@@ -1,9 +1,11 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import TestSupport
 import Testing
 
+@testable import BuiltinServers
 @testable import KelpApp
 @testable import KelpKit
 
@@ -87,6 +89,34 @@ extension OneAtATime {
     @Test func inTheFilledCardLookEveryProjectIsACard() throws {
         try withCards("card", coloured: false) { _, cards in
             #expect(Set(cards.keys) == ["p:r1", "p:r2", "s:beet", "s:kale", "p:r4", "p:np"])
+        }
+    }
+
+    /// A server is a heading in the list's ink: its name grey in the list's font, its load only under the pointer. Its
+    /// projects stand a step in, under a guide down from its icon, and it and they are on one faint band of the ink,
+    /// with no stripes.
+    @Test func aServerIsAGreyHeadingOverItsProjects() throws {
+        try withCards("icon", coloured: false) { vc, cards in
+            let o = vc.outline, ink = vc.ink ?? .of(vc.app)
+            @MainActor func row(_ key: String) throws -> Int { o.row(forItem: try #require(vc.node(key))) }
+            let heading = try #require(
+                o.view(atColumn: 0, row: try row("h:kale"), makeIfNecessary: true) as? ServerHeader)
+            heading.update()
+            #expect(heading.title.textColor == ink(.dim) && heading.title.font == ink.font)
+            #expect(heading.load.isHidden)
+            let band = try #require(vc.cards["s:kale"])
+            #expect(band.look.band == ink(.band) && band.layer?.borderWidth ?? 0 == 0)
+            let webRow = o.rect(ofRow: try row("p:r4")), kale = try #require(cards["s:kale"])
+            #expect(kale.minY < webRow.midY && kale.maxY > webRow.midY)   // the band runs on under its projects
+            let web = o.frameOfCell(atColumn: 0, row: try row("p:r4")).minX
+            let beta = o.frameOfCell(atColumn: 0, row: try row("p:r2")).minX
+            #expect(web - beta == SidebarOutline.step)
+            let guide = try #require(vc.guides["h:kale"])
+            let head = try row("h:kale")
+            let icon = o.frameOfCell(atColumn: 0, row: head).minX + SidebarCell.lead + Metrics.iconSlot / 2
+            #expect(abs(guide.frame.midX - icon) <= 0.5 && guide.frame.minY == o.rect(ofRow: head).maxY)
+            #expect(guide.frame.maxY > webRow.minY)
+            #expect(vc.guides["h:beet"] == nil)   // folded: nothing under it
         }
     }
 

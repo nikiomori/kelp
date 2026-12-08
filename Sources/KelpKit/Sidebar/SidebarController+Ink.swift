@@ -43,17 +43,35 @@ extension SidebarController {
         }
     }
 
-    /// Draws a hairline down from each open parent's icon to its last row, in the ink's guide shade. It moves with
-    /// the rows, so it closes up with a fold.
+    /// Whether the row is a project on a server, or under one: it stands under the server's heading.
+    func underHeading(_ node: Node) -> Bool {
+        let root = root(of: node)
+        guard case .project = root.kind else { return false }
+        return host(of: root) != nil
+    }
+
+    /// The row a guide from `row` runs down to: an open parent's last row, or a server heading's last project's.
+    private func guideEnd(_ node: Node, _ row: Int) -> Int? {
+        if case .host = node.kind {
+            var end = row
+            while let next = outline.item(atRow: end + 1) as? Node, underHeading(next) { end += 1 }
+            return end
+        }
+        guard outline.isItemExpanded(node) else { return nil }
+        var last = node
+        while outline.isItemExpanded(last), let child = last.children.last { last = child }
+        return outline.row(forItem: last)
+    }
+
+    /// Draws a hairline down from each open parent's icon, and each server heading's, to its last row, in the ink's
+    /// guide shade. It moves with the rows, so it closes up with a fold.
     func placeGuides() {
         var shown: Set<String> = []
         let color = (ink ?? .of(app))(.guide).cgColor
         for row in 0..<outline.numberOfRows {
-            guard let node = outline.item(atRow: row) as? Node, outline.isItemExpanded(node) else { continue }
-            var last = node
-            while outline.isItemExpanded(last), let child = last.children.last { last = child }
-            let end = outline.row(forItem: last)
-            guard last !== node, end > row else { continue }
+            guard let node = outline.item(atRow: row) as? Node, let end = guideEnd(node, row), end > row,
+                let last = outline.item(atRow: end) as? Node
+            else { continue }
             let x = outline.frameOfCell(atColumn: 0, row: row).minX + SidebarCell.lead + Metrics.iconSlot / 2
             let top = outline.rect(ofRow: row).maxY
             let bottom = outline.rect(ofRow: end).maxY - pads(last).bottom - Metrics.gapTight

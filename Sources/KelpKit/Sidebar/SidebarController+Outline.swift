@@ -71,15 +71,18 @@ extension SidebarController {
     /// The room in a row above a project and below its last row. On cards (the Filled Card look, a server's) it is
     /// where a card opens and closes, half the step to the next card outside it, so cards stand one step apart. Off
     /// them, an open project stands a step from the projects round it, and folded ones follow each other with none.
-    /// A server's header and its projects share one card, which reaches the rim past its projects' cards.
+    /// A server's heading and its projects share one band, which reaches the rim past its projects' cards; off cards,
+    /// its projects follow each other as the others do, and the band closes a pad under the last.
     func pads(_ node: Node) -> (top: CGFloat, bottom: CGFloat) {
         let root = root(of: node), pad = SidebarRowView.pad
-        if cardInset(root) == nil, host(of: root) == nil {
+        if cardInset(root) == nil, case .project = root.kind {
             let index = roots.firstIndex { $0 === root } ?? 0
             let opens = { (root: Node) in self.lastRow(root) !== root }
             let gap = index == 0 ? Metrics.gap : opens(root) || opens(roots[index - 1]) ? SidebarRowView.step : 0
             let top = node === root ? gap : 0
-            return (top, node === lastRow(root) && index == roots.count - 1 ? SidebarRowView.step : 0)
+            guard node === lastRow(root) else { return (top, 0) }
+            if host(of: root) != nil { return (top, servedNext(root) ? 0 : pad) }
+            return (top, index == roots.count - 1 ? SidebarRowView.step : 0)
         }
         let top = node === root ? pad : 0
         guard node === lastRow(root) else { return (top, 0) }
@@ -93,11 +96,13 @@ extension SidebarController {
     func cardInset(_ node: Node) -> CGFloat? {
         let root = root(of: node), band = SidebarRowView.cardBand
         switch root.kind {
-        case .host: return servedNext(root) ? band - SidebarRowView.rim : band
-        case .project: return app.arrangement.projectLook.style == .card ? band : nil
+        case .host: return servedNext(root) && projectCards ? band - SidebarRowView.rim : band
+        case .project: return projectCards ? band : nil
         default: return nil
         }
     }
+    /// Whether every project is on a card of its own (the Filled Card look).
+    var projectCards: Bool { app.arrangement.projectLook.style == .card }
     func root(of node: Node) -> Node {
         var top = node
         while let up = outline.parent(forItem: top) as? Node { top = up }

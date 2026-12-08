@@ -184,25 +184,16 @@ final class SidebarRowView: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 }
 
-/// How a server's card marks its projects as on another machine (Settings › Appearance › Servers): stripes under the
-/// card, sparser ones in an outline, stripes by the icon fading before the text, or a striped plate under the icon.
-enum ServerLook: String {
-    case stripes, sparse, fade, icon
-    @MainActor static func of(_ app: AppModel) -> ServerLook {
-        ServerLook(rawValue: app.settings[SettingKeys.serverLook]) ?? .stripes
-    }
-}
-
 /// A project's card: one shape under all its rows, growing and shrinking with them as the project opens or folds
 /// (SidebarController.placeCards). It reaches the rim past its rows' content and 4 pt past their pills.
 @MainActor
 final class ProjectCard: NSView {
-    /// What the card shows: `color` fills it, or else the quiet grey unless `plain` (a server's, which its stripes
-    /// mark instead). `remote` marks a server's card as on another machine, as Settings › Appearance › Servers picks.
+    /// What the card shows: `color` fills it, or else the quiet grey unless `plain`. `band` is a server's: the
+    /// faint band of the list's ink behind its heading and its projects, the one mark of another machine.
     struct Look: Equatable {
         var color: ProjectColor?
         var plain: Bool
-        var remote: ServerLook?
+        var band: NSColor?
     }
     var look = Look(color: nil, plain: false) {
         didSet {
@@ -218,18 +209,8 @@ final class ProjectCard: NSView {
     private static let glowOpacity: Float = 0.6
     private static let glowRadius = Metrics.iconGlow   // the rim stays inside the list's 8 pt edges
     private var fill: NSColor? {
-        let base: NSColor? = look.color.map { .fillTint($0.color) } ?? (look.plain ? nil : .fillRest)
-        switch look.remote {
-        case .stripes?: return Self.stripes(over: base)
-        case .sparse?: return Self.stripes(over: base, side: 9)
-        // These looks draw their own stripes (fading, or only under the icon), so a quiet card holds the rest together.
-        case .fade?, .icon?: return .fillRest
-        case nil: return base
-        }
+        look.band ?? look.color.map { .fillTint($0.color) } ?? (look.plain ? nil : .fillRest)
     }
-    /// For ServerLook.fade, the stripes by the server's icon, which fade out before the names and meters.
-    private var fading: CAShapeLayer?
-
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -239,7 +220,7 @@ final class ProjectCard: NSView {
     /// and its edge goes soft.
     private func showGlow() {
         guard let layer else { return }
-        let to: Float = glowing && look.color != nil && look.remote == nil ? Self.glowOpacity : 0
+        let to: Float = glowing && look.color != nil && look.band == nil ? Self.glowOpacity : 0
         layer.animate(
             "shadowOpacity", to: to, duration: to > 0 ? Motion.glowIn : Motion.glowOut, timing: .easeInEaseOut)
     }
@@ -249,91 +230,17 @@ final class ProjectCard: NSView {
     override func updateLayer() {   // the appearance is current here, so the fill follows light and dark
         layer?.cornerRadius = Metrics.radiusLG
         layer?.backgroundColor = fill?.cgColor
-        layer?.masksToBounds = look.remote == .fade   // fading stripes keep inside the corners; a glow goes past them
         layer?.shadowColor = look.color?.color.cgColor
         layer?.shadowOffset = .zero
         layer?.shadowRadius = Self.glowRadius
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Metrics.radiusLG, cornerHeight: Metrics.radiusLG, transform: nil)
-        layer?.borderWidth = look.remote == .sparse ? 1 : 0
-        layer?.borderColor = NSColor.separatorColor.cgColor
-        showFading()
     }
 
-    private func showFading() {
-        guard look.remote == .fade else {
-            fading?.removeFromSuperlayer()
-            fading = nil
-            return
-        }
-        // Draw lines, not the pattern colour, because a pattern drew nothing in a layer of its own.
-        let stripeLayer = fading ?? CAShapeLayer()
-        stripeLayer.frame = bounds
-        stripeLayer.path = Self.lines(in: bounds)
-        stripeLayer.strokeColor = Self.stripe.cgColor
-        stripeLayer.lineWidth = 1.5
-        if stripeLayer.mask == nil {
-            let mask = CAGradientLayer()
-            mask.startPoint = CGPoint(x: 0, y: 0.5)
-            mask.endPoint = CGPoint(x: 1, y: 0.5)
-            mask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
-            // Stripes show fully over the icon's column and are gone by the middle, where names end and meters start.
-            mask.locations = [0, 0.12, 0.5]
-            stripeLayer.mask = mask
-        }
-        // A mask doesn't follow its layer's size, so it is set again as the card grows (setFrameSize).
-        stripeLayer.mask?.frame = stripeLayer.bounds
-        if fading == nil {
-            layer?.insertSublayer(stripeLayer, at: 0)
-            fading = stripeLayer
-        }
-    }
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Metrics.radiusLG, cornerHeight: Metrics.radiusLG, transform: nil)
-        guard let fading else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fading.frame = bounds
-        fading.path = Self.lines(in: bounds)
-        fading.mask?.frame = fading.bounds
-        CATransaction.commit()
-    }
-    /// The stripes' lines across `rect`, as the pattern draws them.
-    private static func lines(in rect: CGRect) -> CGPath {
-        let path = CGMutablePath()
-        var start = -rect.height
-        while start < rect.width {
-            path.move(to: CGPoint(x: start, y: 0))
-            path.addLine(to: CGPoint(x: start + rect.height, y: rect.height))
-            start += 6   // as `stripes`' tile
-        }
-        return path
-    }
-
-    /// Thin diagonal stripes, a step over `base`. They have no colour of their own, so a project's colour and the pill
-    /// keep theirs. The stripes and the fill are one pattern colour, used as the card's own background, so it grows
-    /// with the card (a separate layer stayed at the height of a row that was still arriving).
-    private static let stripe = NSColor.dynamic(
-        light: .black.withAlphaComponent(0.06), dark: .white.withAlphaComponent(0.07))
-    static func stripes(over base: NSColor?, side: CGFloat = 6) -> NSColor {
-        let tile = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            if let base {
-                base.setFill()
-                rect.fill()
-            }
-            stripe.setStroke()
-            for dx in [-side, 0, side] {
-                let path = NSBezierPath()
-                path.move(to: NSPoint(x: dx, y: 0))
-                path.line(to: NSPoint(x: dx + side, y: side))
-                path.lineWidth = 1.5
-                path.stroke()
-            }
-            return true
-        }
-        return NSColor(patternImage: tile)
     }
 
     /// In the sidebar's vibrant material a dark fill would come out lighter; the card is drawn as it is.

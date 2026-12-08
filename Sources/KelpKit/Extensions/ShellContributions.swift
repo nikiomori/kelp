@@ -223,12 +223,12 @@ package struct ServerCards {
 }
 
 /// What a server's header asks of the sidebar: whether the server's projects are folded away, a way to fold or open
-/// them, and the striped plate under its icon when that is how its card is marked (Settings › Appearance › Servers; nil
-/// when it isn't).
+/// them, and the list's ink (its colour, which the header takes in its steps, and its font), so the header reads as one
+/// of the list's rows.
 package struct ServerRow {
     package let folded: @MainActor () -> Bool
     package let fold: @MainActor () -> Void
-    package let plate: @MainActor () -> NSColor?
+    package let ink: @MainActor () -> (color: NSColor, font: NSFont)
 }
 
 /// A row a built-in makes for the sidebar (a server's header). `update` makes the row show the current state of what it

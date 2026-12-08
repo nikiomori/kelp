@@ -72,6 +72,29 @@ import Testing
     #expect(lines[2].hasPrefix("Memory ") && lines[2].hasSuffix(" · 25%"), "\(lines[2])")
 }
 
+/// Under the pointer a server's heading says its memory and disk in the list's faint ink, a share orange from 90, and
+/// leaves out what it hasn't read.
+@MainActor
+@Test(
+    arguments: [
+        (51, 67, "mem 51%  disk 67%", [false, false]),
+        (51, 95, "mem 51%  disk 95%", [false, true]),
+        (nil, 67, "disk 67%", [false])
+    ] as [(Int?, Int?, String, [Bool])])
+func aServersLoadIsItsMemoryAndDisk(memory: Int?, disk: Int?, said: String, orange: [Bool]) {
+    var stats = HostStats(host: "box", connected: true)
+    (stats.memory, stats.memoryTotal) = (memory, memory.map { _ in 100 })
+    (stats.disk, stats.diskTotal) = (disk, disk.map { _ in 100 })
+    let faint = NSColor.white.withAlphaComponent(0.32)
+    let load = ServerHeader.load(stats, font: .monospacedSystemFont(ofSize: 12, weight: .regular), color: faint)
+    #expect(load.string == said)
+    let colors = said.components(separatedBy: "  ").map { part in
+        let at = (load.string as NSString).range(of: part).location
+        return load.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor == .textOrange
+    }
+    #expect(colors == orange)
+}
+
 /// The processes' table sorts by the column its header names, the other way on a second click, and rows that are
 /// equal by that column keep one order from reading to reading, whatever order the reading came in (so rows at 0.0 %
 /// don't trade places under a chosen row). One program's processes in one place are one line.
@@ -161,7 +184,8 @@ import Testing
 }
 
 /// A host's card says when the host has no tmux, as its login shell finds commands; nothing until the host has said.
-@MainActor @Test(
+@MainActor
+@Test(
     arguments: [
         (nil, nil), (["codex"], "No tmux here: agents stop when the connection drops."), (["codex", "tmux"], nil)
     ] as [([String]?, String?)])

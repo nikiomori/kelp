@@ -37,7 +37,6 @@ extension SettingKeys {
     static let rowHeight = Setting("workbench.sidebar.rowHeight", "system")
     static let agentDetail = Setting("workbench.sidebar.agentDetail", "needsYou")
     static let projectColor = Setting("workbench.sidebar.projectColor", "icon")
-    static let serverLook = Setting("workbench.sidebar.serverLook", "stripes")
     static let sidebarOrder = Setting("workbench.sidebar.order", "manual")
     /// How long a group with no tab and no agent stays before it closes by itself: "hour", "day", "week" or "never".
     static let closeEmptyGroups = Setting("workbench.emptyGroups.close", "day")
@@ -183,14 +182,6 @@ extension Builtins {
             options: ["icon", "card"],
             labels: ["icon": String(localized: "On the Icon"), "card": String(localized: "Filled Card")],
             look: .pictures, group: "Sidebar"),
-        s(
-            SettingKeys.serverLook, "Servers", .enum,
-            nil, help: "How a server’s card shows that its projects run on another machine.",
-            options: ["stripes", "sparse", "fade", "icon"],
-            labels: [
-                "stripes": String(localized: "Stripes"), "sparse": String(localized: "Sparse Stripes"),
-                "fade": String(localized: "Stripes by the Icon"), "icon": String(localized: "Under the Icon")
-            ], look: .pictures, group: "Sidebar"),
         s(
             SettingKeys.sidebarOrder, "Project order", .enum,
             "Agents First moves rows as agents start and stop.",
