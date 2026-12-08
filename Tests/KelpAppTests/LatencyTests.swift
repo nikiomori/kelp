@@ -20,21 +20,24 @@ import Testing
 
 extension OneAtATime {
     /// Work behind a wait: quick work never shows it and comes back at once; slow work shows it past a second, and its
-    /// answer comes only once the wait has stayed up its moment.
-    @Test(arguments: [(0.0, false), (0.15, true)])
-    func aWaitAroundWorkShowsOnlyWhenSlowAndThenStays(_ takes: Double, _ shows: Bool) async {
+    /// answer comes only once the wait has stayed up its moment. Work that holds the main thread past the second
+    /// (`blocks`) is answered before the wait's turn comes: the wait doesn't come up after its answer.
+    @Test(arguments: [(0.0, false, false), (0.15, false, true), (0.15, true, false)])
+    func aWaitAroundWorkShowsOnlyWhenSlowAndThenStays(_ takes: Double, blocks: Bool, _ shows: Bool) async {
         shortWaits()
         defer { usualWaits() }
         var shown: Date?
         let answer = await whileSlow {
             shown = .now
         } during: {
-            try? await Task.sleep(for: .seconds(takes))
+            if blocks { usleep(useconds_t(takes * 1_000_000)) } else { try? await Task.sleep(for: .seconds(takes)) }
             return 42
         }
+        let answered = Date.now
+        await Task.yield()   // a wait that would come up late has its turn first
         #expect(answer == 42)
         #expect((shown != nil) == shows)
-        if let shown { #expect(Date.now.timeIntervalSince(shown) >= LoadingView.held - 0.01) }
+        if let shown { #expect(answered.timeIntervalSince(shown) >= LoadingView.held - 0.01) }
     }
 
     /// An icon button at work: a quick click shows no spinner at all; a slow one shows it past a second and keeps it
