@@ -4,7 +4,7 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// Session-level agent actions shared by tabs and the sidebar.
+/// Session-level agent actions, shared by tabs and the sidebar.
 @MainActor
 package struct AgentActions {
     let app: AppModel
