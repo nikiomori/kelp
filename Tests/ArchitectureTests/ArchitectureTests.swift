@@ -257,7 +257,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // marks, the servers' headers), a pull request's symbol and state word (Git, Issues), the tab in front by its
     // scheme (`frontTab(scheme:)`: Servers, Machines, Routines, Run), and a ⋯ with Refresh alone (`refreshMore`).
     // +1: the files on a pasteboard (`NSPasteboard.fileURLs`), which the built-ins' drops and pastes each read by hand.
-    #expect(declared == 467, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a panel that shows a path among its rows on request (`RevealsPath`, `Workbench.reveal(_:inPanel:)`), so a
+    // folder ⌘-clicked in an agent's terminal shows in Files.
+    #expect(declared == 469, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

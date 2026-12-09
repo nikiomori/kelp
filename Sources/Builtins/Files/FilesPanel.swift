@@ -61,6 +61,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
     /// The folders New Folder made, relative to the root. git lists files, not folders, so an empty one is kept here
     /// and shown until it holds a file or is gone.
     var madeFolders = Set<String>()
+    var pendingReveal: String?   // the folder, from the root, that `reveal` lights once the tree is built
     /// The workspace's files and their git status, which the daemon pushes while the panel is on screen
     /// (`WatchTopic.files`, `.git`). A hidden panel costs no listing on every change, and the list comes again when the
     /// panel shows.
@@ -338,6 +339,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
             outline.selectRowIndexes([outline.row(forItem: found)], byExtendingSelection: false)
         }
         settled(places)
+        revealPending()
     }
 
     /// Runs after the tree changed. The rows that stayed slide from their old `places`, and Quick Look reloads.
