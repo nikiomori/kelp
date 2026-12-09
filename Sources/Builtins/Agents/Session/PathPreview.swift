@@ -34,31 +34,45 @@ enum TerminalPaths {
     /// What ⌘-click opens of `tokens` (the readings of a word in the terminal), as the pill under ⌘ shows it: the file
     /// and its line. Nil when none is a file here; a remote project's path isn't looked up on its host for this.
     /// It stats files, so it may run off the main thread.
-    nonisolated static func shown(_ tokens: [String], cwd: String, elsewhere: [String] = []) -> String? {
-        guard let found = tokens.lazy.compactMap({ resolve($0, cwd: cwd, elsewhere: elsewhere) }).first else {
-            return nil
+    /// A folder shows as itself with a "/" after it, and "· Show in Files" when it is in `project`, the folder of the
+    /// project on screen, which Files shows.
+    nonisolated static func shown(
+        _ tokens: [String], cwd: String, elsewhere: [String] = [], project: String? = nil
+    ) -> String? {
+        if let found = tokens.lazy.compactMap({ resolve($0, cwd: cwd, elsewhere: elsewhere) }).first {
+            return (found.path as NSString).abbreviatingWithTildeInPath + (found.line.map { ":\($0)" } ?? "")
         }
-        return (found.path as NSString).abbreviatingWithTildeInPath + (found.line.map { ":\($0)" } ?? "")
+        guard let dir = tokens.lazy.compactMap({ folder($0, cwd: cwd, elsewhere: elsewhere) }).first else { return nil }
+        let name = (dir as NSString).abbreviatingWithTildeInPath + "/"
+        return inside(dir, project) ? String(localized: "\(name) · Show in Files") : name
     }
 
     /// Returns the path when it is a regular file, not a folder, a pipe or a device, because reading a pipe or a device
     /// to preview it would block.
     private nonisolated static func file(_ path: String, in dir: String) -> String? {
+        entry(path, in: dir, kind: S_IFREG)
+    }
+    /// Returns the path when it is of `kind` (`S_IFREG`, `S_IFDIR`), looked up from `dir`.
+    nonisolated static func entry(_ path: String, in dir: String, kind: mode_t) -> String? {
         let abs = path.hasPrefix("/") ? path : (dir as NSString).appendingPathComponent(path)
         var st = stat()
-        return stat(abs, &st) == 0 && st.st_mode & S_IFMT == S_IFREG ? (abs as NSString).standardizingPath : nil
+        return stat(abs, &st) == 0 && st.st_mode & S_IFMT == kind ? (abs as NSString).standardizingPath : nil
     }
 
     /// Opens a path on ⌘-click in Kelp at its line, in the tab that already shows the file if there is one. ⌥⌘-click
     /// shows it in the Finder. The file is never opened with its app, because a program printed the path, and a
     /// .command file (or any script) would run, from a cloned repo, without Gatekeeper's check. `folder`: on a host,
     /// the folder there the terminal's shell is in (`openOnHost`). A file opens in the pane on the right of `session`'s
-    /// (`Workbench.open(_:rightOf:)`).
+    /// (`Workbench.open(_:rightOf:)`). A folder opens as `openFolder` says, on this Mac only.
     static func open(
         _ token: String, cwd: String, elsewhere: [String] = [], workspace: String? = nil, folder: String? = nil,
         session: String? = nil, flags: NSEvent.ModifierFlags, in app: AppModel
     ) -> Bool {
         guard let found = resolve(token, cwd: cwd, elsewhere: elsewhere) else {
+            if host(cwd) == nil, let dir = Self.folder(token, cwd: cwd, elsewhere: elsewhere) {
+                openFolder(dir, flags: flags, in: app)
+                return true
+            }
             return openOnHost(token, cwd: cwd, folder: folder, workspace: workspace, session: session, in: app)
         }
         if flags.contains(.option) {
@@ -71,7 +85,7 @@ enum TerminalPaths {
 
     /// Splits a printed path into the path and its line: "file://" taken off, then the "." that ends a sentence
     /// (Ghostty's links take it) and the "@" of an agent's mention ("@src/x.ts"), then ":12:5" after the path.
-    private nonisolated static func split(_ token: String) -> (path: String, line: Int?) {
+    nonisolated static func split(_ token: String) -> (path: String, line: Int?) {
         var text = token.hasPrefix("file://") ? (URL(string: token)?.path ?? token) : token
         while let trailing = text.last, ".:;!?".contains(trailing) { text.removeLast() }
         if text.hasPrefix("@") { text.removeFirst() }

@@ -156,10 +156,12 @@ final class PaneView: NSView {
                 ))
         }
         terminal.onOpenPath = { [weak self] in self?.openPath($0, $1) ?? false }
-        terminal.onPathAt = { tokens in
-            let dir = cwd(), roots = projects()
+        terminal.onPathAt = { [app] tokens in
+            let dir = cwd(), roots = projects(), project = app.worktree(app.workbench.workspaceId)?.path
             // The lookup stats files in every project: off the main thread, so a slow volume doesn't stall the window.
-            return await Task.detached { TerminalPaths.shown(tokens, cwd: dir, elsewhere: roots) }.value
+            return await Task.detached {
+                TerminalPaths.shown(tokens, cwd: dir, elsewhere: roots, project: project)
+            }.value
         }
         terminal.onLinkHover = { [weak self] in self?.linkPill.show($0) }
         terminal.onHoverWord = { [weak self, weak terminal] tokens, rect in

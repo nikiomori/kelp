@@ -39,6 +39,12 @@ package final class Workbench {
     package func showPanel(_ id: String) { window?.showInspector(panel: id) }
     /// The panel's controller once the inspector has built it. It is nil before the panel is first shown.
     package func builtPanel(_ id: String) -> NSViewController? { window?.inspector.built(id) }
+    /// Shows the panel `id` with `path` lit among its rows (`RevealsPath`): a folder an agent named, in Files. The
+    /// inspector builds the panel on the next run-loop turn.
+    package func reveal(_ path: String, inPanel id: String) {
+        showPanel(id)
+        DispatchQueue.main.async { [self] in (builtPanel(id) as? RevealsPath)?.reveal(path) }
+    }
     /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden or only
     /// peeking.
     package var panelBeside: String? { inspectorDocked ? inspectorPanel : nil }
@@ -134,3 +140,7 @@ package final class Workbench {
         }
     }
 }
+
+/// A panel that shows a path among its rows on request: Files, for `Workbench.reveal(_:inPanel:)`.
+@MainActor
+package protocol RevealsPath: AnyObject { func reveal(_ path: String) }
