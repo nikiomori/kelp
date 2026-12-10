@@ -71,20 +71,6 @@ extension Profile {
         "graduationcap": "graduation-cap"
     ]
 
-    /// Icon `name` from `icons` as a template, a step bigger than a symbol of `size` as Kelp's glyphs are
-    /// (`NSImage.symbol`), for a button or a view to tint. nil for a name Kelp doesn't ship.
-    @MainActor static func icon(_ name: String, size: CGFloat = Metrics.iconPoint) -> NSImage? {
-        guard let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "ProfileIcons"),
-            let art = NSImage(contentsOf: url)
-        else { return nil }
-        let img = NSImage(size: NSSize(width: size + 3, height: size + 3), flipped: false) { rect in
-            art.draw(in: rect)
-            return true
-        }
-        img.isTemplate = true
-        return img
-    }
-
     /// A pop-up of `profiles`, each with its avatar, `picked` chosen. Its items' `representedObject` are their ids.
     @MainActor static func picker(_ profiles: [Profile], picked: String) -> NSPopUpButton {
         let pop = PointerPopUpButton()
