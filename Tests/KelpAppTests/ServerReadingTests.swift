@@ -217,3 +217,16 @@ extension ServerHeader {
         return words
     }
 }
+
+/// This Mac reads itself: memory and the startup disk at once, each within its total, and the CPU share from the second
+/// read on (it needs two).
+@Test func thisMacReadsItsOwnLoad() {
+    var here = ThisMacLoad()
+    let first = here.read(), second = here.read()
+    #expect(first.connected && first.cpu == nil)
+    for stats in [first, second] {
+        #expect((stats.memory ?? 0) > 0 && (stats.memory ?? 0) <= (stats.memoryTotal ?? 0))
+        #expect((stats.disk ?? 0) > 0 && (stats.disk ?? 0) <= (stats.diskTotal ?? 0))
+    }
+    #expect(second.cpu.map { (0...100).contains($0) } ?? true)   // nil when no tick passed between the reads
+}

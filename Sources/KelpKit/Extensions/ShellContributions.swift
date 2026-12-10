@@ -222,12 +222,13 @@ package struct ServerCards {
     }
 }
 
-/// What a server's header asks of the sidebar: whether the server's projects are folded away, a way to fold or open
-/// them, and the list's ink (its colour, which the header takes in its steps, and its font), so the header reads as one
-/// of the list's rows.
+/// What a machine's header asks of the sidebar: whether the machine's projects are folded away, a way to fold or open
+/// them, the chats a fold hides that have something going on (most pressing first), and the list's ink (its colour,
+/// which the header takes in its steps, and its font), so the header reads as one of the list's rows.
 package struct ServerRow {
     package let folded: @MainActor () -> Bool
     package let fold: @MainActor () -> Void
+    package let held: @MainActor () -> [Session]
     package let ink: @MainActor () -> (color: NSColor, font: NSFont)
 }
 

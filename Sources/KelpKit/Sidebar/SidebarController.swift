@@ -178,8 +178,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         outline.steps = { [weak self] row in
             guard let self, let node = outline.item(atRow: row) as? Node else { return 0 }
-            let made = node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
-            return made + (underHeading(node) ? 1 : 0)   // a server's projects stand a step in under its heading
+            return node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
         }
         outline.pads = { [weak self] row in
             (self?.outline.item(atRow: row) as? Node).flatMap { self?.pads($0) } ?? (0, 0)

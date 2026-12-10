@@ -117,17 +117,50 @@ private func workspace(_ id: String, _ r: Repo, at t: TimeInterval = 0) -> Workt
     #expect(inbox.counted.map(\.id) == ["b1"])   // a blip waits its turn, on screen or not
 }
 
-/// Projects on hosts come after this Mac's, each host's together under its header where its first project stood; a
-/// folded host is its header alone. This Mac's have none.
-@Test func remoteProjectsComeAfterThisMacsUnderTheirHost() {
+/// With no project on a server there are no headings. Once one is, every machine is a section: this Mac's first, with
+/// its parked chats and No Project, then each host's projects under its header where its first project stood. A folded
+/// machine is its header alone; a machine with nothing to list has no header.
+@Test(
+    arguments: [
+        ([:], [], ["r3", "r1", "r4", "r2", "parked", "r5"]),
+        (["r3": "box", "r4": "pi", "r2": "box"], [], ["mac", "r1", "parked", "r5", "box", "r3", "r2", "pi", "r4"]),
+        (["r3": "box", "r4": "pi", "r2": "box"], ["box"], ["mac", "r1", "parked", "r5", "box", "pi", "r4"]),
+        (["r3": "box", "r4": "pi", "r2": "box"], [""], ["mac", "box", "r3", "r2", "pi", "r4"]),
+        (["r3": "box", "r4": "pi", "r2": "box", "r1": "pi"], ["pi"], ["mac", "parked", "r5", "box", "r3", "r2", "pi"])
+    ] as [([String: String], Set<String>, [String])])
+func everyMachineIsASectionOnceAProjectIsOnAServer(hosts: [String: String], folded: Set<String>, rows: [String]) {
     let r3 = Repo(id: "r3", name: "gamma", path: "/c"), r4 = Repo(id: "r4", name: "delta", path: "/d")
-    var t = SidebarTree(projects: [r3, r1, r4, r2], workspaces: [], sessions: [])
-    #expect(kinds(t.build()) == [.project("r3"), .project("r1"), .project("r4"), .project("r2")])
-    t.hosts = ["r3": "box", "r4": "pi", "r2": "box"]
-    #expect(
-        kinds(t.build()) == [.project("r1"), .host("box"), .project("r3"), .project("r2"), .host("pi"), .project("r4")])
-    t.folded = ["box"]
-    #expect(kinds(t.build()) == [.project("r1"), .host("box"), .host("pi"), .project("r4")])
+    let r5 = Repo(id: "r5", name: "none", path: "/e")
+    var t = SidebarTree(projects: [r3, r1, r4, r2, r5], workspaces: [], sessions: [agent("a1", in: "w1", .done)])
+    t.pinnedLast = "r5"
+    t.parked = ["a1"]
+    t.hosts = hosts
+    t.folded = folded
+    #expect(t.build().map(label) == rows)
+}
+
+/// A folded machine's heading holds the chats under it, a folded project's too, for their logos.
+@Test func aFoldedMachineHoldsItsChats() {
+    var t = tree(
+        [wt("w1", "r1", "main"), wt("w2", "r2", "main")],
+        [agent("a1", in: "w1", .working), agent("a2", in: "w2", .waiting)])
+    t.hosts = ["r2": "box"]
+    t.folded = ["", "box"]
+    t.foldedProjects = ["r1"]
+    let out = t.build()
+    #expect(out.map(label) == ["mac", "box"])
+    #expect(out.map(\.hidden) == [["a1"], ["a2"]])
+}
+
+/// A root row's name in the tests' tables: a project's id, a host, "mac" for this Mac's heading.
+private func label(_ item: SidebarItem) -> String {
+    switch item.kind {
+    case .project(let id): id
+    case .host(let host): host.isEmpty ? "mac" : host
+    case .older: "older"
+    case .parked: "parked"
+    default: "?"
+    }
 }
 
 /// A parked agent leaves its project for the "Parked" heading, which sits over the pinned row; none parked, no heading.
@@ -227,14 +260,14 @@ func aScreensOpenFilesFollowItsChats(screens: [String], files: [String: [String]
 }
 
 /// With Recent, a project of this Mac with nothing in it that wasn't opened lately folds into the "older" row, after
-/// the rest and before No Project; open, that row lists them after it. A busy project, a server's, No Project and a
+/// this Mac's others and before No Project; open, that row lists them after it. A busy project, a server's, No Project and a
 /// recent one keep their rows. nil (All) lists every project.
 @Test(
     arguments: [
-        (nil, false, ["r1", "r2", "r3", "box", "r4", "r5"], [String]()),
-        (["r2"], false, ["r1", "r2", "box", "r4", "older", "r5"], ["r3"]),
-        (["r2"], true, ["r1", "r2", "box", "r4", "older", "r3", "r5"], ["r3"]),
-        ([], false, ["r1", "box", "r4", "older", "r5"], ["r2", "r3"])
+        (nil, false, ["mac", "r1", "r2", "r3", "r5", "box", "r4"], [String]()),
+        (["r2"], false, ["mac", "r1", "r2", "older", "r5", "box", "r4"], ["r3"]),
+        (["r2"], true, ["mac", "r1", "r2", "older", "r3", "r5", "box", "r4"], ["r3"]),
+        ([], false, ["mac", "r1", "older", "r5", "box", "r4"], ["r2", "r3"])
     ] as [(Set<String>?, Bool, [String], [String])])
 func recentFoldsTheQuietProjectsNotOpenedLately(recent: Set<String>?, open: Bool, rows: [String], folded: [String]) {
     let repos = ["r1", "r2", "r3", "r4", "r5"].map { Repo(id: $0, name: $0, path: "/" + $0) }
@@ -245,14 +278,6 @@ func recentFoldsTheQuietProjectsNotOpenedLately(recent: Set<String>?, open: Bool
     t.recent = recent
     t.olderOpen = open
     let out = t.build()
-    #expect(
-        out.map { item -> String in
-            switch item.kind {
-            case .project(let id): id
-            case .host(let host): host
-            case .older: "older"
-            default: "?"
-            }
-        } == rows)
+    #expect(out.map(label) == rows)
     #expect((out.first { $0.kind == .older }?.older ?? []) == folded)
 }

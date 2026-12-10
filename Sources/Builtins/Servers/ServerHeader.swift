@@ -3,11 +3,13 @@ import Core
 import DesignKit
 import KelpKit
 
-/// A server's heading over its projects, in the list's ink: the server's symbol and name in grey, and a word only when
-/// something is wrong. While it is connected, its readings are on a second line under the name (CPU, memory and disk,
-/// a reading orange from 90), with the rest in the tooltip. Under the pointer the name comes up to full ink and the
-/// icon turns into the chevron that folds the server's projects away, as a project's icon does. A click opens the
-/// server's tab.
+/// A machine's heading over its projects, in the list's ink: this Mac's (`host` is "") or a server's symbol and name
+/// in grey, and a word only when something is wrong. Its readings are on a second line under the name (CPU, memory
+/// and disk, a reading orange from 90): a server's while it is connected, this Mac's read here every 10 s while the
+/// heading shows. The rest is in the tooltip. Under the pointer the name comes up to full ink, the icon turns into the
+/// chevron that folds the machine's projects away, as a project's icon does, and a "+" adds a project on it. Folded,
+/// it shows the logos of the chats it holds that have something going on. A click opens the server's tab, or folds
+/// this Mac's.
 @MainActor
 final class ServerHeader: NSTableCellView, SidebarRow {
     let host: String
@@ -18,7 +20,23 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     private let word = NSTextField(labelWithString: "")
     /// CPU, memory and disk, on the line under the name while the server is connected.
     let load = NSTextField(labelWithString: "")
-    private let glyph = NSImageView(image: .symbol("server.rack"))
+    private let glyph: NSImageView
+    /// Up to two logos of the chats a fold holds, and "+N" for the rest.
+    let faces = NSStackView()
+    private let more = NSTextField(labelWithString: "")
+    lazy var add: IconButton = {
+        let tip =
+            host.isEmpty ? String(localized: "Add Project…") : String(localized: "Add Project on \(host)…")
+        let button = IconButton(.symbol("plus"), tip: tip) { [weak self] in self?.addProject() }
+        button.size = .row
+        button.tints = (.tertiaryLabelColor, .secondaryLabelColor)
+        button.isHidden = true
+        return button
+    }()
+    /// This Mac's readings, read while the heading is in a window.
+    private var here = ThisMacLoad()
+    private var hereStats: HostStats?
+    private var reading: Task<Void, Never>?
     /// The same round button as a project's fold (`PointerButton.slot`).
     private lazy var fold = PointerButton.slot { [weak self] in self?.row.fold() }
     /// Whether the fold showed folded, so a change turns it as a project's does.
@@ -30,8 +48,13 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         self.host = host
         self.app = app
         self.row = row
+        glyph = NSImageView(
+            image: .symbol(host.isEmpty ? ThisMacLoad.isLaptop ? "laptopcomputer" : "desktopcomputer" : "server.rack"))
         super.init(frame: .zero)
+        if host.isEmpty { hereStats = here.read() }
         glyph.symbolConfiguration = .chrome()
+        faces.spacing = Metrics.gapTight
+        faces.detachesHiddenViews = true
         title.setContentHuggingPriority(.init(2), for: .horizontal)
         title.lineBreakMode = .byTruncatingTail
         load.lineBreakMode = .byTruncatingTail
@@ -44,7 +67,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
                 view.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
             ])
         }
-        let row = NSStackView(views: [slot, title, word])
+        let row = NSStackView(views: [slot, title, word, faces, add])
         // With the readings under it, the name's line stands half a line up (`update`).
         nameLine = row.centerYAnchor.constraint(equalTo: centerYAnchor)
         row.spacing = Metrics.gap
@@ -80,6 +103,30 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// This Mac's readings come every 10 s while the heading is in a window, the first CPU share a second in (it needs
+    /// two reads).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        reading?.cancel()
+        reading = nil
+        guard host.isEmpty, window != nil else { return }
+        reading = Task { [weak self] in
+            var wait = Duration.seconds(1)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled, let header = self else { return }
+                header.hereStats = header.here.read()
+                header.update()
+                wait = .seconds(10)
+            }
+        }
+    }
+
+    private func addProject() {
+        guard let app else { return }
+        if host.isEmpty { app.extensions.run("workspace.addProject") } else { app.workbench.addProject(onServer: host) }
+    }
+
     override func mouseEntered(with event: NSEvent) { showHover(true) }
     override func mouseExited(with event: NSEvent) { showHover(false) }
     func showHover(_ on: Bool) {
@@ -94,12 +141,12 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     func update() {
         guard let app else { return }
         let (color, font) = row.ink()
-        let stats = app.latest(HostEvent.self, host)?.stats
-        title.stringValue = host
+        let stats = host.isEmpty ? hereStats : app.latest(HostEvent.self, host)?.stats
+        title.stringValue = host.isEmpty ? String(localized: "This Mac") : host
         title.font = font
         title.textColor = color.ink(hovering ? .full : .dim)   // no fill marks the row under the pointer
         glyph.contentTintColor = color.ink(.dim)
-        let said = ServerActions.serverWord(app, host)
+        let said = host.isEmpty ? nil : ServerActions.serverWord(app, host)
         let up = stats?.connected == true
         word.font = font
         word.stringValue = said?.text ?? ""
@@ -110,6 +157,8 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the readings say it then, with the rest
         nameLine.constant = load.isHidden ? 0 : -TextSize.of(16) / 2   // the outline gives the row 16 more
         let folded = row.folded()
+        showFaces(folded ? row.held() : [], app, color.ink(.dim), font)
+        add.isHidden = !hovering
         fold.isHidden = !hovering
         fold.image = .symbol(
             folded ? "chevron.right" : "chevron.down",
@@ -119,7 +168,28 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         shownFolded = folded
         toolTip = Self.details(stats)
         setAccessibilityLabel(
-            [String(localized: "Server \(host)"), said?.text, toolTip].compactMap { $0 }.joined(separator: ", "))
+            [host.isEmpty ? title.stringValue : String(localized: "Server \(host)"), said?.text, toolTip]
+                .compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// The logos of the chats a fold holds, the two most pressing with their state in a corner, then "+N".
+    private func showFaces(_ chats: [Session], _ app: AppModel, _ dim: NSColor, _ font: NSFont) {
+        let shown = chats.prefix(2)
+        if faces.arrangedSubviews.count != shown.count + 1 {
+            faces.setViews(shown.map { _ in AgentFace(side: AgentFace.side) } + [more], in: .leading)
+        }
+        for (face, session) in zip(faces.arrangedSubviews.compactMap { $0 as? AgentFace }, shown) {
+            face.image = session.agent.flatMap { app.catalog.icon($0, size: AgentFace.side) }
+            face.mark.status = session.shownStatus
+            face.mark.follow(session)
+            face.cut()
+            face.toolTip = app.catalog.displayName(session)
+        }
+        more.stringValue = chats.count > 2 ? "+\(chats.count - 2)" : ""
+        more.font = font
+        more.textColor = dim
+        more.isHidden = more.stringValue.isEmpty
+        faces.isHidden = chats.isEmpty
     }
 
     /// The readings under the name: a chip, a memory stick and a drive, each with its share ("12%"), a share and its
@@ -193,8 +263,12 @@ enum ServerHeaders {
     /// Watches each listed server while it's listed (every 10 s, never dialing).
     static func watchHosts(_ hosts: Set<String>, _ app: AppModel) { app.part { Hosts(app) }.watched.keys = hosts }
 
-    /// The header's menu; the sidebar adds how the card looks under it.
+    /// The header's menu; the sidebar adds how the card looks under it. This Mac's adds a project.
     static func serverMenu(_ menu: NSMenu, _ host: String, _ app: AppModel) {
+        guard !host.isEmpty else {
+            menu.add(String(localized: "Add Project…")) { app.extensions.run("workspace.addProject") }
+            return
+        }
         menu.add(String(localized: "Open Server")) { app.workbench.openServer(host) }
         menu.add(String(localized: "Open in Own Window")) { app.workbench.openInOwnWindow("host:" + host) }
         menu.addItem(.separator())
