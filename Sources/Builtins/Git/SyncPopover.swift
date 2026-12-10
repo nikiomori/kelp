@@ -3,8 +3,9 @@ import Core
 import DesignKit
 import KelpKit
 
-/// What the branch chip opens: one line on where the branch stands against its upstream, the one sync that matters,
-/// the commits it would move, and a line to commit what's changed. Everything bigger (staging, history, diffs) stays
+/// What the branch chip opens. One thing is at size: where the branch stands against its upstream. Under it, in grey,
+/// when it was fetched and its CI; then the commits a sync would move and the button that moves them, sized to its
+/// word; then a line to commit what's changed. Everything bigger (staging, history, diffs) stays
 /// in Source Control.
 @MainActor
 final class SyncPopover: NSViewController {
@@ -20,6 +21,10 @@ final class SyncPopover: NSViewController {
     weak var popover: NSPopover?
 
     let name = PointerButton(frame: .zero), state = NSTextField(wrappingLabelWithString: "")
+    /// "fetched just now", and the newest CI run beside it (`showCI`).
+    let fetched = NSTextField(labelWithString: ""), meta = NSStackView()
+    /// Holds the primary button at the column's end.
+    let action = NSStackView()
     /// Fetch is a button, so it is its own sign, the arrow down to a line, drawn as Source Control's header draws
     /// Pull and Push (`signed`): one arrow in both. The word alone said less than the sign, and read as Pull.
     lazy var fetch: IconButton = {
@@ -58,7 +63,7 @@ final class SyncPopover: NSViewController {
     var primaryOps: [GitRemoteOp.Step] = []
     /// Whether the primary button is Publish to GitHub, for a repository with no remote.
     var publishes = false
-    var showIncoming = false, committing = false
+    var committing = false
 
     init(app: AppModel, worktree: String) {
         self.app = app
@@ -77,13 +82,18 @@ final class SyncPopover: NSViewController {
         name.target = self
         name.action = #selector(switchMenu)
         name.toolTip = String(localized: "Switch Branch")
-        state.font = .ui(TextSize.row)
-        state.textColor = .secondaryLabelColor
+        state.font = .ui(TextSize.heading)
+        state.textColor = .labelColor
         // A sentence goes on to a second line when it must. Cut in its middle, it lost the upstream's name
         // ("ahead of origin/…in"), the one thing the line is there to say.
         state.isSelectable = false
         state.maximumNumberOfLines = 2
         state.preferredMaxLayoutWidth = Self.width
+        fetched.font = .ui(TextSize.row)
+        fetched.textColor = .secondaryLabelColor
+        fetched.setContentCompressionResistancePriority(.required, for: .horizontal)
+        meta.setViews([fetched], in: .leading)
+        meta.spacing = 0
         let head = NSStackView()
         head.setViews([name], in: .leading)
         head.setViews([fetch], in: .trailing)
@@ -91,10 +101,11 @@ final class SyncPopover: NSViewController {
         // The square and the sign grow with Text size.
         head.edgeInsets.right = Self.bleed - (Metrics.iconButton - Metrics.iconTiny) / 2
 
-        // The popover's one action, shown in words alone in the accent colour (macOS 26's primary tint, and the bezel
-        // colour before it).
+        // The popover's one action, in the accent colour (macOS 26's primary tint, and the bezel colour before it),
+        // sized to its word at the end of the commits it moves.
         NSButton.primary(primary)
         primary.controlSize = .regular   // a rounded rectangle, as Commit in the panel, because large is a capsule
+        action.setViews([primary], in: .trailing)
 
         note.font = .ui(TextSize.row)
         note.maximumNumberOfLines = 4
@@ -109,6 +120,8 @@ final class SyncPopover: NSViewController {
             stack.spacing = 2
         }
 
+        changes.font = .ui(TextSize.row)
+        changes.textColor = .secondaryLabelColor
         let changeHead = NSStackView()
         changeHead.setViews([changes], in: .leading)
         changeHead.setViews([stats], in: .trailing)
@@ -127,7 +140,7 @@ final class SyncPopover: NSViewController {
         commit.widthAnchor.constraint(equalToConstant: commit.fittingSize.width).isActive = true
 
         // The whole line is the link, its chevron too. It greys in under the pointer and springs when clicked.
-        let footer = LinkRow(String(localized: "Open Source Control")) { [weak self] in
+        let footer = LinkRow(String(localized: "Open Source Control"), grey: true) { [weak self] in
             self?.app.workbench.showPanel("git.changes")
             self?.popover?.performClose(nil)
         }
@@ -142,20 +155,20 @@ final class SyncPopover: NSViewController {
         root.edgeInsets = NSEdgeInsets(top: Metrics.inset, left: side, bottom: Metrics.gapWide, right: side)
         root.setViews(
             [
-                head, state, ci, status, primary, failure, outgoing, incoming, rules.0, changeHead, files, field,
-                nothing,
-                hint, rules.1, footer
+                head, state, meta, ci, status, outgoing, incoming, action, failure, rules.0, changeHead, files, field,
+                nothing, hint, rules.1, footer
             ], in: .top)
         // One rhythm: 12 between parts, and 4 from a part's caption (or the standing line) to its rows.
         let gaps: [(NSView, CGFloat)] = [
-            (head, Metrics.lineGap), (state, 12), (ci, 12), (status, 12), (primary, 12), (failure, 12), (outgoing, 12),
-            (incoming, 12), (rules.0, 12), (changeHead, 4), (files, 8), (field, 12), (hint, 12), (rules.1, 4)
+            (head, Metrics.lineGap), (state, Metrics.lineGap), (meta, 12), (ci, 12), (status, 12), (outgoing, 12),
+            (incoming, 12), (action, 12), (failure, 12), (rules.0, 12), (changeHead, 4), (files, 8), (field, 12),
+            (hint, 12), (rules.1, 4)
         ]
         for (part, gap) in gaps {
             root.setCustomSpacing(gap, after: part)
         }
         failure.edgeInsets = NSEdgeInsets()   // its words keep to the popover's edge, as every other line
-        for part in [state, status, primary, failure, outgoing, incoming, changeHead, files, field, nothing, hint]
+        for part in [state, meta, status, action, failure, outgoing, incoming, changeHead, files, field, nothing, hint]
             as [NSView]
         {
             part.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
@@ -215,9 +228,10 @@ final class SyncPopover: NSViewController {
 /// with the whole line one target that answers the pointer (`PointerControl`).
 @MainActor
 final class LinkRow: PointerControl {
-    convenience init(_ title: String, action: @escaping () -> Void) {
+    convenience init(_ title: String, grey: Bool = false, action: @escaping () -> Void) {
         let label = NSTextField(labelWithString: title)
         label.font = .ui(TextSize.row)   // a popover's text, as every line over it
+        if grey { label.textColor = .secondaryLabelColor }
         self.init([label, NSView()], said: title, action: action)
     }
     /// Lays out `views` along the row, then the chevron. `said` is what VoiceOver reads for the row.

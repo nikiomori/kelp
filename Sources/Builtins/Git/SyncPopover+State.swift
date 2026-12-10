@@ -14,13 +14,12 @@ extension SyncPopover {
         let hasRemote = published || !(info?.remote.isEmpty ?? true), unpublished = info?.unpublished
         name.attributedTitle = NSAttributedString(
             string: info?.current ?? info?.head ?? "HEAD",
-            attributes: [.font: NSFont.ui(TextSize.heading, weight: .semibold), .foregroundColor: NSColor.labelColor])
+            attributes: [.font: NSFont.ui(TextSize.body, weight: .semibold), .foregroundColor: NSColor.labelColor])
         name.image = .symbol("chevron.down", String(localized: "Switch Branch"))
         name.isEnabled = info != nil && running == nil
-        state.attributedStringValue = line(
-            Self.standing(
-                upstream: info?.upstream, ahead: ahead, behind: behind, hasRemote: hasRemote, unpublished: unpublished)
-                + (unsynced?.fetched.map { " · " + Self.fetched(Date(timeIntervalSince1970: $0)) } ?? ""))
+        state.stringValue = Self.standing(
+            upstream: info?.upstream, ahead: ahead, behind: behind, hasRemote: hasRemote, unpublished: unpublished)
+        fetched.attributedStringValue = line(unsynced?.fetched.map { Self.fetched(Date(timeIntervalSince1970: $0)) })
 
         fetch.isHidden = !hasRemote
         fetch.isEnabled = running == nil
@@ -79,15 +78,15 @@ extension SyncPopover {
         }
     }
 
-    /// The standing line, and why the background fetch fails, if it does ("offline"), in the text's colour: the counts
-    /// before it may be old.
-    private func line(_ standing: String) -> NSAttributedString {
+    /// The grey line under the standing: when it was fetched, and why the background fetch fails, if it does
+    /// ("offline"), in the text's colour: the counts above may be old.
+    private func line(_ fetched: String?) -> NSAttributedString {
         let quiet: [NSAttributedString.Key: Any] = [
             .font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.secondaryLabelColor
         ]
-        let line = NSMutableAttributedString(string: standing, attributes: quiet)
+        let line = NSMutableAttributedString(string: fetched ?? "", attributes: quiet)
         if let trouble = BackgroundFetch.of(app).trouble(wid) {
-            line.append(NSAttributedString(string: " · ", attributes: quiet))
+            if fetched != nil { line.append(NSAttributedString(string: " · ", attributes: quiet)) }
             var loud = quiet
             loud[.foregroundColor] = NSColor.labelColor
             line.append(NSAttributedString(string: BackgroundFetch.words(trouble, inPopover: true), attributes: loud))
@@ -104,8 +103,8 @@ extension SyncPopover {
         return words.replacingOccurrences(of: " ", with: "\u{00A0}")   // one piece, should the line go on to a second
     }
 
-    /// The one sync that matters now, full width; none when there's nothing to move. A rejected push turns it into
-    /// the fix.
+    /// The one sync that matters now, sized to its word; none when there's nothing to move. A rejected push turns it
+    /// into the fix.
     private func showPrimary(ahead: Int, behind: Int, published: Bool, possible: Bool, running: String?) {
         let (title, ops) =
             publishes
@@ -113,31 +112,19 @@ extension SyncPopover {
             : Self.action(ahead: ahead, behind: behind, published: published, rejected: result?.rejected == true)
         primaryOps = ops
         primary.isHidden = !possible || (ops.isEmpty && !publishes)
+        action.isHidden = primary.isHidden
         let text = running ?? title
         primary.title = text
         primary.font = .ui(TextSize.body)   // a push button's own weight, as Commit in the panel
         primary.isEnabled = running == nil
     }
 
-    private static func action(ahead: Int, behind: Int, published: Bool, rejected: Bool) -> (String, [GitRemoteOp.Step])
-    {
+    /// The button's word. The line at the top already counts the commits, so the button only says what it does.
+    static func action(ahead: Int, behind: Int, published: Bool, rejected: Bool) -> (String, [GitRemoteOp.Step]) {
         if !published { return (String(localized: "Publish Branch"), [.push]) }
-        if rejected || (ahead > 0 && behind > 0) {
-            let title =
-                behind > 0
-                ? String(localized: "Pull \(behind), then push \(ahead)") : String(localized: "Pull, then push")
-            return (title, [.pull, .push])
-        }
-        if behind > 0 {
-            return (
-                behind == 1 ? String(localized: "Pull 1 commit") : String(localized: "Pull \(behind) commits"), [.pull]
-            )
-        }
-        if ahead > 0 {
-            return (
-                ahead == 1 ? String(localized: "Push 1 commit") : String(localized: "Push \(ahead) commits"), [.push]
-            )
-        }
+        if rejected || (ahead > 0 && behind > 0) { return (String(localized: "Pull, then push"), [.pull, .push]) }
+        if behind > 0 { return (String(localized: "Pull"), [.pull]) }
+        if ahead > 0 { return (String(localized: "Push"), [.push]) }
         return ("", [])
     }
 
@@ -173,81 +160,66 @@ extension SyncPopover {
         }
     }
 
+    /// The commits a sync would move, listed under the line that counts them. Only when there are two lists (to pull
+    /// and to push) does each get a caption, to tell them apart.
     private func showLists(ahead: Int, behind: Int, published: Bool) {
         let out = unsynced?.outgoing ?? [], inc = unsynced?.incoming ?? []
         // Until the commits are read (or if the read fails) there is no "and N more": nothing above it to be more than.
-        let read = unsynced != nil
-        incoming.isHidden = behind == 0
-
-        // The button above says what the commits are, so there is a caption only where two lists, or a first push,
-        // need telling apart.
-        let title = published ? String(localized: "To push") : String(localized: "To publish")
-        let named = !published || behind > 0
-        let mine = cut(out, of: ahead)
+        let read = unsynced != nil, named = ahead > 0 && behind > 0
+        let mine = cut(out, of: ahead), theirs = cut(inc, of: behind)
         outgoing.setViews(
-            (named ? [caption(title, ahead)] : []) + mine.map { row($0, trailing: when($0)) }
+            (named ? [caption(String(localized: "To push"))] : []) + mine.map { row($0, trailing: when($0)) }
                 + (read ? more(ahead - mine.count) : []), in: .top)
         outgoing.isHidden = ahead == 0 || outgoing.arrangedSubviews.isEmpty
-        if named, let head = outgoing.arrangedSubviews.first { outgoing.setCustomSpacing(4, after: head) }
-
-        let toggle = PointerButton(title: "") { [weak self] in
-            guard let self else { return }
-            showIncoming.toggle()
-            update()
+        incoming.setViews(
+            (named ? [caption(String(localized: "To pull"))] : []) + theirs.map { row($0, trailing: when($0)) }
+                + (read ? more(behind - theirs.count) : []), in: .top)
+        incoming.isHidden = behind == 0 || incoming.arrangedSubviews.isEmpty
+        for list in [outgoing, incoming] where named {
+            if let head = list.arrangedSubviews.first { list.setCustomSpacing(4, after: head) }
         }
-        toggle.radius = Metrics.radiusXS
-        toggle.padding = 2
-        toggle.attributedTitle = NSAttributedString(
-            string: String(localized: "To pull") + " · \(behind)", attributes: Self.captionAttributes)
-        toggle.image = .symbol(showIncoming ? "chevron.down" : "chevron.right", String(localized: "To pull"))
-        toggle.imagePosition = .imageLeading
-        toggle.contentTintColor = .secondaryLabelColor
-        let theirs = cut(inc, of: behind)
-        let rows =
-            showIncoming ? theirs.map { row($0, trailing: $0.author) } + (read ? more(behind - theirs.count) : []) : []
-        incoming.setViews([toggle] + rows, in: .top)
     }
 
-    /// The newest run of each workflow (CI and deploys apart), marked as CI Runs marks them, under the standing line,
-    /// because it is the remote's state. There's no caption, because the mark and the workflow's name say it. A row
-    /// opens CI Runs, which has the logs and Re-run. Settings › Appearance › CI can leave it out.
+    /// The newest run of each workflow (CI and deploys apart), marked as CI Runs marks them: the first on the grey line
+    /// beside "fetched", the others under it, because they are the remote's state. A run opens CI Runs, which has the
+    /// logs and Re-run. Settings › Appearance › CI can leave them out.
     private func showCI() {
         let runs =
             !app.settings[SettingKeys.ciPopover]
             ? [] : CIRuns.latest(app.latest(CIEvent.self, folder)?.result?.runs ?? [])
-        ci.isHidden = runs.isEmpty
-        root.setCustomSpacing(runs.isEmpty ? 12 : 4, after: state)
-        guard !runs.isEmpty else { return }
-        let shown = runs.prefix(3).map { run in
-            let words = label(CIRunLook.words(run.status, run.conclusion))
-            words.lineBreakMode = .byTruncatingTail
-            words.setContentCompressionResistancePriority(.init(240), for: .horizontal)
-            let name = label(run.workflow, secondary: false)
-            name.lineBreakMode = .byTruncatingTail
-            name.setContentCompressionResistancePriority(.init(250), for: .horizontal)
-            let line = LinkRow(
-                [
-                    CIRunLook.mark(run.status, run.conclusion), name, words, NSView(),
-                    label(CIRunLook.ago(run.began), size: TextSize.caption)
-                ],
-                said: "\(run.workflow): \(CIRunLook.words(run.status, run.conclusion))"
-            ) { [weak self] in
-                guard let self else { return }
-                RowMarks.of(app).openCI(folder)
-                popover?.performClose(nil)
-            }
-            line.toolTip = [run.title, String(localized: "Click to open CI Runs"), CIRunLook.clickTip(run.url)]
-                .joined(separator: "\n")
-            line.widthAnchor.constraint(equalToConstant: Self.width + 2 * Self.bleed).isActive = true
-            return line as NSView
-        }
-        ci.setViews(shown + more(runs.count - shown.count), in: .top)
+        let shown = runs.prefix(3).map(ciRow)
+        let dot = label(fetched.stringValue.isEmpty ? "" : " · ")
+        meta.setViews([fetched] + (shown.first.map { [dot, $0] } ?? []), in: .leading)
+        ci.setViews(shown.dropFirst() + more(runs.count - shown.count), in: .top)
+        ci.isHidden = ci.arrangedSubviews.isEmpty
     }
 
-    private func caption(_ text: String, _ count: Int) -> NSView {
+    /// "◌ CI Running · 3m ›", in grey, or red and bold when the run failed.
+    private func ciRow(_ run: CIRuns.Run) -> NSView {
+        let words = label(
+            run.workflow + " " + CIRunLook.words(run.status, run.conclusion) + " · " + CIRunLook.ago(run.began))
+        words.lineBreakMode = .byTruncatingTail
+        words.setContentCompressionResistancePriority(.init(240), for: .horizontal)
+        if CIRuns.failed(run.status, run.conclusion) {
+            words.textColor = .textRed
+            words.font = .ui(TextSize.row, weight: .semibold)
+        }
+        let line = LinkRow(
+            [CIRunLook.mark(run.status, run.conclusion), words],
+            said: "\(run.workflow): \(CIRunLook.words(run.status, run.conclusion))"
+        ) { [weak self] in
+            guard let self else { return }
+            RowMarks.of(app).openCI(folder)
+            popover?.performClose(nil)
+        }
+        line.toolTip = [run.title, String(localized: "Click to open CI Runs"), CIRunLook.clickTip(run.url)]
+            .joined(separator: "\n")
+        return line
+    }
+
+    private func caption(_ text: String) -> NSView {
         let field = NSTextField(labelWithString: "")
-        field.attributedStringValue = NSAttributedString(
-            string: text + " · \(count)", attributes: Self.captionAttributes)
+        field.attributedStringValue = NSAttributedString(string: text, attributes: Self.captionAttributes)
         return field
     }
 
@@ -303,9 +275,9 @@ extension SyncPopover {
     func showChanges() {
         let git = app.latest(GitEvent.self, folder), list = git?.changes ?? [], changed = list.count
         let hasRemote = git?.branches.map { $0.upstream != nil || !$0.remote.isEmpty } ?? false
-        changes.attributedStringValue = NSAttributedString(
-            string: String(localized: "Changes") + (changed > 0 ? " · \(changed)" : ""),
-            attributes: Self.captionAttributes)
+        changes.stringValue =
+            changed == 1 ? String(localized: "1 change") : String(localized: "\(changed) changes")
+        changes.superview?.isHidden = changed == 0
         stats.attributedStringValue = (changed > 0 ? GitFolders.changes(git?.stats) : nil) ?? NSAttributedString()
         showFiles(list)
         field.isHidden = changed == 0
