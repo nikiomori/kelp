@@ -2,17 +2,17 @@ import AppKit
 import Core
 import DesignKit
 
-/// The profiles' avatars under the sidebar's list, as Arc has its spaces: in Settings › Profiles' order, the default
-/// first, in one capsule like a segmented control's track; then the shown profile's name, and at the row's end "+"
-/// for Settings › Profiles, over the "+" of the blocks below. An avatar is the profile's icon or initials in its
-/// colour; the shown one stands on a plate of that colour with its icon white, so which profile the list shows reads
-/// at a glance. The plate glides alone on a switch, taking the next one's colour, as the list slides, so nothing
-/// moves under the pointer. A click lists that profile's projects. It's there only with two profiles or more.
+/// The profiles' marks under the sidebar's list, as Arc has its spaces: in Settings › Profiles' order, the default
+/// first, then the shown profile's name, and at the row's end "+" for Settings › Profiles, over the "+" of the blocks
+/// below. A mark is the profile's icon or initials with no plate, as the inspector's icons are: the shown one in its
+/// colour with a line of that colour under it (`CapsuleStack`), the others grey until the pointer is on them. On a
+/// switch the line glides to the next mark, taking its colour, as the list slides, so nothing moves under the pointer.
+/// A click lists that profile's projects. It's there only with two profiles or more.
 @MainActor
 final class ProfileRow: NSView {
     let app: AppModel
-    /// The track the avatars sit in.
-    let capsule = LaidOutStack()
+    /// The marks, with the line under the shown one.
+    let capsule = CapsuleStack()
     /// The shown profile's name: cut short first in a narrow sidebar, and left out when not a letter of it fits.
     let name = NSTextField(labelWithString: "")
     /// Opens Settings › Profiles.
@@ -25,15 +25,9 @@ final class ProfileRow: NSView {
             SettingsWindow.show(app, section: "profiles")
         }
         super.init(frame: .zero)
-        capsule.laidOut = { [weak self] in self?.placePlate() }   // once the avatars stand where they go
         capsule.orientation = .horizontal
         capsule.spacing = Metrics.iconGap
-        capsule.edgeInsets = NSEdgeInsets(
-            top: Metrics.iconGap, left: Metrics.iconGap, bottom: Metrics.iconGap, right: Metrics.iconGap)
-        capsule.wantsLayer = true
-        plate.zPosition = -1   // under the avatars, over the track
-        capsule.layer?.addSublayer(plate)
-        name.textColor = .secondaryLabelColor
+        name.textColor = .labelColor
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         add.size = .row   // the size of the "+" of the blocks under it
@@ -42,14 +36,14 @@ final class ProfileRow: NSView {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
-        // The capsule starts where the list's cards do, one step under the last card (half a step is the card's own)
-        // and one over the line that starts the blocks under it; the name a wide gap after it. The "+" ends a wide gap
-        // in from the edge, as each block's "+" does, so they stand in one column.
+        // The marks stand where the list's cards start, a gap in, one step under the last card (half a step is the
+        // card's own) and one over the line that starts the blocks under it; the name a wide gap after them. The "+"
+        // ends a wide gap in from the edge, as each block's "+" does, so they stand in one column.
         let edge = SidebarRowView.band(.zero, SidebarRowView.cardBand).origin.x, step = SidebarRowView.step
         NSLayoutConstraint.activate([
-            capsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edge),
-            capsule.topAnchor.constraint(equalTo: topAnchor, constant: step / 2),
-            capsule.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -step),
+            capsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edge + Metrics.iconGap),
+            capsule.topAnchor.constraint(equalTo: topAnchor, constant: step / 2 + Metrics.iconGap),
+            capsule.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -step - Metrics.iconGap),
             name.leadingAnchor.constraint(equalTo: capsule.trailingAnchor, constant: Metrics.gapWide),
             name.centerYAnchor.constraint(equalTo: capsule.centerYAnchor),
             name.trailingAnchor.constraint(lessThanOrEqualTo: add.leadingAnchor, constant: -Metrics.gap),
@@ -77,14 +71,9 @@ final class ProfileRow: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The avatar buttons, in the profiles' order.
+    /// The marks' buttons, in the profiles' order.
     private(set) var avatars: [IconButton] = []
-    /// The plate behind the shown profile's avatar, in its colour: one layer in the capsule, so a switch moves it
-    /// rather than drawing it again.
-    let plate = CALayer()
-    /// The profile the plate marks. A layout before `mark` keeps it there, so the plate glides from it.
-    private var marked = ""
-    /// Whether the window is in front. Behind another, the plate goes grey, as the list's chosen row does.
+    /// Whether the window is in front. Behind another, the line goes faint, as the list's line under a row does.
     private var front: Bool { window?.isKeyWindow ?? true }
 
     private func show() {
@@ -97,74 +86,42 @@ final class ProfileRow: NSView {
             let avatar = IconButton(profile.glyph, tip: profile.title) {
                 app.arrangement.showProfile(profile.id)
             }
-            avatar.radius = nil   // round under the pointer, as its plate is
+            avatar.bare = true   // no plate: under the pointer a grey mark takes its colour
             avatar.setAccessibilityRole(.radioButton)
             avatars.append(avatar)
             capsule.addArrangedSubview(avatar)
         }
         name.font = .ui(TextSize.body)
-        mark(gliding: false)
+        mark()
     }
 
-    /// The profile the plate marks.
-    private var shown: Profile? { app.arrangement.profiles.first { $0.id == marked } }
+    /// The shown profile, whose mark has the line.
+    private var shown: Profile? { app.arrangement.profiles.first { $0.id == app.arrangement.shownProfile } }
 
-    /// The track, the plate and the avatars' icons, drawn for the appearance and for whether the window is in front:
-    /// each icon in its profile's colour, the shown one white on a plate of its colour, or in its colour on grey behind
-    /// another window.
+    /// The marks and the line, for whether the window is in front: the shown mark and the line in its colour, the
+    /// others grey; behind another window the line faint.
     private func paint() {
-        let lit = front ? shown : nil
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            capsule.layer?.backgroundColor = NSColor.fillHover.cgColor
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)   // a switch blends it (`mark`); the rest changes at once
-            // Its darker shade in light and dark alike, under which a white icon reads.
-            plate.backgroundColor = (lit?.hue.ink(false) ?? NSColor.fillSelected).cgColor
-            CATransaction.commit()
-        }
         for (avatar, profile) in zip(avatars, app.arrangement.profiles) {
-            avatar.contentTintColor = profile.id == lit?.id ? .white : profile.hue.color
+            let rest = profile.id == shown?.id ? profile.hue.color : .secondaryLabelColor
+            avatar.tints = (rest: rest, hover: profile.hue.color)
         }
+        let color = shown?.hue.color ?? .labelColor
+        capsule.lineColor = front ? color : color.ink(.faint)
     }
 
-    /// Marks the shown profile: the plate glides there from the one before over the list's slide, blending into its
-    /// colour, as the two icons and the name fade to what they show next.
-    private func mark(gliding: Bool = true) {
+    /// Marks the shown profile: the line glides to its mark from the one before (`CapsuleStack`), taking its colour,
+    /// as the name fades to the next.
+    private func mark() {
         let now = app.arrangement.shownProfile
         for (avatar, profile) in zip(avatars, app.arrangement.profiles) {
             avatar.setAccessibilityValue(profile.id == now)
         }
-        let from = plate.presentation()?.position ?? plate.position, had = !plate.isHidden
-        let fromColor = plate.presentation()?.backgroundColor ?? plate.backgroundColor
-        marked = now
-        layoutSubtreeIfNeeded()
-        placePlate()
-        let glides = gliding && had && !plate.isHidden && !Motion.reduced && window != nil
-        if glides { (avatars + [name]).forEach { $0.crossfade(Motion.base) } }
+        let next = zip(avatars, app.arrangement.profiles).first { $0.1.id == now }?.0
+        let moves = window != nil && capsule.chosen != nil && next !== capsule.chosen
+        if moves, !Motion.reduced { name.crossfade(Motion.base) }
         name.stringValue = shown?.title ?? ""
         paint()
-        guard glides else { return }
-        for (key, value) in [("position", NSValue(point: from)), ("backgroundColor", fromColor as Any)] {
-            let glide = CABasicAnimation(keyPath: key)
-            glide.fromValue = value
-            glide.duration = Motion.base
-            glide.timingFunction = Motion.soft
-            plate.add(glide, forKey: key == "position" ? "glide" : "blend")
-        }
-    }
-
-    /// Puts the plate behind the avatar of the profile it marks, at once, and rounds the track.
-    private func placePlate() {
-        let avatar = zip(avatars, app.arrangement.profiles).first { $0.1.id == marked }?.0
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        capsule.layer?.cornerRadius = capsule.bounds.height / 2
-        plate.isHidden = avatar == nil
-        if let avatar {
-            plate.frame = capsule.convert(avatar.bounds, from: avatar)
-            plate.cornerRadius = plate.bounds.height / 2
-        }
-        CATransaction.commit()
+        capsule.chosen = next
     }
 
     /// A name cut to less than its first letter and "…" says nothing: none, rather than a dot.
@@ -175,12 +132,7 @@ final class ProfileRow: NSView {
         name.isHidden = name.frame.width < least.size().width
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paint()   // the track, the plate and the icons' colours are drawn for the appearance
-    }
-
-    /// The plate goes grey while another window is in front, as the list's chosen row does.
+    /// The line goes faint while another window is in front, as the list's line under a row does.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         keyWatch.forEach(NotificationCenter.default.removeObserver)
@@ -192,15 +144,6 @@ final class ProfileRow: NSView {
             }
         }
         paint()
-    }
-}
-
-/// A stack that says when it has laid its views out.
-final class LaidOutStack: NSStackView {
-    var laidOut: () -> Void = {}
-    override func layout() {
-        super.layout()
-        laidOut()
     }
 }
 

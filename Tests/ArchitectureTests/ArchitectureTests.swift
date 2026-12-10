@@ -810,7 +810,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
-        "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots")
+        "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots"),
+        "KelpKit/Shared/ProfileLook.swift": (1, "a profile's icon, a picture in Kelp's own bundle")
     ]
     .merging(artifactPagesTouchFiles) { own, _ in own }
     let all = try matches(

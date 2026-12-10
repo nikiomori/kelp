@@ -39,3 +39,26 @@ import Testing
     let code = needs.runs.filter { $0.inlinePresentationIntent == .code }.map { String(needs[$0.range].characters) }
     #expect(code == ["brew install gh"])
 }
+
+/// The icon picker writes a pick to the profile at once, keeping the other half of its look: a colour's dot its colour
+/// (Automatic none), an icon its name, Initials no icon. What the profile shows is what the picker marks, an icon saved
+/// as an SF Symbol under the icon that took its place.
+@MainActor @Test func theIconPickerWritesAPickAndMarksWhatIsShown() {
+    typealias Pick = ProfileIconPicker.Pick
+    let rows: [(pick: Pick, color: String?, icon: String?)] = [
+        (.color(.teal), "teal", "house"), (.color(nil), nil, "house"),
+        (.icon("briefcase-business"), "pink", "briefcase-business"), (.icon(nil), "pink", nil)
+    ]
+    for row in rows {
+        var profile = Profile(id: "p", name: "Side", color: "pink")
+        profile.symbol = "house"
+        ProfileIconPicker.apply(row.pick, to: &profile)
+        #expect(profile.color == row.color && profile.symbol == row.icon, "\(row.pick)")
+        #expect(ProfileIconPicker.isChosen(row.pick, in: profile), "\(row.pick)")
+    }
+    var saved = Profile(id: "p", name: "Side")
+    saved.symbol = "briefcase"   // an SF Symbol, as profiles were saved before
+    #expect(ProfileIconPicker.isChosen(.icon("briefcase-business"), in: saved))
+    #expect(ProfileIconPicker.isChosen(.color(nil), in: saved))   // no colour given: Automatic
+    #expect(!ProfileIconPicker.isChosen(.icon(nil), in: saved) && !ProfileIconPicker.isChosen(.color(.teal), in: saved))
+}

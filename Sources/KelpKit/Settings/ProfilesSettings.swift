@@ -53,14 +53,7 @@ struct ProfilesSettings: View {
             // Each field saves when editing ends, and is the selected profile's own, so a click on another tile
             // saves what was typed to the one it was typed for.
             SettingField("Name", text: profile.name).id(profile.wrappedValue.id)
-            Picker("Color", selection: profile.color) {
-                Text("Automatic").tag(String?.none)
-                ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
-            }
-            Picker("Icon", selection: profile.symbol) {
-                Text("Initials").tag(String?.none)
-                ForEach(Profile.symbols, id: \.self) { Image(systemName: $0).tag(String?.some($0)) }
-            }
+            ProfileIconRow(profile: profile)
         }
         TitledSection("Agents") {
             ForEach(app.catalog.all.filter(\.profiles), id: \.id) { agent in
