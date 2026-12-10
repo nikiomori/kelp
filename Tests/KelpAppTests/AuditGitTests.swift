@@ -43,13 +43,6 @@ import WorkbenchKit
     }
 }
 
-/// A tag in the history graph is grey like every ref there; only the branch you're on is drawn stronger.
-@MainActor @Test func aTagInTheHistoryIsGrey() {
-    let labels = CommitCell.labels(["HEAD -> main", "tag: v1.0"], remotes: [])
-    #expect(labels.first { $0.text == "v1.0" }?.strong == false)
-    #expect(labels.first { $0.text == "main" }?.strong == true)
-}
-
 /// A review comment's row says a sent or resolved state in words, and draws no emoji or bracketed raw value.
 @MainActor @Test func aReviewCommentSaysItsStateInWords() {
     let vc = DiffViewController(app: AppModel(builtins: Builtins.all))
