@@ -8,8 +8,10 @@ import Foundation
 /// its chats and keeps its screens, each with its chats' logos (`hidden`). An agent's children show on its row, not
 /// on rows of their own. What needs you is in the line over the list (`Inbox`).
 public struct SidebarItem: Equatable, Sendable {
-    /// `host` is a server's header, with its projects after it on the same card. They aren't under it, because they
-    /// keep their place in the outline. `parked` is the heading over agents put out of the way, which are its children.
+    /// `host` is a machine's heading, with its projects after it. They aren't under it, because they keep their place
+    /// in the outline. Once any project is on a server, every machine has one: this Mac's is `host("")`, over its
+    /// projects, the older ones, the parked chats and No Project, then each server's over its own. `parked` is the
+    /// heading over agents put out of the way, which are its children.
     /// `files` is the row that folds a screen's open files (by the screen's id), and `file` one of them (the screen's
     /// id, the tab's URI). `older` is the row near the end of the list that folds the projects not opened lately
     /// (`SidebarTree.recent`): it holds their ids, and when it's open they follow it as rows of their own.
@@ -43,9 +45,9 @@ public struct SidebarTree {
     /// order).
     public var activeFirst = false
     /// The host each remote project is on, by project id. Remote projects come after this Mac's, each host's projects
-    /// together under its header, where its first project stood.
+    /// together under its header, where its first project stood. With any, this Mac's part gets a header too.
     public var hosts: [String: String] = [:]
-    /// Hosts whose projects are folded away, so only the header shows.
+    /// Hosts whose projects are folded away, so only the header shows; "" is this Mac.
     public var folded: Set<String> = []
     /// The project that stays last whatever the order (No Project: chats outside any project).
     public var pinnedLast: String?
@@ -166,15 +168,32 @@ public struct SidebarTree {
                 || recent.contains(id)
         }
         let shown = listed.filter(kept), old = listed.filter { !kept($0) }
-        let all = sections(activeFirst ? shown.filter(busy) + shown.filter { !busy($0) } : shown)
+        let all = activeFirst ? shown.filter(busy) + shown.filter { !busy($0) } : shown
         let away = sessions.filter { parked.contains($0.id) && $0.status != .exited }.map {
             SidebarItem(kind: .agent($0.id))
         }
         var folder = SidebarItem(kind: .older)
         folder.older = old.compactMap { if case .project(let id) = $0.kind { id } else { nil } }
         let older = old.isEmpty ? [] : [folder] + (olderOpen ? old : [])
-        return all.filter { !isPinned($0) } + older
+        let remote = all.filter { host($0) != nil }
+        let here =
+            all.filter { host($0) == nil && !isPinned($0) } + older
             + (away.isEmpty ? [] : [SidebarItem(kind: .parked, children: away)]) + all.filter(isPinned)
+        return remote.isEmpty ? here : section("", here) + servers(remote)
+    }
+
+    private func host(_ item: SidebarItem) -> String? {
+        if case .project(let id) = item.kind { hosts[id] } else { nil }
+    }
+    /// A machine's heading over its rows, or the heading alone while it's folded, holding its chats (`hidden`) for
+    /// their logos; nothing for a machine with no rows.
+    private func section(_ host: String, _ rows: [SidebarItem]) -> [SidebarItem] {
+        guard !rows.isEmpty else { return [] }
+        var heading = SidebarItem(kind: .host(host))
+        guard folded.contains(host) else { return [heading] + rows }
+        // A folded project's chats, and a folded screen's, are its `hidden`; the rest are rows.
+        heading.hidden = rows.flatMap { Self.chats(in: [$0]) + $0.hidden + $0.children.flatMap(\.hidden) }
+        return [heading]
     }
 
     /// The agents in `items` and under them, in order.
@@ -189,18 +208,11 @@ public struct SidebarTree {
         worktree.madeBy.map { $0.hasPrefix("typed:") ? String($0.dropFirst(6)) : $0 }
     }
 
-    private func sections(_ listed: [SidebarItem]) -> [SidebarItem] {
-        guard !hosts.isEmpty else { return listed }
-        func host(_ sidebarItem: SidebarItem) -> String {
-            if case .project(let id) = sidebarItem.kind { hosts[id] ?? "" } else { "" }
-        }
+    /// Each server's heading and its projects, in the order their first projects stand.
+    private func servers(_ listed: [SidebarItem]) -> [SidebarItem] {
         var order: [String] = []
-        for h in [""] + listed.map(host) where !order.contains(h) { order.append(h) }
-        return order.flatMap { h -> [SidebarItem] in
-            let mine = listed.filter { host($0) == h }
-            guard !h.isEmpty, !mine.isEmpty else { return mine }
-            return [SidebarItem(kind: .host(h))] + (folded.contains(h) ? [] : mine)
-        }
+        for h in listed.compactMap(host) where !order.contains(h) { order.append(h) }
+        return order.flatMap { h in section(h, listed.filter { host($0) == h }) }
     }
 }
 

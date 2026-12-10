@@ -23,6 +23,14 @@ extension SidebarCell {
         return st == .waiting || st == .error || (st == .done && session.unread) ? st : nil
     }
 
+    /// The chats that have something going on (a corner mark, or work), most pressing first: a question or a
+    /// failure, then news, then work.
+    static func pressing(_ chats: [Session]) -> [Session] {
+        let rank: (Session) -> Int = { [.waiting, .error].contains($0.shownStatus) ? 0 : corner($0) != nil ? 1 : 2 }
+        return chats.filter { corner($0) != nil || $0.shownStatus == .working }.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
     /// Paints a folded row's name as its most pressing chat's: orange or red when one asks or failed, the shimmer
     /// while one works. "+2" after it counts the other chats that have something going on.
     func showFolded(_ chats: [Session]) {

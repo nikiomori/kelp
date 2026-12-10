@@ -50,6 +50,7 @@ extension SidebarController {
     func pressed(_ node: Node) {
         switch node.kind {
         case .files: toggle(node)
+        case .host(let host) where host.isEmpty: foldHost(host)   // this Mac has no page: its heading folds
         case .older:   // the projects it folds come and go as rows of their own, so the tree is made again
             olderOpen.toggle()
             refresh()

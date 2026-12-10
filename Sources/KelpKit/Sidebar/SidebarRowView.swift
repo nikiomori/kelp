@@ -4,7 +4,7 @@ import DesignKit
 
 /// A sidebar row. It is plain: it draws no fill of its own, under the pointer a grey name comes up to full ink and the
 /// row's controls come in, and the row you're on has a line under its name (SidebarCell). A project sits on a card only
-/// in the Filled Card look, and a server's projects on the server's.
+/// in the Filled Card look. A machine's heading after the first has a line over it (`rule`).
 @MainActor
 final class SidebarRowView: NSTableRowView {
     /// Room above and below the row's content: where its card opens and closes, and half the step to the next card
@@ -12,6 +12,8 @@ final class SidebarRowView: NSTableRowView {
     var pads: (top: CGFloat, bottom: CGFloat) = (0, 0) { didSet { if pads != oldValue { needsDisplay = true } } }
     /// How far in from the sidebar's sides the card under the row is (`band`), or nil for a row on its own.
     var cardInset: CGFloat? { didSet { if cardInset != oldValue { needsDisplay = true } } }
+    /// Whether the line between two machines stands in the room over the row (a machine's heading after the first).
+    var rule = false { didSet { if rule != oldValue { needsDisplay = true } } }
     /// The row's own height, without the room its card's ends take: what the pill stands in. 0 while it isn't known.
     var content: CGFloat = 0 { didSet { if content != oldValue { needsDisplay = true } } }
     private var keyWatch: ActiveWatch?
@@ -43,6 +45,8 @@ final class SidebarRowView: NSTableRowView {
         for case let cell as SidebarCell in subviews { cell.raised = hovering || menuTarget || lit }
     }
 
+    /// The room over a ruled row: a gap's air, the line, a gap's air.
+    static let ruled = Metrics.gap * 2 + 1
     /// The one step between two cards, anywhere in the list.
     static let step: CGFloat = 8
     /// How far a card reaches past its rows' content, above and below.
@@ -58,8 +62,15 @@ final class SidebarRowView: NSTableRowView {
     /// The row's pill: where the flash that finds the row you're on lights (`CurrentRow`).
     var pillRect: NSRect { Self.pill(in: bounds, pads: pads, card: cardInset, content: content) }
 
-    /// The row draws no fill: the card under it is `ProjectCard`'s.
-    override func drawBackground(in dirtyRect: NSRect) {}
+    /// The row draws no fill: the card under it is `ProjectCard`'s. A ruled row draws the line between machines, as
+    /// wide as a card, with a gap's air on each side of it.
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard rule else { return }
+        NSColor.separatorColor.setFill()
+        let left = Self.band(bounds, Self.cardBand).minX   // where a card's edge is, and as far in from the cells' end
+        NSRect(x: left, y: pads.top - Metrics.gap - 1, width: bounds.width - SidebarOutline.trail - left, height: 1)
+            .fill()
+    }
     /// The pill of a row that fills `bounds`. In a card (`card` is its inset), the pill is 4 pt inside the card on
     /// every side, as far as from the next pill, and its corners follow the card's (radiusLG − 4). A row on its own
     /// gets a pill where its card would be, the rim past its content, or 1 pt inside the row where it has no pad for
@@ -157,16 +168,10 @@ final class SidebarRowView: NSTableRowView {
 /// (SidebarController.placeCards). It reaches the rim past its rows' content and 4 pt past their pills.
 @MainActor
 final class ProjectCard: NSView {
-    /// What the card shows: `color` fills it, or else the quiet grey unless `plain`. `band` is a server's: the
-    /// faint band of the list's ink behind its heading and its projects, the one mark of another machine.
-    struct Look: Equatable {
-        var color: ProjectColor?
-        var plain: Bool
-        var band: NSColor?
-    }
-    var look = Look(color: nil, plain: false) {
+    /// The project's colour, which tints the card, or nil for the quiet grey.
+    var color: ProjectColor? {
         didSet {
-            guard look != oldValue else { return }
+            guard color != oldValue else { return }
             fadeBackground(to: fill)
             needsDisplay = true
             showGlow()
@@ -177,8 +182,8 @@ final class ProjectCard: NSView {
     var glowing = false { didSet { if glowing != oldValue { showGlow() } } }
     private static let glowOpacity: Float = 0.6
     private static let glowRadius = Metrics.iconGlow   // the rim stays inside the list's 8 pt edges
-    private var fill: NSColor? {
-        look.band ?? look.color.map { .fillTint($0.color) } ?? (look.plain ? nil : .fillRest)
+    private var fill: NSColor {
+        color.map { .fillTint($0.color) } ?? .fillRest
     }
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -189,7 +194,7 @@ final class ProjectCard: NSView {
     /// and its edge goes soft.
     private func showGlow() {
         guard let layer else { return }
-        let to: Float = glowing && look.color != nil && look.band == nil ? Self.glowOpacity : 0
+        let to: Float = glowing && color != nil ? Self.glowOpacity : 0
         layer.animate(
             "shadowOpacity", to: to, duration: to > 0 ? Motion.glowIn : Motion.glowOut, timing: .easeInEaseOut)
     }
@@ -198,8 +203,8 @@ final class ProjectCard: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {   // the appearance is current here, so the fill follows light and dark
         layer?.cornerRadius = Metrics.radiusLG
-        layer?.backgroundColor = fill?.cgColor
-        layer?.shadowColor = look.color?.color.cgColor
+        layer?.backgroundColor = fill.cgColor
+        layer?.shadowColor = color?.color.cgColor
         layer?.shadowOffset = .zero
         layer?.shadowRadius = Self.glowRadius
         layer?.shadowPath = CGPath(

@@ -9,9 +9,9 @@ import Testing
 @testable import KelpApp
 @testable import KelpKit
 
-/// A project with a chat (Atlas), one with nothing under it (Beta), a folded server (beet) whose project doesn't show, a
-/// server (kale) with its project showing, and Chats at the end. `coloured` gives the projects with nothing under them a
-/// colour.
+/// This Mac's projects under its heading: one with a chat (Atlas), one with nothing under it (Beta), and Chats; then a
+/// folded server (beet) whose project doesn't show, and a server (kale) with its project showing. `coloured` gives the
+/// projects with nothing under them a colour.
 @MainActor private func withCards(
     _ look: String, coloured: Bool, _ check: @MainActor (SidebarController, [String: NSRect]) throws -> Void
 ) throws {
@@ -42,7 +42,7 @@ import Testing
         settings: ["workbench.sidebar.rowHeight": "large", "workbench.sidebar.projectColor": .string(look)])
     if coloured { for id in ["r2", "r4", "np"] { vc.app.arrangement.projectColors[id] = .blue } }
     vc.collapsed.insert("h:beet")
-    vc.app.extensions.reload()   // the server headers are the Servers built-in's
+    vc.app.extensions.reload()   // the machines' headers are the Servers built-in's
     vc.refresh()
     vc.placeCards()
     return (vc, window)
@@ -56,76 +56,71 @@ private func outer(_ cards: [String: NSRect]) -> [(key: String, frame: NSRect)] 
 
 // The sidebar keeps its state in UserDefaults, the process's: one at a time.
 extension OneAtATime {
-    /// Every card starts 8 pt from the sidebar's edge and ends where the others end. A server's card round its
-    /// projects reaches 2 pt past their cards.
+    /// Every card starts 8 pt from the sidebar's edge and ends where the others end, on this Mac and on a server.
     @Test func everyCardStartsAndEndsAtTheSameEdges() throws {
         try withCards("card", coloured: true) { _, cards in
             let atlas = try #require(cards["p:r1"])
-            for (key, frame) in cards where key != "s:kale" {
-                #expect(frame.minX == 8 && frame.maxX == atlas.maxX, "\(key): \(frame)")
-            }
-            let kale = try #require(cards["s:kale"]), web = try #require(cards["p:r4"])
-            #expect(kale.minX == web.minX - 2 && kale.maxX == web.maxX + 2 && kale.maxY == web.maxY + 2)
+            for (key, frame) in cards { #expect(frame.minX == 8 && frame.maxX == atlas.maxX, "\(key): \(frame)") }
         }
     }
 
-    /// A one-line card is 36 pt tall at Large rows: a project's, a folded server's, Chats'.
+    /// A one-line card is 36 pt tall at Large rows: a project's on this Mac, on a server, Chats'.
     @Test func everyOneLineCardIsAsTallAsTheNext() throws {
         try withCards("card", coloured: true) { _, cards in
-            for key in ["p:r2", "s:beet", "p:r4", "p:np"] {
+            for key in ["p:r2", "p:r4", "p:np"] {
                 #expect(cards[key]?.height == 36, "\(key): \(String(describing: cards[key]))")
             }
         }
     }
 
-    /// There is one step of 8 pt between any two cards: projects, servers and Chats.
+    /// There is one step of 8 pt between two cards of one machine; a machine's heading comes between machines.
     @Test func cardsStandOneStepApart() throws {
         try withCards("card", coloured: true) { _, cards in
             let order = outer(cards)
-            #expect(order.map(\.key) == ["p:r1", "p:r2", "s:beet", "s:kale", "p:np"])
-            for (above, below) in zip(order, order.dropFirst()) {
+            #expect(order.map(\.key) == ["p:r1", "p:r2", "p:np", "p:r4"])
+            for (above, below) in zip(order, order.dropFirst()).dropLast() {
                 #expect(below.frame.minY - above.frame.maxY == 8, "\(above.key) → \(below.key)")
             }
         }
     }
 
-    /// In the Filled Card look every project is a card, one with nothing under it and no colour too.
+    /// In the Filled Card look every project is a card, one with nothing under it and no colour too; a machine's
+    /// heading never is.
     @Test func inTheFilledCardLookEveryProjectIsACard() throws {
         try withCards("card", coloured: false) { _, cards in
-            #expect(Set(cards.keys) == ["p:r1", "p:r2", "s:beet", "s:kale", "p:r4", "p:np"])
+            #expect(Set(cards.keys) == ["p:r1", "p:r2", "p:r4", "p:np"])
         }
     }
 
-    /// A server is a heading in the list's ink: its name grey in the list's font, its load only while connected. Its
-    /// projects stand a step in, under a guide down from its icon, and it and they are on one faint band of the ink,
-    /// with no stripes.
-    @Test func aServerIsAGreyHeadingOverItsProjects() throws {
-        try withCards("icon", coloured: false) { vc, cards in
+    /// Every machine is a heading in the list's ink, this Mac's first with its readings: the name grey in the list's
+    /// font, a server's load only while connected. Its projects stand level with it, with no band or guide, and a line
+    /// stands over every heading but the first, a gap's air on each side.
+    @Test func everyMachineIsAGreyHeadingOverItsProjects() throws {
+        try withCards("icon", coloured: false) { vc, _ in
             let o = vc.outline, ink = vc.ink ?? .of(vc.app)
             @MainActor func row(_ key: String) throws -> Int { o.row(forItem: try #require(vc.node(key))) }
-            let heading = try #require(
-                o.view(atColumn: 0, row: try row("h:kale"), makeIfNecessary: true) as? ServerHeader)
-            heading.update()
-            #expect(heading.title.textColor == ink(.dim) && heading.title.font == ink.font)
-            #expect(heading.load.isHidden)
-            let band = try #require(vc.cards["s:kale"])
-            #expect(band.look.band == ink(.band) && band.layer?.borderWidth ?? 0 == 0)
-            let webRow = o.rect(ofRow: try row("p:r4")), kale = try #require(cards["s:kale"])
-            #expect(kale.minY < webRow.midY && kale.maxY > webRow.midY)   // the band runs on under its projects
+            @MainActor func heading(_ key: String) throws -> ServerHeader {
+                let view = o.view(atColumn: 0, row: try row(key), makeIfNecessary: true) as? ServerHeader
+                try #require(view).update()
+                return try #require(view)
+            }
+            #expect(vc.roots.map(\.key) == ["h:", "p:r1", "p:r2", "p:np", "h:beet", "h:kale", "p:r4"])
+            let mac = try heading("h:"), kale = try heading("h:kale")
+            #expect(mac.title.stringValue == "This Mac" && !mac.load.isHidden)
+            #expect(kale.title.textColor == ink(.dim) && kale.title.font == ink.font && kale.load.isHidden)
             let web = o.frameOfCell(atColumn: 0, row: try row("p:r4")).minX
-            let beta = o.frameOfCell(atColumn: 0, row: try row("p:r2")).minX
-            #expect(web - beta == SidebarOutline.step)
-            let guide = try #require(vc.guides["h:kale"])
-            let head = try row("h:kale")
-            let icon = o.frameOfCell(atColumn: 0, row: head).minX + SidebarCell.lead + Metrics.iconSlot / 2
-            #expect(abs(guide.frame.midX - icon) <= 0.5 && guide.frame.minY == o.rect(ofRow: head).maxY)
-            #expect(guide.frame.maxY > webRow.minY)
-            #expect(vc.guides["h:beet"] == nil)   // folded: nothing under it
+            #expect(web == o.frameOfCell(atColumn: 0, row: try row("p:r2")).minX)
+            #expect(vc.guides["h:kale"] == nil && vc.guides["h:"] == nil)
+            for (key, ruled) in [("h:", false), ("h:beet", true), ("h:kale", true), ("p:r4", false)] {
+                let view = o.rowView(atRow: try row(key), makeIfNecessary: true) as? SidebarRowView
+                #expect(view?.rule == ruled, "\(key)")
+                #expect((view?.pads.top == SidebarRowView.ruled) == ruled, "\(key)")
+            }
         }
     }
 
     /// A connected server's heading has its readings on a second line, a line taller than the other rows; one that
-    /// isn't connected stays one line. Under the pointer its grey name comes up to full ink.
+    /// isn't connected stays one line. Under the pointer its grey name comes up to full ink and its "+" shows.
     @Test(arguments: [(true, false), (false, false), (true, true)])
     func aConnectedServerSaysItsReadingsUnderItsName(connected: Bool, pointer: Bool) async throws {
         let (vc, window) = try cardsSidebar("icon", coloured: false)
@@ -145,13 +140,30 @@ extension OneAtATime {
         #expect(heading.load.isHidden == !connected)
         if connected { #expect(ServerHeader.spoken(heading.load.attributedStringValue) == "CPU 12%  Disk 93%") }
         #expect(heading.title.textColor == ink(pointer ? .full : .dim))
+        #expect(heading.add.isHidden == !pointer)
     }
 
-    /// On the Icon, no project is a card, open or not: only the servers keep theirs.
-    @Test func onTheIconOnlyServersAreCards() throws {
-        try withCards("icon", coloured: false) { _, cards in
-            #expect(Set(cards.keys) == ["s:beet", "s:kale"])
+    /// A folded machine's heading shows the logos of its chats that have something going on; open, it shows none.
+    /// A click on this Mac's heading folds it, as it has no page.
+    @Test func aFoldedMachineShowsItsChatsLogos() throws {
+        try withCards("icon", coloured: false) { vc, _ in
+            @MainActor func mac() throws -> ServerHeader {
+                let row = vc.outline.row(forItem: try #require(vc.node("h:")))
+                let view = vc.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? ServerHeader
+                try #require(view).update()
+                return try #require(view)
+            }
+            #expect(try mac().faces.isHidden)
+            vc.pressed(try #require(vc.node("h:")))
+            #expect(vc.collapsed.contains("h:") && vc.node("p:r1") == nil)
+            let faces = try mac().faces
+            #expect(!faces.isHidden && faces.arrangedSubviews.filter { $0 is AgentFace }.count == 1)
         }
+    }
+
+    /// On the Icon look no row is a card, a machine's heading included.
+    @Test func onTheIconNoRowIsACard() throws {
+        try withCards("icon", coloured: false) { _, cards in #expect(cards.isEmpty) }
     }
 }
 

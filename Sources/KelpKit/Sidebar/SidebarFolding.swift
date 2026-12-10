@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 
 /// Folding a project or a workspace, and the cards under the projects. The rows under the folding row close up (or
@@ -144,75 +145,44 @@ extension SidebarController {
 
     /// Places the cards. A project's card runs from the project's row to the last row under it, drawn as one shape so
     /// it grows and shrinks with the rows (when each row drew a slice of it, the card couldn't follow a project
-    /// opening). A project has a card only in the Filled Card look (`cardInset`). There is one
-    /// hatched card for each server's header and its projects ("s:<host>"), marking where one machine's projects end
-    /// and another's begin. Every card is one step from the next (`pads`).
+    /// opening). A project has a card only in the Filled Card look (`cardInset`). Every card is one step from the next
+    /// (`pads`).
     func placeCards() {
-        var shown: Set<String> = [], made = false
+        var shown: Set<String> = []
         let look = app.arrangement.projectLook
-        func put(_ key: String, _ frame: NSRect, _ shows: ProjectCard.Look) {
+        func put(_ key: String, _ frame: NSRect, _ color: ProjectColor?) {
             shown.insert(key)
             if let card = cards[key] {
                 if card.frame != frame { card.animator().frame = frame }   // most news doesn't move any row
-                card.look = shows
+                card.color = color
                 return
             }
             let card = ProjectCard(frame: frame)
-            card.look = shows
+            card.color = color
             card.glowing = key == glowing
             card.autoresizingMask = .width
             outline.addSubview(card, positioned: .below, relativeTo: nil)
             cards[key] = card
-            made = true
-        }
-        var server: (host: String, header: Node, last: Node)?
-        func endServer() {
-            guard let current = server, let inset = cardInset(current.header) else { return }
-            // Round its projects' cards, the band reaches the rim past them.
-            let past = current.last === current.header || !projectCards ? 0 : SidebarRowView.rim
-            put(
-                "s:" + current.host, cardFrame(current.header, current.last, inset: inset, past: past),
-                ProjectCard.Look(color: nil, plain: true, band: (ink ?? .of(app))(.band)))
-            server = nil
         }
         for root in roots where outline.row(forItem: root) >= 0 {
-            let last = lastRow(root)
-            if case .host(let host) = root.kind {   // a server's card starts at its header
-                endServer()
-                server = (host, root, root)
-                continue
-            }
-            guard case .project(let id) = root.kind else { continue }
-            if let host = projectHosts[id], host == server?.host {
-                server?.last = last
-            } else {
-                endServer()
-            }
-            guard let inset = cardInset(root) else { continue }
+            guard case .project(let id) = root.kind, let inset = cardInset(root) else { continue }
             let color = look.style == .card ? look.colors[id] : nil
-            put(root.key, cardFrame(root, last, inset: inset), ProjectCard.Look(color: color, plain: false))
+            put(root.key, cardFrame(root, lastRow(root), inset: inset), color)
         }
-        endServer()
         for (key, card) in cards where !shown.contains(key) {
             card.removeFromSuperview()
             cards[key] = nil
         }
-        // A project's card made after its server's card went under it, so the server cards go back to the bottom.
-        if made {
-            for (key, card) in cards where key.hasPrefix("s:") {
-                outline.addSubview(card, positioned: .below, relativeTo: nil)
-            }
-        }
         placeGuides()
     }
 
-    /// The card under the rows from `first` to `last`: the rim round their content (inside their `pads`), `past` more
-    /// below, and `inset` in from the sides (SidebarRowView.band). The outline is flipped.
-    private func cardFrame(_ first: Node, _ last: Node, inset: CGFloat, past: CGFloat = 0) -> NSRect {
+    /// The card under the rows from `first` to `last`: the rim round their content (inside their `pads`), and `inset`
+    /// in from the sides (SidebarRowView.band). The outline is flipped.
+    private func cardFrame(_ first: Node, _ last: Node, inset: CGFloat) -> NSRect {
         let top = outline.rect(ofRow: outline.row(forItem: first)),
             end = outline.rect(ofRow: outline.row(forItem: last))
         let minY = top.minY + pads(first).top - SidebarRowView.rim
-        let maxY = end.maxY - pads(last).bottom + SidebarRowView.rim + past
+        let maxY = end.maxY - pads(last).bottom + SidebarRowView.rim
         return SidebarRowView.band(NSRect(x: top.minX, y: minY, width: top.width, height: maxY - minY), inset)
     }
 
@@ -340,11 +310,15 @@ extension SidebarController {
         foldingHost = false
     }
 
-    /// What a server's header needs from the list: whether it is folded, and the list's ink.
+    /// What a machine's header needs from the list: whether it is folded, the chats it then holds, and the list's ink.
     func serverRow(_ host: String) -> ServerRow {
         ServerRow(
             folded: { [weak self] in self?.hostFolded(host) == true },
             fold: { [weak self] in self?.foldHost(host) },
+            held: { [weak self] in
+                guard let self, let node = node("h:" + host) else { return [] }
+                return SidebarCell.pressing(node.hidden.compactMap(app.session))
+            },
             ink: { [weak self] in
                 let ink = self.map { $0.ink ?? .of($0.app) }
                 return (ink?.fg ?? .labelColor, ink?.font ?? .ui(TextSize.body))
