@@ -194,16 +194,22 @@ extension SyncPopover {
         ci.isHidden = ci.arrangedSubviews.isEmpty
     }
 
-    /// "◌ CI Running · 3m ›", in grey, or red and bold when the run failed.
+    /// "◌ CI Running · 3m ›" in grey. A failed run's words are red and bold; its time stays grey.
     private func ciRow(_ run: CIRuns.Run) -> NSView {
-        let words = label(
-            run.workflow + " " + CIRunLook.words(run.status, run.conclusion) + " · " + CIRunLook.ago(run.began))
+        let words = label(""), failed = CIRuns.failed(run.status, run.conclusion)
+        let said = NSMutableAttributedString(
+            string: run.workflow + " " + CIRunLook.words(run.status, run.conclusion),
+            attributes: [
+                .font: NSFont.ui(TextSize.row, weight: failed ? .semibold : .regular),
+                .foregroundColor: failed ? NSColor.textRed : .secondaryLabelColor
+            ])
+        said.append(
+            NSAttributedString(
+                string: " · " + CIRunLook.ago(run.began),
+                attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.secondaryLabelColor]))
+        words.attributedStringValue = said
         words.lineBreakMode = .byTruncatingTail
         words.setContentCompressionResistancePriority(.init(240), for: .horizontal)
-        if CIRuns.failed(run.status, run.conclusion) {
-            words.textColor = .textRed
-            words.font = .ui(TextSize.row, weight: .semibold)
-        }
         let line = LinkRow(
             [CIRunLook.mark(run.status, run.conclusion), words],
             said: "\(run.workflow): \(CIRunLook.words(run.status, run.conclusion))"
