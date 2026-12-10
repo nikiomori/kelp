@@ -10,8 +10,8 @@ final class GroupView: NSView {
     private let hint = DropHint()
     private weak var shown: NSView?
     private let veil = Veil()
-    /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked or
-    /// answered). It keeps to the edge, a line and a short light, and leaves the text under it untinted.
+    /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked
+    /// or answered). It keeps to the edge, a line and a short light, and leaves the text under it untinted.
     private let ring = EdgeGlow(radius: Metrics.radiusSM, spread: 6, strength: 0.35, line: 0.9, width: 1.5)
     var attention: NSColor? {
         didSet { if attention != oldValue { ring.show(attention, breathing: breathing) } }

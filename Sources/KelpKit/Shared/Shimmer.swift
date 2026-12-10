@@ -2,9 +2,9 @@ import AppKit
 import DesignKit
 
 extension NSTextField {
-    /// Lays a mask over the text that leaves it at `InkShade.shimmer` but for a band of full ink, which crosses it every
-    /// `Motion.shimmer`: a name whose agent works, in the sidebar and on its tab. Under Reduce Motion the band stands
-    /// still.
+    /// Lays a mask over the text that leaves it at `InkShade.shimmer` but for a band of full ink, which crosses it
+    /// every `Motion.shimmer`: a name whose agent works, in the sidebar and on its tab. Under Reduce Motion the band
+    /// stands still.
     func shimmer(_ on: Bool) {
         guard on else {
             layer?.mask = nil

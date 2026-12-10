@@ -10,7 +10,7 @@ package final class AgentFace: NSView {
     /// The mark for the state. The caller sets it as on any StatusMark (`follow` included), then calls `cut()`.
     package let mark = StatusMark(.corner)
     /// The logo itself, for a tab that shows a symbol (a file, a terminal) in its tint.
-    package let logo = NSImageView()
+    let logo = NSImageView()
 
     convenience init() { self.init(side: Self.side) }
     package init(side: CGFloat) {

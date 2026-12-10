@@ -88,19 +88,19 @@ func anIconButtonsGlyphQuietsBehind(tint: NSColor?, behind: NSColor?) {
     #expect(button.contentTintColor == behind)
 }
 
-/// A tab behind another window: its title, its icon and the chosen tab's plate go a step quieter at once; an asking
-/// agent's orange title stays.
+/// A tab behind another window: its title and its icon go a step quieter at once, and the line under the chosen tab
+/// stays; an asking agent's orange title stays.
 @MainActor
 @Test(
     arguments: [
-        (true, AgentStatus?.none, NSColor.labelColor, NSColor.secondaryLabelColor, NSColor?.some(.fillSelected)),
-        (false, nil, .secondaryLabelColor, .tertiaryLabelColor, nil),
-        (false, .waiting, .textOrange, .textOrange, nil)
-    ] as [(Bool, AgentStatus?, NSColor, NSColor, NSColor?)])
+        (true, AgentStatus?.none, NSColor.labelColor, NSColor.secondaryLabelColor, TabButton.Line.solid),
+        (false, nil, .secondaryLabelColor, .tertiaryLabelColor, .none),
+        (false, .waiting, .textOrange, .textOrange, .none)
+    ] as [(Bool, AgentStatus?, NSColor, NSColor, TabButton.Line)])
 func aTabQuietsBehindButItsCallStays(
-    selected: Bool, status: AgentStatus?, title: NSColor, behind: NSColor, plate: NSColor?
+    selected: Bool, status: AgentStatus?, title: NSColor, behind: NSColor, line: TabButton.Line
 ) throws {
-    Motion.pinned = false   // the plate changes at once anyway: a state, not a motion
+    Motion.pinned = false
     defer { Motion.pinned = nil }
     let window = SaidWindow()
     window.front(true)
@@ -112,12 +112,12 @@ func aTabQuietsBehindButItsCallStays(
     window.contentView?.addSubview(tab)
     let words = try #require(all(NSTextField.self, in: tab).first { $0.stringValue == "One" })
     let glyph = try #require(all(NSImageView.self, in: tab).first { $0.image === icon })
-    #expect(words.textColor == title && tab.layer?.backgroundColor == resolved(plate, in: tab))
+    // No plate, in front or behind: the title's colour and the line under it say the state.
+    #expect(words.textColor == title && tab.layer?.backgroundColor == nil && tab.lineShown == line)
     window.front(false)
-    #expect(words.textColor == behind)
+    #expect(words.textColor == behind && tab.lineShown == line)
     #expect(glyph.contentTintColor == (selected ? .secondaryLabelColor : .tertiaryLabelColor))
-    #expect(tab.layer?.backgroundColor == resolved(plate?.inactive, in: tab))
-    #expect(tab.layer?.animation(forKey: "backgroundColor") == nil)
+    #expect(tab.layer?.backgroundColor == nil)
     window.front(true)
-    #expect(words.textColor == title && tab.layer?.backgroundColor == resolved(plate, in: tab))
+    #expect(words.textColor == title && tab.layer?.backgroundColor == nil)
 }
