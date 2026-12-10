@@ -51,8 +51,9 @@ struct ProfilesSettings: View {
         // The fields are bordered, as Settings' text rows are (`CommitField`): borderless, a name read as fixed text.
         TitledSection("Profile") {
             // Each field saves when editing ends, and is the selected profile's own, so a click on another tile
-            // saves what was typed to the one it was typed for.
-            SettingField("Name", text: profile.name).id(profile.wrappedValue.id)
+            // saves what was typed to the one it was typed for. Its id names the field too: a form keeps one row an
+            // id, so two fields with the profile's id alone showed the second twice.
+            SettingField("Name", text: profile.name).id(profile.wrappedValue.id + ".name")
             Picker("Color", selection: profile.color) {
                 Text("Automatic").tag(String?.none)
                 ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
@@ -74,9 +75,9 @@ struct ProfilesSettings: View {
         }
         TitledSection("Git and GitHub") {
             SettingField("Commit name", text: Self.text(profile, \.gitName), prompt: Text("Git’s own"))
-                .id(profile.wrappedValue.id)
+                .id(profile.wrappedValue.id + ".gitName")
             SettingField("Commit email", text: Self.text(profile, \.gitEmail), prompt: Text("Git’s own"))
-                .id(profile.wrappedValue.id)
+                .id(profile.wrappedValue.id + ".gitEmail")
             LabeledContent("GitHub") {
                 let row = Self.gitHubRow(github)
                 HStack(spacing: Metrics.gapWide) {
