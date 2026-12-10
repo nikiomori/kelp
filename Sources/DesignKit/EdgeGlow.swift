@@ -10,6 +10,8 @@ public final class EdgeGlow: NSView {
     private var color: NSColor?
     private var breathing = false
     private var faint = false
+    /// How strong the hairline is (the colour's alpha).
+    private let line: CGFloat
     /// The corner radius the glow follows (a tab's capsule changes it as it lays out).
     public var radius: CGFloat {
         didSet {
@@ -18,17 +20,19 @@ public final class EdgeGlow: NSView {
         }
     }
 
-    /// `spread` is how far the light reaches in, and `strength` its opacity at the edge (a pane uses 14 and 0.6; a
-    /// tab, 28 pt tall, uses 3 and 0.5, so its middle stays the tab's own colour).
-    public init(radius: CGFloat, spread: CGFloat, strength: Float = 0.6) {
+    /// `spread` is how far the light reaches in, and `strength` its opacity at the edge; `line` is the hairline's
+    /// strength and `width` its width. A pane's glow keeps to its edge (a short, weak light and a strong 1.5 pt line),
+    /// so the text under it stays as it is.
+    public init(radius: CGFloat, spread: CGFloat, strength: Float = 0.6, line: CGFloat = 0.5, width: CGFloat = 1) {
         self.radius = radius
+        self.line = line
         super.init(frame: .zero)
         wantsLayer = true
         isHidden = true
         layer?.masksToBounds = true
         layer?.cornerRadius = radius
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
+        layer?.borderWidth = width
         frameLayer.fillRule = .evenOdd
         frameLayer.shadowOffset = .zero
         frameLayer.shadowRadius = spread
@@ -78,8 +82,9 @@ public final class EdgeGlow: NSView {
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 let light = color.withAlphaComponent(faint ? 0.5 : 1).cgColor
                 // The hairline is twice as strong with Increase Contrast, as the grey fills are.
-                let line = min(1, NSColor.fillAlpha(faint ? 0.25 : 0.5, highContrast: NSColor.increaseContrast))
-                layer?.borderColor = color.withAlphaComponent(line).cgColor
+                let edge = min(
+                    1, NSColor.fillAlpha(faint ? self.line / 2 : self.line, highContrast: NSColor.increaseContrast))
+                layer?.borderColor = color.withAlphaComponent(edge).cgColor
                 frameLayer.fillColor = light
                 frameLayer.shadowColor = light
             }

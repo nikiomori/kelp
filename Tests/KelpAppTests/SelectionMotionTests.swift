@@ -4,8 +4,8 @@ import Testing
 @testable import DesignKit
 @testable import KelpKit
 
-/// The panel capsule's chosen grey is one pill that moves to the next icon, on `Motion.base`.
-@MainActor @Test func theChosenPanelsPillMovesToTheNextIcon() {
+/// The shown panel's icon has a line under it, one line that moves to the next icon, on `Motion.base`.
+@MainActor @Test func theChosenPanelsLineMovesToTheNextIcon() throws {
     let capsule = CapsuleStack(), first = NSButton(), second = NSButton()
     let window = onScreen(capsule)
     defer { offScreen(window) }
@@ -17,11 +17,13 @@ import Testing
     }
     capsule.chosen = first
     capsule.layoutSubtreeIfNeeded()
-    let pill = capsule.layer?.sublayers?.first
-    #expect(pill?.frame == first.frame)
+    let line = try #require(capsule.layer?.sublayers?.first)
+    let foot = capsule.isFlipped ? first.frame.maxY - line.frame.height : first.frame.minY   // under the icon
+    #expect(line.frame.midX == first.frame.midX && line.frame.width < first.frame.width)
+    #expect(line.frame.height == SidebarCell.underlineWidth && line.frame.minY == foot)
     capsule.chosen = second
-    #expect(pill?.frame == second.frame)
-    #expect(pill?.animation(forKey: "position")?.duration == Motion.base)
+    #expect(line.frame.midX == second.frame.midX)
+    #expect(line.animation(forKey: "position")?.duration == Motion.base)
 }
 
 /// A list's selection fades in and out instead of switching. (The sidebar's moves the line under the name instead.)
@@ -83,8 +85,8 @@ import Testing
     #expect(fill?.animation(forKey: "strokeEnd")?.duration == Motion.base)
 }
 
-/// A pane's capsule (its agent and "+" buttons) keeps its round ends: nothing chosen, no pill, its layer left alone.
-@MainActor @Test func aCapsuleWithNothingChosenKeepsItsRoundEnds() {
+/// A pane's buttons (its agent and "+") stand bare: with nothing chosen there is no plate and no line under one.
+@MainActor @Test func aCapsuleWithNothingChosenDrawsNothingUnderItsButtons() {
     let parent = NSView(), capsule = CapsuleStack()
     parent.wantsLayer = true
     let window = onScreen(capsule, in: parent)
@@ -95,7 +97,7 @@ import Testing
     window.display()   // its layer comes from the parent's, as in a pane
     capsule.needsLayout = true
     capsule.layoutSubtreeIfNeeded()
-    #expect(capsule.layer?.cornerRadius == 13)
+    #expect(capsule.layer?.backgroundColor == nil)
     #expect(capsule.layer?.sublayers?.contains { $0.superlayer === capsule.layer && $0.delegate == nil } != true)
 }
 

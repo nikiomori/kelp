@@ -9,12 +9,12 @@ extension WindowBar {
     // The search's widest and narrowest.
     static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120
 
-    /// Makes an action chip (`PointerButton`): a worded button's plate, resting on the grey, a step darker under the
-    /// pointer and dipping when clicked, instead of AppKit's outline.
+    /// Makes an action chip (`PointerButton`): words and a glyph on the grey with no plate, as the sidebar puts
+    /// nothing behind text, dipping when clicked.
     static func chip(_ symbol: String?) -> NSButton {
         let button = PointerButton(frame: .zero)
         button.padding = chipPadding
-        button.restFill = .fillRest   // an action chip rests on the grey, as a worded button does
+        button.bare = true
         button.heightAnchor.constraint(equalToConstant: TextSize.barCapsule).isActive = true
         button.font = .ui(TextSize.row)
         button.imagePosition = .imageLeading

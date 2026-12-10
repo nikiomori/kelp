@@ -25,26 +25,10 @@ final class InspectorView: NSView {
     }
 }
 
-extension InspectorController {
-    /// On macOS 26, puts the row on a glass capsule (with the capsule's own fill off); before that, the row has only
-    /// its soft fill. The glass sits behind the row, not around it, because as the glass's content the row was clipped
-    /// to the glass, and a column's count badges were clipped with it.
-    static func glass(around row: CapsuleStack) -> NSView {
-        guard #available(macOS 26, *) else { return row }
-        let bar = NSView(), capsule = NSGlassEffectView()
-        capsule.cornerRadius = Metrics.segmentCapsule / 2
-        row.filled = false
-        for v in [capsule, row] { bar.pin(v) }
-        return bar
-    }
-}
-
-/// A soft capsule behind a row of icons: the inspector's panel icons, or a pane's new-agent and "+" buttons.
+/// A row of bare icons on the window's grey: the inspector's panel icons, or a pane's new-agent and "+" buttons.
 final class CapsuleStack: NSStackView {
-    /// Whether the capsule draws its fill. It is off inside glass, because the glass is then the capsule.
-    var filled = true { didSet { needsDisplay = true } }
-    /// The icon shown on the chosen grey. One pill sits under the icons and moves from one to the next (with the
-    /// `Motion.soft` curve), as a segmented control's pill does on macOS 26. nil means none is chosen (a pane's
+    /// The icon of the panel on show, in full ink with a line under it, as the sidebar underlines where you are. The
+    /// line moves from one icon to the next (with the `Motion.soft` curve). nil means none is chosen (a pane's
     /// buttons).
     var chosen: NSView? {
         didSet {
@@ -58,19 +42,18 @@ final class CapsuleStack: NSStackView {
     private let pill = CALayer()
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.backgroundColor = filled ? NSColor.fillRest.cgColor : nil
-        pill.backgroundColor = NSColor.fillSelected.cgColor   // drawing runs in the view's appearance
+        pill.backgroundColor = NSColor.labelColor.cgColor   // drawing runs in the view's appearance
     }
     private func place(moving: Bool) {
         guard let layer, chosen != nil || pill.superlayer != nil else { return }   // a pane's buttons have no pill
         if pill.superlayer !== layer { layer.insertSublayer(pill, at: 0) }
-        let frame = chosen.flatMap { $0.superview === self && !$0.isHidden ? $0.frame : nil }
+        let frame = chosen.flatMap { $0.superview === self && !$0.isHidden ? line(under: $0.frame) : nil }
         let from = pill.isHidden ? nil : pill.presentation()?.frame ?? pill.frame
         CATransaction.still {
             pill.isHidden = frame == nil
             if let frame, pill.frame != frame {   // a layout during a move lets the move go on
                 pill.frame = frame
-                pill.cornerRadius = min(frame.width, frame.height) / 2
+                pill.cornerRadius = frame.height / 2
             }
         }
         guard moving, let from, let frame, from != frame, !Motion.reduced else { return }
@@ -95,7 +78,12 @@ final class CapsuleStack: NSStackView {
     override func layout() {
         super.layout()
         place(moving: false)
-        layer?.cornerRadius = min(bounds.width, bounds.height) / 2   // a row or a column
+    }
+    /// The line under an icon's frame: about as wide as the glyph, at the frame's foot.
+    private func line(under icon: NSRect) -> NSRect {
+        let width = SidebarCell.underlineWidth, wide = min(icon.width, Metrics.segmentPoint + 4)
+        return NSRect(
+            x: icon.midX - wide / 2, y: isFlipped ? icon.maxY - width : icon.minY, width: wide, height: width)
     }
 }
 
@@ -138,11 +126,10 @@ final class PanelIcon: NSButton {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         let on = state == .on
-        // Chosen is one grey everywhere (sidebar rows, tabs, Settings), in glass too, because a white bubble said it a
-        // second way. The capsule draws that grey under the chosen icon (`CapsuleStack.chosen`) so it can move. A held
-        // icon darkens.
-        fadeBackground(to: isHighlighted ? .fillSelected : hover && !on ? .fillHover : nil, held: isHighlighted)
-        contentTintColor = on ? .labelColor : .secondaryLabelColor
+        // No plate: the shown panel's icon is in full ink with the row's line under it (`CapsuleStack.chosen`), and
+        // another brightens under the pointer, as a grey name in the sidebar does.
+        fadeBackground(to: nil)
+        contentTintColor = on || hover || isHighlighted ? .labelColor : .secondaryLabelColor
     }
     override func layout() {
         super.layout()

@@ -135,7 +135,7 @@ final class TabStrip: NSView {
         unzoom.isHidden = true
         // The one way to add a tab, in each pane (like Safari's "+"); the empty workspace offers the same choices.
         add.image = .symbol("plus", String(localized: "New Tab"))
-        add.contentTintColor = .secondaryLabelColor
+        add.tints = (.secondaryLabelColor, .labelColor)
         add.symbolConfiguration = .chrome()
         showTips()
         add.target = self
