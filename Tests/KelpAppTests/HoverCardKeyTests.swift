@@ -81,5 +81,6 @@ func aCardMovesToTheNextRowAtItsOwnSize(_ content: CardContent) async throws {
     await mainActorTurns()
     #expect(card.popover.contentSize.height == 100)
     #expect(card.popover.contentViewController?.view.window?.frame == moved)   // nothing grows or shrinks after
-    #expect(abs(moved.midY - window.convertToScreen(list.convert(row, to: nil)).midY) < 1)   // beside the new row
+    // Its top in line with the new row's.
+    #expect(abs(moved.maxY - window.convertToScreen(list.convert(row, to: nil)).maxY) < 1)
 }

@@ -43,14 +43,14 @@ extension NSTextField {
     }
 }
 
-/// The popovers a click or a key opens. A click's is transient, closing at a click outside it; one beside what's being
-/// typed is semi-transient, so typing in the window under it doesn't close it. A card under the pointer is a
-/// `HoverPopover`. None animates under Reduce Motion.
+/// The cards a click or a key opens (`KelpCard`). A click's is transient, closing at a click outside it; one beside
+/// what's being typed is semi-transient, so typing in the window under it doesn't close it. A card under the pointer
+/// is a `HoverPopover`. None animates under Reduce Motion.
 @MainActor
 public enum Popover {
     /// A popover showing `content`, which sets its own size and insets (a SwiftUI card).
     public static func make(_ content: NSViewController, behavior: NSPopover.Behavior = .transient) -> NSPopover {
-        let popover = NSPopover()
+        let popover = KelpCard()
         popover.behavior = behavior
         popover.animates = !Motion.reduced
         popover.contentViewController = content

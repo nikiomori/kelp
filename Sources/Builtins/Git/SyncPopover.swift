@@ -178,8 +178,8 @@ final class SyncPopover: NSViewController {
         }
         ci.alignment = .centerX   // the pads of its runs reach past the words' edge
 
-        // The popover sits on its own glass, as the commit card, the hover card and every other popover do. A
-        // background of its own under it made this the one popover of another colour.
+        // The card's ground is every card's (`KelpCard`). A background of its own under it made this the one popover
+        // of another colour.
         view = root
     }
 

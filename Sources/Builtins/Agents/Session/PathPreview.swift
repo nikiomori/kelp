@@ -203,7 +203,7 @@ extension TerminalPaths {
 @MainActor
 final class PathPreview {
     private let app: AppModel
-    private let popover = NSPopover()
+    private let popover = KelpCard()
     /// The preview being read, shown only once its lines (and its changes) are in, so the card opens at its height.
     private var pending: PreviewModel?
     /// Counts the words asked about, so a lookup that ends after the pointer moved on is dropped.
