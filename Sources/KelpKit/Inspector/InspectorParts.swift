@@ -39,10 +39,24 @@ final class CapsuleStack: NSStackView {
             place(moving: oldValue?.superview === self && window != nil)
         }
     }
-    private let pill = CALayer()
+    /// The line, a layer of its own so it glides.
+    let pill = CALayer()
+    /// The line's colour: the text's, or the shown profile's in the sidebar's switcher (`ProfileRow`). A new colour
+    /// blends in over the line's move.
+    var lineColor = NSColor.labelColor { didSet { paintLine(blending: window != nil) } }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        pill.backgroundColor = NSColor.labelColor.cgColor   // drawing runs in the view's appearance
+    override func updateLayer() { paintLine(blending: false) }   // drawing runs in the view's appearance
+    private func paintLine(blending: Bool) {
+        var color: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance { color = lineColor.cgColor }
+        let from = pill.presentation()?.backgroundColor ?? pill.backgroundColor
+        CATransaction.still { pill.backgroundColor = color }
+        guard blending, let from, from != color, !Motion.reduced else { return }
+        let blend = CABasicAnimation(keyPath: "backgroundColor")
+        blend.fromValue = from
+        blend.duration = Motion.base
+        blend.timingFunction = Motion.soft
+        pill.add(blend, forKey: "blend")
     }
     private func place(moving: Bool) {
         guard let layer, chosen != nil || pill.superlayer != nil else { return }   // a pane's buttons have no pill

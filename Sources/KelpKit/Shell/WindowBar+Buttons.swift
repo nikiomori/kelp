@@ -25,8 +25,6 @@ extension WindowBar {
         }
         return button
     }
-    /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
-    /// sidebar, where the names roll up. Another project's icon then comes in.
     /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.
     var profile: Profile? {
         guard app.arrangement.showsProfiles, let worktree else { return nil }
@@ -35,7 +33,8 @@ extension WindowBar {
         return app.arrangement.profiles.first { $0.id == id }
     }
 
-    /// Shows the profile's avatar before the project's icon, as big, while there are two profiles or more.
+    /// Shows the profile's mark before the project's icon, as big, while there are two profiles or more: its icon or
+    /// initials in its colour with no plate, as the sidebar's switcher shows it.
     func placeProfile() {
         context.setCustomSpacing(Metrics.gapTight, after: profileIcon)
         NSLayoutConstraint.activate([
@@ -46,12 +45,15 @@ extension WindowBar {
             self?.profile
         } changed: { [weak self] profile in
             self?.profileIcon.isHidden = profile == nil
-            self?.profileIcon.image = profile?.avatar
+            self?.profileIcon.image = profile?.glyph
+            self?.profileIcon.contentTintColor = profile?.hue.color
             self?.profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
             self?.profileIcon.setAccessibilityLabel(self?.profileIcon.toolTip)
         }
     }
 
+    /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
+    /// sidebar, where the names roll up. Another project's icon then comes in.
     func showIcon(switchingTo worktree: Worktree) -> Bool? {
         let up = shown.flatMap {
             $0.id == worktree.id || window?.isVisible != true

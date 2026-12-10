@@ -54,14 +54,7 @@ struct ProfilesSettings: View {
             // saves what was typed to the one it was typed for. Its id names the field too: a form keeps one row an
             // id, so two fields with the profile's id alone showed the second twice.
             SettingField("Name", text: profile.name).id(profile.wrappedValue.id + ".name")
-            Picker("Color", selection: profile.color) {
-                Text("Automatic").tag(String?.none)
-                ForEach(ProjectColor.allCases, id: \.self) { Text($0.title).tag(String?.some($0.rawValue)) }
-            }
-            Picker("Icon", selection: profile.symbol) {
-                Text("Initials").tag(String?.none)
-                ForEach(Profile.symbols, id: \.self) { Image(systemName: $0).tag(String?.some($0)) }
-            }
+            ProfileIconRow(profile: profile)
         }
         TitledSection("Agents") {
             ForEach(app.catalog.all.filter(\.profiles), id: \.id) { agent in

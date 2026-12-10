@@ -15,7 +15,7 @@ final class WindowBar: NSView {
 
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
-    let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's avatar (`placeProfile`)
+    let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's mark (`placeProfile`)
     let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
