@@ -50,7 +50,8 @@ private func commit(_ subject: String) -> Unsynced.Commit {
 @MainActor private func views(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + views($0) } }
 
 /// The button says only what it does: the line above it counts the commits.
-@MainActor @Test(
+@MainActor
+@Test(
     arguments: [
         (0, 2, true, "Pull"), (1, 0, true, "Push"), (1, 2, true, "Pull, then push"), (3, 0, false, "Publish Branch"),
         (0, 0, true, "")
@@ -98,14 +99,17 @@ func theChangesSayHowMany(count: Int, said: String?) {
     }
 }
 
-/// The newest CI run sits on the grey line beside "fetched"; a failed one's words are red.
+/// The newest CI run sits on the grey line beside "fetched"; a failed one's words are red, and its time stays grey.
 @MainActor @Test(arguments: [("success", false), ("failure", true)])
 func theNewestRunSitsBesideFetched(conclusion: String, red: Bool) throws {
     let (sync, window) = popover(ahead: 0, behind: 0, ci: conclusion)
     try withExtendedLifetime(window) {
         let run = try #require(sync.meta.arrangedSubviews.first { $0 is LinkRow })
         let words = try #require(views(run).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("CI ") })
-        #expect((words.textColor == .textRed) == red)
+        let said = words.attributedStringValue, time = (said.string as NSString).range(of: " · ")
+        let colour = { (at: Int) in said.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor }
+        #expect((colour(0) == .textRed) == red)
+        #expect(time.location != NSNotFound && colour(time.location + time.length) == .secondaryLabelColor)
         #expect(sync.ci.isHidden)
     }
 }
