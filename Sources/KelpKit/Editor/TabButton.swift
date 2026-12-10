@@ -12,16 +12,22 @@ final class TabButton: NSControl, NSDraggingSource {
     private(set) var selected = false
     var groupFocused = false { didSet { if groupFocused != oldValue { updateLook() } } }
     var stripDimmed = false { didSet { if stripDimmed != oldValue { updateLook() } } }
-    /// The row of the tab's parts, which fades in a dimmed strip; the fill and the glow stay as they are.
+    /// The row of the tab's parts, which fades in a dimmed strip, the line under the title with it.
     private weak var content: NSView?
-    private let icon = NSImageView(), title = TabTitle(labelWithString: ""), close = PointerButton(frame: .zero),
-        editedDot = NSImageView()
+    /// The tab's icon, with the state that wants you in its corner, as the agent's row in the sidebar has it.
+    private let face = AgentFace()
+    private let title = TabTitle(labelWithString: ""), close = PointerButton(frame: .zero), editedDot = NSImageView()
     /// The close button's tooltip. The strip sets it, with Close Tab's key as it stands.
     var closeTip: String? {
         get { close.toolTip }
         set { close.toolTip = newValue }
     }
-    private let mark = StatusMark(.row)
+    private var mark: StatusMark { face.mark }
+    /// The line under the title: solid on the tab you type in, dotted under another pane's front tab, as the sidebar
+    /// draws under that chat's name.
+    private let line = CAShapeLayer()
+    private var lineShown: Line = .none
+    enum Line { case none, solid, dotted }
     private let meter = ContextMeter()
     /// How full the context is, shown next to the pie once the pie is red. Before that the pie and its tooltip say
     /// it, and the strip stays quiet.
@@ -30,7 +36,6 @@ final class TabButton: NSControl, NSDraggingSource {
     private let chip = Chip()
     /// The item's mark after the title (`TabStrip.Item.trailing`).
     private let trailing = NSImageView()
-    private let edgeGlow = EdgeGlow(radius: Metrics.radiusSM, spread: 3, strength: 0.5)
     /// Where a file dragged over the tab lands: the tab, in the drop's look. Made once a file comes.
     lazy var dropHint = DropHint()
     private(set) var hover = false {
@@ -40,7 +45,7 @@ final class TabButton: NSControl, NSDraggingSource {
         }
     }
     private let slot = NSView()
-    private var shownSlot: (edited: Bool, state: Bool)?
+    private var shownSlot: Bool?
     private let row = NSStackView()
     /// The title keeps about twelve letters however many tabs there are (six when compact); the tabs that don't fit
     /// scroll and are in the ▾ menu.
@@ -64,12 +69,14 @@ final class TabButton: NSControl, NSDraggingSource {
         }
     }
 
-    /// Like Safari and Xcode: the close button takes the icon's place on hover; the selected tab is a quiet fill.
+    /// Like Safari and Xcode, the close button takes the icon's place on hover. Like the sidebar's rows, the tab has no
+    /// plate: its title's colour says its state and a line under it says where you are.
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = Metrics.radiusSM
-        icon.symbolConfiguration = .chrome(Metrics.iconSmall)
+        face.logo.symbolConfiguration = .chrome(Metrics.iconSmall)
+        face.logo.imageScaling = .scaleProportionallyDown
         title.font = .ui(TextSize.row)
         title.lineBreakMode = .byTruncatingTail
         close.image = .symbol("xmark", String(localized: "Close Tab"))
@@ -86,9 +93,13 @@ final class TabButton: NSControl, NSDraggingSource {
         editedDot.image = .symbol("circle.fill", String(localized: "Edited"))
         editedDot.symbolConfiguration = .chrome(Metrics.iconTiny)
         editedDot.contentTintColor = .labelColor
-        // One slot at the start shows the agent's state while there is something to see, otherwise the tab's icon,
-        // and on hover the close button.
-        for part in [icon, mark, close, editedDot] as [NSView] {
+        // One slot at the start shows the tab's icon with a state in its corner, or the edited dot, and on hover the
+        // close button.
+        NSLayoutConstraint.activate([
+            face.widthAnchor.constraint(equalToConstant: AgentFace.side),
+            face.heightAnchor.constraint(equalToConstant: AgentFace.side)
+        ])
+        for part in [face, close, editedDot] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             slot.addSubview(part)
             NSLayoutConstraint.activate([
@@ -107,7 +118,10 @@ final class TabButton: NSControl, NSDraggingSource {
         applyWidth()
         pin(row)
         content = row
-        pin(edgeGlow)   // over the row, as the pane's ring is over its content; clicks go through it
+        row.wantsLayer = true
+        line.fillColor = nil
+        line.lineWidth = SidebarCell.underlineWidth
+        row.layer?.addSublayer(line)
         registerForDraggedTypes([.fileURL])   // a file held over the tab brings it forward (TabStrip+Drops)
         NSLayoutConstraint.activate([
             tall, widest, narrowest,
@@ -131,7 +145,7 @@ final class TabButton: NSControl, NSDraggingSource {
         setAccessibilityRole(.radioButton)
         setAccessibilitySubrole(.init(rawValue: "AXTabButton"))   // kAXTabButtonSubrole
         title.setAccessibilityElement(false)
-        icon.setAccessibilityElement(false)
+        face.setAccessibilityElement(false)
         setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: String(localized: "Close Tab")) { [weak self] in
                 MainActor.assumeIsolated { self?.closeTapped() }
@@ -151,14 +165,15 @@ final class TabButton: NSControl, NSDraggingSource {
         self.groupFocused = groupFocused
         title.stringValue = it.title + (it.folder.map { " — " + $0 } ?? "")
         title.lineBreakMode = it.folder != nil ? .byTruncatingMiddle : .byTruncatingTail
-        if icon.image !== it.icon { icon.image = it.icon }
-        mark.status = it.badge?.status
-        mark.unread = it.badge?.unread ?? false
+        face.image = it.icon
+        mark.status = corner
+        mark.unread = true
         mark.progress = it.badge?.progress
         mark.waitsForCommand = it.badge?.waitsFor ?? false
         mark.guessed = it.badge?.guessed ?? false
         mark.limited = it.badge?.limited ?? false
         mark.compacting = it.badge?.compacting ?? false
+        face.cut()
         meter.usage = it.badge?.meter
         let level = ContextMeter.level(it.badge?.meter)
         full.isHidden = level < 3
@@ -196,20 +211,18 @@ final class TabButton: NSControl, NSDraggingSource {
         let title: String, font: NSFont?, chip: Int, meter: Bool, full: String, trailing: Bool
     }
 
-    /// Whether the slot shows the agent's state: working, asking, failed, paused (the moon its sidebar row shows), or
-    /// finished and not looked at. Then the state says more than the agent's icon.
-    private var showsState: Bool {
-        guard let status = item?.badge?.status else { return false }
-        return [.working, .waiting, .error, .paused].contains(status)
-            || (status == .done && item?.badge?.unread == true)
+    /// The state the icon's corner shows, as the sidebar's row has it (`SidebarCell.corner`): asking, failed, or
+    /// finished and not looked at. Working is the title's shimmer, and paused its grey.
+    private var corner: AgentStatus? {
+        guard let status = item?.badge?.status else { return nil }
+        return status == .waiting || status == .error || (status == .done && item?.badge?.unread == true) ? status : nil
     }
 
-    /// Whether the tab has something for you, so it stays bright when its pane fades. A paused agent has nothing: its
-    /// moon only says where it stands.
-    private var news: Bool { showsState && item?.badge?.status != .working && item?.badge?.status != .paused }
+    /// Whether the tab has something for you, so it stays bright when its pane fades.
+    private var news: Bool { corner != nil }
 
-    /// The title's colour when the agent asks, or failed and wasn't looked at. The tab also glows (`glow`), so the pane
-    /// that calls for you stands out across the window, not only by its 12 pt mark.
+    /// The title's colour when the agent asks, or failed and wasn't looked at. The pane glows at its edge too
+    /// (GroupView's ring), so the pane that calls for you stands out across the window.
     private var callText: NSColor? {
         switch item?.badge?.status {
         case .waiting?: .textOrange
@@ -220,38 +233,103 @@ final class TabButton: NSControl, NSDraggingSource {
 
     func updateLook() {
         let edited = item?.edited == true
-        // The icon, the edited dot and the agent's mark take each other's place in a fade, as the close button does.
-        let shows = (edited, showsState)
-        if let was = shownSlot, was != shows, window != nil { slot.crossfade() }
-        shownSlot = shows
+        // The icon and the edited dot take each other's place in a fade, as the close button does.
+        if let was = shownSlot, was != edited, window != nil { slot.crossfade() }
+        shownSlot = edited
         close.isHidden = !hover
         editedDot.isHidden = hover || !edited
-        icon.isHidden = hover || edited || showsState
-        mark.alphaValue = hover || edited || !showsState ? 0 : 1   // StatusMark hides itself when there's no state
-        let active = selected && groupFocused, call = callText
+        face.isHidden = hover || edited
+        let call = callText, status = item?.badge?.status
         // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
-        // colours (the call, the mark, the glow) stay.
+        // colours (the call, the mark) stay. A back tab's grey title, or a paused agent's, is in full ink under the
+        // pointer, as a grey name in the sidebar is.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
-        let color = call ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        let grey = !selected || status == .paused
+        let color = call ?? quiet(grey && !hover ? .secondaryLabelColor : .labelColor)
         title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
-        title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : active ? .medium : .regular)
+        title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : .regular)
         if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
+        title.shimmer(status == .working && call == nil)
         titleMin.constant = Self.minTitle(
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
-        icon.contentTintColor = quiet(active ? .labelColor : .secondaryLabelColor)   // no accent: not a focus ring
-        // The window has one plate, on the tab you're in; another pane's chosen tab stands out by its brighter title.
-        let fill = active ? quiet(.fillSelected) : hover ? .fillHover : nil
-        fadeBackground(to: fill)   // the state's colour is in the glow and the title, not a fill under them
-        // With Increase Contrast the capsule gets an edge, as the system's controls do; its state is in the mark's
-        // shape already.
-        layer?.borderWidth = NSColor.increaseContrast ? 1 : 0
-        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = NSColor.separatorColor.cgColor }
+        // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
+        face.logo.contentTintColor = item?.run ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
+        fadeBackground(to: nil)   // no plate, under the pointer either: the title brightens
         fadeContent(to: stripDimmed && !hover && !news ? Metrics.tabDim : 1)
-        showGlow()
+        showLine(selected ? (groupFocused ? .solid : .dotted) : .none)
+    }
+
+    /// Draws the line under the title as wide as its words: solid in the title's colour on the tab you type in (faint
+    /// while the window is behind another), dotted in grey under another pane's front tab. Coming to the tab you type
+    /// in, the line draws in from the left; leaving it, it runs out to the right first.
+    private func showLine(_ next: Line) {
+        let was = lineShown
+        lineShown = next
+        placeLine()
+        guard was != next, window != nil, !Motion.reduced else { return }
+        if next == .solid {
+            line.removeAnimation(forKey: "run")
+            let draw = CABasicAnimation(keyPath: "strokeEnd")
+            draw.fromValue = 0
+            draw.toValue = 1
+            draw.duration = Motion.appear
+            draw.beginTime = CACurrentMediaTime() + Motion.drawInAfter
+            draw.fillMode = .backwards
+            draw.timingFunction = Motion.soft
+            line.add(draw, forKey: "draw")
+        } else if was == .solid {
+            // The new look (dotted, or none) shows at once under a copy of the solid line that runs out.
+            line.removeAnimation(forKey: "draw")
+            let ghost = CAShapeLayer()
+            ghost.path = line.path
+            ghost.frame = line.frame
+            ghost.fillColor = nil
+            ghost.lineWidth = line.lineWidth
+            ghost.strokeColor = solidColor.cgColor
+            line.superlayer?.addSublayer(ghost)
+            CATransaction.begin()
+            CATransaction.setCompletionBlock {
+                MainActor.assumeIsolated { ghost.removeFromSuperlayer() }   // Core Animation runs it on the main thread
+            }
+            let out = CABasicAnimation(keyPath: "strokeStart")
+            out.fromValue = 0
+            out.toValue = 1
+            out.duration = Motion.runOut
+            out.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            out.fillMode = .forwards
+            out.isRemovedOnCompletion = false
+            ghost.add(out, forKey: "run")
+            CATransaction.commit()
+        }
+    }
+
+    private var solidColor: NSColor {
+        (window?.looksActive ?? true) ? title.textColor ?? .labelColor : NSColor.labelColor.ink(.faint)
+    }
+
+    /// Puts the line under the title's words where they are now.
+    private func placeLine() {
+        guard let row = content else { return }
+        let frame = title.convert(title.bounds, to: row)
+        let words = min(title.attributedStringValue.size().width, frame.width)
+        let y = frame.minY + title.lastBaselineOffsetFromBottom + (title.font?.descender ?? -3) - 0.5
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: frame.minX + 2, y: y))
+        path.addLine(to: CGPoint(x: frame.minX + 2 + max(0, words - 4), y: y))
+        let color = lineShown == .solid ? solidColor : NSColor.labelColor.ink(.other)
+        CATransaction.still {
+            line.isHidden = lineShown == .none
+            line.frame = row.bounds
+            line.path = path
+            effectiveAppearance.performAsCurrentDrawingAppearance { line.strokeColor = color.cgColor }
+            let dot = SidebarCell.underlineWidth
+            line.lineDashPattern = lineShown == .dotted ? [dot, dot] as [NSNumber] : nil
+        }
     }
 
     private func fadeContent(to alpha: CGFloat) {
@@ -260,23 +338,6 @@ final class TabButton: NSControl, NSDraggingSource {
             ctx.duration = Motion.duration(Motion.fast)
             content.animator().alphaValue = alpha
         }
-    }
-
-    /// The tab glows the way its pane does (GroupView's ring): orange and breathing while its agent asks, red when it
-    /// failed unseen, and a faint glow in the text's colour when it finished unseen. A glow plus its edge line make it
-    /// read as part of the pane.
-    private var glow: NSColor? {
-        switch item?.badge?.status {
-        case .waiting?: .systemOrange
-        case .error? where item?.badge?.unread == true: .systemRed
-        case .done? where item?.badge?.unread == true: .labelColor
-        default: item?.run
-        }
-    }
-    /// Shows light along the inside of the capsule, like the pane's ring at a tab's size. Nothing outside the capsule
-    /// is tinted, and the selected fill under the light stays as it is.
-    private func showGlow() {
-        edgeGlow.show(glow, breathing: item?.badge?.status == .waiting, faint: item?.badge?.status == .done)
     }
 
     private var doneUnread: Bool { item?.badge?.status == .done && item?.badge?.unread == true }
@@ -325,7 +386,10 @@ final class TabButton: NSControl, NSDraggingSource {
     override func layout() {
         super.layout()
         if #available(macOS 26, *) { layer?.cornerRadius = bounds.height / 2 }
-        edgeGlow.radius = layer?.cornerRadius ?? Metrics.radiusSM   // the glow follows the capsule
+        placeLine()
+        if let words = title.layer, let shimmer = words.mask {   // the shimmer was laid over the title's old size
+            CATransaction.still { shimmer.frame = words.bounds }
+        }
     }
     override func mouseEntered(with event: NSEvent) {
         // A peeking sidebar or inspector lies over the tabs in the same window, and the tab's tracking area still

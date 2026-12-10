@@ -17,8 +17,8 @@ final class InspectorController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError() }
     let selector = CapsuleStack()
-    /// The view the row's constraints place: the glass around `selector` on macOS 26, or `selector` itself before that.
-    private lazy var bar: NSView = Self.glass(around: selector)
+    /// The view the row's constraints place: the row itself, bare on the window's grey.
+    private var bar: NSView { selector }
     var buttons: [NSButton] = []
     private var counts: [CountBadge] = []   // one per button
     let more = PanelIcon("chevron.right.2", String(localized: "More Panels"))
@@ -50,7 +50,7 @@ final class InspectorController: NSViewController {
     override func loadView() {
         let root = InspectorView()
         root.rowMenu = { [weak self] in self?.rowMenu($0) }
-        // The row is a segmented capsule like macOS 26's scope bars, with the shown panel's icon on a soft fill.
+        // The row is bare icons on the grey over the panel's card, as the sidebar's strip sits over its card.
         let pad = Metrics.iconGap
         selector.spacing = pad
         selector.edgeInsets = NSEdgeInsets(top: pad, left: pad, bottom: pad, right: pad)
@@ -66,9 +66,19 @@ final class InspectorController: NSViewController {
         let sep = NSBox()
         sep.boxType = .separator
         rowSep.boxType = .separator
-        for part in [bar, sep, rowSep, panelTitle, host] as [NSView] {
+        // The panel sits on a card like the sidebar's, in the terminal's background, set in from the window's edges.
+        let card = SidebarCard()
+        for part in [bar, sep, rowSep, panelTitle, card] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
+        }
+        host.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(host)
+        track(owner: self) { [app] in
+            Values(SidebarInk.of(app), app.themes.look)
+        } changed: { [app] _ in
+            card.ink = SidebarInk.of(app)
+            card.look = app.themes.look
         }
         // Like the sidebar, the inspector runs the window's full height. Its top band, as tall as the title bar, holds
         // the panel's name and, in the corner, the window's inspector toggle. The inspector's rows start under the
@@ -97,12 +107,12 @@ final class InspectorController: NSViewController {
         }
         let across = [
             bar.heightAnchor.constraint(equalToConstant: Metrics.segmentCapsule),
-            host.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+            host.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Card.gap)
         ]
         top =
             across + [
                 band[0],
-                host.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+                host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
                 host.topAnchor.constraint(equalTo: sep.bottomAnchor)
             ]
         bottom =
@@ -115,9 +125,9 @@ final class InspectorController: NSViewController {
             bar.widthAnchor.constraint(equalToConstant: Metrics.segment.width + 2 * Metrics.iconGap),
             bar.topAnchor.constraint(equalTo: under.topAnchor, constant: Metrics.insetTrailing),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.insetTrailing),
-            host.trailingAnchor.constraint(equalTo: bar.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: bar.leadingAnchor, constant: -Card.gap),
             host.topAnchor.constraint(equalTo: under.topAnchor),
-            host.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+            host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap)
         ]
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: Metrics.insetTrailing),
@@ -131,6 +141,10 @@ final class InspectorController: NSViewController {
             rowSep.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             rowSep.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             host.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            card.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            card.topAnchor.constraint(equalTo: host.topAnchor),
+            card.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             root.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
         ])
         empty.place(in: root, under: sep)
@@ -196,8 +210,9 @@ final class InspectorController: NSViewController {
         let want = align[side] == nil ? "center" : side
         if !column { align[want]?.isActive = true }
         selector.orientation = column ? .vertical : .horizontal
-        rowSep.isHidden = position != "bottom"
-        sep.isHidden = position == "bottom" || column
+        // The card's edge parts the panel from the icons, wherever they are, so the lines only hold places.
+        rowSep.isHidden = true
+        sep.isHidden = true
     }
 
     private func rebuild() {

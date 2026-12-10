@@ -470,16 +470,16 @@ extension OneAtATime {
 }
 
 /// A remote's branch is one the list of remote branches names, and its label has a cloud; a local branch with a slash
-/// in its name is still this Mac's, in the colour of the branches you can work on.
+/// in its name is still this Mac's. Only the branch you're on is drawn stronger.
 @MainActor @Test func aRemoteBranchIsToldByTheRemotesNotByItsSlash() {
     let remotes: Set = ["origin/main", "origin/dependabot/x-net"]
-    let cases: [(ref: String, remote: Bool, color: NSColor)] = [
-        ("wfix5/all", false, .emphasis), ("origin/dependabot/x-net", true, .secondaryLabelColor),
-        ("main", false, .emphasis), ("tag: v1", false, .secondaryLabelColor)
+    let cases: [(ref: String, remote: Bool, strong: Bool)] = [
+        ("wfix5/all", false, false), ("origin/dependabot/x-net", true, false), ("main", false, false),
+        ("tag: v1", false, false), ("HEAD -> main", false, true)
     ]
     for row in cases {
         let label = CommitCell.labels([row.ref], remotes: remotes).first
-        #expect(label?.remote == row.remote && label?.color == row.color, "\(row.ref)")
+        #expect(label?.remote == row.remote && label?.strong == row.strong, "\(row.ref)")
     }
 }
 

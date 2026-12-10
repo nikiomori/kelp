@@ -3,19 +3,19 @@ import Core
 import UniformTypeIdentifiers
 
 /// The icon beside a file or folder name (in Files, Source Control, tabs, Quick Open), from the theme picked in
-/// Settings › Appearance. The themes are Colorful, System (Finder's icons), or a VS Code icon theme that an extension
-/// adds. Colorful, the default, tints symbols by kind, because they match the rest of Kelp's symbols and stay readable
-/// on a light theme, where Finder's pale paper icons didn't.
+/// Settings › Appearance. The themes are Plain, Colorful, System (Finder's icons), or a VS Code icon theme that an
+/// extension adds. Plain, the default, is one grey page for every file, as the sidebar's open files have, because colour
+/// in Kelp says a state and the name's extension already says the language. Colorful tints symbols by kind.
 @MainActor
 package struct FileIcon {
     let app: AppModel
-    static let system = "default", colorful = "kelp.colorful"
+    static let system = "default", colorful = "kelp.colorful", plain = "kelp.plain"
     /// What an unset `workbench.iconTheme` means.
-    static let standard = colorful
+    static let standard = plain
 
     /// The choices for `workbench.iconTheme`.
     var themes: [(id: String, label: String)] {
-        [(Self.colorful, "Colorful"), (Self.system, "System")] + app.extensions.all.iconThemes.map { ($0.id, $0.label) }
+        [(Self.plain, "Plain"), (Self.colorful, "Colorful"), (Self.system, "System")] + app.extensions.all.iconThemes.map { ($0.id, $0.label) }
     }
 
     /// A value that changes with the pick and with installed extensions. Views showing icons reload when it changes.
@@ -25,11 +25,18 @@ package struct FileIcon {
 
     package func image(_ name: String, folder: Bool = false, expanded: Bool = false) -> NSImage {
         switch app.settings[SettingKeys.iconTheme] {
+        case Self.plain: Self.plainIcon(folder: folder)
         case Self.system: Self.systemIcon(name, folder: folder)
         case Self.colorful: ColorfulIcons.image(name, folder: folder)
         case let id:
             contributed(id)?.image(name, folder: folder, expanded: expanded) ?? Self.systemIcon(name, folder: folder)
         }
+    }
+
+    /// A page for a file, a folder for a folder, in grey whatever the view tints.
+    private static func plainIcon(folder: Bool) -> NSImage {
+        let image = NSImage.symbol(folder ? "folder" : "doc")
+        return image.withSymbolConfiguration(.init(paletteColors: [.secondaryLabelColor])) ?? image
     }
 
     private static var systemIcons: [String: NSImage] = [:]

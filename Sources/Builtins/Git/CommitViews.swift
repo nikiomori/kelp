@@ -242,7 +242,7 @@ final class CommitCell: NSTableCellView, Hoverable {
             return badge
         }
         if out.count > 1 {
-            let more = Badge(RefLabel(text: "+\(out.count - 1)", color: .secondaryLabelColor))
+            let more = Badge(RefLabel(text: "+\(out.count - 1)"))
             more.toolTip = out.dropFirst().map(\.text).joined(separator: "\n")
             views.append(more)
         }
@@ -251,8 +251,7 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// Local branches and tags (HEAD's branch first), and the remote branches `remotes` names, with a cloud before
     /// them. A branch with a slash is told by that list, not by the slash, which drew "wfix5/all" as a remote's. A
-    /// remote ref shows only when there is no local branch of that name. The branches in `emphasis` are drawn
-    /// stronger, because with Graphite the accent's grey was the remote's and "main" read as "origin/main".
+    /// remote ref shows only when there is no local branch of that name; its cloud tells it from a local "main".
     static func labels(_ refs: [String], remotes: Set<String>) -> [RefLabel] {
         var out: [RefLabel] = []
         let locals = Set(
@@ -262,18 +261,17 @@ final class CommitCell: NSTableCellView, Hoverable {
             })
         for ref in refs where !ref.hasSuffix("/HEAD") {   // origin/HEAD only repeats origin/main
             if ref.hasPrefix("HEAD -> ") {
-                out.insert(RefLabel(text: String(ref.dropFirst(8)), color: .emphasis, strong: true), at: 0)
+                out.insert(RefLabel(text: String(ref.dropFirst(8)), strong: true), at: 0)
             } else if ref == "HEAD" {
-                out.insert(RefLabel(text: "HEAD", color: .emphasis, strong: true), at: 0)
+                out.insert(RefLabel(text: "HEAD", strong: true), at: 0)
             } else if ref.hasPrefix("tag: ") {
-                // orange is for what waits for you
-                out.append(RefLabel(text: String(ref.dropFirst(5)), color: .secondaryLabelColor))
+                out.append(RefLabel(text: String(ref.dropFirst(5))))
             } else if remotes.contains(ref) {
                 if !locals.contains(String(ref.drop { $0 != "/" }.dropFirst())) {
-                    out.append(RefLabel(text: ref, color: .secondaryLabelColor, remote: true))
+                    out.append(RefLabel(text: ref, remote: true))
                 }
             } else {
-                out.append(RefLabel(text: ref, color: .emphasis))
+                out.append(RefLabel(text: ref))
             }
         }
         return out
