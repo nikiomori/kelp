@@ -36,7 +36,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     /// This Mac's readings, read while the heading is in a window.
     private var here = ThisMacLoad()
     private var hereStats: HostStats?
-    private var reading: Task<Void, Never>?
+    private var reading: Task<Void, any Error>?
     /// The same round button as a project's fold (`PointerButton.slot`).
     private lazy var fold = PointerButton.slot { [weak self] in self?.row.fold() }
     /// Whether the fold showed folded, so a change turns it as a project's does.
@@ -112,9 +112,9 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         guard host.isEmpty, window != nil else { return }
         reading = Task { [weak self] in
             var wait = Duration.seconds(1)
-            while !Task.isCancelled {
-                try? await Task.sleep(for: wait)
-                guard !Task.isCancelled, let header = self else { return }
+            while true {
+                try await Task.sleep(for: wait)   // throws once cancelled: the heading left the window
+                guard let header = self else { return }
                 header.hereStats = header.here.read()
                 header.update()
                 wait = .seconds(10)

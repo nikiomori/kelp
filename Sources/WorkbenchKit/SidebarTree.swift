@@ -9,8 +9,9 @@ import Foundation
 /// on rows of their own. What needs you is in the line over the list (`Inbox`).
 public struct SidebarItem: Equatable, Sendable {
     /// `host` is a machine's heading, with its projects after it. They aren't under it, because they keep their place
-    /// in the outline. Once any project is on a server, every machine has one: this Mac's is `host("")`,
-    /// over its projects, the older ones, the parked chats and No Project, then each server's over its own. `parked` is the heading over agents put out of the way, which are its children.
+    /// in the outline. Once any project is on a server, every machine has one: this Mac's is `host("")`, over its
+    /// projects, the older ones, the parked chats and No Project, then each server's over its own. `parked` is the
+    /// heading over agents put out of the way, which are its children.
     /// `files` is the row that folds a screen's open files (by the screen's id), and `file` one of them (the screen's
     /// id, the tab's URI). `older` is the row near the end of the list that folds the projects not opened lately
     /// (`SidebarTree.recent`): it holds their ids, and when it's open they follow it as rows of their own.
@@ -184,8 +185,8 @@ public struct SidebarTree {
     private func host(_ item: SidebarItem) -> String? {
         if case .project(let id) = item.kind { hosts[id] } else { nil }
     }
-    /// A machine's heading over its rows, or the heading alone while it's folded, holding its chats (`hidden`) for their
-    /// logos; nothing for a machine with no rows.
+    /// A machine's heading over its rows, or the heading alone while it's folded, holding its chats (`hidden`) for
+    /// their logos; nothing for a machine with no rows.
     private func section(_ host: String, _ rows: [SidebarItem]) -> [SidebarItem] {
         guard !rows.isEmpty else { return [] }
         var heading = SidebarItem(kind: .host(host))

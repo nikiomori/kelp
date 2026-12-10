@@ -60,9 +60,13 @@ struct ThisMacLoad {
 
     private static func disk() -> (Int?, Int?) {
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
-        guard let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
-            let total = values.volumeTotalCapacity, let free = values.volumeAvailableCapacityForImportantUsage
-        else { return (nil, nil) }
-        return (total - Int(free), total)
+        do {
+            let values = try URL(fileURLWithPath: "/").resourceValues(forKeys: keys)
+            guard let total = values.volumeTotalCapacity, let free = values.volumeAvailableCapacityForImportantUsage
+            else { return (nil, nil) }
+            return (total - Int(free), total)
+        } catch {
+            return (nil, nil)   // no reading of the disk: the heading leaves it out
+        }
     }
 }

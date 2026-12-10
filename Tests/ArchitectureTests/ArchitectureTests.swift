@@ -259,7 +259,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: the files on a pasteboard (`NSPasteboard.fileURLs`), which the built-ins' drops and pastes each read by hand.
     // +2: a panel that shows a path among its rows on request (`RevealsPath`, `Workbench.reveal(_:inPanel:)`), so a
     // folder ⌘-clicked in an agent's terminal shows in Files.
-    #expect(declared == 469, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a machine's heading shows the logos of the chats it folds (`ServerRow.held`, at `AgentFace.side`), as a
+    // folded project's row does.
+    #expect(declared == 471, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -563,6 +565,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "an empty group's row shows its sand run out for a moment before the group goes"
         ),
         "KelpKit/Shell/ClosedGroups.swift": (1, "a closed group is removed once its minute for Undo and ⇧⌘T is over"),
+        "Builtins/Servers/ServerHeader.swift": (
+            1, "this Mac's heading reads its own CPU, memory and disk every 10 s while it shows: no daemon says them"
+        ),
         "Builtins/Browser/BrowserRecording.swift": (
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),

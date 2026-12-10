@@ -41,9 +41,9 @@ extension SidebarController {
         return rest(node) + pad.top + pad.bottom
     }
     /// A row's own height, without the room its card's ends take: one line, two for an agent that asks and for a
-    /// machine whose readings show under its name, and next to nothing for a row that is arriving or under a fold. Its pill and
-    /// its name stand in this, hung from the card's top. It is asked of the row itself: a list of heights by row number
-    /// names another row once a project above folds, and the name then stood 6 pt off its pill.
+    /// machine whose readings show under its name, and next to nothing for a row that is arriving or under a fold. Its
+    /// pill and its name stand in this, hung from the card's top. It is asked of the row itself: a list of heights by
+    /// row number names another row once a project above folds, and the name then stood 6 pt off its pill.
     func rest(_ node: Node) -> CGFloat {
         if underFold(node) || arriving.contains(node.key) { return 0.01 }
         if case .host(let host) = node.kind { return TextSize.of(rowBase + (isUp(host) ? 16 : 0)) }   // the readings
