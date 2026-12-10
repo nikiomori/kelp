@@ -173,13 +173,15 @@ extension OneAtATime {
         #expect(Bar.status([]).fittingSize.height > bar.fittingSize.height)
     }
 
-    /// A badge is the section's count a size smaller, in the label's colour; past 99 any count reads "99+".
+    /// A count is grey digits with no capsule under them: a section's the quieter grey, a badge's a size smaller and a
+    /// step darker. Past 99 any count reads "99+".
     @Test func countsReadAlikeInEveryCapsule() throws {
         let section = CountCapsule(), badge = CountCapsule(.badge)
         for capsule in [section, badge] { capsule.text = "3" }
         #expect(badge.fittingSize.height < section.fittingSize.height)
         func digits(_ capsule: CountCapsule) -> NSColor? { (capsule.subviews.first as? NSTextField)?.textColor }
-        #expect(digits(section) == .secondaryLabelColor && digits(badge) == .labelColor)
+        #expect(digits(section) == .tertiaryLabelColor && digits(badge) == .secondaryLabelColor)
+        #expect(section.layer?.backgroundColor == nil && badge.layer?.backgroundColor == nil)
         for (count, text) in [(0, "0"), (99, "99"), (100, "99+"), (1500, "99+")] {
             #expect(CountCapsule.text(count) == text)
         }

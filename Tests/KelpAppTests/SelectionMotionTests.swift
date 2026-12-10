@@ -85,8 +85,8 @@ import Testing
     #expect(fill?.animation(forKey: "strokeEnd")?.duration == Motion.base)
 }
 
-/// A pane's capsule (its agent and "+" buttons) keeps its round ends: nothing chosen, no pill, its layer left alone.
-@MainActor @Test func aCapsuleWithNothingChosenKeepsItsRoundEnds() {
+/// A pane's buttons (its agent and "+") stand bare: with nothing chosen there is no plate and no line under one.
+@MainActor @Test func aCapsuleWithNothingChosenDrawsNothingUnderItsButtons() {
     let parent = NSView(), capsule = CapsuleStack()
     parent.wantsLayer = true
     let window = onScreen(capsule, in: parent)
@@ -97,7 +97,7 @@ import Testing
     window.display()   // its layer comes from the parent's, as in a pane
     capsule.needsLayout = true
     capsule.layoutSubtreeIfNeeded()
-    #expect(capsule.layer?.cornerRadius == 13)
+    #expect(capsule.layer?.backgroundColor == nil)
     #expect(capsule.layer?.sublayers?.contains { $0.superlayer === capsule.layer && $0.delegate == nil } != true)
 }
 
