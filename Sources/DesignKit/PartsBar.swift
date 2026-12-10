@@ -14,11 +14,14 @@ public struct PartsBar: View {
     }
     public static let height: CGFloat = 8
     let parts: [Part], total: Double, end: Part?
+    /// A bar under other words (the agent card's context): `Metrics.meter` thick, the free rest a plain track.
+    let quiet: Bool
 
-    public init(_ parts: [Part], total: Double, end: Part? = nil) {
+    public init(_ parts: [Part], total: Double, end: Part? = nil, quiet: Bool = false) {
         self.parts = parts
         self.total = total
         self.end = end
+        self.quiet = quiet
     }
 
     public var body: some View {
@@ -28,11 +31,11 @@ public struct PartsBar: View {
             let width = { (part: Part) in max(1, room * min(1, part.value / max(1, total))) }
             HStack(spacing: 1) {
                 ForEach(parts) { p in Rectangle().fill(p.color).frame(width: width(p)) }
-                Hatch()
+                if quiet { Rectangle().fill(Color(nsColor: .fillRest)) } else { Hatch() }
                 if let end { Rectangle().fill(end.color).frame(width: width(end)) }
             }
         }
-        .frame(height: Self.height)
+        .frame(height: quiet ? Metrics.meter : Self.height)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusXS))
         .animation(.easeOut(duration: Motion.duration(Motion.base)), value: parts)
     }

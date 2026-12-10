@@ -148,7 +148,8 @@ extension OneAtATime {
             }
             return tall
         }
-        let line = NSLayoutManager().defaultLineHeight(for: .ui(TextSize.row))
+        // What the agent says is the card's one line at size.
+        let line = NSLayoutManager().defaultLineHeight(for: .ui(TextSize.heading))
         let short = try height(.waiting, "Where should the cache live?"), asked = try height(.waiting, question)
         #expect(asked - short > 10 * line && asked - short < 12 * line)   // 12 lines, not all 30
         let shortFailure = try height(.error, "Rate limit"), failed = try height(.error, question)

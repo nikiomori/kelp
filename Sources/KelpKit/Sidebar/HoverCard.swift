@@ -109,6 +109,8 @@ final class CardModel {
     let folder: String?
     var changes: LineStats? { folder.flatMap { app.latest(GitEvent.self, $0)?.stats } }
     var turn: String?
+    /// How many files the agent's last turn changed; `turn` says it in words.
+    var turnFiles: Int?
     var context: SessionContextWindow.Usage?
     var parts: SessionContextParts.Parts?
     var pages: [ServedPage] = []
@@ -226,6 +228,7 @@ final class CardModel {
                 let files = lastTurn.files
                 let add = files.reduce(0) { $0 + $1.added }, del = files.reduce(0) { $0 + $1.removed }
                 let took = shortSpan(lastTurn.seconds, smallest: .second)
+                turnFiles = files.count
                 turn =
                     files.isEmpty
                     ? String(localized: "Last turn changed no files · \(took)")
