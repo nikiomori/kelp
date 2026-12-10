@@ -170,6 +170,11 @@ extension AppDelegate {
             }
         }
 
+        /// Whether `window` is a card: Kelp's own (`KelpCard`, a popover to VoiceOver) or the system's popover.
+        private static func isCard(_ window: NSWindow) -> Bool {
+            window.accessibilityRole() == .popover || window.className.contains("Popover")
+        }
+
         /// Takes the picture, prints as text what the picture can't show (sheets, alerts, popovers, panes, web
         /// content), and then quits.
         private func snap(_ env: [String: String], to path: String) {
@@ -182,7 +187,7 @@ extension AppDelegate {
                 env["KELP_SNAPSHOT_WINDOW"] == "settings"
                 ? SettingsWindow.window
                 : want == "popover"
-                    ? NSApp.windows.last { $0.isVisible && $0.className.contains("Popover") }
+                    ? NSApp.windows.last { $0.isVisible && Self.isCard($0) }
                     : NSApp.windows.filter(\.isVisible).last { want != nil && $0.title.hasPrefix(want ?? "") }
             guard let window = picked ?? main.window,
                 let root = window.contentView?.superview ?? window.contentView
@@ -234,7 +239,8 @@ extension AppDelegate {
                 print("ALERT", alert.className, labels(in: alert))
                 Self.snap(alert, to: path.replacingOccurrences(of: ".png", with: "-alert.png"))
             }
-            for pop in NSApp.windows where pop.isVisible && pop.className.contains("Popover") {
+            for pop in NSApp.windows where pop.isVisible && Self.isCard(pop) {
+                print("CARD", pop.frame)
                 Self.snap(pop, to: path.replacingOccurrences(of: ".png", with: "-popover.png"))
             }
             // In another language, list the menu items still in English (not in Localizable.xcstrings yet).

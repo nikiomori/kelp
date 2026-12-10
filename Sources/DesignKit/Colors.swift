@@ -3,6 +3,7 @@ import SwiftUI
 import os
 
 private let chosenAccent = OSAllocatedUnfairLock<NSColor?>(initialState: nil)
+private let chosenGround = OSAllocatedUnfairLock<NSColor?>(initialState: nil)
 
 extension NSColor {
     /// 0xRRGGBB in sRGB.
@@ -74,6 +75,14 @@ extension NSColor {
     /// accent, which nothing can change.
     public static let themeAccent = NSColor(name: nil) { _ in chosenAccent.withLock { $0 } ?? .controlAccentColor }
     public static func setThemeAccent(_ color: NSColor?) { chosenAccent.withLock { $0 = color } }
+
+    /// What the cards Kelp opens stand on (`KelpCard`): the window's own ground, the theme's where it has one. A
+    /// see-through ground is left out: a card is opaque.
+    public static let cardGround = NSColor(name: nil) { _ in chosenGround.withLock { $0 } ?? .windowBackgroundColor }
+    public static func setCardGround(_ color: NSColor?) {
+        let opaque = color.flatMap { $0.usingColorSpace(.sRGB) }.map { $0.alphaComponent >= 1 } ?? false
+        chosenGround.withLock { $0 = opaque ? color : nil }
+    }
 
     /// The grey fills behind a control or a row: at rest (a field, a chip), under the pointer, and chosen. They
     /// are black in light appearances and white in dark. `labelColor.withAlphaComponent` is fixed to the appearance it

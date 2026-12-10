@@ -5,7 +5,7 @@ import AppKit
 /// away.
 @MainActor
 public final class HoverPopover {
-    public let popover = NSPopover()
+    public let popover: NSPopover = KelpCard()
     /// What the owner lets go of when the card goes, whoever closed it.
     public var onClose: () -> Void = {}
     private var pending: Task<Void, Never>?
