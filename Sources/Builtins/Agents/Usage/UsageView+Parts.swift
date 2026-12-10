@@ -43,65 +43,23 @@ extension UsageView {
         let others: Bool
         /// Shows or hides a limit's bar in the foot, or the agent on its last bar.
         let toggle: (Line) -> Void
-        /// Each limit gets its own bar, so the one that's running out shows at a glance.
+        /// Each limit gets its own bar, so the one that's running out shows at a glance. The percentages are the one
+        /// thing at size; the agent's name and when the numbers were read are a caption over them, and what every
+        /// limit shares (when they reset, what the tick means) is one grey line under them.
         var body: some View {
-            VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    Text(row.fullName).font(.ui(TextSize.heading, weight: .semibold))   // a popover's headline
-                    if let at = row.readAt {
-                        Text(
-                            row.stale
-                                ? String(localized: "Read \(shortAgo(at)) ago; not since, so these may be out of date.")
-                                : Date().timeIntervalSince(at) < 60
-                                    ? String(localized: "Read just now") : String(localized: "Read \(shortAgo(at)) ago")
-                        )
+            VStack(alignment: .leading, spacing: Metrics.gapWide + Metrics.lineGap * 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                    Text(row.fullName).font(.ui(TextSize.body, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: Metrics.gapWide)
+                    if let read = Self.read(row) {
                         // Grey even when old: the dimmed row and its "~" say that already.
-                        .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(read).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                ForEach(row.lines, id: \.label) { line in
-                    VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                        HStack {
-                            Text(line.label).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(UsageView.percent(line.used)).monospacedDigit().fontWeight(.semibold).foregroundStyle(
-                                UsageView.textTint(line.used))
-                            eye(line)
-                        }
-                        let even = pace ? line.pace() : nil
-                        Bar(used: line.used, pace: even)
-                        // One line with the reset time at the left and the tick's value at the right, because as one
-                        // sentence it wrapped.
-                        if line.resets != nil || even != nil {
-                            HStack {
-                                if let resets = line.resets { Text("Resets \(resets)").lineLimit(1) }
-                                Spacer(minLength: Metrics.gapWide)
-                                if let even {
-                                    Text("Even pace \(UsageView.percent(even))").fixedSize().monospacedDigit()
-                                }
-                            }
-                            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                        }
-                        if !row.stale,
-                            let eta = forecast.warning(
-                                LimitForecast.key(row.id, line.kind), resetAt: line.resetAt, window: line.window)
-                        {
-                            Text("At this pace it’s full in \(LimitForecast.duration(eta)), before it resets.").font(
-                                .ui(TextSize.caption)
-                            ).foregroundStyle(Color.textOrange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else if !row.stale,
-                            LimitForecast.unusedNearReset(
-                                percent: line.used * 100, resetAt: line.resetAt, window: line.window)
-                        {
-                            Text("Over half left; what isn’t used by the reset is lost.").font(.ui(TextSize.caption))
-                                .foregroundStyle(
-                                    .secondary
-                                )
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                let shared = Self.sharedReset(row.lines)
+                ForEach(row.lines, id: \.label) { line in limit(line, shared: shared != nil) }
+                if let foot = Self.foot(row.lines, pace: pace) {
+                    Text(foot).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .font(.ui(TextSize.row))
@@ -109,9 +67,76 @@ extension UsageView {
             .padding(Metrics.inset)
         }
 
-        /// The eye that shows or hides the limit's bar in the sidebar's foot, on the chosen grey while shown. On the
-        /// agent's last bar it hides the agent, as the foot's menu does; on the last agent's it can't (Hide Plan Limits
-        /// hides the foot).
+        /// A limit: its name and its percentage at size, the bar with its tick, then what only it has to say.
+        private func limit(_ line: Line, shared: Bool) -> some View {
+            VStack(alignment: .leading, spacing: Metrics.gap) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                    Text(line.label).font(.ui(TextSize.body))
+                    Spacer()
+                    Text(UsageView.percent(line.used)).font(.ui(TextSize.heading)).monospacedDigit()
+                        .foregroundStyle(row.stale ? .secondary : UsageView.textTint(line.used))
+                    eye(line)
+                }
+                Bar(used: line.used, pace: pace ? line.pace() : nil)
+                if !shared, let resets = line.resets {
+                    Text("Resets \(resets)").foregroundStyle(.secondary).lineLimit(1)
+                }
+                if !row.stale,
+                    let eta = forecast.warning(
+                        LimitForecast.key(row.id, line.kind), resetAt: line.resetAt, window: line.window)
+                {
+                    Text("At this pace it’s full in \(LimitForecast.duration(eta)), before it resets.")
+                        .foregroundStyle(Color.textOrange).fixedSize(horizontal: false, vertical: true)
+                } else if !row.stale,
+                    LimitForecast.unusedNearReset(percent: line.used * 100, resetAt: line.resetAt, window: line.window)
+                {
+                    Text("Over half left; what isn’t used by the reset is lost.").foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+
+        /// "read 2m ago", "read just now", or, past half an hour, "read 3h ago · may be out of date".
+        static func read(_ row: Row, now: Date = Date()) -> String? {
+            guard let at = row.readAt else { return nil }
+            let read =
+                now.timeIntervalSince(at) < 60
+                ? String(localized: "read just now") : String(localized: "read \(shortAgo(at)) ago")
+            return row.stale ? read + " · " + String(localized: "may be out of date") : read
+        }
+
+        /// The reset time every limit has, when they all have the same one.
+        static func sharedReset(_ lines: [Line]) -> String? {
+            let resets = lines.map(\.resets)
+            guard let first = resets.first ?? nil, resets.allSatisfy({ $0 == first }) else { return nil }
+            return first
+        }
+
+        /// What the limits share, said once: "Both reset Tue 5:00 AM · the tick is an even pace, 33%". A reset they
+        /// don't share is under each bar; a pace they don't share is only the tick.
+        static func foot(_ lines: [Line], pace: Bool, now: Date = Date()) -> String? {
+            var parts: [String] = []
+            if let reset = sharedReset(lines) {
+                parts.append(
+                    lines.count == 1
+                        ? String(localized: "Resets \(reset)")
+                        : lines.count == 2
+                            ? String(localized: "Both reset \(reset)") : String(localized: "All reset \(reset)"))
+            }
+            let evens = pace ? lines.compactMap { $0.pace(now: now) }.map(UsageView.percent) : []
+            if let even = evens.first {
+                parts.append(
+                    Set(evens).count == 1 && evens.count == lines.count
+                        ? String(localized: "the tick is an even pace, \(even)")
+                        : String(localized: "the tick is an even pace"))
+            }
+            guard let line = parts.first.map({ _ in parts.joined(separator: " · ") }) else { return nil }
+            return line.prefix(1).uppercased() + line.dropFirst()
+        }
+
+        /// The eye that shows or hides the limit's bar in the sidebar's foot: crossed out while it's hidden, with no
+        /// plate. On the agent's last bar it hides the agent, as the foot's menu does; on the last agent's it can't
+        /// (Hide Plan Limits hides the foot).
         private func eye(_ line: Line) -> some View {
             let on = bars.contains(line.kind)
             let last = on && bars.count == 1 && !others
@@ -119,11 +144,12 @@ extension UsageView {
             return Button {
                 toggle(line)
             } label: {
-                Image(systemName: "eye")
+                Image(systemName: on ? "eye" : "eye.slash").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
             }
-            .buttonStyle(IconButtonStyle(verb, isOn: on))
+            .buttonStyle(PointerButtonStyle())
+            .help(verb)
+            .accessibilityLabel(verb)
             .disabled(last)   // dimmed when it can't act
-            .padding(.vertical, -4)   // the row keeps the text's height
         }
     }
 }
