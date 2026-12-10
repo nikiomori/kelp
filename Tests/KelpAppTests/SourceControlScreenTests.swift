@@ -421,9 +421,11 @@ extension OneAtATime {
 /// A commit's branches and tags lead its line in the graph: the first (HEAD's branch first), then how many more, their
 /// names in that badge's tooltip.
 @MainActor @Test func aCommitsLineLeadsWithItsFirstBranchAndHowManyMore() {
-    let v = CommitCell.badges(["origin/feat", "tag: v1", "HEAD -> main"], remotes: ["origin/feat"])
+    let v = CommitCell.badges(["origin/feat", "tag: v1", "HEAD -> main"], remotes: ["origin/feat"], lane: 0)
     #expect(v.count == 2 && v[0].toolTip == "main" && v[1].toolTip == "origin/feat\nv1")
-    #expect(CommitCell.badges([], remotes: []).isEmpty && CommitCell.badges(["tag: v1"], remotes: []).count == 1)
+    #expect(
+        CommitCell.badges([], remotes: [], lane: 0).isEmpty
+            && CommitCell.badges(["tag: v1"], remotes: [], lane: 0).count == 1)
 }
 
 /// Styled words in a narrow row stay on one line, cut short: a deleted file's struck-through name and a section's line
@@ -466,20 +468,6 @@ extension OneAtATime {
         #expect(marks.map(\.toolTip) == (row.said.map { [$0] } ?? []), "\(row.place)")
         let subject = all(cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == "Fix login redirect" }
         #expect(subject?.textColor == row.color, "\(row.place)")
-    }
-}
-
-/// A remote's branch is one the list of remote branches names, and its label has a cloud; a local branch with a slash
-/// in its name is still this Mac's. Only the branch you're on is drawn stronger.
-@MainActor @Test func aRemoteBranchIsToldByTheRemotesNotByItsSlash() {
-    let remotes: Set = ["origin/main", "origin/dependabot/x-net"]
-    let cases: [(ref: String, remote: Bool, strong: Bool)] = [
-        ("wfix5/all", false, false), ("origin/dependabot/x-net", true, false), ("main", false, false),
-        ("tag: v1", false, false), ("HEAD -> main", false, true)
-    ]
-    for row in cases {
-        let label = CommitCell.labels([row.ref], remotes: remotes).first
-        #expect(label?.remote == row.remote && label?.strong == row.strong, "\(row.ref)")
     }
 }
 

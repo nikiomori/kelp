@@ -63,6 +63,10 @@ open class PointerButton: NSButton {
     /// A button with no plate at all, as the sidebar's rows have none: under the pointer only its tint changes
     /// (`tints`), and held it dips.
     public var bare = false { didSet { showFill() } }
+    /// Draws the words with a dotted line under them, in the button's tint: a grey word that does something on a
+    /// click (a commit's hash, which copies). With `tints` and `bare` it brightens under the pointer, no plate.
+    public var dotted = false { didSet { showFill() } }
+    override public var title: String { didSet { if dotted { showFill() } } }
 
     override public init(frame: NSRect) {
         super.init(frame: frame)
@@ -201,6 +205,14 @@ open class PointerButton: NSButton {
             return
         }
         if let tints { contentTintColor = hovering || pressed ? tints.hover : tints.rest }
+        if dotted {
+            attributedTitle = NSAttributedString(
+                string: title,
+                attributes: [
+                    .font: font ?? .ui(TextSize.body), .foregroundColor: contentTintColor ?? .labelColor,
+                    .underlineStyle: NSUnderlineStyle.single.union(.patternDot).rawValue
+                ])
+        }
         guard !bare else { return fadeBackground(to: nil) }
         let rest = restFill ?? (onPlate ? .fillSelected : nil)
         fadeBackground(
