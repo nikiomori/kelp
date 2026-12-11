@@ -96,12 +96,12 @@ extension AppOfItsOwn {
         try #require(try await waitFor { panel.outline.numberOfRows == 2 })
         let list = try #require(panel.outline.enclosingScrollView?.superview)
         var countsAtHide: (rows: Int, children: Int)?
+        let recordCounts: @MainActor () -> Void = {
+            let children = panel.outlineView(panel.outline, numberOfChildrenOfItem: nil)
+            countsAtHide = (panel.outline.numberOfRows, children)
+        }
         let observation = list.observe(\.isHidden, options: [.new]) { _, change in
-            guard change.newValue == true else { return }
-            MainActor.assumeIsolated {
-                let children = panel.outlineView(panel.outline, numberOfChildrenOfItem: nil)
-                countsAtHide = (panel.outline.numberOfRows, children)
-            }
+            if change.newValue == true { MainActor.assumeIsolated(recordCounts) }
         }
         defer { observation.invalidate() }
 
