@@ -43,6 +43,7 @@ final class OwnWindow: NSWindowController, NSWindowDelegate {
                 Self.frame(Self.size, screens: screens, avoiding: main?.screen?.visibleFrame), display: false)
         }
         made.setFrameAutosaveName(name)   // Limit: a closed group's saved frame stays in the defaults
+        made.keepOnScreen()   // saved on a larger display
         track(owner: self) {
             app.themes.look
         } changed: { [weak self] look in

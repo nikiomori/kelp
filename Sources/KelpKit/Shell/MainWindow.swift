@@ -136,8 +136,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             bar.context.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: 12).withPriority(700),
             // With the projects bar on, who needs you rides in the sidebar's part of the title bar: after the traffic
             // lights, which ride on the sidebar too, and a gap short of its toggle. It goes with the sidebar when the
-            // sidebar goes. With the bar off, the sidebar's own place for it, beside Add Project, wins (`placeBar`).
-            sidebar.summary.centerYAnchor.constraint(equalTo: bar.centerYAnchor).withPriority(800),
+            // sidebar goes. With the bar off, the sidebar's own place for it, beside Add Project, wins (`placeBar`):
+            // under the window's own size (500), which the two places fighting grew by 44 pt at the bottom.
+            sidebar.summary.centerYAnchor.constraint(equalTo: bar.centerYAnchor).withPriority(490),
             sidebar.summary.leadingAnchor.constraint(equalTo: sidebar.view.leadingAnchor, constant: lights + 12)
                 .withPriority(700),
             sidebar.summary.trailingAnchor.constraint(equalTo: sidebarToggle.leadingAnchor, constant: -Metrics.gap)
@@ -160,6 +161,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         created.setFrameAutosaveName("main")
         created.delegate = self
         if created.frame.origin == .zero { created.center() }
+        created.keepOnScreen()   // saved on a larger display
         track(owner: self) {
             app.worktree(app.workbench.mainWorkspaceId)
         } changed: { [weak self] _ in
