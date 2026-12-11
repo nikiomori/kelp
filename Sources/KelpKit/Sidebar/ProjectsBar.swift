@@ -206,7 +206,10 @@ extension SidebarController {
             add.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             summary.trailingAnchor.constraint(equalTo: card.trailingAnchor)
         ]
-        let apply = { [app, summary] in
+        // The summary keeps this, so it holds the summary weakly: it goes with the sidebar, and stops placing views
+        // that are no longer in one.
+        let apply = { [app, weak summary] in
+            guard let summary, add.superview != nil else { return }
             let shown = app.settings[SettingKeys.projectsBar], words = !shown && summary.isEmpty
             NSLayoutConstraint.deactivate(on + off + counting + named)
             // With the bar on, the counts ride in the title bar (`MainWindowController`) and the button is hidden.

@@ -161,4 +161,19 @@ extension OneAtATime {
         #expect(add.title.isEmpty)
         #expect(now.plus.minX > now.list.midX && now.counts.maxX <= now.plus.minX + 0.5)
     }
+
+    /// A sidebar that is gone takes its counts with it: a chat that comes later doesn't reach them, which once placed
+    /// Add Project against views no longer in a window and stopped the app.
+    @Test func theCountsGoWithTheirSidebar() async throws {
+        weak var gone: AgentSummary?
+        let app = try autoreleasepool {
+            let (vc, _, window) = try makeSidebar(repos: [repos[0]], worktrees: [screens[0]], sessions: [])
+            gone = vc.summary
+            return withExtendedLifetime(window) { vc.app }
+        }
+        await mainActorTurns()
+        #expect(gone == nil)
+        app.sessions = [chat]
+        await mainActorTurns()
+    }
 }
