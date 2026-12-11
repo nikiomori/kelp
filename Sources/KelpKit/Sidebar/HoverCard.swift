@@ -25,6 +25,7 @@ final class HoverCard {
         card.onClose = { [weak self] in
             self?.shown?.stop()
             self?.shownKind = nil
+            self?.drop()
         }
         // The rows' pointer events stop when the window loses focus, so the event that would close the card may never
         // come. A card left open costs a tenth of a core for as long as it stays, because SwiftUI lays it out over and
@@ -44,8 +45,18 @@ final class HoverCard {
     func hover(_ kind: SidebarItem.Kind?, rect: NSRect, in view: NSView) {
         guard kind != shownKind || !card.isShown else { return }
         guard let kind else {
+            drop()
             card.closeSoon(unlessInside: true)
             return
+        }
+        // The card reads what it shows while the pointer rests, so it opens whole: parts read after it opened came in
+        // between its lines and pushed the rest down.
+        if pending?.kind != kind {
+            drop()
+            pending = CardModel(kind, app: app, placed: !underTabs).map { model in
+                model.load()
+                return (kind, model)
+            }
         }
         card.open { [weak self, weak view] in
             if let view { self?.show(kind, rect: rect, in: view) }
@@ -60,9 +71,20 @@ final class HoverCard {
         if kind != shownKind || !card.isShown { show(kind, rect: rect, in: view) }
     }
 
+    /// The card read ahead for the row the pointer rests on, until it shows.
+    private var pending: (kind: SidebarItem.Kind, model: CardModel)?
+    private func drop() {
+        pending?.model.stop()
+        pending = nil
+    }
+
     private func show(_ kind: SidebarItem.Kind, rect: NSRect, in view: NSView) {
+        let read = pending?.kind == kind ? pending?.model : nil
+        if read == nil { drop() }
+        pending = nil
         // Events come only while the window is key.
-        guard view.window != nil, let model = CardModel(kind, app: app, placed: !underTabs) else {
+        guard view.window != nil, let model = read ?? CardModel(kind, app: app, placed: !underTabs) else {
+            read?.stop()
             close()
             return
         }
@@ -74,7 +96,8 @@ final class HoverCard {
         let host = NSHostingController(rootView: CardView(model: model))
         host.sizingOptions = .preferredContentSize   // else the popover is placed at a pre-layout size and grows down from its top, off the row
         card.show(host, relativeTo: rect, of: view, edge: underTabs ? .minY : .maxX)
-        model.load()
+        if read == nil { model.load() }   // a click opens the card at once; its parts come in after
+        model.shows()
     }
 }
 
@@ -207,7 +230,6 @@ final class CardModel {
             let git = Watched(.git, in: app)
             git.key = folder
             watches.append(git)
-            app.extensions.all.ci?.carded(folder)
         }
         Task {
             if let repo {
@@ -245,9 +267,18 @@ final class CardModel {
         if parts == nil, let agent = agents.first { parts = await app.quiet(SessionContextParts(id: agent.id)) ?? nil }
     }
 
+    /// Keeps the card's PR fresh while it is up. Only the card up does, so one read ahead doesn't take it from it.
+    func shows() {
+        guard let folder else { return }
+        app.extensions.all.ci?.carded(folder)
+        carded = true
+    }
+    @ObservationIgnored private var carded = false
+
     func stop() {
         watches = []
-        if folder != nil { app.extensions.all.ci?.carded(nil) }
+        if carded { app.extensions.all.ci?.carded(nil) }
+        carded = false
     }
 
     /// Types `text` into the agent and sends it, as a reply from the banner does. When the agent refuses it (a
