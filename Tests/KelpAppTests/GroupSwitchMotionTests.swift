@@ -114,7 +114,14 @@ extension OneAtATime {
         defer { rig.done() }
         #expect(rig.areas == ["a"])
         let card = try #require(rig.card), panel = rig.main.inspector.panel
-        #expect(try await waitFor(5) { !panel.isHiddenOrHasHiddenAncestor })   // the inspector follows Alpha
+        let shown = try await waitFor(5) { !panel.isHiddenOrHasHiddenAncestor }   // the inspector follows Alpha
+        let right = rig.main.right
+        #expect(
+            shown,
+            """
+            window \(String(describing: rig.main.window?.frame)), screen \(String(describing: NSScreen.main?.visibleFrame)), \
+            column collapsed \(right.item.isCollapsed), auto-hide \(right.autoHide), in \(String(describing: panel.superview))
+            """)
         let before = CACurrentMediaTime()
         rig.app.workbench.show(workspace: "b")
         let after = CACurrentMediaTime()
