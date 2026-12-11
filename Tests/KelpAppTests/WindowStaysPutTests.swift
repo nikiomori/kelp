@@ -10,7 +10,7 @@ import WorkbenchKit
 
 /// What someone does in the main window, each a row. None of it changes the window's frame: a layout that couldn't fit
 /// grew the window past the screen instead (44 pt down with the sidebar put away, a pane's width to the right for each
-/// browser pane opened beside the others).
+/// browser pane opened beside the others, the start page's column with the inspector opened in a narrow window).
 enum WindowMove: String, CaseIterable, Sendable {
     case sidebarAwayAndBack, sidebarAwayWithProjectsBar, inspectorAwayAndBack, focusModeAndPeeks, everyInspectorPanel
     case browserPanesBeside, browserPanesBelow, filePanesBeside, manyTabs
@@ -65,6 +65,12 @@ extension OneAtATime {
     func theMainWindowKeepsItsFrame(_ move: WindowMove, size: NSSize) async throws {
         Motion.pinned = true
         defer { Motion.pinned = nil }
+        // The window saves its frame, the split its columns and the inspector its state: each test starts from none,
+        // and leaves the next one what it found (kept at 960 pt, the next test's window is narrow).
+        let kept = ["NSWindow Frame main", "inspector.collapsed", "NSSplitView Subview Frames main.split"]
+            .map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        defer { for (key, value) in kept { UserDefaults.standard.set(value, forKey: key) } }
+        for (key, _) in kept { UserDefaults.standard.removeObject(forKey: key) }
         let rig = try await AppRig(files: ["a.txt": "a\n", "b.md": "# b\n"])
         defer { rig.done() }
         rig.app.extensions.reload()   // the browser's and the files' tabs
@@ -81,9 +87,9 @@ extension OneAtATime {
         window.setFrame(frame, display: false)
         main.showWorkspace(rig.workspace.id)
         let step = {
-            try await Task.sleep(for: .milliseconds(100))   // what each step sets off on the next turns
+            for _ in 0..<20 { await Task.yield() }   // what each step sets off on the next turns
             window.layoutIfNeeded()
-            #expect(window.frame == frame, "\(move)")
+            #expect(window.frame == frame, "\(move) \(window.frame)")
         }
         try await step()
         try await move.run(main, rig, step: step)

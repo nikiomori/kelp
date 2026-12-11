@@ -12,6 +12,19 @@ extension NSWindow {
     }
 
     /// `frame` within `visible`: no larger than it, its top kept where it can be, then moved in from any edge.
+    /// A display unplugged or set to a smaller resolution leaves windows larger than the one they land on: each is
+    /// fitted again, for as long as the observer returned is held.
+    static func keptOnScreen() -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {   // queue: .main
+                for window in NSApp.windows where window.isVisible && window.styleMask.contains(.resizable) {
+                    window.keepOnScreen()
+                }
+            }
+        }
+    }
     static func fitted(_ frame: NSRect, in visible: NSRect) -> NSRect {
         let width = min(frame.width, visible.width), height = min(frame.height, visible.height)
         let x = min(max(frame.minX, visible.minX), visible.maxX - width)

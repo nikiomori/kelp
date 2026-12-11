@@ -128,7 +128,9 @@ final class StartView: NSView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         page.addSubview(stack)
         let width = stack.widthAnchor.constraint(equalToConstant: Self.column)
-        width.priority = .defaultHigh
+        // Narrower in a narrow editor area, under the window's own size: at 750, the inspector opened beside an empty
+        // workspace widened the window by its column.
+        width.priority = .windowSizeStayPut - 10
         top = stack.topAnchor.constraint(equalTo: page.topAnchor, constant: Self.apart)   // placed in `layout`
         NSLayoutConstraint.activate([
             page.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
