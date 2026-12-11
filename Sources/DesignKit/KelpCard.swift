@@ -95,14 +95,17 @@ open class KelpCard: NSPopover {
     private func install() {
         guard let panel, let controller = contentViewController else { return }
         let view = controller.view
+        let asked = controller.preferredContentSize
+        if asked != .zero { size = asked } else if size == .zero { size = view.fittingSize }
         if view.superview !== panel.ground {
+            // The card takes its size first: content put in a card not sized yet is laid out at none, its middle on
+            // the card's top edge, and shows there for a frame before it drops into place.
+            place()
             panel.ground.subviews.forEach { $0.removeFromSuperview() }
             view.frame = panel.ground.bounds
             view.autoresizingMask = [.width, .height]
             panel.ground.addSubview(view)
         }
-        let asked = controller.preferredContentSize
-        if asked != .zero { size = asked } else if size == .zero { size = view.fittingSize }
         sizing = controller.observe(\.preferredContentSize, options: [.new]) { [weak self] _, change in
             // KVO calls this on the thread that set the size, which is the main one for a view controller's.
             MainActor.assumeIsolated {

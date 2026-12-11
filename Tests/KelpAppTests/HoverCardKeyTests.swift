@@ -84,3 +84,26 @@ func aCardMovesToTheNextRowAtItsOwnSize(_ content: CardContent) async throws {
     // Its top in line with the new row's.
     #expect(abs(moved.maxY - window.convertToScreen(list.convert(row, to: nil)).maxY) < 1)
 }
+
+/// A card's content goes in at the card's size: it went in at none and was laid out there, its middle on the card's top
+/// edge, and showed there for a frame before it dropped into place.
+@MainActor @Test(arguments: CardContent.allCases)
+func aCardsContentNeverStandsAtNoSize(_ content: CardContent) throws {
+    let window = NSWindow(
+        contentRect: NSRect(x: 100, y: 100, width: 300, height: 400), styleMask: [.borderless], backing: .buffered,
+        defer: false)
+    window.isReleasedWhenClosed = false
+    let list = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+    window.contentView = list
+    window.orderFront(nil)
+    let card = HoverPopover(), shown = content.make(height: 150)
+    defer {
+        card.close()
+        window.close()
+    }
+    var sizes: [NSSize] = []
+    let watch = shown.view.observe(\.frame) { view, _ in MainActor.assumeIsolated { sizes.append(view.frame.size) } }   // set on the main thread
+    card.show(shown, relativeTo: NSRect(x: 0, y: 300, width: 300, height: 24), of: list, edge: .maxX)
+    watch.invalidate()
+    #expect(sizes.allSatisfy { $0 == NSSize(width: 200, height: 150) })
+}
