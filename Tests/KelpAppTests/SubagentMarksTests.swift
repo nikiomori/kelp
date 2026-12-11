@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import TestSupport
 import Testing
 import WorkbenchKit
 
@@ -78,6 +79,29 @@ private typealias Marks = (pips: [ChildrenBadge.Pip], count: Int?)
     #expect(card.shownKind == .project(rig.project.id))
     card.close()
     #expect(card.shownKind == nil)
+}
+
+/// A row's card reads what it shows while the pointer rests on the row, and opens with what it read: parts read once it
+/// was up came in between its lines and pushed the rest down. The pointer moving on stops the reading.
+@MainActor @Test func aRowsCardReadsWhileThePointerRests() async throws {
+    let rig = try await AppRig()
+    defer { rig.done() }
+    let vc = NSViewController()
+    vc.view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+    rig.show(vc, 200, 200)
+    let card = HoverCard(app: rig.app), row = NSRect(x: 0, y: 0, width: 200, height: 24)
+    let git = WatchStart(.git, rig.app.gitKey(rig.workspace.id)), before = rig.app.watching[git] ?? 0
+    card.hover(.workspace(rig.workspace.id), rect: row, in: vc.view)
+    #expect(card.shownKind == nil)
+    #expect(rig.app.watching[git] == before + 1)
+    card.hover(.workspace(rig.workspace.id), rect: row, in: vc.view)   // the pointer moving on the same row
+    #expect(try await waitFor { card.shownKind == .workspace(rig.workspace.id) })
+    #expect(rig.app.watching[git] == before + 1)   // the card up is the one read
+    card.close()
+    #expect((rig.app.watching[git] ?? 0) == before)
+    card.hover(.workspace(rig.workspace.id), rect: row, in: vc.view)
+    card.hover(nil, rect: .zero, in: vc.view)
+    #expect((rig.app.watching[git] ?? 0) == before)
 }
 
 /// The dots say in words how many are at work and how many finished, while they show.
