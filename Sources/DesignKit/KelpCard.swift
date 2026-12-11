@@ -17,12 +17,14 @@ open class KelpCard: NSPopover {
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var sizing: NSKeyValueObservation?
+    private var grown: NSObjectProtocol?
 
     override open var isShown: Bool { panel != nil }
 
     override open var contentSize: NSSize {
         get { size }
         set {
+            guard newValue != size else { return }
             size = newValue
             place()
         }
@@ -73,6 +75,8 @@ open class KelpCard: NSPopover {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         sizing = nil
+        grown.map(NotificationCenter.default.removeObserver)
+        grown = nil
         let parent = card.parent
         let wasKey = card.isKeyWindow
         parent?.removeChildWindow(card)
@@ -103,8 +107,8 @@ open class KelpCard: NSPopover {
             place()
             panel.ground.subviews.forEach { $0.removeFromSuperview() }
             view.frame = panel.ground.bounds
-            view.autoresizingMask = [.width, .height]
-            panel.ground.addSubview(view)
+            panel.ground.hold(view)
+            follow(view)
         }
         sizing = controller.observe(\.preferredContentSize, options: [.new]) { [weak self] _, change in
             // KVO calls this on the thread that set the size, which is the main one for a view controller's.
@@ -115,11 +119,41 @@ open class KelpCard: NSPopover {
         }
     }
 
+    /// Follows the size the content takes as it changes, which is how a SwiftUI card asks for one: its
+    /// `preferredContentSize` changes without telling its observers.
+    private func follow(_ view: NSView) {
+        grown.map(NotificationCenter.default.removeObserver)
+        view.postsFrameChangedNotifications = true
+        grown = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: view, queue: nil
+        ) { [weak self, weak view] _ in
+            // Posted on the main thread, in the middle of a layout: the card moves once it is over.
+            MainActor.assumeIsolated {
+                Task { @MainActor in
+                    guard let self, let view, let panel = self.panel, view.superview === panel.ground else { return }
+                    // A content stretched to the card asks for nothing.
+                    if view.frame.size != panel.ground.bounds.size { self.contentSize = view.frame.size }
+                }
+            }
+        }
+    }
+
+    /// Sizes and places the card. Once it is up, an `animates` card grows or shrinks to a new size, as the system's
+    /// popover does: its content is at the new size already, held to the card's top, and the card's edge moves.
     private func place() {
         guard let panel else { return }
         let screen = NSScreen.screens.first { $0.frame.intersects(anchor) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? anchor.insetBy(dx: -10_000, dy: -10_000)
-        panel.setFrame(Self.frame(size, at: anchor, side, in: visible), display: true)
+        let frame = Self.frame(size, at: anchor, side, in: visible)
+        guard animates, !Motion.reduced, panel.isVisible, panel.frame.size != frame.size else {
+            panel.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = Motion.base
+            $0.timingFunction = Motion.soft
+            panel.animator().setFrame(frame, display: true)
+        }
     }
 
     /// Closes a card at a click outside it, in Kelp or another app, and when Kelp goes to the back; any card when the
@@ -247,6 +281,27 @@ final class CardGround: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
+
+    /// Holds a card's content to its top and leading edges. Content of a size of its own keeps it, and the card follows
+    /// (`KelpCard.follow`); content without one is stretched to the card. Below the window's own priority, so content
+    /// that grows no longer resizes the window under the card's placing.
+    func hold(_ view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        let stretch = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue - 1)
+        let bottom = view.bottomAnchor.constraint(equalTo: bottomAnchor)
+        let trailing = view.trailingAnchor.constraint(equalTo: trailingAnchor)
+        bottom.priority = stretch
+        trailing.priority = stretch
+        for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            view.setContentHuggingPriority(.windowSizeStayPut, for: axis)
+        }
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: topAnchor), view.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bottom,
+            trailing
+        ])
+    }
     /// The colours, in the card's appearance (AppKit draws a layer in it; the first time is before it has a window).
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
