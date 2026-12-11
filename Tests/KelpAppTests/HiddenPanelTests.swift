@@ -78,6 +78,43 @@ extension AppOfItsOwn {
         #expect(said.contains("git remote add origin <url>") && !said.contains("Try Again"))
     }
 
+    /// Hiding the list and closing its history strip can lay out rows from before the refresh.
+    @Test func aShrinkingCIOutlineKeepsItsRowsUntilReload() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let panel = CIRunsController(app: rig.app), key = rig.app.gitKey(rig.workspace.id)
+        rig.show(panel, 320, 700)
+        func refresh(_ ids: [Int]) {
+            let runs = ids.map {
+                CIRuns.Run(
+                    id: $0, title: "Run \($0)", workflow: "CI", status: "completed", conclusion: "success",
+                    event: "push", url: "", createdAt: "")
+            }
+            rig.app.land(CIEvent(worktree: key, result: .init(branch: "main", runs: runs, workflows: [])))
+        }
+        refresh([3, 2])
+        try #require(try await waitFor { panel.outline.numberOfRows == 2 })
+        let list = try #require(panel.outline.enclosingScrollView?.superview)
+        var countsAtHide: (rows: Int, children: Int)?
+        let observation = list.observe(\.isHidden, options: [.new]) { _, change in
+            guard change.newValue == true else { return }
+            MainActor.assumeIsolated {
+                let children = panel.outlineView(panel.outline, numberOfChildrenOfItem: nil)
+                countsAtHide = (panel.outline.numberOfRows, children)
+            }
+        }
+        defer { observation.invalidate() }
+
+        refresh([])
+        try #require(try await waitFor { panel.outline.numberOfRows == 0 })
+        let counts = try #require(countsAtHide)
+        #expect(counts.rows == counts.children)
+        refresh([4])
+        try #require(try await waitFor { panel.outline.numberOfRows == 1 })
+        let row = try #require(cell(panel.outline, 0))
+        #expect(shown(row).contains("Run 4"))
+    }
+
     @Test func artifactsOutOfTheWindowRebuildWhenBack() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
