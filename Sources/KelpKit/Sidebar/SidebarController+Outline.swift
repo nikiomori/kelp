@@ -41,12 +41,15 @@ extension SidebarController {
         return rest(node) + pad.top + pad.bottom
     }
     /// A row's own height, without the room its card's ends take: one line, two for an agent that asks and for a
-    /// machine whose readings show under its name, and next to nothing for a row that is arriving or under a fold. Its
+    /// machine whose readings show under its name (hung from the row's top, with no room over the name: the list's own
+    /// inset above gives it), and next to nothing for a row that is arriving or under a fold. Its
     /// pill and its name stand in this, hung from the card's top. It is asked of the row itself: a list of heights by
     /// row number names another row once a project above folds, and the name then stood 6 pt off its pill.
     func rest(_ node: Node) -> CGFloat {
         if underFold(node) || arriving.contains(node.key) { return 0.01 }
-        if case .host(let host) = node.kind { return TextSize.of(rowBase + (isUp(host) ? 16 : 0)) }   // the readings
+        if case .host(let host) = node.kind {   // the readings' line, and no room over the name
+            return isUp(host) ? TextSize.of(rowBase / 2 + 24) : TextSize.of(rowBase)
+        }
         return TextSize.of(rowBase + (hasAsk(node) ? 16 : 0))
     }
     /// The row height from Settings › Appearance › Row height. Match System reads macOS's Sidebar icon size (small,
@@ -88,7 +91,7 @@ extension SidebarController {
     func pads(_ node: Node) -> (top: CGFloat, bottom: CGFloat) {
         let root = root(of: node), pad = SidebarRowView.pad
         let index = roots.firstIndex { $0 === root } ?? 0
-        if case .host = root.kind { return (index == 0 ? Metrics.gap : SidebarRowView.ruled, 0) }
+        if case .host = root.kind { return (index == 0 ? 0 : SidebarRowView.ruled, 0) }   // the first: the list's inset
         if cardInset(root) == nil, case .project = root.kind {
             let opens = { (root: Node) in self.lastRow(root) !== root }
             let gap = index == 0 ? Metrics.gap : opens(root) || opens(roots[index - 1]) ? SidebarRowView.step : 0
@@ -148,6 +151,9 @@ extension SidebarController {
         rowView.cardInset = node.flatMap(cardInset)
         rowView.rule = node.map(ruled) ?? false
         rowView.content = node.map(rest) ?? 0
+        // A machine's heading never closes up, and its name stands so near the top that the "+" under the pointer
+        // reaches past it.
+        if case .host? = node?.kind, !arriving.contains(node?.key ?? "") { rowView.clipsToBounds = false }
     }
     /// The cards follow rows that open, close or move, and a project's last row changes height with them. Inside an
     /// animation group, the cards move with the group. Outside one, they move the way the outline moves rows by itself

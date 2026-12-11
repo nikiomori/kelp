@@ -173,6 +173,8 @@ extension SidebarController {
     /// Puts the bar at the top of the list's card while it's turned on (`SettingKeys.projectsBar`), level with the
     /// inspector's panel headers. Off, the card starts under Add Project, which sits above the projects it adds to,
     /// where people look for it: under the traffic lights, level with the tab strips and the inspector's panel icons.
+    /// With nothing to count in that row, Add Project says its name from the row's start, where the counts begin, so
+    /// the row isn't one button at the end of an empty band.
     func placeBar(_ bar: ProjectsBar, in root: NSView, card: NSView, scroll: NSView) {
         let add = NSButton.titlebar(
             "folder.badge.plus", String(localized: "Add Project"),
@@ -183,7 +185,7 @@ extension SidebarController {
         root.addSubview(add)
         addTrailing = add.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.gap - gutter)
         let addY = add.centerYAnchor.constraint(equalTo: root.topAnchor)
-        NSLayoutConstraint.activate([addY, addTrailing])
+        addY.isActive = true
         track(owner: self) { [app] in
             TabStrip.height(app.settings)
         } changed: { band in
@@ -197,16 +199,29 @@ extension SidebarController {
         let off = [
             card.topAnchor.constraint(equalTo: add.bottomAnchor), scroll.topAnchor.constraint(equalTo: card.topAnchor),
             summary.centerYAnchor.constraint(equalTo: add.centerYAnchor),
-            summary.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            summary.trailingAnchor.constraint(equalTo: add.leadingAnchor)
+            summary.leadingAnchor.constraint(equalTo: card.leadingAnchor)
         ]
-        track(owner: self) { [app] in
-            app.settings[SettingKeys.projectsBar]
-        } changed: { shown in
-            NSLayoutConstraint.deactivate(shown ? off : on)
-            NSLayoutConstraint.activate(shown ? on : off)
+        let counting = [addTrailing, summary.trailingAnchor.constraint(equalTo: add.leadingAnchor)]
+        let named = [
+            add.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            summary.trailingAnchor.constraint(equalTo: card.trailingAnchor)
+        ]
+        let apply = { [app, summary] in
+            let shown = app.settings[SettingKeys.projectsBar], words = !shown && summary.isEmpty
+            NSLayoutConstraint.deactivate(on + off + counting + named)
+            // With the bar on, the counts ride in the title bar (`MainWindowController`) and the button is hidden.
+            NSLayoutConstraint.activate(shown ? on + [counting[0]] : off + (words ? named : counting))
             bar.isHidden = !shown
             add.isHidden = shown
+            add.title = words ? String(localized: "Add Project") : ""
+            add.font = .ui(TextSize.caption)   // the counts' words
+            add.contentTintColor = words ? .secondaryLabelColor : nil
+        }
+        summary.emptied = { _ in apply() }
+        track(owner: self) { [app] in
+            Values(app.settings[SettingKeys.projectsBar], app.themes.chromeText)
+        } changed: { _ in
+            apply()
         }
     }
 

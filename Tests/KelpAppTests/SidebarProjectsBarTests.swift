@@ -103,6 +103,7 @@ extension OneAtATime {
         _ = testHome
         let app = AppModel(builtins: Builtins.all)
         app.repos = [repos[0]]
+        (app.worktrees, app.sessions) = ([screens[0]], [chat])   // something to count
         app.settings.set(SettingKeys.projectsBar, on)
         defer { app.settings.set(SettingKeys.projectsBar, false) }
         let main = MainWindowController(app: app)
@@ -131,5 +132,33 @@ extension OneAtATime {
         #expect(counts.maxY < button.minY)   // under the title bar
         #expect(abs(counts.minX - list.minX) <= 0.5)
         #expect(counts.maxX <= plus.minX + 0.5)
+    }
+
+    /// With nothing to count, Add Project says its name from the row's start, where the counts begin, instead of
+    /// standing alone at the end of an empty row. Once a chat is counted, it is the icon at the row's end again, after
+    /// the counts.
+    @Test func anEmptyRowNamesAddProjectUntilAChatComes() async throws {
+        let (vc, _, window) = try makeSidebar(repos: [repos[0]], worktrees: [screens[0]], sessions: [])
+        defer { withExtendedLifetime(window) {} }
+        let add = try #require(
+            vc.view.allSubviews(of: NSButton.self).first {
+                $0.toolTip?.hasPrefix("Add a project") == true && !$0.isDescendant(of: vc.projectsBar)
+            })
+        let card = try #require(vc.listCard)
+        @MainActor func frames() -> (plus: NSRect, list: NSRect, counts: NSRect) {
+            vc.view.layoutSubtreeIfNeeded()
+            return (
+                add.convert(add.bounds, to: vc.view), card.convert(card.bounds, to: vc.view),
+                vc.summary.convert(vc.summary.bounds, to: vc.view)
+            )
+        }
+        var now = frames()
+        #expect(add.title == "Add Project")
+        #expect(abs(now.plus.minX - now.list.minX) <= 0.5)
+        vc.app.sessions = [chat]
+        await mainActorTurns()   // the counts follow the chats by themselves
+        now = frames()
+        #expect(add.title.isEmpty)
+        #expect(now.plus.minX > now.list.midX && now.counts.maxX <= now.plus.minX + 0.5)
     }
 }
