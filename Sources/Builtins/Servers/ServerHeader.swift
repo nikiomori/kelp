@@ -42,7 +42,9 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     /// Whether the fold showed folded, so a change turns it as a project's does.
     private var shownFolded: Bool?
     private(set) var hovering = false
-    private var nameLine = NSLayoutConstraint()
+    /// The name's line: in the middle, or with the readings under it, hung from the top (the outline gives the row
+    /// no room over the name then, `SidebarController.rest`).
+    private var nameMiddle = NSLayoutConstraint(), nameTop = NSLayoutConstraint()
 
     init(host: String, app: AppModel, row: ServerRow) {
         self.host = host
@@ -68,8 +70,8 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             ])
         }
         let row = NSStackView(views: [slot, title, word, faces, add])
-        // With the readings under it, the name's line stands half a line up (`update`).
-        nameLine = row.centerYAnchor.constraint(equalTo: centerYAnchor)
+        nameMiddle = row.centerYAnchor.constraint(equalTo: centerYAnchor)
+        nameTop = row.centerYAnchor.constraint(equalTo: topAnchor)
         row.spacing = Metrics.gap
         row.detachesHiddenViews = true
         for view in [row, load] as [NSView] {
@@ -84,7 +86,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             // The same columns as a project's row (SidebarCell): the icon over the guide down to its projects.
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),   // the word ends on the edge
-            nameLine,
+            nameMiddle,
             load.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             load.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             load.topAnchor.constraint(equalTo: row.bottomAnchor, constant: Metrics.lineGap)
@@ -155,7 +157,9 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         load.attributedStringValue = Self.load(stats, font: font, color: color.ink(.faint))
         load.isHidden = !up || load.stringValue.isEmpty
         word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the readings say it then, with the rest
-        nameLine.constant = load.isHidden ? 0 : -TextSize.of(16) / 2   // the outline gives the row 16 more
+        nameTop.constant = TextSize.of(16) / 2
+        nameMiddle.isActive = load.isHidden
+        nameTop.isActive = !load.isHidden
         let folded = row.folded()
         showFaces(folded ? row.held() : [], app, color.ink(.dim), font)
         add.isHidden = !hovering

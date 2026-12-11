@@ -111,6 +111,7 @@ extension OneAtATime {
             let web = o.frameOfCell(atColumn: 0, row: try row("p:r4")).minX
             #expect(web == o.frameOfCell(atColumn: 0, row: try row("p:r2")).minX)
             #expect(vc.guides["h:kale"] == nil && vc.guides["h:"] == nil)
+            #expect(vc.pads(try #require(vc.node("h:"))).top == 0)   // the list's own inset is the room over it
             for (key, ruled) in [("h:", false), ("h:beet", true), ("h:kale", true), ("p:r4", false)] {
                 let view = o.rowView(atRow: try row(key), makeIfNecessary: true) as? SidebarRowView
                 #expect(view?.rule == ruled, "\(key)")
@@ -119,8 +120,9 @@ extension OneAtATime {
         }
     }
 
-    /// A connected server's heading has its readings on a second line, a line taller than the other rows; one that
-    /// isn't connected stays one line. Under the pointer its grey name comes up to full ink and its "+" shows.
+    /// A connected server's heading has its readings on a second line, its name hung from the row's top with no room
+    /// over it, so it grows by less than a line; one that isn't connected stays one line, its name in the middle. Under
+    /// the pointer its grey name comes up to full ink and its "+" shows whole, though it reaches past the row's top.
     @Test(arguments: [(true, false), (false, false), (true, true)])
     func aConnectedServerSaysItsReadingsUnderItsName(connected: Bool, pointer: Bool) async throws {
         let (vc, window) = try cardsSidebar("icon", coloured: false)
@@ -133,10 +135,23 @@ extension OneAtATime {
         (stats.cpu, stats.disk, stats.diskTotal) = (12, 93, 100)
         vc.app.land(HostEvent(stats: stats))
         await mainActorTurns()   // the sidebar follows the server by itself
-        #expect(o.rect(ofRow: head).height - before == (connected ? TextSize.of(16) : 0))
+        let grown = o.rect(ofRow: head).height - before
+        #expect(connected ? grown > 0 && grown < TextSize.of(16) : grown == 0)
         let heading = try #require(o.view(atColumn: 0, row: head, makeIfNecessary: true) as? ServerHeader)
         if pointer { heading.showHover(true) }
         heading.update()
+        heading.layoutSubtreeIfNeeded()
+        let name = heading.convert(heading.title.bounds, from: heading.title)
+        let line = heading.title.superview.map { heading.convert($0.bounds, from: $0) } ?? .zero
+        if connected {
+            #expect(abs(line.midY - (heading.bounds.maxY - TextSize.of(16) / 2)) <= 0.5)   // the name's line at the top
+            #expect(heading.convert(heading.load.bounds, from: heading.load).minY >= 0)
+        } else {
+            #expect(abs(name.midY - heading.bounds.midY) <= 1)
+        }
+        let rowView = try #require(o.rowView(atRow: head, makeIfNecessary: true))
+        let plus = rowView.convert(heading.add.bounds, from: heading.add)
+        #expect(!rowView.clipsToBounds || rowView.bounds.contains(plus))
         #expect(heading.load.isHidden == !connected)
         if connected { #expect(ServerHeader.spoken(heading.load.attributedStringValue) == "CPU 12%  Disk 93%") }
         #expect(heading.title.textColor == ink(pointer ? .full : .dim))

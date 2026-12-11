@@ -35,6 +35,8 @@ enum SummaryKind: CaseIterable {
 struct SummaryCounts {
     private var lists: [SummaryKind: [Session]] = [:]
     subscript(kind: SummaryKind) -> [Session] { lists[kind] ?? [] }
+    /// No chat in any count.
+    var isEmpty: Bool { lists.values.allSatisfy(\.isEmpty) }
 
     /// `done` holds the finished chats that wait to be read (`AttentionQueue`), so the count agrees with ⇧⌘U.
     init(chats: [Session], done: [Session]) {
