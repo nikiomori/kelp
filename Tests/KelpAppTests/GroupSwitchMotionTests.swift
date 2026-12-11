@@ -56,6 +56,8 @@ import WorkbenchKit
             self?.asked.append(rect)
             return stand
         }
+        // A size of its own, not the frame an earlier test saved: at the smallest one, the inspector steps aside.
+        main.window?.setFrame(NSRect(x: 0, y: 0, width: 1440, height: 900), display: false)
         main.left.item.isCollapsed = false   // whatever this Mac's tests left in the split's autosave
         main.right.item.isCollapsed = false
         main.window?.orderFrontRegardless()   // only a window on screen moves
