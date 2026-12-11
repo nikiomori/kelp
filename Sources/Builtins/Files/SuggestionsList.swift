@@ -73,7 +73,7 @@ struct SuggestionsList: View {
             HStack(spacing: Metrics.gap) {
                 switch suggestions.nextEditSetup {
                 case .starting:
-                    ProgressView().controlSize(.mini)
+                    SpinnerView(mini: true)
                     Text(String(localized: "Getting Sweep Next-Edit ready (1.5 GB the first time)…"))
                 case .needs:
                     Text(String(localized: "Needs llama.cpp"))

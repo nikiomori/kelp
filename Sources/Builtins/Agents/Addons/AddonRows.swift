@@ -123,8 +123,8 @@ struct AddonRows {
     }
 
     /// Returns the switch. While the daemon answers, the switch is held at the state asked for, dimmed, with the
-    /// system's small spinner beside it once the answer has taken a second (the turning ring is an agent's mark for
-    /// working). The spinner's room is kept from the flip, so the row doesn't move when it shows.
+    /// spinner beside it once the answer has taken a second. The spinner's room is kept from the flip, so the row
+    /// doesn't move when it shows.
     /// Limit: the answer rebuilds the row, so a spinner that has just come up isn't held its moment.
     private func toggle(_ key: String, on: Bool, name: String) -> NSView {
         let asked = pending[key]
@@ -133,7 +133,7 @@ struct AddonRows {
         control.toolTip = on ? String(localized: "On in this project") : String(localized: "Off in this project")
         guard asked != nil else { return control }
         control.isEnabled = false
-        let spinner = NSProgressIndicator.mini()   // a row's wait, inline
+        let spinner = Spinner.mini()   // a row's wait, inline
         spinner.isHidden = true
         whileSlow { [weak spinner] in
             spinner?.isHidden = false

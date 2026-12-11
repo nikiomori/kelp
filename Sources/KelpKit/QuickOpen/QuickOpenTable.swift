@@ -100,7 +100,7 @@ extension QuickOpen {
         }
         return true
     }
-    private func spin(_ spinner: NSProgressIndicator, _ on: Bool) {
+    private func spin(_ spinner: Spinner, _ on: Bool) {
         spinner.isHidden = !on
         if on { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
     }
@@ -143,7 +143,7 @@ extension QuickOpen {
         guard case .item(let it) = rows[row] else {
             guard case .heading(let group) = rows[row] else { return nil }
             // The symbols being read have a spinner beside their heading.
-            let spinner = NSProgressIndicator.mini()   // a row's wait, inline
+            let spinner = Spinner.mini()   // a row's wait, inline
             spin(spinner, group == Self.readingSymbols)
             let heading = SectionHeading(loc(group), trailing: [spinner])
             // At the rows' left edge, the palette's one edge.

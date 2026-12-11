@@ -40,7 +40,7 @@ final class SyncPopover: NSViewController {
         self.map { $0.publishes ? $0.publish() : $0.sync($0.primaryOps) }
     }
     lazy var commit = ClosureButton(title: String(localized: "Commit")) { [weak self] in self?.commitPressed() }
-    let busy = NSProgressIndicator.small(), note = NSTextField(wrappingLabelWithString: ""), status = NSStackView()
+    let busy = Spinner.small(), note = NSTextField(wrappingLabelWithString: ""), status = NSStackView()
     let outgoing = NSStackView(), incoming = NSStackView(), ci = NSStackView(), files = NSStackView()
     /// Says when the commits behind the counts couldn't be read, with Try Again, under the button.
     lazy var failure = FailureBar { [weak self] in

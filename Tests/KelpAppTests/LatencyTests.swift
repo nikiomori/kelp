@@ -45,7 +45,7 @@ extension OneAtATime {
         defer { usualWaits() }
         let button = IconButton(.symbol("arrow.clockwise"), tip: "Refresh") {}
         button.busyAtOnce = atOnce
-        func spinning() -> Bool { button.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } }
+        func spinning() -> Bool { button.subviews.contains { $0 is Spinner && !$0.isHidden } }
         button.busy = true
         #expect(spinning() == atOnce)
         let slow = atOnce || slowWork
@@ -128,7 +128,7 @@ extension OneAtATime {
         #expect(heading == QuickOpen.readingSymbols)
         func spinning(_ view: NSView?) -> Bool {
             guard let view else { return false }
-            return (view is NSProgressIndicator && !view.isHidden) || view.subviews.contains(where: spinning)
+            return (view is Spinner && !view.isHidden) || view.subviews.contains(where: spinning)
         }
         #expect(spinning(q.tableView(q.table, viewFor: nil, row: 0)))
         q.setRows([], grouped: false, heading: "No symbols")
@@ -155,6 +155,20 @@ func aReadingStepsSpinnerIsAStepMarksSize(_ status: String, _ conclusion: String
         return name.convert(name.bounds, to: cell).minX
     }
     let reading = CIRunLook.mark("reading", nil)
-    #expect(reading is NSProgressIndicator)
+    #expect(reading is Spinner)
     #expect(try nameStart(reading) == nameStart(CIRunLook.mark(status, conclusion)))
+}
+
+/// Push says it runs with the ring in its capsule alone: a glow is for what calls you. How it ended still lights the
+/// edge, green or red.
+@MainActor
+@Test(
+    arguments: [
+        (SplitPushButton.Work.running, nil), (.done, NSColor.systemGreen), (.failed, NSColor.systemRed), (.none, nil)
+    ] as [(SplitPushButton.Work, NSColor?)])
+func pushRunsWithoutAGlow(_ work: SplitPushButton.Work, _ glow: NSColor?) {
+    let button = SplitPushButton(title: "Push", arrowTip: "")
+    button.work = .running
+    button.work = work
+    #expect(button.glow.color == glow)
 }

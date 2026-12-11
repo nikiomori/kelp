@@ -130,8 +130,8 @@ public final class IconButton: PointerButton {
         }
     }
     private var idle: NSImage?
-    private lazy var spinner: NSProgressIndicator = {
-        let spinner = NSProgressIndicator.small()
+    private lazy var spinner: Spinner = {
+        let spinner = Spinner.small()
         spinner.translatesAutoresizingMaskIntoConstraints = false
         addSubview(spinner)
         NSLayoutConstraint.activate([

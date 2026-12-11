@@ -15,7 +15,7 @@ final class PublishSheet: NSObject, NSTextFieldDelegate {
         contentRect: NSRect(x: 0, y: 0, width: Metrics.sheetWidth, height: 10), styleMask: [.titled],
         backing: .buffered, defer: true)
     let name = NSTextField(), owner = NSPopUpButton(), taken = NSTextField(wrappingLabelWithString: "")
-    let note = NSTextField(wrappingLabelWithString: ""), spinner = NSProgressIndicator.small()
+    let note = NSTextField(wrappingLabelWithString: ""), spinner = Spinner.small()
     lazy var privately = radio(String(localized: "Private"))
     lazy var publicly = radio(String(localized: "Public"))
     private lazy var cancel = ClosureButton(title: String(localized: "Cancel")) { [weak self] in self?.close() }

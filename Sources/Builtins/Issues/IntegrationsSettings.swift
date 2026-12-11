@@ -223,7 +223,7 @@ private struct ConnectSheet: View {
             HStack(spacing: Metrics.gapWide) {
                 Spacer()
                 // The service is asked, which takes a moment or several: the spinner shows it is.
-                if busy { ProgressView().controlSize(.small).accessibilityLabel(Text("Connecting…")) }
+                if busy { SpinnerView().accessibilityLabel(Text("Connecting…")) }
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Connect") {
                     busy = true
