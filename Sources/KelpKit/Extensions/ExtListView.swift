@@ -111,9 +111,9 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
             icon.busyAtOnce = true   // `ExtActions` calls only once the run has taken a second
             return icon.busy = on
         }
-        let spinner = button.subviews.first { $0 is NSProgressIndicator } as? NSProgressIndicator
+        let spinner = button.subviews.first { $0 is Spinner } as? Spinner
         if on, spinner == nil {
-            let made = NSProgressIndicator.small()
+            let made = Spinner.small()
             made.translatesAutoresizingMaskIntoConstraints = false
             button.addSubview(made)
             NSLayoutConstraint.activate([

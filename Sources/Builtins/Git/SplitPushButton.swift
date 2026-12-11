@@ -13,10 +13,10 @@ final class SplitPushButton: NSButton {
     let arrow = PointerButton(frame: .zero)
     private let divider = NSView()
     private var keyWatch: ActiveWatch?
-    private let glow = EdgeGlow(radius: Metrics.radiusSM, spread: 4, strength: 0.7)
+    let glow = EdgeGlow(radius: Metrics.radiusSM, spread: 4, strength: 0.7)
     private let ring = StatusMark(.row)
-    /// What the button's action is doing. The state shows as light along the button's edge, as on a tab or a pane, and
-    /// the words on the button say which state it is. A ring turns in the capsule while the action runs.
+    /// What the button's action is doing. A ring turns in the capsule while the action runs; how it ended shows as
+    /// light along the button's edge, as on a tab or a pane, and the words on the button say which state it is.
     enum Work { case none, running, done, failed }
     var work = Work.none {
         didSet {
@@ -24,7 +24,7 @@ final class SplitPushButton: NSButton {
             ring.status = work == .running ? .working : nil
             switch work {
             case .none: glow.show(nil, breathing: false)
-            case .running: glow.show(.themeAccent, breathing: true)
+            case .running: glow.show(nil, breathing: false)   // the ring says it; a glow is for what calls you
             case .done: glow.show(.systemGreen, breathing: false)
             case .failed:
                 glow.show(.systemRed, breathing: false)

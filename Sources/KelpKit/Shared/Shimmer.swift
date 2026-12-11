@@ -28,6 +28,7 @@ extension NSTextField {
         pass.toValue = [1.17, 1.35, 1.53]
         pass.duration = period
         pass.repeatCount = .infinity
+        pass.beginTime = Motion.beat(period)   // so every working name's light crosses in step
         mask.add(pass, forKey: "shimmer")
     }
 }

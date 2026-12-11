@@ -11,7 +11,7 @@ final class CommitAgentPicker: NSViewController {
     private var selected: AgentManifest
     private var discovery: Task<Void, Never>?
     let writer = NSPopUpButton(), model = NSPopUpButton()
-    private let loading = NSProgressIndicator.small()
+    private let loading = Spinner.small()
     /// The pop-ups' column: wide enough for a provider-qualified model ID.
     private static let choiceWidth: CGFloat = 255
 

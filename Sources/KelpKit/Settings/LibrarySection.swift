@@ -178,7 +178,7 @@ struct LibrarySection: View {
         return Button {
             install(entry)
         } label: {
-            Text(title).opacity(busy ? 0 : 1).overlay { if busy { ProgressView().controlSize(.small) } }
+            Text(title).opacity(busy ? 0 : 1).overlay { if busy { SpinnerView() } }
         }
         .disabled(busy)
     }

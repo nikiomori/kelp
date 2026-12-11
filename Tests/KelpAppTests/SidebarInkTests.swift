@@ -95,6 +95,9 @@ extension OneAtATime {
             let band = { (name.title.layer?.mask as? CAGradientLayer)?.animation(forKey: "shimmer")?.duration }
             #expect(name.trailing.stringValue == shortSpan(7 * 60) && !name.trailing.isHidden)
             #expect(band() == Motion.quietShimmer)
+            let start = (name.title.layer?.mask as? CAGradientLayer)?.animation(forKey: "shimmer")?.beginTime ?? 1
+            // On the beat, with every other light.
+            #expect(start > 0 && abs(remainder(start, Motion.quietShimmer)) < 0.001)
             vc.app.sessions[0].quietSince = nil
             name.update()
             #expect(name.trailing.isHidden)

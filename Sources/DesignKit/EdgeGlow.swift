@@ -7,7 +7,7 @@ import AppKit
 @MainActor
 public final class EdgeGlow: NSView {
     private let frameLayer = CAShapeLayer()
-    private var color: NSColor?
+    private(set) var color: NSColor?
     private var breathing = false
     private var faint = false
     /// How strong the hairline is (the colour's alpha).
