@@ -56,8 +56,11 @@ import WorkbenchKit
             self?.asked.append(rect)
             return stand
         }
-        // A size of its own, not the frame an earlier test saved: at the smallest one, the inspector steps aside.
+        // A size of its own, not the frame an earlier test saved (at the smallest one, the inspector steps aside), fitted
+        // onto the display before the columns open: on a smaller one (CI's is 1024 pt), a fit after them would narrow
+        // the window, and the inspector would step aside.
         main.window?.setFrame(NSRect(x: 0, y: 0, width: 1440, height: 900), display: false)
+        main.window?.keepOnScreen()
         main.left.item.isCollapsed = false   // whatever this Mac's tests left in the split's autosave
         main.right.item.isCollapsed = false
         main.window?.orderFrontRegardless()   // only a window on screen moves
