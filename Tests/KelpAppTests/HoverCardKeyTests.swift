@@ -1,6 +1,7 @@
 import AppKit
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 /// A hover card copies its selected words on ⌘C (and stays) but closes on any other key: only ⌘C alone is a copy.
@@ -83,4 +84,115 @@ func aCardMovesToTheNextRowAtItsOwnSize(_ content: CardContent) async throws {
     #expect(card.popover.contentViewController?.view.window?.frame == moved)   // nothing grows or shrinks after
     // Its top in line with the new row's.
     #expect(abs(moved.maxY - window.convertToScreen(list.convert(row, to: nil)).maxY) < 1)
+}
+
+/// A card's content goes in at the card's size: it went in at none and was laid out there, its middle on the card's top
+/// edge, and showed there for a frame before it dropped into place.
+@MainActor @Test(arguments: CardContent.allCases)
+func aCardsContentNeverStandsAtNoSize(_ content: CardContent) throws {
+    let window = NSWindow(
+        contentRect: NSRect(x: 100, y: 100, width: 300, height: 400), styleMask: [.borderless], backing: .buffered,
+        defer: false)
+    window.isReleasedWhenClosed = false
+    let list = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+    window.contentView = list
+    window.orderFront(nil)
+    let card = HoverPopover(), shown = content.make(height: 150)
+    defer {
+        card.close()
+        window.close()
+    }
+    var sizes: [NSSize] = []
+    let watch = shown.view.observe(\.frame) { view, _ in MainActor.assumeIsolated { sizes.append(view.frame.size) } }   // set on the main thread
+    card.show(shown, relativeTo: NSRect(x: 0, y: 300, width: 300, height: 24), of: list, edge: .maxX)
+    watch.invalidate()
+    #expect(sizes.allSatisfy { $0 == NSSize(width: 200, height: 150) })
+}
+
+/// The height a test's SwiftUI card asks for, changed while the card is up.
+@MainActor @Observable private final class Tall {
+    var height: CGFloat
+    init(_ height: CGFloat) { self.height = height }
+}
+
+private struct TallView: View {
+    let tall: Tall
+    var body: some View { Color.clear.frame(width: 200, height: tall.height) }
+}
+
+extension CardContent {
+    /// Content `height` tall, and what makes it another height while it's in a card.
+    @MainActor func resizable(height: CGFloat) -> (NSViewController, (CGFloat) -> Void) {
+        switch self {
+        case .swiftUI:
+            let tall = Tall(height)
+            let host = NSHostingController(rootView: TallView(tall: tall))
+            host.sizingOptions = .preferredContentSize
+            return (host, { tall.height = $0 })
+        case .constraints:
+            let controller = make(height: height)
+            let constraint = controller.view.constraints.first { $0.firstAttribute == .height }
+            return (controller, { constraint?.constant = $0 })
+        }
+    }
+}
+
+/// `check`, with a hover card holding `content` beside a row, `y` up from the bottom of the screen's visible part.
+@MainActor private func cardBeside(
+    _ content: NSViewController, y: CGFloat, _ check: () async throws -> Void
+) async throws {
+    let visible = try #require(NSScreen.main?.visibleFrame)
+    let window = NSWindow(
+        contentRect: NSRect(x: visible.minX + 100, y: visible.minY + y, width: 300, height: 400),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let list = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+    window.contentView = list
+    window.orderFront(nil)
+    let card = HoverPopover()
+    defer {
+        card.close()
+        window.close()
+    }
+    card.show(content, relativeTo: NSRect(x: 0, y: 200, width: 300, height: 24), of: list, edge: .maxX)
+    try await check()
+}
+
+extension OneAtATime {
+    /// A card follows its content to a new size, its edge moving over the content as the system's popover's did: the
+    /// content is at its new size at once, held to the card's top, and the card's top stays. It used to jump. One at a
+    /// time, because whether things move is the process's to say (`Motion.pinned`).
+    @Test(arguments: CardContent.allCases)
+    func aCardGrowsToItsContentsNewSize(_ content: CardContent) async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let (shown, resize) = content.resizable(height: 150)
+        try await cardBeside(shown, y: 300) {
+            let window = try #require(shown.view.window)
+            let top = window.frame.maxY
+            resize(300)
+            var heights: Set<CGFloat> = [], held = true
+            try await waitFor {
+                heights.insert(window.frame.height)
+                held = held && shown.view.frame.maxY == window.contentView?.bounds.maxY
+                return window.frame.height == 300
+            }
+            #expect(window.frame.maxY == top)
+            #expect(heights.contains { $0 > 150 && $0 < 300 }, "\(heights)")   // it went through the sizes between
+            #expect(held)
+        }
+    }
+}
+
+/// A card that grows past the bottom of the screen goes up, as one opened at that size would.
+@MainActor @Test(arguments: CardContent.allCases)
+func aCardThatGrowsStaysOnTheScreen(_ content: CardContent) async throws {
+    let (shown, resize) = content.resizable(height: 150)
+    try await cardBeside(shown, y: 10) {
+        let window = try #require(shown.view.window)
+        resize(300)
+        try await waitFor { window.frame.height == 300 }
+        let visible = try #require(window.screen?.visibleFrame)
+        #expect(visible.contains(window.frame), "\(window.frame) off \(visible)")
+    }
 }
