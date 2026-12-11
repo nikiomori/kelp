@@ -55,6 +55,53 @@ extension OneAtATime {
         }
     }
 
+    /// A working chat that stops to ask, fails or finishes with news has its new ink written into its name: the old
+    /// name and a pen lie over it, and the new words show from the left. A chat that only stops gets its ink at once,
+    /// and so does every change under Reduce Motion.
+    @Test(
+        arguments: [
+            (AgentStatus.waiting, false, false, true),
+            (.error, false, false, true),
+            (.done, true, false, true),
+            (.done, false, false, false),
+            (.paused, false, false, false),
+            (.waiting, false, true, false)
+        ] as [(AgentStatus, Bool, Bool, Bool)])
+    func aNewStateIsWrittenIntoTheName(_ row: (AgentStatus, Bool, Bool, Bool)) throws {
+        let (status, unread, reduced, writes) = row
+        Motion.pinned = reduced
+        defer { Motion.pinned = nil }
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [chat("a", .working)]) { vc, o in
+            let name = try cell(vc, o, 1)
+            #expect(name.shimmering && name.writing.superlayer == nil)
+            vc.app.sessions[0].status = status
+            vc.app.sessions[0].unread = unread
+            name.update()
+            #expect(!name.shimmering)
+            #expect((name.writing.superlayer != nil) == writes)
+            #expect((name.title.layer?.mask != nil) == writes)   // the new words show behind the pen
+        }
+    }
+
+    /// A working chat that has said nothing for minutes says for how long at the row's end, and the band crosses its
+    /// name three times slower. News takes both away.
+    @Test func aQuietChatSaysHowLongItHasBeenQuiet() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        var quiet = chat("a", .working)
+        quiet.quietSince = Date(timeIntervalSinceNow: -7 * 60 - 5)
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [quiet]) { vc, o in
+            let name = try cell(vc, o, 1)
+            let band = { (name.title.layer?.mask as? CAGradientLayer)?.animation(forKey: "shimmer")?.duration }
+            #expect(name.trailing.stringValue == shortSpan(7 * 60) && !name.trailing.isHidden)
+            #expect(band() == Motion.quietShimmer)
+            vc.app.sessions[0].quietSince = nil
+            name.update()
+            #expect(name.trailing.isHidden)
+            #expect(band() == Motion.shimmer)
+        }
+    }
+
     /// The row you're on has a solid line under its name, in the name's colour (a grey name turns to the ink with it)
     /// and faint while the window is behind another. A chat on screen in another pane has a dotted line, faint under a
     /// grey name. Other rows have none.
