@@ -46,6 +46,10 @@ public final class Bar: NSView {
         stack.spacing = gap
         stack.alignment = .centerY
         stack.edgeInsets = NSEdgeInsets(top: 0, left: insets.0, bottom: 0, right: insets.1)
+        // A bar narrower than its controls cuts them at its end, under the window's own size: at the stack's required
+        // default, every pane's bar beside another widened the window past the screen. Below its views' 750, a view
+        // given a visibility priority goes into the bar's menu first.
+        stack.setClippingResistancePriority(.windowSizeStayPut - 10, for: .horizontal)
         super.init(frame: .zero)
         let line = NSBox()
         line.boxType = .separator

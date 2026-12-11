@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.timeGlances()
         }
         followSight()
+        keepWindowsOnScreen()
         track(owner: self) { [app] in
             MenuSources(
                 revision: app.extensions.revision, agents: app.availability.ids, keys: app.settings[SettingKeys.keys],
@@ -214,6 +215,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sight.append(
             center.addObserver(forName: seen, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.app.workbench.sightChanged() }   // queue: .main
+            })
+    }
+    /// A display unplugged or set to a smaller resolution leaves windows larger than the one they land on.
+    private func keepWindowsOnScreen() {
+        sight.append(
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated {   // queue: .main
+                    for window in NSApp.windows where window.isVisible && window.styleMask.contains(.resizable) {
+                        window.keepOnScreen()
+                    }
+                }
             })
     }
     /// The observers above, held for as long as the delegate lives (the app's whole run).
