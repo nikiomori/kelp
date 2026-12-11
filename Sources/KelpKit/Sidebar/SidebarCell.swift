@@ -21,6 +21,10 @@ final class SidebarCell: NSTableCellView {
     let underline = CAShapeLayer()
     /// True while the line under the name runs out, after the row stopped being the one you're on (`moveUnderline`).
     var leaving = false
+    /// True while a band crosses the name (`paint`): the chat works.
+    var shimmering = false
+    /// The old name and the pen while a new state is written into the name (`writeIn`).
+    let writing = CALayer()
     let icon = NSImageView()
     /// A layer behind the slot in the project's colour. It lights up while the pointer is over the project's group
     /// (in the Icon style, see `glowIcon`).
@@ -272,7 +276,10 @@ final class SidebarCell: NSTableCellView {
     /// The shimmer's band and the line under the name follow the name's width.
     override func layout() {
         super.layout()
-        CATransaction.still { title.layer?.mask?.frame = title.layer?.bounds ?? .zero }
+        CATransaction.still {
+            title.layer?.mask?.frame = title.layer?.bounds ?? .zero
+            if writing.superlayer != nil { writing.frame = title.convert(title.bounds, to: self) }
+        }
         showUnderline()
     }
 
@@ -342,6 +349,7 @@ final class SidebarCell: NSTableCellView {
             speakGroup(onBranch: onBranch)
         case .agent(let sid):
             guard let session = app.session(sid) else { return }
+            let before = nameBeforeWriting(session)
             showIcon(session)
             onScreen = owner?.onScreen.contains(sid) == true
             title.stringValue = app.catalog.displayName(session)
@@ -350,12 +358,13 @@ final class SidebarCell: NSTableCellView {
             face.mark.unread = true
             face.mark.follow(session)
             face.cut()
-            // How long an agent has waited for you is worth the room. How long the others have been working isn't, so
-            // the name gets the room.
-            let waited = [.waiting, .error].contains(session.shownStatus)
+            // How long an agent has waited for you, or has worked without a word, is worth the room. How long the
+            // others have been working isn't, so the name gets the room.
+            let quiet = session.shownStatus == .working ? session.quietSince : nil
+            let waited = [.waiting, .error].contains(session.shownStatus) || quiet != nil
             trailing.stringValue =
                 waited
-                ? shortAgo(session.statusAt ?? session.createdAt)
+                ? shortAgo(quiet ?? session.statusAt ?? session.createdAt)
                 : app.arrangement.parked[sid].flatMap { app.arrangement.isParked(sid) ? Parking.until($0) : nil } ?? ""
             // On a narrow sidebar the waited time keeps its room; the rest gives way to the name first.
             trailing.setContentCompressionResistancePriority(waited ? .defaultHigh : .init(240), for: .horizontal)
@@ -364,7 +373,8 @@ final class SidebarCell: NSTableCellView {
             family.show(
                 app.children(of: sid), running: session.runningSubagents, finished: session.finishedSubagents)
             showChip(session)
-            paint(nameColor(session), shimmer: session.shownStatus == .working)
+            paint(nameColor(session), shimmer: session.shownStatus == .working, quiet: quiet != nil)
+            if let before { writeIn(over: before) }
             toolTip = nil
             showAsk(session)
             speak(session)
