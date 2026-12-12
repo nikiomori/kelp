@@ -33,6 +33,7 @@ extension BrowserTab {
             loadError = nil
             failed = nil
             serving.key = nil
+            readNext()
         }
         ports.isHidden = true
         showPage()
@@ -111,6 +112,32 @@ extension BrowserTab {
 }
 
 extension BrowserTab {
+    /// Loads an address as typed: a URL, a host, a local server, or words to search for.
+    func load(_ raw: String) {
+        guard !awaitsHostNetwork else { return }
+        if let previewFile, raw == start { return loadPreview(previewFile) }
+        let typed = raw.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
+            ports.isHidden = false
+            return
+        }
+        let text =
+            typed.contains("://")
+            ? typed
+            : (typed.hasPrefix("localhost") || typed.first?.isNumber == true
+                ? "http://" + typed
+                : typed.contains(".") && !typed.contains(" ")
+                    ? "https://" + typed
+                    : "https://duckduckgo.com/?q="
+                        + (typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed))
+        guard let url = URL(string: text) else {
+            NSSound.beep()
+            return
+        }
+        web.load(URLRequest(url: url))
+        address.stringValue = url.absoluteString
+    }
+
     /// What Safari adds to WebKit's user agent. Without it sites take the page for an unknown browser and serve it
     /// their fallback layout (old Google, "browser not supported").
     static let safariName: String = {

@@ -19,6 +19,7 @@ extension Builtins {
                     app.workbench.open(args["url"]?.string ?? "about:blank#\(UUID().uuidString.prefix(6))")
                 },
                 // What the browser tab in front does from its bar and its ⋯ menu.
+                pageCommand(app, "browser.readings", "How This Page Runs") { $0.showReadings() },
                 pageCommand(app, "browser.design", "Design Mode") { $0.toggleDesign() },
                 pageCommand(app, "browser.openOutside", "Open in Browser") { $0.openExternal() },
                 pageCommand(app, "browser.reloadFromOrigin", "Reload Ignoring Cache") {

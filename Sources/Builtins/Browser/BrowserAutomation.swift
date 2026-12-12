@@ -62,7 +62,7 @@ extension BrowserTab {
     ) async throws -> JSONValue {
         switch action {
         case .console, .network: return .string(listed(action == .console, clear: args["clear"]?.bool == true))
-        case .info: return try await settled()
+        case .info: return try await settled(weighed())
         case .open:
             // When the tab already shows this page, the agent is opening it again after changing the code, so the page
             // reloads with nothing from the cache. A dev server that doesn't ask for revalidation would hand back the

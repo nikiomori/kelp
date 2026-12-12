@@ -33,7 +33,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var userWatch: Any?
     /// The file of a local page (`preview:/path/page.html`), shown as the browser sees it and reloaded whenever a file
     /// next to it changes.
-    private var previewFile: String? { start.hasPrefix("preview:") ? String(start.dropFirst("preview:".count)) : nil }
+    var previewFile: String? { start.hasPrefix("preview:") ? String(start.dropFirst("preview:".count)) : nil }
     @ObservationIgnored var watcher: FileWatcher?
     @ObservationIgnored lazy var whenShown = WhenShown(view)
     /// The page's address and title as of its last commit or load. What the tab shows follows these.
@@ -41,6 +41,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// Whether the page makes sound, and what the user chose with this tab's speaker (BrowserSound.swift).
     var heard: (playing: Bool, muteChoice: Bool?) = (false, nil)
     @ObservationIgnored var soundWatch: SoundWatch?
+    /// How the page runs (BrowserReadings.swift).
+    var readings = PageReadings()
+    @ObservationIgnored let meter = PageMeter()
     var uri: String {
         let shown = previewFile != nil ? start : page.url?.absoluteString ?? start
         guard agent else { return shown }
@@ -163,7 +166,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         recordButton.contentTintColor = .systemRed
         recordButton.isHidden = true
         let bar = Bar.content(
-            [back, forward, reload, hostChip, address], [recordButton, designButton, ext, more], stretching: address)
+            [back, forward, reload, hostChip, address],
+            [recordButton, meter.slow, meter.button, designButton, ext, more], stretching: address)
         let body = NSView()
         web.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(web)
@@ -216,6 +220,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         reload.action = #selector(reloadOrStop)
         follow()
         followSound()
+        followReadings()
         ext.target = self
         ext.action = #selector(openExternal)
         more.target = self
@@ -365,31 +370,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
 
     func focus() {
         if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
-    }
-
-    func load(_ raw: String) {
-        guard !awaitsHostNetwork else { return }
-        if let previewFile, raw == start { return loadPreview(previewFile) }
-        let typed = raw.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
-            ports.isHidden = false
-            return
-        }
-        let text =
-            typed.contains("://")
-            ? typed
-            : (typed.hasPrefix("localhost") || typed.first?.isNumber == true
-                ? "http://" + typed
-                : typed.contains(".") && !typed.contains(" ")
-                    ? "https://" + typed
-                    : "https://duckduckgo.com/?q="
-                        + (typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed))
-        guard let url = URL(string: text) else {
-            NSSound.beep()
-            return
-        }
-        web.load(URLRequest(url: url))
-        address.stringValue = url.absoluteString
     }
 
     @objc private func go() {

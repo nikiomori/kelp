@@ -572,6 +572,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/BrowserRecording.swift": (
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
+        "Builtins/Browser/BrowserReadings.swift": (
+            1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
+        ),
         "Builtins/Browser/BrowserAutomation.swift": (
             4,
             "kelp browser waits for a page to load, to go quiet after an action, or to show what it was told to wait for: "

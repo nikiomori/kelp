@@ -18,16 +18,9 @@ enum Usage {
         guard Subprocess.responsible(me) != nil else { return nil }
         var cpu: [pid_t: UInt64] = [:], bytes: UInt64 = 0
         for pid in pids() where pid > 0 && (pid == me || Subprocess.responsible(pid) == me) {
-            var info = rusage_info_v2()
-            let ok =
-                withUnsafeMutablePointer(to: &info) {
-                    $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                        proc_pid_rusage(pid, RUSAGE_INFO_V2, $0)
-                    }
-                } == 0
-            guard ok else { continue }
-            cpu[pid] = info.ri_user_time + info.ri_system_time
-            bytes += info.ri_phys_footprint
+            guard let usage = ProcessUsage(pid) else { continue }
+            cpu[pid] = usage.cpu
+            bytes += usage.bytes
         }
         let now = (cpu: cpu, at: mach_absolute_time())
         defer { last = now }

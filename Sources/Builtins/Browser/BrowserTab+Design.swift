@@ -49,6 +49,7 @@ extension BrowserTab {
             note(message)
             return
         }
+        if message.name == PageMeter.handler { return noteReading(message) }
         // Any site can post to this handler, so only one message counts for each click the user made while Design Mode
         // is on.
         guard designOn, message.frameInfo.isMainFrame, clicks.take(), let element = message.body as? [String: Any]

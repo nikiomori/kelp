@@ -158,6 +158,7 @@ public enum BrowserWords {
                 separator: " ")
             lines = [head + " → " + (came.isEmpty ? "done" : came.joined(separator: ", "))]
         }
+        if let runs = fields["runs"]?.string { lines.append(runs) }
         if fields["loading"]?.bool == true { lines.append("(still loading)") }
         if let error = fields["error"]?.string { lines.append("failed: " + error) }
         lines += (fields["dialogs"]?.array ?? []).compactMap(\.string).map { "dialog: " + $0 }
