@@ -274,10 +274,8 @@ final class Suggestions {
 
     private func showCard(from button: NSView, language: String) {
         weak var shown: NSPopover?
-        let host = NSHostingController(
-            rootView: SuggestionsCard(suggestions: self, language: language) { shown?.close() })
-        host.sizingOptions = .preferredContentSize   // the popover grows and shrinks to what the card shows
-        let popover = Popover.make(host)
+        let popover = Popover.make(
+            Popover.host(SuggestionsCard(suggestions: self, language: language) { shown?.close() }))
         shown = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }

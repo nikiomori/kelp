@@ -235,9 +235,7 @@ final class PathPreview {
             pending = model
             await model.load(worktree: worktree)
             guard pending === model, view.window != nil else { return }   // the pointer moved on meanwhile
-            let host = NSHostingController(rootView: PathPreviewView(model: model))
-            host.sizingOptions = .preferredContentSize   // placed and resized around the anchor (see HoverCard)
-            popover.contentViewController = host
+            popover.contentViewController = Popover.host(PathPreviewView(model: model))
             popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
         }
     }
