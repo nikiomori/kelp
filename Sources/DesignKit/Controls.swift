@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor
 extension NSButton {
@@ -43,6 +44,16 @@ extension NSTextField {
     }
 }
 
+/// A card's content, held to the card's top leading corner. SwiftUI puts content that isn't its window's size in the
+/// middle: with a part coming in animated, all the words jumped to the middle of the card and slid back up.
+public struct HeldToTop<Content: View>: View {
+    public var content: Content
+    public var body: some View {
+        // From none, so it is the card's size also while the content is already taller than the card.
+        content.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 /// The cards a click or a key opens (`KelpCard`). A click's is transient, closing at a click outside it; one beside
 /// what's being typed is semi-transient, so typing in the window under it doesn't close it. A card under the pointer
 /// is a `HoverPopover`. None animates under Reduce Motion.
@@ -55,6 +66,13 @@ public enum Popover {
         popover.animates = !Motion.reduced
         popover.contentViewController = content
         return popover
+    }
+
+    /// What holds a SwiftUI card's content: the card takes the size the content asks for, and follows it.
+    public static func host<Content: View>(_ content: Content) -> NSHostingController<HeldToTop<Content>> {
+        let host = NSHostingController(rootView: HeldToTop(content: content))
+        host.sizingOptions = .preferredContentSize   // else the card opens at a size from before the layout
+        return host
     }
 
     /// A popover showing `view`, `Metrics.popoverInset` in from its edges.

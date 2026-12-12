@@ -43,9 +43,7 @@ enum CardContent: CaseIterable {
     @MainActor func make(height: CGFloat) -> NSViewController {
         switch self {
         case .swiftUI:
-            let host = NSHostingController(rootView: Color.clear.frame(width: 200, height: height))
-            host.sizingOptions = .preferredContentSize
-            return host
+            return Popover.host(Color.clear.frame(width: 200, height: height))
         case .constraints:
             let view = NSView()
             NSLayoutConstraint.activate([
@@ -126,9 +124,7 @@ extension CardContent {
         switch self {
         case .swiftUI:
             let tall = Tall(height)
-            let host = NSHostingController(rootView: TallView(tall: tall))
-            host.sizingOptions = .preferredContentSize
-            return (host, { tall.height = $0 })
+            return (Popover.host(TallView(tall: tall)), { tall.height = $0 })
         case .constraints:
             let controller = make(height: height)
             let constraint = controller.view.constraints.first { $0.firstAttribute == .height }
@@ -180,6 +176,49 @@ extension OneAtATime {
             #expect(window.frame.maxY == top)
             #expect(heights.contains { $0 > 150 && $0 < 300 }, "\(heights)")   // it went through the sizes between
             #expect(held)
+        }
+    }
+}
+
+/// A card's words (`mark` stands for them) over a part that comes and goes animated, as what filled the context does.
+private struct WordsOverAPart: View {
+    struct Mark: NSViewRepresentable {
+        let view: NSView
+        func makeNSView(context: Context) -> NSView { view }
+        func updateNSView(_ view: NSView, context: Context) {}
+    }
+    let tall: Tall, mark: NSView
+    var body: some View {
+        VStack(spacing: 0) {
+            Mark(view: mark).frame(width: 200, height: 150)
+            if tall.height > 150 { Color.clear.frame(width: 200, height: tall.height - 150).transition(.opacity) }
+        }
+    }
+}
+
+extension OneAtATime {
+    /// The words stay where they are while a part comes in under them or goes: they jumped to the middle of the card's
+    /// new size and slid back up.
+    @Test(arguments: [(CGFloat(150), CGFloat(450)), (450, 150)])
+    func aCardsWordsStayWhileAPartComesAndGoes(_ from: CGFloat, _ to: CGFloat) async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let tall = Tall(from), mark = NSView()
+        let shown = Popover.host(WordsOverAPart(tall: tall, mark: mark))
+        try await cardBeside(shown, y: 500) {
+            let window = try #require(shown.view.window)
+            let top = { window.convertToScreen(mark.convert(mark.bounds, to: nil)).maxY }
+            try await waitFor { top() == window.frame.maxY }
+            let stood = top()
+            var strayed: CGFloat = 0, frames = 0
+            withAnimation(.easeOut(duration: Motion.appear)) { tall.height = to }
+            try await waitFor {
+                strayed = max(strayed, abs(top() - stood))
+                frames += 1
+                return window.frame.height == to
+            }
+            #expect(frames > 2)   // it was watched on the way
+            #expect(strayed < 1)
         }
     }
 }

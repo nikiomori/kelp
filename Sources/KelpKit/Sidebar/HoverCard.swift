@@ -93,9 +93,8 @@ final class HoverCard {
         shownKind = kind
         anchor = view.window
         model.closeCard = { [weak self] in self?.close() }
-        let host = NSHostingController(rootView: CardView(model: model))
-        host.sizingOptions = .preferredContentSize   // else the popover is placed at a pre-layout size and grows down from its top, off the row
-        card.show(host, relativeTo: rect, of: view, edge: underTabs ? .minY : .maxX)
+        card.show(
+            Popover.host(CardView(model: model)), relativeTo: rect, of: view, edge: underTabs ? .minY : .maxX)
         if read == nil { model.load() }   // a click opens the card at once; its parts come in after
         model.shows()
     }
