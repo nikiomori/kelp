@@ -10,6 +10,7 @@ extension MarkdownTab {
     func exportDocumentPDF(_ to: URL) async throws {
         guard let window = view.window else { throw CocoaError(.fileWriteUnknown) }
         if web.isHidden { selectMode(2) }   // the page as the preview shows it, not the Markdown
+        try await pageShown()
         let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
         info.paperSize = NSSize(width: 595, height: 842)
         info.jobDisposition = .save
@@ -23,6 +24,24 @@ extension MarkdownTab {
             for: window, delegate: done, didRun: #selector(PrintDone.printOperationDidRun(_:success:contextInfo:)),
             contextInfo: nil)
         guard await done.wait() else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    /// Waits for the preview to show the document whole. Printed with no page in it, a web view never says it's done;
+    /// with a page still loading, it leaves as the one sheet drawn so far. A picture that never comes is WebKit's to
+    /// give up on, which ends the loading too.
+    private func pageShown() async throws {
+        var render: Task<Void, Never>?
+        repeat {   // what is typed meanwhile starts another
+            render = renderTask
+            await render?.value
+        } while render != renderTask
+        guard Self.loaded.object(forKey: self) != nil else { throw CocoaError(.fileReadUnknown) }
+        let shown = WaitOnce()
+        let watch = web.observe(\.isLoading, options: .initial) { web, _ in
+            MainActor.assumeIsolated { if !web.isLoading { shown.finish(true) } }   // WebKit sets it on the main thread
+        }
+        defer { watch.invalidate() }
+        await shown.wait()
     }
 
     /// The document's Markdown, as the file holds it.

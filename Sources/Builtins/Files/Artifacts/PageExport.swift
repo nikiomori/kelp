@@ -179,7 +179,7 @@ extension MarkdownTab {
         } else {
             web.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent().deletingLastPathComponent())
         }
-        await loaded.wait()
+        guard await loaded.wait() else { throw CocoaError(.fileReadUnknown) }
         // Measured in Kelp's own script world: the page's scripts stay off.
         let tall =
             try await web.callAsyncJavaScript(
@@ -312,6 +312,9 @@ final class PageLoaded: WaitOnce, WKNavigationDelegate {
     }
     nonisolated func webView(_: WKWebView, didFail _: WKNavigation!, withError _: any Error) {
         MainActor.assumeIsolated { finish(false) }   // WebKit calls its delegate on the main thread
+    }
+    nonisolated func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError _: any Error) {
+        MainActor.assumeIsolated { finish(false) }   // a file that isn't there; on the main thread too
     }
 }
 

@@ -37,16 +37,16 @@ final class SummaryCard {
     func refresh(_ counts: SummaryCounts) {
         guard let kind, card.isShown else { return }
         guard !counts[kind].isEmpty else { return close() }
-        (card.popover.contentViewController as? NSHostingController<SummaryCardView>)?.rootView = view(kind, counts)
+        let host = card.popover.contentViewController as? NSHostingController<HeldToTop<SummaryCardView>>
+        host?.rootView.content = view(kind, counts)
     }
 
     func close() { card.close() }
 
     private func show(_ segment: SummarySegment, _ counts: SummaryCounts) {
         guard segment.window != nil, !counts[segment.kind].isEmpty else { return close() }
-        let host = NSHostingController(rootView: view(segment.kind, counts))
-        host.sizingOptions = .preferredContentSize
-        card.show(host, relativeTo: segment.bounds, of: segment, edge: .minY)
+        card.show(
+            Popover.host(view(segment.kind, counts)), relativeTo: segment.bounds, of: segment, edge: .minY)
         kind = segment.kind
         changed()
     }
