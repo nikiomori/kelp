@@ -37,7 +37,7 @@ import Testing
 }
 
 /// A board with no height of its own is drawn as tall as its content (the canvas sets `h` only for fixed frames), and
-/// a board of a row is drawn from the HTML given for it.
+/// a board of a row is drawn from the HTML given for it. One whose file is gone fails.
 @MainActor @Test func aBoardIsDrawnAsTallAsItsContent() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-board-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -51,6 +51,8 @@ import Testing
     let drawn = try #require(
         NSBitmapImageRep(data: try await MarkdownTab.picture(of: file, html: row, width: 200, height: nil)))
     #expect(drawn.pixelsHigh == 300)
+    let gone = folder.appendingPathComponent("gone.html")   // it was waited for forever
+    await #expect(throws: CocoaError.self) { try await MarkdownTab.picture(of: gone, width: 200, height: nil) }
 }
 
 /// A page's own pictures and stylesheets go inside it; a path outside its folder, a link in it to a file outside, or
@@ -292,7 +294,8 @@ func buildInCodeGuessesTheStack(json: String, stack: String) {
     #expect(xml.contains("Plan") && xml.contains("Ship") && xml.contains("two"))
 }
 
-/// A document leaves as a PDF in A4 pages, as many as it needs.
+/// A document leaves as a PDF in A4 pages, as many as it needs, also when the export comes before its page has loaded
+/// (`kelp artifact export` opens it and goes on): it never ended, or left as its first page alone.
 @MainActor @Test func aDocumentLeavesAsPagesOfPDF() async throws {
     _ = NSApplication.shared
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-doc-\(UUID().uuidString)")
@@ -307,8 +310,6 @@ func buildInCodeGuessesTheStack(json: String, stack: String) {
         contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
         defer: false)
     window.contentViewController = tab
-    #expect(try await waitFor(10) { MarkdownTab.loaded.object(forKey: tab) != nil })
-    #expect(try await waitFor(10) { !tab.web.isLoading })
     let pdf = home.appendingPathComponent("plan.pdf")
     try await tab.exportDocumentPDF(pdf)
     let document = try #require(PDFDocument(url: pdf))
