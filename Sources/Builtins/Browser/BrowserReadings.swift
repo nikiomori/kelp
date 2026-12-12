@@ -44,6 +44,11 @@ extension BrowserTab {
             meter.slow.toolTip = readings.slow
             meter.button.isEnabled = page.url != nil
         }
+        track(owner: self) { [weak self] in
+            self?.tooBig
+        } changed: { [weak self] in
+            self?.growth.show($0)
+        }
     }
 
     /// A new document: its readings start over, and keep what opening took when it is the same page again.
@@ -54,19 +59,23 @@ extension BrowserTab {
     }
 
     func noteReading(_ message: WKScriptMessage) {
-        guard let said = message.body as? [String: Double] else { return }
+        guard let said = message.body as? [String: Double], !noteHolds(said, in: message.frameInfo) else { return }
         if let opens = said["opens"] { readings.opens = opens }
         if let answers = said["answers"] { readings.answers = answers }
         if let moves = said["moves"] { readings.moves = min(moves, PageReadings.mostFrames) }
     }
 
+    /// The page's process. WebKit has no public name for it.
+    var webProcess: pid_t? {
+        let key = "_webProcessIdentifier"
+        guard web.responds(to: Selector((key))) else { return nil }
+        return (web.value(forKey: key) as? NSNumber).map(\.int32Value).flatMap { $0 > 0 ? $0 : nil }
+    }
+
     /// Reads the memory of the page's process, and its CPU since the last reading.
     /// Limit: what the GPU process holds for the page (its layers, its canvases) isn't counted: one serves every page.
     func weigh() {
-        let key = "_webProcessIdentifier"   // WebKit has no public name for it
-        guard web.responds(to: Selector((key))), let pid = (web.value(forKey: key) as? NSNumber)?.int32Value, pid > 0,
-            let usage = ProcessUsage(pid)
-        else { return }
+        guard let pid = webProcess, let usage = ProcessUsage(pid) else { return }
         let now = mach_absolute_time()
         if let last = meter.last, last.pid == pid, now > last.at {
             readings.cpu = Double(usage.cpu - min(usage.cpu, last.cpu)) / Double(now - last.at) * 100
@@ -88,10 +97,9 @@ extension BrowserTab {
         web.evaluateJavaScript("window.__kelpCount && __kelpCount(\(on))", in: nil, in: Self.world)
     }
 
-    /// Opens the card, or closes it. While it is open the page is weighed once a second.
+    /// Opens the card, or closes it.
     func showReadings() {
         if let card = meter.card, card.isShown { return card.performClose(nil) }
-        weigh()
         countFrames(true)
         let card = Popover.make(Popover.host(PageCard(tab: self)))
         meter.card = card
@@ -99,14 +107,17 @@ extension BrowserTab {
         weighAgain()
     }
 
-    /// Weighs the page again in a second, as its process announces nothing, until the card closes.
-    private func weighAgain() {
-        meter.tick.after(1) { [weak self] in
-            guard let self else { return }
-            guard meter.card?.isShown == true else { return countFrames(false) }
-            weigh()
-            weighAgain()
+    /// Weighs the page while it is on screen, as its process announces nothing: every few seconds, and each second
+    /// while the card is open.
+    func weighAgain() {
+        guard onScreen else { return meter.tick.cancel() }
+        weigh()
+        let open = meter.card?.isShown == true
+        if !open, meter.card != nil {
+            meter.card = nil
+            countFrames(false)
         }
+        meter.tick.after(open ? 1 : 5) { [weak self] in self?.weighAgain() }
     }
 
     static let readingsJS = """

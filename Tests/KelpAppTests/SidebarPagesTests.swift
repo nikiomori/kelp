@@ -105,6 +105,23 @@ extension OneAtATime {
         }
     }
 
+    /// The page on screen says what it weighs at its row's end. A sleeping one says so instead, dimmed, under its name.
+    @Test func aPagesRowSaysWhatItWeighsAndThatItSleeps() throws {
+        try withPages { vc, o, tabs in
+            var front = look("Northwind Coffee"), asleep = look("Docs", .muted)
+            front.weight = "210 MB"
+            asleep.weight = "90 MB"
+            asleep.fellAsleep()
+            vc.app.workbench.pageLooks = [tabs[0]: front, tabs[1]: asleep]
+            o.expandItem(try #require(vc.node("b:w1")))
+            let rows = cells(o).suffix(3)
+            rows.forEach { $0.update() }
+            #expect(rows.map(\.title.stringValue) == ["Northwind Coffee", "Docs", "radio.example"])
+            #expect(rows.map(\.trailing.stringValue) == ["210 MB", String(localized: "asleep"), ""])
+            #expect(rows.map { $0.alphaValue < 1 } == [false, true, false] && rows.allSatisfy(\.speaker.isHidden))
+        }
+    }
+
     /// A group with pages says what else is open there, and not the pages again.
     @Test func aGroupsLineLeavesItsPagesToTheirRow() throws {
         let group = Worktree(

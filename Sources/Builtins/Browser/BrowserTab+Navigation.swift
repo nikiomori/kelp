@@ -14,6 +14,11 @@ extension BrowserTab {
         let fileURL = URL(fileURLWithPath: file), dir = fileURL.deletingLastPathComponent()
         web.loadFileURL(fileURL, allowingReadAccessTo: dir)
         address.stringValue = fileURL.absoluteString
+        watchPreview(file)
+    }
+
+    func watchPreview(_ file: String) {
+        let dir = URL(fileURLWithPath: file).deletingLastPathComponent()
         watcher = FileWatcher(root: dir.path) { [weak self] paths in
             MainActor.assumeIsolated { self?.previewChanged(paths) }   // FileWatcher delivers on the main thread
         }
@@ -34,6 +39,7 @@ extension BrowserTab {
             failed = nil
             serving.key = nil
             readNext()
+            holds = PageHolds(posted: sendsForm)
         }
         ports.isHidden = true
         showPage()
@@ -65,7 +71,12 @@ extension BrowserTab {
     /// something loads again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if drive != nil { noteLog("[page] the page’s process ended; loaded again") }
-        reloadPage()
+        if let reopening {
+            web.interactionState = reopening
+            self.reopening = nil
+        } else {
+            reloadPage()
+        }
     }
     func showError(_ error: Error) {
         let ns = error as NSError

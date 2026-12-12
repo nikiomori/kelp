@@ -8,7 +8,7 @@ final class GroupView: NSView {
     let strip = TabStrip()
     let container = NSView()   // what shows the selected tab
     private let hint = DropHint()
-    private weak var shown: NSView?
+    private(set) weak var shown: NSView?
     private let veil = Veil()
     /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked
     /// or answered). It keeps to the edge, a line and a short light, and leaves the text under it untinted.

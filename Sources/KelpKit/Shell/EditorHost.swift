@@ -31,6 +31,9 @@ final class EditorHost: NSViewController {
     var ownWindowIds: [String] { Array(own.keys) }
     /// A workspace's editor area while it's loaded (because it was shown lately), on screen or not.
     func area(_ id: String) -> EditorArea? { areas[id] }
+    func area(holding tab: TabContent) -> EditorArea? {
+        areas.values.first { $0.contents.values.contains { $0 === tab } }
+    }
     var editedFiles: [SavableTab] { areas.values.flatMap(\.editedFiles) }
     func editedFiles(in ids: [String]) -> [SavableTab] { ids.compactMap { areas[$0] }.flatMap(\.editedFiles) }
     private var welcome: NSView?
@@ -123,9 +126,10 @@ final class EditorHost: NSViewController {
         recent.insert(id, at: 0)
         // The terminals of the evicted areas detach.
         let gone: [String]
-        (recent, gone) = Self.evicting(recent, keep: Self.keep) { self.areas[$0]?.editedFiles.isEmpty == false }
+        (recent, gone) = Self.evicting(recent, keep: Self.keep) { self.areas[$0]?.mustStay == true }
         for old in gone {
             areas[old]?.removeFromParent()
+            areas[old]?.sleepAll()
             areas[old]?.contents = [:]
             areas[old] = nil
         }
@@ -289,7 +293,10 @@ final class EditorHost: NSViewController {
             area.view.removeFromSuperview()
             own.removeValue(forKey: id)?.close()
             areas[id] = nil
-            for tab in area.layout.allTabs { app.workbench.pageLooks[tab.id] = nil }
+            for tab in area.layout.allTabs {
+                app.workbench.pageLooks[tab.id] = nil
+                app.workbench.asleep[tab.id] = nil
+            }
             app.workbench.layouts.forget(id)
             recent.removeAll { $0 == id }
             // When closed from elsewhere (the CLI, an agent), unsaved files still get their question, only without

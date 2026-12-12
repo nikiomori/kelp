@@ -28,7 +28,7 @@ final class EditorArea: NSViewController {
     var hiddenAt: [String: Date] = [:]   // since when each built tab is off screen (EditorRelease)
     var groupViews: [String: GroupView] = [:]
     /// Groups whose tabs changed while the area was off screen (`refreshShown`).
-    private(set) var unshown: Set<String> = []
+    var unshown: Set<String> = []
     /// The card under an agent's tab, shared by all of this workspace's strips, so moving the pointer along the tabs
     /// goes from card to card.
     private lazy var tabCard = HoverCard(app: app, underTabs: true)
@@ -162,7 +162,10 @@ final class EditorArea: NSViewController {
         guard now != drawn else { return }
         let before = Dictionary(drawn.allTabs.map { ($0.id, $0.uri) }) { first, _ in first }
         drawn = now
-        for tab in now.allTabs where before[tab.id].map({ $0 != tab.uri }) == true { contents[tab.id] = nil }
+        for tab in now.allTabs where before[tab.id].map({ $0 != tab.uri }) == true {
+            contents[tab.id] = nil
+            app.workbench.asleep[tab.id] = nil
+        }
         arrange()
         render()
     }
@@ -350,8 +353,11 @@ final class EditorArea: NSViewController {
         let agentIcon = agent.flatMap { app.catalog.icon($0) }
         group.strip.setNewAgent(
             icon: agentIcon, grey: agentIcon.map(app.agentIcons.grey), name: app.catalog.name(agent))
-        // Only the visible tab is built: a background agent tab must not wake a paused agent.
-        let visible = model.selectedTab.flatMap { content($0) }
+        // Only the visible tab is built: a background agent tab must not wake a paused agent. Nor does a workspace off
+        // screen wake a page.
+        let visible = model.selectedTab.flatMap {
+            view.window == nil && app.workbench.asleep[$0.id] != nil ? nil : content($0)
+        }
         group.strip.set(
             Self.disambiguated(
                 model.tabs.map { tab in
@@ -396,8 +402,9 @@ final class EditorArea: NSViewController {
     func content(_ tab: TabRef, made: TabContent? = nil) -> TabContent? {
         if let content = contents[tab.id] { return content }
         let provider = app.extensions.tabProvider(for: tab.uri)
+        let woken = app.workbench.asleep.removeValue(forKey: tab.id)
         let content =
-            made ?? provider.flatMap { $0.makeIn?(tab.uri, workspaceId) ?? $0.make(tab.uri) }
+            made ?? provider.flatMap { woken?() ?? $0.makeIn?(tab.uri, workspaceId) ?? $0.make(tab.uri) }
             ?? UnavailableTab(uri: tab.uri, app: app)
         contents[tab.id] = content
         let isPage = provider?.isPage == true

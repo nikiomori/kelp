@@ -262,7 +262,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a machine's heading shows the logos of the chats it folds (`ServerRow.held`, at `AgentFace.side`), as a
     // folded project's row does.
     // +2: a tab that plays sound (`SoundingTab`, its `TabSound`), a web page, whose speaker the strip and the sidebar draw.
-    #expect(declared == 473, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a tab that sleeps while hidden (`SleepingTab`, `Workbench.sleep`), a web page, which the editor builds again as
+    // it was.
+    #expect(declared == 475, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

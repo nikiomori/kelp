@@ -5,6 +5,13 @@ import AppKit
 final class BrowserBox: NSView {
     var reload: () -> Void = {}
     var find: (NSFindPanelAction?) -> Void = { _ in }
+    /// Called when the tab came on screen or left it.
+    var moved: () -> Void = {}
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        moved()
+    }
 
     /// Answers Edit › Find and ⌘G from the page, which WKWebView doesn't answer, with the tab's find card.
     @objc func performFindPanelAction(_ sender: Any?) {

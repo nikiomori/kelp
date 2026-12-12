@@ -31,6 +31,7 @@ extension BrowserTab: WKDownloadDelegate {
             return (.cancel, preferences)
         }
         if action.shouldPerformDownload { downloadDecided = Date() }
+        if action.targetFrame?.isMainFrame == true { sendsForm = action.request.httpMethod == "POST" }
         return (action.shouldPerformDownload ? .download : .allow, preferences)
     }
 

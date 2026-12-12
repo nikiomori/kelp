@@ -6,13 +6,32 @@ import SwiftUI
 import WebKit
 
 extension Builtins {
-    /// Settings › Browser: saved passwords, agents' access to sites, and site data.
+    /// Settings › Browser: when hidden pages sleep, saved passwords, agents' access to sites, and site data.
     static func browserSettings(_ app: AppModel) -> SettingsSection {
         SettingsSection(
-            id: "browser", title: "Browser", icon: "safari", specs: [],
+            id: "browser", title: "Browser", icon: "safari",
+            specs: [
+                s(
+                    SettingKeys.sleepPages, "Put hidden pages to sleep", .number,
+                    "Their memory goes back; a click opens them as they were.",
+                    help:
+                        "Not the last two, nor a page that plays, downloads, holds typed text or has an agent.",
+                    options: ["0", "1", "5", "15", "60"],
+                    labels: [
+                        "0": String(localized: "Never"), "1": String(localized: "After 1 Minute"),
+                        "5": String(localized: "After 5 Minutes"), "15": String(localized: "After 15 Minutes"),
+                        "60": String(localized: "After 1 Hour")
+                    ]),
+                s(
+                    SettingKeys.bigPage, "Say when a page grows past", .number,
+                    "A line under its address, with Open Again. Kelp never closes it.",
+                    options: ["0", "1", "2", "4"],
+                    labels: ["0": String(localized: "Never"), "1": "1 GB", "2": "2 GB", "4": "4 GB"])
+            ],
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [
-                "Saved Passwords", "Password", "Login", "Cookies", "Sign Out", "Your login for agents", "--shared"
+                "Memory", "Sleep", "Saved Passwords", "Password", "Login", "Cookies", "Sign Out",
+                "Your login for agents", "--shared"
             ],
             order: 74)
     }

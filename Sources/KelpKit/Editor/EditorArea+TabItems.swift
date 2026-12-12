@@ -120,6 +120,9 @@ extension EditorArea {
     /// The strip entry for a tab not built yet, as its provider says it will look. Without a provider's placeholder,
     /// an extension's view shows as its manifest says, and any other tab shows its URI.
     func placeholder(_ tab: TabRef) -> TabStrip.Item {
+        if let page = app.workbench.pageLooks[tab.id] {   // a page that sleeps
+            return .init(id: tab.id, title: page.title, icon: page.icon, toolTip: page.toolTip)
+        }
         if let look = app.extensions.tabProvider(for: tab.uri)?.placeholder?(tab.uri) {
             return .init(id: tab.id, title: look.title, icon: look.icon, toolTip: look.toolTip)
         }
