@@ -8,7 +8,7 @@ import WorkbenchKit
 /// One web page as a tab: address bar, back/forward, and Design Mode (click an element → its HTML, computed
 /// styles and a cropped screenshot go into the focused agent's prompt).
 @MainActor @Observable
-final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
+final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
     private static let progressHeight: CGFloat = 2   // the loading line
     let view: NSView
     let web: WKWebView
@@ -37,7 +37,10 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     @ObservationIgnored var watcher: FileWatcher?
     @ObservationIgnored lazy var whenShown = WhenShown(view)
     /// The page's address and title as of its last commit or load. What the tab shows follows these.
-    private var page: (url: URL?, title: String?) = (nil, nil)
+    private(set) var page: (url: URL?, title: String?) = (nil, nil)
+    /// Whether the page makes sound, and what the user chose with this tab's speaker (BrowserSound.swift).
+    var heard: (playing: Bool, muteChoice: Bool?) = (false, nil)
+    @ObservationIgnored var soundWatch: SoundWatch?
     var uri: String {
         let shown = previewFile != nil ? start : page.url?.absoluteString ?? start
         guard agent else { return shown }
@@ -212,6 +215,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         reload.target = self
         reload.action = #selector(reloadOrStop)
         follow()
+        followSound()
         ext.target = self
         ext.action = #selector(openExternal)
         more.target = self

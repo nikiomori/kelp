@@ -25,6 +25,8 @@ extension TabStrip {
         /// A muted agent's or terminal's tab: a grey crossed-out bell after the title, as a muted row has, so a finish
         /// that makes no sound isn't taken for a missed banner.
         var muted = false
+        /// The speaker after a web page's title, which a click mutes and unmutes.
+        var sound: TabSound?
     }
 }
 

@@ -87,6 +87,7 @@ extension SidebarCell {
         switch node.kind {
         case .agent(let id): app.workbench.closeChat(session: id)
         case .file(let id, let uri): app.workbench.closeTab(uri: uri, workspace: id)
+        case .page(let id, let tab): app.workbench.closePage(tab, workspace: id)
         case .project where option: owner?.foldAllProjects(like: node)
         default: owner?.toggle(node)
         }
@@ -96,8 +97,8 @@ extension SidebarCell {
     func showAction() {
         var on = hovering && owner?.renaming == nil
         switch node.kind {
-        case .agent, .file: break
-        case .files: on = false   // the whole row folds it, and its chevron says how it is
+        case .agent, .file, .page: break
+        case .files, .pages: on = false   // the whole row folds it, and its chevron says how it is
         default:
             // A folded project has no rows under it when its chats are all on one screen, and still opens.
             let folded: Bool = if case .project = node.kind { owner?.isCollapsed(node) == true } else { false }

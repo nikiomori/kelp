@@ -13,11 +13,13 @@ public struct SidebarItem: Equatable, Sendable {
     /// projects, the older ones, the parked chats and No Project, then each server's over its own. `parked` is the
     /// heading over agents put out of the way, which are its children.
     /// `files` is the row that folds a screen's open files (by the screen's id), and `file` one of them (the screen's
-    /// id, the tab's URI). `older` is the row near the end of the list that folds the projects not opened lately
-    /// (`SidebarTree.recent`): it holds their ids, and when it's open they follow it as rows of their own.
+    /// id, the tab's URI). `pages` folds its open web pages the same way, and `page` is one of them (the screen's id,
+    /// the tab's id, because a page's address changes as you browse). `older` is the row near the end of the list that
+    /// folds the projects not opened lately (`SidebarTree.recent`): it holds their ids, and when it's open they follow
+    /// it as rows of their own.
     public enum Kind: Equatable, Sendable {
         case project(String), workspace(String), agent(String), host(String), parked, files(String),
-            file(String, String), older
+            file(String, String), pages(String), page(String, String), older
     }
     public var kind: Kind
     public var children: [SidebarItem] = []
@@ -60,6 +62,9 @@ public struct SidebarTree {
     /// The files open in tabs on each screen, by the screen's id, as their tabs' URIs in tab order. They follow the
     /// screen's chats, under one row that folds them.
     public var openFiles: [String: [String]] = [:]
+    /// The web pages open in tabs on each screen, by the screen's id, as their tabs' ids in tab order. They follow its
+    /// files, under a row of their own.
+    public var openPages: [String: [String]] = [:]
     /// The projects opened lately, by id, when the list shows only those (Settings › Sidebar › Projects: Recent). A
     /// project of this Mac with nothing in it (no screen with a row, no chat) that isn't one of them folds into one
     /// row, `older`, after the others and before the parked chats and No Project. nil lists every project.
@@ -82,7 +87,10 @@ public struct SidebarTree {
         func workspace(_ worktree: Worktree) -> SidebarItem {
             let agents = agentsAt[worktree.id] ?? [], ids = Set(agents.map(\.id))
             let rows = agents.filter { agent in agent.parent.map { !ids.contains($0) } ?? true }
-            let files = openFiles[worktree.id] ?? []
+            // One row that folds what's open, or none when nothing is.
+            func fold(_ kind: SidebarItem.Kind, _ rows: [SidebarItem.Kind]) -> [SidebarItem] {
+                rows.isEmpty ? [] : [SidebarItem(kind: kind, children: rows.map { .init(kind: $0) })]
+            }
             return SidebarItem(
                 kind: .workspace(worktree.id),
                 children: rows.map { chat in
@@ -90,12 +98,8 @@ public struct SidebarTree {
                     row.branch = ownBranch(chat)
                     return row
                 }
-                    + (files.isEmpty
-                        ? []
-                        : [
-                            SidebarItem(
-                                kind: .files(worktree.id), children: files.map { .init(kind: .file(worktree.id, $0)) })
-                        ]))
+                    + fold(.files(worktree.id), (openFiles[worktree.id] ?? []).map { .file(worktree.id, $0) })
+                    + fold(.pages(worktree.id), (openPages[worktree.id] ?? []).map { .page(worktree.id, $0) }))
         }
         let live = workspaces.filter { !$0.archived }
         let groupAt = Set(live.map(\.path))

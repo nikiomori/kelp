@@ -10,7 +10,7 @@ extension SidebarController.Node {
         switch kind {
         case .project(let id): [id] + (workspace.map { [$0] } ?? [])
         case .workspace(let id), .agent(let id): [id]
-        case .host, .parked, .files, .file, .older: []
+        case .host, .parked, .files, .file, .pages, .page, .older: []
         }
     }
 }
@@ -235,7 +235,7 @@ extension SidebarController {
             menu.add(String(localized: "Close Chat")) { app.workbench.closeChat(session: sid) }
         case .host:
             builtinItems(menu, node.kind)
-        case .parked, .files, .file, .older: break
+        case .parked, .files, .file, .pages, .page, .older: break
         }
     }
 

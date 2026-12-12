@@ -12,8 +12,14 @@ extension SidebarCell {
         let work = onBranch ? app.gitState.ownWork(worktree.id) : nil, held = (work?.commits ?? 0) + (work?.files ?? 0)
         if let work, work.commits > 0 { parts.append(String(localized: "\(work.commits) commits")) }
         if let work, work.files > 0 { parts.append(String(localized: "\(work.files) files")) }
-        // Its open files have a row of their own, so a group with nothing else under it still says what's open.
-        let chats = node.children.contains { if case .files = $0.kind { false } else { true } }
+        // Its open files and pages have rows of their own, so a group with nothing else under it still says what's
+        // open.
+        let chats = node.children.contains {
+            switch $0.kind {
+            case .files, .pages: false
+            default: true
+            }
+        }
         if !chats, node.hidden.isEmpty { parts += openWords(worktree.id) }
         detail.stringValue = parts.joined(separator: " · ")
         detail.isHidden = parts.isEmpty
@@ -29,13 +35,15 @@ extension SidebarCell {
             && app.workbench.workspaceId != worktree.id)
     }
 
-    /// The tabs of a group that has no agent's row to show, as in "Terminal · 1 more". Its files are on their own row.
+    /// The tabs of a group that has no agent's row to show, as in "Terminal · 1 more". Its files and pages are on
+    /// their own rows.
     private func openWords(_ id: String) -> [String] {
         var terminals = 0, other = 0
         for tab in app.workbench.layouts[id].allTabs {
             switch TabURI.scheme(tab.uri) {
             case "session": terminals += 1
             case "file": break
+            case _ where app.extensions.tabProvider(for: tab.uri)?.isPage == true: break
             default: other += 1
             }
         }

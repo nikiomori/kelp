@@ -163,6 +163,7 @@ extension EditorArea {
             }
         if let sid { closed.insert(sid) }
         contents[id] = nil
+        app.workbench.pageLooks[id] = nil
         layout.remove(id)
         if layout.allTabs.isEmpty {
             let manual = layout.manual

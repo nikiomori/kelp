@@ -259,6 +259,28 @@ func aScreensOpenFilesFollowItsChats(screens: [String], files: [String: [String]
     #expect(keys(t.build()[0]) == rows)
 }
 
+/// A screen's open pages fold under a row of their own, after its files, and a folded project hides them.
+@Test(arguments: [(false, ["a:a1", "o:d", "f:d|file:///x", "b:d", "t:d|1", "t:d|2"]), (true, [])])
+func aScreensOpenPagesFollowItsFiles(folded: Bool, rows: [String]) {
+    var t = tree([workspace("d", r1, at: 0)], [agent("a1", in: "d", .working)])
+    t.openFiles = ["d": ["file:///x"]]
+    t.openPages = ["d": ["1", "2"]]
+    if folded { t.foldedProjects = ["r1"] }
+    func keys(_ item: SidebarItem) -> [String] {
+        let key =
+            switch item.kind {
+            case .agent(let id): "a:" + id
+            case .files(let id): "o:" + id
+            case .file(let id, let uri): "f:" + id + "|" + uri
+            case .pages(let id): "b:" + id
+            case .page(let id, let tab): "t:" + id + "|" + tab
+            default: "?"
+            }
+        return [key] + item.children.flatMap(keys)
+    }
+    #expect(t.build()[0].children.flatMap(keys) == rows)
+}
+
 /// With Recent, a project of this Mac with nothing in it that wasn't opened lately folds into the "older" row, after
 /// this Mac's others and before No Project; open, that row lists them after it. A busy project, a server's, No Project and a
 /// recent one keep their rows. nil (All) lists every project.

@@ -51,6 +51,7 @@ extension Builtins {
                         let path = TabURI.body(uri)
                         return ((path as NSString).lastPathComponent, .symbol("eye"), path)
                     },
+                    isPage: true,
                     driven: { BrowserMarks.driven($0, app) },
                     makeIn: { BrowserTab(uri: $0, app: app, workspace: $1) })
             ],

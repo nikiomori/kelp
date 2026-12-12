@@ -122,7 +122,13 @@ final class SidebarCell: NSTableCellView {
     /// agents do while it is folded, and the fold button.
     /// On a heading's row, it shows the branch of the heading's folder, when that folder has code of its own.
     let detail = NSTextField(labelWithString: "")
-    /// On the row of a screen's open files, the chevron after the count, which says whether they show.
+    /// On a web page's row, or the row that folds them, the logo of the agent that has the page.
+    lazy var driver = NSImageView()
+    /// On a web page's row, its speaker, which a click mutes and unmutes. The row that folds them shows the same mark
+    /// with no click of its own (`heard`).
+    lazy var speaker = PointerButton(frame: .zero)
+    lazy var heard = NSImageView()
+    /// On the row of a screen's open files or pages, the chevron after the count, which says whether they show.
     let chevron = NSImageView()
     /// On an empty group's row, the hourglass that counts down the last of its time (`showCountdown`).
     let hourglass = NSImageView()
@@ -210,6 +216,8 @@ final class SidebarCell: NSTableCellView {
         case .files: layoutFiles()
         case .older: layoutOlder()
         case .file: layoutFile()
+        case .pages: layoutPages()
+        case .page: layoutPage()
         case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -381,6 +389,8 @@ final class SidebarCell: NSTableCellView {
         case .files: showFiles()
         case .older: showOlder()
         case .file(let id, let uri): showFile(uri, on: id)
+        case .pages(let id): showPages(id)
+        case .page(let id, let tab): showPage(tab, on: id)
         case .host, .parked: break
         }
     }
