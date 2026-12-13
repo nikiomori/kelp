@@ -114,7 +114,8 @@ extension OneAtATime {
             #expect(!list.isShown && page.tab.usedSavedPassword)
             // Ben was used last, so he comes first the next time.
             let ben = try #require(Login(site: page.site, username: "ben"))
-            try #require(try await waitFor { try await page.passwords.entries().first { $0.login == ben }?.used != nil })
+            try #require(
+                try await waitFor { try await page.passwords.entries().first { $0.login == ben }?.used != nil })
             #expect(try await page.click("who"))
             if case .account(let first) = try await page.offered().choices.rows[0] { #expect(first.login == ben) }
         }
@@ -201,8 +202,7 @@ extension OneAtATime {
         try await withPage(signIn) { page in
             try await page.send(["who": "ada", "pw": "wrong"])
             try await page.load(signIn)   // the site asks again
-            try #require(try await waitFor { page.tab.logins.sent == nil })
-            #expect(page.card == nil)
+            try #require(try await waitFor { !page.tab.logins.holds })   // forgotten, and no card came
             try await page.send(["who": "ada", "pw": "one"])
             try await page.load("<h1>Hi, Ada</h1>", path: "/home")
             try #require(try await waitFor { page.card != nil })
@@ -254,6 +254,23 @@ extension OneAtATime {
             try await page.send(["who": "ada"])
             try #require(try await waitFor { try await page.saved("ada") == made })
             #expect(try await page.saved("adda") == nil)
+        }
+    }
+
+    @Test(.timeLimit(minutes: 1)) func aStrongPasswordDoesNotReplaceASavedOneAtOnce() async throws {
+        try await withPage(signUp) { page in
+            try await page.save("ada", "old")
+            try await page.js("document.getElementById('who').value = 'ada'")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            try #require(try await waitFor { page.tab.logins.made?.login != nil })
+            // Asks once more, so the change above is through.
+            try await page.passwords.set(.ask, for: nil)
+            #expect(try await page.saved("ada") == "old")
+            try await page.send([:])
+            try await page.load("<p>Welcome back</p>", path: "/home")
+            try #require(try await waitFor { page.card != nil })
+            #expect(page.card?.isNew == false)
         }
     }
 

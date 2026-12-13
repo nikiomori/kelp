@@ -26,7 +26,9 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     init(_ tab: BrowserTab) { self.tab = tab }
 
     /// Whether something would be lost with the page.
-    var holds: Bool { sent != nil || card != nil }
+    var holds: Bool { sent != nil || asking || card != nil }
+    /// Whether it is being looked up what to ask about what was sent.
+    private var asking = false
 
     func follow() {
         guard let tab, !tab.agent, tab.previewFile == nil, !tab.openedByPage else { return }
@@ -164,6 +166,8 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     private func ask() async {
         guard let tab, let typed = sent, tab.isPersonal else { return sent = nil }
         sent = nil
+        asking = true
+        defer { asking = false }
         let store = tab.web.configuration.websiteDataStore.identifier
         do {
             guard let offer = try await BrowserPasswords(store: store).offer(for: typed) else { return }
