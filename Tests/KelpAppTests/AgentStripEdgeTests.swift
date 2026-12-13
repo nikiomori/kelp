@@ -84,18 +84,6 @@ struct StripsPutAway: SuiteTrait, TestScoping {
     }
 }
 
-@MainActor @Test func aStripATestLeftUpGoesWhenTheTestEnds() async throws {
-    let test = try #require(Test.current)
-    try await StripsPutAway().provideScope(for: test, testCase: nil) {
-        await MainActor.run {
-            let panel = StripPanel.floating(NSView(), radius: 4, fullScreen: false)
-            panel.setFrame(NSRect(x: 0, y: 0, width: 40, height: 40), display: false)
-            panel.orderFrontRegardless()
-        }
-    }
-    #expect(!NSApplication.shared.windows.contains { $0 is StripPanel && $0.isVisible })
-}
-
 /// Where the strip stands is one value on this Mac: the tests that save it, and those whose strip reads it as it starts
 /// (`extension StripPlaceTests`), go one at a time.
 @MainActor @Suite(.serialized, StripsPutAway()) struct StripPlaceTests {
@@ -103,6 +91,38 @@ struct StripsPutAway: SuiteTrait, TestScoping {
         var s = Session(cwd: "/", command: "x", agent: "claude", status: status, summary: summary)
         s.worktreeId = place
         return s
+    }
+
+    /// In this suite, because it puts every strip away: run beside another test, it took that test's strip too.
+    @Test func aStripATestLeftUpGoesWhenTheTestEnds() async throws {
+        let test = try #require(Test.current)
+        try await StripsPutAway().provideScope(for: test, testCase: nil) {
+            await MainActor.run {
+                let panel = StripPanel.floating(NSView(), radius: 4, fullScreen: false)
+                panel.setFrame(NSRect(x: 0, y: 0, width: 40, height: 40), display: false)
+                panel.orderFrontRegardless()
+            }
+        }
+        #expect(!NSApplication.shared.windows.contains { $0 is StripPanel && $0.isVisible })
+    }
+
+    /// The strip is up while Kelp is behind another app, with no main window: a banner that comes then stays out of it.
+    @Test func aBannerStaysOutOfTheStrip() async throws {
+        let rig = BareApp()
+        _ = NSApplication.shared
+        let strip = AgentStrip(app: rig.app)
+        strip.front = { false }
+        strip.animates = false
+        strip.start()
+        rig.app.sessions = [session(rig.workspace.id, .working)]
+        try await settled(strip) { strip.isShowing }
+        let before = try #require(strip.frame)
+        var gone = false
+        Banner.show("Not in the strip", lasts: 0.1, gone: { gone = true })
+        let words = strip.panel?.contentView?.allSubviews(of: NSTextField.self).map(\.stringValue) ?? []
+        #expect(!words.isEmpty && !words.contains("Not in the strip"))
+        try await settled(strip) { gone }
+        #expect(strip.frame == before)
     }
 
     @Test func aDroppedStripGoesToItsCornerAndStaysThere() async throws {

@@ -28,7 +28,9 @@ package enum Banner {
         title: String? = nil, subtitle: String? = nil, icon: NSImage? = nil, lasts: TimeInterval? = nil,
         stays: Bool = false, gone: (@MainActor () -> Void)? = nil, until: (@MainActor () async -> Void)? = nil
     ) {
-        guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }),
+        // With Kelp behind another app there is no main window, and the agents' strip is up: a panel of its own size,
+        // which a banner would stretch.
+        guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }),
             let stack = stack(in: window)
         else {
             gone?()
