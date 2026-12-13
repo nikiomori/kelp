@@ -74,7 +74,7 @@ extension DatabaseTab {
             rowsWait.show(words)
         }
         reading = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }
+            guard await patienceRanOut() else { return }
             self?.status.stringValue = words
             self?.busy.startAnimation(nil)
             self?.showStop(true)

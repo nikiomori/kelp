@@ -76,7 +76,7 @@ public final class LoadingView: NSView {
         waiting?.cancel()
         waiting = Task { [weak self] in
             // Cancelled when the answer comes.
-            do { try await Task.sleep(for: .seconds(Self.patience)) } catch { return }
+            guard await patienceRanOut() else { return }
             self?.show(text)
             do { try await Task.sleep(for: .seconds(Self.longest)) } catch { return }
             self?.show(nil)
@@ -290,7 +290,7 @@ public struct LoadingPage<Content: View>: View {
                         withAnimation(.easeOut(duration: Motion.duration(Motion.appear))) { shown = nil }   // fades in
                         return
                     }
-                    do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return }
+                    guard await patienceRanOut() else { return }
                     withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.fast)) { shown = .now }
                 }
         }

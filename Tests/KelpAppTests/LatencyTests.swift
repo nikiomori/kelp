@@ -18,23 +18,34 @@ import Testing
     LoadingView.held = 0.4
 }
 
+private enum LatentWork: CaseIterable { case quick, slow, holdsTheMainThread }
+
 extension OneAtATime {
     /// Work behind a wait: quick work never shows it and comes back at once; slow work shows it past a second, and its
-    /// answer comes only once the wait has stayed up its moment.
-    @Test(arguments: [(0.0, false), (0.15, true)])
-    func aWaitAroundWorkShowsOnlyWhenSlowAndThenStays(_ takes: Double, _ shows: Bool) async {
+    /// answer comes only once the wait has stayed up its moment. An answer that comes while the wait's own turn is still
+    /// due (the main thread was busy past the second) comes back at once too: the wait doesn't come up after it.
+    @Test(arguments: LatentWork.allCases)
+    fileprivate func aWaitAroundWorkShowsOnlyWhenSlowAndThenStays(_ work: LatentWork) async {
         shortWaits()
         defer { usualWaits() }
         var shown: Date?
         let answer = await whileSlow {
             shown = .now
         } during: {
-            try? await Task.sleep(for: .seconds(takes))
+            switch work {
+            case .quick: break
+            case .slow: _ = try? await waitFor(10) { shown != nil }
+            case .holdsTheMainThread:
+                await Task.yield()   // the wait starts counting its second
+                usleep(150_000)
+            }
             return 42
         }
+        let answered = Date.now
+        await Task.yield()   // a wait that would come up late has its turn first
         #expect(answer == 42)
-        #expect((shown != nil) == shows)
-        if let shown { #expect(Date.now.timeIntervalSince(shown) >= LoadingView.held - 0.01) }
+        #expect((shown != nil) == (work == .slow))
+        if let shown { #expect(answered.timeIntervalSince(shown) >= LoadingView.held - 0.01) }
     }
 
     /// An icon button at work: a quick click shows no spinner at all; a slow one shows it past a second and keeps it
