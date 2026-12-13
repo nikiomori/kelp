@@ -42,6 +42,7 @@ extension BrowserTab {
             holds = PageHolds(posted: sendsForm)
         }
         ports.isHidden = true
+        slowDown()   // another site's document comes in a process of its own
         showPage()
         if drive != nil, let pageURL = webView.url?.absoluteString, pageURL != "about:blank" {
             noteLog("[page] \(pageURL)")
@@ -95,10 +96,12 @@ extension BrowserTab {
         let said = ns.localizedDescription, stop = said.hasSuffix(".") ? " " : ". "
         let local = failed.map(Self.isLocal) == true
         let text =
-            said + stop
-            + (local
-                ? String(localized: "Is the dev server running? The page opens once it starts here; ⌘R tries now.")
-                : String(localized: "Reload (⌘R) tries again."))
+            conditions.offline
+            ? String(localized: "This tab is set to Offline.")
+            : said + stop
+                + (local
+                    ? String(localized: "Is the dev server running? The page opens once it starts here; ⌘R tries now.")
+                    : String(localized: "Reload (⌘R) tries again."))
         web.loadHTMLString(EmptyStateView.html(String(localized: "Can’t Open This Page"), text: text), baseURL: nil)
     }
 

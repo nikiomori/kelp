@@ -72,9 +72,13 @@ extension Builtins {
             - `kelp browser screenshot [file.png]` — prints where it went; look at it with your image reading.
             - `kelp browser record [file.mp4|file.gif]` … `record stop` — a video of what you do on the page, for the
               user (a PR, a bug report): you can't watch it. Prints where it went; the tab must be on screen.
-            - `kelp browser viewport 390x844` — the page at that size (CSS pixels), for a layout at a phone's or
-              tablet's width; prints the size the page now has. `viewport reset` fills the pane again. Only the size:
-              the user agent, touch and pixel ratio stay a Mac's.
+            - `kelp browser set size=390x844 cpu=4 gpu=off` — what the page is tested under, on this page only; prints
+              what it is under now, and the user sees it over the page. `size` in CSS pixels (a phone's or tablet's
+              width; `pane` fills the pane; the user agent, touch and pixel ratio stay a Mac's), `cpu` how many times
+              slower (1 to 20), `network=offline|online`, `gpu=off|on` (graphics acceleration, WebGL), `appearance=
+              dark|light|default`, `sound=on|off`, `flag.<name>=on|off|default` for one of Safari's feature flags
+              (`flag.corner-shape=on`; a part of its name will do). gpu and flags open the page again. `set reset`
+              when you're done: a page left slow or offline misleads the next check.
             - `kelp browser console [--clear]` — what the page logged: `console.*`, uncaught errors, resources that
               failed to load, and `[page] url` at each load. `--clear` empties it once printed, so the next call shows
               only what's new.

@@ -194,10 +194,10 @@ func aPagePastTheLimitOpensAgainInANewProcess(uri: String) async throws {
     #expect(tab.weight == "210 MB" && tab.tooBig == nil)
     tab.readings.memory = 1_640 * 1_048_576
     #expect(tab.tooBig == "1.6 GB")
-    #expect(try await waitFor { tab.growth.weight == "1.6 GB" })
+    #expect(try await waitFor { tab.growth.words == ["1.6 GB"] })
     app.settings.apply([SettingKeys.bigPage.key: 2])
     #expect(tab.tooBig == nil)
-    #expect(try await waitFor { tab.growth.weight == nil })
+    #expect(try await waitFor { tab.growth.words.isEmpty })
 
     let old = try #require(tab.webProcess)
     tab.openAgain()

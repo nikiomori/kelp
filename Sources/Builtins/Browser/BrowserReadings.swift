@@ -12,7 +12,8 @@ import WebKit
 final class PageMeter {
     static let handler = "kelpReadings"
     let button = IconButton(
-        .symbol("slider.horizontal.3"), tip: String(localized: "How This Page Runs"), target: nil, action: nil)
+        .symbol("slider.horizontal.3"), tip: String(localized: "How This Page Runs, Test Conditions"), target: nil,
+        action: nil)
     let slow = PointerButton(title: String(localized: "Slow")) {}
     /// The open card. It is held here, as its window doesn't hold it.
     var card: NSPopover?
@@ -47,7 +48,7 @@ extension BrowserTab {
         track(owner: self) { [weak self] in
             self?.tooBig
         } changed: { [weak self] in
-            self?.growth.show($0)
+            self?.growth.show([$0].compactMap { $0 })
         }
     }
 
@@ -65,11 +66,11 @@ extension BrowserTab {
         if let moves = said["moves"] { readings.moves = min(moves, PageReadings.mostFrames) }
     }
 
+    static let processKey = "_webProcessIdentifier"
     /// The page's process. WebKit has no public name for it.
     var webProcess: pid_t? {
-        let key = "_webProcessIdentifier"
-        guard web.responds(to: Selector((key))) else { return nil }
-        return (web.value(forKey: key) as? NSNumber).map(\.int32Value).flatMap { $0 > 0 ? $0 : nil }
+        guard web.responds(to: Selector((Self.processKey))) else { return nil }
+        return (web.value(forKey: Self.processKey) as? NSNumber).map(\.int32Value).flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// Reads the memory of the page's process, and its CPU since the last reading.

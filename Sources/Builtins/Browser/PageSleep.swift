@@ -82,7 +82,7 @@ struct SleepingPage {
     let page: (url: URL?, title: String?), state: Any?, store: WKWebsiteDataStore
     /// Held because WebKit forgets where its pages were scrolled once the last page that uses the pool goes.
     let pool: WKProcessPool
-    let muteChoice: Bool?, viewport: CGSize?, usedSavedPassword: Bool
+    let muteChoice: Bool?, conditions: PageConditions, usedSavedPassword: Bool
 }
 
 extension BrowserTab: SleepingTab {
@@ -120,20 +120,17 @@ extension BrowserTab: SleepingTab {
     func waking() -> @MainActor () -> TabContent {
         let kept = SleepingPage(
             page: page, state: web.interactionState, store: web.configuration.websiteDataStore,
-            pool: web.configuration.processPool, muteChoice: heard.muteChoice, viewport: viewport,
+            pool: web.configuration.processPool, muteChoice: heard.muteChoice, conditions: conditions,
             usedSavedPassword: usedSavedPassword)
         return { [uri, app] in BrowserTab(uri: uri, app: app, asleep: kept) }
     }
 
     /// Opens the page as it was before it slept: its address, its history and its scroll.
     func wake(_ kept: SleepingPage) {
+        test(under: kept.conditions)   // before its document, which would have to open again
         page = kept.page
         heard.muteChoice = kept.muteChoice
         usedSavedPassword = kept.usedSavedPassword
-        if let size = kept.viewport {
-            viewport = size
-            placeWeb()
-        }
         ports.isHidden = true
         web.interactionState = kept.state
         if let previewFile { watchPreview(previewFile) }
@@ -148,6 +145,7 @@ extension BrowserTab: SleepingTab {
         box.moved = { [weak self] in
             guard let self else { return }
             onScreen = view.window != nil
+            slowDown()
             if !agent { PageSleep.of(app).moved(self, shown: onScreen) }
             if onScreen { weighAgain() }
         }
@@ -203,52 +201,4 @@ extension BrowserTab: SleepingTab {
         addEventListener('pageshow', e => { if (e.persisted) { opener(); if (told) post({typed: 1}); } });
         })();
         """
-}
-
-/// The line under the bar of a page that is past the limit, with Open Again. It has no height until then.
-@MainActor
-final class GrowthLine: NSView {
-    private lazy var height = heightAnchor.constraint(equalToConstant: 0)
-    private let label = NSTextField(labelWithString: "")
-    private let onAgain: () -> Void
-
-    init(onAgain: @escaping () -> Void) {
-        self.onAgain = onAgain
-        super.init(frame: .zero)
-        height.isActive = true
-    }
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    /// What the line says, nil while it is away.
-    private(set) var weight: String?
-
-    func show(_ weight: String?) {
-        guard weight != self.weight else { return }
-        self.weight = weight
-        if subviews.isEmpty, weight != nil { build() }
-        // Going away it keeps its words, as it closes over them.
-        if let weight {
-            let text = NSMutableAttributedString(
-                string: String(localized: "This page keeps growing · \(weight)"),
-                attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.secondaryLabelColor])
-            text.addAttributes(
-                [.font: NSFont.ui(TextSize.row, weight: .medium), .foregroundColor: NSColor.labelColor],
-                range: (text.string as NSString).range(of: weight))
-            label.attributedStringValue = text
-        }
-        reveal(height, open: weight != nil)
-    }
-
-    private func build() {
-        let icon = NSImageView(image: .symbol("exclamationmark.triangle"))
-        icon.symbolConfiguration = .chrome()
-        icon.contentTintColor = .secondaryLabelColor
-        label.lineBreakMode = .byTruncatingTail
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let again = PointerButton(title: String(localized: "Open Again"), action: onAgain)
-        again.toolTip = String(localized: "Loads the page again and returns its memory")
-        again.padding = Metrics.gap
-        again.restFill = .fillRest
-        pinBottom(Bar.content([icon, label], [again]))
-    }
 }

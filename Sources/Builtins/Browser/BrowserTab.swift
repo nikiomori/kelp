@@ -51,7 +51,17 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var sendsForm = false
     /// The page as it was, while Open Again gives it a new process.
     @ObservationIgnored var reopening: Any?
-    @ObservationIgnored private(set) lazy var growth = GrowthLine { [weak self] in self?.openAgain() }
+    @ObservationIgnored private(set) lazy var growth = PageLine(
+        "exclamationmark.triangle", String(localized: "This page keeps growing"),
+        button: String(localized: "Open Again"),
+        tip: String(localized: "Loads the page again and returns its memory")
+    ) { [weak self] in self?.openAgain() }
+    /// What the page is tested under (BrowserConditions.swift), the line that says it, and what slows its process.
+    var conditions = PageConditions()
+    @ObservationIgnored private(set) lazy var changed = PageLine(
+        "slider.horizontal.3", button: String(localized: "Reset"), tip: String(localized: "The page as it comes again")
+    ) { [weak self] in self?.test(under: PageConditions()) }
+    @ObservationIgnored var brake: ProcessBrake?
     var uri: String {
         let shown = previewFile != nil ? start : page.url?.absoluteString ?? start
         guard agent else { return shown }
@@ -81,9 +91,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// How far the page has loaded, as a line under the bar while it loads, its fill read when its layer updates.
     @ObservationIgnored private let progress = FillStack()
     @ObservationIgnored private lazy var progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
-    /// The page's size, set by the user (⋯ › Page Size) or the agent (`kelp browser viewport`). The page sits at that
-    /// size at the top of the pane, centred across. Nil means the page fills the pane (`placeWeb`).
-    @ObservationIgnored var viewport: CGSize?
     /// Set when the user's typing in the address bar removed text, so no completion is offered for it.
     @ObservationIgnored var deleting = false
     private let back = IconButton(.symbol("chevron.left"), tip: String(localized: "Back"), target: nil, action: nil)
@@ -107,7 +114,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     var downloadComing: Bool { downloadDecided.map { Date().timeIntervalSince($0) < 5 } ?? false }
     /// The bar under the toolbar once an agent drives the page. It says that an agent drives the page, with Take Over
     /// or Hand Back. It has no height until then.
-    @ObservationIgnored private let agentSlot = NSView()
+    @ObservationIgnored let agentSlot = NSView()
     @ObservationIgnored private lazy var agentSlotHeight = agentSlot.heightAnchor.constraint(equalToConstant: 0)
     @ObservationIgnored let agentLabel = NSTextField(labelWithString: "")
     @ObservationIgnored private let agentIcon = NSImageView(image: .symbol("cursorarrow.motionlines"))
@@ -120,8 +127,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         .symbol("record.circle"), tip: String(localized: "Stop Recording"), target: nil, action: nil)
     /// The host before the address, on a page an agent there drives (BrowserHostPage.swift).
     @ObservationIgnored let hostChip = PointerButton(title: "") {}
-    @ObservationIgnored private var webFill: [NSLayoutConstraint] = []
-    @ObservationIgnored private var webFixed: [NSLayoutConstraint] = []
+    @ObservationIgnored var webFill: [NSLayoutConstraint] = []
+    @ObservationIgnored var webFixed: [NSLayoutConstraint] = []
     /// The page this tab shows now: its own, or a subagent's (`pageSet`).
     var shownPage: BrowserTab { agent ? pageSet.shownTab : self }
 
@@ -158,7 +165,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         // `window.opener`, and WebKit is loading it already.
         let opened = agent ? nil : BrowserTab.opened.removeValue(forKey: start)
         openedByPage = opened != nil
-        web = opened ?? WKWebView(frame: .zero, configuration: cfg)
+        web = opened?.web ?? WKWebView(frame: .zero, configuration: cfg)
         web.allowsBackForwardNavigationGestures = true
         web.isInspectable = true
         let browser = Self.defaultBrowser()
@@ -190,7 +197,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let box = BrowserBox()
         view = box
         super.init()
-        ownContent = stacked(bar, agentSlot, growth, body)
+        ownContent = stacked(bar, agentSlot, changed, growth, body)
         pageArea.pin(ownContent)
         box.pin(stacked(switchSlot, pageArea))
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
@@ -241,7 +248,10 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         }
         if let asleep {
             wake(asleep)
-        } else if opened != nil {
+        } else if let opened {
+            conditions.graphics = opened.from.graphics
+            conditions.flags = opened.from.flags
+            showConditions()
             ports.isHidden = true
             showPage()
         } else if !agent || ownerSession != nil || previewFile != nil || !Self.loopback(start) {
@@ -289,6 +299,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             agentButton.restFill = .fillRest
             agentButton.onClick = { [weak self] in self?.toggleTakeOver() }
             agentSlot.pinBottom(Bar.content([agentIcon, agentLabel], [agentButton]))
+            changed.show([])   // this line says the page's conditions from now on
             agentSlot.reveal(agentSlotHeight, open: true)   // the page under it moves down, as the pages' row does
             watchUser()
         }
@@ -299,29 +310,13 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         }
         showLoginChip()
         let look = stripLook()
-        agentLabel.stringValue =
-            look.text + (viewport.map { " · " + String(localized: "page \(Int($0.width))×\(Int($0.height))") } ?? "")
         // The agent's question waits for the user, so it is orange, as on its row and in its card.
-        agentLabel.textColor = asked != nil ? .textOrange : takenOver ? .labelColor : .secondaryLabelColor
+        agentLabel.attributedStringValue = PageLine.text(
+            look.text, conditions.words,
+            color: asked != nil ? .textOrange : takenOver ? .labelColor : .secondaryLabelColor)
         agentIcon.contentTintColor = asked != nil ? .textOrange : .secondaryLabelColor
         agentButton.title = look.button
         agentButton.toolTip = look.tip
-    }
-
-    /// Lays out the page at the size set in `viewport`, or filling the pane.
-    func placeWeb() {
-        NSLayoutConstraint.deactivate(webFill + webFixed)
-        webFixed.removeSubrange(3...)
-        if let viewport {
-            webFixed += [
-                web.widthAnchor.constraint(equalToConstant: viewport.width),
-                web.heightAnchor.constraint(equalToConstant: viewport.height)
-            ]
-            NSLayoutConstraint.activate(webFixed)
-        } else {
-            NSLayoutConstraint.activate(webFill)
-        }
-        if !agentSlot.subviews.isEmpty { showAgentBar() }
     }
 
     /// Makes the bar follow the page as WebKit changes it (KVO, delivered on the main thread). Back and Forward are
