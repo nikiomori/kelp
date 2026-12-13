@@ -141,6 +141,31 @@ func aMachinesBarsAreItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?,
     #expect(outline.isExpandable(outline.item(atRow: 0)))
 }
 
+/// The processes' table at the least width the page gives it shows every column whole, the last one too.
+@MainActor @Test func aServersProcessesFitTheirLeastWidth() throws {
+    let key = "NSTableView Columns v3 ServerProcesses", kept = UserDefaults.standard.object(forKey: key)
+    UserDefaults.standard.removeObject(forKey: key)
+    defer { UserDefaults.standard.set(kept, forKey: key) }
+    let table = ProcessTable(
+        app: AppModel(builtins: []), lines: [], order: .constant(.init(by: .cpu, ascending: false)))
+    let rows = table.makeCoordinator(), scroll = table.make(rows)
+    scroll.frame = NSRect(x: 0, y: 0, width: ProcessTable.least, height: 300)
+    scroll.layoutSubtreeIfNeeded()
+    let last = rows.outline.rect(ofColumn: rows.outline.numberOfColumns - 1)
+    #expect(last.maxX <= scroll.contentView.bounds.width, "\(last.maxX) of \(ProcessTable.least)")
+    #expect(rows.outline.tableColumns.dropFirst().map(\.width) == [140, 96, 72, 72, 72])
+}
+
+/// What a disk has left, in the total's unit, and nothing until both numbers are read.
+@Test(
+    arguments: [(nil, 100, nil), (3 << 30, nil, nil), (3 << 30, 4 << 30, "1.00 GB"), (5 << 30, 4 << 30, "0.00 GB")]
+        as [(Int?, Int?, String?)])
+func aServerSaysWhatItsDiskHasLeft(used: Int?, total: Int?, said: String?) {
+    var stats = HostStats(host: "box", connected: true)
+    (stats.disk, stats.diskTotal) = (used, total)
+    #expect(ServerReading.free(stats) == said)
+}
+
 @Test func aServersMembershipUsesEachMarkerOnceAndKeepsTheModelOrder() throws {
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }

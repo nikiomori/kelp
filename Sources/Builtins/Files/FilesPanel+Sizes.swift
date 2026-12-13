@@ -62,6 +62,13 @@ extension FilesPanel {
         }
     }
 
+    /// Draws every row again, once the panel shows if it is hidden.
+    func reloadIcons() {
+        whenShown.run { [outline] in
+            outline.reloadData(forRowIndexes: IndexSet(0..<outline.numberOfRows), columnIndexes: [0])
+        }
+    }
+
     /// The size on `node`'s row, if it shows one.
     func size(_ node: FileNode) -> String? {
         let items = worktree.flatMap { disk.byRepo[$0.repoId]?.items }

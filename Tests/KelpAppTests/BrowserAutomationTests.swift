@@ -806,12 +806,19 @@ extension OneAtATime {
     }
     /// Long enough for a frame or two at 10 a second.
     func frames() async throws { try await Task.sleep(for: .milliseconds(200 * testSlowness)) }
+    /// Until the page as it is now was recorded: on a busy Mac a frame can take longer than that. The first picture
+    /// to come may have been taken before, the second wasn't.
+    func recorded() async throws {
+        let recording = try #require(tab.recording), before = recording.taken
+        try await frames()
+        #expect(try await waitFor { recording.taken >= before + 2 })
+    }
     let colours = {
         for colour in ["green", "blue"] {
-            try await frames()
+            try await recorded()
             _ = try await tab.browse(.eval, .object(["js": .string("document.body.style.background = '\(colour)'")]))
         }
-        try await frames()
+        try await recorded()
     }
     let gif = try #require(CGImageSourceCreateWithURL(try await record("page.gif", while: colours) as CFURL, nil))
     #expect(CGImageSourceGetCount(gif) == 3)

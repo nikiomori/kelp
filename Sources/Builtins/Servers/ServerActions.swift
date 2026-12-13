@@ -76,6 +76,11 @@ enum ServerReading {
         let value = Double(count) / Double(1 << shift)
         return value.formatted(.number.precision(.fractionLength(digits))) + " " + name
     }
+    /// What its disk has left, "8.65 GB"; nil until both numbers are read.
+    static func free(_ stats: HostStats) -> String? {
+        guard let used = stats.disk, let total = stats.diskTotal, total > 0 else { return nil }
+        return amount(max(0, total - used), like: total)
+    }
     /// Bytes per second, "14 KB/s".
     static func rate(_ perSecond: Double) -> String {
         perSecond < 1000 ? "\(Int(perSecond.rounded())) B/s" : bytes(Int(perSecond), file: true) + "/s"
@@ -106,6 +111,17 @@ enum ServerReading {
     /// The load averages, "0.52 0.40 0.31", with `separator` between them.
     static func load(_ stats: HostStats, separator: String = " ") -> String? {
         stats.load.map { $0.map { String(format: "%.2f", $0) }.joined(separator: separator) }
+    }
+}
+
+/// The servers whose page shows their files, not the overview, during this run of Kelp.
+@MainActor @Observable
+final class ServerPages {
+    fileprivate(set) var files: Set<String> = []
+
+    static func show(_ app: AppModel, _ host: String, files: Bool) {
+        let pages = app.part { ServerPages() }
+        if files { pages.files.insert(host) } else { pages.files.remove(host) }
     }
 }
 

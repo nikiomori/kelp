@@ -269,7 +269,12 @@ extension Builtins {
                     Suggestions.of(app).downloaded(progress)
                     return true
                 }
-            ]
+            ],
+            fileView: { path in
+                let file = FileTab(uri: TabURI.file(path), app: app, inPage: true)
+                await file.loading?.value
+                return file
+            }
         )
     }
 }

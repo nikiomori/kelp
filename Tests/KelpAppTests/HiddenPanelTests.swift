@@ -127,6 +127,15 @@ extension AppOfItsOwn {
         rig.show(panel, 300, 500)
         rig.app.land(FilesEvent(worktree: wid, paths: ["a.txt", "b.txt"], ignored: []))
         #expect(try await waitFor { panel.outline.numberOfRows == 2 })
+        /// Measures the project's disk use, which draws every row again when it comes.
+        @MainActor func measure() async throws {
+            let repo = rig.project.id
+            #expect(try await waitFor { !panel.disk.measuring.contains(repo) })   // the foot's own, if it is at it
+            let last = panel.disk.byRepo[repo]?.at
+            panel.disk.measure(repo, app: rig.app, again: true)
+            #expect(try await waitFor { panel.disk.byRepo[repo].map { $0.at != last } ?? false })
+        }
+        try await measure()
         try await steady(panel.outline)
         // A row's git letter: a row is drawn again in the cell it had (cells are used again), so it's read, not compared.
         @MainActor func letter(_ row: Int) -> String {
@@ -141,6 +150,7 @@ extension AppOfItsOwn {
         try await steady(panel.outline)
         panel.view.isHidden = true
         rig.app.land(GitEvent(worktree: wid, changes: [FileChange(path: "b.txt", index: ".", worktree: "M")]))
+        try await measure()
         try await settle()
         #expect(letter(0) == "M" && letter(1).isEmpty)   // hidden: nothing drawn
         panel.view.isHidden = false

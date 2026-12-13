@@ -268,7 +268,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // it (`AgentCatalog.greyIcon`), and which chats were let into the tab before (`UIState.all(prefix:)`).
     // +2: a site's letter on its hue (`IconTile.site`), and content an agent's picture of the window leaves out
     // (`View.keptFromAgents`): saved passwords.
-    #expect(declared == 480, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +12: a server's page shows its files as the Files panel and a file's tab do: the tree's keys and row (`FilesOutline`,
+    // `FileRowCell`), and a file shown inside another built-in's page (`FileView`, `fileView`).
+    #expect(declared == 492, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
