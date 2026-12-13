@@ -146,6 +146,8 @@ extension LiveSession {
 
         // Typing into it (LiveSessionInput).
         var autoAnswers: [(NSRegularExpression, AgentManifest.AutoAnswer)]
+        /// Auto-answers whose key isn't pressed yet: text typed now would go into their question (`readyForText`).
+        var answersDue = 0
         /// Whether the program has drawn and gone quiet once (or 25 s passed). Text typed before then could land in a
         /// program still starting.
         var startedUp = false

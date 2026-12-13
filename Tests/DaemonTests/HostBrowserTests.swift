@@ -47,7 +47,7 @@ private struct HostPage {
         env["KELP_SOCKET"] = socket ?? browser.macSocket(session)
         let run = try Subprocess.run(
             [sh, script.path] + words, cwd: (cwd ?? home).path, env: env, stdin: stdin.map { Data($0.utf8) },
-            timeLimit: 30)
+            timeLimit: 30 * testSlowness)
         return (run.status, String(decoding: run.stdout, as: UTF8.self), String(decoding: run.stderr, as: UTF8.self))
     }
 }

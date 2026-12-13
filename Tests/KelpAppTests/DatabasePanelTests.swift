@@ -110,8 +110,12 @@ private func db(
 @MainActor @Test func manyNumbersCopyAsJSONWithoutParsingTheirPatternEach() {
     let numbers = (0..<5_000).map { ["\($0).5"] }, words = (0..<5_000).map { ["word \($0)"] }
     let clock = ContinuousClock()
-    let counted = clock.measure { _ = ResultText.json(["n"], numbers) }
-    let worded = clock.measure { _ = ResultText.json(["w"], words) }
+    // The best of five each, in turns: a busy machine stops one for longer than it takes.
+    var counted = Duration.seconds(60), worded = counted
+    for _ in 0..<5 {
+        counted = min(counted, clock.measure { _ = ResultText.json(["n"], numbers) })
+        worded = min(worded, clock.measure { _ = ResultText.json(["w"], words) })
+    }
     #expect(counted < worded * 10, "\(counted) against \(worded)")
 }
 

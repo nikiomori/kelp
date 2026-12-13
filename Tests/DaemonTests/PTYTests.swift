@@ -134,6 +134,8 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
     let wt = try await workspace(w, "brief")
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "brief"]), as: Session.self)
+    // Ended before the attach: one that comes while the program still runs stays on its last screen.
+    #expect(try await waitFor(10) { w.d.sessions.existing(s.id) == nil })
     let term = try PTY(
         argv: [kelp, "attach", s.id], cwd: "/tmp",
         env: env.merging(["KELP_SOCKET": w.root.appendingPathComponent("kelp.sock").path]) { a, _ in a },

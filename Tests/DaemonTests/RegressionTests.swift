@@ -45,6 +45,28 @@ func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?
     #expect(try await waitFor(10) { try await screen().contains("Fix the bug") })
 }
 
+/// The launch prompt also waits for a question Kelp answers by itself until its key is pressed, however late that is: the
+/// prompt went into the question, and was lost.
+@Test func theLaunchPromptWaitsForAnAutoAnswer() async throws {
+    let script =
+        #"printf 'Press Enter to continue '; read -r a; echo "ANSWER:[$a]"; while read -r l; do echo "GOT:$l"; done"#
+    let w = try await world(agents: [
+        AgentManifest(
+            id: "asks", name: "Asks", command: "/bin/bash", args: ["-c", script, "x"],
+            autoAnswers: [.init(pattern: "Press Enter to continue", input: "\r", after: 4)])
+    ])
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "answered")
+    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "asks", prompt: "Fix the bug"))
+    var screen = ""
+    #expect(
+        try await waitFor(15) {
+            screen = try await w.c.call(SessionRead(id: s.id))
+            return screen.contains("GOT:Fix the bug")
+        }, "\(screen)")
+    #expect(screen.contains("ANSWER:[]"), "\(screen)")
+}
+
 /// Pausing an idle agent that ignores the hangup still ends it, so its wake can't start a second copy beside it.
 @Test func idlePausingEndsAnAgentThatIgnoresTheHangup() async throws {
     let stubborn = AgentManifest(

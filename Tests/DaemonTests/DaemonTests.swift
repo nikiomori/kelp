@@ -193,10 +193,8 @@ func workspace(_ w: World, _ branch: String) async throws -> Worktree {
     c.onNotification = { m, p in notes.add(m, p) }
     let s: Session = try await c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "command": "echo ready; cat"]), as: Session.self)
-    let attached = try await c.call("session.attach", .obj(["id": .string(s.id)]))
-    // Printed before the attach, it's in the history the attach answers with; after it, an event.
-    let before = String(decoding: Data(base64Encoded: attached["history"]?.string ?? "") ?? Data(), as: UTF8.self)
-    #expect(try await waitFor { (before + notes.output(s.id)).contains("ready") })
+    try await notes.attach(c, s.id)
+    #expect(try await waitFor { notes.output(s.id).contains("ready") })
     _ = try await c.call("session.send", .obj(["id": .string(s.id), "text": "ping-pong"]))
     #expect(try await waitFor { notes.output(s.id).contains("ping-pong") })
 
@@ -260,6 +258,13 @@ final class NoteBox: @unchecked Sendable {
         out[id, default: ""] += String(decoding: d, as: UTF8.self)
         l.unlock()
     }
+    /// Attaches `c` and hears the session from its first byte on: what it printed before the attach isn't an event, it's
+    /// the history the attach answers with.
+    func attach(_ c: RPCClient, _ id: String) async throws {
+        let history = try await c.call(SessionAttach(id: id)).history
+        let before = String(decoding: Data(base64Encoded: history) ?? Data(), as: UTF8.self)
+        l.withLock { out[id] = before + (out[id] ?? "") }
+    }
     func output(_ id: String) -> String {
         l.lock()
         defer { l.unlock() }
@@ -305,7 +310,7 @@ final class NoteBox: @unchecked Sendable {
         as: Session.self)
     #expect(FileManager.default.fileExists(atPath: wt.path + "/.env.secret"))   // .worktreeinclude
     #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: wt.path + "/node_modules")) != nil)   // shared
-    _ = try await c.call("session.attach", .obj(["id": .string(s.id)]))
+    try await box.attach(c, s.id)
     // What the agent printed goes with a wait that ran out: a TSan run once had TRUST-OK and no prompt after 60 s.
     let answered = try await waitFor(15) { box.output(s.id).contains("TRUST-OK") }   // auto-answer
     #expect(answered, "\(box.output(s.id))")
@@ -324,7 +329,7 @@ final class NoteBox: @unchecked Sendable {
 
     let h: Session = try await c.call(
         "session.handoff", .obj(["id": .string(s.id), "agent": "fake"]), as: Session.self)
-    _ = try await c.call("session.attach", .obj(["id": .string(h.id)]))
+    try await box.attach(c, h.id)
     #expect(try await waitFor(20) { box.output(h.id).contains("GOT:Read ") })
     #expect(h.worktreeId == wt.id && h.title.contains("handoff"))
 
@@ -358,7 +363,7 @@ final class NoteBox: @unchecked Sendable {
     let box = NoteBox()
     c.onNotification = { m, p in box.add(m, p) }
     try await hibernate(after: 0, c)
-    _ = try await c.call("session.attach", .obj(["id": .string(s.id)]))
+    try await box.attach(c, s.id)
     #expect(try await waitFor(30) { box.output(s.id).contains("STARTED") && box.output(s.id).contains("--resume") })
     #expect(try await c.call("session.list", as: [Session].self).first { $0.id == s.id }?.status != .paused)
     // Its log goes on from before the pause: both runs are there.
