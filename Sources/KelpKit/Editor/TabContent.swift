@@ -40,6 +40,8 @@ package protocol TabContent: AnyObject {
 struct TabLook: Equatable {
     let uri: String, title: String, toolTip: String?, isEdited: Bool, badge: TabBadge?, icon: NSImage?
     var sound: TabSound?
+    /// What a page on screen weighs, and whether the page sleeps.
+    var weight: String?, asleep = false
     @MainActor init(_ tabContent: TabContent) {
         uri = tabContent.uri
         title = tabContent.title
@@ -48,7 +50,9 @@ struct TabLook: Equatable {
         badge = tabContent.badge
         icon = tabContent.icon
         sound = (tabContent as? SoundingTab)?.sound
+        weight = (tabContent as? SleepingTab)?.weight
     }
+    mutating func fellAsleep() { (sound, weight, asleep) = (nil, nil, true) }
 }
 
 /// What a session's tab shows besides its title, and the ring around its pane.

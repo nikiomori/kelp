@@ -37,13 +37,21 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var watcher: FileWatcher?
     @ObservationIgnored lazy var whenShown = WhenShown(view)
     /// The page's address and title as of its last commit or load. What the tab shows follows these.
-    private(set) var page: (url: URL?, title: String?) = (nil, nil)
+    var page: (url: URL?, title: String?) = (nil, nil)
     /// Whether the page makes sound, and what the user chose with this tab's speaker (BrowserSound.swift).
     var heard: (playing: Bool, muteChoice: Bool?) = (false, nil)
     @ObservationIgnored var soundWatch: SoundWatch?
     /// How the page runs (BrowserReadings.swift).
     var readings = PageReadings()
     @ObservationIgnored let meter = PageMeter()
+    /// Whether the tab is on screen, and what keeps its page awake while it isn't (PageSleep.swift).
+    var onScreen = false
+    @ObservationIgnored var holds = PageHolds()
+    /// Whether the page now loading answers a form.
+    @ObservationIgnored var sendsForm = false
+    /// The page as it was, while Open Again gives it a new process.
+    @ObservationIgnored var reopening: Any?
+    @ObservationIgnored private(set) lazy var growth = GrowthLine { [weak self] in self?.openAgain() }
     var uri: String {
         let shown = previewFile != nil ? start : page.url?.absoluteString ?? start
         guard agent else { return shown }
@@ -132,14 +140,17 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     /// `workspace` is the one whose editor area holds the tab: a page there keeps the logins of its project's profile.
-    init(uri: String, app: AppModel, workspace: String? = nil) {
+    /// `asleep` is what a page kept while it slept.
+    init(uri: String, app: AppModel, workspace: String? = nil, asleep: SleepingPage? = nil) {
         agent = TabURI.scheme(uri) == TabURI.agentScheme
         ownerSession = TabURI.agentPageSession(uri)
         start = TabURI.pageURL(uri)
         self.app = app
         ports = PortsView(app: app)
         let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = agent ? .nonPersistent() : Self.store(app.profile(ofWorkspace: workspace))
+        cfg.websiteDataStore =
+            agent ? .nonPersistent() : asleep?.store ?? Self.store(app.profile(ofWorkspace: workspace))
+        if let asleep { cfg.processPool = asleep.pool }
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.applicationNameForUserAgent = Self.safariName
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")   // "Inspect Element" in the page's context menu
@@ -177,11 +188,11 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         progress.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(progress)
         let box = BrowserBox()
-        ownContent = stacked(bar, agentSlot, body)
-        pageArea.pin(ownContent)
-        box.pin(stacked(switchSlot, pageArea))
         view = box
         super.init()
+        ownContent = stacked(bar, agentSlot, growth, body)
+        pageArea.pin(ownContent)
+        box.pin(stacked(switchSlot, pageArea))
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         agentSlotHeight.isActive = true
@@ -212,23 +223,15 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         address.delegate = self
         address.target = self
         address.action = #selector(go)
-        back.target = web
-        back.action = #selector(WKWebView.goBack(_:))
-        forward.target = web
-        forward.action = #selector(WKWebView.goForward(_:))
-        reload.target = self
-        reload.action = #selector(reloadOrStop)
+        aimButtons()
         follow()
         followSound()
         followReadings()
+        followSleep(box)
         ext.target = self
         ext.action = #selector(openExternal)
         more.target = self
         more.action = #selector(showMore(_:))
-        designButton.target = self
-        designButton.action = #selector(toggleDesign)
-        recordButton.target = self
-        recordButton.action = #selector(saveRecording)
         showHostChip()
         if agent { watch() }
         track(owner: self) { [weak self] in
@@ -236,7 +239,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         } changed: { [weak self] served in
             if served { self?.reloadPage() }
         }
-        if opened != nil {
+        if let asleep {
+            wake(asleep)
+        } else if opened != nil {
             ports.isHidden = true
             showPage()
         } else if !agent || ownerSession != nil || previewFile != nil || !Self.loopback(start) {
@@ -244,6 +249,19 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             // machine's localhost it was (this Mac's or an ssh host's) isn't known.
             load(start)
         }
+    }
+
+    private func aimButtons() {
+        back.target = web
+        back.action = #selector(WKWebView.goBack(_:))
+        forward.target = web
+        forward.action = #selector(WKWebView.goForward(_:))
+        reload.target = self
+        reload.action = #selector(reloadOrStop)
+        designButton.target = self
+        designButton.action = #selector(toggleDesign)
+        recordButton.target = self
+        recordButton.action = #selector(saveRecording)
     }
 
     isolated deinit {

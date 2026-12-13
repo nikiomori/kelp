@@ -41,7 +41,7 @@ extension SidebarCell {
             guard let self, case .page(let id, let tab) = node.kind else { return }
             app.workbench.toggleSound(page: tab, workspace: id)
         }
-        layout(row: [slot, title, driver, speaker])
+        layout(row: [slot, title, driver, speaker, trailing])
     }
 
     private func showSlot(_ symbol: String) {
@@ -71,7 +71,8 @@ extension SidebarCell {
         ])
     }
 
-    /// A page's name in full ink, then the logo of the agent that has it, and its speaker.
+    /// A page's name in full ink, then the logo of the agent that has it, its speaker, and what it weighs while it is
+    /// on screen. A sleeping page is dimmed.
     func showPage(_ tab: String, on screen: String) {
         let look = app.workbench.pageLooks[tab]
         title.stringValue = Self.pageTitle(tab, on: screen, app)
@@ -82,8 +83,10 @@ extension SidebarCell {
         speaker.image = look?.sound?.icon
         speaker.toolTip = look?.sound?.action
         speaker.contentTintColor = ink(look?.sound == .playing ? .full : .dim)
+        trailing.stringValue = look?.asleep == true ? String(localized: "asleep") : look?.weight ?? ""
+        alphaValue = look?.asleep == true ? 0.55 : 1   // as a parked chat
         toolTip = look?.toolTip
-        say([title.stringValue, driver.toolTip, look?.sound?.icon?.accessibilityDescription])
+        say([title.stringValue, driver.toolTip, look?.sound?.icon?.accessibilityDescription, trailing.stringValue])
     }
 
     private func showDriver(_ session: String?) {
