@@ -61,7 +61,7 @@ struct ServerProcesses: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        VStack(alignment: .leading, spacing: Metrics.gapTight) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Text("Processes").font(.ui(TextSize.body, weight: .semibold))
                 Text("\(stats.processes?.count ?? 0) busiest of \(stats.processCount ?? 0) · htop shows the rest")
@@ -75,6 +75,9 @@ struct ServerProcesses: View {
                     .controlSize(.small)
                 }
             }
+            // As `SectionHeading` stands in its row, so this title is level with the side column's first.
+            .padding(.bottom, Metrics.gapTight)
+            .frame(height: TextSize.of(Metrics.rowSection), alignment: .bottom)
             ProcessTable(
                 app: app,
                 lines: Self.lines(stats.processes ?? [], kelpOnly: kelpOnly == 1 && hasKelp, order: order),

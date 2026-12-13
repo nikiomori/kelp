@@ -76,6 +76,11 @@ enum ServerReading {
         let value = Double(count) / Double(1 << shift)
         return value.formatted(.number.precision(.fractionLength(digits))) + " " + name
     }
+    /// What its disk has left, "8.65 GB"; nil until both numbers are read.
+    static func free(_ stats: HostStats) -> String? {
+        guard let used = stats.disk, let total = stats.diskTotal, total > 0 else { return nil }
+        return amount(max(0, total - used), like: total)
+    }
     /// Bytes per second, "14 KB/s".
     static func rate(_ perSecond: Double) -> String {
         perSecond < 1000 ? "\(Int(perSecond.rounded())) B/s" : bytes(Int(perSecond), file: true) + "/s"
