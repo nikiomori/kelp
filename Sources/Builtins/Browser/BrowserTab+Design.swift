@@ -236,7 +236,8 @@ extension BrowserTab {
                  url: location.href, source: src.source || null, component: src.component || null}; };
              const click = e => { e.preventDefault(); e.stopPropagation();
                window.webkit.messageHandlers.kelp.postMessage({...part(e.target), alt: e.altKey, shift: e.shiftKey}); };
-             const hide = (b, t) => { box.style.visibility = b ? 'hidden' : 'visible'; tag.style.visibility = t ? 'hidden' : 'visible'; };
+             const hide = (b, t) => { box.style.visibility = b ? 'hidden' : 'visible';
+               tag.style.visibility = t ? 'hidden' : 'visible'; };
              window.__kelpLift = () => { hide(true, true); return down && part(down); };
              window.__kelpLifted = on => { hide(false, on); faded && faded.cancel();
                const dim = [{opacity: 0.55}, {opacity: 0.55}];
