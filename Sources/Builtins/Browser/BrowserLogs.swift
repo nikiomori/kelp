@@ -44,10 +44,10 @@ extension BrowserTab {
     }
 
     func noteLog(_ line: String) {
-        if let drive { AgentDrive.add(line, to: &drive.logs) }
+        if let drive, strayed == nil { AgentDrive.add(line, to: &drive.logs) }
     }
     func noteRequest(_ line: String) {
-        if let drive { AgentDrive.add(line, to: &drive.requests) }
+        if let drive, strayed == nil { AgentDrive.add(line, to: &drive.requests) }
     }
 
     /// Returns the console or request list as text, and empties it afterwards when `clear` is set.

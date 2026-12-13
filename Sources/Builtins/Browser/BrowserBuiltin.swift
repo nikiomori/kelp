@@ -20,6 +20,9 @@ extension Builtins {
                 },
                 // What the browser tab in front does from its bar and its ⋯ menu.
                 pageCommand(app, "browser.readings", "How This Page Runs, Test Conditions") { $0.showReadings() },
+                pageCommand(app, "browser.give", "Give This Page to an Agent", when: { $0.canGive }) {
+                    $0.showGiveMenu()
+                },
                 pageCommand(app, "browser.design", "Design Mode") { $0.toggleDesign() },
                 pageCommand(app, "browser.openOutside", "Open in Browser") { $0.openExternal() },
                 pageCommand(app, "browser.reloadFromOrigin", "Reload Ignoring Cache") {

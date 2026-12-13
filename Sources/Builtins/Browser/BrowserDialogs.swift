@@ -14,7 +14,7 @@ extension BrowserTab: WKUIDelegate {
     /// own page, or a user's page the agent was let into, while it still drives it. Ten minutes after the agent's last
     /// action, that tab is the user's again.
     var agentAnswers: Bool {
-        guard let drive, !drive.takenOver else { return false }
+        guard let drive, !drive.takenOver, strayed == nil else { return false }
         return agent || Date().timeIntervalSince(drive.drivenAt) < 600
     }
 

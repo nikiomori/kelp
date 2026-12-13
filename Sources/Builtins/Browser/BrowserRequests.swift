@@ -34,6 +34,11 @@ struct BrowserRequests {
         let owner = remote ? AgentPages.remotePrefix + (session ?? "user") : session ?? "user"
         let scope = AgentPages.Scope(workspace: wid, owner: owner, subagent: subagent)
         let pages = AgentPages.of(app), last = pages.browsed[scope]
+        if let session, !remote, subagent == nil,
+            let answer = try await onGiven(action, args, scope, tabs, session: session)
+        {
+            return answer
+        }
         let page = Self.ownPage(tabs, session: owner, last: last)
         guard action == .open else {
             guard let page else { throw Self.noPage }
@@ -73,6 +78,33 @@ struct BrowserRequests {
         return try await browse(page, in: wid, remote || subagent != nil ? .open : .info, args)
     }
 
+    /// Runs the action on the page the user gave this chat, or returns nil when it isn't about that page: the chat was
+    /// on a page of its own last, or opens an address on another site than those given. Opening the address the page
+    /// shows doesn't load it again, as what the user typed there would be lost.
+    private func onGiven(
+        _ action: BrowserAction, _ args: JSONValue, _ scope: AgentPages.Scope, _ tabs: [TabRef], session: String
+    ) async throws -> JSONValue? {
+        let pages = AgentPages.of(app), last = pages.browsed[scope]
+        let url = args["url"]?.string ?? "", full = URL(string: url.contains("://") ? url : "https://" + url)
+        guard action == .open || last?.given == true else { return nil }
+        let given = pages.given(to: session, in: scope.workspace) { tab, page in
+            guard action == .open else { return tab == last?.tab }
+            return full.map { page.giving.grant?.covers($0) == true } ?? false
+        }
+        guard let tab = tabs.first(where: { $0.id == given }) else {
+            guard action != .open else { return nil }
+            pages.browsed[scope] = nil
+            throw BrowserTab.takenBack
+        }
+        pages.browsed[scope] = AgentPages.Visit(tab: tab.id, sharedSite: nil, given: true)
+        let shown = (app.workbench.content(tab, in: scope.workspace) as? BrowserTab)?.page.url?.absoluteString ?? ""
+        let same = full?.query == nil && AgentPageCard.place(shown) == AgentPageCard.place(full?.absoluteString ?? "")
+        return try await browse(tab, in: scope.workspace, same || shown == url ? .info : action, args)
+    }
+
+    /// The keys of the UI state that keep which tab a chat uses for a site with the user's login (`openWithLogin`).
+    static let loginKeys = "browserLogin/"
+
     /// Opens `url` with the user's login from Kelp's browser, in a page tab of the chat's own beside it: the one it
     /// used for `site` before, while that is still on the site. A subagent uses its chat's. Which tab that is lives in
     /// the daemon's UI state too, because a plain page's address can't name its chat, and after a restart the chat
@@ -83,7 +115,7 @@ struct BrowserRequests {
     ) async throws -> JSONValue {
         let pages = AgentPages.of(app), wid = scope.workspace
         let chat = AgentPages.Scope(workspace: wid, owner: scope.owner, subagent: nil)
-        let key = "browserLogin/\(wid)/\(scope.owner)/\(site)"
+        let key = "\(Self.loginKeys)\(wid)/\(scope.owner)/\(site)"
         let known = app.uiState[key]?.string.map { AgentPages.Visit(tab: $0, sharedSite: site) }
         if let last = pages.browsed[chat] ?? known, last.sharedSite == site,
             let page = Self.ownPage(tabs, session: scope.owner, last: last),

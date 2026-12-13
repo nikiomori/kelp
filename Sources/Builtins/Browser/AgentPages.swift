@@ -23,8 +23,9 @@ final class AgentPages {
         let text: String, at: Date
     }
     /// Who has the page: the agent, the user (they took it), or the user because the agent asked (`kelp browser ask`).
+    /// `away` is a page the user gave that went on to a site they didn't give.
     enum Holder: Equatable, Sendable {
-        case agent, user
+        case agent, user, away(site: String)
         case asked(String)
     }
     struct Page: Equatable {
@@ -55,6 +56,8 @@ final class AgentPages {
     }
     struct Visit {
         let tab: String, sharedSite: String?
+        /// Whether it is a page of the user's that they gave to the chat (BrowserGive.swift).
+        var given = false
     }
     /// The last tab for each caller. A shared grant names both the tab and the site and lasts only in this app.
     @ObservationIgnored var browsed: [Scope: Visit] = [:]
@@ -136,6 +139,22 @@ final class AgentPages {
     /// Returns the colour of the glow on a tab. It is the agent's colour while a page in the tab acted lately.
     func glow(tab: String) -> NSColor? {
         of(tab: tab).first { lit.contains($0.id) }?.page.color
+    }
+
+    /// The page in tab `tab`, or one that `fits`, which the user gave to `session` in `workspace`.
+    func given(to session: String, in workspace: String, _ fits: (String, BrowserTab) -> Bool) -> String? {
+        pages.first { id, page in
+            page.workspace == workspace
+                && handle(id).map { $0.giving.grant?.session == session && fits(page.tab, $0) } == true
+        }?.value.tab
+    }
+
+    /// Takes the tab away from every chat that was let into it, also for after a restart.
+    func forget(tab id: String) {
+        browsed = browsed.filter { $0.value.tab != id }
+        for (key, tab) in app.uiState.all(prefix: BrowserRequests.loginKeys) where tab.string == id {
+            app.uiState[key] = nil
+        }
     }
 
     func handle(_ id: String) -> BrowserTab? { handles[id]?.page }

@@ -34,6 +34,7 @@ extension BrowserTab {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         drive?.nameDocument += 1
         drive?.names.removeAll()
+        if strayed != nil { giving.strays += 1 }
         if webView.url?.absoluteString != "about:blank" {   // the error page (about:blank) keeps the failure
             loadError = nil
             failed = nil

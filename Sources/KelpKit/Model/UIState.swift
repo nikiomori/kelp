@@ -22,7 +22,7 @@ package final class UIState {
         }
     }
     package func strings(_ key: String) -> [String] { values[key]?.array?.compactMap(\.string) ?? [] }
-    func all(prefix: String) -> [String: JSONValue] { values.filter { $0.key.hasPrefix(prefix) } }
+    package func all(prefix: String) -> [String: JSONValue] { values.filter { $0.key.hasPrefix(prefix) } }
 
     /// Writes a key and waits for the answer, for values the daemon may refuse (trust, which only Kelp's own window may
     /// record). Returns false, with a banner saying why, when the daemon refused. Without a daemon the value is kept

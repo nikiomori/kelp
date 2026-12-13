@@ -13,7 +13,8 @@ extension BrowserTab {
     /// Only separately opened personal pages. A popup's opener could be a shared tab and retain access to its DOM.
     var passwordFillTarget: PasswordFillTarget? {
         let store = web.configuration.websiteDataStore
-        guard !agent, drive == nil, loginSite == nil, !openedByPage, store.isPersistent, !web.isLoading,
+        guard !agent, drive == nil, !giving.hadAgent, loginSite == nil, !openedByPage, store.isPersistent,
+            !web.isLoading,
             let origin = BrowserPasswords.origin(web.url)
         else { return nil }
         return PasswordFillTarget(origin: origin, store: store.identifier)

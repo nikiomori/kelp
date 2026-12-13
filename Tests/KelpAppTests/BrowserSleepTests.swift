@@ -89,7 +89,8 @@ extension OneAtATime {
 
         pages.area.select(id)
         let again = try await pages.loaded(0)
-        #expect(again.web.title == "Two" && again.web.canGoBack)
+        #expect(try await waitFor { again.web.title == "Two" })   // WebKit says the title a moment after the load
+        #expect(again.web.canGoBack)
         #expect(try await run("return scrollY", again) as? Double == 900)
         #expect(pages.app.workbench.pageLooks[id]?.asleep == false)
     }
