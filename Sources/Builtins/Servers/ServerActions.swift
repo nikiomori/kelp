@@ -114,6 +114,17 @@ enum ServerReading {
     }
 }
 
+/// The servers whose page shows their files, not the overview, during this run of Kelp.
+@MainActor @Observable
+final class ServerPages {
+    fileprivate(set) var files: Set<String> = []
+
+    static func show(_ app: AppModel, _ host: String, files: Bool) {
+        let pages = app.part { ServerPages() }
+        if files { pages.files.insert(host) } else { pages.files.remove(host) }
+    }
+}
+
 /// Ports forwarded from each server during this run of Kelp, by host, then by the server's port, giving the port on
 /// this Mac. So the server's tab, closed and opened again, still says where each one is.
 @MainActor @Observable

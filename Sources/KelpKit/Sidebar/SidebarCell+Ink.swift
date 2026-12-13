@@ -107,7 +107,7 @@ extension SidebarCell {
             underline.fillColor = nil
         }
     }
-    static let underlineWidth: CGFloat = 1.5
+    static let underlineWidth = Metrics.underline
 
     /// The line goes to the row picked: the old one runs out to its right, and the new one draws in from the left once
     /// the old is half gone.
