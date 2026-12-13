@@ -9,7 +9,7 @@ extension FileTab {
     /// Returns the breadcrumbs with the trust question (`TrustBar`) under them. The question stays hidden while the
     /// project doesn't need to be asked.
     func withTrustBar(_ crumbs: NSView) -> NSView {
-        guard !remote else { return crumbs }   // a remote file gets no language server here
+        guard !remote, !inPage else { return crumbs }   // a remote file gets no language server here
         let app = self.app
         let trust = TrustBar.make(
             project: (root as NSString).lastPathComponent,

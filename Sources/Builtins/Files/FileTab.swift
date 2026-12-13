@@ -57,6 +57,9 @@ final class FileTab: SavableTab {
     /// A preview of a file here, built again when the file is written over.
     private var following: FollowedPreview?
     private var pendingLine: Int?
+    /// Set when the file shows inside another page, to read only (`FileView`): it has no bar of folders, no banner
+    /// about it and no language server, and the keys stay with the page.
+    let inPage: Bool
     /// Set when the tab was closed with Don't Save, so the autosave in deinit must not write the file after all.
     private var discarded = false
     func discard() {
@@ -92,8 +95,9 @@ final class FileTab: SavableTab {
     }
     var toolTip: String? { gone ? goneNote(path) : path }
 
-    init(uri: String, app: AppModel) {
+    init(uri: String, app: AppModel, inPage: Bool = false) {
         self.app = app
+        self.inPage = inPage
         version = Watched(.file, in: app)
         let (filePath, line) = TabURI.filePath(uri)
         path = filePath
@@ -109,7 +113,7 @@ final class FileTab: SavableTab {
             view = followed.view
             return
         }
-        if !remote, url.pathExtension.lowercased() == "ipynb" {
+        if !remote, !inPage, url.pathExtension.lowercased() == "ipynb" {
             let nb = NotebookTab(
                 app: app, url: url, path: filePath,
                 worktreeId: FileHome.project(of: filePath, in: app.worktrees)?.worktree.id)
@@ -188,13 +192,8 @@ final class FileTab: SavableTab {
         let inside = found.map { $0.worktree.path + "/" + $0.file } ?? path   // as its project names it, not through a symlink
         let text = file.text
         // A copy of a host's file is read only: an edit would reach the copy, never the host.
-        let host = RemoteHost.copied(path), editable = host == nil && CodeEditor.canEdit(text)
-        if let host {
-            Banner.show(String(localized: "\(title) opens read only: it’s a copy of the file on \(host)."))
-        } else if !editable {
-            Banner.show(
-                String(localized: "\(title) opens read only: it’s too large, or its lines too long, to edit here."))
-        }
+        let host = RemoteHost.copied(path), editable = !inPage && host == nil && CodeEditor.canEdit(text)
+        if !editable, !inPage { sayReadOnly(host) }
         let codeEditor = CodeEditor(text: text, url: url, editable: editable)
         codeEditor.view.clipsToBounds = true
         editor = codeEditor
@@ -203,8 +202,10 @@ final class FileTab: SavableTab {
         let bar = EditorStatusBar(url: url, language: codeEditor.languageId)
         wire(bar, to: codeEditor)
         bar.show(cursor: codeEditor.cursor)
+        bar.show(readOnly: !editable)
         statusBar = bar
-        let crumbs = Breadcrumbs(app: app, path: inside, root: root, editor: codeEditor)
+        let crumbs = inPage ? NSView() : Breadcrumbs(app: app, path: inside, root: root, editor: codeEditor)
+        if inPage { crumbs.heightAnchor.constraint(equalToConstant: 0).isActive = true }
         let conflictBar = withConflictBar(codeEditor)
         let language = codeEditor.languageId
         // Word wrap is read per file, because the file's language may override the setting for all files. A change to
@@ -276,7 +277,7 @@ final class FileTab: SavableTab {
         } changed: { [weak self] _ in
             self?.diskChanged()
         }
-        guard !remote else { return }   // a remote file gets no language server here
+        guard !remote, !inPage else { return }   // a remote file gets no language server here
         bar.onTrust = { [weak self] in self?.trustProject() }
         track(owner: self) { [weak self] in
             self.map { LSPManager.of(app).restricts($0.root, $0.language) } ?? false
@@ -292,6 +293,12 @@ final class FileTab: SavableTab {
             lspOpenedOn = nil
             startLSP()
         }
+    }
+    /// Says that a tab opened read only, and why. (A file shown in a page has that page and its status bar to say it.)
+    private func sayReadOnly(_ host: String?) {
+        Banner.show(
+            host.map { String(localized: "\(title) opens read only: it’s a copy of the file on \($0).") }
+                ?? String(localized: "\(title) opens read only: it’s too large, or its lines too long, to edit here."))
     }
     isolated deinit {
         // The tab was dropped without close() (its workspace went away and its save failed). Autosave writes what is
@@ -327,7 +334,7 @@ final class FileTab: SavableTab {
             return
         }
         editor.goTo(line: line)
-        editor.focus()
+        if !inPage { editor.focus() }
     }
     /// The version and text last read or written.
     var known: (stamp: FileStamp, text: String?)?

@@ -260,7 +260,7 @@ package struct Contributions {
         subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = [],
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
-        quickSections: [QuickSection] = [], tasks: ListedTasks? = nil
+        quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, fileView: FileView? = nil
     ) {
         self.panels = panels
         self.editors = editors
@@ -288,6 +288,7 @@ package struct Contributions {
         self.quickPrefixes = quickPrefixes
         self.quickSections = quickSections
         self.tasks = tasks
+        self.fileView = fileView
     }
     package var panels: [PanelSpec] = []
     var editors: [EditorSpec] = []
@@ -357,6 +358,8 @@ package struct Contributions {
     var quickSections: [QuickSection] = []
     /// What other built-ins' lists of tasks do with a task, from one built-in (the first that has it).
     package var tasks: ListedTasks?
+    /// Shows a file inside another built-in's page, from one built-in (the first that has it).
+    package var fileView: FileView?
 
     /// Merges another extension's contributions after this one's (the registry merges them in load order): a list gets
     /// the other's items after these, and a single hook keeps the first extension's. A new field needs its own line
@@ -385,6 +388,7 @@ package struct Contributions {
         dockUsage = dockUsage ?? contributions.dockUsage
         runs = runs ?? contributions.runs
         tasks = tasks ?? contributions.tasks
+        fileView = fileView ?? contributions.fileView
         skills += contributions.skills
         agentCards += contributions.agentCards
         subagentSteps += contributions.subagentSteps

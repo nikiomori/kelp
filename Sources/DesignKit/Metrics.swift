@@ -88,6 +88,7 @@ public enum Metrics {
     public static let unlit: CGFloat = 0.25   // off the pointer's path in a drawn map; a lapsed pairing code
     public static let stroke: CGFloat = 1.4   // a drawn ring or curve: a map's nodes, a list's lanes
     public static let hairline: CGFloat = 1   // the thinnest drawn line: hatching
+    public static let underline: CGFloat = 1.5   // the line under what is chosen: a tab, a page's name in a bar
     public static let strokeBold: CGFloat = 2   // a drawn line that stands out: a lit path, a selection ring
     public static let markRadius: CGFloat = 2   // the corners of a small drawn square: an edited file's mark
     public static let dotRadius: CGFloat = 3   // a small drawn dot: where the agent is now
