@@ -49,8 +49,8 @@ extension LiveSession.State {
     /// answered, and no unread draft is in the input box. For text that's sent (`submits`), the user must also have
     /// nothing typed and unsent, because the Enter would send their half line.
     func readyForText(submits: Bool) -> Bool {
-        steering == nil && !kept.draftWaiting && !(submits && !kept.typing.isEmpty) && !asks && !trustQuestionOpen()
-            && !menuOpen()
+        steering == nil && answersDue == 0 && !kept.draftWaiting && !(submits && !kept.typing.isEmpty) && !asks
+            && !trustQuestionOpen() && !menuOpen()
     }
 
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take

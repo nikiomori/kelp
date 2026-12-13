@@ -193,6 +193,7 @@ extension LiveSession.State {
         }
         let asked = autoAnswers.remove(at: index).0
         dialogSettled = true
+        answersDue += 1
         return (answer.input, asked, answer.after ?? 0.4)
     }
 

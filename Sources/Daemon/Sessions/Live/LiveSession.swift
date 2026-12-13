@@ -241,15 +241,15 @@ final class LiveSession: Sendable {
         return heard
     }
 
-    /// Presses the auto-answer's key once the question has had time to draw, but only if it's still the one on screen
-    /// and nobody typed meanwhile (the key would land in their text, or answer whatever came next).
+    /// Presses the auto-answer's key, unless its question is gone or someone typed (it would land in what came next).
     private func pressIfStillAsked(_ answer: (input: String, asked: NSRegularExpression, after: Double)) {
-        let still = state.withLock { st -> Bool in
-            guard !st.typedYet else { return false }
-            let tail = st.screen(4000)
-            return answer.asked.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)) != nil
+        state.withLock { st in
+            st.answersDue -= 1
+            let tail = st.screen(4000), whole = NSRange(tail.startIndex..., in: tail)
+            guard !st.typedYet, answer.asked.firstMatch(in: tail, range: whole) != nil else { return }
+            st.lastOutputAt = Date()   // the launch prompt waits for what the key brings up
+            write(Data(answer.input.utf8))   // queued under the lock: no text gets ahead of it
         }
-        if still { write(Data(answer.input.utf8)) }
     }
 
     /// Also runs on the PTY's queue, after its last output, so the log closes after the last write.
