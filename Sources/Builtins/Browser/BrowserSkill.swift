@@ -81,7 +81,10 @@ extension Builtins {
             - `kelp browser network [--clear]` — the page's loads and its `fetch` / XHR calls: `200 GET url (fetch, 34
               ms)`, `failed POST url (fetch, 12 ms: TypeError…)`. Images, scripts and styles show only when they fail
               (in console).
-            - `kelp browser info` — where the page is now.
+            - `kelp browser info` — where the page is now, and how it runs, as the user reads it on the page's card: how
+              soon it opens, how soon it answers a click, how many of 60 frames a second it draws while it scrolls, and
+              its memory and CPU, each judged good, fair or bad. After a reload it also says what opening took before
+              (`was 0.6 s`): what your change cost. A page out of sight draws nothing, so it has only its weight.
 
             Several steps you already know go in one call, one a line from stdin; each answer prints under its `› line`,
             and the first that fails stops the rest. An `eval` line's script is the rest of its line, as written:
