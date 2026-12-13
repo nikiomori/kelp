@@ -119,6 +119,7 @@ struct PasswordDetail: View {
         guard let date else { return String(localized: "you") }
         let format = DateFormatter()
         (format.dateStyle, format.timeStyle, format.doesRelativeDateFormatting) = (style, time, true)
+        format.formattingContext = .middleOfSentence   // "today", not "Today"
         return String(localized: "you, \(format.string(from: date))")
     }
 
