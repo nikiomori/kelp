@@ -32,13 +32,12 @@ struct MachinesView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 0)
             if !machines.isEmpty, app.settings[SettingKeys.machinesInSidebar] {
-                Divider()
                 VStack(alignment: .leading, spacing: 0) {
                     heading(machines)
                     if !folded { ForEach(machines) { row($0) }.transition(.opacity) }
                 }
                 // From where a sidebar row's pill starts, 8 pt in, to the column's right edge, where the pill ends. The
-                // heading sits 4 pt in from the hairlines above and below, so folded it's centred between them.
+                // heading has 4 pt over and under it.
                 .padding(.leading, Metrics.gapWide).padding(.vertical, Metrics.gapTight)
             }
         }

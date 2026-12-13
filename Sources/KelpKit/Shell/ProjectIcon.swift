@@ -25,23 +25,28 @@ package enum ProjectIcon {
 
     /// Makes `view` show the project's icon: the initial at once, and the icon when found.
     /// With `grey`, the icon is shown without its colours (a project with nothing in it), and so is one found later.
-    package static func show(_ repo: String, in view: NSImageView, app: AppModel, grey: Bool = false) {
+    /// Without `glows`, the project's colour doesn't glow round it.
+    package static func show(
+        _ repo: String, in view: NSImageView, app: AppModel, grey: Bool = false, glows: Bool = true
+    ) {
         if NoProject.holds(path: repo) {   // chats with no project live in Kelp's own folder, not a project
             view.image = .symbol("bubble.left")
             view.shadow = nil
             return
         }
         let found = image(for: repo, app: app), image = grey ? greyed(found) : found
-        let color = app.arrangement.iconColor(folder: repo)
+        let color = glows ? app.arrangement.iconColor(folder: repo) : nil
         // When the colour of the project the view already shows changes (a dot of its menu under the pointer, a pick,
         // the pointer gone), it fades over, and a new colour flares. A row reused for another project just shows it.
         let recolored = showing.object(forKey: view) as String? == repo && view.shadow?.shadowColor != color?.glow
         if recolored { view.crossfade(color == nil ? Motion.fast * 2 / 3 : Motion.fast) }
+        // A project that stops being quiet only fades its glow in: the flare is for a colour being picked.
+        let wakes = !grey && view.image != nil && view.image === greys.object(forKey: found)
         view.image = image
         looking[repo]?.append(Weak(view: view, showing: view.image, grey: grey))
         showing.setObject(repo as NSString, forKey: view)
         halo(on: view, color)
-        if recolored, color != nil { flare(view) }
+        if recolored, color != nil, !wakes { flare(view) }
     }
     /// Which project each view showed last.
     private static let showing = NSMapTable<NSImageView, NSString>.weakToStrongObjects()
@@ -103,14 +108,12 @@ package enum ProjectIcon {
         return letter
     }
 
-    /// `image` without its colours, as light and dark as it was: grey laid over it by saturation, inside its own shape.
+    /// `image` without its colours, as light and dark as it was. It is drawn again for each screen and appearance, as
+    /// `image` is. (Grey laid over it by the saturation blend left white and blue violet on a wide-gamut screen.)
     static func greyed(_ image: NSImage) -> NSImage {
         if let made = greys.object(forKey: image) { return made }
         let made = NSImage(size: image.size, flipped: false) { rect in
-            image.draw(in: rect)
-            NSColor.gray.setFill()
-            rect.fill(using: .saturation)
-            image.draw(in: rect, from: .zero, operation: .destinationIn, fraction: 1)
+            image.grayscale.draw(in: rect)
             return true
         }
         greys.setObject(made, forKey: image)

@@ -40,16 +40,14 @@ extension SidebarController {
         // outline throws on that.
         return rest(node) + pad.top + pad.bottom
     }
-    /// A row's own height, without the room its card's ends take: one line, two for an agent that asks and for a
-    /// machine whose readings show under its name (hung from the row's top, with no room over the name: the list's own
-    /// inset above gives it), and next to nothing for a row that is arriving or under a fold. Its
-    /// pill and its name stand in this, hung from the card's top. It is asked of the row itself: a list of heights by
-    /// row number names another row once a project above folds, and the name then stood 6 pt off its pill.
+    /// A row's own height, without the room its card's ends take: one line, two for an agent that asks, less for this
+    /// Mac's heading (its name hangs from the row's top, as the list's own inset gives the room over it), and next to
+    /// nothing for a row that is arriving or under a fold. Its pill and its name stand in this, hung from the card's
+    /// top. It is asked of the row itself: a list of heights by row number names another row once a project above
+    /// folds, and the name then stood 6 pt off its pill.
     func rest(_ node: Node) -> CGFloat {
         if underFold(node) || arriving.contains(node.key) { return 0.01 }
-        if case .host(let host) = node.kind {   // the readings' line, and no room over the name
-            return isUp(host) ? TextSize.of(rowBase / 2 + 24) : TextSize.of(rowBase)
-        }
+        if case .host("") = node.kind { return TextSize.of(rowBase / 2 + 8) }
         return TextSize.of(rowBase + (hasAsk(node) ? 16 : 0))
     }
     /// The row height from Settings › Appearance › Row height. Match System reads macOS's Sidebar icon size (small,
@@ -64,17 +62,6 @@ extension SidebarController {
         default:
             [1: Metrics.row, 3: Metrics.rowMenu][UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode")]
                 ?? Metrics.rowSection
-        }
-    }
-    /// Whether a machine's heading has its readings under its name (`ServerHeader`): a server while it is connected,
-    /// this Mac always.
-    func isUp(_ host: String) -> Bool { host.isEmpty || app.latest(HostEvent.self, host)?.stats.connected == true }
-    /// A server's heading grows its second line as it connects, and loses it as it drops.
-    func followServers() {
-        track(owner: self) { [app] in
-            app.latest(HostEvent.self).byKey.mapValues(\.stats.connected)
-        } changed: { [weak self] _ in
-            self?.updateCard()
         }
     }
 
@@ -152,9 +139,14 @@ extension SidebarController {
         rowView.cardInset = node.flatMap(cardInset)
         rowView.rule = node.map(ruled) ?? false
         rowView.content = node.map(rest) ?? 0
-        // A machine's heading never closes up, and its name stands so near the top that the "+" under the pointer
-        // reaches past it.
-        if case .host? = node?.kind, !arriving.contains(node?.key ?? "") { rowView.clipsToBounds = false }
+        // A machine's heading and a project's row never close up, but for a project under a fold. This Mac's name
+        // stands so near the top that the "+" under the pointer reaches past it, and a project's colour glows past its
+        // row.
+        guard let node, outline.parent(forItem: node) == nil else { return }
+        switch node.kind {
+        case .host, .project: rowView.clipsToBounds = arriving.contains(node.key)
+        default: break
+        }
     }
     /// The cards follow rows that open, close or move, and a project's last row changes height with them. Inside an
     /// animation group, the cards move with the group. Outside one, they move the way the outline moves rows by itself

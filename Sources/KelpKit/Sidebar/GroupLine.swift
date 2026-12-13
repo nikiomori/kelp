@@ -3,12 +3,11 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// A group's grey line beside its name. It shows the branch when the name isn't the branch, what only that branch
-/// holds, and, when no agent is on the group, what's open there (a row with nothing under it read as an empty one).
+/// A group's grey line beside its name. It shows what only its branch holds, and, when no agent is on the group, what's
+/// open there (a row with nothing under it read as an empty one). Its hover card names the branch.
 extension SidebarCell {
     func showGroupLine(_ worktree: Worktree, onBranch: Bool) {
         var parts: [String] = []
-        if onBranch, worktree.branch != worktree.displayName { parts.append(worktree.branch) }
         let work = onBranch ? app.gitState.ownWork(worktree.id) : nil, held = (work?.commits ?? 0) + (work?.files ?? 0)
         if let work, work.commits > 0 { parts.append(String(localized: "\(work.commits) commits")) }
         if let work, work.files > 0 { parts.append(String(localized: "\(work.files) files")) }
