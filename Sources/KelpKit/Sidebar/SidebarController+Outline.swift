@@ -152,6 +152,7 @@ extension SidebarController {
         rowView.cardInset = node.flatMap(cardInset)
         rowView.rule = node.map(ruled) ?? false
         rowView.content = node.map(rest) ?? 0
+        rowView.takesGift = agent(atRow: row).map(app.workbench.takers.contains) ?? false
         // A machine's heading never closes up, and its name stands so near the top that the "+" under the pointer
         // reaches past it.
         if case .host? = node?.kind, !arriving.contains(node?.key ?? "") { rowView.clipsToBounds = false }

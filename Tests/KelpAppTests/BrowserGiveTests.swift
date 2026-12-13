@@ -12,7 +12,7 @@ import WorkbenchKit
 
 /// A window with one screen, the chats `c1` and `c2` on it, and a page of the user's.
 @MainActor
-private final class GiveRig {
+final class GiveRig {
     let app = AppModel(builtins: [Builtins.browser]), main: MainWindowController
     var pages: AgentPages { .of(app) }
 

@@ -266,7 +266,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // it was.
     // +3: a page given to a chat: where its tab is (`Workbench.place(of:)`), the agent's logo in grey until a chat has
     // it (`AgentCatalog.greyIcon`), and which chats were let into the tab before (`UIState.all(prefix:)`).
-    #expect(declared == 478, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +6: what is dragged onto a chat (`ChatGift`: `gift`, its pasteboard type, `takers`, `drag`), which the browser
+    // gives and an agent's pane takes, and the hint's looks while it is dragged (`DropHint.Look`).
+    #expect(declared == 484, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

@@ -7,16 +7,24 @@ import WorkbenchKit
 
 // A file held over a tab or an agent's sidebar row brings it forward (macOS's spring-loading), and the drop goes into it.
 
-/// A file dragged from Finder, at `location` in its window.
-private final class FileDrag: NSObject, NSDraggingInfo {
+/// A drag at `location` in its window: of a file from Finder, or of what `type` says.
+final class FileDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard = NSPasteboard.withUniqueName()
     let draggingLocation: NSPoint
-    @MainActor init(at location: NSPoint = .zero) {
+    let draggingSourceOperationMask: NSDragOperation
+    @MainActor init(
+        at location: NSPoint = .zero, _ type: NSPasteboard.PasteboardType = .fileURL, _ text: String = "",
+        _ operation: NSDragOperation = .copy
+    ) {
         draggingLocation = location
-        draggingPasteboard.writeObjects([URL(fileURLWithPath: "/tmp/kelp-shot.png") as NSURL])
+        draggingSourceOperationMask = operation
+        if type == .fileURL {
+            draggingPasteboard.writeObjects([URL(fileURLWithPath: "/tmp/kelp-shot.png") as NSURL])
+        } else {
+            draggingPasteboard.setString(text, forType: type)
+        }
     }
     var draggingDestinationWindow: NSWindow? { nil }
-    var draggingSourceOperationMask: NSDragOperation { .copy }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }

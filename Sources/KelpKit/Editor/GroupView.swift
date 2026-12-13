@@ -206,7 +206,9 @@ extension NSRect {
 /// and fades out in two thirds of that.
 @MainActor
 package final class DropHint: NSView {
-    private var leaving = false
+    /// `over`: the drop would land here. `ring` round a pane and `wash` under a row: it could, while it is dragged.
+    package enum Look { case over, ring, wash }
+    private var leaving = false, look: Look?
     /// Where a drop on a whole pane shows: the pane, a little in from its edges.
     static func across(_ pane: NSRect) -> NSRect { pane.insetBy(dx: 6, dy: 6) }
     override init(frame: NSRect) {
@@ -219,20 +221,16 @@ package final class DropHint: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Shows across the whole of `pane`, over everything in it: a file dragged over an agent's terminal.
-    package func show(over pane: NSView) {
+    package func show(over pane: NSView, as look: Look = .over) {
         if pane.subviews.last !== self { pane.addSubview(self) }
-        show(Self.across(pane.bounds))
+        show(Self.across(pane.bounds), as: look)
     }
 
-    func show(_ place: NSRect) {
+    func show(_ place: NSRect, as look: Look = .over) {
         leaving = false
+        if isHidden || look != self.look { colour(look, at: isHidden ? 0 : Motion.fast) }
         if isHidden {
             frame = place
-            // Coloured as it shows, so it has the theme's accent and the appearance as they are now.
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer?.backgroundColor = NSColor.fillTint(.themeAccent).cgColor
-                layer?.borderColor = NSColor.themeAccent.withAlphaComponent(0.6).cgColor
-            }
         } else if frame != place {   // every move of the pointer comes here
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = Motion.duration(Motion.fast)
@@ -241,6 +239,19 @@ package final class DropHint: NSView {
             }
         }
         fadeIn()
+    }
+
+    /// Coloured as it shows, so it has the theme's accent and the appearance as they are now.
+    private func colour(_ look: Look, at duration: TimeInterval) {
+        self.look = look
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let fill = NSColor.fillTint(.themeAccent)
+            let ground = look == .over ? fill : look == .wash ? fill.withAlphaComponent(0.11) : .clear
+            let edge = NSColor.themeAccent.withAlphaComponent(look == .over ? 0.6 : look == .ring ? 0.33 : 0)
+            for (key, color) in [("backgroundColor", ground), ("borderColor", edge)] {
+                layer?.animate(key, to: color.cgColor, duration: duration, timing: .easeOut)
+            }
+        }
     }
 
     package func hide() {
