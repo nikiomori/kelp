@@ -4,6 +4,8 @@ import Darwin
 public struct ProcessUsage: Sendable {
     /// Its CPU time, in mach ticks (as `mach_absolute_time` counts), and its memory footprint in bytes.
     public let cpu: UInt64, bytes: UInt64
+    /// When it started, which tells it from a later process with the same number.
+    public let started: UInt64
 
     /// Nil when there is no such process of this user.
     public init?(_ pid: pid_t) {
@@ -14,5 +16,6 @@ public struct ProcessUsage: Sendable {
         guard read == 0 else { return nil }
         cpu = info.ri_user_time + info.ri_system_time
         bytes = info.ri_phys_footprint
+        started = info.ri_proc_start_abstime
     }
 }

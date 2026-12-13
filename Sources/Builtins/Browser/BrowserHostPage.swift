@@ -31,6 +31,7 @@ extension BrowserTab {
         let content = web.configuration.userContentController
         content.removeAllContentRuleLists()
         content.add(rules)
+        await connect()
         store.proxyConfigurations = [socks]
         hostChip.title = host
         hostChip.toolTip = String(

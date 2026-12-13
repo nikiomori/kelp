@@ -147,6 +147,9 @@ public enum BrowserAction: String, Codable, CaseIterable, Sendable {
     case open, snapshot, click, hover, type, press, upload, dialog, scroll, back, reload, eval, viewport, screenshot,
         wait, drag
     case console, network, info
+    /// Sets what the page is tested under (`PageConditions`): `args.set` is each condition by name, `args.reset` takes
+    /// back the ones set before.
+    case set
     /// Records the page. `args.path` (.mp4, .mov or .gif) starts a recording, `args.stop` ends it, and the answer's
     /// `path` is the file.
     case record

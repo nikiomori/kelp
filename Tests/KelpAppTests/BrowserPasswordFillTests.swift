@@ -112,7 +112,9 @@ private let synthetic = #"test-only'\"<&\\"#
     #expect(try await !agent.fillPassword(synthetic, for: login, at: target))
     #expect(try await agent.web.evaluateJavaScript("document.querySelector('input').value === ''") as? Bool == true)
     let key = "about:blank#opened-\(UUID().uuidString)"
-    BrowserTab.opened[key] = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    BrowserTab.opened[key] = (
+        WKWebView(frame: .zero, configuration: WKWebViewConfiguration()), PageConditions()
+    )
     let popup = BrowserTab(uri: key, app: AppModel())
     try await loadForm(form, in: popup)
     #expect(popup.passwordFillTarget == nil)

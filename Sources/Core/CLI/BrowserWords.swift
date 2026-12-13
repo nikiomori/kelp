@@ -8,6 +8,8 @@ public enum BrowserWords {
         browser open <url> [--shared] | snapshot [ref] [--find text] | click <ref> | hover <ref> | type <ref> <text> [--submit]
                 | drag <ref> <onto-ref|css> | press <key> [ref] | upload <ref> <file>… | dialog accept [text]|dismiss
                 | scroll [down|up|top|bottom|<ref>] | back | reload | eval <js>|- | viewport <WxH>|reset
+                | set size=390x844|pane cpu=4 network=offline|online gpu=off|on appearance=dark|light|default
+                      sound=off|on flag.<name>=on|off|default | set reset
                 | screenshot [file] | record [file.mp4|file.gif] | record stop
                 | wait [--text t] [--selector css] [--timeout 10] | console [--clear] | network [--clear] | info
                 | ask <what the user should do on the page>
@@ -103,12 +105,30 @@ public enum BrowserWords {
                 throw Wrong("browser viewport <width>x<height> | reset  (390x844, 768x1024, 1440x900)")
             }
             params["size"] = .string(size)
+        case .set:
+            params = try conditions(&words)
         case .info, .back, .reload, .ask: break
         }
         if case .eval = action, params["js"]?.string?.isEmpty != false {
             throw Wrong("browser eval <js> | eval - (from stdin)")
         }
         return params
+    }
+
+    /// Reads the words of `browser set`: each `name=value`, and `reset`, which comes before them wherever it stands.
+    private static func conditions(_ words: inout [String]) throws -> [String: JSONValue] {
+        let reset = words.take("reset")
+        let pairs = try words.map { word in
+            let parts = word.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else {
+                throw Wrong("browser set <name>=<value>… | reset  (cpu=4 network=offline)")
+            }
+            return (parts[0], JSONValue.string(parts[1]))
+        }
+        guard reset || !pairs.isEmpty else {
+            throw Wrong("browser set <name>=<value>… | reset  (size=390x844 cpu=4 gpu=off)")
+        }
+        return ["reset": .bool(reset), "set": .object(Dictionary(pairs) { $1 })]
     }
 
     /// Reads a file for `browser upload` where the agent's files are, as its name, type and bytes in base64. It allows
@@ -148,6 +168,8 @@ public enum BrowserWords {
         case .open, .reload, .back, .info, .viewport, .wait:
             let found = action == .wait ? "shown · " : ""
             lines = [found + page + (fields["viewport"]?.string.map { " · viewport \($0)" } ?? "")]
+        case .set:
+            lines = fields["reopened"]?.bool == true ? ["the page opened again: its refs are new"] : []
         default:
             let came = [
                 fields["upload"]?.string, fields["shows"]?.string.map { "shows " + ShellQuote.doubleQuoted($0) },
@@ -157,6 +179,9 @@ public enum BrowserWords {
             let head = [action.rawValue, what, fields["element"]?.string ?? ""].filter { !$0.isEmpty }.joined(
                 separator: " ")
             lines = [head + " → " + (came.isEmpty ? "done" : came.joined(separator: ", "))]
+        }
+        if let conditions = fields["conditions"]?.string {
+            lines.insert("page is " + conditions, at: action == .set ? 0 : 1)
         }
         if let runs = fields["runs"]?.string { lines.append(runs) }
         if fields["loading"]?.bool == true { lines.append("(still loading)") }

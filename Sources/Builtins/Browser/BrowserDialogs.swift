@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 import KelpKit
 import WebKit
@@ -17,9 +18,10 @@ extension BrowserTab: WKUIDelegate {
         return agent || Date().timeIntervalSince(drive.drivenAt) < 600
     }
 
-    /// The web views of windows that the user's pages opened, by their tab's address. Each is kept until its tab takes
+    /// The web views of windows that the user's pages opened, with what the opener was tested under, by their tab's
+    /// address. Each is kept until its tab takes
     /// it (`BrowserTab.init`).
-    static var opened: [String: WKWebView] = [:]
+    static var opened: [String: (web: WKWebView, from: PageConditions)] = [:]
 
     /// Handles a link to a new window (`target=_blank`, `window.open`), which WebKit dropped without this. The user's
     /// page opens it in a new tab beside it, in the web view WebKit made. That web view keeps `window.opener`, so a
@@ -38,9 +40,12 @@ extension BrowserTab: WKUIDelegate {
             return nil
         }
         configuration.userContentController = WKUserContentController()   // so the opener tab's handlers stay with it
+        // A copy, so a switch changed later in one of the two stays there. It starts the same: the two share a process,
+        // and WebKit crashes on one whose pages draw in different ways.
+        if let own = configuration.preferences.copy() as? WKPreferences { configuration.preferences = own }
         let popup = WKWebView(frame: .zero, configuration: configuration)
         let key = "about:blank#opened-\(UUID().uuidString.prefix(6))"
-        Self.opened[key] = popup
+        Self.opened[key] = (popup, conditions)
         app.workbench.open(key)
         return popup
     }

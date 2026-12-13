@@ -761,10 +761,10 @@ extension OneAtATime {
     BrowserTab.opened = [:]
     _ = try await tab.web.evaluateJavaScript("window.open('about:blank', '_blank'); 1")
     #expect(try await waitFor { !BrowserTab.opened.isEmpty })
-    let (key, popup) = try #require(BrowserTab.opened.first)
+    let (key, (popup, _)) = try #require(BrowserTab.opened.first)
     let agent = BrowserTab(uri: TabURI.agentPage(key), app: app)
     #expect(agent.web !== popup && !agent.web.configuration.websiteDataStore.isPersistent)
-    #expect(BrowserTab.opened[key] === popup)
+    #expect(BrowserTab.opened[key]?.web === popup)
     let opened = BrowserTab(uri: key, app: app)
     #expect(opened.web === popup && BrowserTab.opened.isEmpty)
     #expect(try await opened.web.evaluateJavaScript("window.opener !== null") as? Bool == true)

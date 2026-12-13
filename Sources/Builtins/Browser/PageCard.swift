@@ -67,13 +67,33 @@ extension PageReadings {
     }
 }
 
-/// The card under a page's bar: how the page runs.
+/// The card under a page's bar: how the page runs, and what it is tested under. The engine's flags open in its place.
 struct PageCard: View {
     let tab: BrowserTab
+    @State private var showsFlags = false
 
     var body: some View {
+        Group {
+            if showsFlags {
+                FlagsList(tab: tab) { showsFlags = false }
+                    .frame(width: Metrics.popoverWide + 3 * Metrics.popoverInset)   // a flag's name is long
+            } else {
+                VStack(spacing: Metrics.gapWide) {
+                    runs
+                    Divider()
+                    ConditionsRows(tab: tab) { showsFlags = true }
+                }
+                .frame(width: Metrics.popoverWidth)
+            }
+        }
+        .font(.ui(TextSize.row))
+        .lineLimit(1)
+        .padding(Metrics.popoverInset)
+    }
+
+    private var runs: some View {
         let readings = tab.readings, verdict = readings.verdict
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        return VStack(alignment: .leading, spacing: Metrics.gapWide) {
             HStack {
                 Text("Page").fontWeight(.semibold)
                 Spacer()
@@ -94,9 +114,5 @@ struct PageCard: View {
                 }
             }
         }
-        .font(.ui(TextSize.row))
-        .lineLimit(1)
-        .frame(width: Metrics.popoverWidth)
-        .padding(Metrics.popoverInset)
     }
 }
