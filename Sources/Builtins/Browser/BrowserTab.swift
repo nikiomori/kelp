@@ -106,6 +106,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// Once a password has been sent to this web view, no agent may inspect it (even through Back or a restored
     /// shared-tab reference). The user's cookies can still be shared in a fresh tab.
     @ObservationIgnored var usedSavedPassword = false
+    /// The login fields the user clicks in the page, and what they sign in with (PageLogins.swift).
+    @ObservationIgnored private(set) lazy var logins = PageLogins(self)
     /// The downloads under way (BrowserDownloads.swift), with each download's destination, source and page.
     @ObservationIgnored var downloading: [ObjectIdentifier: (to: URL, source: URL?, page: URL?)] = [:]
     /// When WebKit last decided a navigation is a download with no destination yet. An action's answer waits for the
@@ -234,10 +236,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         address.action = #selector(go)
         aimButtons()
         follow()
-        followSound()
-        followReadings()
-        followGiving()
-        followSleep(box)
+        followPage(box)
         ext.target = self
         ext.action = #selector(openExternal)
         more.target = self
@@ -262,6 +261,15 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             // machine's localhost it was (this Mac's or an ssh host's) isn't known.
             load(start)
         }
+    }
+
+    /// What the tab listens to on its page, set before the page loads.
+    private func followPage(_ box: BrowserBox) {
+        followSound()
+        followReadings()
+        followGiving()
+        followSleep(box)
+        logins.follow()
     }
 
     private func aimButtons() {
