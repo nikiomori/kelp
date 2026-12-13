@@ -77,6 +77,11 @@ extension OneAtATime {
         let clicked = tab.clicks.take()
         #expect(!clicked)
         #expect(try await waitFor { try await self.opacity(tab) == "0.55" })
+        let outline = """
+            document.body.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));
+            return [...document.documentElement.children].at(-2).style.height
+            """
+        #expect(try await tab.web.callAsyncJavaScript(outline, contentWorld: .page) as? String == "40px")   // the part's
         drag?.ended()
         #expect(bench.gift == nil && bench.takers.isEmpty && bench.giftDrag == nil)
         #expect(try await waitFor { try await self.opacity(tab) == "1" })

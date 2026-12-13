@@ -217,11 +217,12 @@ extension BrowserTab {
              document.documentElement.append(box, tag);
              let down = null, faded = null;
              const press = e => { down = e.target; };
-             const move = e => { const r = e.target.getBoundingClientRect();
+             const outline = el => { const r = el.getBoundingClientRect();
                Object.assign(box.style, {left: r.left+'px', top: r.top+'px', width: r.width+'px', height: r.height+'px', display: 'block'});
-               tag.textContent = e.target.tagName.toLowerCase() + (e.target.classList.length ? '.' + [...e.target.classList].slice(0,2).join('.') : '')\
+               tag.textContent = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0,2).join('.') : '')\
              + '  ' + Math.round(r.width) + '×' + Math.round(r.height);
                Object.assign(tag.style, {left: r.left+'px', top: Math.max(0, r.top-20)+'px', display: 'block'}); };
+             const move = e => outline(faded ? down : e.target);
              const path = n => { if (!n || n.nodeType !== 1) return ''; if (n.id) return '#' + n.id;
                let s = n.tagName.toLowerCase(); if (n.classList.length) s += '.' + [...n.classList].slice(0,3).join('.');
                const p = n.parentElement; if (!p) return s; const sib = [...p.children].filter(c => c.tagName === n.tagName);
@@ -241,7 +242,8 @@ extension BrowserTab {
              window.__kelpLift = () => { hide(true, true); return down && part(down); };
              window.__kelpLifted = on => { hide(false, on); faded && faded.cancel();
                const dim = [{opacity: 0.55}, {opacity: 0.55}];
-               faded = on && down ? down.animate(dim, {duration: 1, fill: 'forwards'}) : null; };
+               faded = on && down ? down.animate(dim, {duration: 1, fill: 'forwards'}) : null;
+               faded && outline(down); };
              document.addEventListener('mousedown', press, true);
              document.addEventListener('mousemove', move, true); document.addEventListener('click', click, true);
              window.__kelpOff = () => { document.removeEventListener('mousedown', press, true); faded && faded.cancel();
