@@ -94,7 +94,7 @@ extension BrowserTab {
         menu.autoenablesItems = false
         let screen = app.workbench.place(of: self)?.workspace ?? app.workbench.workspaceId
         // An agent on a server would take the login off this Mac (kelpd refuses it one for the same reason).
-        let onServer = app.worktree(screen).flatMap { RemoteHost.of($0.path) } != nil
+        let onServer = AgentCatalog.host(app.worktree(screen)) != nil
         menu.addItem(
             .sectionHeader(
                 title: grant == nil

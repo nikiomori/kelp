@@ -264,7 +264,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a tab that plays sound (`SoundingTab`, its `TabSound`), a web page, whose speaker the strip and the sidebar draw.
     // +2: a tab that sleeps while hidden (`SleepingTab`, `Workbench.sleep`), a web page, which the editor builds again as
     // it was.
-    #expect(declared == 475, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: a page given to a chat: where its tab is (`Workbench.place(of:)`), the agent's logo in grey until a chat has
+    // it (`AgentCatalog.greyIcon`), and which chats were let into the tab before (`UIState.all(prefix:)`).
+    #expect(declared == 478, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -570,6 +572,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/BrowserReadings.swift": (
             1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
+        ),
+        "Builtins/Browser/BrowserGiven.swift": (
+            1, "a chat's command waits while the page it was given is on a site that wasn't: the page's address says so"
         ),
         "Builtins/Browser/BrowserAutomation.swift": (
             4,
