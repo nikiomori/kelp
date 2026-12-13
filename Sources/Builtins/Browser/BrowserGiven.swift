@@ -86,6 +86,8 @@ extension BrowserTab {
 
     /// Whether a password is typed in the page or in a frame of its site.
     /// Limit: not one the page shows as plain text ("Show password"), nor one in a closed shadow root.
+    /// Limit: a script the agent ran before stays in the page until it loads again, and could read a password typed
+    /// later.
     static let holdsPasswordJS = """
         const holds = root => [...root.querySelectorAll('*')].some(e => {
           if (e.localName === 'input') return e.type === 'password' && e.value !== '';
