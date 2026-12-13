@@ -685,7 +685,7 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
     }
     let s: Session = try await c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
-    _ = try await c.call("session.attach", .obj(["id": .string(s.id)]))
+    try await box.attach(c, s.id)
     _ = try await c.call(
         "comment.add",
         .obj(["id": .string(wt.id), "file": "a.txt", "start": 1, "end": 2, "quote": "hello", "text": "rename this"]))
