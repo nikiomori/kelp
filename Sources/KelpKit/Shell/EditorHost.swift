@@ -126,6 +126,7 @@ final class EditorHost: NSViewController {
         (recent, gone) = Self.evicting(recent, keep: Self.keep) { self.areas[$0]?.editedFiles.isEmpty == false }
         for old in gone {
             areas[old]?.removeFromParent()
+            areas[old]?.contents = [:]
             areas[old] = nil
         }
         mainArea = area
@@ -288,6 +289,7 @@ final class EditorHost: NSViewController {
             area.view.removeFromSuperview()
             own.removeValue(forKey: id)?.close()
             areas[id] = nil
+            for tab in area.layout.allTabs { app.workbench.pageLooks[tab.id] = nil }
             app.workbench.layouts.forget(id)
             recent.removeAll { $0 == id }
             // When closed from elsewhere (the CLI, an agent), unsaved files still get their question, only without

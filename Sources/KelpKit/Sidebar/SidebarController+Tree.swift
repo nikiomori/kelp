@@ -35,6 +35,7 @@ extension SidebarController {
         tree.foldedProjects = Set(collapsed.filter { $0.hasPrefix("p:") }.map { String($0.dropFirst(2)) })
         tree.withTabs = Self.madeWithTabs(app)
         tree.openFiles = Self.openFiles(app)
+        tree.openPages = Self.openPages(app)
         tree.recent = recentProjects
         tree.olderOpen = olderOpen
         func node(_ item: SidebarItem) -> Node {
@@ -115,11 +116,11 @@ extension SidebarController {
     }
 
     /// Expands a project and the workspaces in it that weren't folded (their children wait until the project opens),
-    /// and the rows of open files that were opened.
+    /// and the rows of open files and pages that were opened.
     func expand(_ node: Node) {
         outline.expandItem(node)
         for child in node.children where !child.children.isEmpty {
-            if case .files = child.kind, !filesOpen.contains(child.key) { continue }
+            if child.foldsTabs, !filesOpen.contains(child.key) { continue }
             if !collapsed.contains(child.key) { expand(child) }
         }
     }
@@ -152,7 +153,9 @@ extension SidebarController {
             ? workspace.children.first { $0.kind == .agent(on) || $0.kind == .agent(parent) } : nil
         let row =
             agent.map { outline.row(forItem: $0) }.flatMap { $0 >= 0 ? $0 : nil }
-            ?? (TabURI.scheme(tab) == "file" ? fileRow(tab, on: id) : nil) ?? outline.row(forItem: workspace)
+            ?? (TabURI.scheme(tab) == "file" ? row("f:" + id + "|" + tab, under: "o:" + id) : nil)
+            ?? row("t:" + id + "|" + (app.workbench.focusedTabId ?? ""), under: "b:" + id)
+            ?? outline.row(forItem: workspace)
         guard row >= 0 else { return }
         if outline.selectedRow != row {
             syncing = true
@@ -162,11 +165,11 @@ extension SidebarController {
         keepOpenInView()
     }
 
-    /// The row of the file `uri` open on screen `id`: its own row, or the row of open files that folds it away.
-    private func fileRow(_ uri: String, on id: String) -> Int? {
-        guard let files = node("o:" + id) else { return nil }
-        let own = node("f:" + id + "|" + uri).map { outline.row(forItem: $0) } ?? -1
-        let row = own >= 0 && !isCollapsed(files) ? own : outline.row(forItem: files)
+    /// The row of an open file or page: its own row, or the row `fold` that folds it away. nil when it has neither.
+    private func row(_ key: String, under fold: String) -> Int? {
+        guard let item = node(key), let fold = node(fold) else { return nil }
+        let own = outline.row(forItem: item)
+        let row = own >= 0 && !isCollapsed(fold) ? own : outline.row(forItem: fold)
         return row >= 0 ? row : nil
     }
 

@@ -34,6 +34,8 @@ final class TabStrip: NSView {
     var onClose: ((String) -> Void)?
     /// Closes the other tabs of this strip's pane (⌥-click on a tab's ✕).
     var onCloseOthers: ((String) -> Void)?
+    /// Mutes or unmutes a web page's tab (a click on its speaker).
+    var onSound: ((String) -> Void)?
     var onMenu: ((String) -> NSMenu?)?
     var onDropTab: ((String, Int) -> Void)?   // tab id, index in this strip
     /// A file dropped on one of the tabs, and whether that tab is in front (`GroupView.drop`).

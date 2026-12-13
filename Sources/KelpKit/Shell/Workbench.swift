@@ -84,6 +84,11 @@ package final class Workbench {
     /// The URI of the tab with focus in the workspace on screen, from its layout. The sidebar marks the row of that
     /// tab's agent.
     package var focusedTab: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } }
+    /// The id of that tab: two pages can show one address.
+    var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }
+    /// What the web pages' tabs show, by tab id, for their rows in the sidebar. An editor area writes it as it makes a
+    /// page and as the page changes. A page let go of keeps its name here until its tab closes.
+    var pageLooks: [String: TabLook] = [:]
     /// Whether the workspace on screen puts its agents side by side as they open (the title bar's button, ⌃⌘T).
     var sideBySide: Bool { workspaceId.map { layouts[$0].manual != true } ?? true }
     /// The session last looked at in the workspace on screen, or else its newest chat. "Send to agent" and the diff's

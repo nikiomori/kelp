@@ -21,7 +21,9 @@ final class EditorArea: NSViewController {
     }
     /// The layout as this area last drew it. A layout that differs was changed elsewhere (a tab opened off screen).
     private var drawn: WorkspaceLayout
-    var contents: [String: TabContent] = [:]   // by tab id
+    var contents: [String: TabContent] = [:] {   // by tab id
+        didSet { for id in oldValue.keys where contents[id] == nil { app.workbench.silence(page: id) } }
+    }
     var recent: [String] = []   // tab ids by when last shown, newest last (EditorRelease)
     var hiddenAt: [String: Date] = [:]   // since when each built tab is off screen (EditorRelease)
     var groupViews: [String: GroupView] = [:]
@@ -290,6 +292,7 @@ final class EditorArea: NSViewController {
         group.strip.onSelect = { [weak self] id in self?.select(id) }
         group.strip.onClose = { [weak self] id in self?.closeTab(id) }
         group.strip.onCloseOthers = { [weak self] id in if let self { closeTabs(tabs(beside: id)) } }
+        group.strip.onSound = { [weak self] id in self?.toggleSound(id) }
         group.strip.onMenu = { [weak self] id in self?.tabMenu(id) }
         group.strip.addMenu = { [weak self] in self?.newTabMenu(group: gid) ?? NSMenu() }
         group.strip.onNewAgent = { [weak self] in
@@ -362,7 +365,8 @@ final class EditorArea: NSViewController {
                     return runLook(
                         .init(
                             id: tab.id, title: content.title, icon: content.icon, toolTip: content.toolTip,
-                            edited: content.isEdited, badge: content.badge), tab)
+                            edited: content.isEdited, badge: content.badge, sound: (content as? SoundingTab)?.sound),
+                        tab)
                 }, model.tabs), selected: model.selectedTab?.id)
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
@@ -396,11 +400,14 @@ final class EditorArea: NSViewController {
             made ?? provider.flatMap { $0.makeIn?(tab.uri, workspaceId) ?? $0.make(tab.uri) }
             ?? UnavailableTab(uri: tab.uri, app: app)
         contents[tab.id] = content
+        let isPage = provider?.isPage == true
+        if isPage { app.workbench.pageLooks[tab.id] = TabLook(content) }
         var saved = (content.uri, content.title)   // what the UI state keeps of it
         track(owner: content, now: false) { [weak content] in
             content.map(TabLook.init)
         } changed: { [weak self] look in
             guard let self, let look, let gid = layout.group(of: tab.id) else { return }
+            if isPage { app.workbench.pageLooks[tab.id] = look }
             if var group = layout.groups[gid], let index = group.tabs.firstIndex(where: { $0.id == tab.id }),
                 group.tabs[index].uri != look.uri
             {

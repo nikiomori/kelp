@@ -22,7 +22,7 @@ extension SidebarController {
     }
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         switch (item as? Node)?.kind {
-        case .parked?, .files?, .older?, .host("")?:
+        case .parked?, .files?, .pages?, .older?, .host("")?:
             return false   // a click on a row that folds folds or opens it (`clicked`)
         default: break
         }
@@ -137,6 +137,7 @@ extension SidebarController {
         case .host(let host)?: host.isEmpty ? String(localized: "This Mac") : host
         case .parked?: String(localized: "Parked")
         case .file(_, let uri)?: SidebarCell.fileName(uri)
+        case .page(let id, let tab)?: SidebarCell.pageTitle(tab, on: id, app)
         default: nil
         }
     }
@@ -180,7 +181,7 @@ extension SidebarController {
         return false
     }
     private func remember(_ notification: Notification, collapsed didCollapse: Bool) {
-        if !syncing, let node = notification.userInfo?["NSObject"] as? Node, case .files = node.kind {
+        if !syncing, let node = notification.userInfo?["NSObject"] as? Node, node.foldsTabs {
             if didCollapse { filesOpen.remove(node.key) } else { filesOpen.insert(node.key) }
             refreshCell(node.key)   // its chevron turns
             syncSelection()   // the line goes to the file in front, or back to the row that holds it
@@ -261,7 +262,8 @@ extension SidebarController {
             }
         case .host(let host): app.workbench.openServer(host)
         case .file(let id, let uri): app.workbench.open(uri, workspace: id)
-        case .parked, .files, .older: break
+        case .page(let id, let tab): app.workbench.showPage(tab, workspace: id)
+        case .parked, .files, .pages, .older: break
         }
     }
 }

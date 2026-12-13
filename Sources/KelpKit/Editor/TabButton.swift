@@ -37,6 +37,8 @@ final class TabButton: NSControl, NSDraggingSource {
     private let chip = Chip()
     /// The item's mark after the title (`TabStrip.Item.trailing`).
     private let trailing = NSImageView()
+    /// The speaker of a web page that makes sound or is muted. A click mutes the tab, or unmutes it.
+    let speaker = PointerButton(frame: .zero)
     /// Where a file dragged over the tab lands: the tab, in the drop's look. Made once a file comes.
     lazy var dropHint = DropHint()
     private(set) var hover = false {
@@ -115,7 +117,8 @@ final class TabButton: NSControl, NSDraggingSource {
         full.font = .uiDigits(TextSize.micro, weight: .medium)
         trailing.symbolConfiguration = .chrome(Metrics.iconSmall)   // as big as the tab's icon, to be seen
         trailing.setAccessibilityElement(false)
-        for part in [slot, title, trailing, chip, meter, full] as [NSView] { row.addArrangedSubview(part) }
+        prepareSpeaker()
+        for part in [slot, title, trailing, speaker, chip, meter, full] as [NSView] { row.addArrangedSubview(part) }
         applyWidth()
         pin(row)
         content = row
@@ -147,12 +150,7 @@ final class TabButton: NSControl, NSDraggingSource {
         setAccessibilitySubrole(.init(rawValue: "AXTabButton"))   // kAXTabButtonSubrole
         title.setAccessibilityElement(false)
         face.setAccessibilityElement(false)
-        setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: String(localized: "Close Tab")) { [weak self] in
-                MainActor.assumeIsolated { self?.closeTapped() }
-                return true   // accessibility actions come on main
-            }
-        ])
+        showActions()
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -185,6 +183,7 @@ final class TabButton: NSControl, NSDraggingSource {
         trailing.isHidden = after == nil
         // The user's own is blue whatever the accent (Graphite is grey); a muted agent's bell grey, as on its row.
         trailing.contentTintColor = it.muted ? .secondaryLabelColor : .systemBlue
+        showSpeaker(it.sound)
         chip.isHidden = (it.badge?.background ?? 0) == 0
         chip.show("terminal", count: it.badge?.background ?? 0)
         chip.toolTip = it.card == nil ? it.badge?.backgroundTip : nil   // the card lists them
@@ -193,7 +192,8 @@ final class TabButton: NSControl, NSDraggingSource {
         // VoiceOver hears the agent's state too ("Claude Code, Needs your input"), because on screen the state replaces
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
-            title.stringValue, after?.accessibilityDescription, it.badge?.status?.words,
+            title.stringValue, after?.accessibilityDescription, it.sound?.icon?.accessibilityDescription,
+            it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
         setAccessibilityLabel(said.compactMap { $0 }.joined(separator: ", "))
@@ -206,10 +206,11 @@ final class TabButton: NSControl, NSDraggingSource {
     private var sizeKey: SizeKey {
         SizeKey(
             title: title.stringValue, font: title.font, chip: chip.isHidden ? 0 : item?.badge?.background ?? 0,
-            meter: meter.isHidden, full: full.isHidden ? "" : full.stringValue, trailing: !trailing.isHidden)
+            meter: meter.isHidden, full: full.isHidden ? "" : full.stringValue, trailing: !trailing.isHidden,
+            speaker: !speaker.isHidden)
     }
     private struct SizeKey: Equatable {
-        let title: String, font: NSFont?, chip: Int, meter: Bool, full: String, trailing: Bool
+        let title: String, font: NSFont?, chip: Int, meter: Bool, full: String, trailing: Bool, speaker: Bool
     }
 
     /// The state the icon's corner shows, as the sidebar's row has it (`SidebarCell.corner`): asking, failed, or
@@ -259,6 +260,7 @@ final class TabButton: NSControl, NSDraggingSource {
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
         face.logo.contentTintColor = item?.run ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
         fadeBackground(to: nil)   // no plate, under the pointer either: the title brightens
         fadeContent(to: stripDimmed && !hover && !news ? Metrics.tabDim : 1)
@@ -286,7 +288,7 @@ final class TabButton: NSControl, NSDraggingSource {
     /// How narrow the tab gets at the regular width. Automatic turns the strip compact once tabs this narrow no longer
     /// fit.
     var regularMinimum: CGFloat {
-        let others = [chip, meter, full].filter { !$0.isHidden }.reduce(0) { $0 + $1.fittingSize.width + 6 }
+        let others = [speaker, chip, meter, full].filter { !$0.isHidden }.reduce(0) { $0 + $1.fittingSize.width + 6 }
         let text = Self.minTitle(title.stringValue, font: TabTitle.widest, letters: 12)
         return max(76, 8 + 16 + 6 + text + others + 10)
     }
@@ -312,7 +314,7 @@ final class TabButton: NSControl, NSDraggingSource {
     /// The whole tab takes the click, label and icon included: in the title bar they would move the window instead.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        return hit.isDescendant(of: close) ? hit : self
+        return hit.isDescendant(of: close) || hit.isDescendant(of: speaker) ? hit : self
     }
     override var mouseDownCanMoveWindow: Bool { false }
     /// A capsule on macOS 26+, like the system's own controls there (search fields, buttons, Safari's tabs).
@@ -358,7 +360,7 @@ final class TabButton: NSControl, NSDraggingSource {
         strip?.hoverCard?.close()
         return item.flatMap { strip?.onMenu?($0.id) }
     }
-    @objc private func closeTapped() { if let id = item?.id { strip?.onClose?(id) } }
+    @objc func closeTapped() { if let id = item?.id { strip?.onClose?(id) } }
     /// A click on ✕ closes the tab; with ⌥ held it closes the pane's other tabs instead, as in Safari.
     @objc private func closeClicked() { clickClose(with: NSApp.currentEvent?.modifierFlags ?? []) }
     func clickClose(with flags: NSEvent.ModifierFlags) {
