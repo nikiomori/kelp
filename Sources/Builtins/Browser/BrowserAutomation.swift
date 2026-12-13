@@ -12,6 +12,10 @@ extension BrowserTab {
     static let world = WKContentWorld.world(name: "kelp.browser")
 
     func browse(_ action: BrowserAction, _ args: JSONValue) async throws -> JSONValue {
+        try await onGiven(action, args) { try await browseHere(action, args) }
+    }
+
+    private func browseHere(_ action: BrowserAction, _ args: JSONValue) async throws -> JSONValue {
         guard !usedSavedPassword else { throw BrowserRequests.noPage }
         let name = action.rawValue
         // A subagent's command goes to the subagent's own page in this tab (BrowserPages.swift).
@@ -26,7 +30,8 @@ extension BrowserTab {
         }
         // The user's logged-in tab belongs to the agent on the one site the user allowed. Once the tab has gone to
         // another site (the user took it there after the agent left it), it belongs to the user again.
-        if !agent, let site = loginSite ?? AgentSites.site(of: start), let now = web.url, now.scheme != "about",
+        if !agent, giving.grant == nil, let site = loginSite ?? AgentSites.site(of: start), let now = web.url,
+            now.scheme != "about",
             AgentSites.site(of: now.absoluteString).map({ AgentSites.covers(site, $0) }) != true
         {
             throw RPCError.invalidParams(
@@ -46,6 +51,7 @@ extension BrowserTab {
                     "The user has this page still (they took it over): kelp browser info or wait until they hand it "
                         + "back, or kelp browser ask them")
             }
+            guard self.drive === drive else { throw Self.takenBack }
             if !Self.looks.contains(action) {
                 throw RPCError.internalError(
                     "The user just handed the page back: nothing was done. kelp browser snapshot to see it now, "

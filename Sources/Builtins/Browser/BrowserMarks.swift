@@ -22,6 +22,8 @@ enum BrowserMarks {
         let tip: String, tint: NSColor
         switch mark.holder {
         case .user: (tip, tint) = (String(localized: "You have its page: \(title)"), .secondaryLabelColor)
+        case .away(let site):
+            (tip, tint) = (String(localized: "Its page went on to \(site): give it this site too?"), .textOrange)
         case .asked: (tip, tint) = (String(localized: "It asks you on its page: \(title)"), .textOrange)
         case .agent where lit == nil:
             // The user's own colour on a page with their login, as the person on the page's tab.

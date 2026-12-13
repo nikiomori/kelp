@@ -120,6 +120,11 @@ package struct AgentCatalog {
         return await app.quiet(ProcessWhich(commands: [tool])).map { $0[tool] != nil } ?? true
     }
 
+    /// The agent's icon without its colours, the same image each time.
+    package func greyIcon(_ id: String?, size: CGFloat = Metrics.tileRow) -> NSImage? {
+        icon(id, size: size).map(app.agentIcons.grey)
+    }
+
     /// The agent's real icon when there is one (AgentIcons), else its initial on a tile of the same shape; for a
     /// terminal, a terminal symbol. It returns the same image object each time, because a tab's look is compared with
     /// its last look on every change of every session, and a new image never equals the last one. `agentIcons` is still

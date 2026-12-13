@@ -115,10 +115,12 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// The bar under the toolbar once an agent drives the page. It says that an agent drives the page, with Take Over
     /// or Hand Back. It has no height until then.
     @ObservationIgnored let agentSlot = NSView()
-    @ObservationIgnored private lazy var agentSlotHeight = agentSlot.heightAnchor.constraint(equalToConstant: 0)
+    @ObservationIgnored private(set) lazy var agentSlotHeight = agentSlot.heightAnchor.constraint(equalToConstant: 0)
     @ObservationIgnored let agentLabel = NSTextField(labelWithString: "")
-    @ObservationIgnored private let agentIcon = NSImageView(image: .symbol("cursorarrow.motionlines"))
-    @ObservationIgnored private let agentButton = PointerButton()
+    @ObservationIgnored let agentIcon = NSImageView(image: .symbol(BrowserTab.agentSymbol))
+    @ObservationIgnored let agentButton = PointerButton()
+    /// The chat the user gave this page to (BrowserGive.swift).
+    @ObservationIgnored let giving = PageGiving()
     /// The recording of the page in progress (BrowserRecording.swift), and the file the last recording went to.
     @ObservationIgnored var recording: PageRecording?
     @ObservationIgnored var lastRecording: URL?
@@ -185,7 +187,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         recordButton.isHidden = true
         let bar = Bar.content(
             [back, forward, reload, hostChip, address],
-            [recordButton, meter.slow, meter.button, designButton, ext, more], stretching: address)
+            [recordButton, giving.button, meter.slow, meter.button, designButton, ext, more], stretching: address)
         let body = NSView()
         web.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(web)
@@ -234,6 +236,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         follow()
         followSound()
         followReadings()
+        followGiving()
         followSleep(box)
         ext.target = self
         ext.action = #selector(openExternal)
@@ -287,37 +290,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     static func isLocal(_ url: URL) -> Bool { BrowserWords.isLoopback(host: url.host) }
-
-    /// Shows the agent's strip (an agent drove the page) in its current state.
-    func showAgentBar() {
-        if agentSlot.subviews.isEmpty {
-            agentIcon.symbolConfiguration = .chrome()
-            agentLabel.font = .ui(TextSize.row)
-            agentLabel.lineBreakMode = .byTruncatingTail
-            agentLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            agentButton.padding = Metrics.gap
-            agentButton.restFill = .fillRest
-            agentButton.onClick = { [weak self] in self?.toggleTakeOver() }
-            agentSlot.pinBottom(Bar.content([agentIcon, agentLabel], [agentButton]))
-            changed.show([])   // this line says the page's conditions from now on
-            agentSlot.reveal(agentSlotHeight, open: true)   // the page under it moves down, as the pages' row does
-            watchUser()
-        }
-        let asked = drive?.asked?.text, takenOver = drive?.takenOver == true
-        AgentPages.of(app).change(pageId) {
-            $0.holder = asked.map { .asked($0) } ?? (takenOver ? .user : .agent)
-            $0.login = loginSite
-        }
-        showLoginChip()
-        let look = stripLook()
-        // The agent's question waits for the user, so it is orange, as on its row and in its card.
-        agentLabel.attributedStringValue = PageLine.text(
-            look.text, conditions.words,
-            color: asked != nil ? .textOrange : takenOver ? .labelColor : .secondaryLabelColor)
-        agentIcon.contentTintColor = asked != nil ? .textOrange : .secondaryLabelColor
-        agentButton.title = look.button
-        agentButton.toolTip = look.tip
-    }
 
     /// Makes the bar follow the page as WebKit changes it (KVO, delivered on the main thread). Back and Forward are
     /// enabled only when there's a page that way, and Reload turns into Stop while loading. A single-page app's own
@@ -386,6 +358,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     @objc private func go() {
+        if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
         load(BrowserHistory.address(for: address.stringValue))
         view.window?.makeFirstResponder(web)
     }

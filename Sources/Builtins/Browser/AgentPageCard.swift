@@ -80,6 +80,7 @@ struct AgentPageCard: View {
         switch page.holder {
         case .agent: nil
         case .user: String(localized: "You have the page: the agent waits until you hand it back")
+        case .away(let site): String(localized: "It went on to \(site): give it this site too?")
         case .asked(let question): String(localized: "Asks you: \(question)")
         }
     }
@@ -138,11 +139,16 @@ struct AgentPageCard: View {
     private func buttons(_ shown: (id: String, page: AgentPages.Page)) -> some View {
         HStack(spacing: 6) {
             Button(String(localized: "Show Page")) { show(shown.id) }.controlSize(.small)
-            Button(shown.page.holder == .agent ? String(localized: "Take Over") : String(localized: "Hand Back")) {
-                AgentPages.of(app).handle(shown.id)?.hold(shown.page.holder == .agent)
-            }
-            .buttonStyle(BarButtonStyle())   // one system button in a card; the second is a word on the grey plate
+            if case .away = shown.page.holder {} else { hold(shown) }
         }
+    }
+
+    /// Takes the page over or hands it back. A page that went on to another site is answered on the page itself.
+    private func hold(_ shown: (id: String, page: AgentPages.Page)) -> some View {
+        Button(shown.page.holder == .agent ? String(localized: "Take Over") : String(localized: "Hand Back")) {
+            AgentPages.of(app).handle(shown.id)?.hold(shown.page.holder == .agent)
+        }
+        .buttonStyle(BarButtonStyle())   // one system button in a card; the second is a word on the grey plate
     }
 
     private func show(_ id: String) {

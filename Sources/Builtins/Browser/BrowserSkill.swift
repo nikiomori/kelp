@@ -26,6 +26,11 @@ extension Builtins {
               `open` too. There you stay on that site; if it asks to sign in, `kelp browser ask "Sign in to x.com"`:
               never type their password, and after a Deny don't ask again in this task. Every other command drives a
               page you opened: the user's own tabs aren't yours.
+            - A prompt that starts with `On my page shop.example/checkout (kelp browser)`: the user gave you that tab of
+              theirs, as it is, with their login and what they typed. It is already your page: start with `kelp browser
+              snapshot`, not `open` or `reload` (what they typed would be lost). It is yours on that site only: when it
+              goes on to another one, Kelp asks them, and `kelp browser wait` waits for it. You act as them there, so
+              ask before you pay, send or delete something they didn't name.
             - `kelp browser reload` — after you change the code: loads it all again, nothing from the cache (opening the
               address it shows does the same).
             - `kelp browser snapshot` — what's on the page, a line an element: `- button "Save" [ref=e12]`, `- textbox

@@ -69,6 +69,7 @@ extension BrowserTab {
     /// Counts an error the page reported (a console error, a request that failed), and keeps it as the last one for the
     /// card.
     func noteError(_ text: String) {
+        guard strayed == nil else { return }
         let line = String(text.prefix(160))
         AgentPages.of(app).change(pageId) { page in
             page.errors += 1
@@ -78,6 +79,7 @@ extension BrowserTab {
 
     /// Updates the page's address and title as the card shows them.
     func showDriven() {
+        if giving.grant != nil { showAgentBar() }   // it may have gone to another site, or come back
         let title = title, url = web.url?.absoluteString ?? start
         AgentPages.of(app).change(pageId) { page in
             page.title = title

@@ -92,7 +92,7 @@ extension BrowserTab {
 
     /// The line under the bar while something is changed. An agent's page says it in the agent's own line.
     func showConditions() {
-        if agentSlot.subviews.isEmpty { changed.show(conditions.words) } else { showAgentBar() }
+        if drive == nil { changed.show(conditions.words) } else { showAgentBar() }
     }
 
     /// Slows the page's process down while the page is on screen or an agent drives it. A hidden page stands still by

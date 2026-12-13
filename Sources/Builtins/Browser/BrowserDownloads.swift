@@ -39,7 +39,7 @@ extension BrowserTab: WKDownloadDelegate {
     /// the agent drives the page it stays on that site; while the user has it, they go where they like (a Google
     /// sign-in).
     func leavesSharedSite(_ url: URL, mainFrame: Bool) -> Bool {
-        guard agentAnswers, !agent, mainFrame, url.scheme != "about",
+        guard agentAnswers, !agent, giving.grant == nil, mainFrame, url.scheme != "about",
             let site = loginSite ?? AgentSites.site(of: start)
         else { return false }
         return AgentSites.site(of: url.absoluteString).map { !AgentSites.covers(site, $0) } ?? true

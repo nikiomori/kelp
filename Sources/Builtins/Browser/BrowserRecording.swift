@@ -48,8 +48,9 @@ extension BrowserTab {
         let rec = try PageRecording(to: to)
         recording = rec
         recordButton.isHidden = false
+        giving.records = byAgent
         rec.run(web) { [weak self] in
-            byAgent && self?.drive?.takenOver == true
+            byAgent && (self?.drive?.takenOver != false || self?.strayed != nil)
         } ended: { [weak self] in
             self?.saveRecording()
         }
