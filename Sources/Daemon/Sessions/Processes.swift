@@ -13,6 +13,8 @@ final class SessionProcesses: Sendable {
     let hostErrors = HostErrors(initialState: [:])
     /// Each host's readings of the last hour (`host.history`).
     let hostHistory = HostHistory(initialState: [:])
+    /// Files on their way here from a host (`host.download`).
+    let downloads = HostFolders.Downloads(initialState: [:])
 
     init(live: SessionTable, store: Store, remotes: Remotes, forwards: Forwards) {
         self.live = live

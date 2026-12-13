@@ -11,70 +11,71 @@ struct ServerDetail: View {
     /// The last hour's readings, oldest first.
     let history: [HostStats.Sample]
 
-    /// The side column's width: it gives way to the processes down to `least`.
-    private static let side: (least: CGFloat, ideal: CGFloat, most: CGFloat) = (240, 300, 340)
+    /// The side column's width: it gives way to the processes down to `least`, and under that goes below them.
+    private static let side: ClosedRange<CGFloat> = 240...340
+    /// Between things side by side with no line or plate to part them: two readings, the processes and the column.
+    private static let gap = 2 * Metrics.blockGap
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.blockGap) {
-            meters
-            // When the view is too narrow for both side by side (the table needs `ProcessTable.least`), the side
-            // column goes under the processes, which SwiftUI otherwise centres past the left edge.
-            GeometryReader { geometry in
-                if geometry.size.width >= ProcessTable.least + Metrics.blockGap + Self.side.least {
-                    HStack(alignment: .top, spacing: Metrics.blockGap) {
-                        ServerProcesses(app: app, stats: stats).frame(minWidth: ProcessTable.least, maxWidth: .infinity)
-                        side.frame(minWidth: Self.side.least, idealWidth: Self.side.ideal, maxWidth: Self.side.most)
+        GeometryReader { geometry in
+            // When the view is too narrow for the table (it needs `ProcessTable.least`) and the side column, the
+            // column goes under the processes, and the readings stand two by two.
+            let beside = geometry.size.width - 2 * Metrics.pageInset - ProcessTable.least - Self.gap
+            let wide = beside >= Self.side.lowerBound
+            VStack(alignment: .leading, spacing: Metrics.blockGap) {
+                meters(across: wide ? nil : 2)
+                if wide {
+                    HStack(alignment: .top, spacing: Self.gap) {
+                        ServerProcesses(app: app, stats: stats).frame(maxWidth: .infinity)
+                        side.frame(width: min(beside, Self.side.upperBound))
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: Metrics.blockGap) {
-                        ServerProcesses(app: app, stats: stats)
-                        side.frame(maxHeight: geometry.size.height * 0.4)
-                    }
+                    ServerProcesses(app: app, stats: stats)
+                    side.frame(maxHeight: geometry.size.height * 0.3)
                 }
             }
+            .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
         }
-        .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
     }
 
-    private var side: some View { ServerSide(app: app, host: host, stats: stats) }
+    /// Its rows are inset as a panel's are; on the page they start and end where the page does.
+    private var side: some View {
+        ServerSide(app: app, host: host, stats: stats).padding(.horizontal, -Metrics.inset)
+    }
 
-    /// The four readings as one group with a line between neighbours, the way Activity Monitor sums a Mac up: one
-    /// strip to read across, where four cards in a row were a web dashboard's.
-    private var meters: some View {
-        HStack(spacing: 0) {
+    /// The readings on the page itself, `across` in a row, or all of them in one.
+    private func meters(across: Int?) -> some View {
+        let column = GridItem(.flexible(), spacing: Self.gap, alignment: .top)
+        let count = across ?? (stats.network == nil ? 3 : 4)
+        return LazyVGrid(columns: Array(repeating: column, count: count), spacing: Metrics.blockGap) {
             Meter(
                 label: "CPU", value: stats.cpu.map { "\(Int($0.rounded()))%" } ?? "–", detail: load,
                 share: stats.cpu.map { $0 / 100 }, trend: trend(\.cpu), foot: cpuFoot)
-            Divider()
             Meter(
                 label: "Memory",
                 value: stats.memory.map { ServerReading.amount($0, like: stats.memoryTotal ?? $0) } ?? "–",
                 detail: of(stats.memory, stats.memoryTotal), share: share(stats.memory, stats.memoryTotal),
                 trend: trend(\.memory), foot: swap.text, footStrained: swap.strained)
-            Divider()
             Meter(
                 label: "Disk /",
                 value: stats.disk.map { ServerReading.amount($0, like: stats.diskTotal ?? $0) } ?? "–",
-                detail: of(stats.disk, stats.diskTotal), share: share(stats.disk, stats.diskTotal))
+                detail: of(stats.disk, stats.diskTotal), share: share(stats.disk, stats.diskTotal),
+                foot: ServerReading.free(stats).map { String(localized: "\($0) free") })
             if let network = stats.network {
-                Divider()
                 Meter(
                     label: "Network", value: ServerReading.rate(network.received),
                     detail: ServerReading.rate(network.sent), share: nil, trend: traffic,
                     foot: network.interface, arrows: true)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)   // every reading as tall as the tallest
-        .groupCard()
     }
 
     private var load: String {
         ServerReading.load(stats, separator: " · ").map { String(localized: "load \($0)") } ?? ""
     }
-    /// The cores the load is shared by (the load says little without them), and where the time went.
+    /// Where the time went. The cores the load is shared by are in the bar.
     private var cpuFoot: String? {
         let parts = [
-            stats.cores.map { $0 == 1 ? String(localized: "1 core") : String(localized: "\($0) cores") },
             stats.iowait.map { String(localized: "iowait \(ServerReading.percent($0))") },
             stats.steal.map { String(localized: "steal \(ServerReading.percent($0))") }
         ].compactMap { $0 }
@@ -110,7 +111,7 @@ struct ServerDetail: View {
     }
 }
 
-/// One reading of the group: the number, what it's out of, the last hour (or a bar for disk, where history says
+/// One reading: the number, what it's out of, the last hour (or a bar for disk, where history says
 /// little), and a line under it.
 private struct Meter: View {
     let label: LocalizedStringKey, value: String, detail: String
@@ -138,20 +139,24 @@ private struct Meter: View {
                 if arrows { arrow("arrow.up", Metrics.iconSmall, said: String(localized: "Sent")) }
                 Text(detail).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             }
-            if let trend, trend.count > 1 {
-                // Two caption lines tall, and taller with Text size, as the numbers over it grow.
-                Trend(points: trend, strained: ServerReading.strained(share ?? 0)).frame(height: TextSize.of(28))
-            } else if let share {
-                MeterBar(share: share, tint: MeterBar.tint(share)).padding(.top, Metrics.gapWide)
+            Group {
+                if let trend, trend.count > 1 {
+                    Trend(points: trend, strained: ServerReading.strained(share ?? 0))
+                } else if let share {
+                    MeterBar(share: share, tint: MeterBar.tint(share)).padding(.top, Metrics.gapWide)
+                } else {
+                    Color.clear
+                }
             }
-            Spacer(minLength: 0)
+            // Two caption lines tall, and taller with Text size, as the numbers over it grow; the same for a line and
+            // a bar, so the words under them stand level.
+            .frame(height: TextSize.of(28), alignment: .top)
             if let foot {
                 Text(foot).font(.ui(TextSize.caption).monospacedDigit()).lineLimit(1)
                     .foregroundStyle(footStrained ? ServerReading.strainedColor : .secondary)
             }
         }
-        .padding(Metrics.inset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func arrow(_ symbol: String, _ size: CGFloat, said: String) -> some View {

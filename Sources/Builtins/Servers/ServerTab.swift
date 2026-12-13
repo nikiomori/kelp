@@ -21,18 +21,20 @@ struct ServerView: View {
     /// The last hour's readings: what the daemon kept, then each reading pushed while the tab is open.
     @State private var history: [HostStats.Sample] = []
     @State private var dialing = false
+    /// The files' view, from when they first show: the tree and its file stay while the overview shows.
+    @State private var files: ServerFiles?
 
+    private var showsFiles: Bool { app.part { ServerPages() }.files.contains(host) }
     private var stats: HostStats? { app.latest(HostEvent.self, host)?.stats }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Divider()
-            if let stats, stats.connected, !attention(stats).isEmpty {
-                attentionLine(stats)
-                Divider()
-            }
-            if let stats, stats.connected {
+            // Files once read stay when the connection goes.
+            if showsFiles, let files, stats?.connected == true || !files.tree.isEmpty {
+                ServerFilesPage(files: files, stats: stats)
+            } else if let stats, stats.connected {
                 ServerDetail(app: app, host: host, stats: stats, history: history)
             } else if stats == nil || dialing {
                 LoadingLine(String(localized: "Connecting…")).offset(y: -Metrics.emptyLift).frame(
@@ -42,6 +44,9 @@ struct ServerView: View {
             }
         }
         .onAppear { dial() }
+        .onChange(of: showsFiles, initial: true) { _, shows in
+            if shows, files == nil { files = ServerFiles(app: app, host: host, connect: dial) }
+        }
         .task(id: host) {
             let kept = await app.quiet(HostHistoryRead(host: host)) ?? []
             history = kept + history.filter { $0.at > (kept.last?.at ?? 0) }
@@ -52,8 +57,14 @@ struct ServerView: View {
     private var header: some View {
         ContentBar {
             Text(host).font(.ui(TextSize.body, weight: .semibold)).layoutPriority(1)
+            HStack(spacing: Metrics.inset) {
+                page(String(localized: "Overview"), files: false)
+                page(String(localized: "Files"), files: true)
+            }
+            .padding(.horizontal, Metrics.gapTight).layoutPriority(1)
             // A sentence is cut at its end, never in its middle.
             Text(serverLine(stats)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+            if let stats, stats.connected { notices(stats).font(.ui(TextSize.caption)).layoutPriority(1) }
             Spacer(minLength: 8)
             Button(String(localized: "Terminal")) { ServerActions.runOnServer(app, host) }
             Button("htop") { ServerActions.openHtop(app, host) }
@@ -68,6 +79,21 @@ struct ServerView: View {
                 }
             }
         }
+    }
+
+    /// A page's name in the bar: the one on show is underlined, as tabs are.
+    private func page(_ name: String, files: Bool) -> some View {
+        Button {
+            ServerPages.show(app, host, files: files)
+        } label: {
+            Text(name).font(.ui(TextSize.body)).foregroundStyle(showsFiles == files ? .primary : .secondary)
+                .overlay(alignment: .bottom) {
+                    Rectangle().frame(height: Metrics.underline).offset(y: Metrics.underline)
+                        .opacity(showsFiles == files ? 1 : 0)
+                }
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
+        .accessibilityAddTraits(showsFiles == files ? .isSelected : [])
     }
 
     /// Shown when the server is not connected, or couldn't be: why, in ssh's words, and the way back.
@@ -112,46 +138,26 @@ struct ServerView: View {
         history = history.filter { now - $0.at < 3600 } + [sample]
     }
 
-    /// What wants a look, worst first: services that failed, a disk, memory or CPU strained, or a restart asked for.
-    private func attention(_ stats: HostStats) -> [(text: String, unit: String?)] {
-        let failed = (stats.failedUnits ?? []).map { (String(localized: "\($0) failed"), Optional($0)) }
-        let word = ServerActions.serverWord(app, host).map { ($0.text, String?.none) }
-        let restart = stats.rebootRequired == true ? (String(localized: "Reboot required"), String?.none) : nil
-        return failed + [word, restart].compactMap { $0 }
-    }
-
-    /// A line under the bar while something on the server wants a look, with a failed service's status a click away.
-    /// A failed service is broken, so it is red, and the line with it; a strained reading or a restart asked for is
-    /// orange.
-    private func attentionLine(_ stats: HostStats) -> some View {
-        let items = attention(stats)
-        let broken = items.contains { $0.unit != nil }
-        return HStack(spacing: Metrics.gapWide) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.symbol(Metrics.iconSmall))
-                .foregroundStyle(broken ? Color.textRed : Color.textOrange)
-            ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { index, item in
-                if index > 0 { Text(verbatim: "·").foregroundStyle(.tertiary) }
-                Text(item.text).foregroundStyle(item.unit == nil ? Color.textOrange : Color.textRed).lineLimit(1)
-                if let unit = item.unit {
-                    Button(String(localized: "Show Status")) {
-                        ServerActions.runOnServer(
-                            app, host, command: "systemctl status --no-pager -n 50 \(ShellQuote.word(unit))",
-                            title: unit)
-                    }
-                    .controlSize(.small)
-                }
+    /// What wants a look and no reading shows, beside the facts: services that failed, in red, each with its status a
+    /// click away, and a restart asked for, in orange. (A strained reading is orange where it stands.)
+    @ViewBuilder private func notices(_ stats: HostStats) -> some View {
+        let failed = stats.failedUnits ?? []
+        ForEach(failed.prefix(2), id: \.self) { unit in
+            Button(String(localized: "\(unit) failed")) {
+                ServerActions.runOnServer(
+                    app, host, command: "systemctl status --no-pager -n 50 \(ShellQuote.word(unit))", title: unit)
             }
-            if items.count > 4 {
-                Text("and \(items.count - 4) more").foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+            .buttonStyle(PointerButtonStyle())
+            .foregroundStyle(Color.textRed)
+            .help(String(localized: "Show Status"))
         }
-        .font(.ui(TextSize.caption))
-        .padding(.horizontal, Metrics.inset)
-        .frame(minHeight: TextSize.of(Metrics.contentBar))
-        .background(Color(nsColor: .fillTint(broken ? .systemRed : .systemOrange)))
-        .help(
-            stats.rebootRequired == true
-                ? String(localized: "An update asks for a restart (/run/reboot-required).") : "")
+        if failed.count > 2 {
+            Text("and \(failed.count - 2) more").foregroundStyle(.secondary)
+                .help(failed.dropFirst(2).joined(separator: "\n"))
+        }
+        if stats.rebootRequired == true {
+            Text("Reboot required").foregroundStyle(Color.textOrange)
+                .help(String(localized: "An update asks for a restart (/run/reboot-required)."))
+        }
     }
 }

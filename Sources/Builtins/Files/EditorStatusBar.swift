@@ -24,6 +24,9 @@ final class EditorStatusBar: NSView {
     /// what it does today, or how to turn it on.
     private let suggestions = PointerButton()
     var onSuggestions: ((NSView) -> Void)?
+    /// Reads "Read Only" while the text can't be changed.
+    private let readOnly = NSTextField.label(
+        String(localized: "Read Only"), font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let bar = Bar.status([])
     private var row: NSStackView { bar.stack }
     var onTrust: (() -> Void)?
@@ -50,7 +53,7 @@ final class EditorStatusBar: NSView {
     var editing = true {
         didSet {
             place.isHidden = !editing
-            indentButton.isHidden = !editing
+            indentButton.isHidden = !editing || !readOnly.isHidden
             wrap.isHidden = !(editing && wrapping)
         }
     }
@@ -91,11 +94,13 @@ final class EditorStatusBar: NSView {
         problem.setContentCompressionResistancePriority(.init(100), for: .horizontal)
         finding.lineBreakMode = .byTruncatingTail
         finding.isHidden = true
-        bar.set([kind, place, problems, problem, finding], [restricted, servers, suggestions, wrap, indentButton])
+        readOnly.isHidden = true
+        bar.set(
+            [kind, place, readOnly, problems, problem, finding], [restricted, servers, suggestions, wrap, indentButton])
         // The buttons' words have `padding` round them for the hover fill, so the gaps and the right edge take it off:
         // a button's word stands 8 pt from a label, as labels from each other, and the last word 12 pt from the edge.
         row.spacing = Metrics.gapWide - Metrics.gap
-        row.setCustomSpacing(Metrics.gapWide, after: kind)
+        for label in [kind, place] { row.setCustomSpacing(Metrics.gapWide, after: label) }
         row.setCustomSpacing(Metrics.gap, after: problem)   // with the row's spacing round an empty problem: 8 pt
         row.edgeInsets.right = Metrics.inset - Metrics.gap
         pin(bar)
@@ -116,6 +121,11 @@ final class EditorStatusBar: NSView {
         wrap.isHidden = !(editing && wrapping)
     }
 
+    /// The indentation says nothing about a text nobody types in.
+    func show(readOnly on: Bool) {
+        readOnly.isHidden = !on
+        indentButton.isHidden = !editing || on
+    }
     func show(restricted on: Bool) { restricted.isHidden = !on }
     func show(servers summary: ServerSummary?) {
         servers.isHidden = summary == nil

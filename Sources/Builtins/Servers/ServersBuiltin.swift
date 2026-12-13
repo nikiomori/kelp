@@ -18,6 +18,10 @@ extension Builtins {
                 serverCommand(app, "servers.terminal", "Open Terminal on Server") {
                     ServerActions.runOnServer(app, $0)
                 },
+                serverCommand(app, "servers.overview", "Show Server Overview") {
+                    ServerPages.show(app, $0, files: false)
+                },
+                serverCommand(app, "servers.files", "Show Server Files") { ServerPages.show(app, $0, files: true) },
                 serverCommand(app, "servers.htop", "Open htop on Server") { ServerActions.openHtop(app, $0) },
                 serverCommand(
                     app, "servers.disconnect", "Disconnect Server…",

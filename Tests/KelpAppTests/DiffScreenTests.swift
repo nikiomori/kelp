@@ -173,7 +173,9 @@ extension AppOfItsOwn {
         #expect(vc.rows[at + 1] == .draft)
         vc.notes.draft?.field.stringValue = "why upper case?"
         await vc.load()   // an agent's change read again: the card and its text stay under the line
-        #expect(vc.rows[at + 1] == .draft && vc.notes.draft?.field.stringValue == "why upper case?")
+        // Found again: a window that narrowed meanwhile shows one column, where the line is a row further down.
+        let now = try #require(vc.rows.firstIndex { shown($0)?.text == "TWO" })
+        #expect(vc.rows[now + 1] == .draft && vc.notes.draft?.field.stringValue == "why upper case?")
         let save = try #require(buttons(in: vc.draftCard()).first { $0.keyEquivalent == "\r" })
         click(save)
         #expect(try await waitFor { vc.rows.contains(where: { if case .comment = $0 { true } else { false } }) })
