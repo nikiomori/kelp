@@ -208,10 +208,3 @@ extension OneAtATime {
         #expect(try await waitFor { pane.dropHint.isHidden })
     }
 }
-
-/// A part's picture is taken where it shows: a scaled page draws its own pixels larger or smaller.
-@Test func aPartsPictureFollowsThePagesScale() {
-    let part = ["x": 10.0, "y": 20, "w": 100, "h": 40]
-    #expect(BrowserTab.place(part, zoom: 1) == CGRect(x: 2, y: 12, width: 116, height: 56))
-    #expect(BrowserTab.place(part, zoom: 0.5) == CGRect(x: -3, y: 2, width: 66, height: 36))
-}

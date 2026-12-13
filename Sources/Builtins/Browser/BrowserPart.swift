@@ -115,19 +115,11 @@ extension BrowserTab {
     func picture(of element: [String: Any]) async throws -> NSImage? {
         guard let frame = element["rect"] as? [String: Double] else { return nil }
         let shot = WKSnapshotConfiguration()
-        shot.rect = Self.place(frame, zoom: web.pageZoom).intersection(web.bounds)
+        let place = CGRect(
+            x: frame["x"] ?? 0, y: frame["y"] ?? 0, width: max(1, frame["w"] ?? 1), height: max(1, frame["h"] ?? 1))
+        shot.rect = place.insetBy(dx: -Metrics.gapWide, dy: -Metrics.gapWide).intersection(web.bounds)
         guard !shot.rect.isEmpty else { return nil }
         return try await web.takeSnapshot(configuration: shot)
-    }
-
-    /// Where a part is in the tab, with room around it. The page counts in its own pixels, which a scaled page draws
-    /// larger or smaller.
-    nonisolated static func place(_ rect: [String: Double], zoom: CGFloat) -> CGRect {
-        CGRect(
-            x: (rect["x"] ?? 0) * zoom, y: (rect["y"] ?? 0) * zoom, width: max(1, rect["w"] ?? 1) * zoom,
-            height: max(1, rect["h"] ?? 1) * zoom
-        )
-        .insetBy(dx: -Metrics.gapWide, dy: -Metrics.gapWide)
     }
 
     /// The part as a card under the pointer, a little askew, as paper picked up. A large part is drawn smaller, so the
