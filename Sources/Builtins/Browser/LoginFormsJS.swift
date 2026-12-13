@@ -176,7 +176,10 @@ enum LoginFormsJS {
         });
         person('submit', form => sent(form));
         person('input', el => { if (secrets.has(el)) refuse(); });   // typed again: the last one was wrong
-        person('change', el => { if (el instanceof HTMLInputElement && account(el)) post({name: el.value}); });
+        person('change', el => {
+          if (!(el instanceof HTMLInputElement) || !account(el)) return;
+          post({name: el.value, here: !!el.form && el.form === kelp.at?.form});   // in the form Kelp's list was for
+        });
         addEventListener('scroll', e => { if (listed && e.target.contains?.(listed)) close(); }, true);
         addEventListener('blur', e => { if (e.target === listed || e.target === window) close(); }, true);
         addEventListener('resize', close);

@@ -51,6 +51,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         else { return }
         let name = (said["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if let kind = said["list"] as? String {
+            if kind != "strong" { made = nil }   // they sign in with an account now
             let side = { (key: String) in (said[key] as? Double ?? 0) * tab.web.pageZoom }
             let field = NSRect(x: side("x"), y: side("y"), width: side("w"), height: side("h"))
             Task { await showList(strong: kind == "strong", named: said["named"] as? Bool == true, under: field) }
@@ -60,20 +61,20 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
             sent = Typed(
                 origin: origin, name: name ?? (named?.origin == origin ? named?.name : nil), password: password,
                 current: said["current"] as? String)
-            if let sent { Task { await keepMade(sent.name, at: origin) } }
+            if let sent, sent.password == made?.password { Task { await keepMade(sent.name, at: origin) } }
         } else if said["taken"] != nil {
             Task { await ask() }
         } else if said["refused"] != nil {
             refused()
         } else if let name {
             named = (origin, name)
-            Task { await keepMade(name, at: origin) }
+            if said["here"] as? Bool == true { Task { await keepMade(name, at: origin) } }
         }
     }
 
     /// Another document came: the site took the password unless it asks for one again.
     func arrived() {
-        guard sent != nil, let tab else { return }
+        guard sent != nil, let tab else { return made = nil }   // they left the form without sending it
         tab.web.evaluateJavaScript("window.__kelpLogins?.asks()", in: nil, in: BrowserTab.world) { [weak self] said in
             guard let self else { return }
             if case .success(let asks) = said, asks as? Bool == true { refused() } else { Task { await self.ask() } }
@@ -165,7 +166,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     /// Asks whether to save what the user signed in with, if it is new.
     private func ask() async {
         guard let tab, let typed = sent, tab.isPersonal else { return sent = nil }
-        sent = nil
+        (sent, made) = (nil, nil)
         asking = true
         defer { asking = false }
         let store = tab.web.configuration.websiteDataStore.identifier

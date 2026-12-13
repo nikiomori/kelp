@@ -257,6 +257,32 @@ extension OneAtATime {
         }
     }
 
+    /// The password made for one account stays that account's, whoever signs in next in the tab.
+    @Test(.timeLimit(minutes: 1), arguments: ["sent", "left", "in the same document"])
+    func aStrongPasswordStaysWithItsAccount(_ how: String) async throws {
+        try await withPage(signUp) { page in
+            try await page.js("document.getElementById('who').value = 'ada'")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            try #require(try await waitFor { try await page.saved("ada") != nil })
+            if how == "in the same document" {
+                try await page.js("document.body.innerHTML = `\(signIn)`")
+            } else {
+                if how == "sent" { try await page.send([:]) }
+                try await page.load(signIn)
+                try #require(try await waitFor { !page.tab.logins.holds })
+            }
+            // The user types another name in the sign-in form.
+            page.tab.logins.heard(["origin": page.site, "name": "ben", "here": false])
+            try await page.send(["who": "ben", "pw": "two"])
+            try await page.load("<h1>Hi, Ben</h1>", path: "/home")
+            try #require(try await waitFor { page.card != nil })
+            #expect(page.card?.login.username == "ben")
+            #expect(try await page.saved("ada") != nil)
+            #expect(try await page.saved("ben") == nil)
+        }
+    }
+
     @Test(.timeLimit(minutes: 1)) func aStrongPasswordDoesNotReplaceASavedOneAtOnce() async throws {
         try await withPage(signUp) { page in
             try await page.save("ada", "old")
