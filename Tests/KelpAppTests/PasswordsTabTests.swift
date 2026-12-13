@@ -1,0 +1,97 @@
+import AppKit
+import TestSupport
+import Testing
+
+@testable import BuiltinBrowser
+@testable import Core
+@testable import KelpKit
+
+private typealias Login = BrowserPasswords.Login
+
+private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws -> BrowserPasswords.Entry {
+    let login = try #require(Login(site: site, username: user))
+    return BrowserPasswords.Entry(login: login, tags: tags, made: nil, used: nil, rule: .ask, ruledBy: tags.first)
+}
+
+@Test func passwordsAreFoundBySiteUsernameAndTag() throws {
+    var list = PasswordList(
+        entries: [
+            try entry("bank.example", "sam.k", ["Private"]), try entry("code.example", "sam", ["Work"]),
+            try entry("shop.example", "orders", ["Work"])
+        ], tags: ["Work", "Private"])
+    for (needle, tag, found) in [
+        ("", nil, ["bank.example", "code.example", "shop.example"]), ("SAM", nil, ["bank.example", "code.example"]),
+        (" shop ", nil, ["shop.example"]), ("sam", "Work", ["code.example"]), ("", "Private", ["bank.example"]),
+        ("https", nil, [])
+    ] as [(String, String?, [String])] {
+        (list.needle, list.tag) = (needle, tag)
+        #expect(list.shown.map(\.login.host) == found, "\(needle) \(tag ?? "-")")
+    }
+    (list.needle, list.tag) = ("", nil)
+    let logins = list.entries.map(\.login)
+    #expect(list.current(nil)?.login == logins[0] && list.current(logins[2])?.login == logins[2])
+    #expect(list.next(to: nil, by: 1) == logins[1] && list.next(to: logins[2], by: 1) == logins[2])
+    list.needle = "nothing"
+    #expect(list.current(logins[0]) == nil && list.next(to: logins[0], by: 1) == nil)
+}
+
+@MainActor @Test func aPasswordIsRevealedOnlyToTheMacsOwner() async throws {
+    _ = TestIsolation.root
+    let store = UUID(), login = try #require(Login(site: "example.test", username: "ada")), book = PasswordBook()
+    var here = false
+    book.unlock = { _ in here }
+    #expect(await book.change(store) { try await $0.save("secret", for: login) } && book.changes == 1)
+    #expect(await book.reveal(login, in: store) == nil)
+    here = true
+    #expect(await book.reveal(login, in: store) == "secret")
+    try await BrowserPasswords(store: store).removeAll()
+}
+
+@MainActor @Test func aCopiedPasswordLeavesTheClipboardUnlessAnotherCopyCame() async throws {
+    let board = NSPasteboard(name: .init("kelp-test-\(UUID().uuidString)"))
+    defer { board.releaseGlobally() }
+    let leaving = PasswordBook.copySecret("secret", to: board, for: .milliseconds(50))
+    #expect(board.string(forType: .string) == "secret")
+    #expect(board.types?.contains(.init("org.nspasteboard.ConcealedType")) == true)
+    try await leaving.value
+    #expect(board.string(forType: .string) == nil)
+    let next = PasswordBook.copySecret("secret", to: board, for: .milliseconds(50))
+    board.clearContents()
+    board.setString("mine", forType: .string)
+    try await next.value
+    #expect(board.string(forType: .string) == "mine")
+}
+
+/// An agent may ask for the window's picture. The Passwords tab is painted over in it, also just after it went.
+@MainActor @Test func thePasswordsTabIsPaintedOverInTheWindowsPicture() throws {
+    let tab = passwordsTab(uri: "passwords:", workspace: nil, app: AppModel())
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+    window.contentView = content
+    #expect(PrivateView.places(in: window).isEmpty)
+    tab.view.frame = NSRect(x: 100, y: 0, width: 300, height: 200)
+    content.addSubview(tab.view)
+    tab.view.layoutSubtreeIfNeeded()
+    #expect(PrivateView.places(in: window) == [tab.view.frame])
+    tab.view.removeFromSuperview()
+    #expect(PrivateView.places(in: window) == [tab.view.frame])
+}
+
+@MainActor @Test func aCoveredPlaceKeepsNothingOfThePicture() throws {
+    let context = try #require(
+        CGContext(
+            data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 40, height: 20))
+    let picture = try #require(context.makeImage()), size = NSSize(width: 20, height: 10)   // 2 pixels a point
+    let place = NSRect(x: 10, y: 0, width: 10, height: 5)   // the lower right quarter
+    let covered = NSBitmapImageRep(cgImage: try #require(PrivateView.cover([place], in: picture, of: size)))
+    func red(_ x: Int, _ y: Int) -> Bool {   // y from the top
+        let color = covered.colorAt(x: x, y: y)
+        return (color?.redComponent ?? 0) > 0.9 && (color?.greenComponent ?? 1) < 0.3
+    }
+    #expect(red(5, 15) && red(30, 4) && !red(21, 11) && !red(39, 19))
+    #expect(PrivateView.cover([place], in: picture, of: .zero) == nil)
+}

@@ -53,7 +53,10 @@ public enum Keychain {
     /// Returns the value, or nil when there is none. Any other failure (a locked keychain, access refused) is thrown
     /// rather than read as "none", which would ask for credentials that are already there.
     public static func find(_ account: String) throws -> String? {
-        do { return try read(account) } catch let error as NSError where error.code == Int(errSecItemNotFound) {
+        try find(matching: query(service: service, account: account))
+    }
+    static func find(matching query: [String: Any]) throws -> String? {
+        do { return try read(matching: query) } catch let error as NSError where error.code == Int(errSecItemNotFound) {
             return nil
         }
     }

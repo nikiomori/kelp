@@ -46,7 +46,9 @@ extension BrowserTab {
             let password = try await passwords.password(for: login)
             guard sender.window != nil else { return }
             let filled = try await fillPassword(password, for: login, at: target)
-            if !filled, passwordFillTarget == target {
+            if filled {
+                await app.part { PasswordBook() }.change(target.store) { try await $0.used(login) }
+            } else if passwordFillTarget == target {
                 Banner.show(String(localized: "No usable sign-in form on this page"))
             }
         } catch {

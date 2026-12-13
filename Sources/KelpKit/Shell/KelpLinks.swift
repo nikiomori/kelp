@@ -128,7 +128,7 @@ struct UIRequests {
                 guard path.lowercased().hasSuffix(".png") else {
                     return Banner.show(String(localized: "A window’s picture is a .png file."), style: .error)
                 }
-                AppDelegate.snap(shotWindow, to: path)
+                AppDelegate.snap(shotWindow, to: path, covering: PrivateView.places(in: shotWindow))
                 return
             }
             guard let command = app.extensions.command(id) else {

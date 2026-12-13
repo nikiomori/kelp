@@ -140,6 +140,8 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
         "Sources/AgentData/Usage.swift: rollouts": "a Codex rollout's limits, keyed by its path, size and date",
         "Sources/Core/Artifacts/ArtifactPages.swift: pageUses":
             "what a page's copy uses beside it, keyed by its path, size and date",
+        "Sources/Core/System/BrowserPasswords.swift: turn":
+            "one change at a time to a Keychain item, which the app alone writes; no daemon reads it",
         "Sources/Core/Values/Profile.swift: answers":
             "each daemon's answer for the folders it keeps, keyed by the daemon and gone with it: one answers no other's"
     ]

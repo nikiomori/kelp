@@ -41,22 +41,25 @@ extension AppDelegate {
 
     /// Saves the window as the window server composites it (`serverPicture`), including the macOS 26 materials
     /// (sidebar, inspector, glass) and web content, which the layer render draws white or not at all. The layer render
-    /// stays as the fallback.
-    static func snap(_ window: NSWindow, to path: String) {
-        guard !composited(window, to: path), let view = window.contentView?.superview ?? window.contentView else {
+    /// stays as the fallback. `covering` are the places painted over (`PrivateView.places`).
+    static func snap(_ window: NSWindow, to path: String, covering places: [NSRect] = []) {
+        guard !composited(window, to: path, covering: places),
+            let view = window.contentView?.superview ?? window.contentView
+        else {
             return
         }
-        render(view, scale: window.backingScaleFactor, to: path)
+        render(view, scale: window.backingScaleFactor, to: path, covering: places)
     }
-    private static func composited(_ window: NSWindow, to path: String) -> Bool {
-        guard let img = window.serverPicture(),
+    private static func composited(_ window: NSWindow, to path: String, covering places: [NSRect]) -> Bool {
+        guard let shown = window.serverPicture(),
+            let img = PrivateView.cover(places, in: shown, of: window.frame.size),
             let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])
         else { return false }
         return (try? png.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil
     }
 
     /// Renders the layer tree (what the compositor shows), because cacheDisplay misses layer-only content.
-    static func render(_ view: NSView, scale: CGFloat, to path: String) {
+    static func render(_ view: NSView, scale: CGFloat, to path: String, covering places: [NSRect] = []) {
         view.layoutSubtreeIfNeeded()
         view.displayIfNeeded()
         let size = view.bounds.size
@@ -77,7 +80,7 @@ extension AppDelegate {
             ctx.scaleBy(x: 1, y: -1)
         }
         layer.render(in: ctx)
-        guard let img = ctx.makeImage(),
+        guard let drawn = ctx.makeImage(), let img = PrivateView.cover(places, in: drawn, of: size),
             let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])
         else { return }
         try? png.write(to: URL(fileURLWithPath: path), options: .atomic)

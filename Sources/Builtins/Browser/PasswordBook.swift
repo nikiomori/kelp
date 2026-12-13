@@ -1,0 +1,73 @@
+import AppKit
+import Core
+import KelpKit
+import LocalAuthentication
+
+/// What the places that show passwords share (the Passwords tab, Settings › Browser, a page's fill): a change made in
+/// one is read again by the others. It holds no password.
+@MainActor @Observable
+final class PasswordBook {
+    /// Counts the changes, so a view that reads the passwords reads them again after each.
+    private(set) var changes = 0
+    /// Asks the Mac's owner to show it's them. Tests answer for them.
+    @ObservationIgnored var unlock: @MainActor (_ reason: String) async -> Bool = PasswordBook.owner
+
+    /// Changes what is saved for `store`. Returns whether it went through; a failure is a banner.
+    @discardableResult
+    func change(_ store: UUID?, _ body: (BrowserPasswords) async throws -> Void) async -> Bool {
+        do {
+            try await body(BrowserPasswords(store: store))
+            changes += 1
+            return true
+        } catch {
+            Banner.show(String(localized: "Couldn’t change the passwords in your Keychain."), style: .error)
+            return false
+        }
+    }
+
+    /// The password of `login` to show or copy, once the Mac's owner said it's them; nil when they didn't.
+    func reveal(_ login: BrowserPasswords.Login, in store: UUID?) async -> String? {
+        guard await unlock(String(localized: "show the password for \(login.host)")) else { return nil }
+        do { return try await BrowserPasswords(store: store).password(for: login) } catch {
+            Banner.show(String(localized: "Couldn’t read the password from your Keychain."), style: .error)
+            return nil
+        }
+    }
+
+    /// The browser store of `workspace`'s profile; nil for the one profiles share.
+    static func store(of workspace: String?, _ app: AppModel) -> UUID? {
+        let profile = app.profile(ofWorkspace: workspace)
+        return profile.ownBrowser ? profile.browserStore : nil
+    }
+
+    /// Touch ID, or the Mac's password.
+    private static func owner(_ reason: String) async -> Bool {
+        await withCheckedContinuation { answer in
+            LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { isOwner, _ in
+                answer.resume(returning: isOwner)   // when not, the Mac's own dialog said why
+            }
+        }
+    }
+
+    /// Puts a password on the clipboard, marked as a secret for clipboard managers, and takes it off after a minute
+    /// unless something else was copied since.
+    /// Limit: until then any program of the user's can read it there, an agent's shell too.
+    @discardableResult
+    static func copySecret(_ text: String, to board: NSPasteboard = .general, for time: Duration = .seconds(60))
+        -> Task<Void, any Error>
+    {
+        board.clearContents()
+        board.setString(text, forType: .string)
+        board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        let count = board.changeCount
+        return Task {
+            try await Task.sleep(for: time)
+            if board.changeCount == count { board.clearContents() }
+        }
+    }
+}
+
+extension BrowserPasswords.Login {
+    /// The site without the scheme, which is always https.
+    var host: String { String(origin.dropFirst("https://".count)) }
+}
