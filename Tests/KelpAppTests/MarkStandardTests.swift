@@ -90,3 +90,34 @@ func aFilesRowShowsItsLetterOrTheChangedDot(mark: String, letter: String, dot: B
     #expect(all(cell).compactMap { $0 as? Dot }.first?.isHidden == !dot)
     if dot { #expect(shown.accessibilityLabel() == "Has changes") }
 }
+
+/// A panel icon's count is whole wherever the icons sit: in a column at the window's edge it moves left over the icon
+/// rather than past that edge.
+@MainActor @Test(arguments: ["side", "top", "bottom"], [3, 17, 120])
+func aPanelsCountStaysInsideTheWindow(position: String, count: Int) throws {
+    let panels = Builtin("test.panels", "Panels", "", icon: "doc") { _ in
+        Contributions(panels: [
+            PanelSpec(
+                id: "test.changes", title: "Changes", icon: "arrow.triangle.branch", extensionId: "test.panels",
+                badge: { PanelBadge(count: count) }
+            ) { NSViewController() }
+        ])
+    }
+    let app = AppModel(builtins: [panels])
+    app.settings.apply([
+        SettingKeys.inspectorIconsPosition.key: .string(position), SettingKeys.inspectorIcons.key: .string("right")
+    ])
+    app.extensions.reload()
+    let inspector = InspectorController(app: app), root = inspector.view
+    root.frame = NSRect(x: 0, y: 0, width: 300, height: 500)
+    root.layoutSubtreeIfNeeded()
+    let badge = try #require(all(root).compactMap { $0 as? CountBadge }.first { $0.badge != nil })
+    let drawn = badge.convert(badge.bounds, to: root)
+    let icon = try #require(badge.superview)
+    #expect(drawn.maxX <= root.bounds.maxX - Metrics.iconGap)
+    let gap = position == "side" ? Card.gap : Metrics.insetTrailing + Metrics.iconGap
+    #expect(icon.convert(icon.bounds, to: root).maxX == root.bounds.maxX - gap)   // the icon keeps its place
+    let alone = CountBadge()
+    alone.badge = PanelBadge(count: count)
+    #expect(drawn.width > alone.fittingSize.width - 1)   // all its digits; a fitting size is rounded up
+}
