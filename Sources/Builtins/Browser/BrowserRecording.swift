@@ -94,6 +94,8 @@ final class PageRecording {
     private let sink: FrameSink
     private var loop: Task<Void, Never>?
     private let start = Date()
+    /// How many pictures of the page went into the file.
+    private(set) var taken = 0
 
     init(to: URL) throws {
         self.to = to
@@ -107,7 +109,7 @@ final class PageRecording {
 
     /// Takes a frame of `web` every 1/fps s, but none while `paused`, and calls `ended` once it has run for `longest`.
     func run(_ web: WKWebView, paused: @escaping () -> Bool, ended: @escaping () -> Void) {
-        loop = Task { [weak web, start, sink] in
+        loop = Task { [weak self, weak web, start, sink] in
             while !Task.isCancelled, let web, Date().timeIntervalSince(start) < Self.longest {
                 let now = Date()
                 // When there is no picture this time (WebKit had none to give), the last frame lasts longer.
@@ -115,6 +117,7 @@ final class PageRecording {
                     let frame = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
                 {
                     await sink.add(frame, at: now.timeIntervalSince(start))
+                    self?.taken += 1
                 }
                 do {
                     try await Task.sleep(for: .seconds(max(0.02, 1 / Self.fps - Date().timeIntervalSince(now))))
