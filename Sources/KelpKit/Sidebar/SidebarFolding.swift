@@ -201,7 +201,7 @@ extension SidebarController {
         cards[key]?.glowing = on
         let row = outline.row(forItem: node)
         guard row >= 0 else { return }
-        // The halo spreads past the row, and rows clip their content for a fold. A project's own row never folds, so it
+        // The halo spreads past the row, and a row under a fold clips (`place`). Under the pointer it is open, so it
         // can stop clipping, and a reused row view clips again (SidebarRowView.prepareForReuse).
         if on { outline.rowView(atRow: row, makeIfNecessary: false)?.clipsToBounds = false }
         (outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell)?.glowIcon(on)

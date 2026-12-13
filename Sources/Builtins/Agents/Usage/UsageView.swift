@@ -49,12 +49,12 @@ struct UsageView: View {
         var main: Line? { lines.max { $0.used < $1.used } }
     }
     let app: AppModel
-    /// Whether to draw the divider above the view, against the sidebar's rows. The preview in Settings has none.
-    private let ruled: Bool
+    /// Whether the view is the sidebar's foot, on its rows' columns, rather than the preview in Settings.
+    private let inSidebar: Bool
     /// `rows` stand in for the daemon's readings until it has sent some (a test's).
-    init(app: AppModel, ruled: Bool = true, rows: [Row] = []) {
+    init(app: AppModel, inSidebar: Bool = true, rows: [Row] = []) {
         self.app = app
-        self.ruled = ruled
+        self.inSidebar = inSidebar
         _rows = State(initialValue: rows)
     }
     @State private var rows: [Row]
@@ -76,7 +76,6 @@ struct UsageView: View {
         // The loader hangs off a container that always exists, because on an EmptyView it would never run.
         VStack(alignment: .leading, spacing: 0) {
             if !shown.isEmpty {
-                if ruled { Divider() }
                 // Redraws every minute, because a reading ages even while nothing else changes.
                 // The reset times show only while the bars keep their room. A narrow sidebar shows them on hover.
                 TimelineView(.periodic(from: .now, by: 60)) { _ in
@@ -87,10 +86,11 @@ struct UsageView: View {
                     }
                     // In the sidebar, on its rows' columns: a row's pill starts 8 pt in, its icon's slot 8 pt inside
                     // that, and its last mark ends 8 pt inside the column's edge. In Settings, a card row's inset.
-                    .padding(.leading, ruled ? Metrics.gapWide : 0)
-                    .padding(.horizontal, ruled ? Metrics.gapWide : Metrics.inset).padding(.vertical, Metrics.gapWide)
+                    .padding(.leading, inSidebar ? Metrics.gapWide : 0)
+                    .padding(.horizontal, inSidebar ? Metrics.gapWide : Metrics.inset)
+                    .padding(.vertical, Metrics.gapWide)
                 }
-            } else if !ruled {
+            } else if !inSidebar {
                 // The preview in Settings is a row of the card, so it says why it's empty rather than leaving a blank
                 // strip.
                 Text(
