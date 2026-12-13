@@ -329,10 +329,10 @@ extension Sessions {
         ls.giveBack(Log.session.attempt("reading what \(id) hadn't typed") { try store.takeOwed(id) } ?? [])
     }
 
-    /// Waits until these processes have exited and are reaped. A process ignoring the hangup gets SIGKILL 2 s later,
-    /// from a timer a busy machine runs late, so the wait gives up only after 10 s (a process stuck in the kernel).
+    /// Waits until these processes have exited and are reaped. A process ignoring the hangup gets SIGKILL after
+    /// `PTY.grace` (2 s), from a timer a busy machine runs late: only 10 s, stretched alike, means one stuck for good.
     static func waitGone(_ pids: [pid_t]) {
-        let end = Date().addingTimeInterval(10)
+        let end = Date().addingTimeInterval(5 * PTY.grace)
         while Date() < end, pids.contains(where: { kill($0, 0) == 0 }) { usleep(20_000) }
     }
 
