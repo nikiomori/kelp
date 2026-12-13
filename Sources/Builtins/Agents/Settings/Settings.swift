@@ -262,7 +262,7 @@ struct AgentsSettings: View {
         switch app.availability.phases[manifest.id] {
         case .running(let tab)?:
             HStack {
-                ProgressView().controlSize(.small)
+                SpinnerView()
                 status(
                     String(localized: "Installing…"),
                     String(localized: "In the tab “Install \(manifest.name)”. This page updates when it ends."))

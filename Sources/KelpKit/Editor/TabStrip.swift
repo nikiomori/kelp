@@ -34,6 +34,8 @@ final class TabStrip: NSView {
     var onClose: ((String) -> Void)?
     /// Closes the other tabs of this strip's pane (⌥-click on a tab's ✕).
     var onCloseOthers: ((String) -> Void)?
+    /// Mutes or unmutes a web page's tab (a click on its speaker).
+    var onSound: ((String) -> Void)?
     var onMenu: ((String) -> NSMenu?)?
     var onDropTab: ((String, Int) -> Void)?   // tab id, index in this strip
     /// A file dropped on one of the tabs, and whether that tab is in front (`GroupView.drop`).
@@ -135,7 +137,7 @@ final class TabStrip: NSView {
         unzoom.isHidden = true
         // The one way to add a tab, in each pane (like Safari's "+"); the empty workspace offers the same choices.
         add.image = .symbol("plus", String(localized: "New Tab"))
-        add.contentTintColor = .secondaryLabelColor
+        add.tints = (.secondaryLabelColor, .labelColor)
         add.symbolConfiguration = .chrome()
         showTips()
         add.target = self

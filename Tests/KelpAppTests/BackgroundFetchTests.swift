@@ -52,7 +52,7 @@ extension AppOfItsOwn {
         let popover = SyncPopover(app: rig.app, worktree: wid)
         rig.show(popover, 320, 400)
         popover.update()
-        #expect(popover.state.stringValue.hasSuffix(" · offline"), "\(popover.state.stringValue)")
+        #expect(popover.fetched.stringValue.hasSuffix("offline"), "\(popover.fetched.stringValue)")
         let info = BranchInfo(
             current: "main", head: "abc1234", local: ["main"], remote: ["origin/main"], upstream: "origin/main",
             ahead: 2, behind: 0, merging: false)

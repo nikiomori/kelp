@@ -35,7 +35,7 @@ extension ExtListView {
         cell.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         cell.setViews([icon(item), texts].compactMap { $0 }, in: .leading)
         if slow.keys.contains(where: { $0.first == key }) {
-            let spinner = NSProgressIndicator.mini()   // in the mark's place: the turning ring is an agent's
+            let spinner = Spinner.mini()   // in the mark's place
             spinner.startAnimation(nil)
             cell.setViews([spinner], in: .trailing)
         } else if let status = status(item) {

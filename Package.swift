@@ -76,7 +76,8 @@ let package = Package(
         // The shell, and what an extension is given (`package` declarations): the window, the editor area, tabs, panels.
         .target(name: "KelpKit", dependencies: ["Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "WorkbenchKit",
                                                 .product(name: "Sparkle", package: "Sparkle")],
-                resources: [.process("Resources/AgentLogos")]),   // Lobe Icons 1.102.0, MIT (its LICENSE inside)
+                resources: [.process("Resources/AgentLogos"),   // Lobe Icons 1.102.0, MIT (its LICENSE inside)
+                            .copy("Resources/ProfileIcons")]),   // the licences of the profile icons (Lucide, ISC; Feather, MIT)
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
         .target(name: "BuiltinAgents", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "TerminalKit", "WorkbenchKit"], path: "Sources/Builtins/Agents"),
         .target(name: "BuiltinFiles", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "WorkbenchKit"], path: "Sources/Builtins/Files"),

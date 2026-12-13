@@ -44,6 +44,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             case .older: "older"
             case .files(let id): "o:" + id
             case .file(let id, let uri): "f:" + id + "|" + uri
+            case .pages(let id): "b:" + id
+            case .page(let id, let tab): "t:" + id + "|" + tab
             }
         }
         /// The item whose card the row shows. A project with its own screen stands for that screen.
@@ -178,8 +180,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         outline.steps = { [weak self] row in
             guard let self, let node = outline.item(atRow: row) as? Node else { return 0 }
-            let made = node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
-            return made + (underHeading(node) ? 1 : 0)   // a server's projects stand a step in under its heading
+            return node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
         }
         outline.pads = { [weak self] row in
             (self?.outline.item(atRow: row) as? Node).flatMap { self?.pads($0) } ?? (0, 0)
@@ -290,6 +291,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         followProfile()
         followFiles()
+        followPages()
         // A cell sets most of its fonts when it is made, so a new Text size makes the cells again.
         track(owner: self, now: false) { [app] in
             app.themes.chromeText
@@ -307,7 +309,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.updateCard()
         }
         track(owner: self) { [app] in
-            Values(app.workbench.page, app.workbench.focusedTab)
+            Values(app.workbench.page, app.workbench.focusedTab, app.workbench.focusedTabId)
         } changed: { [weak self] _ in
             self?.syncSelection()
         }

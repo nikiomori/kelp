@@ -9,12 +9,12 @@ extension WindowBar {
     // The search's widest and narrowest.
     static let searchWidest: CGFloat = 280, searchNarrowest: CGFloat = 120
 
-    /// Makes an action chip (`PointerButton`): a worded button's plate, resting on the grey, a step darker under the
-    /// pointer and dipping when clicked, instead of AppKit's outline.
+    /// Makes an action chip (`PointerButton`): words and a glyph on the grey with no plate, as the sidebar puts
+    /// nothing behind text, dipping when clicked.
     static func chip(_ symbol: String?) -> NSButton {
         let button = PointerButton(frame: .zero)
         button.padding = chipPadding
-        button.restFill = .fillRest   // an action chip rests on the grey, as a worded button does
+        button.bare = true
         button.heightAnchor.constraint(equalToConstant: TextSize.barCapsule).isActive = true
         button.font = .ui(TextSize.row)
         button.imagePosition = .imageLeading
@@ -25,8 +25,6 @@ extension WindowBar {
         }
         return button
     }
-    /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
-    /// sidebar, where the names roll up. Another project's icon then comes in.
     /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.
     var profile: Profile? {
         guard app.arrangement.showsProfiles, let worktree else { return nil }
@@ -35,7 +33,8 @@ extension WindowBar {
         return app.arrangement.profiles.first { $0.id == id }
     }
 
-    /// Shows the profile's avatar before the project's icon, as big, while there are two profiles or more.
+    /// Shows the profile's mark before the project's icon, as big, while there are two profiles or more: its icon or
+    /// initials in its colour with no plate, as the sidebar's switcher shows it.
     func placeProfile() {
         context.setCustomSpacing(Metrics.gapTight, after: profileIcon)
         NSLayoutConstraint.activate([
@@ -46,12 +45,15 @@ extension WindowBar {
             self?.profile
         } changed: { [weak self] profile in
             self?.profileIcon.isHidden = profile == nil
-            self?.profileIcon.image = profile?.avatar
+            self?.profileIcon.image = profile?.glyph
+            self?.profileIcon.contentTintColor = profile?.hue.color
             self?.profileIcon.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
             self?.profileIcon.setAccessibilityLabel(self?.profileIcon.toolTip)
         }
     }
 
+    /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
+    /// sidebar, where the names roll up. Another project's icon then comes in.
     func showIcon(switchingTo worktree: Worktree) -> Bool? {
         let up = shown.flatMap {
             $0.id == worktree.id || window?.isVisible != true

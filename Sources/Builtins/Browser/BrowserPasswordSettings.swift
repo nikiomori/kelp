@@ -54,7 +54,7 @@ struct BrowserPasswordSettings: View {
                     }
                 }
             } else if failure == nil {
-                ProgressView().controlSize(.small).accessibilityLabel(Text("Loading saved passwords"))
+                SpinnerView().accessibilityLabel(Text("Loading saved passwords"))
             }
             if let failure {
                 LabeledContent {
@@ -153,7 +153,9 @@ private struct PasswordEditor: View {
             HStack(spacing: Metrics.gapWide) {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button { submit(login) } label: {
+                Button {
+                    submit(login)
+                } label: {
                     if replaces { Text("Replace Password") } else { Text("Save") }
                 }
                 .keyboardShortcut(.defaultAction)

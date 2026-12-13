@@ -62,7 +62,10 @@ extension BrowserTab {
     ) async throws -> JSONValue {
         switch action {
         case .console, .network: return .string(listed(action == .console, clear: args["clear"]?.bool == true))
-        case .info: return try await settled()
+        case .info:
+            let set = conditions.said.map { ["conditions": JSONValue.string($0)] } ?? [:]
+            return try await settled(weighed().merging(set) { $1 })
+        case .set: return try await set(args)
         case .open:
             // When the tab already shows this page, the agent is opening it again after changing the code, so the page
             // reloads with nothing from the cache. A dev server that doesn't ask for revalidation would hand back the
@@ -192,28 +195,32 @@ extension BrowserTab {
     /// Handles `viewport 390x844`, which shows the page at that size (`reset` goes back to the pane's size). It answers
     /// with the size the page now reports.
     private func resize(_ size: String) async throws -> JSONValue {
-        if size == "reset" {
-            viewport = nil
-            if web.window == nil { web.frame = .zero }
-        } else {
-            let wh = size.lowercased().split(whereSeparator: { $0 == "x" || $0 == "×" }).compactMap { Int($0) }
-            guard wh.count == 2, (200...4000).contains(wh[0]), (200...4000).contains(wh[1]) else {
-                throw RPCError.invalidParams("viewport takes WIDTHxHEIGHT, 200 to 4000 each (390x844), or reset")
-            }
-            viewport = CGSize(width: wh[0], height: wh[1])
+        var next = conditions
+        do { next.size = size == "reset" ? nil : try PageConditions.size(size) } catch let wrong as BrowserWords.Wrong {
+            throw RPCError.invalidParams(wrong.message)
         }
-        placeWeb()
-        if web.window == nil { sized() } else { view.layoutSubtreeIfNeeded() }   // off screen, layout would size it to nothing
+        test(under: next)
+        return try await settled(["viewport": .string(try await laidOut())])
+    }
+
+    /// Waits until the page has the size it was given, and returns the size it reports.
+    func laidOut() async throws -> String {
+        // Off screen, layout would size it to nothing.
+        if web.window == nil {
+            if viewport == nil { web.frame = .zero }
+            sized()
+        } else {
+            view.layoutSubtreeIfNeeded()
+        }
         // The page takes its new size a moment later, or longer on a busy Mac, so wait until the page reports it (2 s
         // at most). The wait uses a timer, not an animation frame, because a page off screen draws no frames.
         let size = web.window == nil ? web.frame.size : web.bounds.size
-        let now = try await run(
+        return try await run(
             """
             const end = Date.now() + 2000
             while ((innerWidth != w || innerHeight != h) && Date.now() < end) await new Promise(r => setTimeout(r, 50))
             return innerWidth + 'x' + innerHeight
-            """, ["w": Int(size.width / web.pageZoom), "h": Int(size.height / web.pageZoom)])
-        return try await settled(["viewport": .string(now as? String ?? "")])
+            """, ["w": Int(size.width / web.pageZoom), "h": Int(size.height / web.pageZoom)]) as? String ?? ""
     }
 
     /// How long a command waits for the user to hand the page back: as long as the daemon waits for its answer.

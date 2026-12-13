@@ -258,11 +258,11 @@ extension OneAtATime {
             #expect(vc.app.arrangement.iconColor(folder: here.path) == .blue)
             vc.app.settings.apply(["workbench.sidebar.projectColor": "card"])
             vc.placeCards()
-            #expect(vc.cards["p:r1"]?.look.color == .blue)
+            #expect(vc.cards["p:r1"]?.color == .blue)
             #expect(vc.app.arrangement.iconColor(folder: here.path) == nil)
             vc.app.arrangement.colorPreview = ("r1", nil)   // the dot under the pointer: shown, not kept
             vc.placeCards()
-            #expect(vc.cards["p:r1"]?.look.color == nil)   // a card still, as every project's in this style
+            #expect(vc.cards["p:r1"]?.color == nil)   // a card still, as every project's in this style
             vc.app.arrangement.colorPreview = nil
             #expect(vc.app.arrangement.projectColors["r1"] == .blue)
             #expect(ProjectColor.read(.obj(["r1": .string("a colour a later build dropped")])).isEmpty)

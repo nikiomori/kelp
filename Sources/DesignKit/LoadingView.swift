@@ -7,10 +7,10 @@ import SwiftUI
 /// light passing over them. It fades in and out, so the list it gives way to seems to come out of it.
 @MainActor
 public final class LoadingView: NSView {
-    private let spinner = NSProgressIndicator.small()
+    private let spinner = Spinner.small()
     private let line = NSTextField(labelWithString: "")
     private let detail = NSTextField(wrappingLabelWithString: "")
-    private let skeleton: SkeletonRows?
+    let skeleton: SkeletonRows?
     /// What a wait shows stays up at least this long, so an answer right behind it doesn't make it blink. A test
     /// shortens it.
     nonisolated(unsafe) public static var held: TimeInterval = 0.4
@@ -159,7 +159,7 @@ public final class LoadingView: NSView {
 @MainActor
 final class SkeletonRows: NSView {
     private let bars = CAShapeLayer()
-    private let light = CAGradientLayer()
+    let light = CAGradientLayer()
     private let lightMask = CAShapeLayer()
     // How long each row's lines are, as a share of the room they have, uneven as names are.
     private static let widths: [CGFloat] = [0.72, 0.55, 0.84, 0.63, 0.78, 0.5, 0.68, 0.6]
@@ -240,10 +240,9 @@ final class SkeletonRows: NSView {
         let sweep = CABasicAnimation(keyPath: "locations")
         sweep.fromValue = Self.before
         sweep.toValue = [1, 1.2, 1.4]
-        sweep.duration = Motion.breathe
-        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        sweep.duration = Motion.shimmer   // the light that crosses a working chat's name
         sweep.repeatCount = .infinity
-        sweep.beginTime = Motion.beat(Motion.breathe)   // so every list's light moves in step
+        sweep.beginTime = Motion.beat(Motion.shimmer)   // so every list's light moves in step
         light.add(sweep, forKey: "shimmer")
     }
 }
@@ -259,7 +258,7 @@ public struct LoadingLine: View {
     }
     public var body: some View {
         HStack(spacing: Metrics.gap) {
-            ProgressView().controlSize(size < TextSize.body ? .mini : .small)
+            SpinnerView(mini: size < TextSize.body)
             Text(text).font(.ui(size)).foregroundStyle(.secondary)
         }
     }
@@ -309,23 +308,5 @@ extension NSView {
             leadingAnchor.constraint(equalTo: area.leadingAnchor),
             trailingAnchor.constraint(equalTo: area.trailingAnchor)
         ])
-    }
-}
-
-extension NSProgressIndicator {
-    /// The system's small spinner, as the interface waits (the turning ring is an agent's mark for working).
-    @MainActor public static func small() -> NSProgressIndicator {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        return spinner
-    }
-
-    /// The system's mini spinner, for a wait inside a row: in its mark's slot (a step still being read), beside a
-    /// heading or a switch. A page, a sheet or a button waits on the small one.
-    @MainActor public static func mini() -> NSProgressIndicator {
-        let spinner = small()
-        spinner.controlSize = .mini
-        return spinner
     }
 }

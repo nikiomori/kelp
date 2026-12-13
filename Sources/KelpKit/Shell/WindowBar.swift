@@ -15,7 +15,7 @@ final class WindowBar: NSView {
 
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
-    let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's avatar (`placeProfile`)
+    let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's mark (`placeProfile`)
     let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
@@ -247,7 +247,7 @@ final class WindowBar: NSView {
         if let up, !name.isHidden, !group.isEmpty, group != name.stringValue { name.roll(up: up, switching: true) }
         name.stringValue = group
         name.isHidden = name.stringValue.isEmpty
-        // The name, or the folder's chip, whose plate shows at rest, stands `gap` after the icon.
+        // The name, or the folder's chip, stands `gap` after the icon.
         context.setCustomSpacing(Metrics.gap, after: icon)
         // Show the project's folder name, as Xcode and Finder name a project, also on a branch. A branch folder's own
         // name tells no more than the branch's first word, and the chip beside it shows the real branch. The whole

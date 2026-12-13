@@ -8,10 +8,11 @@ final class GroupView: NSView {
     let strip = TabStrip()
     let container = NSView()   // what shows the selected tab
     private let hint = DropHint()
-    private weak var shown: NSView?
+    private(set) weak var shown: NSView?
     private let veil = Veil()
-    private let ring = EdgeGlow(radius: Metrics.radiusSM, spread: 14)
-    /// A glow inside the content's edges when the tab's agent calls for you (it clears once you've looked or answered).
+    /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked
+    /// or answered). It keeps to the edge, a line and a short light, and leaves the text under it untinted.
+    private let ring = EdgeGlow(radius: Metrics.radiusSM, spread: 6, strength: 0.35, line: 0.9, width: 1.5)
     var attention: NSColor? {
         didSet { if attention != oldValue { ring.show(attention, breathing: breathing) } }
     }
@@ -63,13 +64,17 @@ final class GroupView: NSView {
             addSubview(subview)
         }
         addSubview(hint)
+        // A pane smaller than what its tab needs cuts the tab at its far edges, under the window's own size: held at
+        // required, each pane split off beside or under the others widened or heightened the window past the screen.
+        clipsToBounds = true
+        let fits = NSLayoutConstraint.Priority.windowSizeStayPut - 10
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: topAnchor), strip.leadingAnchor.constraint(equalTo: leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: trailingAnchor),
             container.topAnchor.constraint(equalTo: strip.bottomAnchor),
             container.leadingAnchor.constraint(equalTo: leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: trailingAnchor),
-            container.bottomAnchor.constraint(equalTo: bottomAnchor),
+            container.trailingAnchor.constraint(equalTo: trailingAnchor).withPriority(fits.rawValue),
+            container.bottomAnchor.constraint(equalTo: bottomAnchor).withPriority(fits.rawValue),
             veil.topAnchor.constraint(equalTo: container.topAnchor),
             veil.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             veil.leadingAnchor.constraint(equalTo: container.leadingAnchor),

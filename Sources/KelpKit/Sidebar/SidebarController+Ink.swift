@@ -43,27 +43,15 @@ extension SidebarController {
         }
     }
 
-    /// Whether the row is a project on a server, or under one: it stands under the server's heading.
-    func underHeading(_ node: Node) -> Bool {
-        let root = root(of: node)
-        guard case .project = root.kind else { return false }
-        return host(of: root) != nil
-    }
-
-    /// The row a guide from `row` runs down to: an open parent's last row, or a server heading's last project's.
+    /// The row a guide from `row` runs down to: an open parent's last row.
     private func guideEnd(_ node: Node, _ row: Int) -> Int? {
-        if case .host = node.kind {
-            var end = row
-            while let next = outline.item(atRow: end + 1) as? Node, underHeading(next) { end += 1 }
-            return end
-        }
         guard outline.isItemExpanded(node) else { return nil }
         var last = node
         while outline.isItemExpanded(last), let child = last.children.last { last = child }
         return outline.row(forItem: last)
     }
 
-    /// Draws a hairline down from each open parent's icon, and each server heading's, to its last row, in the ink's
+    /// Draws a hairline down from each open parent's icon to its last row, in the ink's
     /// guide shade. It moves with the rows, so it closes up with a fold.
     func placeGuides() {
         var shown: Set<String> = []

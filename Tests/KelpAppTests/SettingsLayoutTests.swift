@@ -283,3 +283,20 @@ func aLapsedPairingCodeStays(link: String?, shown: String?, lapses: Double, kept
     let event = PhonePairedEvent(phone: PairedPhone(id: "a", name: "iPhone, Safari", push: false))
     #expect(m.extensions.all.events.contains { $0(event) })
 }
+
+/// Settings › Profiles' Git section has two fields, each the profile's own: what's typed in Commit name shows there
+/// alone. Both had the profile's id, so the form showed Commit email in both rows, and a name typed there was lost.
+@MainActor @Test func theCommitNameFieldIsItsOwn() throws {
+    let m = settingsModel()
+    let page = laidOut(Form { ProfilesSettings() }.formStyle(.grouped).environment(m))
+    let git = views(NSTextField.self, in: page).filter { $0.isEditable && $0.placeholderString == "Git’s own" }
+    try #require(git.count == 2)
+    let window = try #require(page.window)
+    window.makeFirstResponder(git[0])
+    let editor = try #require(git[0].currentEditor())
+    editor.insertText("Ada")
+    editor.insertNewline(nil)   // ↩ hands the text on
+    settle(page)
+    let shown = views(NSTextField.self, in: page).filter { $0.isEditable && $0.placeholderString == "Git’s own" }
+    #expect(shown.map(\.stringValue) == ["Ada", ""])
+}

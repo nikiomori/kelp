@@ -142,13 +142,16 @@ enum DatabaseWire {
         }
         return try await withCheckedThrowingContinuation { continuation in
             waiting.withLock { $0 = continuation }
-            let timer = future.eventLoop.scheduleTask(in: .milliseconds(Int64(seconds * 1000))) {
-                let said = "No answer from \(db.name) in \(Int(seconds.rounded(.up))) s."
-                if give(.failure(DatabaseFailure.failed(said))) { late() }
-            }
-            future.whenComplete { result in
-                timer.cancel()
-                _ = give(result)
+            // Both in one turn of the loop: the timer can't run before an answer that is already there is heard.
+            future.eventLoop.execute {
+                let timer = future.eventLoop.scheduleTask(in: .milliseconds(Int64(seconds * 1000))) {
+                    let said = "No answer from \(db.name) in \(Int(seconds.rounded(.up))) s."
+                    if give(.failure(DatabaseFailure.failed(said))) { late() }
+                }
+                future.whenComplete { result in
+                    timer.cancel()
+                    _ = give(result)
+                }
             }
         }
     }

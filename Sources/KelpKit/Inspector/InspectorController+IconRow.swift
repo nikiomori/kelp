@@ -1,4 +1,4 @@
-// The inspector's icon row: which icons fold into the » menu, and the row's right-click menu.
+// The inspector's icon row: which icons fold into the » menu, the row's right-click menu, and moving an icon.
 import AppKit
 import Core
 import DesignKit
@@ -182,4 +182,30 @@ extension InspectorController {
         app.settings.set(key, .string(v))
     }
 
+    /// Moves a dragged icon into the slot under the pointer (`p`, in the row's or column's coordinates); the other
+    /// icons slide aside.
+    func move(_ button: NSButton, to point: NSPoint) {
+        var views = selector.arrangedSubviews
+        views.removeAll { $0 === button || $0 === more }   // the » stays last
+        let down = selector.isFlipped ? 1.0 : -1.0   // a column's next slot is further down
+        let next = views.first { candidate in
+            !candidate.isHidden
+                && (selector.orientation == .vertical
+                    ? (candidate.frame.midY - point.y) * down > 0 : candidate.frame.midX > point.x)
+        }
+        let index = next.flatMap { slot in views.firstIndex { $0 === slot } } ?? views.count
+        guard selector.arrangedSubviews.firstIndex(of: button) != index else { return }
+        selector.removeArrangedSubview(button)
+        selector.insertArrangedSubview(button, at: index)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Motion.duration(Motion.fast)
+            ctx.allowsImplicitAnimation = true
+            selector.layoutSubtreeIfNeeded()
+        }
+    }
+
+    func saveOrder() {
+        let order = selector.arrangedSubviews.compactMap { v in buttons.firstIndex { $0 === v }.map { panels[$0].id } }
+        app.settings.set(SettingKeys.panelOrder, order)
+    }
 }

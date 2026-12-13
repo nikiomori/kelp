@@ -50,7 +50,7 @@ extension CodeEditor {
 
     /// Shows the signature `card` under the caret at `location`.
     private func popover(_ card: NSViewController, at location: Int) -> NSPopover {
-        let popover = NSPopover()
+        let popover = KelpCard()
         popover.behavior = .semitransient   // the keys stay in the text
         popover.animates = false
         popover.contentViewController = card

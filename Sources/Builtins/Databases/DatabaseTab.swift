@@ -61,7 +61,7 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     /// Over rows that are kept when reading them again failed: why, and Try Again.
     lazy var failureBar = FailureBar { [weak self] in self?.refresh() }
     /// Spins in the foot while a page is read, once the read takes past a second.
-    let busy = NSProgressIndicator.small()
+    let busy = Spinner.small()
     let whole = NSSplitView()
     let capsule = NSTextField(labelWithString: "")
     let capsuleBox = NSStackView()

@@ -33,6 +33,11 @@ extension PaneView {
             }
             return
         }
+        if url.isFileURL, TerminalPaths.host(cwd) == nil,
+            let dir = TerminalPaths.folder(url.path(percentEncoded: false), cwd: cwd)
+        {
+            return TerminalPaths.openFolder(dir, flags: NSEvent.modifierFlags, in: app)
+        }
         // A file link a program on a remote project's host printed (OSC 8) names the host's file.
         if url.isFileURL,
             TerminalPaths.openOnHost(url.path(percentEncoded: false), cwd: cwd, workspace: wid, session: sid, in: app)
@@ -62,7 +67,8 @@ extension PaneView {
     }
 
     /// On a link under the pointer, Open Link and Copy Link head the right-click menu; on a path, Open, Quick Look,
-    /// Show in Finder and Copy Path. Open does what ⌘-click does, Quick Look what ⌘Y does. On a path a remote
+    /// Show in Finder and Copy Path; on a folder, Show in Files (one in the project on screen), Show in Finder and
+    /// Copy Path. Open does what ⌘-click does, Quick Look what ⌘Y does. On a path a remote
     /// project's terminal printed, Open, Quick Look and Copy Path, its path on the host: the file is copied here to
     /// open, as ⌘-click and ⌘Y do there, so it isn't in the Finder. Elsewhere the menu stays as it is. `words`: the
     /// readings of the word under the pointer (`GhosttyTerminalView.word(at:)`).
@@ -89,6 +95,16 @@ extension PaneView {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             }
             menu.add(String(localized: "Copy Path")) { copyText(found.path) }
+        } else if TerminalPaths.host(cwd) == nil,
+            let dir = words.lazy.compactMap({ TerminalPaths.folder($0, cwd: cwd, elsewhere: projects) }).first
+        {
+            if TerminalPaths.inside(dir, app.worktree(app.workbench.workspaceId)?.path) {
+                menu.add(String(localized: "Show in Files")) { app.workbench.reveal(dir, inPanel: "files") }
+            }
+            menu.add(String(localized: "Show in Finder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: dir)])
+            }
+            menu.add(String(localized: "Copy Path")) { copyText(dir) }
         } else if wid != nil, let onHost = Self.hostPath(words, cwd: cwd, folder: session?.shellCommand?.dir) {
             let folder = session?.shellCommand?.dir
             menu.add(String(localized: "Open")) {

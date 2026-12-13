@@ -31,6 +31,11 @@ final class AgentSummary: NSView {
     private var settleTimer: Timer?
     /// Moves the times in the counts forward by the minute.
     private(set) var tick: Timer?
+    /// Called when the row comes to have nothing to show (no one asks, no count) or something again
+    /// (`SidebarController.placeBar`, which names Add Project in the empty room).
+    var emptied: (Bool) -> Void = { _ in }
+    /// True while nobody asks and every count is empty, so the row shows nothing.
+    private(set) var isEmpty = true
     /// The rows to light in the list (SidebarController.light).
     var light: (Set<String>) -> Void = { _ in }
     private var lit = Set<String>()
@@ -225,6 +230,10 @@ final class AgentSummary: NSView {
         }
 
         counts = SummaryCounts(chats: app.sessions, done: queue)
+        if isEmpty != (!asking && counts.isEmpty) {
+            isEmpty.toggle()
+            emptied(isEmpty)
+        }
         notice()
         for segment in segments {
             segment.say(counts.words(segment.kind))

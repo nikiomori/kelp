@@ -54,6 +54,7 @@ extension BrowserTab {
         case .back: return String(localized: "goes back")
         case .reload: return String(localized: "reloads")
         case .viewport: return String(localized: "sets the page’s size \(args["size"]?.string ?? "")")
+        case .set: return String(localized: "sets the page’s test conditions")
         case .record: return String(localized: "records the page")
         case .dialog: return String(localized: "answers the page’s question")
         case .console: return String(localized: "reads the console")

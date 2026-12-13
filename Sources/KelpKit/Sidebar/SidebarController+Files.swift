@@ -33,14 +33,14 @@ extension SidebarController {
         }
     }
 
-    /// The rows of open files that are open, by the key of their screen's files row. They start folded.
+    /// The rows of open files and of open pages that are open, by their keys. They start folded.
     var filesOpen: Set<String> {
         get { Set(app.uiState.strings("sidebar.filesOpen")) }
         set { app.uiState["sidebar.filesOpen"] = .array(newValue.sorted().map(JSONValue.string)) }
     }
 
-    /// A click on the row of a screen's open files, or of older projects, folds or opens it (the row isn't picked, as a
-    /// heading isn't).
+    /// A click on the row of a screen's open files or pages, or of older projects, folds or opens it (the row isn't
+    /// picked, as a heading isn't).
     @objc func clicked() {
         guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
         pressed(node)
@@ -49,7 +49,8 @@ extension SidebarController {
     /// What a click does on a row that isn't picked: it folds or opens what the row holds.
     func pressed(_ node: Node) {
         switch node.kind {
-        case .files: toggle(node)
+        case .files, .pages: toggle(node)
+        case .host(let host) where host.isEmpty: foldHost(host)   // this Mac has no page: its heading folds
         case .older:   // the projects it folds come and go as rows of their own, so the tree is made again
             olderOpen.toggle()
             refresh()

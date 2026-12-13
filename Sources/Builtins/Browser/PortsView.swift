@@ -27,7 +27,7 @@ final class PortsView: NSView {
         // A page's column: its top, and its sides a panel's inset short of the page's, where the rows' words start.
         let side = Metrics.pageInset - Metrics.inset
         let fill = list.widthAnchor.constraint(equalToConstant: Metrics.pageColumn)
-        fill.priority = .defaultHigh   // in a narrower pane the list is the pane's width
+        fill.priority = .dragThatCannotResizeWindow   // narrower, the list is the pane's width, not the window wider
         NSLayoutConstraint.activate([
             list.topAnchor.constraint(equalTo: topAnchor, constant: Metrics.pageTop),
             list.bottomAnchor.constraint(equalTo: bottomAnchor),

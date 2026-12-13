@@ -269,6 +269,7 @@ import Testing
         let code = codeOnly(f.text)
         return sleep.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
     }.reduce(0, +)
+    // +1: how much a process slowed down runs in a while (`ProcessBrake`).
     #expect(count == 27, "sleeps in the tests: wait for the event instead (`waitFor`), or lower the count")
 }
 

@@ -18,25 +18,33 @@ import Testing
     LoadingView.held = 0.4
 }
 
+private enum LatentWork: CaseIterable { case quick, slow, holdsTheMainThread }
+
 extension OneAtATime {
     /// Work behind a wait: quick work never shows it and comes back at once; slow work shows it past a second, and its
-    /// answer comes only once the wait has stayed up its moment. Work that holds the main thread past the second
-    /// (`blocks`) is answered before the wait's turn comes: the wait doesn't come up after its answer.
-    @Test(arguments: [(0.0, false, false), (0.15, false, true), (0.15, true, false)])
-    func aWaitAroundWorkShowsOnlyWhenSlowAndThenStays(_ takes: Double, blocks: Bool, _ shows: Bool) async {
+    /// answer comes only once the wait has stayed up its moment. An answer that comes while the wait's own turn is still
+    /// due (the main thread was busy past the second) comes back at once too: the wait doesn't come up after it.
+    @Test(arguments: LatentWork.allCases)
+    fileprivate func aWaitAroundWorkShowsOnlyWhenSlowAndThenStays(_ work: LatentWork) async {
         shortWaits()
         defer { usualWaits() }
         var shown: Date?
         let answer = await whileSlow {
             shown = .now
         } during: {
-            if blocks { usleep(useconds_t(takes * 1_000_000)) } else { try? await Task.sleep(for: .seconds(takes)) }
+            switch work {
+            case .quick: break
+            case .slow: _ = try? await waitFor(10) { shown != nil }
+            case .holdsTheMainThread:
+                await Task.yield()   // the wait starts counting its second
+                usleep(150_000)
+            }
             return 42
         }
         let answered = Date.now
         await Task.yield()   // a wait that would come up late has its turn first
         #expect(answer == 42)
-        #expect((shown != nil) == shows)
+        #expect((shown != nil) == (work == .slow))
         if let shown { #expect(answered.timeIntervalSince(shown) >= LoadingView.held - 0.01) }
     }
 
@@ -48,7 +56,7 @@ extension OneAtATime {
         defer { usualWaits() }
         let button = IconButton(.symbol("arrow.clockwise"), tip: "Refresh") {}
         button.busyAtOnce = atOnce
-        func spinning() -> Bool { button.subviews.contains { $0 is NSProgressIndicator && !$0.isHidden } }
+        func spinning() -> Bool { button.subviews.contains { $0 is Spinner && !$0.isHidden } }
         button.busy = true
         #expect(spinning() == atOnce)
         let slow = atOnce || slowWork
@@ -131,7 +139,7 @@ extension OneAtATime {
         #expect(heading == QuickOpen.readingSymbols)
         func spinning(_ view: NSView?) -> Bool {
             guard let view else { return false }
-            return (view is NSProgressIndicator && !view.isHidden) || view.subviews.contains(where: spinning)
+            return (view is Spinner && !view.isHidden) || view.subviews.contains(where: spinning)
         }
         #expect(spinning(q.tableView(q.table, viewFor: nil, row: 0)))
         q.setRows([], grouped: false, heading: "No symbols")
@@ -158,6 +166,20 @@ func aReadingStepsSpinnerIsAStepMarksSize(_ status: String, _ conclusion: String
         return name.convert(name.bounds, to: cell).minX
     }
     let reading = CIRunLook.mark("reading", nil)
-    #expect(reading is NSProgressIndicator)
+    #expect(reading is Spinner)
     #expect(try nameStart(reading) == nameStart(CIRunLook.mark(status, conclusion)))
+}
+
+/// Push says it runs with the ring in its capsule alone: a glow is for what calls you. How it ended still lights the
+/// edge, green or red.
+@MainActor
+@Test(
+    arguments: [
+        (SplitPushButton.Work.running, nil), (.done, NSColor.systemGreen), (.failed, NSColor.systemRed), (.none, nil)
+    ] as [(SplitPushButton.Work, NSColor?)])
+func pushRunsWithoutAGlow(_ work: SplitPushButton.Work, _ glow: NSColor?) {
+    let button = SplitPushButton(title: "Push", arrowTip: "")
+    button.work = .running
+    button.work = work
+    #expect(button.glow.color == glow)
 }

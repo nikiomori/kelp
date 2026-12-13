@@ -5,8 +5,8 @@ import KelpKit
 import WebKit
 import WorkbenchKit
 
-/// The ⋯ menu on a browser tab's bar. It opens the page in the Mac's own browser, sets the page's size, takes a
-/// screenshot or a recording, and clears the site's cookies.
+/// The ⋯ menu on a browser tab's bar. It opens the page in the Mac's own browser, takes a screenshot or a
+/// recording, and clears the site's cookies.
 @MainActor
 extension BrowserTab {
     @objc func openExternal() { if let url = web.url { PreviewLinks.openOutside(url) } }
@@ -29,7 +29,6 @@ extension BrowserTab {
     @objc func showMore(_ sender: NSButton) {
         let menu = NSMenu()
         menu.add(Self.openIn(Self.defaultBrowser())) { [weak self] in self?.openExternal() }
-        menu.addItem(pageSizes())
         menu.addItem(.separator())
         menu.add(String(localized: "Reload Ignoring Cache")) { [weak self] in self?.reloadPage(fromOrigin: true) }
         menu.add(String(localized: "Copy Screenshot")) { [weak self] in self?.copyScreenshot() }
@@ -40,6 +39,10 @@ extension BrowserTab {
             menu.add(String(localized: "Stop Recording")) { [weak self] in self?.saveRecording() }
         }
         menu.addItem(.separator())
+        if let site {
+            menu.add(String(localized: "Always Mute This Site")) { [weak self] in self?.toggleSiteMute(site) }
+                .state = MutedSites.has(site, app) ? .on : .off
+        }
         if let target = passwordFillTarget {
             menu.add(String(localized: "Fill Saved Password")) { [weak self, weak sender] in
                 guard let self, let sender else { return }
@@ -64,31 +67,6 @@ extension BrowserTab {
                 Banner.show(String(localized: "Screenshot copied"))
             }
         }
-    }
-
-    /// ⋯ › Page Size: shows the page at the size of a phone, a tablet or a laptop, to check its layout there, or
-    /// filling the pane.
-    func pageSizes() -> NSMenuItem {
-        let sizes: [(String, CGSize?)] = [
-            (String(localized: "Fill the Pane"), nil),
-            (String(localized: "Phone 390×844"), CGSize(width: 390, height: 844)),
-            (String(localized: "Tablet 820×1180"), CGSize(width: 820, height: 1180)),
-            (String(localized: "Laptop 1280×800"), CGSize(width: 1280, height: 800))
-        ]
-        let menu = NSMenu()
-        for (name, size) in sizes {
-            menu.add(name) { [weak self] in
-                self?.viewport = size
-                self?.placeWeb()
-            }
-            .state = viewport == size ? .on : .off
-        }
-        if let viewport, !sizes.contains(where: { $0.1 == viewport }) {
-            menu.add(String(localized: "\(Int(viewport.width))×\(Int(viewport.height)) (the agent’s)")) {}.state = .on
-        }
-        let item = NSMenuItem(title: String(localized: "Page Size"), action: nil, keyEquivalent: "")
-        item.submenu = menu
-        return item
     }
 
     /// Asks first, because it signs the person out of the site.

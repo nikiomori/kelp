@@ -25,6 +25,8 @@ extension TabStrip {
         /// A muted agent's or terminal's tab: a grey crossed-out bell after the title, as a muted row has, so a finish
         /// that makes no sound isn't taken for a missed banner.
         var muted = false
+        /// The speaker after a web page's title, which a click mutes and unmutes.
+        var sound: TabSound?
     }
 }
 
@@ -59,7 +61,8 @@ final class StripScroll: NSScrollView {
 }
 
 @MainActor
-/// A button in a capsule: a soft fill fades in under the pointer, darkens held, springs when clicked (`PointerButton`).
+/// A pane's new-agent or "+" button: a bare glyph that brightens under the pointer, as the sidebar's "+" does, and
+/// springs when clicked (`PointerButton`).
 final class CapsuleSegment: PointerButton {
     private var images: (pointed: NSImage?, atRest: NSImage?)?
     private var pointed = false
@@ -68,6 +71,7 @@ final class CapsuleSegment: PointerButton {
         super.init(frame: frame)
         imagePosition = .imageOnly
         radius = nil
+        bare = true
     }
     required init?(coder: NSCoder) { fatalError() }
 

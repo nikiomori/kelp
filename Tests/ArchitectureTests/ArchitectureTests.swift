@@ -257,7 +257,14 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // marks, the servers' headers), a pull request's symbol and state word (Git, Issues), the tab in front by its
     // scheme (`frontTab(scheme:)`: Servers, Machines, Routines, Run), and a ⋯ with Refresh alone (`refreshMore`).
     // +1: the files on a pasteboard (`NSPasteboard.fileURLs`), which the built-ins' drops and pastes each read by hand.
-    #expect(declared == 467, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a panel that shows a path among its rows on request (`RevealsPath`, `Workbench.reveal(_:inPanel:)`), so a
+    // folder ⌘-clicked in an agent's terminal shows in Files.
+    // +2: a machine's heading shows the logos of the chats it folds (`ServerRow.held`, at `AgentFace.side`), as a
+    // folded project's row does.
+    // +2: a tab that plays sound (`SoundingTab`, its `TabSound`), a web page, whose speaker the strip and the sidebar draw.
+    // +2: a tab that sleeps while hidden (`SleepingTab`, `Workbench.sleep`), a web page, which the editor builds again as
+    // it was.
+    #expect(declared == 475, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -325,8 +332,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 357, "lines over 120: \(over120)")
-    #expect(over120 >= 357, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 355, "lines over 120: \(over120)")
+    #expect(over120 >= 355, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -555,8 +562,14 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "an empty group's row shows its sand run out for a moment before the group goes"
         ),
         "KelpKit/Shell/ClosedGroups.swift": (1, "a closed group is removed once its minute for Undo and ⇧⌘T is over"),
+        "Builtins/Servers/ServerHeader.swift": (
+            1, "this Mac's heading reads its own CPU, memory and disk every 10 s while it shows: no daemon says them"
+        ),
         "Builtins/Browser/BrowserRecording.swift": (
             1, "a recording's frames, ten a second: WebKit says when it drew none"
+        ),
+        "Builtins/Browser/BrowserReadings.swift": (
+            1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
         ),
         "Builtins/Browser/BrowserAutomation.swift": (
             4,
@@ -950,7 +963,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        166, "gaps and insets")
+        164, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

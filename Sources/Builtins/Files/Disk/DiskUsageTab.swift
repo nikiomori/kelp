@@ -81,7 +81,7 @@ struct DiskUsageView: View {
             let measuring = sizes.measuring.contains(repoId)
             Button(String(localized: "Measure Again")) { sizes.measure(repoId, app: app, again: true) }
                 .opacity(measuring ? 0 : 1).disabled(measuring)
-                .overlay { if measuring { ProgressView().controlSize(.small) } }
+                .overlay { if measuring { SpinnerView() } }
         }
     }
 

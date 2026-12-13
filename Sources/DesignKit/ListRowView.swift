@@ -66,6 +66,20 @@ public final class ListRowView: NSTableRowView {
         }
     }
 
+    /// Lights the chosen row for a moment, so the eye finds a row the app picked (a folder an agent named): its
+    /// selection comes in the accent, then fades over `Motion.flash` to the list's own (grey while the focus is
+    /// elsewhere), as light goes out slower than it comes on. Nothing moves under Reduce Motion.
+    public func light() {
+        guard isSelected, !Motion.reduced else { return }
+        let was = super.isEmphasized
+        super.isEmphasized = true
+        // The accent is drawn first, then fades: in one turn the fade would start from what was there before.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fast) { [weak self] in
+            self?.crossfade(Motion.flash)
+            self?.isEmphasized = was
+        }
+    }
+
     override public func mouseEntered(with event: NSEvent) { setHovering(true) }
     override public func mouseExited(with event: NSEvent) { setHovering(false) }
     private func setHovering(_ on: Bool) {

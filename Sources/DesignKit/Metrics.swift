@@ -152,6 +152,8 @@ public enum Motion {
     public static let drawInAfter: TimeInterval = 0.08
     // How often a band of full ink crosses a working chat's name.
     public static let shimmer: TimeInterval = 1.6
+    // A chat that works but has said nothing for minutes: its band crosses three times slower.
+    public static let quietShimmer: TimeInterval = shimmer * 3
     // A coloured project's group lighting up under the pointer, and going out. It is slow both ways and eased at both
     // ends, a glow that swells and fades rather than switches (at 240 / 160 ms it read as a flash).
     public static let glowIn: TimeInterval = 0.45

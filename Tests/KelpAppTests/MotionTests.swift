@@ -266,3 +266,43 @@ extension OneAtATime {
     #expect(light.hitTest(NSPoint(x: 5, y: 5)) == nil)
     #expect(try await waitFor { view.subviews.isEmpty })   // the light went out by itself
 }
+
+/// Kelp waits with the arc an agent turns while it works: at the agent's speed and on the beat, so every busy thing
+/// turns in step. Under Reduce Motion it stands still; stopped, it shows still unless told not to.
+@MainActor
+@Test(
+    arguments: [
+        (false, true, false, true, true),
+        (true, true, false, true, false),
+        (false, false, true, true, false),
+        (false, false, false, false, false)
+    ] as [(Bool, Bool, Bool, Bool, Bool)])
+func kelpWaitsWithTheAgentsArc(_ row: (Bool, Bool, Bool, Bool, Bool)) {
+    let (reduced, started, displayedWhenStopped, shows, turns) = row
+    Motion.pinned = reduced
+    defer { Motion.pinned = nil }
+    let spinner = Spinner.small()
+    spinner.isDisplayedWhenStopped = displayedWhenStopped
+    if started { spinner.startAnimation(nil) }
+    #expect(spinner.ring.isHidden == !shows)
+    #expect(spinner.ring.strokeEnd == 0.75 && spinner.intrinsicContentSize.width == Metrics.iconSlot)
+    let spin = spinner.ring.animation(forKey: "spin")
+    #expect((spin != nil) == turns)
+    if let spin {
+        #expect(spin.duration == Motion.spin)
+        #expect(spin.beginTime > 0 && abs(remainder(spin.beginTime, Motion.spin)) < 0.001)   // on the beat
+    }
+    spinner.stopAnimation(nil)
+    #expect(spinner.ring.animation(forKey: "spin") == nil)
+}
+
+/// A list still loading has the light of a working chat's name passing over it, on the beat.
+@MainActor @Test func aLoadingListHasAWorkingNamesLight() throws {
+    Motion.pinned = false
+    defer { Motion.pinned = nil }
+    let rows = try #require(LoadingView(rows: true).skeleton)
+    rows.shimmer(true)
+    let sweep = try #require(rows.light.animation(forKey: "shimmer"))
+    #expect(sweep.duration == Motion.shimmer)
+    #expect(sweep.beginTime > 0 && abs(remainder(sweep.beginTime, Motion.shimmer)) < 0.001)
+}

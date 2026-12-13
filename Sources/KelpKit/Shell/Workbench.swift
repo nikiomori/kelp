@@ -39,6 +39,12 @@ package final class Workbench {
     package func showPanel(_ id: String) { window?.showInspector(panel: id) }
     /// The panel's controller once the inspector has built it. It is nil before the panel is first shown.
     package func builtPanel(_ id: String) -> NSViewController? { window?.inspector.built(id) }
+    /// Shows the panel `id` with `path` lit among its rows (`RevealsPath`): a folder an agent named, in Files. The
+    /// inspector builds the panel on the next run-loop turn.
+    package func reveal(_ path: String, inPanel id: String) {
+        showPanel(id)
+        DispatchQueue.main.async { [self] in (builtPanel(id) as? RevealsPath)?.reveal(path) }
+    }
     /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden or only
     /// peeking.
     package var panelBeside: String? { inspectorDocked ? inspectorPanel : nil }
@@ -78,6 +84,13 @@ package final class Workbench {
     /// The URI of the tab with focus in the workspace on screen, from its layout. The sidebar marks the row of that
     /// tab's agent.
     package var focusedTab: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } }
+    /// The id of that tab: two pages can show one address.
+    var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }
+    /// What the web pages' tabs show, by tab id, for their rows in the sidebar. An editor area writes it as it makes a
+    /// page and as the page changes. A page let go of keeps its name here until its tab closes.
+    var pageLooks: [String: TabLook] = [:]
+    /// What builds each sleeping page again, by tab id (`SleepingTab`).
+    @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     /// Whether the workspace on screen puts its agents side by side as they open (the title bar's button, ⌃⌘T).
     var sideBySide: Bool { workspaceId.map { layouts[$0].manual != true } ?? true }
     /// The session last looked at in the workspace on screen, or else its newest chat. "Send to agent" and the diff's
@@ -134,3 +147,7 @@ package final class Workbench {
         }
     }
 }
+
+/// A panel that shows a path among its rows on request: Files, for `Workbench.reveal(_:inPanel:)`.
+@MainActor
+package protocol RevealsPath: AnyObject { func reveal(_ path: String) }

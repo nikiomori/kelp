@@ -112,7 +112,7 @@ struct ServerLine: View {
     private func action(_ status: ServerStatus) -> some View {
         switch status {
         case .missing where server.install != nil: Button("Install") { lsp.install(server) }.controlSize(.small)
-        case .installing: ProgressView().controlSize(.small)
+        case .installing: SpinnerView()
         case .failed: restart
         case .running where restarts: restart
         case .untrusted: Button("Trust Project") { Task { if let root { await lsp.trust(root) } } }.controlSize(.small)

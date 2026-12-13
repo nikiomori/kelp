@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.timeGlances()
         }
         followSight()
+        sight.append(NSWindow.keptOnScreen())
         track(owner: self) { [app] in
             MenuSources(
                 revision: app.extensions.revision, agents: app.availability.ids, keys: app.settings[SettingKeys.keys],

@@ -25,7 +25,7 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
     private let path = NSTextField()
     private let table = NSTableView(), scroll = NSScrollView()
     private let grid: NSGridView
-    private let spinner = NSProgressIndicator.small()
+    private let spinner = Spinner.small()
     private lazy var go = NSButton(title: "", target: self, action: #selector(goPressed))
     /// Once connected, the button is as wide as "Initialize Git and Open", so Cancel holds still as the selection
     /// moves between repositories and plain folders.

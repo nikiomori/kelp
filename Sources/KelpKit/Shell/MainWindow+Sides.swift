@@ -122,6 +122,7 @@ extension MainWindowController {
         // the floater that edge is the floater's border, so a margin goes inside it, as wide as the cards stand from
         // the left (8), and the scroller's knob runs in it.
         sidebar.gutter = hides(left) ? Metrics.gapWide : 0
+        inspector.gutter = hides(right) ? Metrics.gapWide : 0
         followLights()
     }
 
@@ -246,7 +247,7 @@ extension MainWindowController {
             } else {
                 side.openWidth = side.floater.width
                 side.column.pin(side.panel)
-                if side === left { sidebar.gutter = 0 }
+                if side === left { sidebar.gutter = 0 } else { inspector.gutter = 0 }
             }
         }
         slide(columns) { [weak self] in

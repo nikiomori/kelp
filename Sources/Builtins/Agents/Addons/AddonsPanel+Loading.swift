@@ -51,12 +51,11 @@ extension AddonsPanel {
     }
 }
 
-/// The agent's logo in the panel's bar. While the list is read, the system's small spinner stands in its place: the
-/// turning ring is the agent's own mark for working, and the panel reading isn't the agent.
+/// The agent's logo in the panel's bar. While the list is read, Kelp's spinner stands in its place.
 @MainActor
 final class AddonFace: NSView {
     private let logo = NSImageView()
-    private let spinner = NSProgressIndicator.small()
+    private let spinner = Spinner.small()
 
     var image: NSImage? {
         get { logo.image }

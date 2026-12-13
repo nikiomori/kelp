@@ -8,8 +8,8 @@ import Testing
 @testable import KelpApp
 @testable import KelpKit
 
-// Kelp profiles in the window: the sidebar lists one profile's projects, with the profiles' avatars at its foot, the
-// title bar shows the profile's avatar, and a project's menu moves it to another. With one profile none of it shows.
+// Kelp profiles in the window: the sidebar lists one profile's projects, with the profiles' marks at its foot, the
+// title bar shows the profile's mark, and a project's menu moves it to another. With one profile none of it shows.
 
 private let work = Profile(id: "work", name: "Work")
 
@@ -67,9 +67,18 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     return menu
 }
 
-/// A profile's avatar is round wherever it shows (the title bar, menus, Settings), with its initials or with its icon:
+/// Whether two colours draw the same in light and in dark (a profile's colour is made anew each time it's asked for).
+@MainActor private func same(_ a: NSColor?, _ b: NSColor) -> Bool {
+    [NSAppearance.Name.aqua, .darkAqua].allSatisfy { name in
+        var drawn: (CGColor?, CGColor)?
+        NSAppearance(named: name)?.performAsCurrentDrawingAppearance { drawn = (a?.cgColor, b.cgColor) }
+        return drawn.map { $0.0 == $0.1 } ?? false
+    }
+}
+
+/// A profile's avatar is round wherever it shows (menus, Settings' tiles, Usage), with its initials or with its icon:
 /// the art's corners, which a project's rounded square fills, stay clear.
-@MainActor @Test(arguments: [nil, "briefcase"]) func aProfilesAvatarIsRound(symbol: String?) throws {
+@MainActor @Test(arguments: [nil, "briefcase-business"]) func aProfilesAvatarIsRound(symbol: String?) throws {
     var profile = Profile(id: "p", name: "Side Project")
     profile.symbol = symbol
     let side = 32
@@ -86,28 +95,52 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     #expect([alpha(3, 3), alpha(side - 4, 3), alpha(3, side - 4), alpha(side - 4, side - 4)] == [0, 0, 0, 0])
 }
 
-/// In the switcher an avatar is the profile's icon or initials alone, for the button to colour. The shown one is white
-/// on a plate of its profile's colour and the others are in their colours; behind another window the plate goes grey
-/// and the shown one's icon takes its colour back.
-@MainActor @Test(arguments: [true, false]) func theShownProfileStandsOnAPlateOfItsColour(front: Bool) throws {
+/// Every icon the picker offers is one Kelp ships, as a template for a button to tint, each a picture of its own.
+@MainActor @Test func everyProfileIconIsShipped() throws {
+    let names = Profile.icons.flatMap(\.names)
+    #expect(names.count == 24 && Set(names).count == names.count)
+    for name in names {
+        let icon = try #require(Profile.icon(name), "\(name)")
+        #expect(icon.isTemplate, "\(name)")
+    }
+    #expect(Profile.icon("no-such-icon") == nil)
+}
+
+/// A profile saved while its icons were SF Symbols shows the icon that took that symbol's place; one of today's names
+/// reads as itself.
+@MainActor @Test(arguments: [
+    ("briefcase", "briefcase-business"), ("house", "house"), ("person", "user"), ("building.2", "building-2"),
+    ("graduationcap", "graduation-cap"), ("star", "star"), ("heart", "heart"), ("leaf", "leaf"), ("zap", "zap")
+])
+func anIconSavedAsASymbolShowsItsLucideIcon(saved: String, shows: String) throws {
+    var profile = Profile(id: "p", name: "Side")
+    profile.symbol = saved
+    #expect(profile.icon == shows)
+    #expect(Profile.icon(shows) != nil)
+}
+
+/// In the switcher a mark is the profile's icon or initials alone, with no plate: the shown one and the line under it
+/// in its profile's colour, the others grey until the pointer is on them, when they take theirs. Behind another window
+/// the line goes faint.
+@MainActor @Test(arguments: [true, false]) func theShownProfilesMarkAndLineAreInItsColour(front: Bool) throws {
     _ = testHome
     let app = AppModel(builtins: [])
     var briefcase = work
-    briefcase.symbol = "briefcase"
+    briefcase.symbol = "briefcase-business"
     app.settings.apply(try saved([briefcase]))
     let row = ProfileRow(app: app)
     // Never shown, so never in front: a row in no window counts as in front.
     let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
     if !front { window.contentView?.addSubview(row) }
     defer { withExtendedLifetime(window) {} }
+    let (personal, other) = (app.arrangement.profiles[0], app.arrangement.profiles[1])
     #expect(row.avatars.map { $0.image?.isTemplate } == [true, true])   // Personal's initials, Work's briefcase
-    #expect(row.avatars.map { $0.contentTintColor == .white } == [front, false])
-    let personal = try #require(app.arrangement.profiles.first)
-    var plate: CGColor?
-    row.effectiveAppearance.performAsCurrentDrawingAppearance {
-        plate = (front ? personal.hue.ink(false) : NSColor.fillSelected).cgColor
-    }
-    #expect(row.plate.backgroundColor == plate)
+    #expect(row.avatars.map(\.bare) == [true, true])
+    let (shown, grey) = (row.avatars[0].tints, row.avatars[1].tints)
+    #expect(same(shown?.rest, personal.hue.color) && same(shown?.hover, personal.hue.color))
+    #expect(grey?.rest == .secondaryLabelColor && same(grey?.hover, other.hue.color))
+    #expect(row.capsule.chosen === row.avatars[0])
+    #expect(same(row.capsule.lineColor, front ? personal.hue.color : personal.hue.color.ink(.faint)))
 }
 
 /// The shown profile's name follows the avatars, cut short in a narrow sidebar, and left out when not even its first
@@ -144,10 +177,10 @@ extension OneAtATime {
         }
     }
 
-    /// With two profiles the list shows one profile's projects. The row under it has the avatars in the profiles'
-    /// order, the one shown on the round plate; a click on another lists that one's and moves only the plate, and a
-    /// swipe steps back, as far as the first. The title bar shows the avatar of the
-    /// project on screen, and a project's Profile ▸ checks its own.
+    /// With two profiles the list shows one profile's projects. The row under it has the marks in the profiles'
+    /// order, the line under the one shown; a click on another lists that one's and moves only the line, and a swipe
+    /// steps back, as far as the first. The title bar shows the mark of the project on screen, and a project's
+    /// Profile ▸ checks its own.
     @Test func withTwoProfilesTheSidebarListsOneProfilesProjects() async throws {
         let (repos, worktrees) = twoProjects()
         let (vc, o, window) = try sidebar(repos, worktrees, profiles: [work])
@@ -163,25 +196,22 @@ extension OneAtATime {
             func buttons(_ view: NSView) -> [NSView] { view is IconButton ? [view] : view.subviews.flatMap(buttons) }
             return buttons(row).map { row.convert($0.bounds, from: $0) }
         }
-        func plated() -> [Bool] {
-            vc.view.layoutSubtreeIfNeeded()
-            return row.avatars.map { row.capsule.convert($0.bounds, from: $0) == row.plate.frame }
-        }
+        func lined() -> [Bool] { row.avatars.map { row.capsule.chosen === $0 } }
         #expect(row.avatars.map(\.toolTip) == ["Personal", "Work"])
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [true, false])
         #expect(row.name.stringValue == "Personal")
-        #expect(plated() == [true, false])
-        #expect(row.plate.cornerRadius == row.plate.bounds.height / 2)   // a round plate
+        #expect(lined() == [true, false])
         let before = places(), avatars = row.avatars
         #expect(before.count == 3)   // two avatars and "+"
         click(row.avatars[1])
         await turn()
         #expect(app.arrangement.shownProfile == work.id)
         #expect(listed(vc) == ["p:r2"])
-        // The plate moves; the avatars stay, where they were, in the profiles' order.
+        // The line moves, in Work's colour; the marks stay, where they were, in the profiles' order.
         #expect(row.avatars == avatars)
         #expect(row.avatars.map { $0.accessibilityValue() as? Bool } == [false, true])
-        #expect(plated() == [false, true])
+        #expect(lined() == [false, true])
+        #expect(same(row.capsule.lineColor, work.hue.color.ink(.faint)))   // faint: the window isn't in front
         #expect(row.name.stringValue == "Work")   // the name follows the list
         #expect(places() == before)
         let items = try menu(vc, o, row: 0)
@@ -191,6 +221,8 @@ extension OneAtATime {
         app.workbench.mainWorkspaceId = "w2"
         let bar = WindowBar(app: app)
         #expect(!bar.profileIcon.isHidden && bar.profileIcon.toolTip == "Profile: Work")
+        // Its mark with no plate, in its colour, as the switcher shows it.
+        #expect(bar.profileIcon.image?.isTemplate == true && same(bar.profileIcon.contentTintColor, work.hue.color))
         #expect(bar.profileIcon.accessibilityLabel() == "Profile: Work")   // VoiceOver reads it, not "image"
         for _ in 0..<2 { app.arrangement.stepProfile(-1) }
         await turn()
@@ -198,7 +230,8 @@ extension OneAtATime {
     }
 
     /// On a switch the list slides in whole: the rows of the profile left don't fade where they stood, nor do the new
-    /// ones fade in, and the plate glides to the avatar clicked. A row that comes within a profile still fades in.
+    /// ones fade in, and the line glides to the mark clicked, taking its colour. A row that comes within a profile
+    /// still fades in.
     @Test func aSwitchSlidesTheListWholeAndGlidesTheRing() async throws {
         let (repos, worktrees) = twoProjects()
         let (vc, o, window) = try sidebar(repos, worktrees, profiles: [work])
@@ -224,8 +257,9 @@ extension OneAtATime {
         await turn()
         #expect(listed(vc) == ["p:r2"])
         #expect(faded() == [] && ghosts() == 0)
-        let glide = try #require(row.plate.animation(forKey: "glide") as? CABasicAnimation)
-        #expect((glide.fromValue as? NSValue)?.pointValue.x ?? 0 < row.plate.position.x)   // from Personal's, on the left
+        let glide = try #require(row.capsule.pill.animation(forKey: "position") as? CABasicAnimation)
+        #expect((glide.fromValue as? NSValue)?.pointValue.x ?? 0 < row.capsule.pill.position.x)   // from Personal's
+        #expect(row.capsule.pill.animation(forKey: "blend") != nil)   // taking Work's colour as it goes
         app.arrangement.projectProfiles = ["r1": work.id, "r2": work.id]   // Atlas comes to Work too
         await turn()
         #expect(faded() == ["p:r1"])
@@ -296,9 +330,10 @@ extension OneAtATime {
         }
     }
 
-    /// The avatars' capsule starts where the list's cards do. Under a list scrolled to its end, the room over the
-    /// capsule, from the last card, is the room under it, to the line that starts the blocks, and both are the step
-    /// between two cards. The "+" stands in the blocks' column: its glyph ends a wide gap in from the edge, as theirs.
+    /// The marks start a gap in from where the list's cards do, where they stood in the capsule they had. Under a list
+    /// scrolled to its end, the room over them, from the last card, is the room under them, to the line that starts
+    /// the blocks: the step between two cards and that gap. The "+" stands in the blocks' column: its glyph ends a wide
+    /// gap in from the edge, as theirs.
     @Test func theAvatarsStandOnTheSidebarsGrid() async throws {
         let repos = (0..<30).map { Repo(id: "r\($0)", name: "P\($0)", path: tmp().path) }
         let worktrees = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
@@ -316,9 +351,9 @@ extension OneAtATime {
         let row = vc.profileRow, last = try #require(cards.last)
         let capsule = vc.view.convert(row.capsule.bounds, from: row.capsule)
         let line = vc.view.convert(row.bounds, from: row).minY
-        #expect(capsule.minX == last.minX)
-        let step = cards[cards.count - 2].minY - last.maxY
-        #expect([last.minY - capsule.maxY, capsule.minY - line] == [step, step])
+        #expect(capsule.minX == last.minX + Metrics.iconGap)
+        let step = cards[cards.count - 2].minY - last.maxY, room = step + Metrics.iconGap
+        #expect([last.minY - capsule.maxY, capsule.minY - line] == [room, room])
         #expect(row.add.alignmentRect(forFrame: row.add.frame).maxX == row.bounds.maxX - Metrics.gapWide)
         #expect(vc.outline.endsAtLastRow)
     }
@@ -340,13 +375,13 @@ extension OneAtATime {
         for block in blocks.dropFirst() { #expect(vc.view.convert(block.bounds, from: block).maxY <= row.minY) }
     }
 
-    /// On a switch the plate glides from the avatar it marked, blending into the next profile's colour; under Reduce
+    /// On a switch the line glides from the mark it was under, blending into the next profile's colour; under Reduce
     /// Motion it jumps there in that colour.
-    @Test func thePlateGlidesOrJumpsUnderReduceMotion() async throws {
+    @Test func theLineGlidesOrJumpsUnderReduceMotion() async throws {
         for reduced in [false, true] {
             let (repos, worktrees) = twoProjects()
+            Motion.pinned = reduced   // before the row is made: going behind another window blends the line too
             let (vc, _, window) = try sidebar(repos, worktrees, profiles: [work])
-            Motion.pinned = reduced
             window.orderFrontRegardless()   // a layer moves only in a window that is on screen
             defer {
                 window.orderOut(nil)   // not closed: a window made in code releases itself when it closes
@@ -354,12 +389,13 @@ extension OneAtATime {
             }
             await turn()
             vc.view.layoutSubtreeIfNeeded()
-            let row = vc.profileRow
+            let row = vc.profileRow, line = row.capsule.pill
             click(row.avatars[1])
             await turn()
-            #expect(row.plate.frame == row.capsule.convert(row.avatars[1].bounds, from: row.avatars[1]), "\(reduced)")
-            #expect((row.plate.animation(forKey: "glide") != nil) == !reduced, "\(reduced)")
-            #expect((row.plate.animation(forKey: "blend") != nil) == !reduced, "\(reduced)")
+            let mark = row.capsule.convert(row.avatars[1].bounds, from: row.avatars[1])
+            #expect(line.frame.midX == mark.midX && line.frame.minY == mark.minY, "\(reduced)")   // under Work's mark
+            #expect((line.animation(forKey: "position") != nil) == !reduced, "\(reduced)")
+            #expect((line.animation(forKey: "blend") != nil) == !reduced, "\(reduced)")
         }
     }
 }

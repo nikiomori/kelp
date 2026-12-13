@@ -153,7 +153,7 @@ struct UsageReportView: View {
                 }
                 .controlSize(.small).font(.ui(TextSize.row))
             }
-            if slow, usage != nil { ProgressView().controlSize(.small) }
+            if slow, usage != nil { SpinnerView() }
         }
     }
 

@@ -14,6 +14,11 @@ extension BrowserTab {
         let fileURL = URL(fileURLWithPath: file), dir = fileURL.deletingLastPathComponent()
         web.loadFileURL(fileURL, allowingReadAccessTo: dir)
         address.stringValue = fileURL.absoluteString
+        watchPreview(file)
+    }
+
+    func watchPreview(_ file: String) {
+        let dir = URL(fileURLWithPath: file).deletingLastPathComponent()
         watcher = FileWatcher(root: dir.path) { [weak self] paths in
             MainActor.assumeIsolated { self?.previewChanged(paths) }   // FileWatcher delivers on the main thread
         }
@@ -33,8 +38,11 @@ extension BrowserTab {
             loadError = nil
             failed = nil
             serving.key = nil
+            readNext()
+            holds = PageHolds(posted: sendsForm)
         }
         ports.isHidden = true
+        slowDown()   // another site's document comes in a process of its own
         showPage()
         if drive != nil, let pageURL = webView.url?.absoluteString, pageURL != "about:blank" {
             noteLog("[page] \(pageURL)")
@@ -64,7 +72,12 @@ extension BrowserTab {
     /// something loads again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if drive != nil { noteLog("[page] the page’s process ended; loaded again") }
-        reloadPage()
+        if let reopening {
+            web.interactionState = reopening
+            self.reopening = nil
+        } else {
+            reloadPage()
+        }
     }
     func showError(_ error: Error) {
         let ns = error as NSError
@@ -83,10 +96,12 @@ extension BrowserTab {
         let said = ns.localizedDescription, stop = said.hasSuffix(".") ? " " : ". "
         let local = failed.map(Self.isLocal) == true
         let text =
-            said + stop
-            + (local
-                ? String(localized: "Is the dev server running? The page opens once it starts here; ⌘R tries now.")
-                : String(localized: "Reload (⌘R) tries again."))
+            conditions.offline
+            ? String(localized: "This tab is set to Offline.")
+            : said + stop
+                + (local
+                    ? String(localized: "Is the dev server running? The page opens once it starts here; ⌘R tries now.")
+                    : String(localized: "Reload (⌘R) tries again."))
         web.loadHTMLString(EmptyStateView.html(String(localized: "Can’t Open This Page"), text: text), baseURL: nil)
     }
 
@@ -111,6 +126,32 @@ extension BrowserTab {
 }
 
 extension BrowserTab {
+    /// Loads an address as typed: a URL, a host, a local server, or words to search for.
+    func load(_ raw: String) {
+        guard !awaitsHostNetwork else { return }
+        if let previewFile, raw == start { return loadPreview(previewFile) }
+        let typed = raw.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
+            ports.isHidden = false
+            return
+        }
+        let text =
+            typed.contains("://")
+            ? typed
+            : (typed.hasPrefix("localhost") || typed.first?.isNumber == true
+                ? "http://" + typed
+                : typed.contains(".") && !typed.contains(" ")
+                    ? "https://" + typed
+                    : "https://duckduckgo.com/?q="
+                        + (typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed))
+        guard let url = URL(string: text) else {
+            NSSound.beep()
+            return
+        }
+        web.load(URLRequest(url: url))
+        address.stringValue = url.absoluteString
+    }
+
     /// What Safari adds to WebKit's user agent. Without it sites take the page for an unknown browser and serve it
     /// their fallback layout (old Google, "browser not supported").
     static let safariName: String = {

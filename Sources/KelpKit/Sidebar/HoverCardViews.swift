@@ -9,6 +9,19 @@ struct CardView: View {
     let model: CardModel
 
     var body: some View {
+        Group {
+            if model.agentOnly, let agent = model.agents.first {
+                AgentCard(model: model, agent: agent)
+            } else {
+                list
+            }
+        }
+        .frame(width: Metrics.popoverWidth, alignment: .leading)   // the text column, as HelpMark's
+        .padding(Metrics.inset)
+    }
+
+    /// A project's or a group's card: its name and place, its git, then each chat with its state and what it says.
+    private var list: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text(model.title).font(.ui(TextSize.heading, weight: .semibold)).lineLimit(2)
@@ -27,13 +40,7 @@ struct CardView: View {
             if let repo = model.repo { WorktreeSizes(items: model.worktrees, root: repo.path) }
             if let branch = model.branch { OwnBranch(model: model, branch: branch) }
             if let folder = model.folder, let pr = model.app.extensions.all.ci?.card(folder) { pr }
-            if let changes = model.changes, changes.totalAdded + changes.totalRemoved > 0 {
-                (Text("Not committed  ")
-                    + Text(changes.totalAdded > 0 ? "+\(changes.totalAdded)" : "").foregroundColor(.textGreen)
-                    + Text(changes.totalAdded > 0 && changes.totalRemoved > 0 ? " " : "")
-                    + Text(changes.totalRemoved > 0 ? "−\(changes.totalRemoved)" : "").foregroundColor(.textRed))
-                    .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-            }
+            if let changes = model.changes { NotCommitted(changes: changes) }
             ForEach(Array(model.agents.enumerated()), id: \.element.id) { index, agent in
                 if let screen = model.heading(at: index) {
                     Text(screen).sectionTitle()
@@ -44,13 +51,11 @@ struct CardView: View {
                         StatusIcon(status: agent.markStatus, of: agent)
                             .font(
                                 .ui(TextSize.caption))
-                        Text(model.agentOnly ? agent.statusWords : model.app.catalog.displayName(agent))
+                        Text(model.app.catalog.displayName(agent))
                             .font(
                                 .ui(TextSize.row)
                             ).lineLimit(1)
-                        if !model.agentOnly {
-                            Text(agent.statusWords).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                        }
+                        Text(agent.statusWords).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         Spacer(minLength: Metrics.gapWide)
                         Text(shortAgo(agent.statusAt ?? agent.createdAt)).font(
                             .ui(TextSize.caption).monospacedDigit()
@@ -93,11 +98,6 @@ struct CardView: View {
                             .truncationMode(.middle)
                     }
                 }
-                if model.agentOnly {
-                    let close: @MainActor () -> Void = { [model] in model.closeCard() }
-                    let parts = model.app.extensions.all.agentCards.compactMap { $0(agent, close) }
-                    ForEach(parts.indices, id: \.self) { parts[$0] }
-                }
                 AgentWork(model: model, id: agent.id)
                 if QuickReply.fits(agent) {
                     HStack(spacing: Metrics.gap) {
@@ -107,28 +107,9 @@ struct CardView: View {
                     }
                 }
             }
-            if !model.pages.isEmpty, let runs = model.app.extensions.all.runs {
-                HStack(spacing: Metrics.gapWide) {
-                    ForEach(model.pages, id: \.port) { page in
-                        Button(page.address) { runs.open(page, model.workspaceId) }
-                            .buttonStyle(.kelpLink).font(.ui(TextSize.caption).monospacedDigit())
-                    }
-                }
-            }
-            if let until = model.app.arrangement.mutedUntil(model.muteIds) {
-                HStack(spacing: Metrics.gapWide) {
-                    Text(Mutes.line(until: until)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    Spacer(minLength: Metrics.gapWide)
-                    Button("Unmute") { model.app.arrangement.mute(model.muteIds, until: nil) }.controlSize(.small)
-                }
-            }
-            if let turn = model.turn {
-                Text(turn).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-            }
-            if let usage = model.context { ContextBlock(model: model, used: usage.used, window: usage.window) }
+            CardPages(model: model)
+            MuteLine(model: model)
         }
-        .frame(width: Metrics.popoverWidth, alignment: .leading)   // the text column, as HelpMark's
-        .padding(Metrics.inset)
     }
 
     /// An agent's summary often ends with a Markdown link ("Plan ready: [Plan](https://…)"). This makes the link's
@@ -177,11 +158,10 @@ struct WorktreeSizes: View {
     }
 }
 
-/// How full the agent's conversation is, and, under a click that is remembered, what filled it. That is a long table,
-/// so it stays out of the way until someone wants it, or until Compact Now, which stands in it, is an answer.
+/// What filled the agent's context, under the card's footer once its pie is clicked (remembered), or while Compact Now,
+/// which stands in it, is an answer.
 struct ContextBlock: View {
-    let model: CardModel, used: Int, window: Int
-    @AppStorage("sidebar.card.contextOpen") private var opened = false
+    let model: CardModel, window: Int, open: Bool
     /// Parts not read yet show nothing at first, so a quick read changes nothing but the parts coming in (the latency
     /// rule); a read past a second shows their outline, held 0.4 s from then. The outline or the nothing fades into the
     /// parts and the bar fills (`grow`). Parts the card already has stand at once.
@@ -190,22 +170,7 @@ struct ContextBlock: View {
     @State private var arrived = false
 
     var body: some View {
-        let open = opened || model.compact != nil
-        VStack(alignment: .leading, spacing: Metrics.gap) {
-            Button {
-                // The chevron turns and the parts come and go as a fold does (`soft`).
-                withAnimation(.fold) {
-                    opened.toggle()
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                    ContextLine(used: used, window: window)
-                }
-            }
-            .buttonStyle(PointerButtonStyle(flush: true))
-            if let cold = model.coldCache { Text(cold).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 0) {
             if open, !reading, let parts = model.parts {
                 ContextParts(parts: parts, window: window, compact: model.compact, grow: arrived)
                     .transition(.opacity)
@@ -232,25 +197,52 @@ struct ContextBlock: View {
     }
 }
 
-/// How full the agent's conversation is: the tab's own pie (`ContextMeter`), so the two never disagree in shape or
-/// colour; the words take the text shade of its colour.
-struct ContextLine: View {
-    let used: Int, window: Int
+/// "+12 −3" of what isn't committed in the card's folder, when there is any.
+struct NotCommitted: View {
+    let changes: LineStats
     var body: some View {
-        let share = min(1, Double(used) / Double(max(1, window)))
-        let level = ContextMeter.level(.init(used: used, window: window))
-        HStack(spacing: Metrics.gap) {
-            ContextPie(usage: .init(used: used, window: window)).frame(width: Metrics.mark, height: Metrics.mark)
-            Text("Context \(Int(share * 100))% · \(used / 1000)k of \(window / 1000)k tokens").font(
-                .ui(TextSize.caption).monospacedDigit()
-            ).foregroundStyle(Color(nsColor: ContextMeter.textColor(level)))
+        if changes.totalAdded + changes.totalRemoved > 0 {
+            (Text("Not committed  ")
+                + Text(changes.totalAdded > 0 ? "+\(changes.totalAdded)" : "").foregroundColor(.textGreen)
+                + Text(changes.totalAdded > 0 && changes.totalRemoved > 0 ? " " : "")
+                + Text(changes.totalRemoved > 0 ? "−\(changes.totalRemoved)" : "").foregroundColor(.textRed))
+                .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The pages the card's folder or agent serves, each a link.
+struct CardPages: View {
+    let model: CardModel
+    var body: some View {
+        if !model.pages.isEmpty, let runs = model.app.extensions.all.runs {
+            HStack(spacing: Metrics.gapWide) {
+                ForEach(model.pages, id: \.port) { page in
+                    Button(page.address) { runs.open(page, model.workspaceId) }
+                        .buttonStyle(.kelpLink).font(.ui(TextSize.caption).monospacedDigit())
+                }
+            }
+        }
+    }
+}
+
+/// "Muted until 3:00 PM" with Unmute, while the row is muted.
+struct MuteLine: View {
+    let model: CardModel
+    var body: some View {
+        if let until = model.app.arrangement.mutedUntil(model.muteIds) {
+            HStack(spacing: Metrics.gapWide) {
+                Text(Mutes.line(until: until)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                Spacer(minLength: Metrics.gapWide)
+                Button("Unmute") { model.app.arrangement.mute(model.muteIds, until: nil) }.controlSize(.small)
+            }
         }
     }
 }
 
 /// The tab's pie in the card. The card shows it at every level, where the tab waits for the first; the words beside
 /// it say the level, so VoiceOver reads them, not the pie.
-private struct ContextPie: NSViewRepresentable {
+struct ContextPie: NSViewRepresentable {
     let usage: SessionContextWindow.Usage
     func makeNSView(context: Context) -> ContextMeter {
         let pie = ContextMeter()

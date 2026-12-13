@@ -23,7 +23,7 @@ final class CommitCell: NSTableCellView, Hoverable {
     private let row = NSStackView()
     /// The commit's branches and tags, on a line of their own under its words, so the words keep the row's room.
     private let refsRow = NSStackView()
-    private var badges: [NSView] = [], refs: [String]?
+    private var badges: [NSView] = [], refs: [String]?, refsLane = 0
     private var graphWidth: NSLayoutConstraint?
     /// Counts the calls to `show`, so a landing or arrival timed for the commit shown before doesn't play on the next.
     private var shown = 0
@@ -142,7 +142,7 @@ final class CommitCell: NSTableCellView, Hoverable {
                 if self?.shown == ticket { self?.land() }
             }
         }
-        showBadges(commit.refs, remotes: remotes)
+        showBadges(commit.refs, remotes: remotes, lane: commit.lane)
         // The card (CommitCard) shows all this to the pointer, and VoiceOver reads it here.
         let when = Date(timeIntervalSince1970: commit.date).formatted(date: .abbreviated, time: .shortened)
         setAccessibilityHelp(
@@ -167,11 +167,12 @@ final class CommitCell: NSTableCellView, Hoverable {
     }
 
     /// The branches and tags go on the second line, so the commit's own line is the same with or without them.
-    private func showBadges(_ refs: [String], remotes: Set<String>) {
-        if refs != self.refs {
+    private func showBadges(_ refs: [String], remotes: Set<String>, lane: Int) {
+        if refs != self.refs || lane != refsLane {
             self.refs = refs
+            refsLane = lane
             badges.forEach { $0.removeFromSuperview() }
-            badges = Self.badges(refs, remotes: remotes)
+            badges = Self.badges(refs, remotes: remotes, lane: lane)
             for badge in badges { refsRow.addArrangedSubview(badge) }
         }
         refsRow.isHidden = badges.isEmpty
@@ -233,16 +234,16 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// The first branch or tag, then how many more (their names in its tooltip). In the commit's line they leave the
     /// words their room.
-    static func badges(_ refs: [String], remotes: Set<String>) -> [NSView] {
+    static func badges(_ refs: [String], remotes: Set<String>, lane: Int) -> [NSView] {
         let out = labels(refs, remotes: remotes)
         var views: [NSView] = out.prefix(1).map {
-            let badge = Badge($0)
+            let badge = Badge($0, lane: lane)
             // On its own line the name has the row's width; only a name longer than that ends in "…".
             badge.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return badge
         }
         if out.count > 1 {
-            let more = Badge(RefLabel(text: "+\(out.count - 1)", color: .secondaryLabelColor))
+            let more = Badge(RefLabel(text: "+\(out.count - 1)", kind: .more), lane: lane)
             more.toolTip = out.dropFirst().map(\.text).joined(separator: "\n")
             views.append(more)
         }
@@ -251,8 +252,7 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// Local branches and tags (HEAD's branch first), and the remote branches `remotes` names, with a cloud before
     /// them. A branch with a slash is told by that list, not by the slash, which drew "wfix5/all" as a remote's. A
-    /// remote ref shows only when there is no local branch of that name. The branches in `emphasis` are drawn
-    /// stronger, because with Graphite the accent's grey was the remote's and "main" read as "origin/main".
+    /// remote ref shows only when there is no local branch of that name; its cloud tells it from a local "main".
     static func labels(_ refs: [String], remotes: Set<String>) -> [RefLabel] {
         var out: [RefLabel] = []
         let locals = Set(
@@ -262,18 +262,17 @@ final class CommitCell: NSTableCellView, Hoverable {
             })
         for ref in refs where !ref.hasSuffix("/HEAD") {   // origin/HEAD only repeats origin/main
             if ref.hasPrefix("HEAD -> ") {
-                out.insert(RefLabel(text: String(ref.dropFirst(8)), color: .emphasis, strong: true), at: 0)
+                out.insert(RefLabel(text: String(ref.dropFirst(8)), strong: true), at: 0)
             } else if ref == "HEAD" {
-                out.insert(RefLabel(text: "HEAD", color: .emphasis, strong: true), at: 0)
+                out.insert(RefLabel(text: "HEAD", strong: true), at: 0)
             } else if ref.hasPrefix("tag: ") {
-                // orange is for what waits for you
-                out.append(RefLabel(text: String(ref.dropFirst(5)), color: .secondaryLabelColor))
+                out.append(RefLabel(text: String(ref.dropFirst(5)), kind: .tag))
             } else if remotes.contains(ref) {
                 if !locals.contains(String(ref.drop { $0 != "/" }.dropFirst())) {
-                    out.append(RefLabel(text: ref, color: .secondaryLabelColor, remote: true))
+                    out.append(RefLabel(text: ref, kind: .remote))
                 }
             } else {
-                out.append(RefLabel(text: ref, color: .emphasis))
+                out.append(RefLabel(text: ref))
             }
         }
         return out
@@ -306,6 +305,17 @@ final class GraphView: NSView {
     static func width(lanes: Int) -> CGFloat { inset * 2 + CGFloat(max(lanes, 1) - 1) * step }
     static func x(_ lane: Int) -> CGFloat { inset + CGFloat(lane) * step }
     static func color(_ lane: Int) -> NSColor { colors[lane % colors.count] }
+    /// The lanes' colours at a strength text can be read in (4.5:1 on the panel, in both appearances), for the names of
+    /// the branches and tags on a lane's commits. The system colours are made for lines and dots.
+    static let textColors: [NSColor] = [
+        .textBlue, .textPurple, .textOrange,
+        .dynamic(light: NSColor(hex: 0x00707D), dark: .systemTeal),
+        .dynamic(light: NSColor(hex: 0xC2185B), dark: NSColor(hex: 0xFF6FA8)),
+        .textGreen,
+        .dynamic(light: NSColor(hex: 0x4B3FC4), dark: NSColor(hex: 0x9D97FF)),
+        .dynamic(light: NSColor(hex: 0x7A5230), dark: NSColor(hex: 0xC9A27E))
+    ]
+    static func textColor(_ lane: Int) -> NSColor { textColors[lane % textColors.count] }
 
     var commit: GraphCommit?
     var isHead = false

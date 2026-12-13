@@ -257,6 +257,7 @@ package final class ThemeManager {
             ["mono": .monospaced, "serif": .serif, "rounded": .rounded][theme?.window?.font ?? ""] ?? .default
         NSColor.setThemeAccent(Self.accent(theme))
         look = Self.windowLook(theme, terminalOpacity: terminal.opacity ?? 1, forced: opacity)
+        NSColor.setCardGround(look.card)
         // Foundation reads the language at launch, so a change shows the next time Kelp opens.
         let chosen = settings[SettingKeys.language], language = chosen == "system" ? nil : [chosen]
         UserDefaults.standard.set(language, forKey: "AppleLanguages")

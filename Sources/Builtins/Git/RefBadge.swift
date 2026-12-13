@@ -2,46 +2,58 @@ import AppKit
 import DesignKit
 import KelpKit
 
-/// A branch or tag on a commit: its name, its colour, whether it's drawn stronger (HEAD's branch), and whether it's a
-/// remote's branch, which a cloud before the name says.
+/// A branch or tag on a commit: its name, whether it's drawn stronger (HEAD's branch), and what it is, which a glyph
+/// before the name says.
 struct RefLabel: Equatable {
-    var text: String, color: NSColor, strong = false, remote = false
+    /// A local branch, a tag, a remote's branch, or the "+2" that stands for the rest.
+    enum Kind { case branch, tag, remote, more }
+    var text: String, strong = false, kind = Kind.branch
+    var remote: Bool { kind == .remote }
 }
 
-/// A small rounded label for a branch or tag.
+/// A branch's or tag's name in its commit's lane colour, at a strength text can be read in, with no plate, so the
+/// name points to its line. A glyph before it says a branch, a tag or a remote's branch; the branch you're on is
+/// semibold. The "+2" for the rest is grey.
 final class Badge: NSView {
-    private let text: NSAttributedString
-    private let color: NSColor
-    init(_ label: RefLabel) {
-        color = label.color
+    let text: NSAttributedString
+    init(_ label: RefLabel, lane: Int) {
+        let color: NSColor = label.kind == .more ? .secondaryLabelColor : GraphView.textColor(lane)
         let middle = NSMutableParagraphStyle()
         middle.lineBreakMode = .byTruncatingMiddle   // a branch is cut in the middle, as Finder cuts a name
         let font = NSFont.ui(TextSize.micro, weight: label.strong ? .semibold : .medium)
-        // A remote's branch has a cloud before its name, drawn as the pull and push arrows are.
+        let glyph: String? =
+            switch label.kind {
+            case .branch: "arrow.triangle.branch"
+            case .tag: "tag"
+            case .remote: "cloud"
+            case .more: nil
+            }
         let words = NSMutableAttributedString(
-            attributedString: label.remote
-                ? .signed("cloud", nil, size: TextSize.micro, color: label.color) : NSAttributedString())
-        words.append(NSAttributedString(string: (label.remote ? " " : "") + label.text))
+            attributedString: glyph.map { .signed($0, nil, size: TextSize.micro, color: color) } ?? NSAttributedString()
+        )
+        words.append(NSAttributedString(string: (glyph == nil ? "" : " ") + label.text))
         words.addAttributes(
-            [.font: font, .foregroundColor: label.color, .paragraphStyle: middle],
+            [.font: font, .foregroundColor: color, .paragraphStyle: middle],
             range: NSRange(location: 0, length: words.length))
         text = words
         super.init(frame: .zero)
         setContentCompressionResistancePriority(.init(300), for: .horizontal)
-        toolTip = label.remote ? String(localized: "\(label.text), on the remote") : label.text
+        toolTip =
+            switch label.kind {
+            case .remote: String(localized: "\(label.text), on the remote")
+            case .tag: String(localized: "Tag \(label.text)")
+            default: label.text
+            }
     }
     required init?(coder: NSCoder) { fatalError() }
-    /// The chip grows with Text size, as the words in it do.
+    /// The label grows with Text size, as the words in it do.
     override var intrinsicContentSize: NSSize {
-        NSSize(width: min(ceil(text.size().width) + 2 * Metrics.gap, 110), height: TextSize.of(16))
+        NSSize(width: min(ceil(text.size().width), 160), height: TextSize.of(16))
     }
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.fillTint(color).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: Metrics.radiusXS, yRadius: Metrics.radiusXS).fill()
-        let width = bounds.width - 2 * Metrics.gap
         text.draw(
             with: NSRect(
-                x: Metrics.gap, y: (bounds.height - text.size().height) / 2, width: width, height: text.size().height),
+                x: 0, y: (bounds.height - text.size().height) / 2, width: bounds.width, height: text.size().height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 }

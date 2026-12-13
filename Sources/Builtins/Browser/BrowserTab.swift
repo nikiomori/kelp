@@ -8,7 +8,7 @@ import WorkbenchKit
 /// One web page as a tab: address bar, back/forward, and Design Mode (click an element → its HTML, computed
 /// styles and a cropped screenshot go into the focused agent's prompt).
 @MainActor @Observable
-final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
+final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
     private static let progressHeight: CGFloat = 2   // the loading line
     let view: NSView
     let web: WKWebView
@@ -33,11 +33,35 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     @ObservationIgnored var userWatch: Any?
     /// The file of a local page (`preview:/path/page.html`), shown as the browser sees it and reloaded whenever a file
     /// next to it changes.
-    private var previewFile: String? { start.hasPrefix("preview:") ? String(start.dropFirst("preview:".count)) : nil }
+    var previewFile: String? { start.hasPrefix("preview:") ? String(start.dropFirst("preview:".count)) : nil }
     @ObservationIgnored var watcher: FileWatcher?
     @ObservationIgnored lazy var whenShown = WhenShown(view)
     /// The page's address and title as of its last commit or load. What the tab shows follows these.
-    private var page: (url: URL?, title: String?) = (nil, nil)
+    var page: (url: URL?, title: String?) = (nil, nil)
+    /// Whether the page makes sound, and what the user chose with this tab's speaker (BrowserSound.swift).
+    var heard: (playing: Bool, muteChoice: Bool?) = (false, nil)
+    @ObservationIgnored var soundWatch: SoundWatch?
+    /// How the page runs (BrowserReadings.swift).
+    var readings = PageReadings()
+    @ObservationIgnored let meter = PageMeter()
+    /// Whether the tab is on screen, and what keeps its page awake while it isn't (PageSleep.swift).
+    var onScreen = false
+    @ObservationIgnored var holds = PageHolds()
+    /// Whether the page now loading answers a form.
+    @ObservationIgnored var sendsForm = false
+    /// The page as it was, while Open Again gives it a new process.
+    @ObservationIgnored var reopening: Any?
+    @ObservationIgnored private(set) lazy var growth = PageLine(
+        "exclamationmark.triangle", String(localized: "This page keeps growing"),
+        button: String(localized: "Open Again"),
+        tip: String(localized: "Loads the page again and returns its memory")
+    ) { [weak self] in self?.openAgain() }
+    /// What the page is tested under (BrowserConditions.swift), the line that says it, and what slows its process.
+    var conditions = PageConditions()
+    @ObservationIgnored private(set) lazy var changed = PageLine(
+        "slider.horizontal.3", button: String(localized: "Reset"), tip: String(localized: "The page as it comes again")
+    ) { [weak self] in self?.test(under: PageConditions()) }
+    @ObservationIgnored var brake: ProcessBrake?
     var uri: String {
         let shown = previewFile != nil ? start : page.url?.absoluteString ?? start
         guard agent else { return shown }
@@ -67,9 +91,6 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     /// How far the page has loaded, as a line under the bar while it loads, its fill read when its layer updates.
     @ObservationIgnored private let progress = FillStack()
     @ObservationIgnored private lazy var progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
-    /// The page's size, set by the user (⋯ › Page Size) or the agent (`kelp browser viewport`). The page sits at that
-    /// size at the top of the pane, centred across. Nil means the page fills the pane (`placeWeb`).
-    @ObservationIgnored var viewport: CGSize?
     /// Set when the user's typing in the address bar removed text, so no completion is offered for it.
     @ObservationIgnored var deleting = false
     private let back = IconButton(.symbol("chevron.left"), tip: String(localized: "Back"), target: nil, action: nil)
@@ -93,7 +114,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     var downloadComing: Bool { downloadDecided.map { Date().timeIntervalSince($0) < 5 } ?? false }
     /// The bar under the toolbar once an agent drives the page. It says that an agent drives the page, with Take Over
     /// or Hand Back. It has no height until then.
-    @ObservationIgnored private let agentSlot = NSView()
+    @ObservationIgnored let agentSlot = NSView()
     @ObservationIgnored private lazy var agentSlotHeight = agentSlot.heightAnchor.constraint(equalToConstant: 0)
     @ObservationIgnored let agentLabel = NSTextField(labelWithString: "")
     @ObservationIgnored private let agentIcon = NSImageView(image: .symbol("cursorarrow.motionlines"))
@@ -106,8 +127,8 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         .symbol("record.circle"), tip: String(localized: "Stop Recording"), target: nil, action: nil)
     /// The host before the address, on a page an agent there drives (BrowserHostPage.swift).
     @ObservationIgnored let hostChip = PointerButton(title: "") {}
-    @ObservationIgnored private var webFill: [NSLayoutConstraint] = []
-    @ObservationIgnored private var webFixed: [NSLayoutConstraint] = []
+    @ObservationIgnored var webFill: [NSLayoutConstraint] = []
+    @ObservationIgnored var webFixed: [NSLayoutConstraint] = []
     /// The page this tab shows now: its own, or a subagent's (`pageSet`).
     var shownPage: BrowserTab { agent ? pageSet.shownTab : self }
 
@@ -126,14 +147,17 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
     }
 
     /// `workspace` is the one whose editor area holds the tab: a page there keeps the logins of its project's profile.
-    init(uri: String, app: AppModel, workspace: String? = nil) {
+    /// `asleep` is what a page kept while it slept.
+    init(uri: String, app: AppModel, workspace: String? = nil, asleep: SleepingPage? = nil) {
         agent = TabURI.scheme(uri) == TabURI.agentScheme
         ownerSession = TabURI.agentPageSession(uri)
         start = TabURI.pageURL(uri)
         self.app = app
         ports = PortsView(app: app)
         let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = agent ? .nonPersistent() : Self.store(app.profile(ofWorkspace: workspace))
+        cfg.websiteDataStore =
+            agent ? .nonPersistent() : asleep?.store ?? Self.store(app.profile(ofWorkspace: workspace))
+        if let asleep { cfg.processPool = asleep.pool }
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.applicationNameForUserAgent = Self.safariName
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")   // "Inspect Element" in the page's context menu
@@ -141,7 +165,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         // `window.opener`, and WebKit is loading it already.
         let opened = agent ? nil : BrowserTab.opened.removeValue(forKey: start)
         openedByPage = opened != nil
-        web = opened ?? WKWebView(frame: .zero, configuration: cfg)
+        web = opened?.web ?? WKWebView(frame: .zero, configuration: cfg)
         web.allowsBackForwardNavigationGestures = true
         web.isInspectable = true
         let browser = Self.defaultBrowser()
@@ -160,7 +184,8 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         recordButton.contentTintColor = .systemRed
         recordButton.isHidden = true
         let bar = Bar.content(
-            [back, forward, reload, hostChip, address], [recordButton, designButton, ext, more], stretching: address)
+            [back, forward, reload, hostChip, address],
+            [recordButton, meter.slow, meter.button, designButton, ext, more], stretching: address)
         let body = NSView()
         web.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(web)
@@ -170,11 +195,11 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         progress.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(progress)
         let box = BrowserBox()
-        ownContent = stacked(bar, agentSlot, body)
-        pageArea.pin(ownContent)
-        box.pin(stacked(switchSlot, pageArea))
         view = box
         super.init()
+        ownContent = stacked(bar, agentSlot, changed, growth, body)
+        pageArea.pin(ownContent)
+        box.pin(stacked(switchSlot, pageArea))
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         agentSlotHeight.isActive = true
@@ -205,21 +230,15 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         address.delegate = self
         address.target = self
         address.action = #selector(go)
-        back.target = web
-        back.action = #selector(WKWebView.goBack(_:))
-        forward.target = web
-        forward.action = #selector(WKWebView.goForward(_:))
-        reload.target = self
-        reload.action = #selector(reloadOrStop)
+        aimButtons()
         follow()
+        followSound()
+        followReadings()
+        followSleep(box)
         ext.target = self
         ext.action = #selector(openExternal)
         more.target = self
         more.action = #selector(showMore(_:))
-        designButton.target = self
-        designButton.action = #selector(toggleDesign)
-        recordButton.target = self
-        recordButton.action = #selector(saveRecording)
         showHostChip()
         if agent { watch() }
         track(owner: self) { [weak self] in
@@ -227,7 +246,12 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         } changed: { [weak self] served in
             if served { self?.reloadPage() }
         }
-        if opened != nil {
+        if let asleep {
+            wake(asleep)
+        } else if let opened {
+            conditions.graphics = opened.from.graphics
+            conditions.flags = opened.from.flags
+            showConditions()
             ports.isHidden = true
             showPage()
         } else if !agent || ownerSession != nil || previewFile != nil || !Self.loopback(start) {
@@ -235,6 +259,19 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
             // machine's localhost it was (this Mac's or an ssh host's) isn't known.
             load(start)
         }
+    }
+
+    private func aimButtons() {
+        back.target = web
+        back.action = #selector(WKWebView.goBack(_:))
+        forward.target = web
+        forward.action = #selector(WKWebView.goForward(_:))
+        reload.target = self
+        reload.action = #selector(reloadOrStop)
+        designButton.target = self
+        designButton.action = #selector(toggleDesign)
+        recordButton.target = self
+        recordButton.action = #selector(saveRecording)
     }
 
     isolated deinit {
@@ -262,6 +299,7 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
             agentButton.restFill = .fillRest
             agentButton.onClick = { [weak self] in self?.toggleTakeOver() }
             agentSlot.pinBottom(Bar.content([agentIcon, agentLabel], [agentButton]))
+            changed.show([])   // this line says the page's conditions from now on
             agentSlot.reveal(agentSlotHeight, open: true)   // the page under it moves down, as the pages' row does
             watchUser()
         }
@@ -272,29 +310,13 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
         }
         showLoginChip()
         let look = stripLook()
-        agentLabel.stringValue =
-            look.text + (viewport.map { " · " + String(localized: "page \(Int($0.width))×\(Int($0.height))") } ?? "")
         // The agent's question waits for the user, so it is orange, as on its row and in its card.
-        agentLabel.textColor = asked != nil ? .textOrange : takenOver ? .labelColor : .secondaryLabelColor
+        agentLabel.attributedStringValue = PageLine.text(
+            look.text, conditions.words,
+            color: asked != nil ? .textOrange : takenOver ? .labelColor : .secondaryLabelColor)
         agentIcon.contentTintColor = asked != nil ? .textOrange : .secondaryLabelColor
         agentButton.title = look.button
         agentButton.toolTip = look.tip
-    }
-
-    /// Lays out the page at the size set in `viewport`, or filling the pane.
-    func placeWeb() {
-        NSLayoutConstraint.deactivate(webFill + webFixed)
-        webFixed.removeSubrange(3...)
-        if let viewport {
-            webFixed += [
-                web.widthAnchor.constraint(equalToConstant: viewport.width),
-                web.heightAnchor.constraint(equalToConstant: viewport.height)
-            ]
-            NSLayoutConstraint.activate(webFixed)
-        } else {
-            NSLayoutConstraint.activate(webFill)
-        }
-        if !agentSlot.subviews.isEmpty { showAgentBar() }
     }
 
     /// Makes the bar follow the page as WebKit changes it (KVO, delivered on the main thread). Back and Forward are
@@ -361,31 +383,6 @@ final class BrowserTab: NSObject, TabContent, WKNavigationDelegate, WKScriptMess
 
     func focus() {
         if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
-    }
-
-    func load(_ raw: String) {
-        guard !awaitsHostNetwork else { return }
-        if let previewFile, raw == start { return loadPreview(previewFile) }
-        let typed = raw.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
-            ports.isHidden = false
-            return
-        }
-        let text =
-            typed.contains("://")
-            ? typed
-            : (typed.hasPrefix("localhost") || typed.first?.isNumber == true
-                ? "http://" + typed
-                : typed.contains(".") && !typed.contains(" ")
-                    ? "https://" + typed
-                    : "https://duckduckgo.com/?q="
-                        + (typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed))
-        guard let url = URL(string: text) else {
-            NSSound.beep()
-            return
-        }
-        web.load(URLRequest(url: url))
-        address.stringValue = url.absoluteString
     }
 
     @objc private func go() {

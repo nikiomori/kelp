@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// A section's file count on a grey capsule, as in VS Code, because a bare "3" next to "+6 −2" ran into it. Every
-/// list's section shows its count this way (Source Control, Skills & MCP, Databases). VoiceOver reads the capsule as
-/// "3 items", because a bare "3" says nothing; text that isn't a number is read as it is.
-/// A `badge` is the same capsule a size smaller, on an icon's corner or a segment, with digits in the label's colour.
-/// A count of what failed (`alert`) is on a red tint, the only red a count takes. A row's own count stays bare digits.
-/// SwiftUI's is `CountCapsuleView`.
+/// A section's count in grey digits after its name, with no plate behind them, as the sidebar puts nothing behind text;
+/// the grey keeps a "3" apart from a "+6 −2" beside it. Every list's section shows its count this way (Source Control,
+/// Skills & MCP, Databases). VoiceOver reads it as "3 items", because a bare "3" says nothing; text that isn't a number
+/// is read as it is.
+/// A `badge` is the same a size smaller, on an icon's corner or a segment, in the secondary grey. A count of what
+/// failed (`alert`) is in red digits, the only red a count takes. SwiftUI's is `CountCapsuleView`.
 public final class CountCapsule: NSView {
     public enum Style: Sendable, CaseIterable {
         /// A section's count: 16 pt, secondary digits.
@@ -14,7 +14,7 @@ public final class CountCapsule: NSView {
         /// A count on an icon or a segment: 14 pt, the label's colour.
         case badge
         var height: CGFloat { self == .section ? Metrics.countCapsule : Metrics.countBadge }
-        var digits: NSColor { self == .section ? .secondaryLabelColor : .labelColor }
+        var digits: NSColor { self == .section ? .tertiaryLabelColor : .secondaryLabelColor }
     }
     /// How a count reads in any capsule: past 99 it's "99+", which keeps the capsule a capsule.
     public static func text(_ count: Int) -> String { count > 99 ? "99+" : "\(count)" }
@@ -39,7 +39,7 @@ public final class CountCapsule: NSView {
     public init(_ style: Style = .section) {
         self.style = style
         super.init(frame: .zero)
-        field.font = .uiDigits(TextSize.micro, weight: .semibold)
+        field.font = .uiDigits(TextSize.micro, weight: style == .section ? .regular : .semibold)
         field.textColor = style.digits
         field.translatesAutoresizingMaskIntoConstraints = false
         addSubview(field)
@@ -64,27 +64,17 @@ public final class CountCapsule: NSView {
         text = Self.text(count)
         if let old, old != count, !isHiddenOrHasHiddenAncestor { field.roll(up: count > old) }
     }
-    override public var wantsUpdateLayer: Bool { true }
-    override public func updateLayer() {
-        layer?.backgroundColor = (alert ? NSColor.fillTint(.systemRed) : .fillSelected).cgColor
-        layer?.cornerRadius = bounds.height / 2
-    }
-    override public func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-    }
 }
 
-/// `CountCapsule` in SwiftUI: a section's count on its grey capsule.
+/// `CountCapsule` in SwiftUI: a section's count in grey digits.
 public struct CountCapsuleView: View {
     private let count: Int
     public init(_ count: Int) { self.count = count }
     public var body: some View {
         let side = TextSize.of(Metrics.countCapsule)
-        Text(CountCapsule.text(count)).font(.ui(TextSize.micro, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.secondary)
+        Text(CountCapsule.text(count)).font(.ui(TextSize.micro).monospacedDigit())
+            .foregroundStyle(.tertiary)
             .padding(.horizontal, TextSize.of(Metrics.gapTight)).frame(minWidth: side, minHeight: side)
-            .background(Capsule().fill(Color(nsColor: .fillSelected)))
             .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "\(count) items"))
     }
 }

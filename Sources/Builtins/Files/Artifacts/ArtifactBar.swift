@@ -142,9 +142,8 @@ final class ArtifactBar: NSObject {
             stretching: status
         )
         // In a narrow pane Present goes into ⋯ first, then the check's result, as Xcode's narrow bars do. The words
-        // are cut before either goes; `showMore` lists what is out. A stack detaches only when its clipping resistance
-        // is below its views' (required, by default, squeezes them instead); the words' 250 stays under it.
-        bar.stack.setClippingResistancePriority(.defaultHigh - 1, for: .horizontal)
+        // are cut before either goes; `showMore` lists what is out. A bar's stack clips under its views' priority, so
+        // they detach rather than squeeze; the words' 250 stays under it.
         bar.stack.setVisibilityPriority(.init(rawValue: 300), for: present)
         bar.stack.setVisibilityPriority(.init(rawValue: 400), for: check)
         return bar

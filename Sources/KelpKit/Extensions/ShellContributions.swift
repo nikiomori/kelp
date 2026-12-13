@@ -12,6 +12,7 @@ package struct TabProvider {
         schemes: [String], make: @escaping @MainActor (String) -> TabContent?,
         placeholder: (@MainActor (_ uri: String) -> (title: String, icon: NSImage?, toolTip: String?))? = nil,
         badge: (@MainActor (_ uri: String) -> TabBadge?)? = nil, releasable: Bool = false,
+        isPage: Bool = false,
         closeUnbuilt: (@MainActor (_ uri: String) async -> Bool)? = nil,
         menu: (
             @MainActor (
@@ -27,6 +28,7 @@ package struct TabProvider {
         self.placeholder = placeholder
         self.badge = badge
         self.releasable = releasable
+        self.isPage = isPage
         self.closeUnbuilt = closeUnbuilt
         self.menu = menu
         self.driven = driven
@@ -45,6 +47,8 @@ package struct TabProvider {
     /// Whether this provider's tabs, once hidden for a while, let go of what they hold (a terminal's surface, ~25 MB)
     /// and are built again when shown (`EditorRelease`). Meanwhile `placeholder` and `badge` stand in.
     let releasable: Bool
+    /// Whether this provider's tabs are web pages, which the sidebar lists under their screen.
+    let isPage: Bool
     /// Closes a tab of this provider that was never built (in the background since launch). Returning false keeps the
     /// tab.
     var closeUnbuilt: (@MainActor (_ uri: String) async -> Bool)?
@@ -222,12 +226,13 @@ package struct ServerCards {
     }
 }
 
-/// What a server's header asks of the sidebar: whether the server's projects are folded away, a way to fold or open
-/// them, and the list's ink (its colour, which the header takes in its steps, and its font), so the header reads as one
-/// of the list's rows.
+/// What a machine's header asks of the sidebar: whether the machine's projects are folded away, a way to fold or open
+/// them, the chats a fold hides that have something going on (most pressing first), and the list's ink (its colour,
+/// which the header takes in its steps, and its font), so the header reads as one of the list's rows.
 package struct ServerRow {
     package let folded: @MainActor () -> Bool
     package let fold: @MainActor () -> Void
+    package let held: @MainActor () -> [Session]
     package let ink: @MainActor () -> (color: NSColor, font: NSFont)
 }
 

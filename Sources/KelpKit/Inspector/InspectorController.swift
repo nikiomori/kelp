@@ -17,8 +17,8 @@ final class InspectorController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError() }
     let selector = CapsuleStack()
-    /// The view the row's constraints place: the glass around `selector` on macOS 26, or `selector` itself before that.
-    private lazy var bar: NSView = Self.glass(around: selector)
+    /// The view the row's constraints place: the row itself, bare on the window's grey.
+    private var bar: NSView { selector }
     var buttons: [NSButton] = []
     private var counts: [CountBadge] = []   // one per button
     let more = PanelIcon("chevron.right.2", String(localized: "More Panels"))
@@ -46,11 +46,20 @@ final class InspectorController: NSViewController {
     /// which panel is open.
     private let panelTitle = NSTextField(labelWithString: "")
     private let empty = EmptyStateView()
+    private var hostLeading: NSLayoutConstraint?
+    /// Room on the left that belongs to the inspector itself: the floating inspector's margin inside its border, as
+    /// the sidebar has on its right (`SidebarController.gutter`), or 0 when docked, where the editor card's gap is it.
+    var gutter: CGFloat {
+        get { hostLeading?.constant ?? 0 }
+        set { hostLeading?.constant = newValue }
+    }
 
     override func loadView() {
         let root = InspectorView()
+        let hostLeading = host.leadingAnchor.constraint(equalTo: root.leadingAnchor)
+        self.hostLeading = hostLeading
         root.rowMenu = { [weak self] in self?.rowMenu($0) }
-        // The row is a segmented capsule like macOS 26's scope bars, with the shown panel's icon on a soft fill.
+        // The row is bare icons on the grey over the panel's card, as the sidebar's strip sits over its card.
         let pad = Metrics.iconGap
         selector.spacing = pad
         selector.edgeInsets = NSEdgeInsets(top: pad, left: pad, bottom: pad, right: pad)
@@ -66,9 +75,19 @@ final class InspectorController: NSViewController {
         let sep = NSBox()
         sep.boxType = .separator
         rowSep.boxType = .separator
-        for part in [bar, sep, rowSep, panelTitle, host] as [NSView] {
+        // The panel sits on a card like the sidebar's, in the terminal's background, set in from the window's edges.
+        let card = SidebarCard()
+        for part in [bar, sep, rowSep, panelTitle, card] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
+        }
+        host.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(host)
+        track(owner: self) { [app] in
+            Values(SidebarInk.of(app), app.themes.look)
+        } changed: { [app] _ in
+            card.ink = SidebarInk.of(app)
+            card.look = app.themes.look
         }
         // Like the sidebar, the inspector runs the window's full height. Its top band, as tall as the title bar, holds
         // the panel's name and, in the corner, the window's inspector toggle. The inspector's rows start under the
@@ -97,12 +116,12 @@ final class InspectorController: NSViewController {
         }
         let across = [
             bar.heightAnchor.constraint(equalToConstant: Metrics.segmentCapsule),
-            host.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+            host.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Card.gap)
         ]
         top =
             across + [
                 band[0],
-                host.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+                host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
                 host.topAnchor.constraint(equalTo: sep.bottomAnchor)
             ]
         bottom =
@@ -112,12 +131,13 @@ final class InspectorController: NSViewController {
                 host.topAnchor.constraint(equalTo: under.topAnchor)
             ]
         side = [
-            bar.widthAnchor.constraint(equalToConstant: Metrics.segment.width + 2 * Metrics.iconGap),
+            // A column of bare icons needs no capsule's room round them: an icon's own width parts it from the card.
+            bar.widthAnchor.constraint(equalToConstant: Metrics.segment.width),
             bar.topAnchor.constraint(equalTo: under.topAnchor, constant: Metrics.insetTrailing),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.insetTrailing),
+            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Card.gap),
             host.trailingAnchor.constraint(equalTo: bar.leadingAnchor),
             host.topAnchor.constraint(equalTo: under.topAnchor),
-            host.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+            host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap)
         ]
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: Metrics.insetTrailing),
@@ -130,7 +150,11 @@ final class InspectorController: NSViewController {
             sep.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             rowSep.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             rowSep.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            host.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            hostLeading,
+            card.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            card.topAnchor.constraint(equalTo: host.topAnchor),
+            card.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             root.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
         ])
         empty.place(in: root, under: sep)
@@ -196,8 +220,11 @@ final class InspectorController: NSViewController {
         let want = align[side] == nil ? "center" : side
         if !column { align[want]?.isActive = true }
         selector.orientation = column ? .vertical : .horizontal
-        rowSep.isHidden = position != "bottom"
-        sep.isHidden = position == "bottom" || column
+        let pad = Metrics.iconGap
+        selector.edgeInsets = NSEdgeInsets(top: pad, left: column ? 0 : pad, bottom: pad, right: column ? 0 : pad)
+        // The card's edge parts the panel from the icons, wherever they are, so the lines only hold places.
+        rowSep.isHidden = true
+        sep.isHidden = true
     }
 
     private func rebuild() {
@@ -303,33 +330,6 @@ final class InspectorController: NSViewController {
         }
         app.workbench.inspectorPanel = panels[tag].id
         showSelected()   // a click on the shown panel's icon keeps its state on
-    }
-
-    /// Moves a dragged icon into the slot under the pointer (`p`, in the row's or column's coordinates); the other
-    /// icons slide aside.
-    private func move(_ button: NSButton, to point: NSPoint) {
-        var views = selector.arrangedSubviews
-        views.removeAll { $0 === button || $0 === more }   // the » stays last
-        let down = selector.isFlipped ? 1.0 : -1.0   // a column's next slot is further down
-        let next = views.first { candidate in
-            !candidate.isHidden
-                && (selector.orientation == .vertical
-                    ? (candidate.frame.midY - point.y) * down > 0 : candidate.frame.midX > point.x)
-        }
-        let index = next.flatMap { slot in views.firstIndex { $0 === slot } } ?? views.count
-        guard selector.arrangedSubviews.firstIndex(of: button) != index else { return }
-        selector.removeArrangedSubview(button)
-        selector.insertArrangedSubview(button, at: index)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.duration(Motion.fast)
-            ctx.allowsImplicitAnimation = true
-            selector.layoutSubtreeIfNeeded()
-        }
-    }
-
-    private func saveOrder() {
-        let order = selector.arrangedSubviews.compactMap { v in buttons.firstIndex { $0 === v }.map { panels[$0].id } }
-        app.settings.set(SettingKeys.panelOrder, order)
     }
 
     /// Shows a panel by id (menus and commands use this too). With `keys` its list takes the keys once it is on

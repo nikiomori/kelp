@@ -189,7 +189,7 @@ extension OneAtATime {
         let name = try #require(views(NSTextField.self, in: row).first)
         #expect(name.isHidden)
         let cell = try #require(folder.cell as? NSButtonCell)
-        #expect(folder.restFill == .fillRest)
+        #expect(folder.bare && folder.restFill == nil)   // plain words, no chip under them
         #expect(folder.frame.minX - bar.icon.frame.maxX == Metrics.gap, "\(folder.frame), \(bar.icon.frame)")
         #expect(cell.titleRect(forBounds: folder.bounds).minX >= WindowBar.chipPadding)
         _ = window

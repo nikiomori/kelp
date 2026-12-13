@@ -161,7 +161,7 @@ extension Workbench {
         area(workspace)?.showAside(uri, split: split)
     }
 
-    private func area(_ workspace: String?) -> EditorArea? {
+    func area(_ workspace: String?) -> EditorArea? {
         if let id = workspace ?? workspaceId, id != workspaceId || page != nil { show(workspace: id) }
         if workspaceId == nil, let first = app.openWorkspaces.first { show(workspace: first.id) }
         return window?.editors.current

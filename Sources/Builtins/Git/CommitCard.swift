@@ -86,8 +86,8 @@ final class CommitCard {
     }
 }
 
-/// The card's content: the type and scope, the subject and the body, then who and when, how big, the hash,
-/// and the commit's actions.
+/// The card's content: the type and scope, the subject with its branches and tags under it, the body, then who and
+/// when, how big, the hash, and the commit's actions.
 final class CommitCardView: NSView {
     /// What the card's buttons ask for: the commit's changes, a check-out, or the menu at the ⋯ button.
     enum Action {
@@ -142,24 +142,20 @@ final class CommitCardView: NSView {
             title.setAccessibilityLabel(String(localized: "Breaking change") + ": " + subject.text)
         }
         rows.append(title)
+        // The branches and tags stand right under the subject, in their lane's colour, as the graph shows them.
+        let refs = CommitCell.labels(commit.refs, remotes: remotes)
+        let badges = NSStackView(views: refs.prefix(4).map { Badge($0, lane: commit.lane) } + [NSView()])
+        badges.spacing = Metrics.gapWide
+        if !refs.isEmpty { rows.append(badges) }
         if let body = commitDetails?.body, !body.isEmpty {
             rows.append(
                 Self.text(CommitSubject.reflow(body), font: .ui(TextSize.row), color: .secondaryLabelColor, lines: 12))
-        }
-        let line = NSBox()
-        line.boxType = .separator
-        rows.append(line)
-        let refs = CommitCell.labels(commit.refs, remotes: remotes)
-        if !refs.isEmpty {
-            let badges = NSStackView(views: refs.prefix(4).map(Badge.init) + [NSView()])
-            badges.spacing = 4
-            rows.append(badges)
         }
         rows.append(Self.meta(commit, avatar: avatar))
         rows.append(Self.footer(commit, details: commitDetails))
         rows.append(actions())
         let stack = NSStackView.column(rows, spacing: Metrics.gapWide)
-        stack.setCustomSpacing(10, after: line)
+        if !refs.isEmpty { stack.setCustomSpacing(Metrics.gap, after: title) }
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)   // a popover's 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -234,7 +230,7 @@ final class CommitCardView: NSView {
                 ? .dateTime.month(.abbreviated).day().hour().minute()
                 : .dateTime.month(.abbreviated).day().year().hour().minute())
         let author = label(commit.author, font: .ui(TextSize.caption))
-        author.textColor = .secondaryLabelColor
+        author.textColor = .labelColor   // who, in ink; when, in grey
         author.setContentCompressionResistancePriority(.init(200), for: .horizontal)
         let row = NSStackView(views: [
             avatar, author, label("· \(ago) · \(when)", font: .ui(TextSize.caption)), NSView()
@@ -255,10 +251,11 @@ final class CommitCardView: NSView {
                         labelWithAttributedString: GitFolders.changes(added: details.added, removed: details.removed)))
             }
         }
-        // A button named in words carries no symbol: the hash is its name, and it says "Copied" for a moment.
+        // The hash is a grey word with a dotted line under it, no plate: a click copies the whole hash and it says
+        // "Copied" for a moment. Under the pointer it goes to full ink, as a grey word in the sidebar does.
         let hash = String(commit.hash.prefix(7))
-        weak var button: NSButton?
-        let copy = ClosureButton(title: hash) {
+        weak var button: PointerButton?
+        let copy = PointerButton(title: hash) {
             copyText(commit.hash)
             button?.crossfade()
             button?.title = String(localized: "Copied")
@@ -268,9 +265,10 @@ final class CommitCardView: NSView {
             }
         }
         button = copy
+        copy.bare = true
         copy.font = .uiMono(TextSize.caption)
-        copy.bezelStyle = .push
-        copy.controlSize = .small
+        copy.tints = (.secondaryLabelColor, .labelColor)
+        copy.dotted = true
         copy.toolTip = String(localized: "Copy Commit Hash")
         let row = NSStackView(views: views + [NSView(), copy])
         row.spacing = Metrics.gap

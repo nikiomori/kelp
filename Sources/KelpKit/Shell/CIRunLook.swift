@@ -12,8 +12,8 @@ package enum CIRunLook {
     /// Text size), so a run's name stands in one place whatever its state.
     package static func mark(_ status: String, _ conclusion: String?) -> NSView {
         let words = Self.words(status, conclusion)
-        if status == "reading" {   // a step still being read: the system's spinner, as the interface waits
-            let spinner = NSProgressIndicator.mini()
+        if status == "reading" {   // a step still being read: Kelp's spinner, as the interface waits
+            let spinner = Spinner.mini()
             spinner.startAnimation(nil)
             return sized(spinner)
         }

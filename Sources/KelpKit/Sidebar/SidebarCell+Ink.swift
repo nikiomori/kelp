@@ -23,6 +23,14 @@ extension SidebarCell {
         return st == .waiting || st == .error || (st == .done && session.unread) ? st : nil
     }
 
+    /// The chats that have something going on (a corner mark, or work), most pressing first: a question or a
+    /// failure, then news, then work.
+    static func pressing(_ chats: [Session]) -> [Session] {
+        let rank: (Session) -> Int = { [.waiting, .error].contains($0.shownStatus) ? 0 : corner($0) != nil ? 1 : 2 }
+        return chats.filter { corner($0) != nil || $0.shownStatus == .working }.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
     /// Paints a folded row's name as its most pressing chat's: orange or red when one asks or failed, the shimmer
     /// while one works. "+2" after it counts the other chats that have something going on.
     func showFolded(_ chats: [Session]) {
@@ -52,12 +60,13 @@ extension SidebarCell {
         return !node.holds && !selected
     }
 
-    /// Sets the name's colour, and the band of full ink that crosses it while its chat works. On the row you're on, a
-    /// grey name is in full ink, as the line under it is.
-    func paint(_ color: NSColor, shimmer: Bool = false) {
+    /// Sets the name's colour, and the band of full ink that crosses it while its chat works (slower while the chat
+    /// has said nothing for minutes). On the row you're on, a grey name is in full ink, as the line under it is.
+    func paint(_ color: NSColor, shimmer: Bool = false, quiet: Bool = false) {
         nameInk = color
         showRaised()
-        showShimmer(shimmer)
+        shimmering = shimmer
+        title.shimmer(shimmer, every: quiet ? Motion.quietShimmer : Motion.shimmer)
         showUnderline()
     }
 
@@ -66,33 +75,6 @@ extension SidebarCell {
     func showRaised() {
         let color = nameInk ?? ink(.full)
         title.textColor = (selected || raised) && color == ink(.dim) ? ink(.full) : color
-    }
-
-    /// Lays a mask over the name that leaves it at `InkShade.shimmer` but for a band of full ink, which crosses it
-    /// every `Motion.shimmer`. Under Reduce Motion the band stands still.
-    private func showShimmer(_ on: Bool) {
-        guard on else {
-            title.layer?.mask = nil
-            return
-        }
-        title.wantsLayer = true
-        guard let layer = title.layer else { return }
-        let mask = layer.mask as? CAGradientLayer ?? CAGradientLayer()
-        mask.frame = layer.bounds
-        guard layer.mask !== mask else { return }
-        let rest = NSColor.black.ink(.shimmer).cgColor
-        mask.colors = [rest, NSColor.black.cgColor, rest]
-        mask.startPoint = CGPoint(x: 0, y: 0.5)
-        mask.endPoint = CGPoint(x: 1, y: 0.5)
-        mask.locations = [0.2, 0.38, 0.56]
-        layer.mask = mask
-        guard !Motion.reduced else { return }
-        let pass = CABasicAnimation(keyPath: "locations")
-        pass.fromValue = [-0.53, -0.35, -0.17]
-        pass.toValue = [1.17, 1.35, 1.53]
-        pass.duration = Motion.shimmer
-        pass.repeatCount = .infinity
-        mask.add(pass, forKey: "shimmer")
     }
 
     /// Draws the line under the name: solid in the name's colour on the row you're on (faint while the window is

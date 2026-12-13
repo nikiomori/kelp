@@ -102,6 +102,7 @@ final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemVali
         } else {
             window.center()
         }
+        window.keepOnScreen()   // the size the last one had, on a larger display, or cascaded past the bottom
         showWindow(nil)
         content.focus()
     }
