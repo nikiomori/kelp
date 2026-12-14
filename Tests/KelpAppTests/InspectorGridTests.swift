@@ -149,6 +149,29 @@ extension AppOfItsOwn {
         #expect(edges(try field(cell, "2m"), in: cell).right == Metrics.inset)
     }
 
+    /// Each run's time ends at the inset, so the times stand in one column however short a run's title is.
+    @Test(
+        arguments: ["Kelp 0.24.0", "Merge pull request #390 from a branch with a name too long for the panel"], [1, 4])
+    func aCIRunsTimesEndAtTheInset(title: String, attempt: Int) async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let panel = CIRunsController(app: rig.app), key = rig.app.gitKey(rig.workspace.id)
+        rig.show(panel, 243, 700)
+        let run = CIRuns.Run(
+            id: 1, title: title, workflow: "CI", status: "completed", conclusion: "success", event: "push", url: "",
+            createdAt: "2026-12-01T10:00:00Z", number: 1017, sha: "c0ea95892", attempt: attempt,
+            startedAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:14:58Z")
+        rig.app.land(CIEvent(worktree: key, result: .init(branch: "main", runs: [run], workflows: [])))
+        try #require(try await waitFor { panel.outline.numberOfRows == 1 })
+        // As wide as a panel is: in the narrower list the rig opens, the words fill any row.
+        panel.view.window?.setContentSize(NSSize(width: 300, height: 700))
+        panel.view.window?.layoutIfNeeded()
+        let cell = try #require(panel.outline.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        let meta = try #require(all(cell).first { $0 is CIRunMeta })
+        let words = all(meta).filter { $0 is NSTextField }
+        #expect(words.map { edges($0, in: cell).right }.min() == Metrics.inset)
+    }
+
     /// A card moves its rows' content in by as much on the right as on the left: a group's count ends as far in as its
     /// folder starts, and a database's last button ends that much further in than a plain row's.
     @Test func aDatabaseCardsRowsStandAsFarInOnBothSides() throws {
