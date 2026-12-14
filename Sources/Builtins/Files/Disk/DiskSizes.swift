@@ -37,15 +37,16 @@ final class DiskSizes {
 
 /// The three kinds of space a project's parts are sorted into.
 enum DiskGroup: CaseIterable {
-    /// The next build makes it again.
+    /// The next build makes it again, or it is a chat's scratch folder nobody touched for a week.
     case rebuilds
-    /// Only the user knows whether it can go, as with other files git ignores, or another worktree.
+    /// Only the user knows whether it can go, as with other files git ignores, another worktree, or a chat's newer
+    /// scratch folder.
     case check
     /// Kelp doesn't offer to remove it, as with Claude Code's chats or what git tracks.
     case leftAlone
 
     init(_ item: RepoDiskUsage.Item) {
-        self = item.what.leftAlone ? .leftAlone : item.what.rebuilds && item.removable ? .rebuilds : .check
+        self = item.what.leftAlone ? .leftAlone : item.isTrash() ? .rebuilds : .check
     }
 
     var title: String {
@@ -60,6 +61,8 @@ enum DiskGroup: CaseIterable {
 extension [RepoDiskUsage.Item] {
     var bytes: Int { reduce(0) { $0 + $1.bytes } }
     func of(_ group: DiskGroup) -> [RepoDiskUsage.Item] { filter { DiskGroup($0) == group } }
+    /// The parts that Clean would take now.
+    var toClean: [RepoDiskUsage.Item] { filter { $0.cleans() } }
 }
 
 /// How a part is named and described: by its path in the project, else by what it is.
@@ -68,7 +71,12 @@ enum DiskNames {
         switch item.what {
         case .chats: return String(localized: "Claude Code chats")
         case .files: return String(localized: "Project files")
-        default:
+        case .scratch:
+            return String(localized: "Scratch: \(item.owner ?? (item.path as NSString).lastPathComponent)")
+        // Outside the project the whole path says where it is. `/private/tmp` is the `/tmp` everyone types.
+        case .build where item.owner != nil:
+            return item.path.hasPrefix("/private/tmp/") ? String(item.path.dropFirst("/private".count)) : item.path
+        case .build, .ignored, .worktree:
             // A build in another worktree is named with that worktree's name, as in `black-theme/.build`.
             let base = item.worktree.map { ($0 as NSString).deletingLastPathComponent } ?? root
             return Paths.relative(item.path, to: base) ?? (item.path as NSString).lastPathComponent
@@ -77,13 +85,22 @@ enum DiskNames {
 
     static func detail(_ item: RepoDiskUsage.Item) -> String {
         let worktree = item.worktree.map { ($0 as NSString).lastPathComponent }
+        let owner = item.owner.map { ($0 as NSString).lastPathComponent } ?? ""
         switch item.what {
+        case .build where item.inUse == true: return String(localized: "A build in use")
+        case .build where item.orphan == true:
+            return String(localized: "A build for \(owner), a worktree that’s gone")
+        case .build where item.owner != nil: return String(localized: "A build for \(owner)")
         case .build where item.path.contains("/DerivedData/"): return String(localized: "Xcode builds it again")
         case .build:
             return worktree.map { String(localized: "A build in worktree \($0)") }
                 ?? String(localized: "The next build makes it again")
         case .ignored:
             return item.removable ? String(localized: "Ignored by git") : String(localized: "A worktree is inside it")
+        case .scratch:
+            guard item.removable else { return String(localized: "A worktree is inside it") }
+            let ago = item.changed?.formatted(.relative(presentation: .named)) ?? ""
+            return String(localized: "Claude Code’s temporary files, \(ago)")
         case .worktree:
             return item.removable
                 ? String(localized: "Worktree with nothing uncommitted")
@@ -129,6 +146,31 @@ enum DiskNames {
         }
         return count == 1
             ? String(localized: "Move 1 Item to Trash") : String(localized: "Move \(count) Items to Trash")
+    }
+
+    /// The title of the button when Clean takes everything chosen.
+    static func clean(count: Int) -> String {
+        count == 1 ? String(localized: "Clean 1 Item") : String(localized: "Clean \(count) Items")
+    }
+
+    /// Says what a clean did: the space freed by the builds it deleted, what went to the Trash, and how many builds
+    /// stayed because they are in use.
+    static func cleaned(_ gone: [RepoDiskUsage.Item], inUse: Int) -> String {
+        let builds = gone.filter { $0.what == .build }, scratch = gone.filter { $0.what != .build }
+        var said: [String] = []
+        if !builds.isEmpty { said.append(String(localized: "Freed \(size(builds.bytes)).")) }
+        if !scratch.isEmpty {
+            let one = scratch.count == 1 ? name(scratch[0], root: "") : nil
+            said.append(moved(one, count: scratch.count, size: size(scratch.bytes), host: nil))
+        }
+        if inUse == 1 { said.append(String(localized: "1 build in use stayed.")) }
+        if inUse > 1 { said.append(String(localized: "\(inUse) builds in use stayed.")) }
+        return said.joined(separator: " ")
+    }
+
+    /// The choices for cleaning by itself, after so many days unused.
+    static func cleanAfter(_ days: Int) -> String {
+        days == 0 ? String(localized: "Never") : String(localized: "\(days) days")
     }
 
     /// Says where a host's parts go and for how long, before they go, as the button's help.

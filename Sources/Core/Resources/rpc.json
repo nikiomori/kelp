@@ -4836,6 +4836,23 @@
           "bytes" : {
             "type" : "integer"
           },
+          "changed" : {
+            "description" : "When a scratch folder on this Mac last changed, or a build or the checkout it is for.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "inUse" : {
+            "description" : "True when a program has a file in it open, or when a build changed or a scratch folder's chat spoke within `restsAfter`. Clean leaves it.",
+            "type" : "boolean"
+          },
+          "orphan" : {
+            "description" : "True when `owner` is a checkout that no longer exists, so nothing will use the build again.",
+            "type" : "boolean"
+          },
+          "owner" : {
+            "description" : "For a build outside the project, the checkout it was made for. For a scratch folder, its chat's title.",
+            "type" : "string"
+          },
           "path" : {
             "type" : "string"
           },
@@ -4865,6 +4882,7 @@
           "build",
           "ignored",
           "worktree",
+          "scratch",
           "chats",
           "files"
         ],
@@ -13989,6 +14007,37 @@
       }
     },
     {
+      "description" : "Cleans the paths in `paths` that `repo.diskUsage` lists as trash and not in use (`Item.cleans`). Builds are deleted for good, so their space is free at once, and scratch folders go to the Trash. Each path is checked again first, and each kept one says why. A remote project's disk isn't cleaned.",
+      "name" : "repo.diskClean",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "paths",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/RepoRemoveWorktrees.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Moves the paths in `paths` that `repo.diskUsage` lists as removable to the Trash. A worktree goes the way `repo.removeWorktrees` removes it (kept if it holds work), and anything else only while git still ignores it. A remote project's paths go into its `.git/kelp-trash` on the host, kept for a week. Each kept path says why.",
       "name" : "repo.diskTrash",
       "paramStructure" : "by-name",
@@ -14020,7 +14069,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what the project takes on this Mac, biggest first: what git ignores in its folder and its other worktrees, each worktree's builds separately, Xcode's DerivedData for it, Claude Code's chats there, and the files git tracks. A remote project's sizes are measured on its host, where there is no DerivedData.",
+      "description" : "Returns what the project takes on this Mac, biggest first: what git ignores in its folder and its other worktrees, each worktree's builds separately, Xcode's DerivedData for it, the builds made for it in /tmp, its chats' scratch folders, Claude Code's chats there, and the files git tracks. A remote project's sizes are measured on its host, where only what is in its folder, its worktrees and the chats is looked for.",
       "name" : "repo.diskUsage",
       "paramStructure" : "by-name",
       "params" : [

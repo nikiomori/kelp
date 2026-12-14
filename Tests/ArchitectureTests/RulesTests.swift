@@ -168,6 +168,7 @@ import Testing
         "Sources/Daemon/Databases/DatabaseCopy.swift": "both sides resolved first, after `Paths.inside`",
         "Sources/Daemon/Hosts/HostFiles.swift": "a host's path, which this Mac can't resolve",
         "Sources/Daemon/Workspaces/DiskUsage+Host.swift": "a host's paths, rebased from one root to another",
+        "Sources/Daemon/Workspaces/DiskUsage+Temp.swift": "open files, thousands, as the system resolved them",
         "Sources/Daemon/Workspaces/DiskUsage.swift": "paths of one listing (git's, du's), relative or spelled alike",
         "Sources/KelpKit/Extensions/ExtPages.swift": "both sides resolved first (`resolvingSymlinksInPath`)",
         "Sources/KelpKit/Extensions/ExtWebController.swift": "both sides resolved first (`resolvingSymlinksInPath`)"

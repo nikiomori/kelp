@@ -284,6 +284,7 @@ extension SettingsSet: Handled {
     /// key the user saved for it, and whether kelpd downloads and runs a model.
     static let usersOnly = [
         "phone.", "accounts.", SettingKeys.extensionLibrary.key, SettingKeys.disabledExtensions.key,
+        SettingKeys.cleanAfterDays.key,   // deletes files in every project
         SettingKeys.tmux.key, SettingKeys.childReports.key, SettingKeys.worktreesFolder.key,
         SettingKeys.resumeAfterCrash.key,   // agents going on by themselves after a crash spend the user's plans
         SettingKeys.databaseAccess.key,   // what agents may do to found databases; changing it lifts the Allow
