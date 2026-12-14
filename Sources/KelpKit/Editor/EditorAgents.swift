@@ -2,6 +2,17 @@ import AppKit
 import Core
 import WorkbenchKit
 
+extension Workbench {
+    /// Whether an agent ran this command in a tab and it ended well (code 0): nothing is left to do there. A command
+    /// from one of your own terminals isn't an agent's, and one you moved to a tab (`openInTab`) is yours.
+    func isAgentsDoneCommand(_ session: Session) -> Bool {
+        guard session.agent == Session.customAgent, session.status == .exited, session.exitCode == 0,
+            let origin = session.origin, app.session(origin)?.isTerminal != true
+        else { return false }
+        return !app.uiState.strings(Session.inTabKey).contains(session.id)
+    }
+}
+
 /// How the editor area follows the sessions: it opens tabs for sessions started elsewhere, removes tabs of sessions
 /// that ended, and puts a restarted session in its old tab.
 extension EditorArea {
@@ -9,7 +20,7 @@ extension EditorArea {
     /// of deleted sessions go.
     func reconcile() {
         let mine = app.sessions.filter { $0.worktreeId == workspaceId }
-        let known = Set(app.sessions.map(\.id))
+        let known = Set(app.sessions.map(\.id)), attended = Set(attendedSessions)
         var changed = false, movedOut = false
         for tab in layout.allTabs where TabURI.scheme(tab.uri) == "session" {
             let sid = TabURI.body(tab.uri)
@@ -20,6 +31,17 @@ extension EditorArea {
                 layout.remove(tab.id)
                 changed = true
                 movedOut = true
+                continue
+            }
+            // An agent's command that ended well out of your sight takes its tab along: an agent's builds would pile up
+            // otherwise. The one you look at stays, as does one opened after it ended; ⇧⌘T brings back what it printed.
+            if let session, running.contains(sid), !attended.contains(sid), !app.restarting.contains(sid),
+                app.workbench.isAgentsDoneCommand(session)
+            {
+                rememberClosing(tab.id)
+                contents[tab.id] = nil
+                layout.remove(tab.id)
+                changed = true
                 continue
             }
             // A session that ended while Kelp was closed (or was deleted) has nothing to show, unless it offers Run
@@ -35,6 +57,7 @@ extension EditorArea {
                 changed = true
             }
         }
+        running = Set(mine.filter { $0.status != .exited }.map(\.id))
         if layout.allTabs.isEmpty, layout.root != nil {
             let manual = layout.manual
             layout = WorkspaceLayout()

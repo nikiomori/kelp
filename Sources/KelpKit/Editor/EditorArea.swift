@@ -36,6 +36,8 @@ final class EditorArea: NSViewController {
     var start: StartView?
     private var responderObservation: NSKeyValueObservation?
     var reconciledOnce = false
+    /// The sessions here that ran at the last `reconcile`, to tell one that ended since.
+    var running: Set<String> = []
     /// Sessions whose tab was just closed: until their kill lands, a daemon update mustn't bring the tab back.
     var closed: Set<String> = []
     /// Tabs asking before they close: a second ⌘W meanwhile doesn't ask again.
