@@ -600,7 +600,9 @@ func aDuckDBFileIsReadAndChangedThroughDuckDB() async throws {
 @Test func mySQLsDDLIsAChangeNeverTriedAsARead() async throws {
     #expect(SQLText.mayTryAsRead("SELECT 1", .mysql) && SQLText.mayTryAsRead("DROP TABLE t", .postgres))
     #expect(!SQLText.mayTryAsRead("DROP TABLE t", .mysql) && !SQLText.mayTryAsRead("CALL wipe()", .mysql))
-    #expect(SQLText.mayTry("UPDATE t SET a = 1", .mysql) && !SQLText.mayTry("ALTER TABLE t ADD c INT", .mysql))
+    for engine in [DatabaseInfo.Engine.mysql, .appwrite] {
+        #expect(SQLText.mayTry("UPDATE t SET a = 1", engine) && !SQLText.mayTry("ALTER TABLE t ADD c INT", engine))
+    }
     let w = try await world(agents: [bot])
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w)

@@ -1,8 +1,8 @@
 import Foundation
 
 /// The narrow SQL that Kelp speaks to Appwrite (`AppwriteWire`). It covers what the tab writes for a page, a filter, a
-/// count and an edit, and the same statements from an agent. Anything else fails with a message that lists what is
-/// covered.
+/// count and an edit, the same statements from an agent, and those that make and drop tables (`Change`). Anything else
+/// fails with a message that lists what is covered.
 enum AppwriteSQL {
     enum Value: Equatable {
         case text(String), number(String), bool(Bool), null
@@ -33,11 +33,13 @@ enum AppwriteSQL {
         case select(Select), insert(Insert)
         case update(String, [Assignment], Condition)
         case delete(String, Condition)
+        case change(Change)
     }
 
     static let help =
         "Appwrite has no SQL: Kelp reads SELECT * | count(*) | columns FROM table [WHERE …] [ORDER BY …] [LIMIT n] "
-        + "[OFFSET n], INSERT INTO table (…) VALUES (…), UPDATE table SET … WHERE …, DELETE FROM table WHERE …."
+        + "[OFFSET n], INSERT INTO table (…) VALUES (…), UPDATE table SET … WHERE …, DELETE FROM table WHERE …. "
+        + structureHelp
 
     static func parse(_ sql: String) throws -> Statement {
         var parser = Parser(tokens: try tokens(sql))
@@ -61,6 +63,8 @@ enum AppwriteSQL {
             try parser.expect("FROM")
             let table = try parser.name()
             statement = .delete(table, try parser.required())
+        } else if let change = try change(&parser) {
+            statement = .change(change)
         } else {
             throw DatabaseFailure.failed(help)
         }

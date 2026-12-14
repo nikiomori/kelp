@@ -50,10 +50,15 @@ extension Builtins {
 
         A change that takes several statements goes in one call, separated by `;`: Kelp runs them in one transaction,
         all of them or none, and asks the user once (SQLite, and Postgres or MySQL at an address; leave out BEGIN
-        and COMMIT). Calls share nothing: each is on a connection of its own. Appwrite takes
-        Kelp's narrow SQL only (SELECT, INSERT, UPDATE and DELETE on one table, a change by a WHERE): its error says
-        what's in it. Prefer a migration in the project's own tool for schema changes the code depends on; use
-        `kelp db` to look, to try a query, and for data fixes the user asked for.
+        and COMMIT). Calls share nothing: each is on a connection of its own. Prefer a migration in the project's own
+        tool for schema changes the code depends on; use `kelp db` to look, to try a query, and for data fixes the user
+        asked for.
+
+        Appwrite takes Kelp's narrow SQL only, one statement a call (an error says what's in it):
+        - rows: SELECT, INSERT, UPDATE and DELETE on one table, a change by a WHERE.
+        - tables (its collections): CREATE TABLE, ALTER TABLE … ADD or DROP COLUMN, CREATE INDEX, DROP TABLE,
+          DROP INDEX … ON. Leave $id out: Appwrite adds it. The user is always asked on a database that asks. A new
+          table has no permissions: only API keys reach its rows until the user sets some in Appwrite.
 
         """
     )

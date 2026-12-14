@@ -8,6 +8,7 @@ import Foundation
 /// SELECT * | count(*) | columns FROM t [WHERE …] [ORDER BY …] [LIMIT n] [OFFSET n]; INSERT INTO t (…) VALUES (…), …;
 /// UPDATE t SET … WHERE …; DELETE FROM t WHERE …. A WHERE has =, <>, <, <=, >, >=, [NOT] LIKE ('%a%', 'a%', '%a'),
 /// IS [NOT] NULL, [NOT] IN (…), [NOT] BETWEEN, AND, OR and brackets. The user's edits go in one Appwrite transaction.
+/// Tables, columns and indexes are made and dropped by `change`.
 struct AppwriteWire: DatabaseRunner {
     let connection: DatabaseConnection
     /// An Appwrite change can't be tried and taken back, so its count is only how many rows matched when the user was
@@ -35,7 +36,8 @@ struct AppwriteWire: DatabaseRunner {
         guard let key = databaseConnection.password, !key.isEmpty else {
             throw DatabaseFailure.failed(
                 "Kelp has no password for \(db.name), its API key: Edit… to paste one (the project's Overview › "
-                    + "API keys, with databases.read, tables.read, rows.read and rows.write).")
+                    + "API keys, with databases.read, tables.read, rows.read and rows.write, and tables.write to make "
+                    + "tables).")
         }
         return Endpoint(
             base: "\(scheme)://\(host)\(db.port.map { ":\($0)" } ?? "")/v1", project: project, key: key,
@@ -131,6 +133,7 @@ struct AppwriteWire: DatabaseRunner {
         let server = try await Self.withDatabase(try Self.endpoint(connection))
         switch statement {
         case .select: throw DatabaseFailure.failed("It doesn't change anything.")
+        case .change: throw DatabaseFailure.failed("Appwrite can't try a change to its tables.")
         case .insert(let insert): return DatabaseRows(changed: insert.rows.count)
         case .update(let table, _, let condition), .delete(let table, let condition):
             let kinds = try await Self.kinds(server, table)
@@ -139,6 +142,10 @@ struct AppwriteWire: DatabaseRunner {
     }
 
     func write(_ sql: String, allowed: Int?) async throws -> DatabaseRows {
+        if case .change(let change) = try AppwriteSQL.parse(sql) {
+            try await Self.change(try await Self.withDatabase(try Self.endpoint(connection)), change)
+            return DatabaseRows(changed: 0)
+        }
         let changed = try await apply([sql])
         return DatabaseRows(changed: changed)
     }
@@ -171,6 +178,7 @@ struct AppwriteWire: DatabaseRunner {
     {
         switch statement {
         case .select: throw DatabaseFailure.failed("A SELECT changes nothing: run it as a read.")
+        case .change: throw DatabaseFailure.failed("A change to Appwrite's tables runs on its own.")
         case .insert(let insert):
             let kinds = try await kinds(endpoint, insert.table)
             for row in insert.rows {
@@ -311,7 +319,7 @@ struct AppwriteWire: DatabaseRunner {
     // MARK: HTTP
 
     /// Fills in a database ID that was left out with the project's only database.
-    private static func withDatabase(_ endpoint: Endpoint) async throws -> Endpoint {
+    static func withDatabase(_ endpoint: Endpoint) async throws -> Endpoint {
         guard endpoint.database.isEmpty else { return endpoint }
         let answer = try await call(endpoint, "GET", "/tablesdb", queries: [["method": "limit", "values": [2]]])
         let ids = (answer["databases"] as? [[String: Any]] ?? []).compactMap { $0["$id"] as? String }
@@ -328,7 +336,7 @@ struct AppwriteWire: DatabaseRunner {
         "/tablesdb/\(path(endpoint.database))/tables/\(path(table))/rows"
     }
 
-    private static func path(_ text: String) -> String {
+    static func path(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~")))
             ?? text
     }
