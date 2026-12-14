@@ -26,19 +26,22 @@ jobs:
           # `swift build` makes everything at once: one call for each product is 5-10 s more for each.
           - name: App tests and UI smoke
             cache: app
-            targets: KelpAppTests ArchitectureTests KelpApp kelp kelpd
+            targets: KelpAppTests ArchitectureTests MarkdownTests KelpApp kelp kelpd
             # The driver compiles a module 25 files at a time, a process each, and every process expands all the module's
             # test macros again: KelpAppTests took 10 of them and 135 s on three cores, 85 s in three.
             build: &build swift build --manifest-cache local --build-tests -Xswiftc -driver-batch-size-limit -Xswiftc 1000
-            # KelpAppTests run one at a time in a process (they share its main thread), in four processes at once, split by
-            # name into parts that take about as long: mostly they wait, and one process used half a core. The last takes
-            # every name the others don't. LIMIT is about three times the slowest run seen.
+            # KelpAppTests run one at a time in a process (they share its main thread), in three processes at once, split
+            # by name into parts that take about as long: they mostly wait, and one process used half a core. Four took as
+            # long as two pairs. The last takes every name the others don't. The other two bundles first, by themselves:
+            # some of their tests time what they run. LIMIT is about three times the slowest run seen.
             test: |
-              LIMIT=720 scripts/test-bundles.sh ArchitectureTests \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?a[A-M]' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(a[N-Q]|[b-e])' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?a[^A-Q]' \
-                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?[a-e]'
+              scripts/test-bundles.sh ArchitectureTests || failed=1
+              scripts/test-bundles.sh MarkdownTests || failed=1
+              LIMIT=720 scripts/test-bundles.sh \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(a[A-O]|[b-f])' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(a[P-Z]|[os])' \
+                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?(a[A-Z]|[b-fos])' || failed=1
+              exit ${failed:-0}
             smoke: true
     runs-on: xcode-27
     permissions: { contents: read }
@@ -140,7 +143,7 @@ jobs:
     permissions: { contents: read }
     steps: *steps
   # What a pull request's files can't change isn't built for it, and leaves its macOS runner (of five) to other runs. Of
-  # the last 90 merged ones, 56 couldn't change what DaemonTests build or read, 49 what the packages' own tests do, 45
+  # the last 90 merged ones, 56 couldn't change what DaemonTests build or read, 50 what the packages' own tests do, 46
   # neither. Any other file, or a list that can't be read, runs them; a push always does (main's caches too).
   changes:
     runs-on: ubuntu-latest
@@ -163,9 +166,9 @@ jobs:
             echo "$1=$run" | tee -a "$GITHUB_OUTPUT"
           }
           app='KelpKit|KelpApp|Builtins|DesignKit|EditorKit'
-          packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|Markdown|TerminalKit|WorkbenchKit'
+          packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|TerminalKit|WorkbenchKit'
           needs daemon DaemonTests "$app|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest"
-          needs packages "($packages)Tests" "$app|Daemon|kelpd|KelpResume"
+          needs packages "($packages)Tests" "$app|Daemon|kelpd|KelpResume|Markdown"
   packages:
     needs: changes
     if: needs.changes.outputs.packages == 'true'
@@ -178,9 +181,13 @@ jobs:
             cache: packages
             targets: >-
               AgentDataTests AgentsTests CoreTests GitKitTests IntegrationsTests KelpCLITests KelpGuestTests KelpVMTests
-              LSPKitTests MarkdownTests TerminalKitTests WorkbenchKitTests
+              LSPKitTests TerminalKitTests WorkbenchKitTests
             build: *build
-            test: LIMIT=400 scripts/test-bundles.sh $TARGETS
+            # One after another, 50 s: all at once, some waits ran out. Not MarkdownTests, which the app's job runs: without
+            # the app SwiftPM takes our Markdown and swift-markdown's for one name, and that job compiles ours anyway.
+            test: |
+              for bundle in $TARGETS; do LIMIT=200 scripts/test-bundles.sh $bundle || failed=1; done
+              exit ${failed:-0}
     runs-on: xcode-27
     permissions: { contents: read }
     steps: *steps
