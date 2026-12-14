@@ -148,19 +148,21 @@ private let cuts = [
 @MainActor
 @Test(
     arguments: [
-        (0, nil, [5], "continues at about p", 0, "Goes on 5 commits down:\nabout p"),
-        (1, nil, [5], "merges about p", 0, "Goes on 4 commits down:\nabout p"),
-        (3, nil, [5], "started from about p", 0, "Goes on 2 commits down:\nabout p"),
-        (5, nil, [3, 1, 0], "leads up to about d", 2, "about d\nabout b\nabout a"),
-        (5, 0, [0, 3, 1], "leads up to about a", 2, "about a\nabout d\nabout b"),
-        (5, 4, [3, 1, 0], "leads up to about d", 2, "about d\nabout b\nabout a"),   // came from elsewhere
-        (2, nil, [], "goes on below the commits loaded so far", 0, nil)
-    ] as [(Int, Int?, [Int], String, Int, String?)])
-func aCutLinesEndSaysWhereItLeads(row: Int, cameFrom: Int?, targets: [Int], text: String, more: Int, tip: String?) {
+        (0, nil, [5], "continues at about p", "Goes on 5 commits down:\nabout p"),
+        (1, nil, [5], "merges about p", "Goes on 4 commits down:\nabout p"),
+        (3, nil, [5], "started from about p", "Goes on 2 commits down:\nabout p"),
+        (5, nil, [3, 1, 0], "leads up to about d", "about d\nabout b\nabout a"),
+        (5, 0, [0, 3, 1], "leads up to about a", "about a\nabout d\nabout b"),
+        (5, 4, [3, 1, 0], "leads up to about d", "about d\nabout b\nabout a"),   // came from elsewhere
+        (2, nil, [], "goes on below the commits loaded so far", nil)
+    ] as [(Int, Int?, [Int], String, String?)])
+func aCutLinesEndSaysWhereItLeads(row: Int, cameFrom: Int?, targets: [Int], text: String, tip: String?) {
     let jumps = GraphJumps(cuts), end = cuts[row].ends[0]
     #expect(jumps.targets(row: row, end: end, cameFrom: cameFrom) == targets)
     let line = jumps.lines(row: row, cameFrom: cameFrom).first
-    #expect(line?.text == text && line?.more == more && line?.tip == tip && line?.leads == !targets.isEmpty)
+    #expect(
+        line?.text == text && line?.more == max(targets.count - 1, 0) && line?.tip == tip
+            && line?.leads == !targets.isEmpty)
     // At the other end, the end that leads back is found, so its words can be brought under the pointer.
     for target in targets {
         #expect(jumps.endBack(from: row, end: end, at: target).map { cuts[target].ends[$0].down } == !end.down)
