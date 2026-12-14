@@ -194,7 +194,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.target = self
         outline.action = #selector(clicked)
         outline.doubleAction = #selector(doubleClicked)
-        outline.registerForDraggedTypes([.fileURL, Self.rowType])   // a Finder folder becomes a project; rows reorder
+        // A Finder folder becomes a project; rows reorder; a page or a part of one goes to a chat.
+        outline.registerForDraggedTypes([.fileURL, Self.rowType, .kelpTab, .chatGift])
+        followGift()
         outline.springs = { [weak self] in self?.agent(atRow: $0) != nil }   // a file held over an agent opens it
         outline.addTrackingArea(
             NSTrackingArea(

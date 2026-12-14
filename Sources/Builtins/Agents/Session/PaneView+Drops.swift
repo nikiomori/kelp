@@ -4,17 +4,38 @@ import DesignKit
 import KelpKit
 import TerminalKit
 
-/// Drops on an agent's pane: files, images and text go into its prompt.
+/// Drops on an agent's pane: files, images, text and parts of a web page go into its prompt.
 extension PaneView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let isGift = sender.draggingPasteboard.types?.contains(.chatGift) == true
+        guard !isGift || takesGift else { return [] }
         dropHint.show(over: self)
-        return .copy
+        return isGift ? .generic : .copy
     }
-    override func draggingExited(_ sender: NSDraggingInfo?) { dropHint.hide() }
+    override func draggingExited(_ sender: NSDraggingInfo?) { showGift(takesGift) }
     override func draggingEnded(_ sender: NSDraggingInfo) { dropHint.hide() }
+
+    private var takesGift: Bool { app.workbench.takers.contains(sessionId) }
+    /// A ring round the pane while something its chat takes is dragged.
+    func followGift() {
+        track(owner: self, now: false) { [weak self] in
+            self?.takesGift ?? false
+        } changed: { [weak self] in
+            self?.showGift($0)
+        }
+    }
+    private func showGift(_ takes: Bool) {
+        if takes { dropHint.show(over: self, as: .ring) } else { dropHint.hide() }
+    }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let pb = sender.draggingPasteboard
+        if pb.types?.contains(.chatGift) == true {
+            guard takesGift else { return false }
+            app.workbench.gift?.give(to: sessionId)
+            return true
+        }
         if pasteFiles(pb) { return true }
         var paths = (pb.readObjects(forClasses: [NSURL.self]) as? [URL])?.map { TerminalPaths.onHost($0.path) } ?? []
         if paths.isEmpty, let png = TerminalPaste.savedImage(pb) { paths = [png] }

@@ -85,7 +85,10 @@ final class SidebarOutline: NSOutlineView {
 /// delay as the Mac is set, a Force Touch at once. The drop then goes into the agent (`SidebarController.agentDrop`).
 extension SidebarOutline: NSSpringLoadingDestination {
     private func springRow(_ drag: NSDraggingInfo) -> Int? {
-        guard drag.draggingSource as? NSOutlineView !== self else { return nil }   // a row moved among its own
+        // Not a row moved among its own, nor a page, which the row takes as it is.
+        guard drag.draggingSource as? NSOutlineView !== self,
+            drag.draggingPasteboard.types?.contains(.fileURL) == true
+        else { return nil }
         let row = row(at: convert(drag.draggingLocation, from: nil))
         return springs(row) ? row : nil
     }

@@ -1,5 +1,5 @@
-// A browser tab's Design Mode, which sends the element the user clicks on the page to an agent, with a picture and the
-// element's source.
+// A browser tab's Design Mode, which sends the element the user clicks on the page, or drags onto a chat
+// (BrowserPart.swift), to an agent, with a picture and the element's source.
 import AppKit
 import Core
 import DesignKit
@@ -28,17 +28,15 @@ extension BrowserTab {
         // Watch the user's own clicks on the page as AppKit sees them, because a page can post a message without a
         // click but can't make a real click.
         if designOn, clickWatch == nil {
-            clickWatch = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                if let self, event.window === web.window,
-                    web.bounds.contains(web.convert(event.locationInWindow, from: nil))
-                {
-                    clicks.note()
-                }
-                return event
+            let held: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+            clickWatch = NSEvent.addLocalMonitorForEvents(matching: held) { [weak self] event in
+                guard let self else { return event }
+                return designMouse(event)
             }
         } else if !designOn, let monitor = clickWatch {
             NSEvent.removeMonitor(monitor)
             clickWatch = nil
+            press = nil
         }
         web.evaluateJavaScript(
             designOn ? Self.designJS(accent: .themeAccent) : "window.__kelpOff && window.__kelpOff()")
@@ -54,16 +52,11 @@ extension BrowserTab {
         // is on.
         guard designOn, message.frameInfo.isMainFrame, clicks.take(), let element = message.body as? [String: Any]
         else { return }
-        let frame = element["rect"] as? [String: Double] ?? [:]
-        let rect = CGRect(
-            x: frame["x"] ?? 0, y: frame["y"] ?? 0, width: max(1, frame["w"] ?? 1), height: max(1, frame["h"] ?? 1)
-        )
-        .insetBy(dx: -8, dy: -8)
-        let cfg = WKSnapshotConfiguration()
-        cfg.rect = rect.intersection(web.bounds)
-        web.takeSnapshot(with: cfg) { [weak self] img, _ in
-            MainActor.assumeIsolated { self?.sendDesign(element, image: img) }
-        }   // takeSnapshot calls back on the main thread
+        Task {
+            var image: NSImage?
+            do { image = try await picture(of: element) } catch { NSLog("No picture of the element: %@", "\(error)") }
+            sendDesign(element, image: image)   // without one, the rest goes
+        }
     }
 
     /// Writes the image as a PNG at `path`, or to a temporary file named after `kind` when `path` is nil. Returns the
@@ -111,17 +104,18 @@ extension BrowserTab {
         Task { sendDesign(element, shot: await Self.savePNG(image, kind: "design") ?? "") }
     }
 
-    private func sendDesign(_ element: [String: Any], shot: String) {
+    /// What the agent gets about an element. `workspace` is the one its source is in.
+    func designText(_ element: [String: Any], shot: String, address: String, in workspace: String?) -> String {
         let styles = (element["styles"] as? [String: String] ?? [:]).filter {
             !$0.value.isEmpty && $0.value != "none" && $0.value != "normal"
         }
         .sorted { $0.key < $1.key }.prefix(80).map {
             "  \(Self.pageText($0.key, most: 60)): \(Self.pageText($0.value));"
         }.joined(separator: "\n")
-        let source = relativeSource(Self.pageText(element["source"])), component = Self.pageText(element["component"])
+        let source = source(of: element, in: workspace), component = Self.pageText(element["component"])
         // The address comes from Kelp's own reading of the page, not from what the page posted.
-        let msg = """
-            Design change for the element `\(Self.pageText(element["selector"]))` on \(web.url?.absoluteString ?? ""):
+        return """
+            Design change for the element `\(Self.pageText(element["selector"]))` on \(address):
             \(source.isEmpty ? "" : "Source: \(source)\(component.isEmpty ? "" : " (component \(component))")\n")
             ```html
             \(Self.pageMarkup(element["html"]))
@@ -133,6 +127,11 @@ extension BrowserTab {
             \(shot.isEmpty ? "" : "Screenshot: \(shot)\n")
             Change:\u{20}
             """
+    }
+
+    private func sendDesign(_ element: [String: Any], shot: String) {
+        let workspace = app.workbench.workspaceId, source = source(of: element, in: workspace)
+        let msg = designText(element, shot: shot, address: web.url?.absoluteString ?? "", in: workspace)
         if element["alt"] as? Bool == true {
             copyText(msg)
             Banner.show(
@@ -147,17 +146,21 @@ extension BrowserTab {
                 String(localized: "No agent on this screen — the element details were copied to the clipboard."))
             return
         }
-        // The page wrote most of this message (html, styles, selector), so it goes in as a draft the user reads and
-        // sends, never with Enter. The daemon types it as plain text (`typeable`, with no escapes or control keys).
-        Task { await app.call(SessionSend(id: sid, text: msg, enter: false)) }
-        app.workbench.focus(session: sid)
+        send(msg, to: sid)
+    }
+
+    /// The page wrote most of `text` (html, styles, selector), so it goes in as a draft the user reads and sends, never
+    /// with Enter. The daemon types it as plain text (`typeable`, with no escapes or control keys).
+    func send(_ text: String, to session: String) {
+        Task { await app.call(SessionSend(id: session, text: text, enter: false)) }
+        app.workbench.focus(session: session)
     }
 
     /// Turns a dev server's absolute path into the path the workspace sees (`src/App.tsx:12`). Other paths stay as
     /// they are.
-    private func relativeSource(_ source: String) -> String {
-        var path = source.replacingOccurrences(of: "file://", with: "")
-        if let root = app.worktree(app.workbench.workspaceId)?.path {
+    private func source(of element: [String: Any], in workspace: String?) -> String {
+        var path = Self.pageText(element["source"]).replacingOccurrences(of: "file://", with: "")
+        if let root = app.worktree(workspace)?.path {
             for prefix in [root, (root as NSString).resolvingSymlinksInPath] {
                 path = Paths.relative(path, to: prefix) ?? path
             }
@@ -212,26 +215,40 @@ extension BrowserTab {
              const tag = document.createElement('div');
              tag.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;background:ACCENT;color:#fff;font:11px -apple-system;padding:2px 6px;border-radius:4px;display:none';
              document.documentElement.append(box, tag);
-             const move = e => { const r = e.target.getBoundingClientRect();
+             let down = null, faded = null;
+             const press = e => { down = e.target; };
+             const outline = el => { const r = el.getBoundingClientRect();
                Object.assign(box.style, {left: r.left+'px', top: r.top+'px', width: r.width+'px', height: r.height+'px', display: 'block'});
-               tag.textContent = e.target.tagName.toLowerCase() + (e.target.classList.length ? '.' + [...e.target.classList].slice(0,2).join('.') : '')\
+               tag.textContent = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0,2).join('.') : '')\
              + '  ' + Math.round(r.width) + '×' + Math.round(r.height);
                Object.assign(tag.style, {left: r.left+'px', top: Math.max(0, r.top-20)+'px', display: 'block'}); };
+             const move = e => outline(faded ? down : e.target);
              const path = n => { if (!n || n.nodeType !== 1) return ''; if (n.id) return '#' + n.id;
                let s = n.tagName.toLowerCase(); if (n.classList.length) s += '.' + [...n.classList].slice(0,3).join('.');
                const p = n.parentElement; if (!p) return s; const sib = [...p.children].filter(c => c.tagName === n.tagName);
                if (sib.length > 1) s += ':nth-of-type(' + (sib.indexOf(n)+1) + ')'; return path(p) + ' > ' + s; };
-             const click = e => { e.preventDefault(); e.stopPropagation(); const el = e.target, r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+             const part = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
                const keys = ['display','position','width','height','margin','padding','color','background-color','font-family','font-size','font-weight',\
             'line-height','border','border-radius','gap','flex-direction','justify-content','align-items','grid-template-columns','box-shadow','opacity'];
                const styles = {}; keys.forEach(k => styles[k] = cs.getPropertyValue(k));
                const src = __kelpSource(el);
-               window.webkit.messageHandlers.kelp.postMessage({selector: path(el), html: el.outerHTML.slice(0, 4000), styles,
+               return {selector: path(el), html: el.outerHTML.slice(0, 4000), styles,
                  rect: {x: r.left, y: r.top, w: r.width, h: r.height},
-                 url: location.href, source: src.source || null, component: src.component || null, alt: e.altKey,
-                 shift: e.shiftKey}); };
+                 url: location.href, source: src.source || null, component: src.component || null}; };
+             const click = e => { e.preventDefault(); e.stopPropagation();
+               window.webkit.messageHandlers.kelp.postMessage({...part(e.target), alt: e.altKey, shift: e.shiftKey}); };
+             const hide = (b, t) => { box.style.visibility = b ? 'hidden' : 'visible';
+               tag.style.visibility = t ? 'hidden' : 'visible'; };
+             window.__kelpLift = () => { hide(true, true); return down && part(down); };
+             window.__kelpLifted = on => { hide(false, on); faded && faded.cancel();
+               const dim = [{opacity: 0.55}, {opacity: 0.55}];
+               faded = on && down ? down.animate(dim, {duration: 1, fill: 'forwards'}) : null;
+               faded && outline(down); };
+             document.addEventListener('mousedown', press, true);
              document.addEventListener('mousemove', move, true); document.addEventListener('click', click, true);
-             window.__kelpOff = () => { document.removeEventListener('mousemove', move, true); document.removeEventListener('click', click, true);
+             window.__kelpOff = () => { document.removeEventListener('mousedown', press, true); faded && faded.cancel();
+               delete window.__kelpLift; delete window.__kelpLifted;
+               document.removeEventListener('mousemove', move, true); document.removeEventListener('click', click, true);
                box.remove(); tag.remove(); window.__kelp = false; };
             })();
             """

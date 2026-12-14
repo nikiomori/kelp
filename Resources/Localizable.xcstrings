@@ -144508,36 +144508,36 @@
         }
       }
     },
-    "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)": {
+    "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent, or drag it onto a chat (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Режим дизайна: нажмите на элемент, чтобы отправить агенту его исходник, HTML, CSS и снимок (⌥-клик копирует их, ⇧-клик копирует его картинку для пометки артефакта)"
+            "value": "Режим дизайна: нажмите на элемент, чтобы отправить агенту его исходник, HTML, CSS и снимок, или перетащите его на чат (⌥-клик копирует их, ⇧-клик копирует его картинку для пометки артефакта)"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Designmodus: Ein Element anklicken, um Quelle, HTML, CSS und ein Bildschirmfoto an den Agenten zu senden (⌥-Klick kopiert sie, ⇧-Klick kopiert sein Bild für die Markierung eines Artefakts)"
+            "value": "Designmodus: Ein Element anklicken, um Quelle, HTML, CSS und ein Bildschirmfoto an den Agenten zu senden, oder auf einen Chat ziehen (⌥-Klick kopiert sie, ⇧-Klick kopiert sein Bild für die Markierung eines Artefakts)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modo diseño: haz clic en un elemento para enviar al agente su código fuente, HTML, CSS y una captura (⌥-clic los copia, ⇧-clic copia su imagen para la marca de un artefacto)"
+            "value": "Modo diseño: haz clic en un elemento para enviar al agente su código fuente, HTML, CSS y una captura, o arrástralo a un chat (⌥-clic los copia, ⇧-clic copia su imagen para la marca de un artefacto)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デザインモード: 要素をクリックすると、そのソース、HTML、CSS、スクリーンショットをエージェントに送ります（⌥-クリックでコピー、⇧-クリックでアーティファクトのマーク用に画像をコピー）"
+            "value": "デザインモード: 要素をクリックすると、そのソース、HTML、CSS、スクリーンショットをエージェントに送ります。チャットへのドラッグもできます（⌥-クリックでコピー、⇧-クリックでアーティファクトのマーク用に画像をコピー）"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设计模式：点按元素可将其源代码、HTML、CSS 和截图发送给智能体（⌥-点按拷贝这些内容，⇧-点按拷贝其图片以用于工件的标记）"
+            "value": "设计模式：点按元素可将其源代码、HTML、CSS 和截图发送给智能体，也可将其拖到某个聊天上（⌥-点按拷贝这些内容，⇧-点按拷贝其图片以用于工件的标记）"
           }
         }
       }

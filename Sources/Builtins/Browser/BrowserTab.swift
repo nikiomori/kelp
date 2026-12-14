@@ -21,6 +21,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     var designOn = false
     @ObservationIgnored var clicks = DesignClicks()
     @ObservationIgnored var clickWatch: Any?
+    /// The mouse held on the page in Design Mode, which may become a drag (BrowserPart.swift).
+    @ObservationIgnored var press: PartPress?
     /// Views for the tab of an agent's page that also holds its subagents' pages (BrowserPages.swift). `switchSlot`
     /// holds the row that switches between the pages, over `pageArea`, which holds this page's own content and the
     /// subagents' pages. On a subagent's page, `host` is the tab the page is in.
@@ -184,7 +186,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         designButton.isOn = false
         designButton.toolTip = String(
             localized:
-                "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)"
+                "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent, or drag it onto a chat (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)"
         )
         designButton.setAccessibilityLabel(String(localized: "Design Mode"))   // the tip is its help, not its name
         recordButton.contentTintColor = .systemRed
