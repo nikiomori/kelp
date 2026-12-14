@@ -182,7 +182,8 @@ extension OneAtATime {
                 (looseSignIn, "news", nil),
                 ("<div><input id=u autocomplete=username><button type=button>Next</button></div>", "u", "ada"),
                 (
-                    "<div><input id=e type=email><input id=p type=password><button>Create account</button></div>", "p",
+                    "<div><input id=e type=email><input id=p type=password><button type=button>Create account</button></div>",
+                    "p",
                     "strong"
                 ),
                 ("<div><input id=p type=password></div>", "p", nil),
@@ -272,6 +273,14 @@ extension OneAtATime {
             try #require(try await waitFor { try await page.value("pw") == "one" })
             #expect(try await page.value("who") == "ada")
             #expect(try await page.value("q") == "")
+            #expect(try await page.value("news") == "")
+            // The password alone, as a site's second step asks: the newsletter's field isn't its username.
+            try await page.load(
+                "<div><input id=pw type=password><button>Log in</button></div>"
+                    + "<footer><input id=news type=email><button>Subscribe</button></footer>")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)   // Return
+            try #require(try await waitFor { try await page.value("pw") == "one" })
             #expect(try await page.value("news") == "")
         }
     }
