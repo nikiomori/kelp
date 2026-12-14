@@ -74,6 +74,7 @@ extension BrowserTab {
     /// Reloads the page when WebKit's page process quits (a crash, memory pressure), because the pane stays white until
     /// something loads again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard signInCover == nil else { return }   // Kelp ended it
         if drive != nil { noteLog("[page] the page’s process ended; loaded again") }
         if let reopening {
             web.interactionState = reopening
@@ -131,7 +132,7 @@ extension BrowserTab {
 extension BrowserTab {
     /// Loads an address as typed: a URL, a host, a local server, or words to search for.
     func load(_ raw: String) {
-        guard !awaitsHostNetwork else { return }
+        guard !awaitsHostNetwork, signInCover == nil else { return }
         if let previewFile, raw == start { return loadPreview(previewFile) }
         let typed = raw.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {

@@ -3,6 +3,7 @@ import Core
 import Foundation
 import TestSupport
 import Testing
+import os
 
 @testable import Daemon
 
@@ -98,4 +99,59 @@ func aLoginQuestionNamesItsSite(question: String, site: String?) {
         return (plain, "")
     }
     #expect(fromHost.0 == nil && fromHost.1.contains("stays on this Mac"))
+}
+
+/// `kelp browser login`: the app says which password needs the user's answer, the agent's row asks for it, and only
+/// their Allow sends the command again, naming that password. What the caller claims was allowed doesn't count.
+@Test func aSavedPasswordIsAskedForOnTheAgentsRow() async throws {
+    let w = try await world(agents: [bot])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let agent = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "bot"))
+    let relay = BrowserRelay.of(w.d), permissions = w.d.sessions.permissions
+    let ask = JSONValue.object(["site": "shop.example", "origin": "https://shop.example", "user": "sam"])
+    // The app's window, which wants every password asked for.
+    let allowed = OSAllocatedUnfairLock<[JSONValue?]>(initialState: [])
+    w.c.onEvent = { [c = w.c] event in
+        guard let event = event as? UIBrowserEvent else { return }
+        let claim = event.args?["allowed"]
+        allowed.withLock { $0.append(claim) }
+        c.notify(UIBrowserReply(request: event.request, result: claim == nil ? .object(["ask": ask]) : "signed in"))
+    }
+    _ = try await w.c.call(UIPublish(state: ShownUI()))
+    func login(from session: String? = nil) async throws -> JSONValue {
+        let call = UIBrowser(
+            action: .login, args: .object(["account": "1", "allowed": ask]), worktreeId: wt.id)
+        return try await Sessions.$asker.withValue(session ?? agent.id) { try await call.handle(relay, conn: 0) }
+    }
+    let question = "Let agents sign in to shop.example as sam?"
+    func asked() throws -> Bool {
+        let waits = permissions.kelpWaits.withLock { $0[agent.id]?.count == 1 }
+        return try waits && summary(w, agent.id) == question
+    }
+
+    let denied = Task { try await login() }
+    #expect(try await waitFor { try asked() })
+    #expect(try w.d.store.session(agent.id)?.asksPermission == true)   // so every place offers Allow and Deny
+    #expect(permissions.answerKelp(agent.id, question: nil, "deny"))
+    let no = await #expect(throws: RPCError.self) { try await denied.value }
+    #expect(no?.message == "The user didn't let you sign in to shop.example as sam: go on without it.")
+    await #expect(throws: RPCError.self) { try await login() }   // not asked again this turn
+    #expect(allowed.withLock { $0 } == [nil, nil])
+    permissions.endKelpQuestions(agent.id)
+
+    let signing = Task { try await login() }
+    #expect(try await waitFor { try asked() })
+    #expect(!permissions.answerKelp(agent.id, question: nil, "allow", run: PasswordAsk.run("another question")))
+    #expect(permissions.answerKelp(agent.id, question: nil, "allow", run: PasswordAsk.run(question)))
+    #expect(try await signing.value == "signed in")
+    #expect(allowed.withLock { $0 } == [nil, nil, nil, ask])
+
+    // Nobody to ask: a command from outside Kelp's chats, or from an ssh host.
+    let outside = await #expect(throws: RPCError.self) { try relay.mayUsePasswords((nil, nil)) }
+    #expect(outside?.message.contains("run in a chat of Kelp's") == true)
+    let host = await #expect(throws: RPCError.self) {
+        try HostBrowser.$page.withValue(.object(["host": "box"])) { try relay.mayUsePasswords((agent.id, nil)) }
+    }
+    #expect(host?.message.contains("stay on this Mac") == true)
 }

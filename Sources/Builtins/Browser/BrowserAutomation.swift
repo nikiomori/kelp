@@ -17,6 +17,7 @@ extension BrowserTab {
 
     private func browseHere(_ action: BrowserAction, _ args: JSONValue) async throws -> JSONValue {
         guard !usedSavedPassword else { throw BrowserRequests.noPage }
+        guard signInCover == nil else { throw Self.shutOut }
         let name = action.rawValue
         // A subagent's command goes to the subagent's own page in this tab (BrowserPages.swift).
         if agent, host == nil, let page = try pageSet.route(action, args) { return try await page.browse(action, args) }
@@ -67,6 +68,8 @@ extension BrowserTab {
         _ action: BrowserAction, _ args: JSONValue, _ drive: AgentDrive, _ need: (String) throws -> String
     ) async throws -> JSONValue {
         switch action {
+        case .login: return try await login(args)
+        case .signup: return try await signup(args)
         case .console, .network: return .string(listed(action == .console, clear: args["clear"]?.bool == true))
         case .info:
             let set = conditions.said.map { ["conditions": JSONValue.string($0)] } ?? [:]
@@ -342,6 +345,7 @@ extension BrowserTab {
     /// Runs an async function body with `args` as its variables. When the script throws, the error carries the
     /// exception's message.
     func run(_ body: String, _ args: [String: Any] = [:], page: Bool = false) async throws -> Any? {
+        guard signInCover == nil else { throw Self.shutOut }   // a command that was under way
         do {
             return try await web.callAsyncJavaScript(
                 body, arguments: args, in: nil, contentWorld: page ? .page : Self.world)

@@ -67,12 +67,24 @@ package actor BrowserPasswords {
         package static let first = [Tag(work, .ask), Tag(test, .use), Tag(hidden, .hidden)]
     }
 
+    /// The chat whose agent made a password or signed in with it.
+    package struct Chat: Codable, Hashable, Sendable {
+        package let title: String, agent: String?
+        package init(title: String, agent: String?) { (self.title, self.agent) = (title, agent) }
+    }
+
     /// A saved password as it is listed: everything but the password.
     package struct Entry: Hashable, Sendable, Identifiable {
         package let login: Login, tags: [String], made: Date?, used: Date?
+        /// The chat that made it and what for, and the chat that used it last; nil for the user.
+        package var maker: Chat?, purpose: String?, user: Chat?
+        /// When the user let agents use it without asking again.
+        package var allowed: Date?
         /// What agents may do with it, and the tag that says so (nil: it has no tag).
         package let rule: Rule, ruledBy: String?
         package var id: Login { login }
+        /// What an agent that wants it meets now: an answer given once holds, unless a tag hides the password.
+        package var ruling: Rule { rule == .ask && allowed != nil ? .use : rule }
     }
 
     /// What one Keychain item holds.
@@ -81,6 +93,7 @@ package actor BrowserPasswords {
             var login: Login, password: String, tags: [String] = []
             var made: Date?
             var used: Date?
+            var maker: Chat?, purpose: String?, user: Chat?, allowed: Date?
         }
         var items: [Item] = [], tags = Tag.first
         /// What agents may do with a password without a tag.
@@ -99,7 +112,9 @@ package actor BrowserPasswords {
         let vault = try read()
         return vault.items.map { item in
             let (rule, tag) = vault.ruling(item.tags)
-            return Entry(login: item.login, tags: item.tags, made: item.made, used: item.used, rule: rule, ruledBy: tag)
+            return Entry(
+                login: item.login, tags: item.tags, made: item.made, used: item.used, maker: item.maker,
+                purpose: item.purpose, user: item.user, allowed: item.allowed, rule: rule, ruledBy: tag)
         }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
     }
 
@@ -119,6 +134,25 @@ package actor BrowserPasswords {
             vault.never?.removeAll { $0 == login.origin }   // saving one there takes a Never back
         }
     }
+
+    /// Keeps a password Kelp made for an agent's new account, which agents use again without asking. Returns whether
+    /// it was kept: a login that is saved already stays as it is.
+    package func keep(_ password: String, for login: Login, by maker: Chat, purpose: String) throws -> Bool {
+        var kept = false
+        try change { vault in
+            guard !vault.items.contains(where: { $0.login == login }) else { return }
+            let tags = vault.tags.map(\.name).filter { $0 == Tag.test }   // the user may have taken the tag away
+            vault.items.append(
+                .init(
+                    login: login, password: password, tags: tags, made: .now, maker: maker, purpose: purpose,
+                    allowed: .now))
+            kept = true
+        }
+        return kept
+    }
+
+    /// Lets agents use the password without asking again, or takes that back.
+    package func allow(_ login: Login, _ on: Bool) throws { try change(login) { $0.allowed = on ? .now : nil } }
 
     /// What the user typed into a site's form and sent.
     package struct Typed: Equatable, Sendable {
@@ -171,8 +205,10 @@ package actor BrowserPasswords {
         return item.password
     }
 
-    /// Notes that the password was filled into a page just now.
-    package func used(_ login: Login) throws { try change(login) { $0.used = .now } }
+    /// Notes that the password was filled into a page just now, for the agent of `chat` or for the user.
+    package func used(_ login: Login, by chat: Chat? = nil) throws {
+        try change(login) { ($0.used, $0.user) = (.now, chat) }
+    }
 
     package func remove(_ login: Login) throws { try change { $0.items.removeAll { $0.login == login } } }
 

@@ -1139,7 +1139,9 @@
           "info",
           "set",
           "record",
-          "ask"
+          "ask",
+          "login",
+          "signup"
         ],
         "type" : "string"
       },
