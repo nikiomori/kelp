@@ -83,7 +83,7 @@ func aLineHasItsOwnColour(line: Int?, lane: Int, ink: Int) {
     #expect(!beside[end...].contains(true))   // one stretch, no dots
     let scale = Double(beside.count) / Double(two - CommitCell.lineHeight / 2 - 5)
     let words = Double(CommitCell.wordsAt(0, refs: [], remotes: []) - CommitCell.lineHeight / 2 - 5)
-    #expect(abs(Double(end) / scale - words) < 6)
+    #expect((1...6).contains(Double(end) / scale - words))   // the tip is just past their middle
     #expect(try !painted(row(bottom: [[0, 0]], bottomLines: [0]), height: two).contains(false))
 }
 
