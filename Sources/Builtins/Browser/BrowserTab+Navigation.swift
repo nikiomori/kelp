@@ -32,6 +32,7 @@ extension BrowserTab {
     nonisolated static func inGit(_ path: String) -> Bool { path.hasSuffix("/.git") || path.contains("/.git/") }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        logins.closeList()
         drive?.nameDocument += 1
         drive?.names.removeAll()
         if strayed != nil { giving.strays += 1 }
@@ -61,6 +62,7 @@ extension BrowserTab {
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         showPage()
+        logins.arrived()
         if !agent, let url = webView.url { BrowserHistory.visited(url) }
         if designOn { webView.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
         if drive != nil { webView.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now

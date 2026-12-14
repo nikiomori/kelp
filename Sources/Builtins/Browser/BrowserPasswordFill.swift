@@ -12,12 +12,14 @@ extension BrowserTab {
 
     /// Only separately opened personal pages. A popup's opener could be a shared tab and retain access to its DOM.
     var passwordFillTarget: PasswordFillTarget? {
-        let store = web.configuration.websiteDataStore
-        guard !agent, drive == nil, !giving.hadAgent, loginSite == nil, !openedByPage, store.isPersistent,
-            !web.isLoading,
-            let origin = BrowserPasswords.origin(web.url)
-        else { return nil }
-        return PasswordFillTarget(origin: origin, store: store.identifier)
+        guard isPersonal, !web.isLoading, let origin = BrowserPasswords.origin(web.url) else { return nil }
+        return PasswordFillTarget(origin: origin, store: web.configuration.websiteDataStore.identifier)
+    }
+
+    /// Whether only the user was ever in this page, so their passwords may go in and be saved from it.
+    var isPersonal: Bool {
+        !agent && drive == nil && !giving.hadAgent && loginSite == nil && !openedByPage
+            && web.configuration.websiteDataStore.isPersistent
     }
 
     /// Only the native menu calls this. Opening the menu itself never touches the Keychain.
@@ -42,9 +44,18 @@ extension BrowserTab {
                 guard let picked else { return }
                 login = picked
             }
-            guard passwordFillTarget == target, login.origin == target.origin else { return }
-            let password = try await passwords.password(for: login)
-            guard sender.window != nil else { return }
+            await fill(login, at: target)
+        } catch {
+            if passwordFillTarget == target { Banner.show(String(localized: "Couldn’t fill the saved password")) }
+        }
+    }
+
+    /// Puts `login` in the page's sign-in form, which the user chose in Kelp's own menu or list.
+    func fill(_ login: BrowserPasswords.Login, at target: PasswordFillTarget) async {
+        guard passwordFillTarget == target, login.origin == target.origin else { return }
+        do {
+            let password = try await BrowserPasswords(store: target.store).password(for: login)
+            guard view.window != nil else { return }
             let filled = try await fillPassword(password, for: login, at: target)
             if filled {
                 await app.part { PasswordBook() }.change(target.store) { try await $0.used(login) }
@@ -65,84 +76,39 @@ extension BrowserTab {
         return try await web.callAsyncJavaScript(
             Self.passwordFillScript,
             arguments: ["origin": target.origin, "username": login.username, "password": password],
-            in: nil, contentWorld: .defaultClient) as? Bool == true
+            in: nil, contentWorld: Self.world) as? Bool == true
+    }
+
+    /// Puts a made password in the "new password" fields of the form the user clicked in. Returns the username typed
+    /// there ("" when there is none yet), or nil when the form took nothing.
+    func fillStrong(_ password: String, at target: PasswordFillTarget) async throws -> String? {
+        guard passwordFillTarget == target else { return nil }
+        usedSavedPassword = true   // before yielding, as above
+        return try await web.callAsyncJavaScript(
+            """
+            \(LoginFormsJS.forms)
+            const at = window.__kelpLogins?.at, form = at && location.origin === origin && freshForm(at);
+            if (!form) return null;
+            put(form.fresh, password);
+            return form.user?.value || '';
+            """, arguments: ["origin": target.origin, "password": password], in: nil, contentWorld: Self.world)
+            as? String
     }
 
     /// Only inspect the main document and return a boolean. The page has no access to the script's arguments or
-    /// JS prototypes. Its own input listeners are notified only after both values have been set.
-    private static let passwordFillScript = #"""
+    /// JS prototypes. Its own input listeners are notified only after both values have been set. The form the user
+    /// clicked in is the one meant; without a click there may be only one.
+    private static let passwordFillScript = """
         if (window !== window.top || location.protocol !== 'https:' ||
             location.origin !== origin || self.origin !== origin) return false;
-        const sameSite = raw => {
-          try {
-            const url = new URL(raw || location.href, document.baseURI);
-            return url.protocol === 'https:' && url.origin === origin;
-          } catch { return false; }
-        };
-        const editable = e => {
-          if (e.matches(':disabled, [readonly]') ||
-              e.closest('[hidden], [inert], [aria-hidden="true" i]')) return false;
-          const box = e.getBoundingClientRect();
-          if (!box.width || !box.height || getComputedStyle(e).visibility !== 'visible') return false;
-          for (let p = e; p; p = p.parentElement) if (getComputedStyle(p).opacity === '0') return false;
-          const left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
-          const top = Math.max(0, box.top), bottom = Math.min(innerHeight, box.bottom);
-          return left < right && top < bottom &&
-            document.elementFromPoint((left + right) / 2, (top + bottom) / 2) === e;
-        };
-        const hint = e => [e.id, e.name, e.placeholder, e.getAttribute('aria-label'),
-          ...Array.from(e.labels || [], l => l.textContent)];
-        const accountHint =
-          /user[\s_-]*name|e[\s_-]*mail|^(user|login|account|логин|имя пользователя|(?:электронная )?почта)$/i;
-        const account = e => {
-          if (!['text', 'email'].includes(e.type)) return false;
-          if (/\b(username|email)\b/i.test(e.autocomplete)) return true;
-          if (e.autocomplete && !/^(on|off)$/i.test(e.autocomplete)) return false;
-          return e.type === 'email' || hint(e).some(s => accountHint.test((s || '').trim()));
-        };
-        const signup = text =>
-          /sign[\s_-]*up|regist(?:er|ration)|create[\s_-]*(?:an?[\s_-]*)?account/i.test(text) ||
-          /(?:new|confirm|repeat|reset|change)[\s_-]*(?:your[\s_-]*)?(?:pass|pwd)/i.test(text);
-        const overrides = [...document.querySelectorAll('[formaction]')];
-        let chosen;
-        for (const form of document.forms) {
-          const action = form.getAttribute('action');
-          if (!sameSite(action) ||
-              overrides.some(s => s.form === form && !sameSite(s.getAttribute('formaction')))) continue;
-          const fields = [...form.elements], inputs = fields.filter(e => e instanceof HTMLInputElement);
-          if (document.forms.length === 1 && (signup(document.title) ||
-              [...document.querySelectorAll('h1')].some(h => signup(h.textContent)))) continue;
-          const passwords = inputs.filter(e => e.type === 'password');
-          if (passwords.length !== 1 || inputs.some(e => /\bnew-password\b/i.test(e.autocomplete))) continue;
-          const pw = passwords[0];
-          if (!editable(pw) ||
-              (pw.autocomplete && !/(^|\s)(on|off|current-password)(\s|$)/i.test(pw.autocomplete))) continue;
-          const signals = [location.pathname, action, form.id, form.getAttribute('name'),
-            form.getAttribute('aria-label'), ...hint(pw)];
-          for (const e of fields) {
-            if (e.type === 'submit') signals.push(e.textContent, e.value, e.getAttribute('formaction'));
-          }
-          for (const e of form.querySelectorAll('legend,h1,h2,h3')) signals.push(e.textContent);
-          if (signals.some(signup)) continue;
-          const users = inputs.filter(account);
-          // A plain sign-in form may have one unnamed text field immediately before the password.
-          const before = inputs[inputs.indexOf(pw) - 1];
-          if (!users.length && before?.type === 'text' && editable(before) && !before.autocomplete &&
-              !hint(before).some(s => s?.trim()) && inputs.filter(e => e.type === 'text' && editable(e)).length === 1)
-            users.push(before);
-          if (users.length > 1 || (users.length && !editable(users[0]))) continue;
-          if (!users.length && inputs.some(e => ['text', 'email', 'tel'].includes(e.type) && editable(e))) continue;
-          if (chosen) return false; // two sign-in forms: don't guess which one the person meant
-          chosen = { user: users[0], pw };
-        }
-        if (!chosen) return false;
-        const {user, pw} = chosen;
+        \(LoginFormsJS.forms)
+        const at = window.__kelpLogins?.at, clicked = at?.isConnected && at.form && signIn(at.form);
+        const forms = clicked ? [clicked] : [...document.forms].map(signIn).filter(f => f);
+        if (forms.length !== 1) return false; // two sign-in forms: don't guess which one the person meant
+        const {user, pw} = forms[0];
         if (user) user.value = username;
-        pw.value = password;
-        for (const field of user ? [user, pw] : [pw]) {
-          field.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
-          field.dispatchEvent(new Event('change', {bubbles: true}));
-        }
+        if (pw) pw.value = password;
+        tell([user, pw].filter(f => f));
         return true;
-        """#
+        """
 }
