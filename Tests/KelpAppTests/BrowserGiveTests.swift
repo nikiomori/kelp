@@ -103,7 +103,7 @@ extension OneAtATime {
 
         tab.hand(to: "c1")
         #expect(tab.stripLook().button == "Take Back")
-        #expect(tab.agentLabel.stringValue == "Claude Code has this page, with your login on shop.example")
+        #expect(tab.agentLabel.stringValue == "Claude Code has this page")
         #expect(rig.pages.mark(for: "c1")?.holder == .agent && rig.pages.mark(for: "c2") == nil)
         #expect(try await rig.run(.snapshot).string?.contains("Keizersgracht 12") == true)
         for address in ["shop.example/checkout", "https://shop.example/checkout"] {
@@ -120,6 +120,55 @@ extension OneAtATime {
         tab.hand(to: "c2")   // given again, to the other chat
         _ = try await rig.run(.info, as: "c2")
         await #expect(throws: RPCError.self) { try await rig.run(.info) }
+    }
+
+    /// The strip, the chat's row and the tab name the user's login where Kelp saw them sign in, for as long as the site
+    /// keeps something. `SITE` is a site of the test's own, as what is kept outlives it.
+    @Test(
+        .timeLimit(minutes: 1),
+        arguments: [
+            ("https://www.SITE", "https://www.SITE", "document.cookie = 'a=1'", true),
+            ("https://www.SITE", "https://www.SITE", "localStorage.a = 1", true),
+            ("https://accounts.SITE", "https://shop.SITE", "indexedDB.open('a')", true),   // the same domain
+            ("https://www.SITE", "https://www.SITE", "", false),   // nothing of the sign-in is left
+            ("https://elsewhere.example", "https://www.SITE", "document.cookie = 'a=1'", false),
+            ("https://localhost:1", "https://localhost:2", "document.cookie = 'a=1'", false),
+            // WebKit doesn't list what a host of one word keeps.
+            ("https://WORD", "https://WORD", "", true), ("https://other", "https://WORD", "", false)
+        ])
+    func aGivenPageNamesTheLoginKelpSaw(signedIn: String, page: String, keeps: String, named: Bool) async throws {
+        let rig = GiveRig(), word = "shop-\(UUID().uuidString.lowercased())", passwords = BrowserPasswords(store: nil)
+        defer { rig.done() }
+        let place = { (text: String) in
+            text.replacingOccurrences(of: "SITE", with: word + ".example").replacingOccurrences(of: "WORD", with: word)
+        }
+        let tab = try await rig.page("<p>Cart</p>", at: place(page) + "/cart")
+        _ = try await tab.web.evaluateJavaScript(keeps + "; 0")
+        tab.hand(to: "c1")
+        await tab.checkLogin()?.value
+        #expect(tab.agentLabel.stringValue == "Claude Code has this page")
+        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [false])
+
+        let origin = place(signedIn)
+        try await passwords.signedIn("ada", at: [origin])
+        await tab.checkLogin()?.value
+        try await passwords.signedOut { $0 == origin }
+        #expect(tab.agentLabel.stringValue == "Claude Code has this page" + (named ? ", with your login ada" : ""))
+        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [named])
+    }
+
+    /// Clearing a site's cookies signs the user out of it, so Kelp forgets that they signed in on any of its hosts.
+    @Test(.timeLimit(minutes: 1)) func clearingASiteForgetsTheSignIn() async throws {
+        let rig = GiveRig(), site = "shop-\(UUID().uuidString.lowercased()).example"
+        defer { rig.done() }
+        let passwords = BrowserPasswords(store: nil), tab = try await rig.page(at: "https://www.\(site)/cart")
+        _ = try await tab.web.evaluateJavaScript("document.cookie = 'a=1'; 0")
+        try await passwords.signedIn("ada", at: ["https://www.\(site)", "https://id.\(site)"])
+        try await passwords.signedIn("ben", at: ["https://not\(site)"])
+        tab.removeSiteData("www.\(site)")
+        let left = { try await passwords.signIns().map(\.origin).filter { $0.hasSuffix(site) } }
+        #expect(try await waitFor { try await left() == ["https://not\(site)"] })
+        try await passwords.signedOut { $0.hasSuffix(site) }
     }
 
     /// The user's click holds the agent off; Hand Back lets it go on, and Keep It ends it.
@@ -180,7 +229,7 @@ extension OneAtATime {
 
         try await rig.show("<p>Pay</p>", at: secret, in: tab)
         tab.toggleTakeOver()   // Give This Too
-        #expect(tab.stripLook().text == "Claude Code has this page, with your login on pay.example")
+        #expect(tab.stripLook().text == "Claude Code has this page")
         #expect(try await rig.run(.snapshot).string?.contains("Pay") == true)
     }
 

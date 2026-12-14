@@ -42,8 +42,14 @@ extension GiveRig {
         try #require(try await tab.fillPassword(password, for: login, at: target))
     }
 
-    /// The user presses the page's first button, in the frame when the form is there.
+    /// The user presses the page's first button, in the frame when the form is there. Kelp hears only a person's
+    /// press, so it is told of this one.
     fileprivate func press(_ tab: BrowserTab) async throws {
+        let heard = """
+            const at = document.querySelector('iframe')?.contentWindow ?? window;
+            at.__kelpLogins.pressed(at.document.querySelector('button'))
+            """
+        _ = try await tab.web.callAsyncJavaScript(heard, contentWorld: BrowserTab.world)
         let js = "(document.querySelector('iframe')?.contentDocument ?? document).querySelector('button').click()"
         _ = try await tab.web.callAsyncJavaScript(js, contentWorld: .page)
     }
@@ -100,8 +106,13 @@ extension OneAtATime {
 
         try await rig.press(tab)
         try #require(try await waitFor { tab.drive?.driver == "c1" })
+        // Kelp saw the site take Ada's password.
+        _ = try await tab.web.evaluateJavaScript("document.cookie = 'a=1'; 0")
         #expect(
-            tab.agentLabel.stringValue == "Claude Code has this page, with your login on \(site.origin.dropFirst(8))")
+            try await waitFor {
+                await tab.checkLogin()?.value
+                return tab.agentLabel.stringValue == "Claude Code has this page, with your login ada"
+            })
         #expect(tab.agentButton.title == "Take Back" && !tab.isPersonal)
         #expect(rig.pages.mark(for: "c1")?.holder == .agent && BrowserMarks.driven("w", rig.app).count == 1)
         #expect(try await rig.run(.snapshot).string?.contains(inside) == true)

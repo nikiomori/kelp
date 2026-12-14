@@ -154,10 +154,13 @@ extension BrowserTab {
                 Self.signingInWords(who), String(localized: "Cancel"), String(localized: "The page is only yours again")
             )
         }
-        let site = web.url.flatMap { AgentSites.site(of: $0.absoluteString) } ?? grant.sites[0]
+        let has =
+            givenLogin.map { login in
+                login.name.map { String(localized: "\(who) has this page, with your login \($0)") }
+                    ?? String(localized: "\(who) has this page, with your login on \(login.site)")
+            } ?? String(localized: "\(who) has this page")
         var look = StripLook(
-            String(localized: "\(who) has this page, with your login on \(site)"), String(localized: "Take Back"),
-            String(localized: "The page is only yours again"))
+            has, String(localized: "Take Back"), String(localized: "The page is only yours again"))
         look.name = who
         return look
     }
@@ -174,8 +177,9 @@ extension BrowserTab {
             $0.holder =
                 drive?.asked.map { .asked($0.text) }
                 ?? (held ? .user : away.map { .away(site: $0) } ?? .agent)
-            $0.login = loginSite ?? giving.grant?.sites.first
+            $0.login = loginSite ?? givenLogin?.site
         }
+        checkLogin()
         showLoginChip()
         let look = stripLook()
         let text = NSMutableAttributedString(

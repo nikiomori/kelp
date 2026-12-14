@@ -34,6 +34,9 @@ final class PageGiving {
     var signingIn = false
     /// Follows the sign-in (`waitForSignIn`).
     @ObservationIgnored var waits: Task<Void, Error>?
+    /// The user's sign-in that the agent has with the page (`checkLogin`).
+    struct Login: Equatable { let site: String, name: String? }
+    @ObservationIgnored var login: Login?
     /// The agent's logo in the page's bar.
     let button = IconButton(nil, tip: "", target: nil, action: nil)
     /// The strip's other button, before the main one.
