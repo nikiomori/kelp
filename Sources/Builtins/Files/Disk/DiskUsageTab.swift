@@ -41,7 +41,7 @@ struct DiskUsageView: View {
                     HStack(spacing: 0) {
                         DiskList(
                             app: app, items: measured.items, root: root, host: host, chosen: $chosen, remove: remove,
-                            removing: removing
+                            removing: removing || sizes.cleaning[repoId] != nil
                         )
                         .frame(width: Self.listWidth)
                         Divider()
@@ -94,7 +94,7 @@ struct DiskUsageView: View {
             defer { removing = false }
             let answer =
                 cleans
-                ? await app.call(RepoDiskClean(id: repoId, paths: paths))
+                ? await sizes.clean(paths, of: repoId, app: app)
                 : await app.call(RepoDiskTrash(id: repoId, paths: paths))
             guard let result = answer else { return }
             let gone = items.filter { result.removed.contains($0.path) }, size = DiskNames.size(gone.bytes)
@@ -102,7 +102,7 @@ struct DiskUsageView: View {
             if let why = result.kept.values.first {
                 Banner.show(
                     cleans
-                        ? String(localized: "Cleaned \(gone.count), kept \(result.kept.count): \(why)")
+                        ? DiskNames.kept(result) ?? ""
                         : String(localized: "Moved \(gone.count), kept \(result.kept.count): \(why)"), style: .error)
             } else if cleans {
                 Banner.show(DiskNames.cleaned(gone, inUse: items.count { $0.isTrash() && $0.inUse == true }))
