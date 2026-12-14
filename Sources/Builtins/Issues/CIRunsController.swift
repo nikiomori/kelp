@@ -205,7 +205,8 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
             // Where the rows stand, before the new list: a run or two that came or went then moves the others, not
             // jumps them.
             let places = outline.rowPlaces(rowKey)
-            runs = (event.result?.runs ?? []).map { run in
+            let fetched = event.result?.runs ?? []
+            let next = fetched.map { run in
                 let item = Item(.run(run))
                 // An open run keeps its rows until they're read again, because when shut and opened a moment later the
                 // list jumped.
@@ -215,10 +216,10 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
             workflows = event.result?.workflows ?? []
             workflowsButton.isHidden = workflows.isEmpty
             show(
-                note: runs.isEmpty ? String(localized: "No CI Runs Yet") : nil,
+                note: next.isEmpty ? String(localized: "No CI Runs Yet") : nil,
                 detail: String(localized: "No runs on \(branchName) yet."))
             clock.clear()
-            history.show(CIRuns.history(allRuns))
+            history.show(CIRuns.history(fetched))
             let reopen = { [self] (run: Item) in
                 outline.expandItem(run)
                 for item in openBelow(run) where open.contains(item.key ?? "") { outline.expandItem(item) }
@@ -228,10 +229,12 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
                     outline.selectRowIndexes([row], byExtendingSelection: false)
                 }
             }
-            let now = Set(runs.compactMap(\.key))
+            let now = Set(next.compactMap(\.key))
             outline.reloadSettling(
                 from: places, came: now.subtracting(was.keys), gone: Set(was.keys).subtracting(now), rowKey
             ) {
+                // Layout and the leaving-row animation can still ask for old rows until the outline reloads.
+                runs = next
                 outline.reloadData()
                 for run in runs where open.contains(run.key ?? "") && run.children != nil { reopen(run) }
             }
@@ -245,7 +248,7 @@ final class CIRunsController: NSViewController, NSOutlineViewDataSource, NSOutli
             guard !Task.isCancelled else { return }
             // When a workflow's latest run failed (what Source Control's CI line shows), the run opens at its first
             // failed job, with the job's log. It does so once, so closing it sticks.
-            let failing = Set(CIRuns.latest(allRuns).filter(\.failed).map(\.id))
+            let failing = Set(CIRuns.latest(fetched).filter(\.failed).map(\.id))
             if let item = runs.first(where: { failing.contains($0.id ?? -1) }), let id = item.id,
                 autoOpened.insert(id).inserted
             {
