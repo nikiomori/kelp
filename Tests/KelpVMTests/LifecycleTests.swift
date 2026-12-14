@@ -62,7 +62,7 @@ import Testing
 
 /// One kelp-vm holds a machine's folder; a second gives up. kelpd's look (shared) sees one runs without taking it, and
 /// a look at the instant one starts keeps it out only for that instant: hence its half second of tries.
-@Test func oneKelpVMHoldsAMachine() throws {
+@Test func oneKelpVMHoldsAMachine() async throws {
     let folder = tmp().appendingPathComponent("kvm-\(UUID().uuidString.prefix(6))")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -72,7 +72,8 @@ import Testing
     #expect(flock(look, LOCK_SH | LOCK_NB) != 0)   // kelpd sees it runs
     #expect(Lifecycle.hold(folder, tries: 2) == nil)   // a second one gives up
     close(first)
-    #expect(flock(look, LOCK_SH | LOCK_NB) == 0)   // a look as one starts…
+    // A look as one starts… It may take a moment: a program another test starts holds a copy of `first` until it runs.
+    try #require(try await waitFor { flock(look, LOCK_SH | LOCK_NB) == 0 })
     #expect(Lifecycle.hold(folder, tries: 0) == nil)
     DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { flock(look, LOCK_UN) }
     let second = try #require(Lifecycle.hold(folder, tries: scaled(10)))   // …which its tries (half a second) outlast
