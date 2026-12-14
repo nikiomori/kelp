@@ -601,6 +601,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             2,
             "another manager's exported passwords, a file the user picked, read and deleted: the daemon never sees one"
         ),
+        "Builtins/Browser/PasswordExport.swift": (
+            1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
+        ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),

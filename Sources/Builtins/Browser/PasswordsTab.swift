@@ -59,6 +59,7 @@ struct PasswordsPage: View {
     @State private var hovered: BrowserPasswords.Login?
     @State private var editor: Editor?
     @State private var importing: PasswordImportSheet.Content?
+    @State private var exporting = false
     private static let listWidth: CGFloat = 320
 
     enum Editor: Hashable, Identifiable {
@@ -86,11 +87,16 @@ struct PasswordsPage: View {
                 return count
             }
         }
+        .sheet(isPresented: $exporting) {
+            PasswordExportSheet(count: list?.entries.count ?? 0) { Task { await book.export(store) } }
+        }
     }
 
     @ViewBuilder private var additions: some View {
         Button("Add Password…") { editor = .add }
         Button("Import Passwords…") { Task { await bringIn() } }
+        Divider()
+        Button("Export Passwords…") { exporting = true }
     }
 
     private func bringIn() async {
