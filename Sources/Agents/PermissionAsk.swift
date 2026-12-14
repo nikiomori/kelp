@@ -81,7 +81,7 @@ extension Session {
     /// (`Hooks.shownWhole`).
     public var asksPermission: Bool {
         let summary = summary.lowercased()
-        return status == .waiting && ["permission", "approve", "allow"].contains { summary.contains($0) }
-            && Hooks.shownWhole(self.summary)
+        return status == .waiting && Hooks.shownWhole(self.summary)
+            && (["permission", "approve", "allow"].contains { summary.contains($0) } || PasswordAsk.asks(self.summary))
     }
 }

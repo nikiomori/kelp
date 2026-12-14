@@ -17,6 +17,14 @@ import Testing
     #expect(asking.asksPermission)   // so the row, the Dock's strip and a notification offer Allow and Deny
     card.show(question)
     #expect(!card.isHidden)
+    let password = PasswordAsk.question(site: "shop.example", user: "sam@shop.example")
+    #expect(password == "Let agents sign in to shop.example as sam@shop.example?")
+    let allow = { card.allSubviews(of: NSButton.self).last?.title }
+    #expect(allow() == "Allow")
+    card.show(password)
+    #expect(!card.isHidden && allow() == "Always Allow")
+    asking.summary = password
+    #expect(asking.asksPermission)
     for other in ["Allow changing 3 rows of orders in shop?", "On its page: Sign in", ""] {
         card.show(question)
         card.show(other)

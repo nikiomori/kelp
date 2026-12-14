@@ -41,6 +41,9 @@ struct PasswordDetail: View {
                         .accessibilityLabel(shown == nil ? Text("Show the password") : Text("Hide the password"))
                     Button("Copy") { copy() }.accessibilityLabel(Text("Copy the password"))
                 }
+                if let purpose = entry.purpose {
+                    line("For") { Text(verbatim: purpose).textSelection(.enabled) }
+                }
                 line("Tags") {
                     HStack(spacing: Metrics.gap) {
                         ForEach(entry.tags, id: \.self) { PasswordTag(name: $0) }
@@ -48,11 +51,16 @@ struct PasswordDetail: View {
                     }
                 }
                 line("Agents") {
-                    (Text(verbatim: entry.rule.said) + Text(verbatim: " ") + Text(from).foregroundStyle(.secondary))
+                    (Text(verbatim: entry.ruling.said) + Text(verbatim: " ") + Text(from).foregroundStyle(.secondary))
+                } actions: {
+                    if entry.ruling != entry.rule {
+                        Button("Ask Again") { askAgain() }
+                            .accessibilityLabel(Text("Ask before agents use this password"))
+                    }
                 }
-                line("Made by") { Text(Self.by(entry.made, style: .long)) }
+                line("Made by") { who(entry.maker, entry.made, style: .long) }
                 line("Last used") {
-                    if let used = entry.used { Text(Self.by(used, time: .short)) } else { Text("not yet") }
+                    if let used = entry.used { who(entry.user, used, time: .short) } else { Text("not yet") }
                 }
                 Divider()
                 Label {
@@ -108,19 +116,43 @@ struct PasswordDetail: View {
         .accessibilityLabel(Text("Change the tags"))
     }
 
-    /// Where the rule comes from: "from the tag Work".
+    /// Where the rule comes from: "from the tag Work", or the day the user let agents use it.
     private var from: String {
-        entry.ruledBy.map { String(localized: "from the tag \(PasswordTag.title($0))") }
+        if let allowed = entry.allowed, entry.ruling != entry.rule {
+            return entry.maker == nil
+                ? String(localized: "since you allowed it, \(Self.day(allowed))")
+                : String(localized: "as it was made for them")
+        }
+        return entry.ruledBy.map { String(localized: "from the tag \(PasswordTag.title($0))") }
             ?? String(localized: "as all without a tag")
+    }
+
+    /// The chat that did it with its agent's icon, or the user: "Search ranking, 12 December".
+    private func who(
+        _ chat: BrowserPasswords.Chat?, _ date: Date?, style: DateFormatter.Style = .medium,
+        time: DateFormatter.Style = .none
+    ) -> some View {
+        HStack(spacing: Metrics.gap) {
+            if let chat {
+                if let icon = app.catalog.icon(chat.agent, size: Metrics.iconSmall) { Image(nsImage: icon) }
+                Text(verbatim: [chat.title, date.map { Self.day($0, style, time) }].compactMap { $0 }.joined(separator: ", "))
+            } else {
+                Text(Self.by(date, style: style, time: time))
+            }
+        }
     }
 
     /// "you, 3 December" or "you, today 14:02".
     static func by(_ date: Date?, style: DateFormatter.Style = .medium, time: DateFormatter.Style = .none) -> String {
         guard let date else { return String(localized: "you") }
+        return String(localized: "you, \(day(date, style, time))")
+    }
+
+    static func day(_ date: Date, _ style: DateFormatter.Style = .long, _ time: DateFormatter.Style = .none) -> String {
         let format = DateFormatter()
         (format.dateStyle, format.timeStyle, format.doesRelativeDateFormatting) = (style, time, true)
         format.formattingContext = .middleOfSentence   // "today", not "Today"
-        return String(localized: "you, \(format.string(from: date))")
+        return format.string(from: date)
     }
 
     private static let hasTouchID: Bool = {
@@ -137,6 +169,11 @@ struct PasswordDetail: View {
         Task {
             if let password = await book.reveal(entry.login, in: store) { PasswordBook.copySecret(password) }
         }
+    }
+
+    private func askAgain() {
+        let login = entry.login
+        Task { await book.change(store) { try await $0.allow(login, false) } }
     }
 
     private func wear(_ tag: String, _ on: Bool) {

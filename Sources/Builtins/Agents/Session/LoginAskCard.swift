@@ -4,12 +4,14 @@ import DesignKit
 import KelpKit
 
 /// A card over the bottom of an agent's terminal while its row asks whether the agent may use the user's login on a
-/// site (`kelp browser open --shared`, `AgentSites.question`): the question, where the answer is kept, Deny and Allow.
+/// site (`kelp browser open --shared`, `AgentSites.question`) or a saved password of theirs (`kelp browser login`,
+/// `PasswordAsk.question`): the question, where the answer is kept, Deny and Allow.
 /// The row only says the question; this is where it is answered, as a database change is (`DatabaseAskCard`).
 @MainActor
 final class LoginAskCard: NSView {
     private let app: AppModel, session: String
-    private let title = NSTextField(wrappingLabelWithString: "")
+    private let title = NSTextField(wrappingLabelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
+    private let allow = NSButton()
 
     init(app: AppModel, session: String) {
         self.app = app
@@ -21,15 +23,11 @@ final class LoginAskCard: NSView {
         title.font = .ui(TextSize.body, weight: .semibold)
         title.maximumNumberOfLines = 2
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let detail = NSTextField(
-            wrappingLabelWithString: String(
-                localized:
-                    "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."))
         detail.font = .ui(TextSize.row)
         detail.textColor = .secondaryLabelColor
         detail.maximumNumberOfLines = 3
         let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denied))
-        let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowed))
+        (allow.target, allow.action) = (self, #selector(allowed))
         for button in [deny, allow] { button.bezelStyle = .push }   // neither takes Return: the terminal does
         let head = NSStackView(views: [mark, title])
         head.spacing = Metrics.gap
@@ -53,12 +51,20 @@ final class LoginAskCard: NSView {
 
     /// Comes in while the row asks for the user's login, and goes the way a row does once it is answered.
     func show(_ question: String) {
-        guard AgentSites.asksLogin(question) else {
+        let password = PasswordAsk.asks(question)
+        guard password || AgentSites.asksLogin(question) else {
             if !isHidden, let superview { leaveGhost(in: superview) }
             isHidden = true
             return
         }
         title.stringValue = question
+        allow.title = password ? String(localized: "Always Allow") : String(localized: "Allow")
+        detail.stringValue =
+            password
+            ? String(localized: "They never see the password. The Passwords tab keeps your answer.")
+            : String(
+                localized: "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
+            )
         guard isHidden else { return }
         isHidden = false
         comeIn()
@@ -69,8 +75,9 @@ final class LoginAskCard: NSView {
     /// The answer names the login question's run, so it answers that question alone. A row whose words only look
     /// like it (a shell command's permission, worded by the agent) shows the card, but its buttons answer nothing.
     private func answer(_ action: String) {
-        let question = app.session(session)?.summary
-        guard let site = question.flatMap(AgentSites.asked) else { return }
-        Notifications.answer(app, session, action, question: question, run: AgentSites.run(site))
+        guard let question = app.session(session)?.summary else { return }
+        let run = PasswordAsk.asks(question) ? PasswordAsk.run(question) : AgentSites.asked(question).map(AgentSites.run)
+        guard let run else { return }
+        Notifications.answer(app, session, action, question: question, run: run)
     }
 }

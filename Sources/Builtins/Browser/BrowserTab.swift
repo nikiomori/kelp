@@ -108,6 +108,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var usedSavedPassword = false
     /// The login fields the user clicks in the page, and what they sign in with (PageLogins.swift).
     @ObservationIgnored private(set) lazy var logins = PageLogins(self)
+    /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
+    @ObservationIgnored var signInCover: NSView?
     /// The downloads under way (BrowserDownloads.swift), with each download's destination, source and page.
     @ObservationIgnored var downloading: [ObjectIdentifier: (to: URL, source: URL?, page: URL?)] = [:]
     /// When WebKit last decided a navigation is a download with no destination yet. An action's answer waits for the
@@ -317,9 +319,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         ]
     }
 
-    private func showButtons() {
-        back.isEnabled = web.canGoBack
-        forward.isEnabled = web.canGoForward
+    func showButtons() {
+        back.isEnabled = web.canGoBack && signInCover == nil
+        forward.isEnabled = web.canGoForward && signInCover == nil
         reload.image = .symbol(web.isLoading ? "xmark" : "arrow.clockwise")
         reload.toolTip = web.isLoading ? String(localized: "Stop Loading") : String(localized: "Reload (⌘R)")
         showProgress()
@@ -352,6 +354,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
 
     /// Reloads the page, or on the error page tries the failed address again (a dev server may have started since).
     func reloadPage(fromOrigin: Bool = false) {
+        guard signInCover == nil else { return }
         if let failed {
             web.load(URLRequest(url: failed))
         } else if fromOrigin {

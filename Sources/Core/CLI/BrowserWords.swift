@@ -13,6 +13,7 @@ public enum BrowserWords {
                 | screenshot [file] | record [file.mp4|file.gif] | record stop
                 | wait [--text t] [--selector css] [--timeout 10] | console [--clear] | network [--clear] | info
                 | ask <what the user should do on the page>
+                | login [account] | signup --user <name> --for <what the account is for>
                 [--json] · no action: one a line from stdin (kelp browser <<'EOF' … EOF)
         """
 
@@ -107,6 +108,14 @@ public enum BrowserWords {
             params["size"] = .string(size)
         case .set:
             params = try conditions(&words)
+        case .login:
+            if !words.isEmpty { params["account"] = .string(words.joined(separator: " ")) }
+        case .signup:
+            guard let user = words.take(after: "--user"), let purpose = words.take(after: "--for"), !user.isEmpty,
+                !purpose.isEmpty
+            else { throw Wrong("browser signup --user <name> --for <what the account is for>") }
+            params["user"] = .string(user)
+            params["for"] = .string(purpose)
         case .info, .back, .reload, .ask: break
         }
         if case .eval = action, params["js"]?.string?.isEmpty != false {
@@ -165,6 +174,17 @@ public enum BrowserWords {
                 default: "no answer yet: the page stays the user's (kelp browser ask again waits more)"
                 }
             lines = [said, page]
+        case .login, .signup:
+            let site = fields["site"]?.string ?? ""
+            if let accounts = fields["accounts"]?.array {
+                let rows = accounts.enumerated().map { at, account in
+                    let purpose = account["for"]?.string.map { " (\($0))" } ?? ""
+                    return "\(at + 1) \(account["user"]?.string ?? "")\(purpose)"
+                }
+                return (rows.isEmpty ? ["no accounts for \(site)"] : ["accounts for \(site):"] + rows)
+                    .joined(separator: "\n")
+            }
+            lines = (action == .signup ? ["password made and saved for \(site)"] : []) + ["signed in → \(page)"]
         case .open, .reload, .back, .info, .viewport, .wait:
             let found = action == .wait ? "shown · " : ""
             lines = [found + page + (fields["viewport"]?.string.map { " · viewport \($0)" } ?? "")]

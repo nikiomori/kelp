@@ -27,6 +27,7 @@ enum LoginFormsJS {
         const editable = e => {
           if (e.matches(':disabled, [readonly]') ||
               e.closest('[hidden], [inert], [aria-hidden="true" i]') || !shown(e)) return false;
+          if (window.__kelpAnywhere) return true;   // nobody clicks there: below the fold or under a cookie notice too
           const box = e.getBoundingClientRect();
           const left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
           const top = Math.max(0, box.top), bottom = Math.min(innerHeight, box.bottom);
@@ -98,6 +99,17 @@ enum LoginFormsJS {
             return null;
           return {fresh, user: all.find(e => account(e) && shown(e))};
         };
+        // The page's one sign-up form, as `freshForm` gives it.
+        const signUpForm = () => {
+          const found = [...document.forms].map(form => inputs(form).map(freshForm).find(f => f)).filter(f => f);
+          const form = found.length === 1 ? found[0] : null;
+          return form?.fresh.some(f => f.maxLength >= 0 && f.maxLength < \#(BrowserPasswords.strongLength)) ? null : form;
+        };
+        // What else a form asks for, and what names a field there when the page opens afresh.
+        const others = form => [...form.elements].filter(e => e.matches('input, select, textarea') &&
+          !/^(password|hidden|submit|button|image|reset|file)$/.test(e.type));
+        const keyOf = e => [e.type, e.name || e.id || [...e.form.elements].indexOf(e),
+          e.type === 'radio' ? e.value : ''].join('/');
         const tell = fields => {
           for (const field of fields) {
             field.dispatchEvent(new Event('input', {bubbles: true, composed: true}));

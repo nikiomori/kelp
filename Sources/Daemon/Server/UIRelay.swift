@@ -108,11 +108,20 @@ extension UIBrowser: AsyncHandled {
     var fence: Fence { Fence(inWorkspace: worktreeId ?? "") }
     func handle(_ relay: BrowserRelay, conn: Int) async throws -> JSONValue {
         let asker = relay.asks.clients.connection(conn)?.peerPID
-        return try await forward(relay, driver: relay.driver(conn, words: Self.words(action, args)), asker: asker)
+        let driver = try relay.driver(conn, words: Self.words(action, args))
+        guard action == .login || action == .signup else {
+            return try await forward(relay, driver: driver, asker: asker)
+        }
+        try relay.mayUsePasswords(driver)
+        let answer = try await forward(relay, driver: driver)
+        guard action == .login, let ask = answer["ask"] else { return answer }
+        try await relay.askForPassword(ask, driver: driver, asker: asker)
+        return try await forward(relay, driver: driver, allowed: ask)
     }
 
     fileprivate func forward(
-        _ relay: BrowserRelay, driver: BrowserRelay.Driver, asking: String? = nil, asker: pid_t? = nil
+        _ relay: BrowserRelay, driver: BrowserRelay.Driver, asking: String? = nil, asker: pid_t? = nil,
+        allowed: JSONValue? = nil
     ) async throws -> JSONValue {
         let ui = relay.ui
         ui.browserUsed(in: worktreeId)   // an agent wants pages here, whether or not the app is there to show one
@@ -127,6 +136,7 @@ extension UIBrowser: AsyncHandled {
         fields["subagent"] = driver.subagent.map(JSONValue.string)
         fields["askingSession"] = asking.map(JSONValue.string)
         fields["yourLogin"] = nil
+        fields["allowed"] = allowed
         if action == .open { fields["yourLogin"] = try await relay.login(fields, driver: driver, asker: asker) }
         var call = self
         call.args = .object(fields)

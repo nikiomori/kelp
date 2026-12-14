@@ -26,7 +26,7 @@ extension BrowserTab {
     }
 
     private func userActed(_ event: NSEvent) {
-        guard drive != nil, let window = web.window, event.window === window else { return }
+        guard drive != nil, signInCover == nil, let window = web.window, event.window === window else { return }
         let inPage =
             event.type == .keyDown
             ? !event.modifierFlags.contains(.command)
