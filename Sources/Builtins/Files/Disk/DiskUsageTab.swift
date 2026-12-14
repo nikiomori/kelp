@@ -18,7 +18,7 @@ func diskUsageTab(uri: String, app: AppModel, sizes: DiskSizes) -> KelpKit.TabCo
 }
 
 struct DiskUsageView: View {
-    private static let listWidth: CGFloat = 340   // the list beside the map
+    private static let listWidth: CGFloat = 390   // the list beside the map, with room for whose a build in /tmp is
     let app: AppModel, repoId: String, sizes: DiskSizes
     @State private var chosen: Set<String> = []
     @State private var removing = false
@@ -246,6 +246,7 @@ struct DiskRow: View {
                 Text(name).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 Text(DiskNames.detail(item)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             }
+            .help([name, DiskNames.detail(item)].joined(separator: "\n"))   // a long name or chat title is cut
             Spacer(minLength: Metrics.gap)
             Text(size).font(.ui(TextSize.row)).monospacedDigit()
             Button {
