@@ -47,7 +47,8 @@ jobs:
     permissions: { contents: read }
     steps: &steps
       - uses: actions/checkout@v7
-      - run: sudo xcode-select -s /Applications/Xcode_$XCODE.app
+      # Spotlight would index the build folder the cache unpacks while the build runs: a fifth of a core.
+      - run: sudo xcode-select -s /Applications/Xcode_$XCODE.app && sudo mdutil -a -i off > /dev/null
       # SwiftPM keys its manifest cache by the whole environment, and a runner's differs in every step (GITHUB_SHA, the
       # step's own files): every `swift` compiled each package's manifest again, 12 s on three cores. This one is the same,
       # so a variable a build needs is named here: nothing else of the workflow's reaches it.
@@ -93,7 +94,6 @@ jobs:
         name: Build
         run: |
           start=$SECONDS
-          (for i in $(seq 1 30); do echo "PROBE $i $(ps -Ao pcpu=,etime=,args= -r | head -4 | cut -c1-170 | tr '\n' '~')"; sleep 2; done) &   # TEMPORARY
           ${{ matrix.build }}
           echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
       # KELP_TEST_SLOW: the tests' waits and limits that many times as long as on a Mac of one's own.

@@ -10,7 +10,11 @@ status=$?
 started=$(grep -cE '^[^ ]+ Test run started\.' "$log")
 ended=$(grep -cE '^[^ ]+ Test run with [0-9]+ tests? ' "$log")
 rm -f "$log"
-if [ "$started" != "$ended" ]; then
+if [ "$started" = 0 ]; then
+    # A bundle that didn't load, or a test helper that left before its first line.
+    echo "::error::no test run started"
+    [ "$status" = 0 ] && status=1
+elif [ "$started" != "$ended" ]; then
     echo "::error::$((started - ended)) of $started test runs ended before their summary:" \
         "the tests after that point didn't run"
     [ "$status" = 0 ] && status=1

@@ -60,6 +60,7 @@ func withinPrintsWhereAHungProcessStood(name: String, sampled: Bool) throws {
         ),
         (["◇ Test run started.", "✘ Test run with 1 test in 0 suites failed after 0.1 seconds."], 1, 1),
         (["◇ Test run started."], 3, 3),
+        ([], 0, 1),   // nothing ran
         (
             [   // a test's own argument quotes the line
                 "◇ Test run started.", "◇ Test case passing 1 argument line → \"◇ Test run started.\" started.",
