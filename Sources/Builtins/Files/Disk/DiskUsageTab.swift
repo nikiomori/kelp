@@ -18,7 +18,7 @@ func diskUsageTab(uri: String, app: AppModel, sizes: DiskSizes) -> KelpKit.TabCo
 }
 
 struct DiskUsageView: View {
-    private static let listWidth: CGFloat = 390   // the list beside the map, with room for whose a build in /tmp is
+    private static let listWidth: CGFloat = 400   // the list beside the map, with room for whose a build in /tmp is
     let app: AppModel, repoId: String, sizes: DiskSizes
     @State private var chosen: Set<String> = []
     @State private var removing = false
