@@ -245,12 +245,14 @@ extension AppOfItsOwn {
         #expect(list.rect(ofRow: 0).height > list.rect(ofRow: 3).height && links(3).isEmpty && links(2).isEmpty)
         let link = try #require(links(0).first)
         let pointer = place(link)
+        var lit: [Int] = []
+        vc.light = { lit.append(list.row(for: $0)) }
         #expect(link.title == "started from c40")
         link.onClick?()
         #expect(
             try await waitFor { shows(40) && !shows(0) && links(40).first.map { abs(place($0) - pointer) < 2 } == true }
         )
-        #expect(try await waitFor { (list.rowView(atRow: 40, makeIfNecessary: false) as? ListRowView)?.lit == true })
+        #expect(try await waitFor { lit == [40] })
         // Two lines come here: the one just left is named and offered first.
         #expect(links(40).map(\.title) == ["leads up to c0", "+1"])
         let line = try #require(vc.endLines[hashes[40]]?.first)
