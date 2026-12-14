@@ -84,3 +84,61 @@ func theFootsBarFillsItsWidth(parts: [(RepoDiskUsage.What, Int)], width: CGFloat
     if drawn.allSatisfy({ $0.width > DiskBar.gap }) { #expect(abs(filled - width) < 0.001) }
     #expect(filled >= width - 0.001)
 }
+
+private func part(
+    _ what: RepoDiskUsage.What, _ path: String, days: Double = 30, inUse: Bool = false, owner: String? = nil,
+    orphan: Bool? = nil, removable: Bool = true, mb: Int = 1
+) -> RepoDiskUsage.Item {
+    var item = RepoDiskUsage.Item(path: path, bytes: mb << 20, what: what, removable: removable)
+    (item.changed, item.inUse) = (Date(timeIntervalSinceNow: -days * 86400), inUse)
+    (item.owner, item.orphan) = (owner, orphan)
+    return item
+}
+
+/// A part outside the project says where it is and whose: a build its whole path and the worktree it was made for, a
+/// scratch folder its chat rather than the number Claude Code gave it.
+@Test(
+    arguments: [
+        (
+            part(.build, "/private/tmp/kb/D", owner: "/p/.claude/worktrees/card", orphan: true), "/tmp/kb/D",
+            "A build for card, a worktree that’s gone"
+        ),
+        (part(.build, "/private/tmp/kb/D", owner: "/p", orphan: false), "/tmp/kb/D", "A build for p"),
+        (part(.build, "/private/tmp/kb/D", inUse: true, owner: "/p"), "/tmp/kb/D", "A build in use"),
+        (part(.build, "/p/.build"), ".build", "The next build makes it again"),
+        (part(.scratch, "/private/tmp/c/s/1", owner: "Fix it"), "Scratch: Fix it", nil),
+        (part(.scratch, "/private/tmp/c/s/1", removable: false), "Scratch: 1", "A worktree is inside it")
+    ] as [(RepoDiskUsage.Item, String, String?)])
+func partsOutsideTheProjectSayWhoseTheyAre(item: RepoDiskUsage.Item, name: String, detail: String?) {
+    #expect(DiskNames.name(item, root: "/p") == name)
+    if let detail { #expect(DiskNames.detail(item) == detail) }
+}
+
+/// A chat's scratch folder is the user's to judge for a week and trash after it. A build in use stays in its group and
+/// isn't cleaned.
+@MainActor
+@Test(
+    arguments: [
+        (part(.scratch, "/s", days: 6), DiskGroup.check, false), (part(.scratch, "/s", days: 8), .rebuilds, true),
+        (part(.scratch, "/s", days: 8, inUse: true), .rebuilds, false),
+        (part(.scratch, "/s", days: 8, removable: false), .check, false),
+        (part(.build, "/b", days: 0, inUse: true), .rebuilds, false), (part(.build, "/b"), .rebuilds, true),
+        (part(.ignored, "/i"), .check, false), (part(.worktree, "/w"), .check, false),
+        (part(.chats, "/c"), .leftAlone, false)
+    ] as [(RepoDiskUsage.Item, DiskGroup, Bool)])
+func onlyTrashIsCleaned(item: RepoDiskUsage.Item, group: DiskGroup, cleans: Bool) {
+    #expect(DiskGroup(item) == group && item.cleans() == cleans && [item].toClean.isEmpty == !cleans)
+    #expect(DiskList.cleans([item], host: nil) == cleans)
+    #expect(!DiskList.cleans([item, part(.ignored, "/dist")], host: nil))   // one to judge: all go to the Trash
+    #expect(!DiskList.cleans([item], host: "box") && !DiskList.cleans([], host: nil))
+}
+
+/// What a clean says: the space the builds freed, what only went to the Trash, and the builds that stayed.
+@Test func aCleanSaysWhatItFreed() {
+    let size = DiskNames.size(3 << 20), build = part(.build, "/b", mb: 3), scratch = part(.scratch, "/s", mb: 3)
+    #expect(DiskNames.cleaned([build], inUse: 0) == "Freed \(size).")
+    #expect(DiskNames.cleaned([build], inUse: 1) == "Freed \(size). 1 build in use stayed.")
+    #expect(DiskNames.cleaned([build], inUse: 4) == "Freed \(size). 4 builds in use stayed.")
+    #expect(DiskNames.cleaned([build, scratch], inUse: 0).hasPrefix("Freed \(size). Moved Scratch: s to the Trash"))
+    #expect(DiskNames.clean(count: 1) == "Clean 1 Item" && DiskNames.clean(count: 12) == "Clean 12 Items")
+}

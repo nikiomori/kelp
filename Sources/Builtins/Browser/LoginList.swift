@@ -10,10 +10,12 @@ final class LoginChoices {
     enum Row: Hashable {
         case account(BrowserPasswords.Entry), strong(String), all
     }
-    let rows: [Row]
+    /// Another site's frame that the field is in, and the page around it.
+    struct Frame: Equatable { let site: String, page: String }
+    let rows: [Row], frame: Frame?
     var chosen = 0
 
-    init(_ rows: [Row]) { self.rows = rows + [.all] }
+    init(_ rows: [Row], in frame: Frame? = nil) { (self.rows, self.frame) = (rows + [.all], frame) }
     func move(by offset: Int) { chosen = (chosen + offset + rows.count) % rows.count }
 }
 
@@ -23,14 +25,17 @@ final class LoginChoices {
 final class LoginList {
     let choices: LoginChoices
     private let onPick: (LoginChoices.Row) -> Void
-    private var card: NSPopover?
+    private(set) var card: NSPopover?
     private var keys: Any?
     private var shown = Date.distantPast
     /// A click this soon was meant for what the list came over: a page could bait a double-click there.
     static let tooSoon: TimeInterval = 0.4
 
-    init(_ rows: [LoginChoices.Row], onPick: @escaping (LoginChoices.Row) -> Void) {
-        choices = LoginChoices(rows)
+    init(
+        _ rows: [LoginChoices.Row], in frame: LoginChoices.Frame? = nil,
+        onPick: @escaping (LoginChoices.Row) -> Void
+    ) {
+        choices = LoginChoices(rows, in: frame)
         self.onPick = onPick
     }
     isolated deinit { close() }
@@ -90,8 +95,9 @@ struct LoginListView: View {
 
     var body: some View {
         VStack(spacing: Metrics.lineGap) {
+            if let frame = choices.frame { whose(frame) }
             ForEach(Array(choices.rows.enumerated()), id: \.element) { index, row in
-                if row == .all { Divider().padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapTight) }
+                if row == .all { rule }
                 Button {
                     onClick(row)
                 } label: {
@@ -103,6 +109,28 @@ struct LoginListView: View {
             }
         }
         .padding(Metrics.rowPlateInset)
+    }
+
+    private var rule: some View {
+        Divider().padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapTight)
+    }
+
+    /// Whose passwords these are, as the address bar names the page around the frame.
+    @ViewBuilder private func whose(_ frame: LoginChoices.Frame) -> some View {
+        HStack(spacing: Metrics.gapWide) {
+            Image(systemName: "lock").foregroundStyle(.secondary).frame(width: Metrics.control)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                Text(verbatim: frame.site).font(.ui(TextSize.row, weight: .medium))
+                Text("A sign-in inside \(frame.page)").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).truncationMode(.head)   // the end of a site's name says whose it is
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Metrics.gapWide)
+        .frame(minHeight: TextSize.of(Metrics.rowTwoLine))
+        .accessibilityElement(children: .combine)
+        rule
     }
 
     private func line(_ row: LoginChoices.Row, on: Bool) -> some View {

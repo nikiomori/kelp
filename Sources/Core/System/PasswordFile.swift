@@ -30,6 +30,13 @@ package struct PasswordFile: Sendable {
         }
     }
 
+    /// Bitwarden's columns, which Chrome, Firefox and Kelp read too.
+    /// Limit: Apple Passwords wants other names for them.
+    fileprivate static let columns = [
+        "folder", "favorite", "type", "name", "notes", "fields", "reprompt", "login_uri", "login_username",
+        "login_password", "login_totp"
+    ]
+
     private struct Item {
         var sites: [String], name: String, password: String, tags: [String], code: String, note: String
     }
@@ -99,5 +106,21 @@ package struct PasswordFile: Sendable {
                 rows.append(Row(login: login, password: item.password, tags: item.tags))
             }
         }
+    }
+}
+
+extension BrowserPasswords {
+    /// Everything saved as the text of a file another manager reads, the hidden ones too: site, username, password and
+    /// tags.
+    package func exported() throws -> String {
+        try DataRows.write(
+            [PasswordFile.columns]
+                + saved().map { login, password, tags in
+                    let site = login.origin.dropFirst("https://".count)
+                    return [
+                        tags.joined(separator: ","), "", "login", String(site), "", "", "0", login.origin,
+                        login.username, password, ""
+                    ]
+                })
     }
 }

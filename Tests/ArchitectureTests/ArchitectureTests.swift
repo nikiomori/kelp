@@ -383,6 +383,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
+        "Builtins/Browser/PageLogins.swift": (
+            1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
+        ),
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
         ),
@@ -600,6 +603,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PasswordImport.swift": (
             2,
             "another manager's exported passwords, a file the user picked, read and deleted: the daemon never sees one"
+        ),
+        "Builtins/Browser/PasswordExport.swift": (
+            1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),

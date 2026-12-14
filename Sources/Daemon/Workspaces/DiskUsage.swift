@@ -9,12 +9,17 @@ import GitKit
 struct DiskUsage: Sendable {
     typealias Item = RepoDiskUsage.Item
     let workspaces: Workspaces
+    /// Where things made for a project are kept outside it. Tests give folders of their own.
+    var temp = "/private/tmp", chats = ClaudeHistory.defaultRoot, derived = derivedData
 
     /// Folders that a build or a package manager makes again, so removing what's in them costs only time.
     static let buildNames: Set<String> = [
         ".build", "node_modules", "DerivedData", ".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache", ".angular",
         "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".gradle", ".dart_tool", "Pods"
     ]
+    /// The machine whose disk the project is on, or nil when it is on this Mac.
+    func host(of repo: Repo) -> RemoteHost? { workspaces.remotes.of(repo.path) }
+
     /// Parts smaller than this, such as a stray .DS_Store, aren't listed. Their bytes still count in the files.
     static let smallest = 1 << 20
     static let derivedData = FileManager.default.homeDirectoryForCurrentUser
@@ -74,10 +79,11 @@ struct DiskUsage: Sendable {
     }
 
     /// Measures a project on this Mac. `root` is the project's folder as git prints it, with links resolved, and
-    /// `worktrees` lists its other worktrees with their sizes (`repo.worktreeSizes`).
+    /// `worktrees` lists its other worktrees with their sizes (`repo.worktreeSizes`). `open` lists the files programs
+    /// have open, and when it is nil, as they couldn't be listed, every build and scratch folder counts as in use.
     static func measure(
         root: String, worktrees: [RepoWorktreeSizes.Item], remotes: Remotes, chats: URL = ClaudeHistory.defaultRoot,
-        derived: URL = derivedData
+        derived: URL = derivedData, temp: String = "/private/tmp", open: [String]? = []
     ) throws -> [Item] {
         var gathered = Gathered(root: root, worktrees: worktrees)
         let listed = try ProjectFiles.ignored(root, remotes: remotes).map(trimmed)
@@ -88,13 +94,51 @@ struct DiskUsage: Sendable {
         }
         let roots = [root] + worktrees.map(\.path), xcode = builtFor(roots, in: derived)
         let talks = roots.map { chats.appendingPathComponent(claudeName($0)).path }.filter(exists)
+        let outside = outsideBuilds(root: root, checkouts: roots, in: temp)
+        let scratch = scratch(root: root, checkouts: roots, chats: chats, in: temp)
         gathered.sizes = try du(
-            gathered.ignored.map { root + "/" + $0.rel } + gathered.builds.map(\.path) + xcode + talks)
+            gathered.ignored.map { root + "/" + $0.rel } + gathered.builds.map(\.path) + xcode + talks
+                + outside.flatMap(\.entries) + scratch.map(\.path))
         gathered.total = try du([root])[root] ?? 0
         gathered.extra =
             xcode.map { Item(path: $0, bytes: gathered.sizes[$0] ?? 0, what: .build, removable: true) }
             + talks.map { Item(path: $0, bytes: gathered.sizes[$0] ?? 0, what: .chats, removable: false) }
-        return parts(gathered)
+            + outside.map { build in
+                var item = Item(
+                    path: build.path, bytes: build.entries.reduce(0) { $0 + (gathered.sizes[$1] ?? 0) }, what: .build,
+                    removable: true)
+                (item.owner, item.orphan) = (build.checkout, build.orphan)
+                return item
+            }
+            + scratch.map { folder in
+                // A worktree in it is listed as its own, and keeps the folder from going.
+                let inside = worktrees.filter { $0.path.hasPrefix(folder.path + "/") }
+                let bytes = (gathered.sizes[folder.path] ?? 0) - inside.reduce(0) { $0 + $1.bytes }
+                return Item(path: folder.path, bytes: max(0, bytes), what: .scratch, removable: inside.isEmpty)
+            }
+        var worked: [String: Date?] = [:]
+        return parts(gathered).map { item in
+            var item = item
+            switch item.what {
+            case .build:
+                let entries = outside.first { $0.path == item.path }?.entries ?? [item.path]
+                item.changed = lastChange(of: entries)
+                let rests = item.changed.map { Date().timeIntervalSince($0) >= Item.restsAfter } ?? true
+                item.inUse = !rests || open.map { isOpen(entries, $0) } ?? true
+                // Using a build may change nothing in it (node_modules), so work in its checkout counts as well.
+                let checkout = item.owner ?? item.worktree ?? (item.path.hasPrefix(root + "/") ? root : "")
+                let at = worked[checkout] ?? lastWork(in: checkout, remotes: remotes)
+                worked[checkout] = .some(at)
+                item.changed = [item.changed, at].compactMap { $0 }.max()
+            case .scratch:
+                item.changed = lastChange(anywhereIn: item.path)
+                let folder = scratch.first { $0.path == item.path }
+                item.inUse = folder.map { isWorking($0) } == true || open.map { isOpen([item.path], $0) } ?? true
+                item.owner = folder?.title
+            case .ignored, .worktree, .chats, .files: break
+            }
+            return item
+        }
     }
 
     /// Keeps the listed paths that git ignores itself, or whose contents git doesn't also list. For example, git lists
@@ -170,34 +214,47 @@ struct DiskUsage: Sendable {
 
 extension DiskUsage {
     func measure(_ repo: Repo) throws -> [Item] {
-        if let remote = workspaces.remotes.of(repo.path) { return try measure(repo, on: remote) }
+        if let remote = host(of: repo) { return try measure(repo, on: remote) }
         // The worktrees are swept now, rather than taken as a hover card found them a moment ago, because Measure
         // Again calls this, and so does the tab after it moved something.
         // Limit: the tab's first measure sweeps again too, because the method doesn't say which kind of measure it is.
         return try Self.measure(
             root: Self.real(repo.path), worktrees: RepoWorktreeSizes.sizes(of: repo, workspaces, again: true),
-            remotes: workspaces.remotes)
+            remotes: workspaces.remotes, chats: chats, derived: derived, temp: temp,
+            open: Log.store.attempt("listing the open files") { try Self.openFiles() })
     }
 
     /// Moves the given paths away. Worktrees are removed the way `removeWorktrees` removes them. Anything else goes to
     /// the Trash only if it is in the project's folder or a worktree, git ignores it and tracks nothing in it, and it
-    /// neither is a worktree nor contains one; or if it is DerivedData that Xcode keeps for the project. A remote
-    /// project's paths are moved aside on its host (`trash(_:of:on:)`).
-    func trash(_ paths: [String], of repo: Repo, derived: URL = derivedData) throws -> RepoRemoveWorktrees.Result {
-        if let remote = workspaces.remotes.of(repo.path) { return try trash(paths, of: repo, on: remote) }
-        let remotes = workspaces.remotes, root = Self.real(repo.path)
-        let linked = try Git.linkedWorktrees(repo.path, remotes: remotes).map(\.path)
-        let roots = [root] + linked, xcode = Set(Self.builtFor(roots, in: derived))
+    /// neither is a worktree nor contains one; or if it is DerivedData that Xcode keeps for the project, a build made
+    /// for it in /tmp, or a chat's scratch folder with no work in it. A remote project's paths are moved aside on its
+    /// host (`trash(_:of:on:)`).
+    func trash(_ paths: [String], of repo: Repo) throws -> RepoRemoveWorktrees.Result {
+        if let remote = host(of: repo) { return try trash(paths, of: repo, on: remote) }
+        let places = try Places(repo, self), roots = places.roots, linked = Array(roots.dropFirst())
         var out = try workspaces.removeWorktrees(paths.filter(linked.contains), of: repo)
         for path in paths where !linked.contains(path) {
             // The path with links and `..` resolved, so neither can take it out of the project.
             let real = Self.real(path)
             do {
-                if let why = xcode.contains(real) ? nil : try refusal(real, roots: roots) {
+                let outside = places.builds.first { $0.path == path }?.entries
+                let free = outside != nil || places.xcode.contains(real),
+                    scratch = places.scratch.contains { $0.path == path }
+                if let why = scratch
+                    ? Self.work(in: path, remotes: workspaces.remotes)
+                    : free ? nil : try refusal(real, roots: roots)
+                {
                     out.kept[path] = why
                     continue
                 }
-                try Trash.move(URL(fileURLWithPath: real))
+                if let outside {
+                    // The build's parts go as one folder under its name, not as a dozen loose ones.
+                    let folder = try setAside(outside, as: (path as NSString).lastPathComponent)
+                    defer { rmdir(folder.deletingLastPathComponent().path) }
+                    try Trash.move(folder)
+                } else {
+                    try Trash.move(URL(fileURLWithPath: real))
+                }
                 out.removed.append(path)
             } catch { out.kept[path] = (error as? GitError)?.message ?? error.localizedDescription }
         }
@@ -205,7 +262,7 @@ extension DiskUsage {
     }
 
     /// Why `path` isn't Kelp's to move to the Trash, or nil when it is.
-    private func refusal(_ path: String, roots: [String]) throws -> String? {
+    func refusal(_ path: String, roots: [String]) throws -> String? {
         guard let base = roots.filter({ path.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }),
             Self.exists(path)
         else { return "Not part of the project." }

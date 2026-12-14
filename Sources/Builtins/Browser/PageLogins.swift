@@ -14,7 +14,11 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     private weak var tab: BrowserTab?
     private(set) var list: LoginList?
     /// What was sent and the site hasn't taken yet.
-    private(set) var sent: Typed?
+    private(set) var sent: Typed? { didSet { leaving?.cancel() } }
+    /// Whether it was sent in a frame, and the wait for what comes in its place once its document went.
+    private var sentInFrame = false, leaving: Task<Void, any Error>?
+    /// How long a frame that went may take to ask again. Tests shorten it.
+    static var patience: Duration = .seconds(3)
     /// The username last typed on a site, for one that asks for the password on its next page.
     private var named: (origin: String, name: String)?
     /// The strong password put in the page's form, and the login it is saved under once that has a name.
@@ -36,32 +40,42 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         content.add(WeakHandler(self), contentWorld: BrowserTab.world, name: LoginFormsJS.handler)
         content.addUserScript(
             WKUserScript(
-                source: LoginFormsJS.watch, injectionTime: .atDocumentStart, forMainFrameOnly: true,
+                source: LoginFormsJS.watch, injectionTime: .atDocumentStart, forMainFrameOnly: false,
                 in: BrowserTab.world))
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let said = message.body as? [String: Any] else { return }
-        heard(said)
+        guard let said = message.body as? [String: Any], let origin = Self.origin(message.frameInfo) else { return }
+        heard(said, from: origin, in: message.frameInfo.isMainFrame ? nil : message.frameInfo)
     }
 
-    func heard(_ said: [String: Any]) {
-        guard let tab, tab.isPersonal,
-            let origin = BrowserPasswords.origin((said["origin"] as? String).flatMap(URL.init(string:)))
-        else { return }
+    /// The site of a frame's document, as WebKit has it: nothing a page says counts. A sandboxed one has none.
+    static func origin(_ frame: WKFrameInfo) -> String? {
+        let site = frame.securityOrigin
+        let port = site.port == 0 ? "" : ":\(site.port)"
+        return BrowserPasswords.origin(URL(string: "\(site.protocol)://\(site.host)\(port)"))
+    }
+
+    func heard(_ said: [String: Any], from origin: String, in frame: WKFrameInfo? = nil) {
+        guard let tab, tab.isPersonal else { return }
         let name = (said["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if let kind = said["list"] as? String {
             if kind != "strong" { made = nil }   // they sign in with an account now
-            let side = { (key: String) in (said[key] as? Double ?? 0) * tab.web.pageZoom }
-            let field = NSRect(x: side("x"), y: side("y"), width: side("w"), height: side("h"))
-            Task { await showList(strong: kind == "strong", named: said["named"] as? Bool == true, under: field) }
+            guard let page = tab.passwordFillTarget, let field = place(said, in: frame, of: tab.web) else { return }
+            let target = BrowserTab.PasswordFillTarget(
+                origin: origin, store: page.store, frame: frame, page: page.origin)
+            let named = said["named"] as? Bool == true
+            Task { await showList(strong: kind == "strong", named: named, under: field, at: target) }
         } else if said["close"] != nil {
             closeList()
         } else if said["sent"] != nil, let password = said["password"] as? String {
             sent = Typed(
                 origin: origin, name: name ?? (named?.origin == origin ? named?.name : nil), password: password,
                 current: said["current"] as? String)
+            sentInFrame = frame != nil
             if let sent, sent.password == made?.password { Task { await keepMade(sent.name, at: origin) } }
+        } else if said["came"] != nil || said["left"] != nil {
+            if sentInFrame, sent?.origin == origin { frameMoved(said) }
         } else if said["taken"] != nil {
             Task { await ask() }
         } else if said["refused"] != nil {
@@ -69,6 +83,35 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         } else if let name {
             named = (origin, name)
             if said["here"] as? Bool == true { Task { await keepMade(name, at: origin) } }
+        }
+    }
+
+    /// Where a field is in the web view. A frame can't tell where it stands in the page, but the click in it says where
+    /// it was on the screen too.
+    private func place(_ said: [String: Any], in frame: WKFrameInfo?, of web: WKWebView) -> NSRect? {
+        let number = { (key: String) in said[key] as? Double ?? 0 }, side = { number($0) * web.pageZoom }
+        let field = NSRect(x: side("x"), y: side("y"), width: side("w"), height: side("h"))
+        guard frame != nil else { return field }
+        // The page counts down from the top of the first screen, AppKit up from its bottom.
+        guard let window = web.window, let top = NSScreen.screens.first?.frame.maxY else { return nil }
+        let click = window.convertPoint(fromScreen: NSPoint(x: number("screenX"), y: top - number("screenY")))
+        let point = web.convert(click, from: nil)
+        return field.offsetBy(dx: point.x - side("atX"), dy: point.y - side("atY"))
+    }
+
+    /// The frame the password was sent in went to another document: the site took the password unless that one asks
+    /// again, or none of the site's comes.
+    private func frameMoved(_ said: [String: Any]) {
+        if said["left"] != nil {
+            leaving = Task { [weak self] in
+                try await Task.sleep(for: Self.patience)
+                guard let self, tab?.web.isLoading == false else { return }   // else the whole page goes: `arrived`
+                Task { await self.ask() }   // a task of its own: asking ends this one
+            }
+        } else if let leaving {
+            leaving.cancel()
+            guard let asks = said["asks"] as? Bool else { return }
+            if asks { refused() } else { Task { await ask() } }
         }
     }
 
@@ -89,9 +132,11 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     // MARK: the list under a field
 
     /// Shows the site's accounts under the field, or a strong password for a new one. With neither, nothing shows.
-    func showList(strong: Bool, named: Bool, under field: NSRect) async {
+    private func showList(
+        strong: Bool, named: Bool, under field: NSRect, at target: BrowserTab.PasswordFillTarget
+    ) async {
         closeList()
-        guard let tab, let target = tab.passwordFillTarget else { return }
+        guard let tab else { return }
         let turn = asked
         let entries: [BrowserPasswords.Entry]
         do {
@@ -104,15 +149,19 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
             return
         }
         // Without a username to save it under, a made password would be lost.
-        guard turn == asked, tab.passwordFillTarget == target, tab.view.window != nil,
+        guard turn == asked, tab.holds(target), tab.view.window != nil,
             strong ? named || entries.count == 1 : !entries.isEmpty
         else { return }
         let rows: [LoginChoices.Row] =
             strong ? [.strong(URL(string: target.origin)?.host ?? "")] : entries.map { .account($0) }
-        let list = LoginList(rows) { [weak self] row in self?.pick(row, at: target) }
+        let frame = target.around.map { LoginChoices.Frame(site: Self.name(target.origin), page: Self.name($0)) }
+        let list = LoginList(rows, in: frame) { [weak self] row in self?.pick(row, at: target) }
         self.list = list
         list.show(under: field, of: tab.web)
     }
+
+    /// A site as the user knows it, without "https://".
+    private static func name(_ origin: String) -> String { String(origin.dropFirst("https://".count)) }
 
     func closeList() {
         asked += 1
@@ -182,7 +231,9 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         closeCard()
         guard let tab, let page = tab.web.superview else { return }
         let book = tab.app.part { PasswordBook() }
-        let card = SavePasswordCard.floating(login, isNew: isNew) { [weak self] answer in
+        let elsewhere = BrowserPasswords.origin(tab.web.url) != login.origin
+        let site = elsewhere ? Self.name(login.origin) : nil
+        let card = SavePasswordCard.floating(login, on: site, isNew: isNew) { [weak self] answer in
             self?.closeCard()
             guard answer != .notNow else { return }
             Task {

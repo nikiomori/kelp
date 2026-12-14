@@ -1,8 +1,9 @@
 import Core
 
 /// The scripts that find a page's login forms. They run in Kelp's world, where the page can't see or change them, and
-/// look at the main document only.
-/// Limit: fields outside a `<form>`, and forms in a frame, aren't found.
+/// look at the document they run in only: the page's own, or that of a frame in it.
+/// Fields without a `<form>` count as one when they share a box with the button that sends them.
+/// Limit: forms in a shadow root aren't found, nor those in a frame without an address of its own (`srcdoc`).
 enum LoginFormsJS {
     static let handler = "kelpLogins"
 
@@ -15,6 +16,8 @@ enum LoginFormsJS {
             return url.protocol === 'https:' && url.origin === location.origin;
           } catch { return false; }
         };
+        // A frame's password is no safer than the pages around it.
+        const allSecure = () => [...location.ancestorOrigins].every(o => o.startsWith('https://'));
         const overrides = form => [...document.querySelectorAll('[formaction]')].filter(s => s.form === form);
         const sendsHere = form => sameSite(form.getAttribute('action')) &&
           overrides(form).every(s => sameSite(s.getAttribute('formaction')));
@@ -48,15 +51,58 @@ enum LoginFormsJS {
         const signup = text =>
           /sign[\s_-]*up|regist(?:er|ration)|create[\s_-]*(?:an?[\s_-]*)?account/i.test(text) ||
           /(?:new|confirm|repeat|reset|change)[\s_-]*(?:your[\s_-]*)?(?:pass|pwd)/i.test(text);
+        const secret = e => e.type === 'password' || !!window.__kelpSecrets?.has(e);
+        // Fields that stand in no <form>, as a page's own script may send them: the smallest box with the password, the
+        // button after it and the username before it. It answers like a form, with what of it shows.
+        const pressable = 'button, input[type=submit], input[type=button], input[type=image], [role=button]';
+        const aside = /show|hide|toggle|reveal|visib|forgot|lost|показ|скры|забыл/i;
+        const wordsOn = b => (b.textContent.trim() || b.value || b.getAttribute('aria-label') || '').trim();
+        const isAfter = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const boxes = window.__kelpBoxes ||= new WeakMap();
+        const boxOf = field => {
+          let least = null;
+          for (let box = field.parentElement; box; box = box.parentElement) {
+            const send = [...box.querySelectorAll(pressable)]
+              .find(b => !b.form && isAfter(field, b) && shown(b) && wordsOn(b) && !aside.test(wordsOn(b)));
+            if (!send) continue;
+            const found = {box, send};
+            if ([...box.querySelectorAll('input')].some(e => !e.form && isAfter(e, field) && account(e) && shown(e)))
+              return found;
+            least ||= found;
+          }
+          return least;
+        };
+        const looseForms = () => {
+          const fields = [...document.querySelectorAll('input')].filter(e => !e.form && shown(e));
+          const passwords = fields.filter(secret);
+          const seeds = passwords.length ? passwords : fields.filter(e => /\busername\b/i.test(e.autocomplete));
+          const found = new Set();
+          for (const {box, send} of seeds.map(boxOf).filter(b => b)) {
+            if (!boxes.has(box)) boxes.set(box, {
+              box, id: '', getAttribute: () => null, querySelectorAll: s => box.querySelectorAll(s),
+              get elements() {
+                return [...box.querySelectorAll('input, select, textarea, ' + pressable)]
+                  .filter(e => !e.form && (e === this.send || !e.matches(pressable) && shown(e)));
+              }
+            });
+            boxes.get(box).send = send;
+            found.add(boxes.get(box));
+          }
+          return [...found];
+        };
+        const allForms = () => [...document.forms, ...looseForms()];
+        const formOf = e => e.form || looseForms().find(f => f.elements.includes(e)) || null;
+        const sender = form => form.send || [...form.elements].find(e => e.type === 'submit');
         const inputs = form => [...form.elements].filter(e => e instanceof HTMLInputElement);
         // Whether the form, or the page when it is the only form there, speaks of a new account or password.
         const signsUp = (form, pw) => {
-          if (document.forms.length === 1 && (signup(document.title) ||
+          if (allForms().length === 1 && (signup(document.title) ||
               [...document.querySelectorAll('h1')].some(h => signup(h.textContent)))) return true;
           const signals = [location.pathname, form.getAttribute('action'), form.id, form.getAttribute('name'),
             form.getAttribute('aria-label'), ...hint(pw)];
           for (const e of form.elements) {
-            if (e.type === 'submit') signals.push(e.textContent, e.value, e.getAttribute('formaction'));
+            if (e.type === 'submit' || e === form.send)
+              signals.push(e.textContent, e.value, e.getAttribute('formaction'));
           }
           for (const e of form.querySelectorAll('legend,h1,h2,h3')) signals.push(e.textContent);
           return signals.some(s => signup(s || ''));
@@ -90,7 +136,7 @@ enum LoginFormsJS {
             !hinted(e, /\bnew|нов/i);
         };
         const freshForm = field => {
-          const form = field.form;
+          const form = formOf(field);
           if (!form || field.type !== 'password' || !sendsHere(form)) return null;
           const all = inputs(form), passwords = all.filter(e => e.type === 'password' && shown(e));
           const fresh = passwords.filter(e => !asksCurrent(e, passwords));
@@ -101,7 +147,7 @@ enum LoginFormsJS {
         };
         // The page's one sign-up form, as `freshForm` gives it.
         const signUpForm = () => {
-          const found = [...document.forms].map(form => inputs(form).map(freshForm).find(f => f)).filter(f => f);
+          const found = allForms().map(form => inputs(form).map(freshForm).find(f => f)).filter(f => f);
           const form = found.length === 1 ? found[0] : null;
           const short = f => f.maxLength >= 0 && f.maxLength < \#(BrowserPasswords.strongLength);
           return form?.fresh.some(short) ? null : form;
@@ -109,7 +155,7 @@ enum LoginFormsJS {
         // What else a form asks for, and what names a field there when the page opens afresh.
         const others = form => [...form.elements].filter(e => e.matches('input, select, textarea') &&
           !/^(password|hidden|submit|button|image|reset|file)$/.test(e.type));
-        const keyOf = e => [e.type, e.name || e.id || [...e.form.elements].indexOf(e),
+        const keyOf = e => [e.type, e.name || e.id || [...formOf(e).elements].indexOf(e),
           e.type === 'radio' ? e.value : ''].join('/');
         const tell = fields => {
           for (const field of fields) {
@@ -123,21 +169,23 @@ enum LoginFormsJS {
     /// Watches the user, not the page: which login field they click, what they send, and whether the site took it. Only
     /// events a person made count, so a page can't open Kelp's list or have a password saved.
     static let watch = """
-        (() => { if (window !== window.top || window.__kelpLogins) return;
+        (() => { if (window.__kelpLogins) return;
         \(forms)
-        const post = d => window.webkit.messageHandlers.\(handler).postMessage({origin: location.origin, ...d});
-        const secrets = new WeakSet();   // password fields, also while the page shows their text
-        const secret = e => e.type === 'password' || secrets.has(e);
-        let listed = null, watching = 0;
+        const framed = window !== window.top;
+        if (framed && (location.protocol !== 'https:' || !allSecure())) return;
+        const post = d => window.webkit.messageHandlers.\(handler).postMessage(d);
+        const secrets = window.__kelpSecrets = new WeakSet();   // password fields, also while the page shows their text
+        let listed = null, watching = 0, pointer = null;
         const close = () => { if (listed) { listed = null; post({close: true}); } };
         const offer = el => {
-          const form = el.form && signIn(el.form), fresh = !form && freshForm(el);
+          if (framed && !pointer) return false;   // only a click says where on the screen the frame is
+          const around = formOf(el), form = around && signIn(around), fresh = !form && freshForm(el);
           if (form ? el !== form.user && el !== form.pw : !fresh) return false;
           if (fresh && fresh.fresh.some(f => f.maxLength >= 0 && f.maxLength < \(BrowserPasswords.strongLength)))
             return false;
           const box = el.getBoundingClientRect();
           listed = kelp.at = el;
-          const place = {x: box.x, y: box.y, w: box.width, h: box.height};
+          const place = {x: box.x, y: box.y, w: box.width, h: box.height, ...(framed ? pointer : {})};
           post({list: form ? 'accounts' : 'strong', named: !!fresh?.user, ...place});
           return true;
         };
@@ -165,6 +213,8 @@ enum LoginFormsJS {
             post(away < 3 ? {refused: true} : {taken: true});
           }, 400);
         };
+        const pressed = button =>
+          sent(button.form || looseForms().find(f => f.box.contains(button) && !aside.test(wordsOn(button))));
         const refuse = () => {
           if (!watching) return;
           clearInterval(watching);
@@ -172,30 +222,43 @@ enum LoginFormsJS {
           post({refused: true});
         };
         const kelp = window.__kelpLogins = {
-          at: null, offer, sent,
+          at: null, offer, sent, pressed,
           asks: () => [...document.querySelectorAll('input')].some(e => secret(e) && shown(e))
         };
         const person = (type, f) => addEventListener(type, e => { if (e.isTrusted) f(e.composedPath()[0], e); }, true);
         person('focusin', el => { if (el.type === 'password') secrets.add(el); });
-        person('click', el => {
-          if (el instanceof HTMLInputElement && !el.value) offer(el);
-          const button = el.closest?.('button, input[type=submit], input[type=button], input[type=image]');
-          if (button) sent(button.form); else if (el.closest?.('a[href]')) refuse();   // "Forgot password?"
+        person('click', (el, e) => {
+          if (el instanceof HTMLInputElement && !el.value) {
+            pointer = e.detail ? {atX: e.clientX, atY: e.clientY, screenX: e.screenX, screenY: e.screenY} : null;
+            offer(el);
+            pointer = null;
+          }
+          const button = el.closest?.(pressable);
+          if (button) pressed(button); else if (el.closest?.('a[href]')) refuse();   // "Forgot password?"
         });
         person('keydown', (el, e) => {
           if (!(el instanceof HTMLInputElement)) return;
           if (e.key === 'ArrowDown' && offer(el)) e.preventDefault();
-          if (e.key === 'Enter' && !e.isComposing) sent(el.form);
+          if (e.key === 'Enter' && !e.isComposing) sent(formOf(el));
         });
         person('submit', form => sent(form));
         person('input', el => { if (secrets.has(el)) refuse(); });   // typed again: the last one was wrong
         person('change', el => {
           if (!(el instanceof HTMLInputElement) || !account(el)) return;
-          post({name: el.value, here: !!el.form && el.form === kelp.at?.form});   // in the form Kelp's list was for
+          const form = formOf(el);
+          post({name: el.value, here: !!form && !!kelp.at && form === formOf(kelp.at)});   // the list's
         });
-        addEventListener('scroll', e => { if (listed && e.target.contains?.(listed)) close(); }, true);
+        addEventListener('scroll', e => {
+          if (listed && e.target.contains?.(listed)) close();
+          else if (document.activeElement instanceof HTMLIFrameElement) post({close: true});   // its list may be open
+        }, true);
         addEventListener('blur', e => { if (e.target === listed || e.target === window) close(); }, true);
         addEventListener('resize', close);
+        if (!framed) return;
+        // Kelp isn't told when a frame goes to another page or is taken away, as it is of the page itself.
+        post({came: true});
+        addEventListener('load', () => post({came: true, asks: kelp.asks()}));
+        addEventListener('pagehide', () => { close(); if (watching) post({left: true}); });
         })();
         """
 }

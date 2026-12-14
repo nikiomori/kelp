@@ -220,8 +220,8 @@ public final class Daemon: Sendable {
         sessions.live.whenFirstAdded { [weak self] in self?.pace(busy: true) }
         sessions.live.holds.whenOver { [weak sessions] id in SessionKill.endHeld(id, sessions) }
         let prune = DispatchSource.makeTimerSource(queue: .global(qos: .background))
-        prune.schedule(deadline: .now() + 60, repeating: 86400)   // removes ended sessions older than `keepEnded`
-        prune.setEventHandler { [self] in sessions.pruneEnded() }
+        prune.schedule(deadline: .now() + 60, repeating: 86400)
+        prune.setEventHandler { [self] in daily() }
         running.withLock {
             $0.listenFD = listenFD
             $0.accept = src

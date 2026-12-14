@@ -242,6 +242,10 @@ package actor BrowserPasswords {
         return item.password
     }
 
+    func saved() throws -> [(login: Login, password: String, tags: [String])] {
+        try read().items.map { ($0.login, $0.password, $0.tags) }
+    }
+
     /// Notes that the password was filled into a page just now, for the agent of `chat` or for the user.
     package func used(_ login: Login, by chat: Chat? = nil) throws {
         try change(login) { ($0.used, $0.user) = (.now, chat) }

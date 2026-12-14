@@ -305,11 +305,19 @@ extension RepoDiskTrash: Handled {
     }
 }
 
+extension RepoDiskClean: Handled {
+    var fence: Fence { Fence(notForAgents: "Only the user clears a project's disk.") }
+    func handle(_ disk: DiskUsage) throws -> Result {
+        guard let repo = try disk.workspaces.store.repo(id) else { throw RPCError.noProject(id) }
+        return try disk.clean(paths, of: repo)
+    }
+}
+
 extension Methods {
     static let workspaceMethods: [any Answered.Type] = [
         RepoAdd.self, RepoList.self, ScratchEnsure.self, RepoRelocate.self, RepoRename.self, RepoRemove.self,
         WorkspaceCreate.self, WorktreeCreate.self, WorktreeList.self, WorktreeArchive.self, WorktreeRemove.self,
         WorktreeUnarchive.self, WorktreeUnmerged.self, WorktreeDirty.self, WorktreeNote.self, RepoWorktreeSizes.self,
-        RepoRemoveWorktrees.self, RepoDiskUsage.self, RepoDiskTrash.self
+        RepoRemoveWorktrees.self, RepoDiskUsage.self, RepoDiskTrash.self, RepoDiskClean.self
     ]
 }

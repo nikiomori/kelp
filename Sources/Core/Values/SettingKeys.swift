@@ -55,6 +55,9 @@ public enum SettingKeys {
     /// The kinds of link to another app (`linear`, `vscode`) that open without asking first (`PreviewLinks.openInApp`).
     public static let appLinks = Setting<[String]>("workbench.appLinks", [])
 
+    /// After how many days unused Kelp cleans a project's builds and scratch folders by itself. 0 is never.
+    public static let cleanAfterDays = Setting<Double>("disk.cleanAfterDays", 0)
+
     // Notifications
     public static let onWaiting = Setting("agents.onWaiting", "sound")
     public static let remindAfter = Setting("agents.remindAfter", "10")

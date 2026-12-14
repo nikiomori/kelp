@@ -8,12 +8,17 @@ import SwiftUI
 /// until it is answered.
 struct SavePasswordCard: View {
     enum Answer { case save, notNow, never }
-    let login: BrowserPasswords.Login, isNew: Bool
+    let login: BrowserPasswords.Login
+    /// The login's site, when it isn't the one in the address bar.
+    var site: String?
+    let isNew: Bool
     let answer: (Answer) -> Void
 
     /// Takes no Return: the page has the keys.
-    static func floating(_ login: BrowserPasswords.Login, isNew: Bool, _ answer: @escaping (Answer) -> Void) -> NSView {
-        FloatingCard(NSHostingView(rootView: SavePasswordCard(login: login, isNew: isNew, answer: answer)))
+    static func floating(
+        _ login: BrowserPasswords.Login, on site: String? = nil, isNew: Bool, _ answer: @escaping (Answer) -> Void
+    ) -> NSView {
+        FloatingCard(NSHostingView(rootView: SavePasswordCard(login: login, site: site, isNew: isNew, answer: answer)))
     }
 
     var body: some View {
@@ -24,7 +29,13 @@ struct SavePasswordCard: View {
                     Group {
                         if isNew { Text("Save this password?") } else { Text("Update the saved password?") }
                     }.font(.ui(TextSize.row, weight: .semibold))
-                    Text(verbatim: login.username).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    Group {
+                        if let site {
+                            Text("\(login.username) on \(site)", comment: "A username, then its site")
+                        } else {
+                            Text(verbatim: login.username)
+                        }
+                    }.font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
             }

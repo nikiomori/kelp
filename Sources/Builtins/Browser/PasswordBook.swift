@@ -34,6 +34,21 @@ final class PasswordBook {
         }
     }
 
+    /// Writes all passwords of `store` to the file `choose` gives, once the Mac's owner said it's them. Returns whether
+    /// it did; a failure is a banner.
+    @discardableResult
+    func export(_ store: UUID?, to choose: () async -> URL? = PasswordExportSheet.choose) async -> Bool {
+        guard await unlock(String(localized: "export your passwords")), let url = await choose() else { return false }
+        do {
+            try await PasswordExportSheet.write(BrowserPasswords(store: store).exported(), to: url)
+            return true
+        } catch {
+            Banner.show(
+                String(localized: "Couldn’t export the passwords: \(error.localizedDescription)"), style: .error)
+            return false
+        }
+    }
+
     /// The browser store of `workspace`'s profile; nil for the one profiles share.
     static func store(of workspace: String?, _ app: AppModel) -> UUID? {
         let profile = app.profile(ofWorkspace: workspace)
