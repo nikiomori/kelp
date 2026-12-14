@@ -27,18 +27,19 @@ import os
 }
 
 /// What kelpd keeps of a result (and sends an agent) stays small whatever the cells hold: a long cell is cut, rows
-/// past a megabyte are left out, and the total still says how many there were.
+/// past a megabyte are left out and it's marked cut (a larger --limit wouldn't give more), and the total still says how
+/// many there were.
 @Test func aKeptResultIsCutToItsSize() {
     let long = String(repeating: "é", count: 20_000)
     let wide = QueryResult(id: "r", columns: ["body"], rows: [[long], [nil]], total: 2, ms: 0)
     let cut = Databases.trimmed(wide)
-    #expect(cut.rows.count == 2 && cut.rows[1] == [nil] && cut.total == 2)
+    #expect(cut.rows.count == 2 && cut.rows[1] == [nil] && cut.total == 2 && cut.cut == nil)
     #expect(cut.rows[0][0]?.hasSuffix("…") == true && (cut.rows[0][0]?.utf8.count ?? 0) <= Databases.keptCell + 3)
     let many = QueryResult(
         id: "r", columns: ["body"], rows: Array(repeating: [String(repeating: "x", count: 10_000)], count: 1000),
         total: 5000, ms: 0)
     let kept = Databases.trimmed(many)
-    #expect(kept.rows.count == Databases.keptBytes / 10_000 && kept.total == 5000)
+    #expect(kept.rows.count == Databases.keptBytes / 10_000 && kept.total == 5000 && kept.cut == true)
 }
 
 /// A change to a SQLite file stops at its time as a read does, and is undone: the tab isn't told it failed while it

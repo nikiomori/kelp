@@ -6,10 +6,16 @@ import Testing
 @testable import Daemon
 
 /// A session whose /restart would land in `cat`, which prints it, still starting up.
-private func started(_ w: World, _ name: String) async throws -> (Session, LiveSession) {
-    let wt = try await workspace(w, name)
+private func started(_ w: World) async throws -> (Session, LiveSession) {
+    let wt = try await firstWorkspace(w)
     let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "stty -echo; echo ready; exec cat"))
     return (s, try #require(w.d.sessions.live[s.id]))
+}
+
+/// Once the program is there to read, the session counts as started up, without the quiet seconds that takes.
+private func startUp(_ w: World, _ turn: (Session, LiveSession)) async throws {
+    #expect(try await waitFor(30) { try await w.c.call(SessionRead(id: turn.0.id)).contains("ready") })
+    turn.1.state.withLock { $0.startedUp = true }
 }
 
 /// A `started` session once it started up and its turn ended with this payload. Sessions a test needs are all started
@@ -18,8 +24,10 @@ private func finished(
     _ w: World, _ turn: (Session, LiveSession), tasks: [JSONValue]? = nil, crons: [JSONValue]? = nil
 ) async throws -> (Session, LiveSession) {
     let (s, ls) = turn
-    #expect(try await waitFor(30) { ls.startedUp })
+    try await startUp(w, turn)
     _ = try await w.c.call(SessionSend(id: s.id, text: "a prompt"))
+    // `cat` said it back: no output comes later to count as the session not being quiet.
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("a prompt") })
     _ = try await w.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: tasks, sessionCrons: crons))
     #expect(try await waitFor(10) { ls.snapshot.status == .done })
     return (s, ls)
@@ -29,7 +37,7 @@ private func finished(
 @Test func anIdleAgentRestartsOncePerVersion() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let (s, ls) = try await finished(w, started(w, "update"))
+    let (s, ls) = try await finished(w, started(w))
     #expect(!ls.restartAgent(into: "v2", quiet: 3600))   // not quiet for long enough
     #expect(ls.restartAgent(into: "v2", quiet: 0))
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("/restart") })
@@ -42,7 +50,7 @@ private func finished(
 @Test func theTickerRestartsOneOutdatedClaudeCodeARound() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let begun = [try await started(w, "round-a"), try await started(w, "round-b"), try await started(w, "round-plain")]
+    let begun = [try await started(w), try await started(w), try await started(w)]
     var turns: [LiveSession] = []
     for turn in begun { turns.append(try await finished(w, turn).1) }
     for ls in turns.prefix(2) { _ = ls.update { $0.agent = Session.claudeAgent } }
@@ -72,7 +80,7 @@ private func finished(
     defer { w.d.stop() }
     let server: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "npm run dev"])
     let cron: JSONValue = .obj(["id": "c1", "schedule": "*/5 * * * *", "recurring": true, "prompt": "go on"])
-    let (tasks, crons) = (try await started(w, "tasks"), try await started(w, "crons"))
+    let (tasks, crons) = (try await started(w), try await started(w))
     #expect(!(try await finished(w, tasks, tasks: [server]).1.restartAgent(into: "v2", quiet: 0)))
     #expect(!(try await finished(w, crons, crons: [cron]).1.restartAgent(into: "v2", quiet: 0)))
 }
@@ -82,7 +90,7 @@ private func finished(
 @Test func anAgentWithKeysInItsBoxIsLeftAlone() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let (s, ls) = try await finished(w, started(w, "keys"))
+    let (s, ls) = try await finished(w, started(w))
     func keys(_ k: String) async throws {
         let before = ls.inputs
         _ = try await w.c.call(SessionWrite(id: s.id, base64: Data(k.utf8).base64EncodedString()))
@@ -99,12 +107,9 @@ private func finished(
 @Test func onlyAFinishedTurnCounts() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "fresh")
-    let fresh = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
-    let ls = try #require(w.d.sessions.live[fresh.id])
-    let asks = try await started(w, "asks")
-    #expect(try await waitFor(30) { ls.startedUp })
-    #expect(!ls.restartAgent(into: "v2", quiet: 0))
+    let fresh = try await started(w), asks = try await started(w)
+    try await startUp(w, fresh)
+    #expect(!fresh.1.restartAgent(into: "v2", quiet: 0))
     let (s, done) = try await finished(w, asks)
     _ = try await w.c.call(SessionHook(id: s.id, event: "waiting"))
     #expect(try await waitFor(10) { done.snapshot.status == .waiting })

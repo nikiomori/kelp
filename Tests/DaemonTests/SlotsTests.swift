@@ -5,22 +5,23 @@ import os
 
 @testable import Daemon
 
-/// Quick work has a cap of its own: past it, more waits for a turn instead of each starting a thread.
-@Test func quickWorkWaitsPastItsOwnCap() async throws {
-    let slots = Slots(8, quick: 2)
+/// Quick work has a cap of its own: past it, more waits for a turn instead of each starting a thread. So has what the
+/// user waits on (a client looping on attach), apart from slow work's and quick work's: half of the quick cap.
+@Test(arguments: [(2, false), (4, true)])
+func quickWorkAndWorkRunNowWaitPastTheirOwnCaps(quick: Int, now: Bool) async throws {
+    let slots = Slots(8, quick: quick)
     let running = OSAllocatedUnfairLock(initialState: (now: 0, most: 0))
+    let work: @Sendable () -> Void = {
+        running.withLock {
+            $0.now += 1
+            $0.most = max($0.most, $0.now)
+        }
+        usleep(100_000)   // the others come while it holds its slot
+        running.withLock { $0.now -= 1 }
+    }
     try await withThrowingTaskGroup(of: Void.self) { g in
         for _ in 0..<6 {
-            g.addTask {
-                try await slots.run(quick: true) {
-                    running.withLock {
-                        $0.now += 1
-                        $0.most = max($0.most, $0.now)
-                    }
-                    usleep(100_000)   // the work: the others come while it holds its slot
-                    running.withLock { $0.now -= 1 }
-                }
-            }
+            g.addTask { if now { try await slots.runNow(work) } else { try await slots.run(quick: true, work) } }
         }
         try await g.waitForAll()
     }
@@ -72,33 +73,11 @@ import os
 
 /// Once the daemon stopped its watches, a watch.start still on its way (a reader applying it in order) starts none.
 @Test func noWatchStartsAfterStopAll() throws {
-    let (d, _, _) = try daemon()
+    let d = try Daemon(root: tmp())
     defer { d.stop() }
     d.watches.stopAll()
     d.watches.start(.init(topic: .activity, key: ""), conn: 1)
     #expect(d.watches.count == 0)
-}
-
-/// What the user waits on has a cap of its own too (a client looping on attach), apart from slow work's and quick work's.
-@Test func workRunNowHasACapOfItsOwn() async throws {
-    let slots = Slots(8, quick: 4)   // runNow: 2 at once
-    let running = OSAllocatedUnfairLock(initialState: (now: 0, most: 0))
-    try await withThrowingTaskGroup(of: Void.self) { g in
-        for _ in 0..<5 {
-            g.addTask {
-                try await slots.runNow {
-                    running.withLock {
-                        $0.now += 1
-                        $0.most = max($0.most, $0.now)
-                    }
-                    usleep(100_000)   // the work: the others come while it holds its slot
-                    running.withLock { $0.now -= 1 }
-                }
-            }
-        }
-        try await g.waitForAll()
-    }
-    #expect(running.withLock { $0.most } == 2)
 }
 
 /// Closed for an update: what has a slot finishes, what waits for one and what comes later is refused, not started.

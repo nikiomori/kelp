@@ -15,11 +15,10 @@ import Testing
         + #"r=NOT-ANSWERED; while IFS= read -rsn1 -t 4 k; do if [[ -z "$k" ]]; then r=ANSWERED-BY-ENTER; break; fi; done; "#
         + #"echo $r; sleep 30"#
     let asker = AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script, "x"])
-    let w = try await world(agents: [asker])
+    let w = try daemon(agents: [asker])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "arrows")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "asker"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "asker"]), as: Session.self)
     func screen() async throws -> String {
         (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string ?? ""
     }

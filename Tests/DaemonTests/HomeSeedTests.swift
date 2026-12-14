@@ -111,7 +111,7 @@ private func write(_ text: String, _ url: URL) throws {
 
 /// A tab open with nothing typed has no conversation on disk, and --resume of one fails: it starts a new one instead.
 @Test func aForkOfNoConversationStartsANewOne() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let claude = try #require(AgentManifest.presets.first { $0.id == "claude" })
     let cwd = tmp().path, sessions = w.d.sessions

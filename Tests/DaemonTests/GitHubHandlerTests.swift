@@ -82,7 +82,8 @@ private func rig() async throws -> World {
 
 /// What one call to gh gives, read by the daemon: a repository's pull requests, a PR's checks (none is an empty list, not
 /// an error), a failed run's log, its review comments merged with the inline ones, who is signed in (gh's and glab's),
-/// and a plain repository's forge. One daemon for all: each is one call against the stand-in.
+/// a plain repository's forge, and its owner's project boards with their items. One daemon for all: each is one call
+/// against the stand-in.
 @Test func eachReadComesFromOneGhCall() async throws {
     _ = fakeGlab
     let r = try await rig()
@@ -106,6 +107,15 @@ private func rig() async throws -> World {
     let glab = try await r.c.call(GitLabStatus())
     #expect(glab.installed && glab.user == "ada on gitlab.example.com")
     #expect(try await r.c.call("github.forge", .obj(["repoId": repo])).string == "github")
+    let projects = try await r.c.call("github.projects", .obj(["repoId": repo])).array ?? []
+    #expect(projects.first?["number"]?.int == 3 && projects.first?["title"]?.string == "Roadmap")
+    #expect(calls(r).contains { $0.hasPrefix("project list --owner acme") })   // the owner comes from the repo
+    let items = try await r.c.call("github.projectItems", .obj(["owner": "acme", "number": 3])).array ?? []
+    #expect(items.map { $0["title"]?.string } == ["Login", "Idea"] && items.first?["status"]?.string == "In Progress")
+    // Asked by owner, in no project's folder: the only test that asks for a board's items.
+    #expect(ghLog().contains { $0.contains("\tproject item-list 3 --owner acme") })
+    // The owner is required.
+    await #expect(throws: (any Error).self) { _ = try await r.c.call("github.projectItems", .obj([:])) }
 }
 
 /// A project of a Kelp profile reaches GitHub with the profile's own gh login (GH_CONFIG_DIR), and Settings asks gh who
@@ -126,7 +136,8 @@ private func rig() async throws -> World {
     #expect(try await r.c.call(ProfileGitHub(profile: Profile.defaultId)).user == "ada")
 }
 
-/// A PR's and an issue's own tab: what they say, what the PR changes, and the conversation.
+/// A PR's and an issue's own tab: what they say, what the PR changes, and the conversation. Their lists ask for what
+/// the filter says: issues for everyone's unless told "mine".
 @Test func aPullRequestAndAnIssueAreReadWhole() async throws {
     let r = try await rig()
     defer { r.d.stop() }
@@ -144,17 +155,11 @@ private func rig() async throws -> World {
     await #expect(throws: RPCError.self) {
         try await r.c.call("github.prs", .obj(["repoId": .string(r.repo.id), "filter": "clsoed"]))
     }
-}
-
-@Test func issuesAskForMineOnlyWhenToldTo() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
     let all = try await r.c.call("github.issues", .obj(["repoId": .string(r.repo.id)])).array ?? []
     #expect(all.first?["labels"]?.array?.first?.string == "bug")
-    let before = calls(r).filter { $0.hasPrefix("issue list") }
-    #expect(before.last?.contains("--assignee") == false)
+    #expect(calls(r).last { $0.hasPrefix("issue list") }?.contains("--assignee") == false)
     _ = try await r.c.call("github.issues", .obj(["repoId": .string(r.repo.id), "filter": "mine"]))
-    #expect(calls(r).filter { $0.hasPrefix("issue list") }.last?.contains("--assignee @me") == true)
+    #expect(calls(r).last { $0.hasPrefix("issue list") }?.contains("--assignee @me") == true)
 }
 
 @Test func theBranchsPullRequestIsCachedForTwoMinutes() async throws {
@@ -210,19 +215,6 @@ private func rig() async throws -> World {
     _ = try await r.c.call(
         "ci.dispatch", .obj(["worktreeId": .string(wt.id), "workflow": "-Fx=@/etc/passwd.yml", "branch": "feat/x"]))
     #expect(calls(r).contains("workflow run --ref feat/x -- -Fx=@/etc/passwd.yml"))
-}
-
-@Test func projectBoardsAndTheirItemsComeFromGh() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let projects = try await r.c.call("github.projects", .obj(["repoId": .string(r.repo.id)])).array ?? []
-    #expect(projects.first?["number"]?.int == 3 && projects.first?["title"]?.string == "Roadmap")
-    #expect(calls(r).contains { $0.hasPrefix("project list --owner acme") })   // the owner comes from the repo
-    let items = try await r.c.call("github.projectItems", .obj(["owner": "acme", "number": 3])).array ?? []
-    #expect(items.map { $0["title"]?.string } == ["Login", "Idea"] && items.first?["status"]?.string == "In Progress")
-    // Asked by owner, in no project's folder: the only test that asks for a board's items.
-    #expect(ghLog().contains { $0.contains("\tproject item-list 3 --owner acme") })
-    await #expect(throws: (any Error).self) { _ = try await r.c.call("github.projectItems", .obj([:])) }   // the owner is required
 }
 
 /// A stand-in for `glab`: logs its arguments, answers the merge-request API.

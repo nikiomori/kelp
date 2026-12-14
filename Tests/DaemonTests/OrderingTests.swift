@@ -59,10 +59,9 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
 /// Sends written one after another reach the agent in that order, each its own line with its own Enter (not "m1m2"). (A
 /// busy program gets queued text one at a time, once it has been quiet a moment: a few sends take a while.)
 @Test func sendsReachTheSessionInTheOrderSent() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "order")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "stty -echo; echo ready; exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "stty -echo; echo ready; exec cat"))
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready") })
     let n = 4
     _ = try sendAtOnce(
@@ -199,33 +198,33 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
 /// next is answered meanwhile, and the send's own reply comes once the woken agent has the text. It used to wake on the
 /// reader thread, so the app's next calls — and its main thread, once the socket filled — waited out the wake.
 @Test func aSendToAPausedAgentDoesntHoldUpItsConnection() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "stty -echo; echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "lane")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "sleepy"))
-    _ = try await w.c.call(WorktreeArchive(id: wt.id))   // pauses its agents
-    _ = try await w.c.call(WorktreeUnarchive(id: wt.id))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
+    w.d.sessions.pauseOne(s.id)
     #expect(try await w.c.call(SessionList()).first { $0.id == s.id }?.status == .paused)
-    // A wake held up (its lock held elsewhere, as an idle pause holds it) until the ping is answered, not for a time a
-    // slow machine (the Thread Sanitizer's) could outlast.
-    let held = OSAllocatedUnfairLock(initialState: false), pinged = DispatchSemaphore(value: 0)
+    // A wake held up (its lock held elsewhere, as an idle pause holds it) until the next call is answered. That call is
+    // `client.events`, answered on the connection's reader thread: a ping is answered on a Task, which waits for a
+    // thread of the pool for as long as other tests hold them all.
+    let held = OSAllocatedUnfairLock(initialState: false), answered = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
         w.d.sessions.wakeLocks.withLock(s.id) {
             held.withLock { $0 = true }
-            _ = pinged.wait(timeout: .now() + 30)
+            _ = answered.wait(timeout: .now() + 30 * testSlowness)   // longer than `sendAtOnce` reads
         }
     }
     #expect(try await waitFor(5) { held.withLock { $0 } })
     let calls: [(String, JSONValue)] = [
-        (SessionSend.name, .obj(["id": .string(s.id), "text": "hello-lane"])), (Ping.name, .null)
+        (SessionSend.name, .obj(["id": .string(s.id), "text": "hello-lane"])),
+        (ClientEvents.name, .obj(["events": true]))
     ]
-    let lines = try sendAtOnce(w.root, calls) { if $0["id"]?.int == 2 { pinged.signal() } }
-    #expect(lines.contains { $0["id"]?.int == 2 && $0["result"] == "pong" })
-    #expect(lines.compactMap { $0["id"]?.int } == [2, 1], "the ping waited for the wake")
+    let lines = try sendAtOnce(w.root, calls) { if $0["id"]?.int == 2 { answered.signal() } }
+    #expect(lines.contains { $0["id"]?.int == 2 && $0["result"] != nil })
+    #expect(lines.compactMap { $0["id"]?.int } == [2, 1], "the next call waited for the wake")
     #expect(lines.contains { $0["id"]?.int == 1 && $0["result"] != nil })
     #expect(try await waitFor(15) { try await w.c.call(SessionRead(id: s.id)).contains("hello-lane") })
 }
@@ -234,22 +233,20 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
 /// past its deadline): checked again as the caller it came from, not as a connection that's gone (taken for a program
 /// of the daemon's, which may not type).
 @Test func inputQueuedByAGoneSenderIsStillTyped() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "stty -echo; echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "gone")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "sleepy"))
-    _ = try await w.c.call(WorktreeArchive(id: wt.id))   // pauses its agents
-    _ = try await w.c.call(WorktreeUnarchive(id: wt.id))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
+    w.d.sessions.pauseOne(s.id)
     #expect(try await w.c.call(SessionList()).first { $0.id == s.id }?.status == .paused)
     let held = OSAllocatedUnfairLock(initialState: false), release = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
         w.d.sessions.wakeLocks.withLock(s.id) {
             held.withLock { $0 = true }
-            _ = release.wait(timeout: .now() + 30)
+            _ = release.wait(timeout: .now() + 30 * testSlowness)
         }
     }
     #expect(try await waitFor(5) { held.withLock { $0 } })

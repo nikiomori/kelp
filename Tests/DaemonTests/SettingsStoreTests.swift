@@ -155,7 +155,7 @@ private func home() throws -> URL {
 /// The sites where agents use the user's login change one at a time on the daemon's list: sites put back at once all
 /// stay. Before, each change wrote back a list read before the others had landed, and one lost the rest.
 @Test func sitesChangedAtOnceAllStay() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let sites = (0..<12).map { "site\($0).com" }
     try await withThrowingTaskGroup(of: Void.self) { group in

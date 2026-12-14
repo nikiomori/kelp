@@ -27,7 +27,7 @@ import Testing
 /// A part out of turn or a file that isn't a JPEG types nothing.
 @Test(arguments: [false, true]) func aPhotoIsSavedAndItsPathTypedIntoTheAgent(pastes: Bool) async throws {
     let script = (pastes ? #"printf '\e[?2004h'; "# : "") + "stty -icanon -echo; echo ready; cat -v"
-    let p = try await world(agents: [
+    let p = try daemon(agents: [
         AgentManifest(id: "echo", name: "Echo", command: "/bin/bash", args: ["-c", script])
     ])
     defer { p.d.stop() }
@@ -38,7 +38,7 @@ import Testing
         bridge: p.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
     var n = Double(Int64(Date().timeIntervalSince1970 * 1000) * 4096)
     let phone = try await invitation.paired("Phone", n: n)
-    let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "echo"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "echo"))
     // Not before its terminal stopped echoing: the path would show twice, as typed and as `cat` prints it.
     #expect(try await waitFor { try await p.c.call(SessionRead(id: s.id)).contains("ready") })
     if pastes { #expect(try await waitFor(5) { p.d.sessions.existing(s.id)?.takesPastes == true }) }

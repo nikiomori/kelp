@@ -6,26 +6,24 @@ import Testing
 
 @testable import Daemon
 
-private func stopped(_ p: World, _ s: Session) async throws {
+private func stopped(_ c: RPCClient, _ s: Session) async throws {
     let said: JSONValue = .obj([
         "notification_type": "stop_failure",
         "message": "You've hit your 5-hour limit · resets 3:40pm (Europe/Helsinki)"
     ])
-    _ = try await p.c.call("session.hook", .obj(["id": .string(s.id), "event": "working"]))
-    _ = try await p.c.call("session.hook", .obj(["id": .string(s.id), "event": "done", "notification": said]))
+    _ = try await c.call("session.hook", .obj(["id": .string(s.id), "event": "working"]))
+    _ = try await c.call("session.hook", .obj(["id": .string(s.id), "event": "done", "notification": said]))
 }
 
 /// A StopFailure that names a plan limit: the record says so, kept in the store, until the agent works again.
 @Test func aLimitStaysOnTheRecordUntilTheAgentWorksAgain() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
-    try await stopped(p, s)
+    try await stopped(p.c, s)
     #expect(try await waitFor { try await record()?.status == .done })
     #expect(try await record()?.limitHit?.kind == "5-hour")
     #expect(try await record()?.limitHit?.resets == "3:40pm")
@@ -42,11 +40,9 @@ private func stopped(_ p: World, _ s: Session) async throws {
 /// Told to go on: "continue" once, at its time, while it still stands where the limit left it; taken back, or gone on by
 /// itself, nothing is typed.
 @Test func continueIsTypedOnceAtItsTime() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "cat"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "cat"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -59,7 +55,7 @@ private func stopped(_ p: World, _ s: Session) async throws {
     _ = try await p.c.call(SessionContinueAt(id: s.id, at: soon))
     #expect(try await record()?.continueAt == nil)
 
-    try await stopped(p, s)
+    try await stopped(p.c, s)
     #expect(try await waitFor { try await record()?.limitHit != nil })
     _ = try await p.c.call(SessionContinueAt(id: s.id, at: soon.addingTimeInterval(600)))
     #expect(try await record()?.continueAt != nil)
@@ -71,7 +67,7 @@ private func stopped(_ p: World, _ s: Session) async throws {
     _ = try await p.c.call("session.hook", .obj(["id": .string(s.id), "event": "working"]))
     #expect(try await waitFor { try await record()?.continueAt == nil })
 
-    try await stopped(p, s)
+    try await stopped(p.c, s)
     #expect(try await waitFor { try await record()?.limitHit != nil })
     _ = try await p.c.call(SessionContinueAt(id: s.id, at: Date()))
     #expect(try await waitFor(10) { try await printed().contains("continue") })
@@ -119,11 +115,9 @@ private func stopped(_ p: World, _ s: Session) async throws {
 
 /// A turn an API error ended didn't finish: the row says Failed and what went wrong, and the next prompt takes that back.
 @Test func aTurnThatFailedSaysSo() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -140,11 +134,9 @@ private func stopped(_ p: World, _ s: Session) async throws {
 /// An API error that passes (overloaded, a dropped connection): Kelp goes on after a minute, then five, and then waits for
 /// someone; a turn that ends well starts the count again. A login or a bill gone isn't tried again.
 @Test func anErrorThatPassesGoesOnTwiceInARow() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }

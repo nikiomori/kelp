@@ -201,28 +201,26 @@ func aBrowserCommandIsTheOneRunningWithItsWords(words: String, running: [String]
     #expect(UIBrowser.words(.click, .object(["ref": "e12", "session": "s"])) == "click e12")
 }
 
-@Test func browserRoutingRefusesAgentOwnerURIsInUIOpen() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
-    let agent = Session(worktreeId: wt.id, cwd: wt.path, command: "codex", agent: "codex")
-    try w.d.store.save(agent)
+@Test func browserRoutingRefusesAgentOwnerURIsInUIOpen() throws {
+    let r = try RuleRecords()
+    defer { r.d.stop() }
+    let agent = try r.session { $0.agent = "codex" }
     for uri in ["AGENTWEB:?session=other&url=https://example.test", "settings:browser"] {
-        let tab = UIOpen(uri: uri, worktreeId: wt.id)
-        #expect(throws: RPCError.self) { try w.d.allow(tab, conn: -1, caller: .session(agent.id)) }
-        try w.d.allow(tab, conn: -1, caller: .user)
+        let tab = UIOpen(uri: uri, worktreeId: r.wt.id)
+        #expect(throws: RPCError.self) { try r.d.allow(tab, conn: -1, caller: .session(agent.id)) }
+        try r.d.allow(tab, conn: -1, caller: .user)
     }
 }
 
-@Test func browserRoutingReadsTheKelpPeersInitialEnvironment() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
+@Test func browserRoutingReadsTheKelpPeersInitialEnvironment() throws {
+    let (d, _, root) = try daemon()
+    defer { d.stop() }
     let peer = Process()
     peer.executableURL = URL(fileURLWithPath: try builtProduct("kelp"))
     peer.arguments = ["browser"]
     peer.standardInput = Pipe()   // browser waits for commands from stdin
     peer.environment = [
-        "KELP_SOCKET": w.root.appendingPathComponent("kelp.sock").path,
+        "KELP_SOCKET": root.appendingPathComponent("kelp.sock").path,
         "CODEX_TOOL_CALL_ID": "call_test", "CODEX_THREAD_ID": "thread", "UNRELATED": "omitted"
     ]
     try peer.run()

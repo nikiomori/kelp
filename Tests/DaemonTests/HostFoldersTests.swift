@@ -125,7 +125,7 @@ func aServersFileIsCopiedToShowIt(tail: Int?, copied: String) throws {
 /// leaves nothing behind, and a name that isn't a host's goes nowhere.
 @Test func theAppReadsAServersFilesByItsName() async throws {
     _ = localSSH   // before the daemon: it reads KELP_SSH as it starts
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let there = (tmp().path as NSString).resolvingSymlinksInPath, to = tmp().path
     for name in ["a.txt", "held-host.txt"] {

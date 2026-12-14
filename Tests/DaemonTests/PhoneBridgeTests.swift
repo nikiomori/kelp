@@ -683,7 +683,7 @@ private func aPhoneWritesAndRunsATask(
 /// The moment a phone pairs, Kelp's windows are told which (an agent's `kelp` isn't), and Settings › Phone lists it as
 /// used just now, not connected until its page holds the Mac's events open.
 @Test func aPairingIsToldToKelpsWindows() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
     _ = try await p.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
     #expect(try await waitFor { try await p.c.call(PhoneStatus()).relay != nil })
@@ -709,7 +709,7 @@ private func aPhoneWritesAndRunsATask(
 @Test func aPhonePicksAQuestionsAnswerByItsLabel() async throws {
     let script =
         #"stty -icanon -echo; printf 'Which layout?\n\xe2\x9d\xaf 1. Grid\n  2. List\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo PICKED; sleep 30"#
-    let p = try await world(agents: [
+    let p = try daemon(agents: [
         AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
     ])
     defer { p.d.stop() }
@@ -720,7 +720,7 @@ private func aPhoneWritesAndRunsATask(
         bridge: p.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
     var n = Double(Int64(Date().timeIntervalSince1970 * 1000) * 4096)
     let phone = try await invitation.paired("Phone", n: n)
-    let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "menu"))
     #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("2. List") })
     try #require(p.d.sessions.existing(s.id)).hook(.waiting, message: "Which layout?", choices: ["Grid", "List"])
     n += 1
@@ -738,10 +738,12 @@ private func aPhoneWritesAndRunsATask(
 }
 
 /// An agent whose conversation Kelp reads, with nothing in it yet, is an empty page; any other says Kelp can't show it.
-@Test(arguments: [("claude", false), ("codex", false), ("aider", true)])
-func onlyAnAgentKelpCantReadIsUnreadable(agent: String, unreadable: Bool) async throws {
+@Test func onlyAnAgentKelpCantReadIsUnreadable() async throws {
     let (d, _, _) = try daemon()
     defer { d.stop() }
-    let fields = await d.sessions.phone.conversationFields(of: Session(cwd: tmp().path, command: agent, agent: agent))
-    #expect(fields["lastReply"] == .null && (fields["unreadable"] == .bool(true)) == unreadable)
+    for (agent, unreadable) in [("claude", false), ("codex", false), ("aider", true)] {
+        let session = Session(cwd: tmp().path, command: agent, agent: agent)
+        let fields = await d.sessions.phone.conversationFields(of: session)
+        #expect(fields["lastReply"] == .null && (fields["unreadable"] == .bool(true)) == unreadable, "\(agent)")
+    }
 }
