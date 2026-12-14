@@ -185,6 +185,22 @@ extension OneAtATime {
         }
     }
 
+    /// A slow page in the frame has come once its document began: what it asks shows only when it loaded.
+    @Test(.timeLimit(minutes: 1)) func aSlowFrameIsWaitedFor() async throws {
+        try await withFrame { page in
+            try await page.load()
+            let logins = page.tab.logins, frame = try #require(page.frame)
+            let says = { (said: [String: Any]) in logins.heard(said, from: page.site.origin, in: frame) }
+            says(["sent": true, "name": "ada", "password": "wrong"])
+            says(["left": true])
+            says(["came": true])
+            try await page.js("await new Promise(r => setTimeout(r, 900))")   // three times what it may take
+            #expect(logins.sent != nil && page.card == nil)
+            says(["came": true, "asks": true])
+            #expect(logins.sent == nil && page.card == nil)
+        }
+    }
+
     /// With a page around it that isn't secure, or shut off by the page from its own site, a frame gets nothing, and
     /// nothing sent in it is kept.
     @Test(.timeLimit(minutes: 1), arguments: ["http://shop.example.test", "sandbox"])
@@ -214,6 +230,10 @@ extension OneAtATime {
             let target = { (origin: String, around: String) in
                 BrowserTab.PasswordFillTarget(origin: origin, store: store, frame: frame, page: around)
             }
+            // The whole page may have gone, whatever the frame shows.
+            let gone = target(page.site.origin, "https://other.example.test")
+            #expect(try await !page.tab.fillPassword(adas, for: login, at: gone))
+            #expect(try await page.value("pw") == "")
             let other = try await LoginSite()
             defer { other.stop() }
             try await page.js("document.querySelector('iframe').src = '\(other.origin)/bare'")
@@ -222,9 +242,6 @@ extension OneAtATime {
                 adas, for: login, at: target(page.site.origin, FramedPage.shop))
             #expect(filled != true)
             #expect(try await page.value("pw") == "")
-            // The whole page may have gone too.
-            let gone = target(page.site.origin, "https://other.example.test")
-            #expect(try await !page.tab.fillPassword(adas, for: login, at: gone))
         }
     }
 
