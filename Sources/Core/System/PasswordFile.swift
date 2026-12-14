@@ -15,6 +15,8 @@ package struct PasswordFile: Sendable {
     /// What the file has and Kelp doesn't take, so nobody deletes the file thinking it's all here.
     package private(set) var withoutHTTPS = 0, withoutName = 0, repeated = 0, codes = 0, notes = 0, others = 0
 
+    /// Whether its tags were folders, as Bitwarden's are.
+    package private(set) var hasFolders = false
     private var passwords: [BrowserPasswords.Login: String] = [:]
 
     package init(_ data: Data) throws {
@@ -39,6 +41,7 @@ package struct PasswordFile: Sendable {
         guard let site = column("login_uri", "url", "website"), let name = column("login_username", "username"),
             let password = column("login_password", "password")
         else { throw Unreadable.unknown }
+        hasFolders = column("folder") != nil
         let kind = column("type"), tags = column("folder", "tags")
         let code = column("login_totp", "otpauth", "one-time password"), note = column("notes", "note")
         for row in table.dropFirst() {
@@ -55,6 +58,7 @@ package struct PasswordFile: Sendable {
     private mutating func read(_ json: JSONValue) throws {
         if json["encrypted"]?.bool == true { throw Unreadable.encrypted }
         guard let items = json["items"]?.array else { throw Unreadable.unknown }
+        hasFolders = true
         let folders = Dictionary(
             (json["folders"]?.array ?? []).compactMap { folder in
                 folder["id"]?.string.map { ($0, folder["name"]?.string ?? "") }

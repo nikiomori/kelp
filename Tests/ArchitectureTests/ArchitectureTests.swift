@@ -820,6 +820,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
         ),
+        "Builtins/Browser/PasswordImport.swift": (
+            2,
+            "another manager's exported passwords, a file the user picked, read and deleted: the daemon never sees one"
+        ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
