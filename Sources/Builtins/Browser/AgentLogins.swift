@@ -67,7 +67,9 @@ extension BrowserTab {
             try await place.passwords.allow(entry.login, true)
         }
         let password = try await place.passwords.password(for: entry.login)
-        return try await shut(at: place, password) { try await $0.signIn(as: entry.login.username) } then: {
+        return try await shut(at: place, password) {
+            try await $0.signIn(as: entry.login.username)
+        } then: {
             try await place.passwords.used(entry.login, by: place.chat)
         }
     }
@@ -84,7 +86,8 @@ extension BrowserTab {
         }
         if let missing = form["missing"] as? [String], !missing.isEmpty {
             throw RPCError.invalidParams(
-                "The form wants more: \(missing.joined(separator: ", ")). Fill that in on the page, then sign up again.")
+                "The form wants more: \(missing.joined(separator: ", ")). Fill that in on the page, then sign up again."
+            )
         }
         // The same words whether the user hid that password or not.
         let taken = RPCError.refused("Kelp can't keep a new password for \(login.username) there: choose another name.")
@@ -121,7 +124,7 @@ extension BrowserTab {
         do {
             try await page.open(place.url)
             try await signIn(page)
-            left = await page.left()
+            left = try await page.left()
             try await signedIn()
         } catch { failure = error }
         page.close()
@@ -133,7 +136,8 @@ extension BrowserTab {
         guard !left.session.isEmpty, BrowserPasswords.origin(web.url) == BrowserPasswords.origin(left.url) else {
             return answer
         }
-        _ = try await run("for (const [k, v] of Object.entries(kept)) sessionStorage.setItem(k, v)", ["kept": left.session])
+        _ = try await run(
+            "for (const [k, v] of Object.entries(kept)) sessionStorage.setItem(k, v)", ["kept": left.session])
         web.reload()
         return try await settled(["site": .string(place.site), "change": .string("new page")], within: 10)
     }

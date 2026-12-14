@@ -31,7 +31,9 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         guard BrowserPasswords.origin(web.url) == origin else {
             let there = web.url?.host ?? "another page"
             throw RPCError.invalidParams(
-                "Opened afresh, this address leads to \(there): kelp browser open the sign-in page itself, then try again.")
+                "Opened afresh, this address leads to \(there): kelp browser open the sign-in page itself, then try "
+                    + "again."
+            )
         }
     }
 
@@ -46,7 +48,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         try await send()
         if first == "user" {
             guard try await fill(Self.signInJS, values.merging(["needsPassword": true]) { $1 }) != nil else {
-                throw refusal(await state()?.said)
+                throw refusal(try await state()?.said)
             }
             try await send()
         }
@@ -72,10 +74,13 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     }
 
     /// Where the site led, and what it keeps for this window alone, which the agent's page gets.
-    func left() async -> (url: URL?, session: [String: String]) {
-        let kept = await script("return Object.fromEntries(Object.entries(sessionStorage));") as? [String: String]
+    func left() async throws -> (url: URL?, session: [String: String]) {
+        var kept: [String: String] = [:]
+        if case .object(let all) = try await script("return Object.fromEntries(Object.entries(sessionStorage));") {
+            kept = all.compactMapValues(\.string)
+        }
         let url = web.url.flatMap { holdsPassword($0) ? nil : $0 }
-        return (url, (kept ?? [:]).filter { !$0.value.contains(password) })
+        return (url, kept.filter { !$0.value.contains(password) })
     }
 
     /// Ends the page with its process, so nothing that had the password runs on beside the agent's page.
@@ -101,14 +106,14 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         let late = Date().addingTimeInterval(Self.patience)
         while filled == nil, Date() < min(late, end) {
             if let stopped { throw stopped }
-            if !web.isLoading { filled = await script(Self.start + form, values) as? String }
-            if filled == nil { try await Task.sleep(for: .milliseconds(200)) }
+            if !web.isLoading { filled = try await script(Self.start + form, values)?.string }
+            if filled == nil { try await pause() }
         }
         return filled
     }
 
     private func send() async throws {
-        _ = await script(Self.sendJS)
+        _ = try await script(Self.sendJS)
         if let stopped { throw stopped }
     }
 
@@ -117,9 +122,9 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         let sent = Date()
         var gone = 0, asked = 0
         while Date() < end {
-            try await Task.sleep(for: .milliseconds(200))
+            try await pause()
             if let stopped { throw stopped }
-            guard !web.isLoading, let now = await state() else {
+            guard !web.isLoading, let now = try await state() else {
                 (gone, asked) = (0, 0)
                 continue
             }
@@ -133,30 +138,33 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     }
 
     /// Whether the page asks for a password, in the document that was sent or a later one, and what it says is wrong.
-    private func state() async -> (asks: Bool, same: Bool, signIn: Bool, said: String?)? {
-        guard let now = await script(LoginFormsJS.forms + Self.stateJS) as? [String: Any] else { return nil }
-        return (
-            now["asks"] as? Bool == true, now["same"] as? Bool == true, now["signIn"] as? Bool == true,
-            now["said"] as? String
-        )
+    private func state() async throws -> (asks: Bool, same: Bool, signIn: Bool, said: String?)? {
+        guard let now = try await script(LoginFormsJS.forms + Self.stateJS), now != .null else { return nil }
+        return (now["asks"]?.bool == true, now["same"]?.bool == true, now["signIn"]?.bool == true, now["said"]?.string)
     }
 
+    /// Between two looks at the page: WebKit doesn't say when a form went or what a site answered.
+    private func pause() async throws { try await Task.sleep(for: .milliseconds(150)) }
+
     /// nil when the script can't say: between two documents, or on a page of another site where it doesn't apply.
-    private func script(_ body: String, _ values: [String: Any] = [:]) async -> Any? {
-        do {
-            return try await web.callAsyncJavaScript(
-                "window.__kelpAnywhere = true;\n" + body, arguments: values.merging(["origin": origin]) { $1 }, in: nil,
-                contentWorld: BrowserTab.world)
-        } catch {
-            return nil   // the document went meanwhile, and the next one answers
+    private func script(_ body: String, _ values: [String: Any] = [:]) async throws -> JSONValue? {
+        let said: String? = await withCheckedContinuation { waiting in
+            web.callAsyncJavaScript(
+                "window.__kelpAnywhere = true;\nreturn JSON.stringify(await (async () => {\(body)\n})() ?? null);",
+                arguments: values.merging(["origin": origin]) { $1 }, in: nil, in: BrowserTab.world
+            ) { answer in
+                guard case .success(let text) = answer else { return waiting.resume(returning: nil) }
+                waiting.resume(returning: text as? String)
+            }
         }
+        return try said.map { try JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
     }
 
     private func until(_ seconds: TimeInterval, _ holds: () -> Bool) async throws {
         let late = Date().addingTimeInterval(seconds)
         while !holds() {
             guard Date() < late else { throw RPCError.internalError("The page didn't open in \(Int(seconds)) s.") }
-            try await Task.sleep(for: .milliseconds(100))
+            try await pause()
         }
         if let stopped { throw stopped }
     }

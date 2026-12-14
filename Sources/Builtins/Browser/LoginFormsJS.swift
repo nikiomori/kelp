@@ -103,7 +103,8 @@ enum LoginFormsJS {
         const signUpForm = () => {
           const found = [...document.forms].map(form => inputs(form).map(freshForm).find(f => f)).filter(f => f);
           const form = found.length === 1 ? found[0] : null;
-          return form?.fresh.some(f => f.maxLength >= 0 && f.maxLength < \#(BrowserPasswords.strongLength)) ? null : form;
+          const short = f => f.maxLength >= 0 && f.maxLength < \#(BrowserPasswords.strongLength);
+          return form?.fresh.some(short) ? null : form;
         };
         // What else a form asks for, and what names a field there when the page opens afresh.
         const others = form => [...form.elements].filter(e => e.matches('input, select, textarea') &&

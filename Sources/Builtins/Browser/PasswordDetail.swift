@@ -135,7 +135,9 @@ struct PasswordDetail: View {
         HStack(spacing: Metrics.gap) {
             if let chat {
                 if let icon = app.catalog.icon(chat.agent, size: Metrics.iconSmall) { Image(nsImage: icon) }
-                Text(verbatim: [chat.title, date.map { Self.day($0, style, time) }].compactMap { $0 }.joined(separator: ", "))
+                Text(
+                    verbatim: [chat.title, date.map { Self.day($0, style, time) }].compactMap { $0 }.joined(
+                        separator: ", "))
             } else {
                 Text(Self.by(date, style: style, time: time))
             }

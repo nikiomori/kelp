@@ -63,7 +63,8 @@ final class LoginAskCard: NSView {
             password
             ? String(localized: "They never see the password. The Passwords tab keeps your answer.")
             : String(
-                localized: "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
+                localized:
+                    "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
             )
         guard isHidden else { return }
         isHidden = false
@@ -76,7 +77,8 @@ final class LoginAskCard: NSView {
     /// like it (a shell command's permission, worded by the agent) shows the card, but its buttons answer nothing.
     private func answer(_ action: String) {
         guard let question = app.session(session)?.summary else { return }
-        let run = PasswordAsk.asks(question) ? PasswordAsk.run(question) : AgentSites.asked(question).map(AgentSites.run)
+        let run =
+            PasswordAsk.asks(question) ? PasswordAsk.run(question) : AgentSites.asked(question).map(AgentSites.run)
         guard let run else { return }
         Notifications.answer(app, session, action, question: question, run: run)
     }

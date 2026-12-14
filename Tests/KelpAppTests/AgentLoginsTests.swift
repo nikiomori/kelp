@@ -65,7 +65,8 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
         let data = try Data(contentsOf: folder.appendingPathComponent("p12"))
         try #require(SecPKCS12Import(data as CFData, options, &items) == errSecSuccess)
         let first = try #require((items as? [[String: Any]])?.first?[kSecImportItemIdentity as String])
-        return first as! SecIdentity   // a CF type: the key says what it is
+        // A CF type, which the key names and `as?` can\'t check.
+        return first as! SecIdentity   // swiftlint:disable:this force_cast
     }
 
     private func read(_ connection: NWConnection, _ before: Data) {
@@ -80,8 +81,9 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
             let reply = answer(String(text[..<split.lowerBound]), String(text[split.upperBound...]))
             connection.send(
                 content: Data(
-                    "HTTP/1.1 \(reply.0)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(reply.1.utf8.count)\r\nConnection: close\r\n\r\n\(reply.1)"
-                        .utf8), completion: .contentProcessed { _ in connection.cancel() })
+                    ("HTTP/1.1 \(reply.0)\r\nContent-Type: text/html; charset=utf-8\r\n"
+                        + "Content-Length: \(reply.1.utf8.count)\r\nConnection: close\r\n\r\n\(reply.1)").utf8),
+                completion: .contentProcessed { _ in connection.cancel() })
         }
     }
 
@@ -95,7 +97,8 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
         let user = form["user"] ?? "", right = accounts[user] == form["password"] && form["password"] != nil
         let cookie = head.firstMatch(of: /who=(\w+)/).map { String($0.1) }
         switch (line[0], address) {
-        case ("POST", "/session") where right: return ("303 See Other\r\nSet-Cookie: who=\(user)\r\nLocation: /home", "")
+        case ("POST", "/session") where right:
+            return ("303 See Other\r\nSet-Cookie: who=\(user)\r\nLocation: /home", "")
         case ("POST", "/session"):
             // It shows what was typed, as some sites do.
             return ("200 OK", Self.signIn("<p role=alert>Wrong password</p>", typed: form["password"] ?? ""))
@@ -221,7 +224,9 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
     }
     /// What an error told the agent.
     func refused(_ action: BrowserAction, _ args: [String: JSONValue]) async -> String {
-        do { return "answered: \(try await run(action, args))" } catch let error as RPCError { return error.message } catch {
+        do { return "answered: \(try await run(action, args))" } catch let error as RPCError {
+            return error.message
+        } catch {
             return "\(error)"
         }
     }
@@ -287,7 +292,10 @@ extension OneAtATime {
                 let said = await page.refused(action, ["js": "1", "url": "about:blank"])
                 #expect(said.contains("Kelp is signing in") || page.tab.signInCover == nil, "\(action): \(said)")
             }
-            #expect(page.tab.signInCover?.allSubviews(of: NSTextField.self).contains { $0.stringValue == "Kelp is signing in" } != false)
+            #expect(
+                page.tab.signInCover?.allSubviews(of: NSTextField.self).contains {
+                    $0.stringValue == "Kelp is signing in"
+                } != false)
             await #expect(throws: RPCError.self) { try await before.value }
             _ = try await signing.value
             #expect(page.tab.signInCover == nil)
@@ -308,7 +316,8 @@ extension OneAtATime {
                 #expect(said == nil || said?["ask"] != nil)
             }
             #expect(try await page.entry("ada")?.ruling == .ask && page.site.seen.allSatisfy { !$0.hasPrefix("POST") })
-            #expect(try await page.run(.login, ["account": "1", "allowed": ask])["page"]?.string?.contains("ada") == true)
+            #expect(
+                try await page.run(.login, ["account": "1", "allowed": ask])["page"]?.string?.contains("ada") == true)
             #expect(try await page.entry("ada")?.ruling == .use)
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             #expect(try await page.run(.login, ["account": "1"])["ask"] == nil)   // not asked again
@@ -327,7 +336,9 @@ extension OneAtATime {
         try await withSite(path) { page in
             try await page.save("ada", "an old one")
             let said = await page.refused(.login, ["account": "ada"])
-            #expect(said.contains("The site didn't take it.") && said.contains("Wrong password") == (path == "/login"), "\(said)")
+            #expect(
+                said.contains("The site didn't take it.") && said.contains("Wrong password") == (path == "/login"),
+                "\(said)")
             #expect(try await page.js("location.pathname").string == path)
             #expect(try await !page.finds("an old one"))
             #expect(try await page.entry("ada")?.used == nil && page.tab.signInCover == nil)
@@ -349,7 +360,8 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func aPasswordNeverGoesInAnAddress() async throws {
         try await withSite("/address") { page in
             try await page.save("ada", adas)
-            #expect(await page.refused(.login, ["account": "ada"]).contains("would put the password in the page's address"))
+            #expect(
+                await page.refused(.login, ["account": "ada"]).contains("would put the password in the page's address"))
             #expect(page.site.seen.allSatisfy { !$0.contains("password") })
             #expect(try await !page.finds(adas))
         }
@@ -362,9 +374,10 @@ extension OneAtATime {
             let words = ["user": "buyer1", "for": "buyer with\n an empty cart"] as [String: JSONValue]
             let missing = await page.refused(.signup, words)
             #expect(missing.contains("Full name, I agree to the terms"), "\(missing)")
-            let fill = "(document.forms[0].name.value = 'Test Buyer', document.forms[0].plan.value = 'team', terms.checked = true, 1)"
-                .replacingOccurrences(of: "document.forms[0].name", with: "document.forms[0].elements.name")
-                .replacingOccurrences(of: "terms.", with: "document.forms[0].elements.terms.")
+            let fill = """
+                (({elements: f}) => { f.name.value = 'Test Buyer'; f.plan.value = 'team'; f.terms.checked = true; return 1 })(
+                  document.forms[0])
+                """
             _ = try await page.js(fill)
             let answer = try await page.run(.signup, words)
             #expect(answer["page"]?.string?.contains("Hi, buyer1") == true, "\(answer)")

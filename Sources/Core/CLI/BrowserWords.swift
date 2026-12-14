@@ -111,17 +111,20 @@ public enum BrowserWords {
         case .login:
             if !words.isEmpty { params["account"] = .string(words.joined(separator: " ")) }
         case .signup:
-            guard let user = words.take(after: "--user"), let purpose = words.take(after: "--for"), !user.isEmpty,
-                !purpose.isEmpty
-            else { throw Wrong("browser signup --user <name> --for <what the account is for>") }
-            params["user"] = .string(user)
-            params["for"] = .string(purpose)
+            params = try account(&words)
         case .info, .back, .reload, .ask: break
         }
         if case .eval = action, params["js"]?.string?.isEmpty != false {
             throw Wrong("browser eval <js> | eval - (from stdin)")
         }
         return params
+    }
+
+    private static func account(_ words: inout [String]) throws -> [String: JSONValue] {
+        guard let user = words.take(after: "--user"), let purpose = words.take(after: "--for"), !user.isEmpty,
+            !purpose.isEmpty
+        else { throw Wrong("browser signup --user <name> --for <what the account is for>") }
+        return ["user": .string(user), "for": .string(purpose)]
     }
 
     /// Reads the words of `browser set`: each `name=value`, and `reset`, which comes before them wherever it stands.
