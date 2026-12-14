@@ -87,7 +87,8 @@ struct SleepingPage {
 
 extension BrowserTab: SleepingTab {
     private var busy: Bool {
-        agent || drive != nil || heard.playing || !downloading.isEmpty || downloadComing || recording != nil || designOn
+        agent || drive != nil || giving.grant != nil || heard.playing || !downloading.isEmpty || downloadComing
+            || recording != nil || designOn
             || web.isLoading || web.cameraCaptureState != .none || web.microphoneCaptureState != .none
             || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
     }

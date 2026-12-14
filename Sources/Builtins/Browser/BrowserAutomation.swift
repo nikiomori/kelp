@@ -16,7 +16,7 @@ extension BrowserTab {
     }
 
     private func browseHere(_ action: BrowserAction, _ args: JSONValue) async throws -> JSONValue {
-        guard !usedSavedPassword else { throw BrowserRequests.noPage }
+        guard !usedSavedPassword || giving.grant != nil && !giving.signingIn else { throw BrowserRequests.noPage }
         guard signInCover == nil else { throw Self.shutOut }
         let name = action.rawValue
         // A subagent's command goes to the subagent's own page in this tab (BrowserPages.swift).

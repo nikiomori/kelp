@@ -82,7 +82,7 @@ extension BrowserTab {
     /// Names who drives the page, for the user. A subagent (`who`) is named by the task it was given, otherwise the
     /// name is the agent's.
     func driverName(_ who: String) -> String {
-        let session = drive?.driver.flatMap { app.session($0) }
+        let session = (drive?.driver ?? giving.grant?.session).flatMap { app.session($0) }
         guard !who.isEmpty else { return session.map { app.catalog.name($0.agent) } ?? String(localized: "The agent") }
         let run = session?.runningSubagents.first { $0.id == who }
         return run.flatMap { $0.task ?? ($0.kind.isEmpty ? nil : $0.kind) } ?? String(localized: "A subagent")
@@ -101,6 +101,7 @@ extension BrowserTab {
 
     /// What the strip says and offers now: who has the page, and the one thing to do about it.
     func stripLook() -> StripLook {
+        if giving.signingIn, let grant = giving.grant { return givenLook(grant, driverName("")) }
         guard let drive else { return StripLook("", "", "") }
         let who = driverName(drive.subagent ?? "")
         if let asked = drive.asked {
@@ -148,6 +149,11 @@ extension BrowserTab {
             look.asks = true
             return look
         }
+        guard !giving.signingIn else {
+            return StripLook(
+                Self.signingInWords(who), String(localized: "Cancel"), String(localized: "The page is only yours again")
+            )
+        }
         let site = web.url.flatMap { AgentSites.site(of: $0.absoluteString) } ?? grant.sites[0]
         var look = StripLook(
             String(localized: "\(who) has this page, with your login on \(site)"), String(localized: "Take Back"),
@@ -158,15 +164,16 @@ extension BrowserTab {
 
     /// Shows the strip of a page an agent drives in its current state, and puts it away once none does.
     func showAgentBar() {
-        guard let drive else { return agentSlot.reveal(agentSlotHeight, open: false) }
+        guard drive != nil || giving.signingIn else { return agentSlot.reveal(agentSlotHeight, open: false) }
         if agentSlot.subviews.isEmpty { makeAgentBar() }
         changed.show([])   // this line says the page's conditions from now on
         agentSlot.reveal(agentSlotHeight, open: true)   // the page under it moves down, as the pages' row does
-        watchUser()
-        let away = strayed, held = drive.takenOver
+        if drive != nil { watchUser() }
+        let away = strayed, held = drive?.takenOver == true
         AgentPages.of(app).change(pageId) {
             $0.holder =
-                drive.asked.map { .asked($0.text) } ?? (held ? .user : away.map { .away(site: $0) } ?? .agent)
+                drive?.asked.map { .asked($0.text) }
+                ?? (held ? .user : away.map { .away(site: $0) } ?? .agent)
             $0.login = loginSite ?? giving.grant?.sites.first
         }
         showLoginChip()
@@ -181,7 +188,7 @@ extension BrowserTab {
                 range: (look.text as NSString).range(of: name))
         }
         agentLabel.attributedStringValue = text
-        agentIcon.image = .symbol(away != nil && look.asks && drive.asked == nil ? "hand.raised" : Self.agentSymbol)
+        agentIcon.image = .symbol(away != nil && look.asks && drive?.asked == nil ? "hand.raised" : Self.agentSymbol)
         agentIcon.contentTintColor = look.asks ? .textOrange : .secondaryLabelColor
         agentButton.title = look.button
         agentButton.toolTip = look.tip

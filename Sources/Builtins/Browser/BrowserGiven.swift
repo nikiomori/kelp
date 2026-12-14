@@ -39,30 +39,50 @@ extension BrowserTab {
     ) async throws -> JSONValue {
         guard let grant = giving.grant else { return try await command() }
         guard args["session"]?.string == grant.session else { throw BrowserRequests.noPage }
+        if !giving.signingIn, await showsFilledPassword() { waitForSignIn() }
         // These two show the agent nothing of the page: a recording pauses meanwhile.
-        if action != .ask, action != .record { try await onGivenSite(action) }
-        if action == .eval, try await run(Self.holdsPasswordJS) as? Bool == true {
-            throw RPCError.refused(
-                "A password is typed on this page, so your scripts don't run on it: use snapshot, click and type.")
-        }
+        if giving.signingIn || action != .ask && action != .record { try await onceOpen(action) }
+        if action == .eval { try await refuseBesidePassword() }
         let strays = giving.strays
         let outcome: Result<JSONValue, Error>
         do { outcome = .success(try await command()) } catch { outcome = .failure(error) }
+        if giving.grant?.session == grant.session, !giving.signingIn, await showsFilledPassword() { waitForSignIn() }
         guard giving.grant?.session == grant.session else { throw Self.takenBack }
-        if action != .record, strayed != nil || strays != giving.strays { return try away(action) }
+        if giving.signingIn || action != .record && (strayed != nil || strays != giving.strays) {
+            return try away(action)
+        }
         return try outcome.get()
     }
 
-    private func onGivenSite(_ action: BrowserAction) async throws {
-        guard let site = strayed else { return }
+    /// Why the page is closed to the chat that has it, in words for the agent. Nil while it is open.
+    private var closedWords: String? {
+        giving.signingIn && strayed == nil ? Self.signInWords : strayed.map(Self.awayWords)
+    }
+
+    private func onceOpen(_ action: BrowserAction) async throws {
+        guard closedWords != nil else { return }
         let end = Date().addingTimeInterval(action == .info ? 0 : Self.handBackWait)
-        while strayed != nil, Date() < end { try await Task.sleep(for: .milliseconds(200)) }
+        while closedWords != nil, Date() < end { try await Task.sleep(for: .milliseconds(200)) }
         guard giving.grant != nil else { throw Self.takenBack }
-        if let still = strayed { throw RPCError.refused(Self.awayWords(still)) }
+        if let still = closedWords { throw RPCError.refused(still) }
         guard Self.looks.contains(action) else {
             throw RPCError.internalError(
-                "The page was on \(site) and can be used again: nothing was done. kelp browser snapshot to see it "
+                "The page was closed to you and can be used again: nothing was done. kelp browser snapshot to see it "
                     + "now, then run the command again")
+        }
+    }
+
+    /// A script of the agent's could read a password that is in a field, and one that Kelp filled in also from the
+    /// page's own variables, until another document comes.
+    private func refuseBesidePassword() async throws {
+        if try await run("return !!window.__kelpFilled") as? Bool == true {
+            throw RPCError.refused(
+                "The user signed in on this page, so your scripts don't run on it until it loads again: use snapshot, "
+                    + "click and type.")
+        }
+        if try await run(Self.holdsPasswordJS) as? Bool == true {
+            throw RPCError.refused(
+                "A password is typed on this page, so your scripts don't run on it: use snapshot, click and type.")
         }
     }
 
@@ -70,7 +90,7 @@ extension BrowserTab {
     /// answered, not failed, or the agent would do it again.
     private func away(_ action: BrowserAction) throws -> JSONValue {
         let words =
-            strayed.map(Self.awayWords)
+            closedWords
             ?? "The page was on another site meanwhile, and is back: kelp browser snapshot shows it."
         guard !Self.looks.contains(action) else { throw RPCError.refused(words) }
         return .object(["change": .string("the page moved on"), "page": .string(words)])
@@ -80,6 +100,9 @@ extension BrowserTab {
         "The page went on to \(site), which the user hasn't given you, so you can't see it. Kelp asks them on the page: "
             + "kelp browser wait, until they give it to you or the page comes back."
     }
+
+    private static let signInWords =
+        "The user is signing in on this page, and you get it once they are in: kelp browser wait."
 
     static let takenBack = RPCError.refused(
         "The user took their page back: go on without it. kelp browser open <url> opens a page of your own.")
