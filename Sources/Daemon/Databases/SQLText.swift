@@ -323,9 +323,10 @@ enum SQLText {
     }
 
     /// Whether a change can be tried and rolled back. MySQL rolls back only row changes (INSERT, UPDATE, DELETE,
-    /// REPLACE). Its DDL commits as it runs, so the user is asked about it untried.
+    /// REPLACE). Its DDL commits as it runs, so the user is asked about it untried, as about a change to Appwrite's
+    /// tables.
     static func mayTry(_ sql: String, _ engine: DatabaseInfo.Engine) -> Bool {
-        engine != .mysql || ["INSERT", "UPDATE", "DELETE", "REPLACE"].contains(verb(sql))
+        ![.mysql, .appwrite].contains(engine) || ["INSERT", "UPDATE", "DELETE", "REPLACE"].contains(verb(sql))
     }
 
     /// Adds `RETURNING *` to an UPDATE, DELETE or INSERT that doesn't already return rows, so a trial's preview can
