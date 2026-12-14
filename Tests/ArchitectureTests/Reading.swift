@@ -40,7 +40,7 @@ func matches(_ pattern: String, in dirs: [String]) throws -> [String] {
     let re = try NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines])
     return sources(dirs).flatMap { f in
         re.matches(in: f.text, range: NSRange(f.text.startIndex..., in: f.text)).map { m in
-            "\(f.path):\(f.text[..<(Range(m.range, in: f.text)?.lowerBound ?? f.text.startIndex)].filter { $0 == "\n" }.count + 1)"
+            "\(f.path):\(line(of: Range(m.range, in: f.text)?.lowerBound ?? f.text.startIndex, in: f.text))"
         }
     }
 }
@@ -53,30 +53,45 @@ func codeOnly(_ s: String) -> String {
     return code
 }
 
+/// Read as bytes: every mark it looks for is ASCII, and going by `Character` took most of these tests' time.
 private func stripped(_ s: String) -> String {
-    var out = "", i = s.startIndex
-    func skip(to end: String.Index) {
-        out += s[i..<end].filter { $0 == "\n" }
-        i = end
+    let newline = UInt8(ascii: "\n"), quote = UInt8(ascii: "\""), slash = UInt8(ascii: "/"), star = UInt8(ascii: "*")
+    let backslash = UInt8(ascii: "\\")
+    let text = Array(s.utf8), end = text.count
+    var out: [UInt8] = [], i = 0
+    out.reserveCapacity(end)
+    func isAt(_ j: Int, _ mark: UInt8...) -> Bool {
+        j + mark.count <= end && mark.indices.allSatisfy { text[j + $0] == mark[$0] }
     }
-    while i < s.endIndex {
-        let rest = s[i...]
-        if rest.hasPrefix("//") {
-            skip(to: rest.firstIndex(of: "\n") ?? s.endIndex)
-        } else if rest.hasPrefix("/*") {
-            skip(to: rest.range(of: "*/")?.upperBound ?? s.endIndex)
-        } else if rest.hasPrefix("\"\"\"") {
-            skip(to: rest.dropFirst(3).range(of: "\"\"\"")?.upperBound ?? s.endIndex)
-        } else if rest.first == "\"" {
-            var j = rest.index(after: rest.startIndex)
-            while j < s.endIndex, s[j] != "\"", s[j] != "\n" {
-                j = s.index(j, offsetBy: s[j] == "\\" && s.index(after: j) < s.endIndex ? 2 : 1)
-            }
-            skip(to: j < s.endIndex && s[j] == "\"" ? s.index(after: j) : j)
+    while i < end {
+        var next = i
+        if isAt(i, slash, slash) {
+            while next < end, text[next] != newline { next += 1 }
+        } else if isAt(i, slash, star) {
+            next += 2
+            while next < end, !isAt(next, star, slash) { next += 1 }
+            next = min(next + 2, end)
+        } else if isAt(i, quote, quote, quote) {
+            next += 3
+            while next < end, !isAt(next, quote, quote, quote) { next += 1 }
+            next = min(next + 3, end)
+        } else if text[i] == quote {
+            next += 1
+            while next < end, text[next] != quote, text[next] != newline { next += text[next] == backslash ? 2 : 1 }
+            next = min(next, end)
+            if next < end, text[next] == quote { next += 1 }
         } else {
-            out.append(s[i])
-            i = s.index(after: i)
+            out.append(text[i])
+            i += 1
+            continue
         }
+        for byte in text[i..<next] where byte == newline { out.append(newline) }   // lines stay where they were
+        i = next
     }
-    return out
+    return String(decoding: out, as: UTF8.self)
+}
+
+/// The line `index` is on, from 1.
+func line(of index: String.Index, in text: String) -> Int {
+    text.utf8[..<index].count { $0 == UInt8(ascii: "\n") } + 1
 }

@@ -45,13 +45,16 @@ private let env = ProcessInfo.processInfo.environment
 /// Once the result is back, the pipes a lingering child holds are let go: no reader thread and pipe stay for the life of
 /// the daemon. The child then can't write to them (it would have printed to nobody anyway).
 @Test func aSubprocessLetsGoOfPipesAChildStillHolds() async throws {
-    let mark = tmp().path + "/sp-\(UUID().uuidString)", ended = mark + ".ended"
-    defer { for f in [mark, ended] { try? FileManager.default.removeItem(atPath: f) } }
-    // It writes at 3 s, times `testSlowness`: on a busy machine the pipes' 2 s run later.
-    let child = "(trap '' PIPE; trap 'touch \(ended)' EXIT; sleep \(scaled(3)); echo late && touch \(mark)) &"
+    let mark = tmp().path + "/sp-\(UUID().uuidString)", ended = mark + ".ended", back = mark + ".back"
+    defer { for f in [mark, ended, back] { try? FileManager.default.removeItem(atPath: f) } }
+    // It writes a second after the result is back (a reader lets go within half of one), or after 10 s if it never is.
+    let child =
+        "(trap '' PIPE; trap 'touch \(ended)' EXIT; for i in $(seq 200); do [ -e \(back) ] && break; sleep 0.05; done; "
+        + "sleep \(scaled(1)); echo late && touch \(mark)) &"
     let r = try await Subprocess.run(["/bin/bash", "-c", "echo hi; " + child], cwd: "/tmp", env: env, timeLimit: 30)
     #expect(String(decoding: r.stdout, as: UTF8.self) == "hi\n")   // back after the pipes' 2 s, before the child writes
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: ended) })   // past the child's write at 3 s
+    FileManager.default.createFile(atPath: back, contents: nil)
+    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: ended) })   // past the child's write
     #expect(!FileManager.default.fileExists(atPath: mark))   // it failed (nobody reads), so no mark
 }
 

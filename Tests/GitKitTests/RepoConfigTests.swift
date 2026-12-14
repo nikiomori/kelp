@@ -53,7 +53,8 @@ import Testing
     try Git.run(["checkout", "-q", "main"], cwd: repo, remotes: .none)   // takes the link away
     try FileManager.default.moveItem(atPath: repo + "/conf-real", toPath: repo + "/conf")
     let p = try Git.addWorktree(
-        repo: repo, branch: "w", base: "evil", into: URL(fileURLWithPath: repo + "-wt"), copyFiles: ["conf/.env"], remotes: .none)
+        repo: repo, branch: "w", base: "evil", into: URL(fileURLWithPath: repo + "-wt"), copyFiles: ["conf/.env"],
+        remotes: .none)
     #expect(!FileManager.default.fileExists(atPath: outside + "/.env"))
     #expect(FileManager.default.fileExists(atPath: p + "/.env"))   // one inside still comes
 }
@@ -69,8 +70,9 @@ import Testing
     let signed =
         "tree \(tree)\nauthor a <a@a> 0 +0000\ncommitter a <a@a> 0 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nsigned\n"
     try signed.write(toFile: repo + "/commit.txt", atomically: true, encoding: .utf8)
-    let sha = try Git.run(["hash-object", "-t", "commit", "-w", "commit.txt"], cwd: repo, remotes: .none).trimmingCharacters(
-        in: .whitespacesAndNewlines)
+    let sha = try Git.run(["hash-object", "-t", "commit", "-w", "commit.txt"], cwd: repo, remotes: .none)
+        .trimmingCharacters(
+            in: .whitespacesAndNewlines)
     try Git.run(["update-ref", "HEAD", sha], cwd: repo, remotes: .none)
     try Git.run(["config", "log.showSignature", "true"], cwd: repo, remotes: .none)
     try Git.run(["config", "gpg.program", script], cwd: repo, remotes: .none)
@@ -96,11 +98,9 @@ import Testing
 /// Git splits `-c` at the first `=`, so a filter called `a=b` was skipped when listed and couldn't be turned off that way.
 /// A name can hold spaces, tabs and dots too.
 @Test func aFilterOfAnyNameIsTurnedOff() throws {
-    for name in ["a=b", "c d", "e\tf", "g.h"] {
-        let repo = try tempRepo()
-        try Git.run(["config", "filter.\(name).clean", "cat"], cwd: repo, remotes: .none)
-        #expect(RepoFilters.names(repo) == [name])
-    }
+    let names = ["a=b", "c d", "e\tf", "g.h"], all = try tempRepo()
+    for name in names { try Git.run(["config", "filter.\(name).clean", "cat"], cwd: all, remotes: .none) }
+    #expect(RepoFilters.names(all) == names)
     for name in ["a=b", "g.h"] {   // what .gitattributes can name
         let repo = try tempRepo()
         let marker = repo + "/.git/ran"
@@ -139,15 +139,18 @@ import Testing
     }
     try "code\n".write(toFile: repo + "/sub/new.txt", atomically: true, encoding: .utf8)
     let tree = try Git.snapshotTree(repo + "/sub", remotes: .none)   // from a subfolder, as an agent working there
-    let files = try Git.run(["ls-tree", "-r", "--name-only", tree], cwd: repo, remotes: .none).split(separator: "\n").map(String.init)
+    let files = try Git.run(["ls-tree", "-r", "--name-only", tree], cwd: repo, remotes: .none).split(separator: "\n")
+        .map(String.init)
     #expect(files.contains("sub/new.txt") && files.contains("sub/old.pem"), "\(files)")
     #expect(
         !files.contains {
             ["id_rsa", "server.pem", "credentials.json", ".env"].contains(($0 as NSString).lastPathComponent)
         }, "\(files)")
-    let secret = try Git.run(["hash-object", "--stdin"], cwd: repo, stdin: "SECRET-.env\n", remotes: .none).trimmingCharacters(
-        in: .whitespacesAndNewlines)
-    #expect(try Git.run(["cat-file", "--batch-check"], cwd: repo, stdin: secret + "\n", remotes: .none).contains("missing"))
+    let secret = try Git.run(["hash-object", "--stdin"], cwd: repo, stdin: "SECRET-.env\n", remotes: .none)
+        .trimmingCharacters(
+            in: .whitespacesAndNewlines)
+    #expect(
+        try Git.run(["cat-file", "--batch-check"], cwd: repo, stdin: secret + "\n", remotes: .none).contains("missing"))
 }
 
 /// A submodule's own config can define a filter too (`git status` runs in the submodule): it's turned off as well.
