@@ -241,8 +241,9 @@ public struct RepoRemoveWorktrees: InternalMethod {
 }
 
 /// Returns what the project takes on this Mac, biggest first: what git ignores in its folder and its other worktrees,
-/// each worktree's builds separately, Xcode's DerivedData for it, Claude Code's chats there, and the files git tracks.
-/// A remote project's sizes are measured on its host, where there is no DerivedData.
+/// each worktree's builds separately, Xcode's DerivedData for it, the builds made for it in /tmp, its chats' scratch
+/// folders, Claude Code's chats there, and the files git tracks. A remote project's sizes are measured on its host,
+/// where only what is in its folder, its worktrees and the chats is looked for.
 public struct RepoDiskUsage: InternalMethod {
     public static let name = "repo.diskUsage"
     /// What a part is, which says whether removing it costs anything.
@@ -254,6 +255,9 @@ public struct RepoDiskUsage: InternalMethod {
         case ignored
         /// Another git worktree, not counting its builds. It is `removable` when nothing in it exists only there.
         case worktree
+        /// The folder Claude Code gives a chat for its temporary files. It is trash once nothing in it changed for
+        /// `Item.scratchKept`, and until then the user's to judge.
+        case scratch
         /// Claude Code's conversations in the project's folders. They belong to Claude Code, so Kelp leaves them.
         case chats
         /// What git tracks, including `.git`.
@@ -270,12 +274,44 @@ public struct RepoDiskUsage: InternalMethod {
         public var removable: Bool
         /// The other worktree the part is in. nil in the project's folder.
         public var worktree: String?
+        /// When a scratch folder on this Mac last changed, or a build or the checkout it is for.
+        public var changed: Date?
+        /// True when a program has a file in it open, or when a build changed or a scratch folder's chat spoke within
+        /// `restsAfter`. Clean leaves it.
+        public var inUse: Bool?
+        /// For a build outside the project, the checkout it was made for. For a scratch folder, its chat's title.
+        public var owner: String?
+        /// True when `owner` is a checkout that no longer exists, so nothing will use the build again.
+        public var orphan: Bool?
         public init(path: String, bytes: Int, what: What, removable: Bool, worktree: String? = nil) {
             self.path = path
             self.bytes = bytes
             self.what = what
             self.removable = removable
             self.worktree = worktree
+        }
+
+        /// How long after its last change a build counts as in use, because the next step of the work builds there.
+        public static let restsAfter: TimeInterval = 3600
+        /// How long a chat's scratch folder is kept after its last change.
+        public static let scratchKept: TimeInterval = 7 * 86400
+
+        /// True when the part is trash whatever it holds: a build, or a scratch folder nobody touched for a week.
+        public func isTrash(now: Date = Date()) -> Bool {
+            switch what {
+            case .build: removable
+            case .scratch: removable && changed.map { now.timeIntervalSince($0) >= Self.scratchKept } ?? false
+            case .ignored, .worktree, .chats, .files: false
+            }
+        }
+        /// True when Clean takes the part now (`repo.diskClean`).
+        public func cleans(now: Date = Date()) -> Bool { isTrash(now: now) && inUse != true }
+
+        /// True when Kelp takes the part by itself, being told to clean what is unused for `days` days. A build whose
+        /// checkout is gone doesn't wait.
+        public func cleansByItself(after days: Double, now: Date = Date()) -> Bool {
+            guard days > 0, cleans(now: now) else { return false }
+            return orphan == true || changed.map { now.timeIntervalSince($0) >= days * 86400 } ?? false
         }
     }
     public typealias Result = [Item]
@@ -291,6 +327,20 @@ public struct RepoDiskTrash: InternalMethod {
     public static let name = "repo.diskTrash"
     public typealias Result = RepoRemoveWorktrees.Result
     public var id: String, paths: [String]
+    public init(id: String, paths: [String]) {
+        self.id = id
+        self.paths = paths
+    }
+}
+
+/// Cleans the paths in `paths` that `repo.diskUsage` lists as trash and not in use (`Item.cleans`). Builds are deleted
+/// for good, so their space is free at once, and scratch folders go to the Trash. Each path is checked again first, and
+/// each kept one says why. A remote project's disk isn't cleaned.
+public struct RepoDiskClean: InternalMethod {
+    public static let name = "repo.diskClean"
+    public typealias Result = RepoRemoveWorktrees.Result
+    public var id: String, paths: [String]
+    public static var timeout: TimeInterval? { 600 }   // A hundred gigabytes of small files take minutes to delete.
     public init(id: String, paths: [String]) {
         self.id = id
         self.paths = paths

@@ -6,8 +6,9 @@ import SwiftUI
 import WorkbenchKit
 
 /// Makes the "disk:<project>" tab, which shows how much disk the project takes, on this Mac or on a remote project's
-/// host. It lists the project's parts, sorted by what removing them costs, beside a map of them. One click moves the
-/// chosen parts to the Trash, where the Finder can put them back. For a remote project they are moved aside on its
+/// host. It lists the project's parts, sorted by what removing them costs, beside a map of them. One click cleans the
+/// chosen parts when all of them are trash (`repo.diskClean`: builds are deleted for good), and moves them to the Trash
+/// otherwise, where the Finder can put them back. For a remote project they are moved aside on its
 /// host instead, into its `.git/kelp-trash`, which keeps them a week.
 @MainActor
 func diskUsageTab(uri: String, app: AppModel, sizes: DiskSizes) -> KelpKit.TabContent {   // not SwiftUI's
@@ -17,10 +18,10 @@ func diskUsageTab(uri: String, app: AppModel, sizes: DiskSizes) -> KelpKit.TabCo
 }
 
 struct DiskUsageView: View {
-    private static let listWidth: CGFloat = 340   // the list beside the map
+    private static let listWidth: CGFloat = 400   // the list beside the map, with room for whose a build in /tmp is
     let app: AppModel, repoId: String, sizes: DiskSizes
     @State private var chosen: Set<String> = []
-    @State private var trashing = false
+    @State private var removing = false
 
     private var repo: Repo? { app.repo(repoId) }
     /// The project's folder as the daemon names it, read from the project-files part. For a remote project it is the
@@ -39,8 +40,8 @@ struct DiskUsageView: View {
                 if let measured, !measured.items.isEmpty {
                     HStack(spacing: 0) {
                         DiskList(
-                            items: measured.items, root: root, host: host, chosen: $chosen, trash: trash,
-                            trashing: trashing
+                            app: app, items: measured.items, root: root, host: host, chosen: $chosen, remove: remove,
+                            removing: removing
                         )
                         .frame(width: Self.listWidth)
                         Divider()
@@ -62,10 +63,9 @@ struct DiskUsageView: View {
         }
         .task(id: repoId) { sizes.measure(repoId, app: app) }
         .onChange(of: measured?.at, initial: true) {
-            // At first, the parts that rebuild are chosen. After a new measure, parts that are gone are no longer
-            // chosen.
+            // At first, what Clean would take is chosen. After a new measure, parts that are gone are no longer chosen.
             let items = measured?.items ?? []
-            chosen = chosen.isEmpty ? Set(items.of(.rebuilds).map(\.path)) : chosen.intersection(items.map(\.path))
+            chosen = chosen.isEmpty ? Set(items.toClean.map(\.path)) : chosen.intersection(items.map(\.path))
         }
     }
 
@@ -85,17 +85,27 @@ struct DiskUsageView: View {
         }
     }
 
-    private func trash() {
+    private func remove() {
         guard let items = sizes.byRepo[repoId]?.items else { return }
-        let paths = items.map(\.path).filter(chosen.contains)
-        trashing = true
+        let picked = items.filter { chosen.contains($0.path) }, paths = picked.map(\.path)
+        let cleans = DiskList.cleans(picked, host: host)
+        removing = true
         Task {
-            defer { trashing = false }
-            guard let result = await app.call(RepoDiskTrash(id: repoId, paths: paths)) else { return }
+            defer { removing = false }
+            let answer =
+                cleans
+                ? await app.call(RepoDiskClean(id: repoId, paths: paths))
+                : await app.call(RepoDiskTrash(id: repoId, paths: paths))
+            guard let result = answer else { return }
             let gone = items.filter { result.removed.contains($0.path) }, size = DiskNames.size(gone.bytes)
             let what = gone.count == 1 ? gone.first.map { DiskNames.name($0, root: root) } : nil
             if let why = result.kept.values.first {
-                Banner.show(String(localized: "Moved \(gone.count), kept \(result.kept.count): \(why)"), style: .error)
+                Banner.show(
+                    cleans
+                        ? String(localized: "Cleaned \(gone.count), kept \(result.kept.count): \(why)")
+                        : String(localized: "Moved \(gone.count), kept \(result.kept.count): \(why)"), style: .error)
+            } else if cleans {
+                Banner.show(DiskNames.cleaned(gone, inUse: items.count { $0.isTrash() && $0.inUse == true }))
             } else {
                 Banner.show(DiskNames.moved(what, count: gone.count, size: size, host: host))
             }
@@ -106,12 +116,21 @@ struct DiskUsageView: View {
 }
 
 /// The list beside the map: the total, then the parts by group with a checkbox on each part that can go, and the
-/// button that moves the chosen ones.
+/// button that cleans or moves the chosen ones. Over the button is the choice of cleaning by itself, which holds for
+/// every project on this Mac.
 struct DiskList: View {
+    private static let afterDays = [0, 3, 7, 30]
+    let app: AppModel
     /// `host` is a remote project's host, where its parts are and where they are moved aside. It is nil on this Mac.
     let items: [RepoDiskUsage.Item], root: String, host: String?
     @Binding var chosen: Set<String>
-    let trash: () -> Void, trashing: Bool
+    let remove: () -> Void, removing: Bool
+
+    /// Whether the button cleans the `picked` parts rather than moving them to the Trash: when all of them are trash,
+    /// on this Mac.
+    static func cleans(_ picked: [RepoDiskUsage.Item], host: String?) -> Bool {
+        host == nil && !picked.isEmpty && picked.allSatisfy { $0.cleans() }
+    }
 
     var body: some View {
         let picked = items.filter { chosen.contains($0.path) }
@@ -145,6 +164,10 @@ struct DiskList: View {
                 }
                 .padding(.horizontal, Metrics.gap)
             }
+            if host == nil {
+                Divider()
+                byItself
+            }
             Divider()
             HStack(spacing: Metrics.gapWide) {
                 Text(
@@ -154,12 +177,35 @@ struct DiskList: View {
                 )
                 .font(.ui(TextSize.caption)).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button(DiskNames.move(count: picked.count, host: host), action: trash)
-                    .buttonStyle(.borderedProminent).disabled(picked.isEmpty || trashing)
-                    .help(host.map(DiskNames.aside) ?? "")
+                Button(
+                    Self.cleans(picked, host: host)
+                        ? DiskNames.clean(count: picked.count) : DiskNames.move(count: picked.count, host: host),
+                    action: remove
+                )
+                .buttonStyle(.borderedProminent).disabled(picked.isEmpty || removing)
+                .help(host.map(DiskNames.aside) ?? "")
             }
             .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.contentBar))   // a foot's height
         }
+    }
+
+    private var byItself: some View {
+        HStack(spacing: Metrics.gap) {
+            Text("Clean by itself what’s unused for").foregroundStyle(.secondary)
+            Spacer(minLength: Metrics.gap)
+            Picker(
+                String(localized: "Clean by itself what’s unused for"),
+                selection: Binding(
+                    get: { Int(app.settings[SettingKeys.cleanAfterDays]) },
+                    set: { app.settings.set(SettingKeys.cleanAfterDays, Double($0)) })
+            ) {
+                ForEach(Self.afterDays, id: \.self) { Text(DiskNames.cleanAfter($0)).tag($0) }
+            }
+            .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).controlSize(.small).fixedSize()
+            .help(String(localized: "Once a day, in every project on this Mac. Builds are deleted for good."))
+        }
+        .font(.ui(TextSize.caption))
+        .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.contentBar))
     }
 
     private var summary: some View {
@@ -200,6 +246,7 @@ struct DiskRow: View {
                 Text(name).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 Text(DiskNames.detail(item)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             }
+            .help([name, DiskNames.detail(item)].joined(separator: "\n"))   // a long name or chat title is cut
             Spacer(minLength: Metrics.gap)
             Text(size).font(.ui(TextSize.row)).monospacedDigit()
             Button {

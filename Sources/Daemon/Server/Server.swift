@@ -317,6 +317,13 @@ extension Daemon {
         }
     }
 
+    /// What is done a minute after the start and then once a day: ended sessions older than `keepEnded` go, and so does
+    /// what the user told Kelp to clean by itself.
+    func daily() {
+        sessions.pruneEnded()
+        DiskUsage(workspaces: workspaces).cleanDaily(after: settings[SettingKeys.cleanAfterDays])
+    }
+
     /// Sends every client a project or workspace record that changed, or a record that went (clients keep their lists
     /// from these).
     func recordChanged(_ change: Store.Change) {
