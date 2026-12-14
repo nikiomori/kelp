@@ -99,6 +99,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     var commits: [GraphCommit] = [] { didSet { jumps = GraphJumps(commits) } }
     /// Where the graph's cut lines lead, and the two commits the list last went between, so a click leads back.
     var jumps = GraphJumps([]), lastJump: (from: String, to: String)?
+    /// Lights the row a jump reached. A test puts its own here: the light is gone before a busy Mac can look at it.
+    var light: (ListRowView) -> Void = { $0.flash() }
     /// What the commits' rows say of their cut lines, as the last rebuild read them.
     var endLines: [String: [EndLine]] = [:]
     var unpushed = Set<String>()

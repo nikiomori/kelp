@@ -61,7 +61,7 @@ extension SourceControlController {
         bounds.origin.y = graphOutline.rect(ofRow: row).minY + words - pointer
         slide(clip, to: clip.constrainBoundsRect(bounds).origin) { [weak self] in
             guard let self, case let row = graphOutline.row(forItem: node), row >= 0 else { return }
-            (graphOutline.rowView(atRow: row, makeIfNecessary: true) as? ListRowView)?.flash()
+            if let reached = graphOutline.rowView(atRow: row, makeIfNecessary: true) as? ListRowView { light(reached) }
         }
     }
 
