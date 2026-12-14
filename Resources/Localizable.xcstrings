@@ -3630,6 +3630,40 @@
         }
       }
     },
+    "%@ has this page, with your login %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница у %1$@, с вашим входом %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hat diese Seite, mit Ihrer Anmeldung als %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ tiene esta página, con tu sesión de %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@がこのページを使用中（%2$@としてのあなたのログイン）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 拥有此页面，并使用你的登录 %2$@"
+          }
+        }
+      }
+    },
     "%@ has this page, with your login on %@": {
       "localizations": {
         "ru": {

@@ -223,12 +223,15 @@ extension OneAtATime {
             try await page.send(["who": "ada", "pw": "wrong"])
             try await page.load(signIn)   // the site asks again
             try #require(try await waitFor { !page.tab.logins.holds })   // forgotten, and no card came
+            let signIns = { try await page.passwords.signIns().filter { $0.origin == page.site }.map(\.name) }
+            #expect(try await signIns() == [])
             try await page.send(["who": "ada", "pw": "one"])
             try await page.load("<h1>Hi, Ada</h1>", path: "/home")
             try #require(try await waitFor { page.card != nil })
             let card = try #require(page.card)
             #expect(card.isNew && card.login.username == "ada")
             #expect(try await page.saved("ada") == nil)   // not before the answer
+            #expect(try await waitFor { try await signIns() == ["ada"] })   // whatever the answer
             card.answer(.save)
             try #require(try await waitFor { try await page.saved("ada") == "one" })
             #expect(page.card == nil && !page.tab.logins.holds)

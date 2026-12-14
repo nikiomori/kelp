@@ -77,7 +77,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         } else if said["came"] != nil || said["left"] != nil {
             if sentInFrame, sent?.origin == origin { frameMoved(said) }
         } else if said["taken"] != nil {
-            Task { await ask() }
+            took()
         } else if said["refused"] != nil {
             refused()
         } else if let name {
@@ -106,12 +106,12 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
             leaving = Task { [weak self] in
                 try await Task.sleep(for: Self.patience)
                 guard let self, tab?.web.isLoading == false else { return }   // else the whole page goes: `arrived`
-                Task { await self.ask() }   // a task of its own: asking ends this one
+                took()
             }
         } else if let leaving {
             leaving.cancel()
             guard let asks = said["asks"] as? Bool else { return }
-            if asks { refused() } else { Task { await ask() } }
+            if asks { refused() } else { took() }
         }
     }
 
@@ -120,8 +120,21 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         guard sent != nil, let tab else { return made = nil }   // they left the form without sending it
         tab.web.evaluateJavaScript("window.__kelpLogins?.asks()", in: nil, in: BrowserTab.world) { [weak self] said in
             guard let self else { return }
-            if case .success(let asks) = said, asks as? Bool == true { refused() } else { Task { await self.ask() } }
+            if case .success(let asks) = said, asks as? Bool == true { refused() } else { took() }
         }
+    }
+
+    /// The site took what was sent: the user is signed in there, and on the page it led to.
+    func took() {
+        if let tab, let sent {
+            let store = tab.web.configuration.websiteDataStore
+            let sites = [BrowserPasswords.origin(tab.web.url), sent.origin].compactMap { $0 }
+            Task { [weak tab] in
+                await BrowserTab.signIns(in: store) { try await $0.signedIn(sent.name, at: sites) }
+                tab?.checkLogin()
+            }
+        }
+        Task { await ask() }
     }
 
     /// A password Kelp made is asked about all the same: nobody else knows it, should the site have taken it.

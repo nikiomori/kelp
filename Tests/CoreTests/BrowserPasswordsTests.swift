@@ -274,3 +274,22 @@ func onlyANewOrChangedPasswordIsOffered(
         #expect(password.filter(\.isUppercase).count == 1 && password.filter(\.isNumber).count == 1)
     }
 }
+
+/// The latest sign-in comes first, and takes the place of the one before on that site. One without a name is of the
+/// same user again.
+@Test func signInsAreKeptUntilTheUserIsSignedOut() async throws {
+    try await withStore { _, vault in
+        let shop = "https://shop.example", id = "https://id.shop.example", bank = "https://bank.example"
+        let kept = { try await vault.signIns().map { "\($0.origin) \($0.name ?? "-")" } }
+        try await vault.signedIn(nil, at: [bank])
+        try await vault.signedIn("ada", at: [shop, id])
+        try await vault.signedIn(nil, at: [bank])
+        #expect(try await kept() == ["\(bank) -", "\(id) ada", "\(shop) ada"])
+        try await vault.signedIn(nil, at: [shop])
+        #expect(try await kept() == ["\(shop) ada", "\(bank) -", "\(id) ada"])
+        try await vault.signedIn("ben", at: [id])
+        #expect(try await kept() == ["\(id) ben", "\(shop) ada", "\(bank) -"])
+        try await vault.signedOut { $0.contains("shop") }
+        #expect(try await kept() == ["\(bank) -"])
+    }
+}

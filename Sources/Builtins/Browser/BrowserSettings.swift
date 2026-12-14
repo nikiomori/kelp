@@ -104,6 +104,7 @@ struct BrowserSettings: View {
         let own = await WKWebsiteDataStore.allDataStoreIdentifiers.map { WKWebsiteDataStore(forIdentifier: $0) }
         for store in [WKWebsiteDataStore.default()] + own {
             await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+            await BrowserTab.signIns(in: store) { try await $0.signedOut { _ in true } }
         }
     }
 }

@@ -100,6 +100,8 @@ package actor BrowserPasswords {
         var untagged = Rule.ask
         /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
         var never: [String]?
+        /// Where the user signed in, the latest first. Optional for the same reason.
+        var signIns: [SignIn]?
 
         /// The strictest of `names`' tags. A tag the vault doesn't know hides the password, the safe way to be wrong.
         func ruling(_ names: [String]) -> (rule: Rule, tag: String?) {
@@ -218,6 +220,27 @@ package actor BrowserPasswords {
     /// Never asks again whether to save a password typed at `origin`, until one is saved there by hand.
     package func neverAsk(_ origin: String) throws {
         try change { vault in vault.never = (vault.never ?? []).filter { $0 != origin } + [origin] }
+    }
+
+    /// A site that took the user's password, and the username sent with it when the form had one. It is kept here, as
+    /// agents may read Kelp's other state and don't hear of every account.
+    package struct SignIn: Codable, Hashable, Sendable { package let origin: String, name: String? }
+
+    package func signIns() throws -> [SignIn] { try read().signIns ?? [] }
+
+    /// Notes that the user signed in at `origins`. Without a name, as when a site asks only for the password again, it
+    /// is the one who was signed in there before.
+    package func signedIn(_ name: String?, at origins: [String]) throws {
+        let before = try signIns(), who = name ?? before.first { origins.contains($0.origin) }?.name
+        let now = Set(origins).sorted().map { SignIn(origin: $0, name: who) }
+        let after = now + before.filter { !origins.contains($0.origin) }
+        if after != before { try change { $0.signIns = after } }
+    }
+
+    /// Forgets the sign-ins at the origins that `gone` picks.
+    package func signedOut(of gone: @Sendable (String) -> Bool) throws {
+        let before = try signIns(), after = before.filter { !gone($0.origin) }
+        if after != before { try change { $0.signIns = after } }
     }
 
     /// A password nobody has to remember: 20 characters, three groups of six with a capital and a digit among them, as

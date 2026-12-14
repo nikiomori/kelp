@@ -155,8 +155,10 @@ extension BrowserTab {
             )
         }
         let has =
-            givenLogin.map { String(localized: "\(who) has this page, with your login on \($0)") }
-            ?? String(localized: "\(who) has this page")
+            givenLogin.map { login in
+                login.name.map { String(localized: "\(who) has this page, with your login \($0)") }
+                    ?? String(localized: "\(who) has this page, with your login on \(login.site)")
+            } ?? String(localized: "\(who) has this page")
         var look = StripLook(
             has, String(localized: "Take Back"), String(localized: "The page is only yours again"))
         look.name = who
@@ -175,7 +177,7 @@ extension BrowserTab {
             $0.holder =
                 drive?.asked.map { .asked($0.text) }
                 ?? (held ? .user : away.map { .away(site: $0) } ?? .agent)
-            $0.login = loginSite ?? givenLogin
+            $0.login = loginSite ?? givenLogin?.site
         }
         checkLogin()
         showLoginChip()

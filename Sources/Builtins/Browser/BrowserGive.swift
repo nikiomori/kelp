@@ -34,8 +34,9 @@ final class PageGiving {
     var signingIn = false
     /// Follows the sign-in (`waitForSignIn`).
     @ObservationIgnored var waits: Task<Void, Error>?
-    /// The site of the page where the tab keeps nothing, so the user can't be signed in there (`checkLogin`).
-    @ObservationIgnored var signedOutOf: String?
+    /// The user's sign-in that the agent has with the page (`checkLogin`).
+    struct Login: Equatable { let site: String, name: String? }
+    @ObservationIgnored var login: Login?
     /// The agent's logo in the page's bar.
     let button = IconButton(nil, tip: "", target: nil, action: nil)
     /// The strip's other button, before the main one.
@@ -209,43 +210,6 @@ extension BrowserTab {
         listGiven()
         watch().driver = grant.session
         showAgentBar()
-    }
-
-    /// The site where the chat may have the user's login with the page they gave. It is nil only where there can't be
-    /// one.
-    var givenLogin: String? {
-        guard let grant = giving.grant else { return nil }
-        let here = strayed == nil ? web.url.flatMap { AgentSites.site(of: $0.absoluteString) } : nil
-        let site = here ?? grant.sites[0]
-        return site == giving.signedOutOf ? nil : site
-    }
-
-    /// Looks whether the site of the given page keeps anything in this tab, and says so on the strip when that changed.
-    /// Whether the user is signed in only the site knows, but without a cookie or a store of its own they can't be.
-    @discardableResult
-    func checkLogin() -> Task<Void, Never>? {
-        guard giving.grant != nil, drive != nil, strayed == nil, !usedSavedPassword, let url = web.url,
-            let site = AgentSites.site(of: url.absoluteString), let host = url.host, Self.isListed(host)
-        else { return nil }
-        let store = web.configuration.websiteDataStore
-        return Task { [weak self] in
-            let kept = await store.dataRecords(ofTypes: Self.loginKeepers)
-            let out = kept.contains { host == $0.displayName || host.hasSuffix("." + $0.displayName) } ? nil : site
-            guard let self, web.url == url, drive != nil, giving.signedOutOf != out else { return }
-            giving.signedOutOf = out
-            showAgentBar()
-        }
-    }
-
-    /// Where a site can keep that the user is signed in.
-    private static let loginKeepers: Set = [
-        WKWebsiteDataTypeCookies, WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage,
-        WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeWebSQLDatabases, WKWebsiteDataTypeFileSystem
-    ]
-
-    /// Whether WebKit lists what `host` keeps. It leaves out `mybox` and `app.localhost`, whatever they keep.
-    private static func isListed(_ host: String) -> Bool {
-        host == "localhost" || host.contains(".") && !host.hasSuffix(".localhost")
     }
 
     /// Ends the grant: the page is only the user's again.

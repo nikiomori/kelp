@@ -63,6 +63,7 @@ extension BrowserTab {
 
     private func signedIn() {
         giving.signingIn = false
+        if logins.sent != nil { logins.took() }   // on a page that changed in place it may not have said so yet
         startDrive()
     }
 
