@@ -126,18 +126,28 @@ final class Counter: @unchecked Sendable {
     #expect(!c.isRunning)
 }
 
+/// A server that reads nothing until `read` is called, then writes all it's sent to a file, which `sent` reads.
+private func slowServer() throws -> (client: LSPClient, read: () -> Void, sent: () -> String) {
+    let gate = tmp().path + "/gate", out = tmp().path + "/lsp"
+    let script = "for i in $(seq 200); do [ -e '\(gate)' ] && break; sleep 0.05; done; cat > '\(out)'"
+    let client = try #require(LSPClient(argv: ["/bin/sh", "-c", script], root: tmp().path))
+    return (
+        client, { FileManager.default.createFile(atPath: gate, contents: nil) },
+        { (try? String(contentsOfFile: out, encoding: .utf8)) ?? "" }
+    )
+}
+
 /// Edits to a server that isn't reading wait as one copy per document, the newest: they used to queue a whole
 /// document per keystroke.
 @Test func editsWaitingForASlowServerKeepOnlyTheNewest() async throws {
-    let out = tmp().appendingPathComponent("lsp-\(UUID().uuidString)").path
-    let c = try #require(LSPClient(argv: ["/bin/sh", "-c", "sleep 1; cat > '\(out)'"], root: tmp().path))
+    let (c, read, sentSoFar) = try slowServer()
     c.open("/x.swift", text: "", languageId: "swift")
     let big = String(repeating: "x", count: 100_000)   // more than the pipe holds: later writes wait
     for i in 0..<50 { c.change("/x.swift", text: big + "\(i)") }
-    func sent() -> String { (try? String(contentsOfFile: out, encoding: .utf8)) ?? "" }
-    #expect(try await waitFor(10) { sent().contains("x49\"") })   // the last edit: nothing comes after it
+    read()
+    #expect(try await waitFor(10) { sentSoFar().contains("x49\"") })   // the last edit: nothing comes after it
     c.terminate()
-    let sent = sent()
+    let sent = sentSoFar()
     #expect(sent.components(separatedBy: "didChange").count - 1 < 5)
     #expect(sent.contains("x49\""))   // the newest text (a short needle: contains on a 100 kB one crawls)
 }
@@ -145,8 +155,7 @@ final class Counter: @unchecked Sendable {
 /// An edit made after a file was closed and opened again reaches the server after that didOpen: a queued edit from
 /// before the close used to send the newest text early, in its place, and the server kept the reopened file's text.
 @Test func anEditAfterReopeningComesAfterTheOpen() async throws {
-    let out = tmp().appendingPathComponent("lsp-\(UUID().uuidString)").path
-    let c = try #require(LSPClient(argv: ["/bin/sh", "-c", "sleep 1; cat > '\(out)'"], root: tmp().path))
+    let (c, read, sentSoFar) = try slowServer()
     let big = String(repeating: "x", count: 100_000)   // fills the pipe: the first edit's write waits
     c.open("/x.swift", text: "", languageId: "swift")
     c.change("/x.swift", text: big)
@@ -155,10 +164,10 @@ final class Counter: @unchecked Sendable {
     c.open("/x.swift", text: "B", languageId: "swift")
     c.change("/x.swift", text: "NEWEST")
     c.notify("kelpTestEnd", .null)   // after all of it: once the server has it, it has everything
-    func sent() -> String { (try? String(contentsOfFile: out, encoding: .utf8)) ?? "" }
-    #expect(try await waitFor(10) { sent().contains("kelpTestEnd") })
+    read()
+    #expect(try await waitFor(10) { sentSoFar().contains("kelpTestEnd") })
     c.terminate()
-    let sent = sent()
+    let sent = sentSoFar()
     let lastOpen = try #require(sent.range(of: "didOpen", options: .backwards))
     let newest = try #require(sent.range(of: "NEWEST"))
     #expect(newest.lowerBound > lastOpen.lowerBound)

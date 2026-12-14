@@ -11,7 +11,7 @@ import Testing
 @Test func everyTurnIsKeptAndReadsAsItsOwnDiff() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "history")
+    let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
@@ -126,7 +126,7 @@ import Testing
 @Test func aTurnFromASubfolderIsUndoneFromTheTop() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "sub")
+    let wt = try await firstWorkspace(w)
     try FileManager.default.createDirectory(atPath: wt.path + "/pkg", withIntermediateDirectories: true)
     try "pkg\n".write(toFile: wt.path + "/pkg/p.txt", atomically: true, encoding: .utf8)
     try Git.run(["add", "pkg"], cwd: wt.path, remotes: .none)
@@ -206,7 +206,7 @@ import Testing
 @Test func aTurnOfADeletedSessionLeavesNoRef() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "gone-mid-turn")
+    let wt = try await firstWorkspace(w)
     let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
     let tree = try Git.snapshotTree(wt.path, remotes: .none)
     w.d.sessions.discard(try #require(try w.d.store.session(s.id)))
@@ -231,11 +231,10 @@ import Testing
 /// Allow given in Kelp goes to the question's waiting hook, not into the menu; once it's answered otherwise, the hook
 /// goes with no answer.
 @Test func allowGoesToTheWaitingHook() async throws {
-    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    let w = try daemon(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "perm")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "claude-like"]), as: Session.self)
     let c = w.c, id = s.id
     let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
     #expect(try await waitFor(5) { w.d.sessions.permissions.waits.withLock { $0[id] != nil } })
@@ -264,10 +263,9 @@ import Testing
 
 /// A hook registers its wait in a second RPC. An old registration or phone tap cannot take a newer identical question.
 @Test func aPhoneDecisionStaysWithItsPermissionHook() async throws {
-    let w = try await world(agents: [AgentManifest(id: "menu", name: "Menu", command: "/bin/cat")])
+    let w = try daemon(agents: [AgentManifest(id: "menu", name: "Menu", command: "/bin/cat")])
     defer { w.d.stop() }
-    let ws = try await firstWorkspace(w)
-    let session = try await w.c.call(SessionCreate(worktreeId: ws.id, agent: "menu"))
+    let session = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "menu"))
     let id = session.id, live = try #require(w.d.sessions.existing(id)), waits = w.d.sessions.permissions
     let question = "Allow swift test?"
     live.hook(.waiting, message: question, asker: "", at: 1)
@@ -294,10 +292,9 @@ import Testing
 /// Claude Code repeats an open dialog as a Notification six seconds after PermissionRequest: a phone that answers
 /// later still answers that dialog.
 @Test func aPermissionNotificationKeepsThePhonesQuestion() async throws {
-    let w = try await world(agents: [AgentManifest(id: "menu", name: "Menu", command: "/bin/cat")])
+    let w = try daemon(agents: [AgentManifest(id: "menu", name: "Menu", command: "/bin/cat")])
     defer { w.d.stop() }
-    let ws = try await firstWorkspace(w)
-    let session = try await w.c.call(SessionCreate(worktreeId: ws.id, agent: "menu"))
+    let session = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "menu"))
     let id = session.id, live = try #require(w.d.sessions.existing(id)), waits = w.d.sessions.permissions
     let question = "Allow swift test?"
     live.hook(.waiting, message: question, asker: "", at: 1)
@@ -311,10 +308,9 @@ import Testing
 }
 
 @Test func aQueuedPhoneKeyIsDroppedWhenTheMenuChanges() async throws {
-    let w = try await world(agents: [AgentManifest(id: "menu", name: "Menu", command: "/bin/cat")])
+    let w = try daemon(agents: [AgentManifest(id: "menu", name: "Menu", command: "/bin/cat")])
     defer { w.d.stop() }
-    let ws = try await firstWorkspace(w)
-    let session = try await w.c.call(SessionCreate(worktreeId: ws.id, agent: "menu"))
+    let session = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "menu"))
     let live = try #require(w.d.sessions.existing(session.id))
     live.pty.writes.suspend()
     live.write(Data("old menu key\n".utf8), menuID: live.state.withLock { $0.menuID })
@@ -328,11 +324,10 @@ import Testing
 
 /// A question that doesn't show all it would allow (a command of more lines) isn't answered from a banner, even its own.
 @Test func aQuestionCutShortIsntAnsweredFromABanner() async throws {
-    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    let w = try daemon(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "cut")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "claude-like"]), as: Session.self)
     let c = w.c, id = s.id
     let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
     #expect(try await waitFor(5) { w.d.sessions.permissions.waits.withLock { $0[id] != nil } })
@@ -345,11 +340,10 @@ import Testing
 
 /// A recap is asked only of Claude Code with a conversation to fork; any other session gets none and keeps its summary.
 @Test func aRecapIsOnlyForClaudeCode() async throws {
-    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    let w = try daemon(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "recap")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "claude-like"]), as: Session.self)
     #expect(try await w.c.call(SessionRecap(id: s.id)) == nil)
     #expect(try await w.c.call(SessionRecap(id: "gone")) == nil)
     let args = SessionRecap.arguments("claude", conversation: "c")
@@ -369,7 +363,7 @@ import Testing
 @Test func anUndoThatStopsPartWayPutsItsFilesBack() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "stuck")
+    let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))

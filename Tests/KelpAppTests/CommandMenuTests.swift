@@ -48,10 +48,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let rig = try await AppRig()
         let app = rig.app, main = MainWindowController(app: rig.app)
-        defer {
-            withExtendedLifetime(main) {}
-            rig.done()
-        }
+        defer { withExtendedLifetime(main) { rig.done() } }
         app.extensions.reload()
         main.showWorkspace(rig.workspace.id)
         let area = try #require(main.editors.current)
@@ -85,8 +82,7 @@ extension OneAtATime {
     }
 
     /// Holding ⌘T or ⌘D makes one terminal: the key's repeats make none, the press makes one.
-    @Test(arguments: ["terminal.new", "terminal.splitBeside", "terminal.splitRight", "terminal.splitDown"])
-    func holdingTheKeyMakesOneTerminal(command: String) async throws {
+    @Test func holdingTheKeyMakesOneTerminal() async throws {
         _ = NSApplication.shared
         let rig = try await AppRig()
         let app = rig.app, main = MainWindowController(app: rig.app)
@@ -98,48 +94,51 @@ extension OneAtATime {
         }
         app.extensions.reload()
         main.showWorkspace(rig.workspace.id)
-        func key(again: Bool) {
+        let area = try #require(main.editors.current)
+        func key(_ command: String, again: Bool) {
             let key = NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
                 characters: "d", charactersIgnoringModifiers: "d", isARepeat: again, keyCode: 2)
             Builtins.currentEvent = { key }
             app.extensions.run(command)
         }
-        for _ in 0..<3 { key(again: true) }
-        await mainActorTurns()   // a terminal they began would be asked for by now
-        #expect(try await app.get(SessionList()).isEmpty)
-        key(again: false)
-        #expect(try await waitFor { try await !app.get(SessionList()).isEmpty })
-        #expect(try await app.get(SessionList()).count == 1)
+        let commands = ["terminal.new", "terminal.splitBeside", "terminal.splitRight", "terminal.splitDown"]
+        for (made, command) in commands.enumerated() {
+            for _ in 0..<3 { key(command, again: true) }
+            await mainActorTurns()   // a terminal they began would be asked for by now
+            #expect(try await app.get(SessionList()).count == made, "\(command)")
+            key(command, again: false)
+            #expect(try await waitFor { area.layout.allTabs.count == made + 1 }, "\(command)")
+            #expect(try await app.get(SessionList()).count == made + 1, "\(command)")
+        }
     }
 
     /// ⌘D, New Terminal Beside, splits the pane along its long side: below in a pane taller than it is wide, else to
     /// the right. New Terminal to the Right goes right in any pane.
-    @Test(arguments: [
-        (CGSize(width: 600, height: 400), "terminal.splitBeside", "right"),
-        (CGSize(width: 400, height: 400), "terminal.splitBeside", "right"),
-        (CGSize(width: 300, height: 600), "terminal.splitBeside", "down"),
-        (CGSize(width: 300, height: 600), "terminal.splitRight", "right")
-    ])
-    func newTerminalBesideSplitsAlongThePanesLongSide(pane: CGSize, command: String, goes: String) async throws {
+    @Test func newTerminalBesideSplitsAlongThePanesLongSide() async throws {
         _ = NSApplication.shared
         let rig = try await AppRig()
         let app = rig.app, main = MainWindowController(app: rig.app)
-        defer {
-            withExtendedLifetime(main) {}
-            rig.done()
-        }
+        defer { withExtendedLifetime(main) { rig.done() } }
         app.extensions.reload()
-        main.showWorkspace(rig.workspace.id)
-        let area = try #require(main.editors.current)
-        area.layout.add(TabURI.file("\(rig.repo)/a.txt"))
-        let original = try #require(area.layout.focused)
-        area.render()
-        try #require(area.groupViews[original]).frame.size = pane
-        app.extensions.run(command)
-        try await waitFor { area.layout.allTabs.count == 2 && area.layout.focused != original }
-        let new = try #require(area.layout.focused)
-        #expect(area.layout.root == .split(vertical: goes == "right", children: [.pane(original), .pane(new)]))
+        for (width, height, command, goes) in [
+            (600.0, 400.0, "terminal.splitBeside", "right"), (400, 400, "terminal.splitBeside", "right"),
+            (300, 600, "terminal.splitBeside", "down"), (300, 600, "terminal.splitRight", "right")
+        ] {
+            let group = try await rig.client.call(WorkspaceCreate(repoId: rig.project.id))   // a layout of its own
+            app.worktrees = try await rig.client.call(WorktreeList(repoId: rig.project.id))
+            main.showWorkspace(group.id)
+            let area = try #require(main.editors.current)
+            area.layout.add(TabURI.file("\(rig.repo)/a.txt"))
+            let original = try #require(area.layout.focused)
+            area.render()
+            try #require(area.groupViews[original]).frame.size = CGSize(width: width, height: height)
+            app.extensions.run(command)
+            try await waitFor { area.layout.allTabs.count == 2 && area.layout.focused != original }
+            let new = try #require(area.layout.focused)
+            let panes: [LayoutNode] = [.pane(original), .pane(new)]
+            #expect(area.layout.root == .split(vertical: goes == "right", children: panes), "\(command), \(width) wide")
+        }
     }
 
     /// The View menu lists New Terminal Beside with ⌘D, then New Terminal to the Right with no key, then New Terminal

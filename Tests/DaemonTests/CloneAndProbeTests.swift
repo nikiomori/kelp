@@ -41,10 +41,8 @@ import os
 
 /// A kelpd outside an app (a build folder, as here) has no switch in Login Items, so it says it may stay in the
 /// background.
-@Test func aDaemonOutsideAnAppMayStayInTheBackground() async throws {
-    let (d, c, _) = try daemon()
-    defer { d.stop() }
-    #expect(try await c.call(DaemonBackgroundAllowed()))
+@Test func aDaemonOutsideAnAppMayStayInTheBackground() throws {
+    #expect(try DaemonBackgroundAllowed().handle(NoService()))
 }
 
 /// Full Disk Access is read by opening a file only it opens: a refusal is "off", an open or a file that isn't there
@@ -63,10 +61,8 @@ func diskAccessIsOffOnlyWhenTheFileIsRefused(file: String, granted: Bool) throws
 
 /// kelpd answers which app macOS asks about for it, by name. Whether that app has the access depends on the Mac. Only
 /// Full Disk Access opens the file it reads, and Full Disk Access is never asked for, so this asks nobody anything.
-@Test func theDaemonNamesTheAppMacOSAsksAboutForIt() async throws {
-    let (d, c, _) = try daemon()
-    defer { d.stop() }
-    #expect(try await !c.call(DaemonDiskAccess()).app.isEmpty)
+@Test func theDaemonNamesTheAppMacOSAsksAboutForIt() throws {
+    #expect(try !DaemonDiskAccess().handle(NoService()).app.isEmpty)
 }
 
 /// The Full Disk Access list names an app's own program by the app (Kelp.app's KelpApp is "Kelp") and any other
@@ -92,12 +88,10 @@ func theDiskAccessRowNamesWhatTheListShows(program: String, app: String) throws 
 
 /// With the PATH given (KELP_LOGIN_PATH, as in tests) a refresh runs no shell and keeps it: `process.which` finds
 /// what it found before.
-@Test func aRefreshWithThePathGivenKeepsIt() async throws {
-    let (d, c, _) = try daemon()
-    defer { d.stop() }
-    let before = try await c.call(ProcessWhich(commands: ["git"]))
-    _ = try await c.call(ProcessRefreshPath())
-    let after = try await c.call(ProcessWhich(commands: ["git"]))
+@Test func aRefreshWithThePathGivenKeepsIt() throws {
+    let before = try ProcessWhich(commands: ["git"]).handle(NoService())
+    _ = try ProcessRefreshPath().handle(NoService())
+    let after = try ProcessWhich(commands: ["git"]).handle(NoService())
     #expect(before["git"] != nil && after == before)
 }
 

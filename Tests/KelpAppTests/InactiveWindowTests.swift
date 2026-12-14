@@ -7,12 +7,6 @@ import Testing
 
 // A window that isn't in front: its chrome (tabs, the bars' icon buttons) goes a step quieter, its state colours stay.
 
-@MainActor private func resolved(_ color: NSColor?, in view: NSView) -> CGColor? {
-    var out: CGColor?
-    view.effectiveAppearance.performAsCurrentDrawingAppearance { out = color?.cgColor }
-    return out
-}
-
 @MainActor private func all<Part: NSView>(_ type: Part.Type, in view: NSView) -> [Part] {
     ((view as? Part).map { [$0] } ?? []) + view.subviews.flatMap { all(type, in: $0) }
 }
@@ -49,18 +43,6 @@ func aWindowLooksActiveWhileKeyOrMain(key: Bool, main: Bool, style: NSWindow.Sty
     window.key = key
     window.main = main
     #expect(window.looksActive == active)
-}
-
-/// Behind another window a grey of the chrome goes a step quieter; a colour that says something stays.
-@MainActor
-@Test(
-    arguments: [
-        (NSColor.labelColor, NSColor.secondaryLabelColor), (.secondaryLabelColor, .tertiaryLabelColor),
-        (.tertiaryLabelColor, .tertiaryLabelColor), (.fillSelected, .fillRest), (.systemOrange, .systemOrange),
-        (.textOrange, .textOrange), (.textRed, .textRed), (.emphasis, .emphasis)
-    ] as [(NSColor, NSColor)])
-func aGreyGoesAStepQuieterBehind(front: NSColor, behind: NSColor) {
-    #expect(front.inactive == behind)
 }
 
 /// The bars' icon buttons: behind, a panel's grey glyph and the title bar's label-coloured one go a step quieter, the

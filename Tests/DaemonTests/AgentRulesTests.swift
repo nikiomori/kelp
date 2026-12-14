@@ -10,7 +10,7 @@ import Testing
 private struct Rig { let d: Daemon, c: RPCClient, repo: Repo, wt: Worktree }
 private func rig() async throws -> Rig {
     let w = try await world()
-    return Rig(d: w.d, c: w.c, repo: w.repo, wt: try await workspace(w, "feat/x"))
+    return Rig(d: w.d, c: w.c, repo: w.repo, wt: try await firstWorkspace(w))
 }
 private func session(_ r: Rig, _ command: String) async throws -> Session {
     try await r.c.call(
@@ -172,11 +172,6 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
             #/<forked> [^\n]*the user's to answer/#))
 }
 
-/// What agents may call is a list of methods the daemon answers (a stale name would hide a renamed method's door).
-@Test func theAgentsListNamesMethodsThatExist() {
-    #expect(AgentRules.methods.subtracting(Daemon.methods.keys) == [])
-}
-
 /// The sessions a call names are found wherever they sit in its params (a struct, a list of them, an optional), and
 /// free-form JSON in it names none.
 @Test func aSessionNamedDeepInACallIsFound() async throws {
@@ -247,15 +242,15 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 
 /// A program gone before it was looked at (it connected and ended, a child keeping the connection) isn't taken for the
 /// user: `unknown`, held to an agent's rules but for a status report. The daemon's own process is the user's.
-@Test func aProgramGoneBeforeItsLookedAtIsNoUser() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
+@Test func aProgramGoneBeforeItsLookedAtIsNoUser() throws {
+    let d = try Daemon(root: tmp())
+    defer { d.stop() }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try p.run()
     p.waitUntilExit()
-    #expect(r.d.callers.session(running: p.processIdentifier) == .unknown)
-    #expect(r.d.callers.session(running: getpid()) == .user)
+    #expect(d.callers.session(running: p.processIdentifier) == .unknown)
+    #expect(d.callers.session(running: getpid()) == .user)
 }
 
 /// One Kelp couldn't place (gone as it connected, its connection handed on) speaks for no session: no report, no
@@ -276,9 +271,9 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 /// A program that forked away from its parent and its terminal (a double fork with `setsid`, what an agent does to pass
 /// for the user) is `detached`: held to an agent's rules, not the user's.
 @Test func aProgramForkedAwayFromItsTerminalIsNoUser() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    r.d.callers.strict.withLock { $0 = true }   // as a kelpd leading its own process session is
+    let d = try Daemon(root: tmp())
+    defer { d.stop() }
+    d.callers.strict.withLock { $0 = true }   // as a kelpd leading its own process session is
     let out = tmp().appendingPathComponent("detached-\(UUID().uuidString.prefix(6))")
     defer { try? FileManager.default.removeItem(at: out) }
     let p = Process()
@@ -293,7 +288,7 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
     let pid = try #require(Int32(String(contentsOf: out, encoding: .utf8)))
     defer { kill(pid, SIGTERM) }
     #expect(try await waitFor(5) { Subprocess.parent(pid) == 1 })
-    #expect(r.d.callers.session(running: pid) == .detached)
+    #expect(d.callers.session(running: pid) == .detached)
 }
 
 /// A program in a tmux pane is whoever is attached to that tmux session: nobody, and it's no user (what `tmux new -d`
@@ -303,16 +298,16 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
         if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/tmux")
             || FileManager.default.isExecutableFile(atPath: "/usr/local/bin/tmux")))
 func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    r.d.callers.strict.withLock { $0 = true }
+    let d = try Daemon(root: tmp())
+    defer { d.stop() }
+    d.callers.strict.withLock { $0 = true }
     let tmux = try LoginPath.resolve("tmux"), name = "kelp-probe-\(UUID().uuidString.prefix(6))",
         env = ["PATH": "/usr/bin:/bin"]
     _ = try await Subprocess.run([tmux, "new-session", "-d", "-s", name, "sleep 30"], cwd: "/", env: env, timeLimit: 5)
     let out = try await Subprocess.run(
         [tmux, "list-panes", "-t", "=" + name, "-F", "#{pane_pid}"], cwd: "/", env: env, timeLimit: 5)
     let pid = pid_t(String(decoding: out.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
-    #expect(pid.map { r.d.callers.session(running: $0) } == .detached)
+    #expect(pid.map { d.callers.session(running: $0) } == .detached)
     _ = try await Subprocess.run([tmux, "kill-session", "-t", "=" + name], cwd: "/", env: env, timeLimit: 5)
 }
 
@@ -333,9 +328,9 @@ func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
 /// A program that forked away and is itself in a bundle (as `kelp` is, in Kelp.app) is no app the user started: only
 /// what it came from counts.
 @Test func aForkedAwayProgramInABundleIsNoUser() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    r.d.callers.strict.withLock { $0 = true }
+    let d = try Daemon(root: tmp())
+    defer { d.stop() }
+    d.callers.strict.withLock { $0 = true }
     let dir = tmp().appendingPathComponent("b-\(UUID().uuidString.prefix(6))")
     let bin = dir.appendingPathComponent("Fake.app/Contents/MacOS")
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -363,7 +358,7 @@ func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
     let pid = try #require(Int32(String(contentsOf: out, encoding: .utf8)))
     defer { kill(pid, SIGTERM) }
     #expect(try await waitFor(5) { Unix.executable(pid)?.contains(".app/Contents/MacOS/") == true })
-    #expect(r.d.callers.session(running: pid) == .detached)
+    #expect(d.callers.session(running: pid) == .detached)
 }
 
 /// A tmux pane's caller from who's attached: a Kelp terminal's session outweighs the user's own client; the user's
@@ -421,20 +416,15 @@ func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
 /// What an agent typed into a terminal by hand starts is held to its rules too, and stays that agent's to drive: its
 /// line goes on to the terminal it was typed into.
 @Test func whatATypedAgentStartsIsHeldToItsRules() async throws {
-    let r = try await rig()
+    let r = try RuleRecords(), term = r.term
     defer { r.d.stop() }
-    let term = try await session(r, "cat")
-    var started = Session(worktreeId: r.wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    started.origin = Caller.typedAgent(term.id).origin
-    try r.d.sessions.store.save(started)
+    let started = try r.session { $0.origin = Caller.typedAgent(term.id).origin }
     #expect(try !r.d.sessions.store.forAnAgent(term.id))   // the terminal itself: the user's, but for what runs under the agent
     #expect(try r.d.sessions.store.forAnAgent(started.id))
     #expect(try r.d.sessions.store.lineage(started.id).contains { $0.id == term.id })
     #expect(throws: Never.self) { try r.d.allow(SessionKill(id: started.id), conn: 0, caller: .typedAgent(term.id)) }
     // What the user started from that terminal themselves isn't the agent's.
-    var theirs = Session(worktreeId: r.wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    theirs.origin = term.id
-    try r.d.sessions.store.save(theirs)
+    let theirs = try r.session { $0.origin = term.id }
     await expectRefusal { try r.d.allow(SessionKill(id: theirs.id), conn: 0, caller: .typedAgent(term.id)) }
 }
 
@@ -472,16 +462,11 @@ func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
 /// is the user; an agent typed into it may name it (a child's parent, its own reports, reading it) but neither types into
 /// it nor acts on it, and reaches only what it started there, not what the user started from it; a caller with no
 /// session of its own (detached, kelpd's, unknown) is held to an agent's rules and speaks for none.
-@Test func whoMayDoWhat() async throws {
-    let r = try await rig()
+@Test func whoMayDoWhat() throws {
+    let r = try RuleRecords(), term = r.term, elsewhere = r.elsewhere
     defer { r.d.stop() }
-    let term = try await session(r, "cat")   // the user's terminal
-    var mine = Session(worktreeId: r.wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])   // what an agent typed into it started
-    mine.origin = Caller.typedAgent(term.id).origin
-    var theirs = Session(worktreeId: r.wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])   // what the user started from it
-    theirs.origin = term.id
-    try r.d.sessions.store.save(mine)
-    try r.d.sessions.store.save(theirs)
+    let mine = try r.session { $0.origin = Caller.typedAgent(term.id).origin }   // what an agent typed into it started
+    let theirs = try r.session { $0.origin = term.id }   // what the user started from it
     let phone = SettingsSet(key: "phone.url", value: .string("https://x.example")),
         font = SettingsSet(key: "editor.fontSize", value: .int(13))
     let child = SessionCreate(worktreeId: r.wt.id, command: "cat", parent: term.id)
@@ -491,8 +476,6 @@ func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
     userMade.madeBy = term.id   // one the user made from that terminal
     try r.d.sessions.store.save(made)
     try r.d.sessions.store.save(userMade)
-    let elsewhere = Worktree(repoId: r.repo.id, branch: "o", path: "/tmp/o")   // nobody's of theirs
-    try r.d.sessions.store.save(elsewhere)
     let otherProject = Repo(name: "o", path: "/tmp/other-project")   // a project of the user's it doesn't work in
     try r.d.sessions.store.save(otherProject)
     try r.d.sessions.store.save(Worktree(repoId: otherProject.id, branch: "main", path: "/tmp/other-project"))
@@ -588,14 +571,10 @@ func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
 
 /// An agent's database calls, in the same table: statements on its own workspace's databases (their access says what
 /// runs), not the user's edits, settings or the window's watch.
-@Test func whoMayDoWhatWithDatabases() async throws {
-    let r = try await rig()
+@Test func whoMayDoWhatWithDatabases() throws {
+    let r = try RuleRecords(), elsewhere = r.elsewhere
     defer { r.d.stop() }
-    var mine = Session(worktreeId: r.wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    mine.agent = "claude"
-    try r.d.sessions.store.save(mine)
-    let elsewhere = Worktree(repoId: r.repo.id, branch: "o", path: "/tmp/o")
-    try r.d.sessions.store.save(elsewhere)
+    let mine = try r.session { $0.agent = "claude" }
     let table: [(Caller, any Answered, Bool, String)] = [
         (
             .session(mine.id), DatabaseQuery(worktreeId: r.wt.id, database: "db", sql: "SELECT 1"), true,

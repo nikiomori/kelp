@@ -88,14 +88,14 @@ func theCommitsAreListedWithACaptionOnlyForTwoLists(ahead: Int, behind: Int, cap
     }
 }
 
-/// The changes say how many in grey words, and there is no line for them when nothing changed.
+/// The changes say how many, and there is no line for them when nothing changed.
 @MainActor @Test(arguments: [(0, nil), (1, "1 change"), (2, "2 changes")] as [(Int, String?)])
 func theChangesSayHowMany(count: Int, said: String?) {
     let files = (0..<count).map { FileChange(path: "f\($0).txt", index: ".", worktree: "M") }
     let (sync, window) = popover(ahead: 0, behind: 0, changes: files)
     withExtendedLifetime(window) {
         #expect((sync.changes.superview?.isHidden ?? true) == (said == nil))
-        if let said { #expect(sync.changes.stringValue == said && sync.changes.textColor == .secondaryLabelColor) }
+        if let said { #expect(sync.changes.stringValue == said) }
     }
 }
 

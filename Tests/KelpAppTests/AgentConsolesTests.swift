@@ -60,10 +60,8 @@ extension OneAtATime {
     }
 
     /// A project of this Mac offers Run in Dev Container, checked while it does.
-    @Test func aProjectOffersToRunInItsDevContainer() async throws {
-        _ = NSApplication.shared   // the daemon refuses this key from a test's client: its banner needs an app
-        let rig = try await AppRig(files: [:])
-        defer { rig.done() }
+    @Test func aProjectOffersToRunInItsDevContainer() {
+        let rig = BareApp()
         func item() -> NSMenuItem? {
             let menu = NSMenu()
             WorkspaceActions(rig.app).addDevContainer(to: menu, rig.project)

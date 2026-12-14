@@ -103,7 +103,7 @@ import Testing
 /// Only agents with a session lately have their limits read: an installed one never used isn't launched every half hour,
 /// and one used stays read for two weeks after the store forgot its session.
 @Test func onlyAgentsUsedLatelyAreProbed() throws {
-    let (d, _, _) = try daemon()
+    let d = try Daemon(root: tmp())
     defer { d.stop() }
     let u = d.agentUsage
     #expect(u.readUsedLately().isEmpty)
@@ -117,7 +117,7 @@ import Testing
 
 /// The limits are asked every 10 s; which agents ran lately is read from the store at most once an hour.
 @Test func whichAgentsRanLatelyIsReadHourly() throws {
-    let (d, _, _) = try daemon()
+    let d = try Daemon(root: tmp())
     defer { d.stop() }
     let u = d.agentUsage, now = Date()
     #expect(u.usedLately(now: now).isEmpty)

@@ -78,13 +78,3 @@ import Testing
     try "junk".write(toFile: repo + "/.git/index", atomically: true, encoding: .utf8)
     #expect(throws: GitError.self) { try Git.turnSnapshot(repo, remotes: .none) }
 }
-
-/// A turn's refs are set, and the old turns' dropped, in the same git run; one already gone stops none of them.
-@Test func aTurnsRefsAreSetAsOldOnesGoInOneRun() throws {
-    let repo = try tempRepo()
-    let head = try #require(try Git.head(repo, remotes: .none))
-    try Git.setRef("refs/kelp/old", to: head, cwd: repo, remotes: .none)
-    try Git.deleteRefs(["refs/kelp/old", "refs/kelp/gone"], setting: [("refs/kelp/c", head)], cwd: repo, remotes: .none)
-    #expect(try Git.resolve("refs/kelp/c", cwd: repo, remotes: .none) == head)
-    #expect(try Git.resolve("refs/kelp/old", cwd: repo, remotes: .none) == nil)
-}

@@ -18,14 +18,14 @@ private let fake = AgentManifest(
         "x"
     ])
 
-private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
-    _ = try await w.c.call(
+private func setProfiles(_ c: RPCClient, _ profiles: [Profile]) async throws {
+    _ = try await c.call(
         SettingsSet(key: SettingKeys.kelpProfiles.key, value: .array(try profiles.map { try JSONValue.from($0) })))
 }
 
 /// The list reads back as it was saved, the default profile first: there unsaved, or as it was changed.
 @Test func theProfileListRoundTrips() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     var work = Profile(name: "Work", color: ProjectColor.teal.rawValue)
     (work.accounts, work.gitName, work.gitEmail, work.env) = (["claude": "work"], "Ada", "ada@work.example", ["KEY"])
@@ -37,7 +37,7 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
         ([work, home], [home, work], "the default as it was changed, still first")
     ]
     for row in rows {
-        try await setProfiles(w, row.saved)
+        try await setProfiles(w.c, row.saved)
         let read = SettingKeys.kelpProfiles.read(in: try await w.c.call(SettingsGet()))
         #expect(Profile.list(stored: read) == row.read, "\(row.why)")
     }
@@ -52,16 +52,16 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
     let work = Profile(name: "Work")
     #expect(try await w.c.call(RepoProfiles()) == [:])
     await #expect(throws: RPCError.self) { try await w.c.call(RepoSetProfile(id: w.repo.id, profile: work.id)) }
-    try await setProfiles(w, [work])
+    try await setProfiles(w.c, [work])
     #expect(try await w.c.call(RepoSetProfile(id: w.repo.id, profile: work.id)) == [w.repo.id: work.id])
     #expect(try await w.c.call(RepoProfiles()) == [w.repo.id: work.id])
     await #expect(throws: RPCError.self) { try await w.c.call(RepoSetProfile(id: "no-such", profile: work.id)) }
     let workspace = try await firstWorkspace(w)
     #expect(try await w.c.call(SessionCreate(worktreeId: workspace.id, command: "cat")).kelpProfile == work.id)
-    try await setProfiles(w, [])
+    try await setProfiles(w.c, [])
     #expect(try await w.c.call(RepoProfiles()) == [:])
     #expect(try await w.c.call(SessionCreate(worktreeId: workspace.id, command: "cat")).kelpProfile == nil)
-    try await setProfiles(w, [work])   // the profile back: its projects aren't, once moved
+    try await setProfiles(w.c, [work])   // the profile back: its projects aren't, once moved
     #expect(try await w.c.call(RepoSetProfile(id: w.repo.id, profile: nil)) == [:])
     #expect(try await w.c.call(RepoProfiles()) == [:])
 }
@@ -81,7 +81,7 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
         SettingsSet(
             key: SettingKeys.accounts.key,
             value: .array([.obj(["name": "work", "agent": "claude", "dir": .string(account)])])))
-    try await setProfiles(w, [work])
+    try await setProfiles(w.c, [work])
     _ = try await w.c.call(ProfileSetSecret(profile: work.id, name: "WORK_TOKEN", value: "s3cret"))
     defer { Keychain.delete(Profile.secretAccount(work.id, "WORK_TOKEN")) }
     _ = try await w.c.call(RepoSetProfile(id: w.repo.id, profile: work.id))
@@ -116,11 +116,11 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
 /// A profile's variables are read from the keychain (here a stand-in), each by its own account, and not at all where
 /// no secrets are read (a running session taken over).
 @Test func aProfilesVariablesComeFromTheKeychain() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     var work = Profile(name: "Work")
     work.env = ["API_KEY", "MISSING"]
-    try await setProfiles(w, [work])
+    try await setProfiles(w.c, [work])
     var asked: [String] = []
     let env = w.d.sessions.setup.profiles.env(work.id) { account in
         asked.append(account)
@@ -138,7 +138,7 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
     defer { w.d.stop() }
     var work = Profile(name: "Work")
     (work.gitName, work.gitEmail) = ("Ada", "ada@work.example")
-    try await setProfiles(w, [work])
+    try await setProfiles(w.c, [work])
     let workspace = try await firstWorkspace(w)
     func commit(_ text: String) async throws -> String {
         try text.write(toFile: w.repo.path + "/a.txt", atomically: true, encoding: .utf8)
@@ -156,7 +156,7 @@ private func setProfiles(_ w: World, _ profiles: [Profile]) async throws {
     let w = try await world(agents: [fake])
     defer { w.d.stop() }
     let work = Profile(name: "Work")
-    try await setProfiles(w, [work])
+    try await setProfiles(w.c, [work])
     let loose = try await w.c.call(ScratchEnsure()), own = try await firstWorkspace(w)
     func start(in workspace: Worktree, asking: String?, parent: String? = nil) async throws -> Session {
         var create = SessionCreate(worktreeId: workspace.id, agent: "claude", parent: parent)

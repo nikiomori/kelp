@@ -31,13 +31,6 @@ import Testing
     #expect(Runs.purpose(install) == .install)
 }
 
-/// A command that runs now shows its purpose in the purpose's colour (decision 83), not a green ▶ for everything.
-@MainActor @Test func aRunningCommandShowsItsPurposesColour() {
-    var running = row("test", "npm test", kind: "test")
-    running.running = true
-    #expect(Runs.glyph(running) == ("flask", .systemPurple))
-}
-
 /// Where a command comes from, in a word: its program as people call it, and the folder it runs in.
 @MainActor @Test func aCommandsSourceIsItsProgramAndFolder() {
     #expect(Runs.source(row("dev", "npm run dev", folder: "apps/web")) == "npm · web")

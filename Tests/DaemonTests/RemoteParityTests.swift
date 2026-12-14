@@ -347,7 +347,9 @@ func remoteProject(_ c: RPCClient, host: String = "box") async throws -> (
     #expect(try back.cwd != wt && String(contentsOfFile: back.cwd + "/a.txt", encoding: .utf8) == "back\n")
     #expect(try Git.run(["branch", "--show-current"], cwd: back.cwd, remotes: .none) == "fix-2\n", "fix is taken here")
 
-    let other = try await c.call(RepoAdd(path: try makeRepo()))
+    let stranger = try makeRepo()   // every makeRepo starts from one first commit: this one gets its own
+    try Git.run(["commit", "-q", "--amend", "-m", "other"], cwd: stranger, remotes: .none)
+    let other = try await c.call(RepoAdd(path: stranger))
     await expectRefusal(says: "isn't a copy of this project") {
         _ = try await c.call(SessionMoveAcross(id: back.id, repoId: other.id))
     }

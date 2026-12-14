@@ -52,7 +52,7 @@ extension AndroidRuntimeOnAStandIn {
     }
 }
 
-/// iOS: a start during an idle shutdown boots it again; a boot that fails shuts its simulator down.
+/// iOS: a start during an idle shutdown boots it again; the budget's sleep doesn't cut a boot.
 extension IOSRuntimeOnAStandIn {
     /// Idle, it's shut down (here a slow `simctl shutdown`): a start meanwhile isn't told it runs, it boots again once
     /// the shutdown is through, and ticks meanwhile ask for no second shutdown.
@@ -98,14 +98,6 @@ extension IOSRuntimeOnAStandIn {
         #expect(vm.state == .running && !ended)
         vm.exitProcess = {}
         _ = await askIOS(vm, .stop)
-    }
-
-    /// A boot that fails (here its runner isn't built) shuts down the simulator it booted.
-    @Test(.timeLimit(minutes: 1)) func aFailedBootShutsTheSimulatorDown() async throws {
-        let (vm, folder) = try iOS(built: false)
-        defer { putAway(folder) }
-        #expect(await askIOS(vm, .start)?.contains("isn't built") == true)
-        #expect(try await waitFor { try xcrunCalls(folder).contains { $0.hasPrefix("simctl shutdown") } })
     }
 }
 

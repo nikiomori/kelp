@@ -8,10 +8,9 @@ import Testing
 /// The 0.5 s ticker passes over a session at rest (started up, idle, nothing waiting to be typed or timed): only one
 /// with something to do is ticked.
 @Test func theTickerPassesOverASessionAtRest() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let workspace = try #require(try await w.c.call(WorktreeList(repoId: w.repo.id)).first)
-    let s = try await w.c.call(SessionCreate(worktreeId: workspace.id, command: "cat"))   // prints nothing: idle
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "cat"))   // prints nothing: idle
     let ls = try #require(w.d.sessions.existing(s.id))
     #expect(ls.tick())   // starting up: the wait for it to draw and go quiet runs on the tick
     #expect(try await waitFor(10) { w.d.sessions.tick() == 0 })   // started up and idle: nothing to do
@@ -22,7 +21,7 @@ import Testing
 /// The idle pause counts in minutes: the ticker looks for idle agents every 15 s, not each 0.5 s round, and an agent
 /// idle past the setting is paused from the tick itself (its clock moved, not waited out).
 @Test func theTickerLooksForIdleAgentsEveryFifteenSeconds() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/sh", args: ["-c", "echo up; sleep 30"],
             resumeArgs: ["--resume"])
@@ -34,8 +33,7 @@ import Testing
     #expect(w.d.sessions.idleCheckDue(at + 15))
     // A pause after seconds (a test's 0.03 min) is looked for each round, not 15 s late.
     #expect(w.d.sessions.idleCheckDue(at + 15.5, every: 0.45))
-    let workspace = try #require(try await w.c.call(WorktreeList(repoId: w.repo.id)).first)
-    let s = try await w.c.call(SessionCreate(worktreeId: workspace.id, agent: "sleepy"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
     _ = try w.d.sessions.settings.set(SettingKeys.hibernateMinutes.key, .double(1))
     #expect(
         try await waitFor(15) {

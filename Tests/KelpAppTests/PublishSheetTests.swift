@@ -63,10 +63,9 @@ func theBranchPopoverSaysARepositoryIsntOnGitHub(commits: Int, line: String) {
         ("gh auth login", "Sign in to GitHub first", "Sign In in Terminal"),
         ("brew install gh", "Install the GitHub CLI first", "Install in Terminal")
     ])
-    func withoutGhTheSheetOffersItsFix(fix: String, title: String, button: String) async throws {
-        let rig = try await AppRig(files: ["kept.txt": "a\n"])
-        defer { rig.done() }
-        let sheet = PublishSheet(app: rig.app, wid: rig.workspace.id, branch: "main")
+    func withoutGhTheSheetOffersItsFix(fix: String, title: String, button: String) throws {
+        let bare = BareApp()
+        let sheet = PublishSheet(app: bare.app, wid: bare.workspace.id, branch: "main")
         sheet.buildSetup(fix)
         let shown = texts(try #require(sheet.panel.contentView))
         #expect(shown.contains(title) && shown.contains(fix) && sheet.publish.title == button)

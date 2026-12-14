@@ -56,26 +56,16 @@ private func outer(_ cards: [String: NSRect]) -> [(key: String, frame: NSRect)] 
 
 // The sidebar keeps its state in UserDefaults, the process's: one at a time.
 extension OneAtATime {
-    /// Every card starts 8 pt from the sidebar's edge and ends where the others end, on this Mac and on a server.
-    @Test func everyCardStartsAndEndsAtTheSameEdges() throws {
+    /// Every card starts 8 pt from the sidebar's edge and ends where the others end, on this Mac and on a server. A
+    /// one-line one (a project's here, on a server, Chats') is 36 pt tall at Large rows, and 8 pt stand between two
+    /// cards of one machine; a machine's heading comes between machines.
+    @Test func everyCardStandsOnTheSameEdgesAndStep() throws {
         try withCards("card", coloured: true) { _, cards in
             let atlas = try #require(cards["p:r1"])
             for (key, frame) in cards { #expect(frame.minX == 8 && frame.maxX == atlas.maxX, "\(key): \(frame)") }
-        }
-    }
-
-    /// A one-line card is 36 pt tall at Large rows: a project's on this Mac, on a server, Chats'.
-    @Test func everyOneLineCardIsAsTallAsTheNext() throws {
-        try withCards("card", coloured: true) { _, cards in
             for key in ["p:r2", "p:r4", "p:np"] {
                 #expect(cards[key]?.height == 36, "\(key): \(String(describing: cards[key]))")
             }
-        }
-    }
-
-    /// There is one step of 8 pt between two cards of one machine; a machine's heading comes between machines.
-    @Test func cardsStandOneStepApart() throws {
-        try withCards("card", coloured: true) { _, cards in
             let order = outer(cards)
             #expect(order.map(\.key) == ["p:r1", "p:r2", "p:np", "p:r4"])
             for (above, below) in zip(order, order.dropFirst()).dropLast() {

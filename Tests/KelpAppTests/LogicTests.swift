@@ -324,7 +324,7 @@ extension OneAtATime {
     #expect(Mutes.line(until: Mutes.forever) == "Notifications muted")
 }
 
-/// The context card's legend: tokens as "17.6k", a part's biggest items, the conversation in its own words.
+/// The context card says the cache is about to go cold, and that it has; a long time before, it says nothing.
 @MainActor @Test func coldCacheIsSaidFromAQuarterOfAnHourBefore() {
     let now = Date(timeIntervalSince1970: 1000)
     #expect(CardModel.coldCache(until: now + 3600, used: 273_000, now: now) == nil)
@@ -458,7 +458,7 @@ extension OneAtATime {
             }
         }
         listen(fd, 1)   // never accepted: it connects, and nothing ever answers
-        #expect(await !DaemonLink.answers(try RPCClient(socket: path), within: 0.3))
+        #expect(await !DaemonLink.answers(try RPCClient(socket: path), within: 0.1))
     }
 
     /// An agent CLI that answered `--version` in the last day isn't started again until it changes.

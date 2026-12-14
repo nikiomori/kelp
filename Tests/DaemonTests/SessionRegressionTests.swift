@@ -79,26 +79,23 @@ private func submitted(_ screen: String) -> String {
     let sleepy = AgentManifest(
         id: "sleepy3", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; sleep 30", "x"],
         resumeArgs: ["--resume"])
-    let w = try await world(agents: [stubborn, sleepy])
+    let w = try daemon(agents: [stubborn, sleepy])
     defer { w.d.stop() }
-    let slow = try await workspace(w, "slow"), other = try await workspace(w, "other")
     let a: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(slow.id), "agent": "stubborn2"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "stubborn2"]), as: Session.self)
     let b: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(other.id), "agent": "sleepy3"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "sleepy3"]), as: Session.self)
     #expect(
         try await waitFor(10) {
             (try await w.c.call("session.read", .obj(["id": .string(a.id)]))).string?.contains("up") == true
         })
-    _ = try await w.c.call("worktree.archive", .obj(["id": .string(other.id)]))   // b paused
-    _ = try await w.c.call("worktree.unarchive", .obj(["id": .string(other.id)]))
+    w.d.sessions.pauseOne(b.id)
     let la = try #require(w.d.sessions.existing(a.id))
-    let archiving = Task { try await w.c.call("worktree.archive", .obj(["id": .string(slow.id)])) }   // `PTY.grace`: a ignores SIGTERM
+    Thread.detachNewThread { w.d.sessions.pauseOne(a.id) }   // `PTY.grace`: a ignores SIGTERM
     #expect(try await waitFor(10) { String(decoding: la.tail(4000), as: UTF8.self).contains("STOPPING") })   // under way, its lock held
     _ = try await w.c.call("session.attach", .obj(["id": .string(b.id)]))   // wakes b
     #expect(kill(a.pid, 0) == 0)   // a still stopping: b's wake didn't wait for it
-    _ = try await archiving.value
-    #expect(kill(a.pid, 0) != 0)
+    #expect(try await waitFor(20) { kill(a.pid, 0) != 0 })
 }
 
 /// .kelp.yaml written on Windows (CRLF) reads like any other: each key on its own line, no "\r" in a command.
@@ -113,13 +110,11 @@ private func submitted(_ screen: String) -> String {
     let script = #"echo up; sleep 1.5; printf '\033]0;* Fixing the login bug\007'; sleep 30"#
     let titled = AgentManifest(
         id: "titled", name: "Titled", command: "/bin/bash", args: ["-c", script, "x"], resumeArgs: ["--resume"])
-    let w = try await world(agents: [titled])
+    let w = try daemon(agents: [titled])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "topics")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "titled"]), as: Session.self)
-    _ = try await w.c.call("worktree.archive", .obj(["id": .string(wt.id)]))   // paused before it named its topic
-    _ = try await w.c.call("worktree.unarchive", .obj(["id": .string(wt.id)]))
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "titled"]), as: Session.self)
+    w.d.sessions.pauseOne(s.id)   // before it named its topic
     _ = try await w.c.call("session.attach", .obj(["id": .string(s.id)]))   // woken: it runs again and names it
     #expect(
         try await waitFor(10) {
@@ -152,16 +147,15 @@ private func submitted(_ screen: String) -> String {
     let stubborn = AgentManifest(
         id: "stubborn4", name: "Stubborn", command: "/bin/bash",
         args: ["-c", "trap '' HUP TERM; echo up; while :; do sleep 0.1; done", "x"], resumeArgs: ["--resume"])
-    let w = try await world(agents: [stubborn])
+    let w = try daemon(agents: [stubborn])
     defer { w.d.stop() }   // what the test does on the way: this is for a check that ends it early
-    let wt = try await workspace(w, "stop")
     let a: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "stubborn4"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "stubborn4"]), as: Session.self)
     let pidFile = tmp().path + "-job.pid"
     let script = "set -m; (trap '' HUP TERM; while :; do sleep 0.1; done) & echo $! > \(pidFile); echo started; wait"
     _ = try await w.c.call(
         "session.create",
-        .obj(["worktreeId": .string(wt.id), "command": .string("/bin/bash -c " + ShellQuote.word(script))]))
+        .obj(["cwd": .string(w.root.path), "command": .string("/bin/bash -c " + ShellQuote.word(script))]))
     #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: pidFile) })
     #expect(
         try await waitFor(10) {
@@ -199,11 +193,10 @@ private func submitted(_ screen: String) -> String {
         "(while :; do echo booting; sleep 0.3; done) & sleep 1; perl -MPOSIX -e 'tcflush(0, POSIX::TCIFLUSH)'; kill $!; echo ready; read -r line; echo GOT:$line; sleep 30"
     let slow = AgentManifest(
         id: "slow2", name: "Slow", command: "/bin/bash", args: ["-c", script, "x"], resumeArgs: ["--resume"])
-    let w = try await world(agents: [slow])
+    let w = try daemon(agents: [slow])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "starting")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "slow2"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "slow2"]), as: Session.self)
     #expect(
         try await waitFor(10) {
             (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("booting") == true
@@ -227,11 +220,10 @@ private func submitted(_ screen: String) -> String {
         + #"r=NOT-ANSWERED; while IFS= read -rsn1 -t 4 k; do if [[ -z "$k" ]]; then r=ANSWERED-BY-ENTER; break; fi; done; "#
         + #"echo $r; stty icanon echo; printf '❯ '; exec cat"#   // then its input box, as Claude Code draws it
     let asker = AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script, "x"])
-    let w = try await world(agents: [asker])
+    let w = try daemon(agents: [asker])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "asks")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "asker"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "asker"]), as: Session.self)
     func screen() async throws -> String {
         (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string ?? ""
     }
@@ -261,11 +253,10 @@ private func submitted(_ screen: String) -> String {
     let m = AgentManifest(
         id: "asks2", name: "Asks", command: "/bin/bash", args: ["-c", script, "x"],
         autoAnswers: [AgentManifest.AutoAnswer(pattern: "Press Enter to continue", input: "\r", after: Double(wait))])
-    let w = try await world(agents: [m])
+    let w = try daemon(agents: [m])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "typed")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "asks2"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "asks2"]), as: Session.self)
     func screen() async throws -> String {
         (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string ?? ""
     }
@@ -280,10 +271,10 @@ private func submitted(_ screen: String) -> String {
 /// Which projects language servers and formatters may run in is the user's say in Kelp's window: another program on the
 /// socket (an agent, a repository's script) can't record it; the window can.
 @Test func onlyKelpsWindowTrustsAProjectForLanguageServers() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let set = RPCRequest(
-        id: 1, method: "state.set", params: .obj(["key": "lsp.trusted", "value": .array([.string(w.repo.path)])]))
+        id: 1, method: "state.set", params: .obj(["key": "lsp.trusted", "value": .array(["/tmp/project"])]))
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/nc")
     p.arguments = ["-U", w.root.appendingPathComponent("kelp.sock").path]
@@ -298,7 +289,7 @@ private func submitted(_ screen: String) -> String {
     #expect(reply.contains("Only Kelp's window"), "\(reply)")
     #expect(try await w.c.call("state.get", .obj(["prefix": "lsp."]))["lsp.trusted"] == nil)
     // The window (this process) sends it as UIState does: a notification, applied in order.
-    w.c.notify("state.set", .obj(["key": "lsp.trusted", "value": .array([.string(w.repo.path)])]))
+    w.c.notify("state.set", .obj(["key": "lsp.trusted", "value": .array(["/tmp/project"])]))
     #expect(
         try await waitFor(5) {
             try await w.c.call("state.get", .obj(["prefix": "lsp."]))["lsp.trusted"]?.array?.count == 1
@@ -324,7 +315,7 @@ private func submitted(_ screen: String) -> String {
             && !Git.defaultBranch(repo: clone, remotes: .none).hasPrefix("-"))
     #expect(throws: GitError.self) { try Git.currentBranch(clone, remotes: .none) }
     #expect(AgentConfig.changed(clone, base: evil, remotes: .none))   // refused: asked, not compared
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let repo: Repo = try await w.c.call("repo.add", .obj(["path": .string(clone)]), as: Repo.self)
     #expect(!repo.baseBranch.hasPrefix("-"))
@@ -354,14 +345,13 @@ private func submitted(_ screen: String) -> String {
     let wired = AgentManifest(
         id: "wired", name: "Wired", command: "/bin/bash", args: ["-c", script],
         hooks: .pluginDir(env: "KELP_TEST_HOOKS_DIR"))
-    let w = try await world(agents: [own, wired])
+    let w = try daemon(agents: [own, wired])
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
     var ids: [String: String] = [:]
     // The wired one first: its screen has said as much as the other's by the time that one works.
     for agent in ["wired", "own"] {
         let s: Session = try await w.c.call(
-            "session.create", .obj(["worktreeId": .string(wt.id), "agent": .string(agent)]), as: Session.self)
+            "session.create", .obj(["cwd": .string(w.root.path), "agent": .string(agent)]), as: Session.self)
         #expect(
             try await waitFor(10) {
                 (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("ready") == true
