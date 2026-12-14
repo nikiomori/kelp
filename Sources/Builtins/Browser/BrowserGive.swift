@@ -197,7 +197,7 @@ extension BrowserTab {
             AgentPages.Page(
                 session: grant.session, subagent: nil, workspace: place.workspace, tab: place.tab, title: title,
                 url: (page.url ?? grant.address).absoluteString,
-                color: app.catalog.vivid(app.session(grant.session)?.agent)),
+                color: app.catalog.vivid(app.session(grant.session)?.agent), coming: giving.signingIn),
             handle: self)
     }
 

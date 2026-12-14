@@ -95,13 +95,15 @@ extension OneAtATime {
             #expect(refused?.message.contains("signing in") == true, "\(action)")
         }
         #expect(tab.drive == nil && tab.isPersonal)   // Kelp still fills in passwords
-        #expect(rig.pages.mark(for: "c1")?.holder == .user)
+        // Neither the chat nor the page's tab shows it yet.
+        #expect(rig.pages.mark(for: "c1") == nil && BrowserMarks.driven("w", rig.app).isEmpty)
 
         try await rig.press(tab)
         try #require(try await waitFor { tab.drive?.driver == "c1" })
         #expect(
             tab.agentLabel.stringValue == "Claude Code has this page, with your login on \(site.origin.dropFirst(8))")
         #expect(tab.agentButton.title == "Take Back" && !tab.isPersonal)
+        #expect(rig.pages.mark(for: "c1")?.holder == .agent && BrowserMarks.driven("w", rig.app).count == 1)
         #expect(try await rig.run(.snapshot).string?.contains(inside) == true)
         // What the page's own scripts kept of the password is in the document until another comes.
         if scripts {

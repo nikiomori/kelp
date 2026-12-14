@@ -57,7 +57,7 @@ extension BrowserTab {
     }
 
     private func signInIsOver() async -> Bool {
-        guard !web.isLoading, strayed == nil else { return false }
+        guard strayed == nil else { return false }
         return await signInShown() == nil && !web.isLoading
     }
 

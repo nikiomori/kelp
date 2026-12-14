@@ -173,7 +173,7 @@ extension BrowserTab {
         AgentPages.of(app).change(pageId) {
             $0.holder =
                 drive?.asked.map { .asked($0.text) }
-                ?? (held ? .user : away.map { .away(site: $0) } ?? (giving.signingIn ? .user : .agent))
+                ?? (held ? .user : away.map { .away(site: $0) } ?? .agent)
             $0.login = loginSite ?? giving.grant?.sites.first
         }
         showLoginChip()

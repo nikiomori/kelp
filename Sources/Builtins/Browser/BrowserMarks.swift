@@ -45,7 +45,7 @@ enum BrowserMarks {
     static func driven(_ workspace: String, _ app: AppModel) -> [String: (session: String, glow: NSColor?, login: Bool)]
     {
         let pages = AgentPages.of(app)
-        let here = pages.pages.values.filter { $0.workspace == workspace }
+        let here = pages.pages.values.filter { $0.workspace == workspace && !$0.coming }
         return Dictionary(here.map { ($0.tab, ($0.session, pages.glow(tab: $0.tab), $0.login != nil)) }) { first, _ in
             first
         }
@@ -70,7 +70,7 @@ enum BrowserMarks {
         let pages = AgentPages.of(app)
         // By id, so a line stays where it is whichever page acted last.
         return pages.of(session: session).sorted { $0.id < $1.id }.compactMap { id, _ in
-            guard let tab = pages.handle(id), let grant = tab.giving.grant, !tab.giving.signingIn else { return nil }
+            guard let tab = pages.handle(id), let grant = tab.giving.grant else { return nil }
             let sites = grant.sites.formatted(.list(type: .and))
             return ChatLine(
                 id: id, symbol: "safari", words: String(localized: "Has \(sites)"), name: sites,
