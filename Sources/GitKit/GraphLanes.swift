@@ -65,7 +65,7 @@ extension Git {
                 let edge = first ? line : trunk.contains(parent) ? 0 : lineOf[parent] ?? newLine()
                 if !trunk.contains(parent), lineOf[parent] == nil { lineOf[parent] = edge }
                 if (rowOf[parent] ?? .max) - row > reach, !(first && onTrunk) {
-                    here.cutOut.append(GraphCut(first: first, line: edge))
+                    here.cutOut.append(GraphCut(first: first, line: edge, to: parent))
                     if cutIn[parent] == nil { cutIn[parent] = edge }
                     continue
                 }

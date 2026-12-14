@@ -28,7 +28,7 @@ private let trunk: Set<String> = ["T1", "T2", "T3", "B"]
 @Test(arguments: [(3, true), (4, false), (Int.max, false)])
 func aLineTooLongToItsParentIsCut(reach: Int, cut: Bool) {
     let rows = Git.lanes(far, trunk: trunk, reach: reach)
-    #expect(rows[0].cutOut == (cut ? [GraphCut(first: true, line: 1)] : []))
+    #expect(rows[0].cutOut == (cut ? [GraphCut(first: true, line: 1, to: "B")] : []))
     #expect(rows[0].bottom == (cut ? [] : [[1, 1]]))
     for between in rows[1...3] {
         #expect(between.top.contains([1, 1]) == !cut && between.bottom.contains([1, 1]) == !cut)
@@ -105,7 +105,7 @@ func theBranchCheckedOutHoldsTheLeftLane(trunk: Set<String>, lanes: [Int]) {
             T3: B
             B:
             """), trunk: ["T1", "T2", "T3", "B"], reach: 3)
-    #expect(rows[0].cutOut == [GraphCut(first: false, line: 0)])
+    #expect(rows[0].cutOut == [GraphCut(first: false, line: 0, to: "B")])
     #expect(rows[0].bottom == [[1, 1]] && rows[5].cutIn == 0)
 }
 

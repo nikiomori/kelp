@@ -80,6 +80,21 @@ public final class ListRowView: NSTableRowView {
         }
     }
 
+    /// Lights a row the list went to by itself (the other end of a line followed), in the pointer's grey, so the eye
+    /// finds it without the row being chosen: on at once, then out over `Motion.flash` unless the pointer is on it.
+    /// Under Reduce Motion it stays lit that long and goes out at once.
+    public func flash() {
+        flashing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduced ? Motion.flash : Motion.fast)) { [weak self] in
+            guard let self, flashing else { return }
+            flashing = false
+            showHover(over: Motion.flash)
+        }
+    }
+    /// Whether the row shows the pointer's grey: under the pointer, or lit for a moment by `flash`.
+    var lit: Bool { (hovering || flashing) && !isSelected && lights(self) }
+    private var flashing = false { didSet { if flashing { showHover() } } }
+
     override public func mouseEntered(with event: NSEvent) { setHovering(true) }
     override public func mouseExited(with event: NSEvent) { setHovering(false) }
     private func setHovering(_ on: Bool) {
@@ -101,6 +116,7 @@ public final class ListRowView: NSTableRowView {
     override public func prepareForReuse() {
         super.prepareForReuse()
         alphaValue = 1   // the row may have faded on its way out before it was set aside and came back
+        flashing = false
         setHovering(false)
     }
     private func recheckPointer() {
@@ -108,7 +124,7 @@ public final class ListRowView: NSTableRowView {
         setHovering((tracking.contains(.activeAlways) || window.isKeyWindow) && pointerInside)
     }
 
-    private func showHover() {
+    private func showHover(over duration: TimeInterval = Motion.fast) {
         wantsLayer = true
         guard let layer else { return }
         if hoverFill.superlayer == nil {
@@ -118,10 +134,8 @@ public final class ListRowView: NSTableRowView {
         }
         hoverFill.frame = pill
         var color: CGColor?
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            color = hovering && !isSelected && lights(self) ? NSColor.fillHover.cgColor : nil
-        }
-        hoverFill.animate("backgroundColor", to: color)
+        effectiveAppearance.performAsCurrentDrawingAppearance { color = lit ? NSColor.fillHover.cgColor : nil }
+        hoverFill.animate("backgroundColor", to: color, duration: duration)
     }
     override public func layout() {
         super.layout()

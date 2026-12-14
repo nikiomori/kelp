@@ -46,11 +46,14 @@ public struct GraphCommit: Codable, Sendable, Equatable {
 }
 
 /// A line cut under its commit. To the first parent it ran straight down; another parent's came in from the side.
+/// `to` is the parent it leads to, where its other end is.
 public struct GraphCut: Codable, Sendable, Equatable {
     public var first: Bool
     public var line: Int
-    public init(first: Bool, line: Int) {
+    public var to: String?
+    public init(first: Bool, line: Int, to: String? = nil) {
         self.first = first
         self.line = line
+        self.to = to
     }
 }

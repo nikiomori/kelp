@@ -3503,13 +3503,16 @@
         "type" : "object"
       },
       "GraphCut" : {
-        "description" : "A line cut under its commit. To the first parent it ran straight down; another parent's came in from the side.",
+        "description" : "A line cut under its commit. To the first parent it ran straight down; another parent's came in from the side. `to` is the parent it leads to, where its other end is.",
         "properties" : {
           "first" : {
             "type" : "boolean"
           },
           "line" : {
             "type" : "integer"
+          },
+          "to" : {
+            "type" : "string"
           }
         },
         "required" : [

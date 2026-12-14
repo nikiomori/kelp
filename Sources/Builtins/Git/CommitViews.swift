@@ -29,7 +29,22 @@ final class CommitCell: NSTableCellView, Hoverable {
     private var shown = 0
     /// Called when the pointer came onto or left the row, so the commit's card follows it.
     var onHover: ((Bool) -> Void)?
-    func setHover(_ on: Bool) { onHover?(on) }
+    func setHover(_ on: Bool) {
+        graph.awake = on
+        onHover?(on)
+    }
+    /// What the ends of the commit's cut lines say under the pointer and whether a click follows them, by their place
+    /// in its `ends`.
+    var endWords: ((Int) -> String?)? {
+        get { graph.endWords }
+        set { graph.endWords = newValue }
+    }
+    var endFollows: ((Int) -> Bool)? {
+        get { graph.endFollows }
+        set { graph.endFollows = newValue }
+    }
+    /// The end a click at `point` in the row means, or nil outside the graph's part of it.
+    func end(at point: NSPoint) -> Int? { graph.frame.contains(point) ? graph.end(at: convert(point, to: graph)) : nil }
 
     /// The height of the commit's line. A commit with a branch or tag has them on a second line under it.
     static var lineHeight: CGFloat { TextSize.of(Metrics.row) }

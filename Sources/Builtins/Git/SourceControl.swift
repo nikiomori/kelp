@@ -94,7 +94,9 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     /// folder that is one.
     var repos: [String]?
     var repoBranches: [String: BranchInfo] = [:]
-    var commits: [GraphCommit] = []
+    var commits: [GraphCommit] = [] { didSet { jumps = GraphJumps(commits) } }
+    /// Where the graph's cut lines lead, and the two commits the list last went between, so a click leads back.
+    var jumps = GraphJumps([]), lastJump: (from: String, to: String)?
     var unpushed = Set<String>()
     /// Where each commit stands to the branch checked out, and the remote branches, as the last rebuild read them.
     var standing: [String: CommitPlace] = [:], remoteRefs = Set<String>()

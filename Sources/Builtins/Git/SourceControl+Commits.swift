@@ -55,6 +55,11 @@ enum CommitAction: String, CaseIterable {
 /// The graph's list: Return opens the selected commit's changes and ⌘C copies its hash, as the menu shows.
 final class GraphOutline: NSOutlineView {
     var onReturn: (() -> Bool)?, onCopy: (() -> Bool)?
+    /// A click the graph takes for itself, before the list selects its row: on the end of a cut line.
+    var onMouseDown: ((NSEvent) -> Bool)?
+    override func mouseDown(with event: NSEvent) {
+        if onMouseDown?(event) != true { super.mouseDown(with: event) }
+    }
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.isDisjoint(with: [.command, .option, .control])
         if plain, [36, 76].contains(event.keyCode), onReturn?() == true { return }
@@ -207,8 +212,10 @@ extension SourceControlController {
         act(.open, on: commits[index])
     }
 
-    /// Return and ⌘C on the selected commit; false when no commit is selected, so the key goes on.
+    /// Return and ⌘C on the selected commit; false when no commit is selected, so the key goes on. And a click on the
+    /// end of a cut line.
     func followGraphKeys() {
+        followEnds()
         graphOutline.doubleAction = #selector(doubleClicked(_:))
         graphOutline.onReturn = { [weak self] in
             guard let self, let commit = selectedCommit else { return false }

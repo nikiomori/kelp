@@ -275,6 +275,8 @@ extension SourceControlController {
         cell.onHover = { [weak self, weak cell] on in
             if let self, let cell { self.card.hover(on, commit: commit, pushed: pushed, place: place, over: cell) }
         }
+        cell.endWords = { [weak self] end in self?.endWords(end, of: commit.hash) }
+        cell.endFollows = { [weak self] end in self?.endFollows(end, of: commit.hash) ?? false }
         return cell
     }
 
