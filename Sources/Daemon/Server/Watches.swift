@@ -254,7 +254,8 @@ extension WatchStart: Handled {
     var fence: Fence { Fence(notForAgents: refusal) }
     private var refusal: String? {
         switch topic {
-        case .databases: "The databases' activity is the user's: `kelp db list` says which an agent may use."
+        case .databases, .agentDatabases:
+            "The databases' activity is the user's: `kelp db list` says which an agent may use."
         case .phone: "The phones and their pairing link are the user's."
         case .git, .ports, .activity, .ci, .pr, .context, .limits, .commands, .subagents, .edits, .file, .files, .host,
             .hostDetail, .machines, .machineDetail, .artifacts, .prs, .work, .tasks:

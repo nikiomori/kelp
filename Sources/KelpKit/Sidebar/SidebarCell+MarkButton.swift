@@ -15,10 +15,11 @@ extension SidebarCell {
         return button
     }
 
-    /// Shows the first button mark that built-ins have for the agent, and lights the dots of the subagents its marks
-    /// name.
+    /// Shows the button mark that built-ins have for the agent (of several, one that is lit first), and lights the dots
+    /// of the subagents its marks name.
     func showMarkButton(_ sid: String) {
-        let marks = app.extensions.rowMarks(.agent(sid)), mark = marks.first { $0.place == .button }
+        let marks = app.extensions.rowMarks(.agent(sid)), buttons = marks.filter { $0.place == .button }
+        let mark = buttons.first { $0.glow != nil } ?? buttons.first
         family.browsing = marks.reduce(into: Set()) { $0.formUnion($1.lights) }
         family.browsingColor = marks.lazy.compactMap(\.lightColor).first ?? .systemPurple
         let shown = buttonMark?.symbol

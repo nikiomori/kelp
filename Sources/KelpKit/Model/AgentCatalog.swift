@@ -77,6 +77,15 @@ package struct AgentCatalog {
 
     /// Agent `id`'s own colour (`#rrggbb`), if its manifest has one.
     package func color(_ id: String?) -> String? { manifest(id)?.color }
+    /// The agent's colour where it lights something (its pointer on a page, its mark on a tab).
+    package func vivid(_ id: String?) -> NSColor { Self.vivid(color(id)) }
+    /// Returns a colour that stands out on any page: the agent's own, unless it's grey, nearly black or nearly white.
+    package static func vivid(_ hex: String?) -> NSColor {
+        guard let color = hex.flatMap(NSColor.init(hex:))?.usingColorSpace(.sRGB), color.saturationComponent > 0.3,
+            (0.35...0.95).contains(color.brightnessComponent)
+        else { return .systemPurple }
+        return color
+    }
     /// The manifest of agent `id`, whether it is a preset, a file or an extension's.
     func manifest(_ id: String?) -> AgentManifest? { id.flatMap { id in all.first { $0.id == id } } }
     /// Says what an agent is in a few words, shown beside its name in the empty workspace and Settings › Agents.

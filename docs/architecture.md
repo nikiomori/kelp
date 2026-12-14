@@ -361,6 +361,11 @@ different number, so the question there says the number is only the trial's. A c
 EXPLAIN ANALYZE around it, a function that writes) reports what it returns, not its rows: it's held to that count, and
 its question says Kelp can't count the rows it changes. The card names a risky change (no WHERE, a DROP or TRUNCATE, a
 dropped column, one Undo This Change couldn't put back: `ChangeRisk`), and `kelp db query` prints rows framed as data.
+Allow All in This Chat (`db.allowAll`) lets a chat's next changes run without the question on every database that
+asks; they are still tried first. An UPDATE or DELETE without WHERE, any DDL and a change Kelp can't try or count ask all
+the same (`SQLText.alwaysAsks`). It is held in kelpd's memory with what each chat does at which database now
+(`DatabaseAgents`, pushed as `event.agentDatabases` for the marks on tabs and rows), until Ask Again, the chat's end or
+kelpd's.
 A call past its time is stopped on the server too (MySQL's `KILL QUERY`, whose own limit stops only a SELECT), and
 said as one that may have finished; the calls' deadlines are the work's own times added up (`DatabaseTimes`), so a
 caller isn't told "timed out" of a change still made. A MySQL server that takes the connection and never greets is given

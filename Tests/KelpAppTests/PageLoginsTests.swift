@@ -308,7 +308,7 @@ extension OneAtATime {
             // The name is put right before the form is sent.
             try await page.send(["who": "ada"])
             try #require(try await waitFor { try await page.saved("ada") == made })
-            #expect(try await page.saved("adda") == nil)
+            #expect(try await waitFor { try await page.saved("adda") == nil })   // goes once the new one is there
         }
     }
 

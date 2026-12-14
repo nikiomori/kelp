@@ -50,6 +50,8 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     /// A workspace's databases and what was run on them (`DatabasesEvent`), read when a statement runs, or when a file
     /// that names a database changes. Key: worktree id.
     case databases
+    /// The chats that work with databases now (`AgentDatabasesEvent`), from kelpd's memory. No key.
+    case agentDatabases
     /// The bridge to phones (`PhoneEvent`), read every 2 s while Settings › Phone is shown. No key. Agents may not
     /// watch it.
     case phone

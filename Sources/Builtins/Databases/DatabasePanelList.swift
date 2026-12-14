@@ -16,6 +16,8 @@ struct DatabasePanelList {
     var health: [String: DatabaseHealth] = [:], libraryHealth: [String: DatabaseHealth] = [:]
     /// How many migrations each of the project's databases hasn't applied (`DatabasesEvent.migrations`).
     var migrations: [String: Int] = [:]
+    /// The chats whose changes go through without asking, by the database they worked with last.
+    var allowed: [String: [String]] = [:]
 
     var rows: [DatabasesPanel.Row] {
         var list: [DatabasesPanel.Row] = []
@@ -71,6 +73,7 @@ struct DatabasePanelList {
         {
             out.append(.problem(db, checked))
         }
+        if !library { out += (allowed[db.name] ?? []).map { .allowsAll(db, session: $0) } }
         if !library, let left = migrations[db.name], left > 0 { out.append(.migrations(db, notApplied: left)) }
         return out
     }
@@ -88,6 +91,7 @@ extension DatabasesPanel.Row {
         case .group(let name, _): "group \(name)"
         case .problem(let db, _): "problem \(db.name)"
         case .migrations(let db, _): "migrations \(db.name)"
+        case .allowsAll(let db, let session): "allows \(db.name) \(session)"
         case .project: "project"
         case .use: "use"
         case .run(let run): "run \(run.id)"
