@@ -4,11 +4,13 @@ import DesignKit
 import KelpKit
 
 struct RowAction {
-    let symbol: String, title: String, run: @MainActor () -> Void
-    /// `title` is in English; it shows translated (in the tooltip, accessibility and the context menu).
-    init(_ symbol: String, _ title: String, _ run: @escaping @MainActor () -> Void) {
+    let symbol: String, title: String, stays: Bool, run: @MainActor () -> Void
+    /// `title` is in English; it shows translated (in the tooltip, accessibility and the context menu). One that
+    /// `stays` shows without the pointer too; it goes last, so it keeps its place when the others come.
+    init(_ symbol: String, _ title: String, stays: Bool = false, _ run: @escaping @MainActor () -> Void) {
         self.symbol = symbol
         self.title = loc(title)
+        self.stays = stays
         self.run = run
     }
 }
@@ -19,6 +21,8 @@ final class GraphBar: NSView {
     static var height: CGFloat { TextSize.of(Metrics.rowSection) + 1 }
     /// `onResize` gets where the bar's top should be, a height in the window.
     var onToggle: (() -> Void)?, onResize: ((CGFloat) -> Void)?, onRefresh: (() -> Void)?
+    /// Opens the whole history, on the project's Git page.
+    var onOpen: (() -> Void)?
     var expanded = true {
         didSet {
             cell?.expanded = expanded
@@ -39,7 +43,12 @@ final class GraphBar: NSView {
         super.init(frame: .zero)
         let sectionCell = SectionCell(
             title: loc(SourceControlController.Section.graph.rawValue), count: nil, expanded: true,
-            actions: [RowAction("arrow.clockwise", "Refresh") { [weak self] in self?.onRefresh?() }])
+            actions: [
+                RowAction("arrow.clockwise", "Refresh") { [weak self] in self?.onRefresh?() },
+                RowAction("arrow.up.left.and.arrow.down.right", "Open Git Page", stays: true) { [weak self] in
+                    self?.onOpen?()
+                }
+            ])
         let sep = NSBox()
         sep.boxType = .separator
         fill.wantsLayer = true

@@ -134,49 +134,58 @@ func theBarOffersWhatThereIsToMove(ahead: Int, behind: Int, publishes: Bool, say
     #expect(CommitDetailPane.pullRequest(commit) == number)
 }
 
-private let here = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-page-atlas")
-private let other = Repo(id: "r2", name: "Orchard", path: "/tmp/kelp-page-orchard")
-private let plain = Repo(id: "r3", name: "Plain", path: "/tmp/kelp-page-plain")
-private let homes = [here, other, plain].map {
-    Worktree(id: "w-\($0.id)", repoId: $0.id, branch: "main", path: $0.path)
-}
-
 extension OneAtATime {
-    /// The button to a project's Git page is always on the project you're in and under the pointer on another; a
-    /// folder that isn't a repository has none. Beside the one that stays, the + has its room from the start, so the
-    /// button doesn't move when the pointer comes.
-    @Test func aProjectsRowHasAButtonToItsGitPage() throws {
-        try withSidebar(repos: [here, other, plain], worktrees: homes, sessions: []) { vc, o in
-            vc.app.extensions.reload()
-            for (home, branches) in zip(homes, [info("a"), info("b"), nil]) {
-                vc.app.land(GitEvent(worktree: home.id, branches: branches, error: branches == nil ? "not git" : nil))
-            }
-            vc.app.workbench.workspaceId = "w-r1"
-            vc.refresh(moving: false)
-            vc.updateVisibleCells()
-            let cells = (0..<o.numberOfRows).compactMap {
-                o.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SidebarCell
-            }
-            @MainActor func cell(_ name: String) throws -> SidebarCell {
-                let found = cells.first { $0.title.stringValue == name }
-                return try #require(found)
-            }
-            @MainActor func place(_ cell: SidebarCell) -> CGFloat {
-                cell.layoutSubtreeIfNeeded()
-                return cell.markButton.convert(cell.markButton.bounds, to: cell).minX
-            }
-            let atlas = try cell("Atlas"), orchard = try cell("Orchard"), bare = try cell("Plain")
-            #expect([atlas, orchard, bare].map { $0.markButton.isHidden } == [false, true, true])
-            #expect(atlas.markButton.toolTip == "Git: Atlas")
-            let rest = place(atlas)
-            for row in [atlas, orchard, bare] { row.showHoverControls(true) }
-            #expect([atlas, orchard, bare].map { $0.markButton.isHidden } == [false, false, true])
-            #expect(place(atlas) == rest && atlas.add?.alphaValue == 1 && atlas.add?.isHidden == false)
-            atlas.showHoverControls(false)
-            orchard.showHoverControls(false)
-            #expect(atlas.add?.alphaValue == 0 && orchard.add?.isHidden == true && orchard.markButton.isHidden)
+    /// The panel's button opens the project's page in the workspace on screen, and goes to that tab the next time.
+    @Test func thePanelsButtonOpensTheProjectsPageOnce() async throws {
+        let rig = try await AppRig(files: ["f.txt": "a\n"])
+        defer { rig.done() }
+        let main = MainWindowController(app: rig.app)
+        defer { withExtendedLifetime(main) {} }
+        main.showWorkspace(rig.workspace.id)
+        let area = try #require(main.editors.current)
+        let panel = SourceControlController(app: rig.app)
+        rig.show(panel, 320, 640)
+        let pages = { area.layout.allTabs.filter { $0.uri == GitPageTab.uri(rig.project.id) }.count }
+        #expect(pages() == 0)
+        for _ in 0..<2 {
+            panel.graphBar.onOpen?()
+            #expect(pages() == 1 && area.layout.focusedGroup?.selectedTab?.uri == GitPageTab.uri(rig.project.id))
+            area.open(TabURI.file(rig.repo + "/f.txt"))
         }
     }
+}
+
+/// The button to the Git page is always on the Graph row, open or folded; Refresh comes beside it under the pointer, or
+/// while it works, and the button stays where it is.
+@MainActor
+@Test(arguments: [(false, false, true), (true, false, false), (false, true, false), (true, true, false)])
+func theGraphsRowOpensTheGitPage(hovering: Bool, busy: Bool, refreshHidden: Bool) throws {
+    @MainActor func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+    let bar = GraphBar()
+    bar.frame = NSRect(x: 0, y: 0, width: 300, height: GraphBar.height)
+    var opened = 0, folded = 0
+    bar.onOpen = { opened += 1 }
+    bar.onToggle = { folded += 1 }
+    let cell = try #require(all(bar).compactMap { $0 as? SectionCell }.first)
+    @MainActor func button(_ tip: String) throws -> IconButton {
+        let found = all(bar).compactMap { $0 as? IconButton }.first { $0.toolTip == tip }
+        return try #require(found)
+    }
+    @MainActor func place() throws -> NSRect {
+        bar.layoutSubtreeIfNeeded()
+        let open = try button("Open Git Page")
+        return open.convert(open.bounds, to: bar)
+    }
+    let rest = try place()
+    #expect(rest.width > 0 && rest.maxX <= 300)
+    cell.setHover(hovering)
+    bar.busy = busy
+    #expect(try button("Refresh").isHidden == refreshHidden)
+    #expect(try place() == rest && !button("Open Git Page").isHiddenOrHasHiddenAncestor)
+    // It takes the click where it shows, so the row under it isn't folded.
+    #expect(bar.hitTest(NSPoint(x: rest.midX, y: rest.midY)) === (try button("Open Git Page")))
+    click(try button("Open Git Page"))
+    #expect(opened == 1 && folded == 0)
 }
 
 /// A project's page opens where its tab is already, else in the workspace on screen when that is the project's, else

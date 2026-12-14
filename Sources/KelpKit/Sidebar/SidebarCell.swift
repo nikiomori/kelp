@@ -100,8 +100,7 @@ final class SidebarCell: NSTableCellView {
         badge.onClick = { [weak owner, node] in owner?.openCard(node) }
         return badge
     }()
-    /// On an agent's row or a project's, a button mark that a built-in adds (the page the agent drives, the project's
-    /// Git page).
+    /// On an agent's row, a button mark that a built-in adds (for example, for the page the agent drives).
     /// `buttonMark` is the mark it shows (`showMarkButton`).
     lazy var markButton = Self.markButton(self)
     var buttonMark: RowMark?
@@ -193,7 +192,7 @@ final class SidebarCell: NSTableCellView {
             glow.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
             slot.layer?.insertSublayer(glow, at: 0)
             icon.contentTintColor = ink(.dim)
-            layout(row: [slot, title, muted, trailing, changes, pr, ci, locate, markButton, button])
+            layout(row: [slot, title, muted, trailing, changes, pr, ci, locate, button])
         case .workspace:
             // A group is a row like any other, with its contents a step further in, because a heading didn't show
             // where the group ended.
@@ -328,7 +327,6 @@ final class SidebarCell: NSTableCellView {
             let folded = owner?.isCollapsed(node) == true
             showFolded(folded ? node.hidden.compactMap(app.session) : [])
             showQuiet(folded: folded)
-            showProjectButton(id)
             fitBadges()
             showFold()
         case .workspace(let id):

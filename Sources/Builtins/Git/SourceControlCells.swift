@@ -12,10 +12,14 @@ import KelpKit
 @MainActor
 private final class RowActions: HoverActions {
     private var actions: [RowAction] = []
-    /// Shows the actions while the pointer is on the row, and gives their room back when it goes.
+    /// Shows the actions while the pointer is on the row, and gives their room back when it goes. Those that stay are
+    /// there without it.
     func show(hovering on: Bool) {
-        shown = on
-        isHidden = actions.isEmpty || !on
+        let some = actions.contains { on || $0.stays }
+        if some, shown, window != nil { crossfade() }   // the others come and go beside one that stays
+        for (button, action) in zip(arrangedSubviews, actions) { button.isHidden = !on && !action.stays }
+        shown = some
+        isHidden = !some
     }
     func show(_ new: [RowAction]) {
         defer { actions = new }

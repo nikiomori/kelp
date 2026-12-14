@@ -203,6 +203,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         graphBar.onToggle = { [weak self] in self?.toggle(.graph) }
         graphBar.onResize = { [weak self] in self?.resizeGraph(top: $0) }
         graphBar.onRefresh = { [weak self] in Task { await self?.refreshGraph() } }
+        graphBar.onOpen = { [weak self] in self?.openPage() }
 
         let root = NSView()
         let sep = NSBox()

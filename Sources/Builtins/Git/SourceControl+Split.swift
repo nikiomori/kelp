@@ -4,6 +4,11 @@ import DesignKit
 import KelpKit
 
 extension SourceControlController {
+    /// Opens the Git page of the project on screen, where the graph has the room for all of the history.
+    func openPage() {
+        if let home = app.worktree(worktreeId) { GitPageTab.open(home.repoId, app) }
+    }
+
     /// The graph is a pane of its own under the changes, as in VS Code, so a long list of changes never pushes it out
     /// of sight. Its header folds it, and dragging the header sizes it.
     func layoutGraph() {

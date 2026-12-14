@@ -39,7 +39,7 @@ extension Builtins {
                 CommandSpec(
                     id: "git.page", title: "Git: Open Git Page", enabled: { projectWithPage(app) != nil }
                 ) { _ in
-                    if let id = projectWithPage(app) { app.workbench.open(GitPageTab.uri(id), project: id) }
+                    if let id = projectWithPage(app) { GitPageTab.open(id, app) }
                 },
                 CommandSpec(id: "git.pullRequest", title: "Git: Create Pull Request…") { _ in
                     if let workspace = app.workbench.workspaceId { PRActions(app).create(worktree: workspace) }
@@ -143,11 +143,10 @@ extension Builtins {
                         return (CommitMessageTab.title(amend: amend), .symbol("square.and.pencil"), nil)
                     })
             ],
-            // `rowMarks`: an agent's tile in the Dock strip shows its workspace's CI, as the folder's sidebar row does,
-            // and a project's row has the button to its Git page.
+            // `rowMarks`: an agent's tile in the Dock strip shows its workspace's CI, as the folder's sidebar row does.
             // `sessionHidden`: an agent writing a commit has no tab and no row until the user picks Show.
             // `rowMenu`: the switch for a merged PR, in its project's menu.
-            rowMarks: [{ row in [RowMarks.of(app).tile(row), GitPageTab.mark(row, app)].compactMap { $0 } }],
+            rowMarks: [{ row in RowMarks.of(app).tile(row).map { [$0] } ?? [] }],
             sessionHidden: [{ panel.controller?.hiddenAgentSessions ?? [] }],
             rowMenu: [
                 { row, menu in

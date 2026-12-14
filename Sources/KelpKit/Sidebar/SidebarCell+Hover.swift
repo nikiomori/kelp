@@ -19,11 +19,11 @@ extension SidebarCell {
         }
         // The + fades in where it stands. When it moved with the rest, it flew in from where it last was, over the
         // badges.
-        let coming = on && (add?.isHidden == true || add?.alphaValue == 0)
+        let coming = on && add?.isHidden == true
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Motion.duration(Motion.fast)
             ctx.allowsImplicitAnimation = true
-            if case .project(let id) = node.kind { showProjectButton(id) }
+            add?.isHidden = !on
             if case .agent(let id) = node.kind, let session = app.session(id) {
                 showMarkButton(id)
                 showChip(session)

@@ -24,14 +24,9 @@ final class GitPageTab: TabContent {
     }
     func focus() { controller.focus() }
 
-    /// The button on a project's row in the sidebar, which opens its page. A folder that isn't a repository has none,
-    /// and neither has one that holds several.
-    static func mark(_ row: SidebarItem.Kind, _ app: AppModel) -> RowMark? {
-        guard case .project(let id) = row, hasPage(id, app) else { return nil }
-        return RowMark(.button, symbol: symbol, tip: String(localized: "Git: \(app.projectName(id) ?? "")")) {
-            app.workbench.open(uri(id), project: id)
-        }
-    }
+    /// Opens a project's page, or goes to the tab that has it.
+    static func open(_ project: String, _ app: AppModel) { app.workbench.open(uri(project), project: project) }
+    /// A folder that isn't a repository has no page, and neither has one that holds several.
     static func hasPage(_ project: String, _ app: AppModel) -> Bool {
         guard let folder = app.gitFolder(project: project) else { return false }
         // With Settings › Appearance › Changes and pull requests off, git isn't read for every folder, so nothing says

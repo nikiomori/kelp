@@ -1,5 +1,5 @@
-// A built-in's button on an agent's row, beside its dots, or on a project's, beside its + (`RowMark`, `.button`): the
-// page the agent drives, the project's Git page.
+// A built-in's button on an agent's row, beside its dots (`RowMark`, `.button`): for example, the page the agent
+// drives.
 import AppKit
 import DesignKit
 
@@ -19,34 +19,12 @@ extension SidebarCell {
     /// of the subagents its marks name.
     func showMarkButton(_ sid: String) {
         let marks = app.extensions.rowMarks(.agent(sid)), buttons = marks.filter { $0.place == .button }
-        showMarkButton(buttons.first { $0.glow != nil } ?? buttons.first, atRest: false)
+        let mark = buttons.first { $0.glow != nil } ?? buttons.first
         family.browsing = marks.reduce(into: Set()) { $0.formUnion($1.lights) }
         family.browsingColor = marks.lazy.compactMap(\.lightColor).first ?? .systemPurple
-    }
-
-    /// A project's button mark shows at rest on the project you're in, and on any other under the pointer.
-    func showProjectButton(_ id: String) {
-        let mark = app.extensions.rowMarks(.project(id)).first { $0.place == .button }
-        showMarkButton(mark, atRest: isHere)
-        showAdd(hovering)
-    }
-    /// Whether the row is the project of the workspace on screen.
-    private var isHere: Bool {
-        guard case .project(let id) = node.kind else { return false }
-        return app.worktree(app.workbench.workspaceId)?.repoId == id
-    }
-
-    /// The + comes under the pointer. Beside a button that stays, it keeps its room while it's away: coming in, it
-    /// pushed that button out from under the pointer and took its click.
-    func showAdd(_ on: Bool) {
-        add?.isHidden = !on && (markButton.isHidden || !isHere)
-        add?.alphaValue = on ? 1 : 0
-    }
-
-    private func showMarkButton(_ mark: RowMark?, atRest: Bool) {
         let shown = buttonMark?.symbol
         buttonMark = mark
-        markButton.isHidden = mark == nil || !(hovering || atRest)   // else under the pointer, as the other marks
+        markButton.isHidden = mark == nil || !hovering   // under the pointer only, as the other marks
         guard let mark else { return }
         if let symbol = mark.symbol, symbol != shown { markButton.image = .symbol(symbol, size: Metrics.iconSmall) }
         markButton.contentTintColor = mark.tint ?? .secondaryLabelColor
