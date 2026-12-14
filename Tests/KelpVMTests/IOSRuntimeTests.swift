@@ -46,12 +46,14 @@ import Testing
         #expect(vm.state == .off)
     }
 
-    /// A runner not built fails the start and says so; once it's there, the next start boots.
+    /// A runner not built fails the start, says so and shuts down the simulator it booted; once it's there, the next
+    /// start boots.
     @Test(.timeLimit(minutes: 1)) func aRunnerNotBuiltFailsTheStartAndTheNextOneRecovers() async throws {
         let (vm, folder) = try iOS(built: false)
         defer { putAway(folder) }
         #expect(await ask(vm, .start)?.contains("isn't built") == true)
         #expect(vm.state == .error)
+        #expect(try await waitFor { try asked(folder).contains("simctl shutdown") })
         try build(folder)
         #expect(await ask(vm, .start) == nil)
         #expect(vm.state == .running)

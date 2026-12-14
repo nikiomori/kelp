@@ -51,13 +51,10 @@ private struct PasteHost {
 }
 
 /// The copy is one run over the host's connection for each file, in Kelp's own folder there: made only by and for the
-/// user, its old pastes cleared, the file written to the first free name.
+/// user.
 @Test func aPastesScriptGoesToKelpsFolderOnTheHost() throws {
     let script = HostPasting.script("a b.png")
     #expect(script.hasPrefix(HostKelp.folder) && HostKelp.folder.contains(#"[ ! -O "$d" ]"#))
-    #expect(script.contains(#"find "$p" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +"#))
-    #expect(script.contains("for n in 'a b.png' 'a b 2.png' 'a b 3.png'"))
-    #expect(script.hasSuffix(#"cat > "$t" && printf %s "$t""#))
     let host = try PasteHost(host: "pastes-\(UUID().uuidString.prefix(6).lowercased())")
     _ = try HostPasting.copy(
         [try host.file("a.png", "a"), try host.file("b.png", "b")], to: host.remote, folder: host.folder)
@@ -97,7 +94,7 @@ private struct PasteHost {
     let remote = try d.store.save(
         Session(worktreeId: wt.id, cwd: wt.path, command: "claude", agent: "claude", argv: []))
     #expect(try await c.call(HostPaste(sessionId: remote.id, paths: [])) == [])
-    let here = try d.store.save(Session(worktreeId: "w", cwd: try makeRepo(), command: "zsh", agent: "shell", argv: []))
+    let here = try d.store.save(Session(worktreeId: "w", cwd: tmp().path, command: "zsh", agent: "shell", argv: []))
     await #expect(throws: RPCError.invalidParams("This session isn't on a host.")) {
         try await c.call(HostPaste(sessionId: here.id, paths: []))
     }

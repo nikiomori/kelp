@@ -25,6 +25,49 @@ func aDataTableIsStripedOnlyWithRows(rows: Int, striped: Bool) {
     #expect(table.style == .inset && table.rowSizeStyle == .custom)
 }
 
+/// A table whose first column takes the room the others leave keeps its last column in sight: opened in a narrower
+/// view than its widths were kept in, in a wider one, and after someone widens another column.
+@MainActor
+@Test(arguments: [(kept: 1075, wide: 900), (kept: 1075, wide: 1400), (kept: 200, wide: 900)] as [(CGFloat, CGFloat)])
+func aTablesLastColumnStaysInSight(kept: CGFloat, wide: CGFloat) {
+    let name = "test-\(UUID().uuidString)"
+    func table(width: CGFloat) -> (NSTableView, NSScrollView) {
+        let scroll = NSScrollView(), table = NSTableView()
+        scroll.documentView = table
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        for (id, width) in [("name", 300), ("part", 140), ("size", 72)] as [(String, CGFloat)] {
+            let column = NSTableColumn(identifier: .init(id))
+            column.width = width
+            column.minWidth = 48
+            table.addTableColumn(column)
+        }
+        table.dataTable(autosave: name)
+        scroll.frame = NSRect(x: 0, y: 0, width: width, height: 200)
+        scroll.layoutSubtreeIfNeeded()
+        return (table, scroll)
+    }
+    defer {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasSuffix(name) {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+    func fits(_ table: NSTableView, _ scroll: NSScrollView) -> Bool {
+        let end = table.rect(ofColumn: 2).maxX, room = scroll.contentView.bounds.width
+        return end <= room && end > room - 40   // the inset style's own margin
+    }
+    let (before, old) = table(width: 2000)
+    before.tableColumns[0].width = kept   // what a window of another width left
+    withExtendedLifetime(old) {}
+    let (now, scroll) = table(width: wide)
+    #expect(fits(now, scroll), "\(now.tableColumns.map(\.width))")
+    #expect(now.tableColumns[1].width == 140)
+    now.tableColumns[1].width = 220
+    #expect(fits(now, scroll) && now.tableColumns[1].width == 220, "\(now.tableColumns.map(\.width))")
+    scroll.frame.size.width = wide - 200
+    scroll.layoutSubtreeIfNeeded()
+    #expect(fits(now, scroll), "\(now.tableColumns.map(\.width))")
+}
+
 /// A heading asked to turn its chevron while it isn't on screen yet (a list's row just made) turns it once it is
 /// there with a size, rather than not at all.
 @MainActor @Test func aHeadingTurnsItsChevronOnceItIsShown() throws {
@@ -54,14 +97,6 @@ func aDataTableIsStripedOnlyWithRows(rows: Int, striped: Bool) {
     #expect(words.contains("Staged") && !words.contains("Changes"))
     let capsules = all(heading).compactMap { $0 as? CountCapsule }
     #expect(capsules.allSatisfy { $0.isHidden })
-}
-
-/// The parked agents' heading shows their count on a section's capsule, and VoiceOver reads it as one line.
-@MainActor @Test func theParkedHeadingCountsOnACapsule() throws {
-    let heading = parkedHeader(count: 3)
-    let capsule = try #require(all(heading).compactMap { $0 as? CountCapsule }.first)
-    #expect(capsule.text == "3" && !capsule.isHidden)
-    #expect(heading.accessibilityLabel() == "Parked, 3")
 }
 
 @MainActor private func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }

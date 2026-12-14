@@ -56,26 +56,16 @@ private func outer(_ cards: [String: NSRect]) -> [(key: String, frame: NSRect)] 
 
 // The sidebar keeps its state in UserDefaults, the process's: one at a time.
 extension OneAtATime {
-    /// Every card starts 8 pt from the sidebar's edge and ends where the others end, on this Mac and on a server.
-    @Test func everyCardStartsAndEndsAtTheSameEdges() throws {
+    /// Every card starts 8 pt from the sidebar's edge and ends where the others end, on this Mac and on a server. A
+    /// one-line one (a project's here, on a server, Chats') is 36 pt tall at Large rows, and 8 pt stand between two
+    /// cards of one machine; a machine's heading comes between machines.
+    @Test func everyCardStandsOnTheSameEdgesAndStep() throws {
         try withCards("card", coloured: true) { _, cards in
             let atlas = try #require(cards["p:r1"])
             for (key, frame) in cards { #expect(frame.minX == 8 && frame.maxX == atlas.maxX, "\(key): \(frame)") }
-        }
-    }
-
-    /// A one-line card is 36 pt tall at Large rows: a project's on this Mac, on a server, Chats'.
-    @Test func everyOneLineCardIsAsTallAsTheNext() throws {
-        try withCards("card", coloured: true) { _, cards in
             for key in ["p:r2", "p:r4", "p:np"] {
                 #expect(cards[key]?.height == 36, "\(key): \(String(describing: cards[key]))")
             }
-        }
-    }
-
-    /// There is one step of 8 pt between two cards of one machine; a machine's heading comes between machines.
-    @Test func cardsStandOneStepApart() throws {
-        try withCards("card", coloured: true) { _, cards in
             let order = outer(cards)
             #expect(order.map(\.key) == ["p:r1", "p:r2", "p:np", "p:r4"])
             for (above, below) in zip(order, order.dropFirst()).dropLast() {
@@ -120,11 +110,10 @@ extension OneAtATime {
         }
     }
 
-    /// A connected server's heading has its readings on a second line, its name hung from the row's top with no room
-    /// over it, so it grows by less than a line; one that isn't connected stays one line, its name in the middle. Under
-    /// the pointer its grey name comes up to full ink and its "+" shows whole, though it reaches past the row's top.
+    /// A connected server's heading has its readings as bars at its line's end and stays one line tall; one that isn't
+    /// connected has none. Under the pointer its grey name comes up to full ink and its "+" comes in after the bars.
     @Test(arguments: [(true, false), (false, false), (true, true)])
-    func aConnectedServerSaysItsReadingsUnderItsName(connected: Bool, pointer: Bool) async throws {
+    func aConnectedServerShowsItsReadingsOnItsLine(connected: Bool, pointer: Bool) async throws {
         let (vc, window) = try cardsSidebar("icon", coloured: false)
         defer { withExtendedLifetime(window) {} }
         let o = vc.outline, ink = vc.ink ?? .of(vc.app)
@@ -134,28 +123,41 @@ extension OneAtATime {
         var stats = HostStats(host: "kale", connected: connected)
         (stats.cpu, stats.disk, stats.diskTotal) = (12, 93, 100)
         vc.app.land(HostEvent(stats: stats))
-        await mainActorTurns()   // the sidebar follows the server by itself
-        let grown = o.rect(ofRow: head).height - before
-        #expect(connected ? grown > 0 && grown < TextSize.of(16) : grown == 0)
+        await mainActorTurns()   // the heading follows the server by itself
+        #expect(o.rect(ofRow: head).height == before)
         let heading = try #require(o.view(atColumn: 0, row: head, makeIfNecessary: true) as? ServerHeader)
         if pointer { heading.showHover(true) }
         heading.update()
         heading.layoutSubtreeIfNeeded()
         let name = heading.convert(heading.title.bounds, from: heading.title)
-        let line = heading.title.superview.map { heading.convert($0.bounds, from: $0) } ?? .zero
-        if connected {
-            #expect(abs(line.midY - (heading.bounds.maxY - TextSize.of(16) / 2)) <= 0.5)   // the name's line at the top
-            #expect(heading.convert(heading.load.bounds, from: heading.load).minY >= 0)
-        } else {
-            #expect(abs(name.midY - heading.bounds.midY) <= 1)
-        }
-        let rowView = try #require(o.rowView(atRow: head, makeIfNecessary: true))
-        let plus = rowView.convert(heading.add.bounds, from: heading.add)
-        #expect(!rowView.clipsToBounds || rowView.bounds.contains(plus))
+        #expect(abs(name.midY - heading.bounds.midY) <= 1)
         #expect(heading.load.isHidden == !connected)
-        if connected { #expect(ServerHeader.spoken(heading.load.attributedStringValue) == "CPU 12%  Disk 93%") }
+        if connected {
+            #expect(heading.load.shares == [0.12, nil, 0.93])
+            let bars = heading.convert(heading.load.bounds, from: heading.load)
+            let plus = heading.convert(heading.add.bounds, from: heading.add)
+            #expect(abs(bars.midY - name.midY) <= 1 && bars.minX >= name.maxX)
+            if pointer { #expect(plus.minX >= bars.maxX) } else { #expect(bars.maxX == heading.bounds.maxX) }
+        }
         #expect(heading.title.textColor == ink(pointer ? .full : .dim))
         #expect(heading.add.isHidden == !pointer)
+    }
+
+    /// This Mac's name hangs from its row's top, where the list's own inset is the room over it, and its "+" shows
+    /// whole though it reaches past the row.
+    @Test func thisMacsNameHangsFromTheTop() throws {
+        try withCards("icon", coloured: false) { vc, _ in
+            let row = vc.outline.row(forItem: try #require(vc.node("h:")))
+            let view = vc.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? ServerHeader
+            let heading = try #require(view)
+            heading.showHover(true)
+            heading.layoutSubtreeIfNeeded()
+            let name = heading.convert(heading.title.bounds, from: heading.title)
+            #expect(abs(heading.bounds.maxY - name.midY - TextSize.of(16) / 2) <= 1)
+            let rowView = try #require(vc.outline.rowView(atRow: row, makeIfNecessary: true))
+            let plus = rowView.convert(heading.add.bounds, from: heading.add)
+            #expect(!rowView.clipsToBounds || rowView.bounds.contains(plus))
+        }
     }
 
     /// A folded machine's heading shows the logos of its chats that have something going on; open, it shows none.

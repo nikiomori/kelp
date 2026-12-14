@@ -201,6 +201,44 @@ extension OneAtATime {
         }
     }
 
+    /// A project's colour glows round its icon while something is open in it or it is the one you're on. A quiet one
+    /// glows only while its colour is being picked. The row lets the glow past its edge.
+    @Test(arguments: [
+        (false, false, false, false), (true, false, false, true), (false, true, false, true),
+        (false, false, true, true)
+    ])
+    func aQuietProjectDoesntGlow(hasChat: Bool, onIt: Bool, picking: Bool, glows: Bool) throws {
+        try withSidebar(
+            repos: [atlas], worktrees: [home], sessions: hasChat ? [chat("a", .working)] : [],
+            settings: ["workbench.sidebar.projectColor": "icon"]
+        ) { vc, o in
+            vc.app.arrangement.projectColors["r1"] = .blue
+            if picking { vc.app.arrangement.colorPreview = ("r1", .blue) }
+            let project = try cell(vc, o, 0)
+            if onIt { project.selected = true }
+            project.update()
+            #expect((project.icon.shadow?.shadowColor != nil) == glows)
+            #expect(o.rowView(atRow: 0, makeIfNecessary: true)?.clipsToBounds == false)
+        }
+    }
+
+    /// No branch stands beside a project's name: its tooltip and its hover card say it after the folder, while it isn't
+    /// the project's base.
+    @Test(arguments: [("dev", true), ("main", false)])
+    func aProjectsBranchIsOnItsCardNotItsRow(branch: String, said: Bool) throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
+            let info = BranchInfo(current: branch, head: "abc1234", local: [], remote: [], merging: false)
+            vc.app.land(GitEvent(worktree: "w1", branches: info))
+            let project = try cell(vc, o, 0)
+            project.update()
+            let words = project.subviews.flatMap(\.subviews).compactMap { ($0 as? NSTextField)?.stringValue }
+            #expect(words.contains("Atlas") && !words.contains { $0.contains(branch) })
+            let place = vc.app.projectPlace(atlas) + (said ? " · branch \(branch)" : "")
+            #expect(project.toolTip == place)
+            #expect(CardModel(.project("r1"), app: vc.app)?.subtitle == place)
+        }
+    }
+
     /// No fill marks the row under the pointer: a quiet project's grey name comes up to full ink while the pointer is
     /// on it, while its right-click menu is open, and while a count over the list points at it, and goes back after.
     @Test(arguments: ["pointer", "menu", "count"])
@@ -224,5 +262,42 @@ extension OneAtATime {
                 #expect(project.title.textColor == project.ink(on ? .full : .dim))
             }
         }
+    }
+}
+
+/// A quiet logo is grey whatever the screen's colours: white and blue came out violet on a wide-gamut one.
+@MainActor
+@Test(
+    arguments: [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.extendedLinearSRGB].map { $0 as String })
+func aQuietLogoIsGreyOnEveryScreen(space: String) throws {
+    let colors: [NSColor] = [.white, .systemBlue, .systemIndigo, .systemTeal, .systemRed, .systemGreen]
+    let logo = NSImage(size: NSSize(width: 16 * colors.count, height: 16), flipped: false) { _ in
+        for (index, color) in colors.enumerated() {
+            color.setFill()
+            NSRect(x: 16 * index, y: 0, width: 16, height: 16).fill()
+        }
+        return true
+    }
+    let wide = space == CGColorSpace.extendedLinearSRGB as String
+    let info =
+        CGImageAlphaInfo.premultipliedLast.rawValue
+        | (wide ? CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue : 0)
+    let colorSpace = try #require(CGColorSpace(name: space as CFString))
+    let screen = try #require(
+        CGContext(
+            data: nil, width: 2 * 16 * colors.count, height: 32, bitsPerComponent: wide ? 16 : 8, bytesPerRow: 0,
+            space: colorSpace, bitmapInfo: info))
+    screen.scaleBy(x: 2, y: 2)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: screen, flipped: false)
+    ProjectIcon.greyed(logo).draw(in: NSRect(origin: .zero, size: logo.size))
+    NSGraphicsContext.restoreGraphicsState()
+    let picture = try #require(screen.makeImage())
+    let drawn = NSBitmapImageRep(cgImage: picture)
+    for index in colors.indices {
+        let dot = try #require(drawn.colorAt(x: 32 * index + 16, y: 16)?.usingColorSpace(.extendedSRGB))
+        let parts = [dot.redComponent, dot.greenComponent, dot.blueComponent]
+        #expect(parts.max()! - parts.min()! < 0.02, "\(colors[index]): \(parts)")
+        #expect(dot.alphaComponent > 0.99)
     }
 }

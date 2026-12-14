@@ -146,8 +146,10 @@ Language servers, several cursors, VS Code's editing commands, Markdown and note
 <b>Browser</b><br/>
 A tab beside your code. A blank one lists the ports your agents and terminals are serving. Agents open, read and click
 pages in it too, while you watch.
-Save a website login manually in Settings › Browser › Saved Passwords. On its HTTPS sign-in page, choose
-<b>⋯ › Fill Saved Password</b> in your own tab. Passwords stay in the Mac’s Keychain, separate from agent permissions.
+The <b>Passwords</b> tab keeps website logins encrypted in the Mac’s Keychain, with tags that say what agents may know
+of each. Click a login field on a site’s HTTPS page and your accounts are under it; a new account gets a strong password,
+and after a sign-in Kelp asks whether to save what you typed. Agents sign in with the ones you allow and make accounts of
+their own, and never see a password.
 </td>
 <td width="33%" valign="top">
 <b>Run</b><br/>

@@ -8,30 +8,31 @@ import os
 @testable import Daemon
 
 /// A send to a paused agent that can't wake says so: the reply waits for the wake. It used to answer OK at once and log
-/// the failure, so `kelp send` and the app showed nothing.
+/// the failure, so `kelp send` and the app showed nothing. An attach says why once: it isn't tried a second time on
+/// the slow path.
 @Test func aSendWhoseWakeFailsSaysSo() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "gone", name: "Gone", command: "/bin/zsh", args: ["-c", "echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "wake-fails")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "gone"))
-    _ = try await w.c.call(WorktreeArchive(id: wt.id))   // pauses its agents
-    _ = try await w.c.call(WorktreeUnarchive(id: wt.id))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "gone"))
+    w.d.sessions.pauseOne(s.id)
     #expect(try await w.c.call(SessionList()).first { $0.id == s.id }?.status == .paused)
     try FileManager.default.removeItem(at: w.root.appendingPathComponent("agents/gone.json"))   // nothing to wake it with
+    let before = w.d.sessions.wakeTries.withLock { $0 }
+    await #expect(throws: RPCError.self) { _ = try await w.c.call(SessionAttach(id: s.id)) }
+    #expect(w.d.sessions.wakeTries.withLock { $0 } - before == 1)
     await #expect(throws: RPCError.self) { _ = try await w.c.call(SessionSend(id: s.id, text: "hello")) }
 }
 
 /// A send with its Return never lands on a line the user is half-way through typing: it would send their line with it.
 /// It's refused until they send or clear it; text that isn't sent (a reference) still goes in beside theirs.
 @Test func aSendDoesntSendTheUsersHalfWrittenLine() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "half")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "stty -echo; echo ready; exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "stty -echo; echo ready; exec cat"))
     func screen() async throws -> String { try await w.c.call(SessionRead(id: s.id)) }
     func keys(_ k: String) async throws {
         _ = try await w.c.call(SessionWrite(id: s.id, base64: Data(k.utf8).base64EncodedString()))
@@ -50,10 +51,9 @@ import os
 /// Keys the user presses while a send waits for its Return (0.3 s, so the agent takes the text as typed) land after
 /// that Return: they used to go in between, and the Return sent them with the prompt ("hellox").
 @Test func keysPressedDuringASendComeAfterItsReturn() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "keys-after")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "stty -echo; echo ready; exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "stty -echo; echo ready; exec cat"))
     func screen() async throws -> String { try await w.c.call(SessionRead(id: s.id)) }
     #expect(try await waitFor(10) { try await screen().contains("ready") })
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })   // the send is typed now
@@ -80,10 +80,9 @@ import os
       case "$(dd bs=1 count=1 2>/dev/null | od -An -c)" in *'\r'*|*'\n'*) echo ANSWERED;; *z*) echo SEEN;; esac
     done
     """#.write(to: script, atomically: true, encoding: .utf8)
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "dialog")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "/bin/bash \(script.path)"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "/bin/bash \(script.path)"))
     func screen() async throws -> String { try await w.c.call(SessionRead(id: s.id)) }
     #expect(try await waitFor(10) { try await screen().contains("ready") })
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
@@ -97,10 +96,9 @@ import os
 
 /// A numbered line the send itself put beside the input box's cursor looks like a menu, and it still gets its Return.
 @Test func aSendThatLooksLikeAMenuIsStillSent() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "numbered")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "printf '\\342\\235\\257 '; exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "printf '\\342\\235\\257 '; exec cat"))
     func screen() async throws -> String { try await w.c.call(SessionRead(id: s.id)) }
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
     _ = try await w.c.call(SessionSend(id: s.id, text: "1. fix the tests"))
@@ -110,7 +108,7 @@ import os
 /// A CI read that failed (no network just after a wake) is tried again: it used to end the polling until a push. Till
 /// then, the mark says what went wrong.
 @Test func aFailedCIReadIsTriedAgain() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let (sent, again) = await w.d.topic(.init(topic: .ci, key: "no-such-workspace")).read(false)
     #expect(again != nil)
@@ -123,11 +121,11 @@ import os
 @Test func aBannerAnswersOnlyTheQuestionItShowed() async throws {
     let script =
         #"stty -icanon -echo; printf 'Do you want to proceed?\n\xe2\x9d\xaf 1. Yes\n  2. No\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo ALLOWED; sleep 30"#
-    let p = try await world(agents: [
+    let p = try daemon(agents: [
         AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
     ])
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "menu"))
     func screen() async throws -> String { try await p.c.call(SessionRead(id: s.id)) }
     #expect(try await waitFor(5) { try await screen().contains("2. No") })
     let ls = try #require(p.d.sessions.existing(s.id))
@@ -144,10 +142,9 @@ import os
 
 /// An idle pause ends the program: a half-typed line or an unread draft in its box would go with it.
 @Test func anIdlePauseLeavesUnsentText() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "unsent")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     let ls = try #require(w.d.sessions.existing(s.id))
     ls.state.withLock { $0.kept.typing = "half" }
     #expect(!ls.letGoIdle(seen: ls.inputs))
@@ -162,20 +159,23 @@ import os
 
 /// A worktree an agent just made has nothing in it yet, so it looks clean: Remove Clean Worktrees keeps it, however
 /// the agent's folder is spelled (git prints /private/tmp for /tmp).
-@Test(arguments: ["", "/private"]) func removingCleanWorktreesLeavesOneAnAgentRunsIn(spelled: String) async throws {
+@Test func removingCleanWorktreesLeavesOneAnAgentRunsIn() async throws {
     let w = try await world()
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w),
         repo = try #require(try await w.c.call(RepoList()).first { $0.id == wt.repoId })
-    let path = w.root.appendingPathComponent("linked").path
-    _ = try Git.run(["worktree", "add", "-q", "-b", "linked", path], cwd: repo.path, remotes: .none)
-    #expect(path.hasPrefix("/tmp/"))
-    let s = try await w.c.call(SessionCreate(cwd: spelled + path, worktreeId: wt.id, command: "exec cat"))
+    let paths = ["linked", "respelled"].map { w.root.appendingPathComponent($0).path }
+    for (path, spelled) in zip(paths, ["", "/private"]) {
+        let branch = URL(fileURLWithPath: path).lastPathComponent
+        _ = try Git.run(["worktree", "add", "-q", "-b", branch, path], cwd: repo.path, remotes: .none)
+        #expect(path.hasPrefix("/tmp/"))
+        _ = try await w.c.call(SessionCreate(cwd: spelled + path, worktreeId: wt.id, command: "exec cat"))
+    }
     let listed = try await w.c.call(RepoWorktreeSizes(id: repo.id)).map(\.path)
     let kept = try await w.c.call(RepoRemoveWorktrees(id: repo.id, paths: listed))
-    #expect(kept.removed.isEmpty && kept.kept.values.first?.contains("agent") == true, "\(kept)")
-    #expect(FileManager.default.fileExists(atPath: path))
-    _ = s
+    #expect(kept.removed.isEmpty && kept.kept.count == 2, "\(kept)")
+    #expect(kept.kept.values.allSatisfy { $0.contains("agent") }, "\(kept)")
+    #expect(paths.allSatisfy { FileManager.default.fileExists(atPath: $0) })
 }
 
 /// What the user typed and hasn't sent, followed from their keys.
@@ -255,12 +255,11 @@ import os
 /// An agent asked for while the daemon stops isn't started: its pause has passed, so it would run on after the daemon
 /// with nobody to pause it, and a wake later would start a second copy.
 @Test func nothingStartsWhileTheDaemonStops() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "stopping")
     w.d.sessions.pauseAll()
     await #expect(throws: RPCError.self) {
-        _ = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec sleep 30"))
+        _ = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec sleep 30"))
     }
     #expect(try w.d.store.sessions().isEmpty)
     #expect(w.d.sessions.live.all.isEmpty)
@@ -269,14 +268,13 @@ import os
 /// A pause is the record's last word: a status change that read the record just before it, still on its way to the
 /// database, isn't saved over it. It was, and the agent, gone, stayed "working" and could never be woken.
 @Test func aPauseIsntWrittenOverByAnOlderStatus() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "pausing")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "sleepy"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
     let ls = try #require(w.d.sessions.live[s.id])
     let gate = DispatchSemaphore(value: 0)
     ls.inOrder {
@@ -286,7 +284,7 @@ import os
     }   // held until the pause had its say
     let paused = OSAllocatedUnfairLock(initialState: false)
     Thread.detachNewThread {
-        try? w.d.sessions.pauseSessions(of: wt.id)
+        w.d.sessions.pauseOne(s.id)
         paused.withLock { $0 = true }
     }
     #expect(try await waitFor(5) { w.d.sessions.live[s.id] == nil })   // the pause took it out; its save waits behind the gate
@@ -299,21 +297,20 @@ import os
 /// A paused agent woken at once says it's running: a status change of its old program that was queued before the pause
 /// doesn't save the pause again over the wake. It did when that change was queued a second time behind the pause.
 @Test func aWakeIsntWrittenOverByThePausedProgram() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "rewake")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "sleepy"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
     let old = try #require(w.d.sessions.live[s.id])
     let first = DispatchSemaphore(value: 0), second = DispatchSemaphore(value: 0)
     old.inOrder { first.wait() }
     old.hook(.working)   // its status change, queued behind `first`
     let paused = OSAllocatedUnfairLock(initialState: false)
     Thread.detachNewThread {
-        try? w.d.sessions.pauseSessions(of: wt.id)
+        w.d.sessions.pauseOne(s.id)
         paused.withLock { $0 = true }
     }
     #expect(try await waitFor(5) { w.d.sessions.live[s.id] == nil })   // the pause took it out; its own save is queued next
@@ -330,14 +327,13 @@ import os
 /// Input that came after an idle pause looked keeps the agent running: the pause would stop the program it was just
 /// given to, and the text, answered OK, would be gone.
 @Test func anIdlePauseLeavesAnAgentThatJustGotInput() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "late-input")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "sleepy"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
     let ls = try #require(w.d.sessions.live[s.id])
     let seen = ls.inputs
     _ = try await w.c.call(SessionWrite(id: s.id, text: "hello\r"))
@@ -348,14 +344,13 @@ import os
 /// Input that comes while an idle pause stops the program waits for it and wakes the agent: it used to be refused
 /// ("has ended") because the pause hadn't been saved yet.
 @Test func inputDuringAnIdlePauseWakesTheAgent() async throws {
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo ready; exec cat"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "mid-pause")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "sleepy"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sleepy"))
     let ls = try #require(w.d.sessions.live[s.id])
     let gate = DispatchSemaphore(value: 0)
     ls.inOrder { gate.wait() }   // the pause's last save waits behind this: it's out of `live`, not yet saved as paused
@@ -367,25 +362,6 @@ import os
     _ = try await sent.value
     let now = try #require(w.d.sessions.live[s.id])
     #expect(now !== ls)
-}
-
-/// An attach to a paused agent that can't wake says why once: it isn't tried a second time on the slow path.
-@Test func anAttachWhoseWakeFailsTriesOnce() async throws {
-    let w = try await world(agents: [
-        AgentManifest(
-            id: "gone2", name: "Gone", command: "/bin/zsh", args: ["-c", "echo ready; exec cat"],
-            resumeArgs: ["--resume"])
-    ])
-    defer { w.d.stop() }
-    let wt = try await workspace(w, "attach-fails")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "gone2"))
-    _ = try await w.c.call(WorktreeArchive(id: wt.id))   // pauses its agents
-    _ = try await w.c.call(WorktreeUnarchive(id: wt.id))
-    #expect(try await w.c.call(SessionList()).first { $0.id == s.id }?.status == .paused)
-    try FileManager.default.removeItem(at: w.root.appendingPathComponent("agents/gone2.json"))
-    let before = w.d.sessions.wakeTries.withLock { $0 }
-    await #expect(throws: RPCError.self) { _ = try await w.c.call(SessionAttach(id: s.id)) }
-    #expect(w.d.sessions.wakeTries.withLock { $0 } - before == 1)
 }
 
 /// Whether a pause can bring a session back: an agent that resumes can, a plain command can't, a tmux terminal can
@@ -412,11 +388,11 @@ import os
 @Test func aQuestionsAnswerIsPickedByItsLabel() async throws {
     let script =
         #"stty -icanon -echo; printf 'Which layout?\n\xe2\x9d\xaf 1. Grid\n  2. List\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo PICKED; sleep 30"#
-    let p = try await world(agents: [
+    let p = try daemon(agents: [
         AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
     ])
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p), s = try await p.c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "menu"))
     func screen() async throws -> String { try await p.c.call(SessionRead(id: s.id)) }
     #expect(try await waitFor(5) { try await screen().contains("2. List") })
     let ls = try #require(p.d.sessions.existing(s.id))
@@ -433,11 +409,10 @@ import os
 /// session.redraw, Reset Terminal's second half: the program in front is told its terminal changed size (SIGWINCH), as
 /// after a resize, and draws its screen again.
 @Test func aRedrawReachesTheProgramInFront() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "redraw")
     let s = try await w.c.call(
-        SessionCreate(worktreeId: wt.id, command: "trap 'echo WINCHED' WINCH; echo ready; while :; do sleep 0.1; done"))
+        SessionCreate(cwd: w.root.path, command: "trap 'echo WINCHED' WINCH; echo ready; while :; do sleep 0.1; done"))
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready") })
     _ = try await w.c.call(SessionRedraw(id: s.id))
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("WINCHED") })

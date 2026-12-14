@@ -8,10 +8,9 @@ import Testing
 /// A running session is listed with the revision its last change went out with. With an older one the app keeps the copy it
 /// has, and a list read after a reconnect never brought back a change it had missed.
 @Test func aRunningSessionIsListedWithItsRevision() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "listed")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     _ = try await w.c.call(SessionHook(id: s.id, event: "waiting"))
     #expect(
         try await waitFor(10) {
@@ -24,10 +23,9 @@ import Testing
 /// The trail says what a session's status went through and what it heard, a hook that changed nothing too. It outlives the
 /// program, hears the hook that comes too late, and goes with the session.
 @Test func theTrailSaysWhatASessionWentThrough() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "trail")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     func hook(_ event: String, _ type: String? = nil) async throws {
         _ = try await w.c.call(
             SessionHook(id: s.id, event: event, notification: type.map { .obj(["notification_type": .string($0)]) }))
@@ -63,10 +61,9 @@ import Testing
 /// A program's own idle after work goes out as a finished turn, unread: a row that said Idle told nobody it had finished.
 /// The trail keeps what the program really said. After Esc it isn't one: a row that says done would tell them what they did.
 @Test func aProgramsIdleAfterWorkFinishesItsTurn() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "idle")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     _ = try await w.c.call(SessionReport(id: s.id, state: "working"))
     _ = try await w.c.call(SessionReport(id: s.id, state: "idle"))
     #expect(
@@ -112,11 +109,10 @@ import Testing
 /// The history the Agents Overview draws comes from the trails: each agent's status changes in the span, the status it had
 /// when the span began first, and nothing of a session that didn't change in it.
 @Test func historyIsTheTrailsStatusChanges() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "history")
     let start = Date()
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
     _ = try await w.c.call(SessionHook(id: s.id, event: "done"))
     #expect(
@@ -142,11 +138,10 @@ import Testing
 /// The Overview asks for the history at every agent's status change, so a trail that hasn't changed since it was read
 /// is answered from memory (here it can't be read any more), and one that grew is read again.
 @Test func anUnchangedTrailIsNotReadAgain() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "history-memo")
     let start = Date()
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     func statuses() async throws -> [AgentStatus]? {
         try await w.c.call(SessionHistory(since: start)).first { $0.session == s.id }?.changes.map(\.status)
     }
@@ -164,18 +159,14 @@ import Testing
 
 /// A title typed or set by an agent, and what a program reports, reach the tab, the row and notifications as one plain
 /// line: a newline or a return becomes a space, and a mark that turns text around goes.
-@Test(arguments: ["session rename", "kelp report"]) func titlesAndReportsArriveAsOnePlainLine(source: String)
-    async throws
-{
-    let w = try await world()
+@Test func titlesAndReportsArriveAsOnePlainLine() async throws {
+    let w = try daemon()
     defer { w.d.stop() }
-    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, command: "exec cat"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
     let said = "Fix\nlogin\r\u{202E}page"
-    if source == "session rename" {
-        _ = try await w.c.call(SessionRename(id: s.id, title: said))
-    } else {
-        _ = try await w.c.call(SessionReport(id: s.id, state: "working", message: said))
-    }
+    _ = try await w.c.call(SessionRename(id: s.id, title: said))
+    _ = try await w.c.call(SessionReport(id: s.id, state: "working", message: said))
     let shown = try #require(try await w.c.call(SessionList()).first { $0.id == s.id })
-    #expect((source == "session rename" ? shown.title : shown.summary) == "Fix login page")
+    #expect(shown.title == "Fix login page")
+    #expect(shown.summary == "Fix login page")
 }

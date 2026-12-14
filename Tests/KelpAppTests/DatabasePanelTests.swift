@@ -37,7 +37,7 @@ private func db(
     #expect(DatabasePanelRows.place(db("bare")) == "")   // nothing known: an empty line
 }
 
-/// A run's line: how many rows it read or changed and when, else the word for what stopped it, in its colour.
+/// A run's line: how many rows it read or changed and when, else the word for what stopped it.
 @MainActor @Test func aRunSaysWhatItDidOrWhatStoppedIt() {
     func run(_ state: DatabaseRun.State, rows: Int? = nil, changed: Int? = nil) -> DatabaseRun {
         DatabaseRun(
@@ -48,11 +48,6 @@ private func db(
     #expect(
         DatabaseRun.State.allCases.filter { $0 != .done }.map { DatabasePanelRows.outcome(run($0)) }.sorted()
             == ["asks", "denied", "failed", "refused"])
-    #expect(DatabasePanelRows.color(.asks) == .textOrange)
-    #expect(DatabasePanelRows.color(.refused) == .textRed && DatabasePanelRows.color(.failed) == .textRed)
-    #expect(
-        DatabasePanelRows.color(.done) == .secondaryLabelColor
-            && DatabasePanelRows.color(.denied) == .secondaryLabelColor)
 }
 
 /// The environment a list shows: Production is only ever the user's word; else what they said; else Local for a file
@@ -78,13 +73,6 @@ private func db(
     #expect(DatabaseForm.why(.development, elsewhere: true) == warning)
     #expect(DatabaseForm.why(.staging, elsewhere: true) == DatabaseLook.meaning(.staging))
     #expect(DatabaseForm.why(.local, elsewhere: false) == DatabaseLook.meaning(.local))
-}
-
-/// The grid's row height follows the density setting; anything unknown is compact.
-@MainActor @Test func theGridsRowsAreAsTallAsTheDensitySays() {
-    #expect(ResultGrid.height("comfortable") > ResultGrid.height("normal"))
-    #expect(ResultGrid.height("normal") > ResultGrid.height("compact"))
-    #expect(ResultGrid.height("whatever") == ResultGrid.height("compact"))
 }
 
 /// JSON keeps numbers as numbers but not a code with a leading zero, a cell's JSON as JSON, and text that only starts

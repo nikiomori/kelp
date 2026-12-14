@@ -5,14 +5,16 @@ import KelpKit
 import SwiftUI
 
 /// The processes as the system's own table, the one Activity Monitor and the Finder's list have: its header sorts by
-/// a click and the other way by a second one, its columns take the widths they are dragged to and keep them, every
-/// other row is shaded, a row can be chosen and walked with ↑ ↓, and a program's processes open under a disclosure
+/// a click and the other way by a second one, its columns take the widths they are dragged to and keep them, a row can
+/// be chosen and walked with ↑ ↓, and a program's processes open under a disclosure
 /// triangle. It is AppKit's outline view, not SwiftUI's `Table`, which took the reading every 2 s as an update in the
 /// middle of its own (AppKit's "reentrant operation" warning). Here a reading changes the rows' words in place.
 struct ProcessTable: NSViewRepresentable {
-    static let part: CGFloat = 140, user: CGFloat = 96, number: CGFloat = 72
+    static let command: CGFloat = 160, part: CGFloat = 140, user: CGFloat = 96, number: CGFloat = 72
+    /// What the system's inset style puts between two columns, and at each end.
+    private static let between: CGFloat = 17, margin: CGFloat = 16
     /// The narrowest the table can be and keep its columns whole, with a little of the command.
-    static let least: CGFloat = part + user + 3 * number + 160
+    static let least: CGFloat = command + part + user + 3 * number + 6 * between + 2 * margin
 
     let app: AppModel, lines: [ServerProcesses.Line]
     @Binding var order: ServerProcesses.Order
@@ -20,8 +22,11 @@ struct ProcessTable: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(app: app, order: $order) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let rows = context.coordinator, outline = rows.outline
-        let scroll = NSScrollView()
+        make(context.coordinator)
+    }
+    /// The outline in its scroll view, set up and filled.
+    func make(_ rows: Coordinator) -> NSScrollView {
+        let outline = rows.outline, scroll = NSScrollView()
         scroll.documentView = outline
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -61,7 +66,7 @@ struct ProcessTable: NSViewRepresentable {
                 case .running: String(localized: "Running")
                 }
             column.width = self == .part ? ProcessTable.part : self == .user ? ProcessTable.user : ProcessTable.number
-            column.minWidth = self == .command ? 160 : 48
+            column.minWidth = self == .command ? ProcessTable.command : 48
             if numeric { column.headerCell.alignment = .right }
             // A name sorts from A first, a number from the biggest: what a first click on each is after.
             if let sort { column.sortDescriptorPrototype = NSSortDescriptor(key: sort.rawValue, ascending: !numeric) }
@@ -133,7 +138,7 @@ struct ProcessTable: NSViewRepresentable {
             }
             let chosen = (outline.item(atRow: outline.selectedRow) as? Node)?.id
             reloading = true
-            outline.reloadRows()
+            outline.reloadData()   // not `reloadRows`: on this page the rows are plain
             for root in roots where open.contains(root.id) { outline.expandItem(root) }
             reloading = false
             let row = chosen.flatMap { nodes[$0] }.map { outline.row(forItem: $0) } ?? -1

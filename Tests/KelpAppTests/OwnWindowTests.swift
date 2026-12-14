@@ -137,23 +137,15 @@ extension OneAtATime {
         w.wb.openInOwnWindow(Windows.server)
         w.keys(Windows.server, true)
         #expect(w.keyboard == nil)
+        w.keys(Windows.server, false)
+        #expect(w.keyboard == "a")   // the keys back in the main window: its editor area has the keyboard again
+        w.keys(Windows.server, true)
         #expect(w.wb.starterForNewTab != nil)   // what adds a tab from the page still reaches the workspace
         w.app.extensions.command("editor.closeTab")?.run([:])
         #expect(try await waitFor(3) { w.wb.pageWindows.isEmpty })
         await mainActorTurns()
         #expect(w.pages.asked == [Windows.server])   // the page itself was asked, as by the close button; no tab was
         #expect(area.layout.allTabs.map(\.uri) == ["page:tab-a"])   // the main window's tab stays
-    }
-
-    /// The keys back in the main window: its editor area has the keyboard again.
-    @Test func theEditorAreaHasTheKeyboardAgainAfterAPagesWindow() {
-        let w = Windows()
-        defer { w.done() }
-        w.wb.openInOwnWindow(Windows.server)
-        w.keys(Windows.server, true)
-        #expect(w.keyboard == nil)
-        w.keys(Windows.server, false)
-        #expect(w.keyboard == "a")
     }
 
     /// Kelp is away only while none of its windows that show a workspace or a page is seen: a group's or a page's own

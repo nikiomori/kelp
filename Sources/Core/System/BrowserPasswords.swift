@@ -1,10 +1,14 @@
 import Foundation
 import Security
+import os
 
-/// The passwords a person explicitly saves for Kelp's browser. A browser store has a Keychain service of its own;
-/// listing accounts reads attributes only. There is no daemon method for reading a browser password.
+/// The passwords a person explicitly saves for Kelp's browser. A browser store has a Keychain service of its own, and
+/// one item there holds everything, the sites and usernames too: any program of the user's can list an item's label
+/// and account without being asked, but not what is encrypted in it. There is no daemon method for reading a browser
+/// password, nor for the list of them.
+/// Limit: the whole item is written again at each change, which is nothing for a few thousand passwords.
 package actor BrowserPasswords {
-    package struct Login: Hashable, Sendable {
+    package struct Login: Codable, Hashable, Sendable {
         package let origin: String
         package let username: String
 
@@ -47,9 +51,241 @@ package actor BrowserPasswords {
         return "https://\(host)"
     }
 
+    /// What agents may do with a password, the laxest first.
+    package enum Rule: Int, Codable, CaseIterable, Sendable, Comparable {
+        case use, ask, hidden
+        package static func < (a: Rule, b: Rule) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// A label on passwords that says what agents may do with them.
+    package struct Tag: Codable, Hashable, Sendable {
+        package let name: String
+        package var rule: Rule
+        package init(_ name: String, _ rule: Rule) { (self.name, self.rule) = (name, rule) }
+
+        package static let work = "Work", test = "Test accounts", hidden = "Private"
+        package static let first = [Tag(work, .ask), Tag(test, .use), Tag(hidden, .hidden)]
+    }
+
+    /// The chat whose agent made a password or signed in with it.
+    package struct Chat: Codable, Hashable, Sendable {
+        package let title: String, agent: String?
+        package init(title: String, agent: String?) { (self.title, self.agent) = (title, agent) }
+    }
+
+    /// A saved password as it is listed: everything but the password.
+    package struct Entry: Hashable, Sendable, Identifiable {
+        package let login: Login, tags: [String], made: Date?, used: Date?
+        /// The chat that made it and what for, and the chat that used it last; nil for the user.
+        package var maker: Chat?, purpose: String?, user: Chat?
+        /// When the user let agents use it without asking again.
+        package var allowed: Date?
+        /// What agents may do with it, and the tag that says so (nil: it has no tag).
+        package let rule: Rule, ruledBy: String?
+        package var id: Login { login }
+        /// What an agent that wants it meets now: an answer given once holds, unless a tag hides the password.
+        package var ruling: Rule { rule == .ask && allowed != nil ? .use : rule }
+    }
+
+    /// What one Keychain item holds.
+    private struct Vault: Codable {
+        struct Item: Codable {
+            var login: Login, password: String, tags: [String] = []
+            var made: Date?
+            var used: Date?
+            var maker: Chat?, purpose: String?, user: Chat?, allowed: Date?
+        }
+        var items: [Item] = [], tags = Tag.first
+        /// What agents may do with a password without a tag.
+        var untagged = Rule.ask
+        /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
+        var never: [String]?
+
+        /// The strictest of `names`' tags. A tag the vault doesn't know hides the password, the safe way to be wrong.
+        func ruling(_ names: [String]) -> (rule: Rule, tag: String?) {
+            names.map { name in (tags.first { $0.name == name }?.rule ?? .hidden, name) }
+                .max { $0.0 < $1.0 } ?? (untagged, nil)
+        }
+    }
+
+    package func entries() throws -> [Entry] {
+        let vault = try read()
+        return vault.items.map { item in
+            let (rule, tag) = vault.ruling(item.tags)
+            return Entry(
+                login: item.login, tags: item.tags, made: item.made, used: item.used, maker: item.maker,
+                purpose: item.purpose, user: item.user, allowed: item.allowed, rule: rule, ruledBy: tag)
+        }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
+    }
+
     package func logins(for origin: String? = nil) throws -> [Login] {
+        try entries().map(\.login).filter { origin == nil || $0.origin == origin }
+    }
+
+    /// Saves the password of a new login, or replaces that of one already there, which keeps its tags.
+    package func save(_ password: String, for login: Login) throws {
+        guard !password.isEmpty else { throw Keychain.error(errSecParam) }
+        try change { vault in
+            if let at = vault.items.firstIndex(where: { $0.login == login }) {
+                vault.items[at].password = password
+            } else {
+                vault.items.append(.init(login: login, password: password, made: .now))
+            }
+            vault.never?.removeAll { $0 == login.origin }   // saving one there takes a Never back
+        }
+    }
+
+    /// Keeps a password Kelp made for an agent's new account, which agents use again without asking. Returns whether
+    /// it was kept: a login that is saved already stays as it is.
+    package func keep(_ password: String, for login: Login, by maker: Chat, purpose: String) throws -> Bool {
+        var kept = false
+        try change { vault in
+            guard !vault.items.contains(where: { $0.login == login }) else { return }
+            let tags = vault.tags.map(\.name).filter { $0 == Tag.test }   // the user may have taken the tag away
+            vault.items.append(
+                .init(
+                    login: login, password: password, tags: tags, made: .now, maker: maker, purpose: purpose,
+                    allowed: .now))
+            kept = true
+        }
+        return kept
+    }
+
+    /// Lets agents use the password without asking again, or takes that back.
+    package func allow(_ login: Login, _ on: Bool) throws { try change(login) { $0.allowed = on ? .now : nil } }
+
+    /// What the user typed into a site's form and sent.
+    package struct Typed: Equatable, Sendable {
+        package let origin: String, name: String?, password: String
+        /// The password it replaces, where the form asked for that too.
+        package let current: String?
+        package init(origin: String, name: String?, password: String, current: String? = nil) {
+            (self.origin, self.name, self.password, self.current) = (origin, name, password, current)
+        }
+    }
+
+    /// The login to save `typed` under, and whether that is a new one. Nil when there is nothing to ask: it is saved
+    /// as it is, its user can't be told, or the site is one never to ask about.
+    /// Limit: a form without a username, on a site with no saved login, is never offered.
+    package func offer(for typed: Typed) throws -> (login: Login, isNew: Bool)? {
+        let vault = try read(), here = vault.items.filter { $0.login.origin == typed.origin }
+        let named = typed.name.flatMap { Login(site: typed.origin, username: $0) }
+        let current = here.first { typed.current != nil && $0.password == typed.current }
+        guard let login = named ?? current?.login ?? (here.count == 1 ? here.first?.login : nil) else { return nil }
+        if let saved = here.first(where: { $0.login == login }) {
+            return saved.password == typed.password ? nil : (login, false)
+        }
+        return vault.never?.contains(typed.origin) == true ? nil : (login, true)
+    }
+
+    /// Never asks again whether to save a password typed at `origin`, until one is saved there by hand.
+    package func neverAsk(_ origin: String) throws {
+        try change { vault in vault.never = (vault.never ?? []).filter { $0 != origin } + [origin] }
+    }
+
+    /// A password nobody has to remember: 20 characters, three groups of six with a capital and a digit among them, as
+    /// Apple's are, which sites' rules accept. Letters and digits that look alike are left out.
+    package static func strong() -> String {
+        let letters = Array("abcdefghijkmnpqrstuvwxyz"), capitals = Array("ABCDEFGHJKLMNPQRSTUVWXYZ")
+        var random = SystemRandomNumberGenerator()   // the system's secure one
+        func pick(_ from: [Character]) -> Character { from[Int.random(in: from.indices, using: &random)] }
+        var characters = (0..<strongLength - 2).map { _ in pick(letters) }
+        let places = characters.indices.shuffled(using: &random)
+        characters[places[0]] = pick(capitals)
+        characters[places[1]] = pick(Array("23456789"))
+        return stride(from: 0, to: characters.count, by: 6).map { String(characters[$0..<$0 + 6]) }
+            .joined(separator: "-")
+    }
+    package static let strongLength = 20
+
+    package func password(for login: Login) throws -> String {
+        guard let item = try read().items.first(where: { $0.login == login }) else {
+            throw Keychain.error(errSecItemNotFound)
+        }
+        return item.password
+    }
+
+    /// Notes that the password was filled into a page just now, for the agent of `chat` or for the user.
+    package func used(_ login: Login, by chat: Chat? = nil) throws {
+        try change(login) { ($0.used, $0.user) = (.now, chat) }
+    }
+
+    package func remove(_ login: Login) throws { try change { $0.items.removeAll { $0.login == login } } }
+
+    package func setTags(_ tags: [String], for login: Login) throws { try change(login) { $0.tags = tags } }
+
+    /// The tags there are, and what agents may do with a password that has none.
+    package func rules() throws -> (tags: [Tag], untagged: Rule) {
+        let vault = try read()
+        return (vault.tags, vault.untagged)
+    }
+
+    /// Sets what agents may do with the passwords under `tag` (nil: those without a tag). A new name makes a new tag.
+    package func set(_ rule: Rule, for tag: String?) throws {
+        try change { vault in
+            guard let tag else { return vault.untagged = rule }
+            if let at = vault.tags.firstIndex(where: { $0.name == tag }) {
+                vault.tags[at].rule = rule
+            } else {
+                vault.tags.append(Tag(tag, rule))
+            }
+        }
+    }
+
+    /// Forgets a tag nobody wears. One on a password stays, or the password would lose its rule unawares.
+    package func removeTag(_ name: String) throws {
+        try change { vault in
+            guard !vault.items.contains(where: { $0.tags.contains(name) }) else { return }
+            vault.tags.removeAll { $0.name == name }
+        }
+    }
+
+    /// Deleting a profile also forgets the passwords of its own browser store, even if it is no longer in use.
+    package func removeAll() throws { try Self.turn.withLockUnchecked { try delete(account: nil) } }
+
+    /// One reader or writer at a time, whichever store and handle: a change reads the item and writes it back.
+    /// Limit: within this app. Two Kelps on one home could still overwrite each other's change.
+    private static let turn = OSAllocatedUnfairLock()
+    private static let account = "passwords"   // never a login's: those hold a newline
+
+    private func change(_ login: Login, _ body: (inout Vault.Item) -> Void) throws {
+        try change { vault in
+            guard let at = vault.items.firstIndex(where: { $0.login == login }) else { return }
+            body(&vault.items[at])
+        }
+    }
+    private func change(_ body: (inout Vault) -> Void) throws {
+        try Self.turn.withLockUnchecked {
+            var vault = try load()
+            body(&vault)
+            try store(vault)
+        }
+    }
+    private func read() throws -> Vault { try Self.turn.withLockUnchecked { try load() } }
+
+    /// What is saved. An item that can't be read is thrown, never taken for an empty one, which a save would write
+    /// over it.
+    private func load() throws -> Vault {
+        let found = try Keychain.find(matching: Keychain.query(service: service, account: Self.account))
+        var vault = try found.map { try JSONDecoder().decode(Vault.self, from: Data($0.utf8)) } ?? Vault()
+        let old = try oldItems()
+        guard !old.isEmpty else { return vault }
+        // They go into the vault first and are deleted once they are there, so a stop in between loses nothing. One
+        // that is in both was saved later by an older Kelp.
+        for (login, made) in old {
+            let password = try Keychain.read(matching: Keychain.query(service: service, account: login.account))
+            vault.items.removeAll { $0.login == login }
+            vault.items.append(.init(login: login, password: password, tags: [Tag.hidden], made: made))
+        }
+        try store(vault)
+        for (login, _) in old { try delete(account: login.account) }
+        return vault
+    }
+
+    /// The passwords saved before the vault, an item each with its site and username in the open. Agents couldn't use
+    /// any of them, so they come in as Private.
+    private func oldItems() throws -> [(Login, Date?)] {
         var query = Keychain.query(service: service)
-        if let origin { query[kSecAttrLabel as String] = origin }
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?
@@ -57,29 +293,18 @@ package actor BrowserPasswords {
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess else { throw Keychain.error(status) }
         guard let rows = result as? [[String: Any]] else { throw Keychain.error(errSecDecode) }
-        return rows.compactMap { row -> Login? in
-            guard let account = row[kSecAttrAccount as String] as? String, let login = Login(account: account),
-                origin == nil || origin == login.origin
-            else { return nil }
-            return login
-        }.sorted { ($0.origin, $0.username) < ($1.origin, $1.username) }
+        return rows.compactMap { row in
+            (row[kSecAttrAccount as String] as? String).flatMap(Login.init(account:))
+                .map { ($0, row[kSecAttrCreationDate as String] as? Date) }
+        }
     }
 
-    package func save(_ password: String, for login: Login) throws {
-        guard !password.isEmpty else { throw Keychain.error(errSecParam) }
+    private func store(_ vault: Vault) throws {
         try Keychain.write(
-            password, matching: Keychain.query(service: service, account: login.account),
-            accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, label: login.origin)
+            String(decoding: JSONEncoder().encode(vault), as: UTF8.self),
+            matching: Keychain.query(service: service, account: Self.account),
+            accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, label: "Kelp browser passwords")
     }
-
-    package func password(for login: Login) throws -> String {
-        try Keychain.read(matching: Keychain.query(service: service, account: login.account))
-    }
-
-    package func remove(_ login: Login) throws { try delete(account: login.account) }
-
-    /// Deleting a profile also forgets the passwords of its own browser store, even if it is no longer in use.
-    package func removeAll() throws { try delete(account: nil) }
 
     private func delete(account: String?) throws {
         var query = Keychain.query(service: service, account: account)

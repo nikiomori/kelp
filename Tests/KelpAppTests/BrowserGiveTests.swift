@@ -30,9 +30,13 @@ final class GiveRig {
         }
         app.workbench.show(workspace: "w")
         BrowserTab.handBackWait = 1
+        BrowserTab.navigationStarts = .zero   // a test whose command starts a navigation sets it back
     }
 
-    func done() { BrowserTab.handBackWait = UIBrowser.wait - 10 }
+    func done() {
+        BrowserTab.handBackWait = UIBrowser.wait - 10
+        BrowserTab.navigationStarts = .milliseconds(150)
+    }
 
     func page(_ html: String = "<p>Cart</p>", at url: String = "https://shop.example/checkout") async throws
         -> BrowserTab
@@ -147,12 +151,14 @@ extension OneAtATime {
         #expect(tab.agentLabel.stringValue == "Claude Code went on to pay.example. Give it this site too?")
         #expect(tab.stripLook().second?.title == "Go Back" && tab.agentButton.title == "Give This Too")
         #expect(rig.pages.mark(for: "c1")?.holder == .away(site: "pay.example") && !tab.agentAnswers)
+        BrowserTab.handBackWait = 0   // each command would wait that long for the page to come back
         for action in [BrowserAction.info, .snapshot, .screenshot, .console, .network, .eval, .wait, .click] {
             let error = await #expect(throws: RPCError.self) {
                 try await rig.run(action, ["ref": "e1", "js": "document.title"])
             }
             #expect(error?.message.contains("pay.example") == true && error?.message.contains("s3cret") == false)
         }
+        BrowserTab.handBackWait = 1
 
         tab.userTakes()   // the user pays there themselves, and the agent goes on by itself once the page is back
         try await rig.show("<p>Paid</p>", at: "https://shop.example/thanks", in: tab)
@@ -194,6 +200,7 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func aLinkOutOfTheGivenSiteOpensAndGoBackReturns() async throws {
         let rig = GiveRig()
         defer { rig.done() }
+        BrowserTab.navigationStarts = .milliseconds(150)   // the click starts one
         let pay = try await site("<title>s3cret</title>")
         let shop = try await site("<title>Shop</title><a href='http://\(pay.address)/?t=s3cret'>Pay</a>")
         defer { for one in [pay, shop] { one.server.cancel() } }
@@ -216,23 +223,24 @@ extension OneAtATime {
 
     /// The agent's own scripts don't run while a password is typed on the page, in a frame of it either; its other
     /// commands do, and a snapshot shows the password as dots.
-    @Test(
-        .timeLimit(minutes: 1),
-        arguments: [
+    @Test(.timeLimit(minutes: 1)) func scriptsDontRunBesideATypedPassword() async throws {
+        let rig = GiveRig()
+        defer { rig.done() }
+        let tab = try await rig.page()
+        tab.hand(to: "c1")
+        let pages = [
             ("<input type=password value=hunter2>", true), ("<input type=password>", false),
             ("<input value=hunter2>", false),
             ("<iframe srcdoc=\"<input type=password value=hunter2>\"></iframe>", true)
-        ])
-    func scriptsDontRunBesideATypedPassword(html: String, refused: Bool) async throws {
-        let rig = GiveRig()
-        defer { rig.done() }
-        let tab = try await rig.page(html)
-        tab.hand(to: "c1")
-        if refused {
-            await #expect(throws: RPCError.self) { try await rig.run(.eval, ["js": "1"]) }
-            #expect(try await rig.run(.snapshot).string?.contains("hunter2") == false)
-        } else {
-            #expect(try await rig.run(.eval, ["js": "1"]) == 1)
+        ]
+        for (index, (html, refused)) in pages.enumerated() {
+            try await rig.show(html, at: "https://shop.example/\(index)", in: tab)
+            if refused {
+                await #expect(throws: RPCError.self, "\(html)") { try await rig.run(.eval, ["js": "1"]) }
+                #expect(try await rig.run(.snapshot).string?.contains("hunter2") == false, "\(html)")
+            } else {
+                #expect(try await rig.run(.eval, ["js": "1"]) == 1, "\(html)")
+            }
         }
     }
 

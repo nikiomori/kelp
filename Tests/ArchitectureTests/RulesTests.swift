@@ -150,7 +150,7 @@ import Testing
     let found = sources(["Sources"]).flatMap { f in
         let code = codeOnly(f.text)
         return byHand.matches(in: code, range: NSRange(code.startIndex..., in: code)).map { m in
-            "\(f.path):\(code[..<(Range(m.range, in: code)?.lowerBound ?? code.startIndex)].filter { $0 == "\n" }.count + 1)"
+            "\(f.path):\(line(of: Range(m.range, in: code)?.lowerBound ?? code.startIndex, in: code))"
         }
     }
     #expect(found == [], "use Paths.inside")
@@ -242,8 +242,9 @@ import Testing
     let app = all.filter { f in appDirs.contains { f.hasPrefix($0 + "/") } }
     // +2: reading and saving the commit writer's personal message instructions; neither names a daemon record.
     // +2: noting at quit whether the main window was in full screen, and reading it at launch.
-    #expect(app.count <= 81, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 81, "\(app.count) now: lower this")
+    // +3: where the files on a server's page were left, by its ssh name, which is this Mac's own (~/.ssh/config).
+    #expect(app.count <= 84, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 84, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 
@@ -270,7 +271,7 @@ import Testing
         return sleep.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
     }.reduce(0, +)
     // +1: how much a process slowed down runs in a while (`ProcessBrake`).
-    #expect(count == 27, "sleeps in the tests: wait for the event instead (`waitFor`), or lower the count")
+    #expect(count == 26, "sleeps in the tests: wait for the event instead (`waitFor`), or lower the count")
 }
 
 /// A test clicks a button with `click(_:)`, never `performClick`: its highlight runs AppKit's own event loop, after

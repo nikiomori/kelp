@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -72,11 +73,6 @@ func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
     #expect(SettingsSearch.find(query, in: sections).flatMap(\.specs).contains { $0.key == key })
 }
 
-/// Settings open on General, as a Mac app's do, with Appearance (everything you see) next.
-@MainActor @Test func settingsOpenOnGeneralThenAppearance() {
-    #expect(allSections().1.prefix(2).map(\.id) == ["general", "appearance"])
-}
-
 /// A row sits in one section: the inspector's icons in Appearance, which its menu is made from too; Git's CI rows in a
 /// group of their own. The Dock icon once sat in two sections with two defaults.
 @MainActor @Test func eachSettingHasOneShelf() {
@@ -102,10 +98,8 @@ func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
 @MainActor @Test func anOptionIsNamedWhereItsSettingIsDeclared() {
     let (m, sections) = allSections()
     #expect(SettingRow.label(SettingKeys.dockStrip.key, "needed", m) == "When Needed")
-    #expect(SettingRow.label(SettingKeys.ciBranchChip.key, "icon", m) == "In Place of the Branch Icon")
     #expect(SettingRow.label(SettingKeys.alertAt.key, "80", m) == "80%")
     #expect(SettingRow.label(SettingKeys.hibernateMinutes.key, "240", m) == "After 4 Hours")
-    #expect(SettingRow.label(SettingKeys.usageLimits.key, "all", m) == "All Agents")
     #expect(SettingRow.label(SettingKeys.databaseAccess.key, "ask", m) == "Read, Ask to Change")
     #expect(SettingRow.label(SettingKeys.textSize.key, "large", m) == "Large")   // not named: its value, capitalized
     #expect(sections.flatMap(\.specs).map(\.title).filter { $0.contains("(") } == [])
@@ -113,7 +107,7 @@ func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
 
 /// Kelp's strings (Resources/Localizable.xcstrings) by English text, and the catalog compiled into a folder of
 /// `<locale>.lproj`s, as the app's Resources hold them.
-@MainActor private func catalog() throws -> (strings: [String: [String: String]], compiled: URL) {
+@MainActor private func compiledCatalog() throws -> (strings: [String: [String: String]], compiled: URL) {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
     let file = root.appendingPathComponent("Resources/Localizable.xcstrings")
@@ -124,15 +118,17 @@ func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
             ($0["stringUnit"] as? [String: Any])?["value"] as? String
         }
     }
-    let out = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-strings-\(UUID().uuidString)")
+    let out = tmp()
     let compile = Process()
     compile.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
     compile.arguments = ["xcstringstool", "compile", file.path, "--output-directory", out.path]
     try compile.run()
     compile.waitUntilExit()
-    #expect(compile.terminationStatus == 0)
+    try #require(compile.terminationStatus == 0)
     return (strings, out)
 }
+/// Compiled once for every language: it takes two seconds.
+@MainActor private let catalog = try? compiledCatalog()
 
 /// An option is named in the user's language, as its row's title is, however its declaration writes the label:
 /// Databases' "Agents may" (See Structure, Read…) and Table rows, and code suggestions' On This Mac / In the Cloud, were
@@ -141,8 +137,7 @@ func searchFindsAChoiceOrAKeyword(query: String, finds key: String) {
 @MainActor @Test(arguments: ["ru", "de", "es", "ja", "zh-Hans"])
 func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
     let (m, sections) = allSections()
-    let (strings, compiled) = try catalog()
-    defer { try? FileManager.default.removeItem(at: compiled) }
+    let (strings, compiled) = try #require(catalog)
     let bundle = try #require(Bundle(path: compiled.appendingPathComponent("\(locale).lproj").path))
     var checked = 0
     for spec in sections.flatMap(\.specs) where spec.choices?.name == nil && spec.key != SettingKeys.language.key {

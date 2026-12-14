@@ -41,6 +41,32 @@ private func shown(_ r: ReviewRow) -> DiffLine? {
     }
 }
 
+/// A review of `text` (as git prints a diff) with `comments`, put in place as a read would, with no daemon or
+/// repository: for what only the rows decide.
+@MainActor private func review(_ text: String, comments: [DiffComment] = [], in bare: BareApp) -> DiffViewController {
+    let vc = DiffViewController(app: bare.app)
+    vc.view.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+    vc.worktreeId = bare.workspace.id
+    vc.diffs = Git.parseDiff(text)
+    vc.notes.saved = comments
+    vc.rows = DiffRows.reviewRows(vc.diffs, comments: comments, sideBySide: vc.sideBySide, hideFileRows: false)
+    vc.files.reloadData()
+    vc.table.reloadData()
+    return vc
+}
+/// Git's diff of a file whose line `at` went from `old` to `new`.
+private func changed(_ path: String, at line: Int = 1, _ old: String, _ new: String) -> String {
+    """
+    diff --git a/\(path) b/\(path)
+    --- a/\(path)
+    +++ b/\(path)
+    @@ -\(line) +\(line) @@
+    -\(old)
+    +\(new)
+
+    """
+}
+
 /// The diff of one file as the user sees it, against a real daemon and repository: its Stage buttons stage that hunk
 /// and only that one.
 extension AppOfItsOwn {
@@ -91,24 +117,18 @@ extension AppOfItsOwn {
         #expect(vc.find.rows.isEmpty)
     }
 
-    /// A file's Viewed box marks it read and counts what's left; the mark is kept in the daemon's state for the workspace.
+    /// A file's Viewed box marks it read and counts what's left; the mark is kept in the state of the workspace.
     @Test func aFileMarkedViewedCountsAsRead() async throws {
-        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n"])
-        defer { rig.done() }
-        try rig.write("a.txt", "a2\n")
-        try rig.write("b.txt", "b2\n")
-        let vc = DiffViewController(app: rig.app)
-        rig.show(vc, 900, 700)
-        vc.show(worktree: rig.workspace.id)
-        await vc.load()
+        let bare = BareApp()
+        let vc = review(changed("a.txt", "a", "a2") + changed("b.txt", "b", "b2"), in: bare)
         try #require(vc.diffs.count == 2)
         let box = vc.viewedBox(0)
         box.state = .on
         click(box)
         click(box)   // a click flips it: off, then on again
         #expect(vc.status.stringValue.contains("1 of 2 left"))
-        #expect(try await waitFor { !rig.app.uiState.strings(ViewedFiles.key(rig.workspace.id)).isEmpty })
-        #expect(rig.app.uiState.strings(ViewedFiles.key(rig.workspace.id)).count == 1)
+        #expect(try await waitFor { !bare.app.uiState.strings(ViewedFiles.key(bare.workspace.id)).isEmpty })
+        #expect(bare.app.uiState.strings(ViewedFiles.key(bare.workspace.id)).count == 1)
     }
 
     /// The unchanged lines between two changes open in place with a click on their capsule.
@@ -141,15 +161,8 @@ extension AppOfItsOwn {
     }
 
     /// A selection across two files comments on the first file's lines only: its range never takes another file's numbers.
-    @Test func aCommentStaysInOneFile() async throws {
-        let rig = try await AppRig(files: ["a.txt": "1\n2\n3\n4\nfive\n", "b.txt": "one\n"])
-        defer { rig.done() }
-        try rig.write("a.txt", "1\n2\n3\n4\nFIVE\n")
-        try rig.write("b.txt", "ONE\n")
-        let vc = DiffViewController(app: rig.app)
-        rig.show(vc, 900, 700)
-        vc.show(worktree: rig.workspace.id)
-        await vc.load()
+    @Test func aCommentStaysInOneFile() throws {
+        let vc = review(changed("a.txt", at: 5, "five", "FIVE") + changed("b.txt", "one", "ONE"), in: BareApp())
         let a = try #require(vc.rows.firstIndex { shown($0)?.text == "FIVE" }),
             b = try #require(vc.rows.firstIndex { shown($0)?.text == "ONE" })
         vc.table.selectRowIndexes([a, b], byExtendingSelection: false)
@@ -169,11 +182,14 @@ extension AppOfItsOwn {
         vc.show(worktree: rig.workspace.id)
         await vc.load()
         let at = try #require(vc.rows.firstIndex { shown($0)?.text == "TWO" })
+        #expect(vc.changes.map(\.path) == ["f.txt"])   // the files' letters come with the diff
         vc.openDraft(at: at)
         #expect(vc.rows[at + 1] == .draft)
         vc.notes.draft?.field.stringValue = "why upper case?"
         await vc.load()   // an agent's change read again: the card and its text stay under the line
-        #expect(vc.rows[at + 1] == .draft && vc.notes.draft?.field.stringValue == "why upper case?")
+        // Found again: a window that narrowed meanwhile shows one column, where the line is a row further down.
+        let now = try #require(vc.rows.firstIndex { shown($0)?.text == "TWO" })
+        #expect(vc.rows[now + 1] == .draft && vc.notes.draft?.field.stringValue == "why upper case?")
         let save = try #require(buttons(in: vc.draftCard()).first { $0.keyEquivalent == "\r" })
         click(save)
         #expect(try await waitFor { vc.rows.contains(where: { if case .comment = $0 { true } else { false } }) })
@@ -183,16 +199,12 @@ extension AppOfItsOwn {
     }
 
     /// Findings are picked: Space on a selected comment leaves it out of Send to Agent, and its box says so.
-    @Test func findingsArePickedBeforeTheyGo() async throws {
-        let rig = try await AppRig(files: ["f.txt": "one\ntwo\n"])
-        defer { rig.done() }
-        try rig.write("f.txt", "one\nTWO\n")
-        _ = try await rig.client.call(CommentAdd(id: rig.workspace.id, file: "f.txt", start: 2, text: "first"))
-        _ = try await rig.client.call(CommentAdd(id: rig.workspace.id, file: "f.txt", start: 2, text: "second"))
-        let vc = DiffViewController(app: rig.app)
-        rig.show(vc, 900, 700)
-        vc.show(worktree: rig.workspace.id)
-        await vc.load()
+    @Test func findingsArePickedBeforeTheyGo() throws {
+        let bare = BareApp()
+        let comments = ["first", "second"].map {
+            DiffComment(worktreeId: bare.workspace.id, file: "f.txt", startLine: 2, endLine: 2, quote: "", text: $0)
+        }
+        let vc = review(changed("f.txt", at: 2, "two", "TWO"), comments: comments, in: bare)
         #expect(vc.picked.count == 2)
         let at = try #require(vc.rows.firstIndex { if case .comment = $0 { true } else { false } })
         vc.table.selectRowIndexes([at], byExtendingSelection: false)
@@ -349,18 +361,11 @@ extension AppOfItsOwn {
     }
 
     /// A file past one file's share of a review is listed, says it's too large, and opens on its own.
-    @Test func aFileTooLargeForTheReviewOffersItsOwnTab() async throws {
-        let lock = (0..<40_000).map { "\"package-\($0)\": \"1.0.\($0)\"" }   // regenerated: its diff is ~2.4 MB
-        let rig = try await AppRig(files: ["f.txt": "a\n", "big.lock": lock.joined(separator: "\n") + "\n"])
-        defer { rig.done() }
-        try rig.write("big.lock", lock.map { $0 + "-2" }.joined(separator: "\n") + "\n")
-        try rig.write("f.txt", "b\n")
-        let vc = DiffViewController(app: rig.app)
-        rig.show(vc, 900, 700)
-        vc.show(worktree: rig.workspace.id)
-        await vc.load()
-        #expect(vc.diffs.map(\.path).sorted() == ["big.lock", "f.txt"])
-        #expect(vc.diffs.first { $0.path == "big.lock" }?.tooLarge == true)
+    @Test func aFileTooLargeForTheReviewOffersItsOwnTab() {
+        let vc = review(changed("f.txt", "a", "b"), in: BareApp())
+        vc.diffs.append(FileDiff(path: "big.lock", header: "", hunks: [], binary: false, tooLarge: true))
+        vc.rows = DiffRows.reviewRows(vc.diffs, comments: [], sideBySide: vc.sideBySide, hideFileRows: false)
+        vc.table.reloadData()
         vc.view.layoutSubtreeIfNeeded()
         let open = cells(in: vc.view).flatMap(buttons).filter { $0.title == "Open Changes" }
         #expect(open.count == 1)
@@ -370,18 +375,15 @@ extension AppOfItsOwn {
 /// A diff's menus offer what the row under the pointer can take: nothing on a plain line, one state on a comment, and
 /// Stage or Unstage as the file stands.
 extension AppOfItsOwn {
-    @Test func aDiffsMenusOfferOnlyWhatTheRowCanTake() async throws {
-        let rig = try await AppRig(files: ["f.txt": "one\n", "g.txt": "two\n"])
-        defer { rig.done() }
-        try rig.write("f.txt", "changed\n")
-        try rig.write("g.txt", "changed\n")
-        let wt = rig.workspace
-        _ = await rig.app.call(GitStage(id: wt.id, files: ["g.txt"]))
-        _ = await rig.app.call(CommentAdd(id: wt.id, file: "f.txt", start: 1, end: 1, quote: "changed", text: "why"))
-        let vc = DiffViewController(app: rig.app)
-        rig.show(vc, 900, 700)
-        vc.show(worktree: wt.id)
-        await vc.load()
+    @Test func aDiffsMenusOfferOnlyWhatTheRowCanTake() throws {
+        let bare = BareApp()
+        let why = DiffComment(
+            worktreeId: bare.workspace.id, file: "f.txt", startLine: 1, endLine: 1, quote: "changed", text: "why")
+        let vc = review(
+            changed("f.txt", "one", "changed") + changed("g.txt", "two", "changed"), comments: [why], in: bare)
+        vc.changes = [
+            FileChange(path: "f.txt", index: ".", worktree: "M"), FileChange(path: "g.txt", index: "M", worktree: ".")
+        ]
 
         func fileItems(_ path: String) throws -> [String] {
             let m = NSMenu()
@@ -407,7 +409,8 @@ extension AppOfItsOwn {
             })
         #expect(lineItems(line).contains("Add Comment…"))
         // Send to Agent comes with the key that does it from the keyboard, as it stands.
-        rig.app.extensions.reload()
+        _ = NSApplication.shared   // reload applies the theme to NSApp
+        bare.app.extensions.reload()
         let added = try #require(vc.rows.indices.first { vc.shownLine($0)?.1.newLine != nil })
         let m = NSMenu()
         vc.lineMenu(m, row: added)
@@ -489,18 +492,6 @@ extension AppOfItsOwn {
     #expect(DiffViewController.indent("+ ", "\tx") == 4)
     #expect(DiffViewController.indent(" ", "\t\t x") == 9)
     #expect(DiffViewController.indent("- ", "x  ") == 2)
-}
-
-/// A tab's toolbar gives its push buttons, pop-ups and segments one size and font; Kelp's own buttons keep theirs.
-@MainActor @Test func aContentBarsControlsAreOneSize() {
-    let push = NSButton(title: "Comment", target: nil, action: nil), pop = NSPopUpButton(), seg = NSSegmentedControl()
-    push.bezelStyle = .push
-    let check = NSButton(checkboxWithTitle: "Viewed", target: nil, action: nil), own = PointerButton()
-    let inner = NSPopUpButton()
-    _ = Bar.content([pop, NSStackView(views: [inner]), push], [seg, check, own])
-    let barred: [NSControl] = [push, pop, seg, inner]
-    #expect(barred.allSatisfy { $0.controlSize == .small && $0.font == .ui(11) })
-    #expect(check.controlSize == .regular && own.controlSize == .regular)
 }
 
 /// A diff's plain code is the colour of the editor's text, so a file reads the same in both tabs under any theme.

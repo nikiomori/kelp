@@ -7,9 +7,8 @@ import Testing
 extension AppOfItsOwn {
     /// Appwrite is a URL and a key: its form starts with an empty endpoint (not "localhost"), has no port beside it,
     /// no SSH or SSL, and its note wraps inside the sheet instead of widening it.
-    @Test func appwritesFormIsAnEndpointAndAKey() async throws {
-        let rig = try await AppRig(files: [:])
-        defer { rig.done() }
+    @Test func appwritesFormIsAnEndpointAndAKey() throws {
+        let rig = BareApp()
         let preset = try #require(EnginePreset.all.first { $0.engine == .appwrite })
         let sheet = DatabaseSheet(app: rig.app, worktreeId: rig.workspace.id)
         sheet.newOne(preset)

@@ -665,6 +665,14 @@ package final class AppModel {
     func projectPlace(_ repo: Repo) -> String {
         RemoteHost.of(repo.path).map { "\($0.host):\($0.path)" } ?? (repo.path as NSString).abbreviatingWithTildeInPath
     }
+    /// The project's place, and the branch its own folder is on while that isn't the project's base: an agent may have
+    /// checked another out there.
+    func projectPlaceAndBranch(_ repo: Repo) -> String {
+        let branch = gitFolder(project: repo.id).flatMap { gitState.branch($0.id) }.flatMap {
+            $0 == repo.baseBranch ? nil : String(localized: "branch \($0)")
+        }
+        return [projectPlace(repo), branch].compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 extension AppModel {

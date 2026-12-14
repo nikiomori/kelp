@@ -7,28 +7,49 @@ import Testing
 // The rest of the agent rules' table (`whoMayDoWhat`): what acts on a workspace or a session, a caller whose session is
 // gone, and how many of the methods agents may call still have no row.
 
+/// What the rules read about a call (`Daemon.allow`), with nothing running: a daemon that isn't started, and the
+/// records of a project, a workspace of it, another one (`elsewhere`) and the user's terminal. No repository, socket
+/// or PTY.
+struct RuleRecords {
+    let d: Daemon, repo: Repo, wt: Worktree, elsewhere: Worktree, term: Session
+
+    init() throws {
+        d = try Daemon(root: tmp())
+        repo = Repo(name: "p", path: tmp().path)
+        wt = Worktree(repoId: repo.id, branch: "feat/x", path: tmp().path)
+        elsewhere = Worktree(repoId: repo.id, branch: "o", path: "/tmp/o")
+        term = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
+        try d.store.save(repo)
+        try d.store.save(Worktree(repoId: repo.id, branch: "main", path: repo.path))
+        try d.store.save(wt)
+        try d.store.save(elsewhere)
+        try d.store.save(term)
+    }
+
+    /// A session of `wt`, saved as `set` leaves it.
+    func session(_ set: (inout Session) -> Void) throws -> Session {
+        var record = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
+        set(&record)
+        try d.store.save(record)
+        return record
+    }
+}
+
 /// What acts on a workspace is held to the agent's own; a remote op there is a fetch, never a push; a session the user
 /// started isn't the agent's to mark, while its own terminal's size it may set, as an attach does.
-@Test func whoMayActOnWorkspacesAndSessions() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
-    let wt = try await workspace(w, "feat/x")
-    let term: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "cat"]), as: Session.self)
-    var mine = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    mine.origin = Caller.typedAgent(term.id).origin
-    var theirs = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    theirs.origin = term.id
-    let elsewhere = Worktree(repoId: w.repo.id, branch: "o", path: "/tmp/o")
-    // A workspace of the agent's alone (its own session is all that runs there), and a session it started.
-    let solo = Worktree(repoId: w.repo.id, branch: "solo", path: "/tmp/solo")
-    var alone = Session(worktreeId: solo.id, cwd: "/tmp", command: "claude", argv: ["claude"])
-    alone.agent = "claude"
-    var child = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    child.parent = mine.id
-    for record in [mine, theirs, alone, child] { try w.d.sessions.store.save(record) }
-    try w.d.sessions.store.save(elsewhere)
-    try w.d.sessions.store.save(solo)
+@Test func whoMayActOnWorkspacesAndSessions() throws {
+    let r = try RuleRecords(), wt = r.wt, term = r.term, elsewhere = r.elsewhere
+    defer { r.d.stop() }
+    let mine = try r.session { $0.origin = Caller.typedAgent(term.id).origin }
+    let theirs = try r.session { $0.origin = term.id }
+    let child = try r.session { $0.parent = mine.id }
+    // A workspace of the agent's alone: its own session is all that runs there.
+    let solo = Worktree(repoId: r.repo.id, branch: "solo", path: "/tmp/solo")
+    try r.d.store.save(solo)
+    let alone = try r.session {
+        $0.worktreeId = solo.id
+        $0.agent = "claude"
+    }
     let typed = Caller.typedAgent(term.id)
     let phone = SettingsSet(key: "phone.url", value: .string("https://x.example")),
         font = SettingsSet(key: "editor.fontSize", value: .int(13))
@@ -140,7 +161,7 @@ import Testing
         (.session(mine.id), TaskAdd(cwd: elsewhere.path, text: "x"), false, "but not from another's"),
         (
             .session(mine.id),
-            TaskChange(path: w.repo.path + "/.kelp/artifacts/tasks/doc.md", task: TaskRef(id: "1"), state: .done),
+            TaskChange(path: r.repo.path + "/.kelp/artifacts/tasks/doc.md", task: TaskRef(id: "1"), state: .done),
             true, "a step on its project's list it may tick from its branch (the handler holds it to its project)"
         ),
         (
@@ -164,7 +185,7 @@ import Testing
             "only on its own"
         )
     ]
-    try expectRows(w.d, table)
+    try expectRows(r.d, table)
 }
 
 /// A connection's caller is looked up once and outlives its session: a restart deletes the old one's record, and a

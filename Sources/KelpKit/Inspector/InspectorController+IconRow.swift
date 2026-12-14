@@ -32,14 +32,11 @@ extension InspectorController {
         // number. A wider badge ("19") moves left rather than onto the next icon, and ends 3 pt before that icon's
         // glyph.
         let start = countBadge.leadingAnchor.constraint(equalTo: button.centerXAnchor, constant: half + 3)
-        start.priority = .defaultHigh
+        start.priority = .defaultLow - 1   // gives way before the digits are cut off or the stack of icons stretches
         let nextGlyph = Metrics.iconGap + (Metrics.segment.width - Metrics.segmentPoint) / 2
         NSLayoutConstraint.activate([
             start,
             countBadge.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: nextGlyph - 3),
-            // In a column, the badge hangs past the capsule's edge into the inset, stopping short of the window's edge.
-            countBadge.trailingAnchor.constraint(
-                lessThanOrEqualTo: button.trailingAnchor, constant: Metrics.iconGap + Metrics.insetTrailing - 2),
             countBadge.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: Metrics.iconGap - half - 1)
         ])
     }

@@ -68,9 +68,10 @@ extension BrowserTab {
 
     static let processKey = "_webProcessIdentifier"
     /// The page's process. WebKit has no public name for it.
-    var webProcess: pid_t? {
-        guard web.responds(to: Selector((Self.processKey))) else { return nil }
-        return (web.value(forKey: Self.processKey) as? NSNumber).map(\.int32Value).flatMap { $0 > 0 ? $0 : nil }
+    var webProcess: pid_t? { Self.process(of: web) }
+    static func process(of web: WKWebView) -> pid_t? {
+        guard web.responds(to: Selector((processKey))) else { return nil }
+        return (web.value(forKey: processKey) as? NSNumber).map(\.int32Value).flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// Reads the memory of the page's process, and its CPU since the last reading.

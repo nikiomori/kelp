@@ -66,9 +66,9 @@ import Testing
         let agent = AgentManifest(
             id: "omp", name: "Configured", command: command, args: ["only-for-chat"],
             env: ["MODEL_PROVIDER": "connected"], modelFlag: "--model")
-        let w = try await world(agents: [agent])
-        defer { w.d.stop() }
-        #expect(try await w.c.call(AgentsModels(agent: "omp", worktreeId: nil)) == ["connected/live"])
-        #expect(try await w.c.call(AgentsModels(agent: "not-installed", worktreeId: nil)).isEmpty)
+        let (d, c, _) = try daemon(agents: [agent])
+        defer { d.stop() }
+        #expect(try await c.call(AgentsModels(agent: "omp", worktreeId: nil)) == ["connected/live"])
+        #expect(try await c.call(AgentsModels(agent: "not-installed", worktreeId: nil)).isEmpty)
     }
 }

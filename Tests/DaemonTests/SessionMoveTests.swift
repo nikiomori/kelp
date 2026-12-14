@@ -7,6 +7,8 @@ import os
 @testable import Daemon
 
 /// A running agent changes screens within its folder and goes on as it was; a checkout elsewhere is other files.
+/// The moved record reaches the caller before the reply: the app finds the agent on its new screen as the reply lands,
+/// without reading the list again.
 @Test func anAgentMovesBetweenScreensOfItsFolder() async throws {
     let (d, c, _, repo) = try await world()
     defer { d.stop() }
@@ -19,7 +21,10 @@ import os
     let s: Session = try await c.call(
         "session.create", .obj(["worktreeId": .string(first.id), "command": "sleep 60"]), as: Session.self)
     func now() async throws -> Session? { try await c.call("session.list", as: [Session].self).first { $0.id == s.id } }
+    let heard = OSAllocatedUnfairLock<String?>(initialState: nil)
+    c.onEvent = { e in if let e = e as? Session, e.id == s.id { heard.withLock { $0 = e.worktreeId } } }
     _ = try await c.call("session.move", .obj(["id": .string(s.id), "worktreeId": .string(workspace.id)]))
+    #expect(heard.withLock { $0 } == workspace.id)   // before the reply
     #expect(try await waitFor(5) { try await now()?.worktreeId == workspace.id })
     let moved = try await now()
     #expect(moved?.status != .exited && moved?.pid == s.pid)   // the same process
@@ -31,26 +36,8 @@ import os
     #expect(try await now()?.worktreeId == workspace.id)
 }
 
-/// The moved record reaches the caller before the reply: the app finds the agent on its new screen as the reply lands,
-/// without reading the list again.
-@Test func aMoveIsHeardBeforeItsReply() async throws {
-    let (d, c, _, repo) = try await world()
-    defer { d.stop() }
-    let workspace: Worktree = try await c.call(
-        "workspace.create", .obj(["repoId": .string(repo.id)]), as: Worktree.self)
-    let first = try #require(
-        try await c.call("worktree.list", .obj(["repoId": .string(repo.id)]), as: [Worktree].self).first {
-            $0.id != workspace.id
-        })
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(first.id), "command": "sleep 60"]), as: Session.self)
-    let heard = OSAllocatedUnfairLock<String?>(initialState: nil)
-    c.onEvent = { e in if let e = e as? Session, e.id == s.id { heard.withLock { $0 = e.worktreeId } } }
-    _ = try await c.call("session.move", .obj(["id": .string(s.id), "worktreeId": .string(workspace.id)]))
-    #expect(heard.withLock { $0 } == workspace.id)
-}
-
 /// New Chat on Branch asks for no name: the first prompt gives one to the group and the branch, in any language.
+/// The branch takes the prefix set for branches.
 @Test func theFirstPromptNamesAChatsGroupAndBranch() async throws {
     let (d, c, _, repo) = try await world()
     defer { d.stop() }
@@ -60,31 +47,21 @@ import os
     _ = try await c.call(
         "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 60", "prompt": "почини вход"]),
         as: Session.self)
-    func now() async throws -> Worktree? {
-        try await c.call("worktree.list", .obj(["repoId": .string(repo.id)]), as: [Worktree].self).first {
-            $0.id == w.id
-        }
+    func now(_ id: String) async throws -> Worktree? {
+        try await c.call("worktree.list", .obj(["repoId": .string(repo.id)]), as: [Worktree].self).first { $0.id == id }
     }
-    #expect(try await waitFor { try await now()?.branch == "pocini-vhod" })
-    let named = try await now()
+    #expect(try await waitFor { try await now(w.id)?.branch == "pocini-vhod" })
+    let named = try await now(w.id)
     #expect(named?.note == "Почини вход" && named?.path == w.path)
-    #expect(Git.branchExists(repo.path, "pocini-vhod", remotes: .none) && !Git.branchExists(repo.path, "ws-2", remotes: .none))
-}
-
-@Test func branchesKelpNamesTakeTheSettingsPrefix() async throws {
-    let (d, c, _, repo) = try await world()
-    defer { d.stop() }
+    #expect(
+        Git.branchExists(repo.path, "pocini-vhod", remotes: .none)
+            && !Git.branchExists(repo.path, "ws-2", remotes: .none))
     _ = try await c.call("settings.set", .obj(["key": "git.branchPrefix", "value": "me/"]))
-    let w: Worktree = try await c.call(
+    let prefixed: Worktree = try await c.call(
         "worktree.create", .obj(["repoId": .string(repo.id), "setup": false]), as: Worktree.self)
     _ = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 60", "prompt": "fix login"]))
-    func now() async throws -> Worktree? {
-        try await c.call("worktree.list", .obj(["repoId": .string(repo.id)]), as: [Worktree].self).first {
-            $0.id == w.id
-        }
-    }
-    #expect(try await waitFor { try await now()?.branch == "me/fix-login" })
+        "session.create", .obj(["worktreeId": .string(prefixed.id), "command": "sleep 60", "prompt": "fix login"]))
+    #expect(try await waitFor { try await now(prefixed.id)?.branch == "me/fix-login" })
 }
 
 @Test func aBranchNameComesOutInLatinLetters() {

@@ -143,9 +143,8 @@ extension AppOfItsOwn {
     /// The limit counts UTF-8 bytes: a text at it is kept, and one past it drops what was kept, even one whose UTF-16
     /// count is under the limit.
     @Test func unsavedTextPastTheLimitIsntKept() async throws {
-        let rig = try await AppRig(files: [:])
-        defer { rig.done() }
-        let kept = UnsavedBackup(app: rig.app, uri: "untitled:9"), limit = UnsavedBackup.limit
+        let app = BareApp().app
+        let kept = UnsavedBackup(app: app, uri: "untitled:9"), limit = UnsavedBackup.limit
         for (text, keeps) in [
             (String(repeating: "a", count: limit), true),
             (String(repeating: "é", count: limit / 2 + 1), false),
@@ -162,14 +161,13 @@ extension AppOfItsOwn {
 
     /// An untitled tab was never on disk, so a crash would take all of it. Don't Save takes the kept text too.
     @Test func anUntitledTabComesBackUntilDontSave() async throws {
-        let rig = try await AppRig(files: [:])
-        defer { rig.done() }
-        let tab = UntitledTab(uri: "untitled:1", app: rig.app), kept = UnsavedBackup(app: rig.app, uri: "untitled:1")
+        let app = BareApp().app
+        let tab = UntitledTab(uri: "untitled:1", app: app), kept = UnsavedBackup(app: app, uri: "untitled:1")
         tab.editor.setText("draft")
         tab.editor.onChange?("draft")
         tab.backup.waiting.flush()
         #expect(try await waitFor { kept.text != nil })
-        let next = UntitledTab(uri: "untitled:1", app: rig.app)
+        let next = UntitledTab(uri: "untitled:1", app: app)
         #expect(next.editor.text == "draft" && next.isEdited)
         next.discard()
         #expect(try await waitFor { kept.text == nil })
@@ -377,7 +375,7 @@ extension AppOfItsOwn {
         let line = "let label = \"größe\" // a line of code\n"
         let rig = try await AppRig(files: [:])
         defer { rig.done() }
-        let p = try file(String(repeating: line, count: 3_000_000 / line.utf8.count))
+        let p = try file(String(repeating: line, count: 300_000 / line.utf8.count))   // past what's compared at once
         let tab = await opened(p, in: rig)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered,
@@ -454,21 +452,24 @@ extension AppOfItsOwn {
 
     /// A text or CSV file starts right under its bars: the hidden merge conflicts bar kept its height and left a blank
     /// band over line 1. A file with conflicts makes room for the bar, and only for it.
-    @Test(arguments: [("a.txt", false), ("a.txt", true), ("a.csv", false), ("a.csv", true)])
-    func aFileStartsRightUnderItsBars(name: String, conflicted: Bool) async throws {
-        let text = conflicted ? "a\n<<<<<<< ours\nb\n=======\nc\n>>>>>>> theirs\n" : "a,b\n1,2\n"
-        let rig = try await AppRig(files: [name: text])
+    @Test func aFileStartsRightUnderItsBars() async throws {
+        let plain = "a,b\n1,2\n", conflict = "a\n<<<<<<< ours\nb\n=======\nc\n>>>>>>> theirs\n"
+        let files = ["a.txt": plain, "both.txt": conflict, "a.csv": plain, "both.csv": conflict]
+        let rig = try await AppRig(files: files)
         defer { rig.done() }
-        let tab = await opened(rig.workspace.path + "/" + name, in: rig)
-        tab.view.layoutSubtreeIfNeeded()
-        let body = try #require(tab.csv?.view ?? tab.editor?.view)
-        let crumbs = try #require(tab.view.allSubviews(of: Breadcrumbs.self).first)
-        func frame(_ v: NSView) -> NSRect { v.convert(v.bounds, to: nil) }
-        let gap = frame(crumbs).minY - frame(body).maxY
-        let conflictBar = try #require(tab.conflicts?.bar)
-        #expect(conflictBar.isHidden == !conflicted)
-        #expect(gap == (conflicted ? frame(conflictBar).height : 0))
-        if conflicted { #expect(gap > 0) }
+        for (name, text) in files {
+            let conflicted = text == conflict
+            let tab = await opened(rig.workspace.path + "/" + name, in: rig)
+            tab.view.layoutSubtreeIfNeeded()
+            let body = try #require(tab.csv?.view ?? tab.editor?.view)
+            let crumbs = try #require(tab.view.allSubviews(of: Breadcrumbs.self).first)
+            func frame(_ v: NSView) -> NSRect { v.convert(v.bounds, to: nil) }
+            let gap = frame(crumbs).minY - frame(body).maxY
+            let conflictBar = try #require(tab.conflicts?.bar)
+            #expect(conflictBar.isHidden == !conflicted, "\(name)")
+            #expect(gap == (conflicted ? frame(conflictBar).height : 0), "\(name)")
+            if conflicted { #expect(gap > 0, "\(name)") }
+        }
     }
 
     /// A copy of a host's file (⌘-click on a path outside the project there) opens read only, and a banner says why: an

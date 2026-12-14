@@ -37,7 +37,7 @@ final class ProfileRow: NSView {
             addSubview(part)
         }
         // The marks stand where the list's cards start, a gap in, one step under the last card (half a step is the
-        // card's own) and one over the line that starts the blocks under it; the name a wide gap after them. The "+"
+        // card's own) and one over the blocks under it; the name a wide gap after them. The "+"
         // ends a wide gap in from the edge, as each block's "+" does, so they stand in one column.
         let edge = SidebarRowView.band(.zero, SidebarRowView.cardBand).origin.x, step = SidebarRowView.step
         NSLayoutConstraint.activate([

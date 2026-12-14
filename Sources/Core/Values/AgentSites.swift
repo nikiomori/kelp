@@ -1,5 +1,19 @@
 import Foundation
 
+/// What an agent's row asks the first time an agent signs in with a saved password (`kelp browser login`). Kelp offers
+/// Allow and Deny wherever it shows (`Session.asksPermission`).
+public enum PasswordAsk {
+    private static let start = "Let agents sign in to "
+
+    /// It says what Allow gives: every agent may use this password from then on, not this chat alone.
+    public static func question(site: String, user: String) -> String { "\(start)\(site) as \(user)?" }
+    public static func asks(_ question: String) -> Bool {
+        question.hasPrefix(start) && question.hasSuffix("?") && question.contains(" as ")
+    }
+    /// What the question's answer names (`AgentSites.run`).
+    public static func run(_ question: String) -> String { "password/" + question }
+}
+
 /// The sites where the user lets agents use their login from Kelp's browser (`SettingKeys.agentSites`), each with the
 /// chat it was first allowed for and when. Only the user changes the list (`SettingsSet.usersOnly`): kelpd adds a site
 /// when the user answers Allow on an agent's row, and Settings › Browser or a page's Stop takes it away.

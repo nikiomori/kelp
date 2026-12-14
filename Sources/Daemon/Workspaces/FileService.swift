@@ -36,9 +36,15 @@ struct FileService: Sendable {
         guard path.hasPrefix("/") || path.hasPrefix("~/") else {
             throw RPCError.invalidParams("Not a full path on \(remote.host): \(path)")
         }
-        let data = try remoteBytes(remote, path)
+        return try keep(try remoteBytes(remote, path), of: remote, path)
+    }
+
+    /// Writes the copy of `path` on `remote`'s host and returns where it is. A `part` of a file is kept beside the
+    /// whole one, never over it: a tab may show that.
+    func keep(_ data: Data, of remote: RemoteHost, _ path: String, part: Bool = false) throws -> String {
         let dir = RemoteHost.copies(on: remote.host)
-            .appendingPathComponent(String(Self.digest(Data((remote.host + ":" + path).utf8)).dropFirst(7).prefix(16)))
+            .appendingPathComponent(
+                String(Self.digest(Data((remote.host + (part ? ":end:" : ":") + path).utf8)).dropFirst(7).prefix(16)))
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent((path as NSString).lastPathComponent)
         try data.write(to: copy, options: .atomic)
@@ -250,13 +256,14 @@ struct FileService: Sendable {
     }
 
     /// Reads a file on a host in one round trip. The host first says what the file is (gone, not a regular file, or
-    /// its size), then sends its bytes only when a tab would open it.
-    private func remoteBytes(_ remote: RemoteHost, _ path: String) throws -> Data {
+    /// its size), then sends its bytes only when a tab would open it, or with `tail` just the last ones.
+    func remoteBytes(_ remote: RemoteHost, _ path: String, tail: Int? = nil) throws -> Data {
         let limit = Unopenable.openLimit
+        let send = tail.map { "tail -c \($0) -- \"$f\"" } ?? "[ $n -gt \(limit) ] || head -c \(limit + 1) -- \"$f\""
         let script =
             "f=\(RemoteHost.cdArg(path)); if [ ! -e \"$f\" ]; then echo missing; "
             + "elif [ ! -f \"$f\" ]; then echo special; "
-            + "else n=$(wc -c < \"$f\") || exit 1; echo $n; [ $n -gt \(limit) ] || head -c \(limit + 1) -- \"$f\"; fi"
+            + "else n=$(wc -c < \"$f\") || exit 1; echo $n; \(send); fi"
         let out = try remote.run(script)
         guard let nl = out.firstIndex(of: 0x0A) else { throw RPCError.internalError("\(remote.host) didn't answer.") }
         let head = String(decoding: out[..<nl], as: UTF8.self).trimmingCharacters(in: .whitespaces),
@@ -264,7 +271,9 @@ struct FileService: Sendable {
         if head == "missing" { throw RPCError.invalidParams("It isn't on \(remote.host) any more (moved or deleted).") }
         if head == "special" { throw Unopenable.special.error }
         guard let size = Int(head) else { throw RPCError.internalError("\(remote.host) answered: \(head)") }
-        guard size <= limit, body.count <= limit else { throw Unopenable.tooBig(max(size, body.count)).error }
+        guard tail != nil || size <= limit, body.count <= limit else {
+            throw Unopenable.tooBig(max(size, body.count)).error
+        }
         return Data(body)
     }
 

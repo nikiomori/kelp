@@ -184,7 +184,7 @@ func kelpResumeRunsWhatsInItsFile(file text: String, status: Int32, output: Stri
 /// Run Again is refused for what it doesn't run: a command with sudo, or a terminal that ended any other way.
 /// (Agents may not ask for it at all: `anAgentsSessionsOpenNoPageByThemselves`.)
 @Test(.timeLimit(minutes: 1)) func runAgainRefusesSudo() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     for (line, cut) in [("sudo make install", true), ("make", false)] {
         var s = Session(cwd: tmp().path, command: "zsh", agent: Session.shellAgent)

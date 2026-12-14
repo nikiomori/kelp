@@ -4,12 +4,11 @@ import DesignKit
 import KelpKit
 
 /// A machine's heading over its projects, in the list's ink: this Mac's (`host` is "") or a server's symbol and name
-/// in grey, and a word only when something is wrong. Its readings are on a second line under the name (CPU, memory
-/// and disk, a reading orange from 90): a server's while it is connected, this Mac's read here every 10 s while the
-/// heading shows. The rest is in the tooltip. Under the pointer the name comes up to full ink, the icon turns into the
-/// chevron that folds the machine's projects away, as a project's icon does, and a "+" adds a project on it. Folded,
-/// it shows the logos of the chats it holds that have something going on. A click opens the server's tab, or folds
-/// this Mac's.
+/// in grey, and a word only when something is wrong. Its readings are three small bars at the line's end (`LoadBars`):
+/// a server's while it is connected, this Mac's read here every 10 s while the heading shows. The numbers are in the
+/// tooltip. Under the pointer the name comes up to full ink, the icon turns into the chevron that folds the machine's
+/// projects away, as a project's icon does, and a "+" adds a project on it. Folded, it shows the logos of the chats it
+/// holds that have something going on. A click opens the server's tab, or folds this Mac's.
 @MainActor
 final class ServerHeader: NSTableCellView, SidebarRow {
     let host: String
@@ -18,8 +17,8 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     private let row: ServerRow
     let title = NSTextField(labelWithString: "")
     private let word = NSTextField(labelWithString: "")
-    /// CPU, memory and disk, on the line under the name while the server is connected.
-    let load = NSTextField(labelWithString: "")
+    /// CPU, memory and disk at the line's end, while the server is connected.
+    let load = LoadBars()
     private let glyph: NSImageView
     /// Up to two logos of the chats a fold holds, and "+N" for the rest.
     let faces = NSStackView()
@@ -42,9 +41,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
     /// Whether the fold showed folded, so a change turns it as a project's does.
     private var shownFolded: Bool?
     private(set) var hovering = false
-    /// The name's line: in the middle, or with the readings under it, hung from the top (the outline gives the row
-    /// no room over the name then, `SidebarController.rest`).
-    private var nameMiddle = NSLayoutConstraint(), nameTop = NSLayoutConstraint()
+    private var nameTop: NSLayoutConstraint?
 
     init(host: String, app: AppModel, row: ServerRow) {
         self.host = host
@@ -59,7 +56,6 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         faces.detachesHiddenViews = true
         title.setContentHuggingPriority(.init(2), for: .horizontal)
         title.lineBreakMode = .byTruncatingTail
-        load.lineBreakMode = .byTruncatingTail
         let slot = NSView()
         for view in [glyph, fold] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -69,15 +65,14 @@ final class ServerHeader: NSTableCellView, SidebarRow {
                 view.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
             ])
         }
-        let row = NSStackView(views: [slot, title, word, faces, add])
-        nameMiddle = row.centerYAnchor.constraint(equalTo: centerYAnchor)
-        nameTop = row.centerYAnchor.constraint(equalTo: topAnchor)
+        let row = NSStackView(views: [slot, title, word, faces, load, add])
         row.spacing = Metrics.gap
         row.detachesHiddenViews = true
-        for view in [row, load] as [NSView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
-        }
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        // This Mac's name hangs from the row's top: the list's own inset is the room over it
+        // (`SidebarController.rest`).
+        nameTop = host.isEmpty ? row.centerYAnchor.constraint(equalTo: topAnchor) : nil
         NSLayoutConstraint.activate([
             slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
             slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
@@ -86,10 +81,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             // The same columns as a project's row (SidebarCell): the icon over the guide down to its projects.
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),   // the word ends on the edge
-            nameMiddle,
-            load.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            load.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            load.topAnchor.constraint(equalTo: row.bottomAnchor, constant: Metrics.lineGap)
+            nameTop ?? row.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         addTrackingArea(
             NSTrackingArea(
@@ -154,12 +146,11 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         word.stringValue = said?.text ?? ""
         // grey in the list's faint ink, a warning in its own colour
         word.textColor = said.map { $0.color == .secondaryLabelColor ? color.ink(.faint) : $0.color }
-        load.attributedStringValue = Self.load(stats, font: font, color: color.ink(.faint))
-        load.isHidden = !up || load.stringValue.isEmpty
-        word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the readings say it then, with the rest
-        nameTop.constant = TextSize.of(16) / 2
-        nameMiddle.isActive = load.isHidden
-        nameTop.isActive = !load.isHidden
+        load.ink = color
+        load.shares = Self.shares(stats)
+        load.isHidden = !up || load.shares.allSatisfy { $0 == nil }
+        word.isHidden = word.stringValue.isEmpty || !load.isHidden   // the tooltip says it then, with the rest
+        nameTop?.constant = TextSize.of(16) / 2
         let folded = row.folded()
         showFaces(folded ? row.held() : [], app, color.ink(.dim), font)
         add.isHidden = !hovering
@@ -196,36 +187,12 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         faces.isHidden = chats.isEmpty
     }
 
-    /// The readings under the name: a chip, a memory stick and a drive, each with its share ("12%"), a share and its
-    /// icon orange from 90. The tooltip and the row's label name them in words.
-    static func load(_ stats: HostStats?, font: NSFont, color: NSColor) -> NSAttributedString {
-        let parts = [
-            stats?.cpu.map { ("cpu", String(localized: "CPU"), Int($0.rounded())) },
-            HostStats.percent(stats?.memory, stats?.memoryTotal).map {
-                ("memorychip", String(localized: "Memory"), $0)
-            },
-            HostStats.percent(stats?.disk, stats?.diskTotal).map { ("internaldrive", String(localized: "Disk"), $0) }
-        ].compactMap { $0 }
-        let text = NSMutableAttributedString()
-        for (index, (symbol, name, percent)) in parts.enumerated() {
-            let ink = ServerReading.strained(Double(percent) / 100) ? NSColor.textOrange : color
-            let part = NSMutableAttributedString(string: index > 0 ? "  " : "")
-            if let image = NSImage.symbol(symbol, name).withSymbolConfiguration(.chrome(font.pointSize)) {
-                let icon = NSTextAttachment()
-                icon.image = image
-                // On the digits' middle, as `NSAttributedString.signed` sets its arrow.
-                icon.bounds = NSRect(
-                    origin: NSPoint(x: 0, y: (font.capHeight - image.size.height) / 2), size: image.size)
-                part.append(NSAttributedString(attachment: icon))
-            }
-            part.append(NSAttributedString(string: "\u{2009}\(percent)%"))   // a thin space after the icon
-            // One line, cut with an ellipsis: without a style of its own, the label wraps the string at a word.
-            part.addAttributes(
-                [.font: font, .foregroundColor: ink, .paragraphStyle: NSParagraphStyle.truncatingTail],
-                range: NSRange(location: 0, length: part.length))
-            text.append(part)
-        }
-        return text
+    /// How full the CPU, the memory and the disk are, in that order, each from 0 to 1 or nil while it isn't read.
+    static func shares(_ stats: HostStats?) -> [Double?] {
+        [
+            stats?.cpu.map { $0 / 100 }, HostStats.percent(stats?.memory, stats?.memoryTotal).map { Double($0) / 100 },
+            HostStats.percent(stats?.disk, stats?.diskTotal).map { Double($0) / 100 }
+        ]
     }
 
     /// The tooltip: everything read, a line each.

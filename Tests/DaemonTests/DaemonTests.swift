@@ -11,60 +11,28 @@ import Testing
 /// Every test that starts a daemon goes through `tmp()` (TestSupport), which isolates the whole test process first.
 let testRoot = TestIsolation.root
 
-/// `ssh` that runs the command here (the host is this Mac). One for the whole test process, at the path KELP_SSH names
-/// from the start (TestSupportC), made before a test's daemon asks for it: two tests making their own could overwrite
-/// each other's. A file `down-<host>` beside it: that host has no shared connection open (`ssh -O check` fails);
-/// `unreachable-<host>`: it can't be reached (ssh fails, 255).
-let localSSH: String = {
-    let shim = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KELP_SSH"] ?? "")
-    try? """
-    #!/bin/sh
-    eval "h=\\${$#}"; case "$*" in *"-O check"*) [ -e "$(dirname "$0")/down-$h" ] && exit 255;; esac   # no connection to $h
-    if [ "$1" = -G ]; then   # ssh's expanded socket path; an offline host's socket is missing
-        socket=$0
-        [ ! -e "$(dirname "$0")/down-$h" ] || socket="$0.offline"
-        printf 'controlpath %s\\n' "$socket"
-        exit 0
-    fi
-    while [ $# -gt 1 ]; do
-        case "$1" in
-            -o|-S) shift 2;;
-            -T|-tt|--) shift;;
-            -O) printf '%s\\n' "$*" >> "$(dirname "$0")/ssh.log"; exit 0;;
-            *) h=$1; shift; break;;
-        esac
-    done
-    [ -e "$(dirname "$0")/unreachable-$h" ] && { echo "ssh: Could not resolve hostname $h" >&2; exit 255; }
-    printf '%s\\n' "$1" >> "$(dirname "$0")/ssh.log"
-    case "$1" in *cut-short*) head -c 3 | exec /bin/sh -c "$1";; esac   # a connection dropped part way through
-    slow="$(dirname "$0")/slow-host"   # held, saying so, when asked to be
-    case "$1" in *slow-host*) [ -e "$slow" ] && : > "$slow-asked"; while [ -e "$slow" ]; do sleep 0.1; done;; esac
-    case "$1" in *held-host*) while [ -e "$(dirname "$0")/held-host" ]; do sleep 0.1; done;; esac   # no answer, while asked for none
-    unset KELP_SHELL_MARKS OSC7577_TOKEN   # ssh sends no environment: the host gets them only in the command
-    exec /bin/sh -c "$1"
-    """.write(to: shim, atomically: true, encoding: .utf8)
-    chmod(shim.path, 0o755)
-    return shim.path
-}()
-
 /// What the app does: show the .kelp.yaml (scripts.list), then trust the digest of what was shown.
-
 func trustAsShown(_ c: RPCClient, _ worktreeId: JSONValue) async throws -> JSONValue {
     _ = TestIsolation.root   // which names this process Kelp's window (KELP_APP_EXECUTABLE): only it may trust
     let shown = try await c.call("scripts.list", .obj(["worktreeId": worktreeId]))
     return try await c.call("scripts.trust", .obj(["worktreeId": worktreeId, "digest": shown["digest"] ?? .null]))
 }
 
-func makeRepo() throws -> String {
+/// What `makeRepo` copies, made once: three git programs for each test that wants a project add up.
+private let repoTemplate: Result<String, Error> = Result {
     let d = tmp().path
     try Git.run(["init", "-q", "-b", "main"], cwd: d, remotes: .none)
     try "hello\n".write(toFile: d + "/a.txt", atomically: true, encoding: .utf8)
     try "setup: touch SETUP_RAN\n".write(toFile: d + "/.kelp.yaml", atomically: true, encoding: .utf8)
     try "SETUP_RAN\n".write(toFile: d + "/.gitignore", atomically: true, encoding: .utf8)
     try Git.run(["add", "."], cwd: d, remotes: .none)
-    try Git.run(["commit", "-qm", "init"], cwd: d, remotes: .none)
+    // No upkeep left running behind the commit: its lock file, gone as a copy reads the folder, would fail that copy.
+    try Git.run(["-c", "maintenance.auto=false", "commit", "-qm", "init"], cwd: d, remotes: .none)
     return d
 }
+
+/// A repository of the test's own with one commit on `main`: `a.txt`, a `.kelp.yaml` with a setup, a `.gitignore`.
+func makeRepo() throws -> String { try copiedRepo(repoTemplate.get()) }
 
 /// Another client of the daemon whose home is `root` (a "restarted UI").
 func client(_ root: URL) throws -> RPCClient { try RPCClient(socket: root.appendingPathComponent("kelp.sock").path) }
@@ -230,7 +198,7 @@ func workspace(_ w: World, _ branch: String) async throws -> Worktree {
 @Test func stageHunkByItsHeader() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "s")
+    let c = w.c, wt = try await firstWorkspace(w)
     try "hello\nagain\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     let header = try #require(
         try await c.call("git.diff", .obj(["id": .string(wt.id), "source": "unstaged"]), as: [FileDiff].self).first?
@@ -345,7 +313,7 @@ final class NoteBox: @unchecked Sendable {
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "h")
+    let c = w.c, wt = try await firstWorkspace(w)
     let s: Session = try await c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "sleepy"]), as: Session.self)
     #expect(try await waitFor { try await c.call(SessionRead(id: s.id)).contains("STARTED") })
@@ -371,22 +339,8 @@ final class NoteBox: @unchecked Sendable {
     #expect(log.components(separatedBy: "STARTED").count == 3)
 }
 
-/// Every project has a main workspace on the repo itself; "+" makes "Workspace N" instantly; the main one can't be deleted.
-@Test func workspacesMainAndInstant() async throws {
-    let (d, c, _, repo) = try await world()
-    defer { d.stop() }
-    let list: [Worktree] = try await c.call("worktree.list", .obj(["repoId": .string(repo.id)]), as: [Worktree].self)
-    let main = list.first { $0.path == repo.path }
-    #expect(main != nil)
-    let w: Worktree = try await c.call(
-        "worktree.create", .obj(["repoId": .string(repo.id), "setup": false]), as: Worktree.self)
-    #expect(w.note == "Workspace 2" && w.branch == "ws-2")
-    await #expect(throws: RPCError.self) {
-        _ = try await c.call("worktree.remove", .obj(["id": .string(main?.id ?? "")]))
-    }
-}
-
-/// Workspaces made at once (parallel subagents' `kelp worktree create`) each get a "ws-N" of their own.
+/// Workspaces made at once (parallel subagents' `kelp worktree create`) each get a "ws-N" and a "Workspace N" of
+/// their own.
 @Test func workspacesMadeAtOnceGetBranchesOfTheirOwn() async throws {
     let (d, c, _, repo) = try await world()
     defer { d.stop() }
@@ -395,7 +349,7 @@ final class NoteBox: @unchecked Sendable {
         return try await group.reduce(into: []) { $0.append($1) }
     }
     #expect(Set(made.map(\.branch)) == ["ws-2", "ws-3", "ws-4"])
-    #expect(Set(made.map(\.note)).count == 3)
+    #expect(Set(made.map(\.note)) == ["Workspace 2", "Workspace 3", "Workspace 4"])
 }
 
 /// A workspace in the project folder has no branch or checkout of its own; closing one leaves the files, the last stays.

@@ -1139,7 +1139,9 @@
           "info",
           "set",
           "record",
-          "ask"
+          "ask",
+          "login",
+          "signup"
         ],
         "type" : "string"
       },
@@ -3390,6 +3392,117 @@
         },
         "required" : [
           "stats"
+        ],
+        "type" : "object"
+      },
+      "HostFileRead.Result" : {
+        "properties" : {
+          "copy" : {
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "Whether the copy is text an editor can show.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "copy",
+          "text"
+        ],
+        "type" : "object"
+      },
+      "HostListing" : {
+        "description" : "Folders on a server, as the user signed in there sees them.",
+        "properties" : {
+          "folders" : {
+            "description" : "The folder asked for (or the asked file's), then the folders over it when they were asked for.",
+            "items" : {
+              "$ref" : "#/components/schemas/HostListing.Folder"
+            },
+            "type" : "array"
+          },
+          "path" : {
+            "description" : "The path asked for, in full.",
+            "type" : "string"
+          },
+          "user" : {
+            "description" : "Who is signed in.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "folders",
+          "path",
+          "user"
+        ],
+        "type" : "object"
+      },
+      "HostListing.Entry" : {
+        "properties" : {
+          "bytes" : {
+            "type" : "integer"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/HostListing.Entry.Kind"
+          },
+          "mode" : {
+            "description" : "The permission bits (0o644).",
+            "type" : "integer"
+          },
+          "modified" : {
+            "description" : "When it last changed, in seconds since 1970.",
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "owner" : {
+            "type" : "string"
+          },
+          "readable" : {
+            "description" : "Whether the user signed in may open it.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "bytes",
+          "group",
+          "kind",
+          "mode",
+          "modified",
+          "name",
+          "owner",
+          "readable"
+        ],
+        "type" : "object"
+      },
+      "HostListing.Entry.Kind" : {
+        "description" : "What the entry is. A link is what it leads to; one that leads nowhere, a device or a pipe is `other`.",
+        "enum" : [
+          "folder",
+          "file",
+          "other"
+        ],
+        "type" : "string"
+      },
+      "HostListing.Folder" : {
+        "properties" : {
+          "entries" : {
+            "description" : "What is in it, folders first, then by name. nil when `user` may not look inside.",
+            "items" : {
+              "$ref" : "#/components/schemas/HostListing.Entry"
+            },
+            "type" : "array"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "path"
         ],
         "type" : "object"
       },
@@ -12162,6 +12275,139 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Downloads a server's file of any size to `to`, a full path on this Mac the user chose, over the open connection. What is at `to` is replaced only once the whole file is here. `id` names the download for `host.download.cancel`.",
+      "name" : "host.download",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "host",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops the download `id`, which then fails and leaves nothing behind.",
+      "name" : "host.download.cancel",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Copies a server's file to this Mac to show it, over the open connection, and returns where the copy is. Like `files.fetch`, it refuses what isn't a file and what is too big to open. With `tail`, it copies only the file's last bytes, from the start of a line, whatever the file's size: the end of a long log.",
+      "name" : "host.file",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "host",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "tail",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/HostFileRead.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Lists a folder on a server (`host`), over the connection that is already open: Kelp never dials a host by itself. `path` is a full path there or one from the home (\"~\", \"~/logs\"). When it names a file, the file's folder is listed. With `above`, the folders over it are listed as well, up to \"/\", so a tree can open down to it in one trip.",
+      "name" : "host.folders",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "above",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "host",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/HostListing"
         }
       },
       "x-internal" : true

@@ -9,18 +9,17 @@ import Testing
 
 /// An agent starts a child, restarts or hands off under its own account (`profile`), never another of the user's
 /// (`accounts.*`): those are the user's to pick, in Kelp's window or a terminal of theirs.
-@Test func anAgentStartsSessionsUnderItsOwnAccount() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
-    let wt = try await workspace(w, "feat/x")
-    var mine = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    mine.agent = "claude"
-    mine.profile = "work"
-    var kid = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    kid.agent = "claude"
-    kid.parent = mine.id
-    try w.d.sessions.store.save(mine)
-    try w.d.sessions.store.save(kid)
+@Test func anAgentStartsSessionsUnderItsOwnAccount() throws {
+    let r = try RuleRecords(), wt = r.wt
+    defer { r.d.stop() }
+    let mine = try r.session {
+        $0.agent = "claude"
+        $0.profile = "work"
+    }
+    let kid = try r.session {
+        $0.agent = "claude"
+        $0.parent = mine.id
+    }
     let own = Caller.session(mine.id)
     func withEnv(_ env: [String: String]) -> SessionCreate {
         var create = SessionCreate(worktreeId: wt.id, agent: "claude", parent: mine.id)
@@ -28,7 +27,7 @@ import Testing
         return create
     }
     try expectRows(
-        w.d,
+        r.d,
         [
             (own, SessionCreate(worktreeId: wt.id, agent: "claude", parent: mine.id), true, "a child, as it is"),
             (
@@ -54,20 +53,17 @@ import Testing
 /// A session started with `openURLs` has the first local page it prints open by itself, as a plain page tab logged in
 /// as the user (a run's dev server, a notebook's Jupyter): not an agent's to ask for, by any method that starts one.
 /// What it serves, it opens with cookies of its own (`kelp browser open`).
-@Test func anAgentsSessionsOpenNoPageByThemselves() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
-    let wt = try await workspace(w, "feat/x")
-    var mine = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    mine.agent = "claude"
-    var kid = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    kid.agent = "claude"
-    kid.parent = mine.id
-    try w.d.sessions.store.save(mine)
-    try w.d.sessions.store.save(kid)
+@Test func anAgentsSessionsOpenNoPageByThemselves() throws {
+    let r = try RuleRecords(), wt = r.wt
+    defer { r.d.stop() }
+    let mine = try r.session { $0.agent = "claude" }
+    let kid = try r.session {
+        $0.agent = "claude"
+        $0.parent = mine.id
+    }
     let own = Caller.session(mine.id)
     try expectRows(
-        w.d,
+        r.d,
         [
             (
                 own, SessionCreate(worktreeId: wt.id, command: "npm run dev", openURLs: true, parent: mine.id), false,

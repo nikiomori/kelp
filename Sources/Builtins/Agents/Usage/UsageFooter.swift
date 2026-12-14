@@ -63,6 +63,6 @@ extension UsageFooter {
 struct LimitsSample: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        UsageView(app: app, ruled: false).frame(maxWidth: .infinity)
+        UsageView(app: app, inSidebar: false).frame(maxWidth: .infinity)
     }
 }

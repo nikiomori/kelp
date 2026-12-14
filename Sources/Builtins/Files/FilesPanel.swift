@@ -69,7 +69,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
     private lazy var gitWatch = Watched(.git, in: app)
     private var shown = false
     /// Badges that change while the panel is hidden are redrawn when it shows.
-    private lazy var whenShown = WhenShown(view)
+    private(set) lazy var whenShown = WhenShown(view)
     var worktree: Worktree?
     private(set) lazy var extras = FileRowExtras(app: app)   // the rows' sizes and the file card
     var root: String { worktree?.path ?? "/" }
@@ -152,7 +152,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         track(owner: self) {
             app.fileIcons.revision
         } changed: { [weak self] _ in
-            self?.whenShown.run { self?.reloadIcons() }
+            self?.reloadIcons()
         }
     }
 
@@ -207,10 +207,6 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         menu.add(String(localized: "Move to Trash")) { [weak self] in
             self?.trash({ [path] }, undo: String(localized: "Move to Trash"))
         }
-    }
-
-    func reloadIcons() {
-        outline.reloadData(forRowIndexes: IndexSet(0..<outline.numberOfRows), columnIndexes: [0])
     }
 
     private func bind(_ wid: String?) {
@@ -361,7 +357,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         let moved = Set(status.keys.filter { status[$0] != was.0[$0] } + was.0.keys.filter { status[$0] == nil })
             .union(changedFolders.symmetricDifference(was.1))
         guard !moved.isEmpty else { return }
-        guard whenShown.onScreen else { return whenShown.run { [weak self] in self?.reloadIcons() } }
+        guard whenShown.onScreen else { return reloadIcons() }
         let rows = IndexSet((0..<outline.numberOfRows).filter { rowKey($0).map(moved.contains) ?? false })
         outline.reloadData(forRowIndexes: rows, columnIndexes: [0])
     }

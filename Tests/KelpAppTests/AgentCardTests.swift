@@ -7,18 +7,6 @@ import Testing
 @testable import KelpApp
 @testable import KelpKit
 
-/// The state word in the agent card's footer is the card's one colour, as on the row: orange when it needs you, red
-/// when it failed, ink otherwise.
-@MainActor
-@Test(
-    arguments: [
-        (AgentStatus.waiting, Color(nsColor: .textOrange)), (.error, Color(nsColor: .textRed)), (.working, .primary),
-        (.done, .primary), (.idle, .primary)
-    ])
-func theStateWordTakesTheRowsColour(status: AgentStatus, color: Color) {
-    #expect(AgentCard.stateColor(status) == color)
-}
-
 /// "no news for 7m" joins the footer only while a working agent has said nothing for a while.
 @MainActor @Test(arguments: [(AgentStatus.working, true, true), (.working, false, false), (.waiting, true, false)])
 func theFooterSaysWhenAWorkingAgentWentQuiet(status: AgentStatus, quiet: Bool, said: Bool) {

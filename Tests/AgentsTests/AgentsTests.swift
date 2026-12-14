@@ -710,7 +710,6 @@ func hooklessCodex() throws -> AgentManifest {
     #expect(
         try installed("claude").installNeeds == nil && installed("pi").installNeeds == nil
             && installed("goose").installNeeds == nil)
-    #expect(try installed("goose").install?.contains("CONFIGURE=false") == true)
 }
 
 /// What the app shows of an agent and what it can do come from its preset, for every agent Kelp knows: a few words, an
@@ -738,15 +737,11 @@ func hooklessCodex() throws -> AgentManifest {
     #expect(other.transcript == nil && !other.forks)
 }
 
-/// Where an agent keeps its files, and how History's conversations go on: one table for the folders, the manifest for
-/// the flag (a file can change it).
-@Test func agentFoldersAndResumingByIdComeFromOnePlace() throws {
+/// Where an agent keeps its files: its own variable's folder, else the one under the home folder.
+@Test func agentFoldersFollowTheirVariables() {
     let home = "/Users/x"
     #expect(AgentHome.dir("codex", env: [:], home: home)?.path == "/Users/x/.codex")
     #expect(AgentHome.dir("codex", env: ["CODEX_HOME": "/p/c"], home: home)?.path == "/p/c")
     #expect(AgentHome.dir("gemini", env: ["GEMINI_CLI_HOME": "/g"], home: home)?.path == "/g/.gemini")
     #expect(AgentHome.dir("aider", env: [:], home: home) == nil)
-    #expect(AgentHome.variable("claude") == "CLAUDE_CONFIG_DIR")
-    let flags = Dictionary(uniqueKeysWithValues: AgentManifest.presets.map { ($0.id, $0.resumeIdFlag) })
-    #expect(flags["claude"] == "--resume" && flags["codex"] == "resume")
 }

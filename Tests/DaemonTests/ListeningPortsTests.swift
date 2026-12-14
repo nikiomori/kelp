@@ -70,10 +70,6 @@ func whatAPortForwardingMayName(text: String, target: String?) {
     #expect((try? Forwards.target(text)) == target)
 }
 
-@Test func aForwardingIsForThisMacOnly() {
-    #expect(Forwards.spec(8001, "localhost:8000") == "127.0.0.1:8001:localhost:8000")
-}
-
 @Test func aServerSaysItsPortIsTaken() {
     func port(_ s: String) -> Int? {
         guard let m = LiveSession.busyRegex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else {

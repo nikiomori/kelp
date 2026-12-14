@@ -79,19 +79,17 @@ extension AppOfItsOwn {
     }
 
     @Test func artifactsOutOfTheWindowRebuildWhenBack() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        let wid = rig.workspace.id
-        defer { rig.app.latest(ArtifactsEvent.self).byKey[wid] = nil }
+        let bare = BareApp(), wid = bare.workspace.id
+        bare.app.workbench.workspaceId = wid
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 500), styleMask: [.titled], backing: .buffered,
             defer: true)
-        let panel = ArtifactsPanel(app: rig.app)
+        let panel = ArtifactsPanel(app: bare.app)
         window.contentView?.addSubview(panel.view)
         panel.view.removeFromSuperview()   // another panel took its place
         let page = ArtifactItem(
             slug: "p", type: "page", title: "Plan", created: Date().timeIntervalSince1970, target: "/tmp/p.html")
-        rig.app.land(ArtifactsEvent(worktree: wid, items: [page]))
+        bare.app.land(ArtifactsEvent(worktree: wid, items: [page]))
         try await settle()
         #expect(panel.rows.isEmpty)
         window.contentView?.addSubview(panel.view)
@@ -127,6 +125,15 @@ extension AppOfItsOwn {
         rig.show(panel, 300, 500)
         rig.app.land(FilesEvent(worktree: wid, paths: ["a.txt", "b.txt"], ignored: []))
         #expect(try await waitFor { panel.outline.numberOfRows == 2 })
+        /// Measures the project's disk use, which draws every row again when it comes.
+        @MainActor func measure() async throws {
+            let repo = rig.project.id
+            #expect(try await waitFor { !panel.disk.measuring.contains(repo) })   // the foot's own, if it is at it
+            let last = panel.disk.byRepo[repo]?.at
+            panel.disk.measure(repo, app: rig.app, again: true)
+            #expect(try await waitFor { panel.disk.byRepo[repo].map { $0.at != last } ?? false })
+        }
+        try await measure()
         try await steady(panel.outline)
         // A row's git letter: a row is drawn again in the cell it had (cells are used again), so it's read, not compared.
         @MainActor func letter(_ row: Int) -> String {
@@ -141,6 +148,7 @@ extension AppOfItsOwn {
         try await steady(panel.outline)
         panel.view.isHidden = true
         rig.app.land(GitEvent(worktree: wid, changes: [FileChange(path: "b.txt", index: ".", worktree: "M")]))
+        try await measure()
         try await settle()
         #expect(letter(0) == "M" && letter(1).isEmpty)   // hidden: nothing drawn
         panel.view.isHidden = false
@@ -148,26 +156,28 @@ extension AppOfItsOwn {
     }
 
     @Test func activityRedrawsOnlyFiguresThatShowAChange() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        defer { rig.app.latest(ActivityEvent.self).byKey[""] = nil }
+        let bare = BareApp()
         var session = Session(cwd: "/", command: "x", agent: "shell", status: .working)
-        session.worktreeId = rig.workspace.id
-        rig.app.sessions = [session]
-        let vc = ActivityController(app: rig.app)
-        rig.show(vc, 300, 400)
+        session.worktreeId = bare.workspace.id
+        bare.app.sessions = [session]
+        let vc = ActivityController(app: bare.app)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentViewController = vc
+        defer { window.contentViewController = nil }   // the window kept until then
         let table = try #require(tables(in: vc.view).first)
         func measured(_ cpu: Double) -> ActivityEvent {
             ActivityEvent(usage: [.init(session: session.id, cpu: cpu, memory: 1000, processes: 2)])
         }
-        rig.app.land(measured(1.21))
+        bare.app.land(measured(1.21))
         #expect(try await waitFor { table.numberOfRows == 1 })
         try await steady(table)
         let row = cell(table, 0)
-        rig.app.land(measured(1.23))   // still "1.2%"
+        bare.app.land(measured(1.23))   // still "1.2%"
         try await settle()
         #expect(cell(table, 0) === row)
-        rig.app.land(measured(5))
+        bare.app.land(measured(5))
         #expect(try await waitFor { cell(table, 0) !== row })
     }
 }

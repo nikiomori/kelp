@@ -6,7 +6,8 @@ import AppKit
 @MainActor
 extension NSTableView {
     /// Sets the table up as a table of data. `autosave` keeps the column widths someone dragged, a view preference of
-    /// this Mac.
+    /// this Mac. A table whose first column takes the spare room (`.firstColumnOnlyAutoresizingStyle`, set before this,
+    /// in its scroll view) always shows its last one.
     public func dataTable(rowHeight: CGFloat = Metrics.row, autosave: String? = nil) {
         style = .inset
         rowSizeStyle = .custom
@@ -15,6 +16,26 @@ extension NSTableView {
             autosaveName = autosave
             autosaveTableColumns = true
         }
+        guard columnAutoresizingStyle == .firstColumnOnlyAutoresizingStyle else { return }
+        // AppKit gives the first column the room a wider view brings, but never takes back what it doesn't have: the
+        // widths kept from a wider window, or a column dragged wider, pushed the last columns out of sight.
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(fitColumns), name: Self.columnDidResizeNotification, object: self)
+        if let clip = enclosingScrollView?.contentView {
+            center.addObserver(
+                self, selector: #selector(fitColumns), name: NSView.frameDidChangeNotification, object: clip)
+        }
+    }
+
+    /// Gives the first column the room the others leave, down to its least width.
+    @objc private func fitColumns() {
+        // Before the table is laid out there is no room to share. (`sizeToFit` would narrow every column.)
+        guard let width = enclosingScrollView?.contentView.bounds.width, width > 0, let first = tableColumns.first
+        else { return }
+        let margin = rect(ofColumn: 0).minX   // the inset style's, the same at both ends
+        let over = rect(ofColumn: numberOfColumns - 1).maxX + margin - width
+        let fitting = max(first.minWidth, first.width - over)
+        if abs(fitting - first.width) >= 1 { first.width = fitting }
     }
 
     /// Reloads the rows, striped while there are any.

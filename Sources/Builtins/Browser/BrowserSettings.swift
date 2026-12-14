@@ -30,7 +30,7 @@ extension Builtins {
             ],
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [
-                "Memory", "Sleep", "Saved Passwords", "Password", "Login", "Cookies", "Sign Out",
+                "Memory", "Sleep", "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out",
                 "Your login for agents", "--shared"
             ],
             order: 74)
@@ -46,12 +46,9 @@ struct BrowserSettings: View {
     var body: some View {
         let entries = AgentSites.entries(app.settings[SettingKeys.agentSites])
         let profile = app.profile(ofWorkspace: app.workbench.workspaceId)
-        let store = profile.ownBrowser ? profile.browserStore : nil
-        BrowserPasswordSettings(store: store, profileName: profile.ownBrowser ? profile.name : nil) {
-            let current = app.profile(ofWorkspace: app.workbench.workspaceId)
-            return (current.ownBrowser ? current.browserStore : nil) == store
-        }
-        .id(store)   // Don't carry rows, a draft password, or a removal prompt between stores.
+        let store = PasswordBook.store(of: app.workbench.workspaceId, app)
+        BrowserPasswordSettings(app: app, store: store, profileName: profile.ownBrowser ? profile.name : nil)
+            .id(store)   // Don't carry rows between stores.
         TitledSection("Your login for agents") {
             Text("On these sites agents use your login from Kelp’s browser; elsewhere they get a page of their own.")
                 .foregroundStyle(.secondary)

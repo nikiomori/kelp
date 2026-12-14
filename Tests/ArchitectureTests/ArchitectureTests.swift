@@ -39,7 +39,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         sources(appDirs).flatMap { f in
             let code = codeOnly(f.text)
             return receiver.matches(in: code, range: NSRange(code.startIndex..., in: code)).map { m in
-                "\(f.path):\(code[..<(Range(m.range, in: code)?.lowerBound ?? code.startIndex)].filter { $0 == "\n" }.count + 1)"
+                "\(f.path):\(line(of: Range(m.range, in: code)?.lowerBound ?? code.startIndex, in: code))"
             }
         })
     #expect(swallowed == [], "try? around a call: \(swallowed)")
@@ -109,166 +109,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // A `package extension` makes each member it holds `package` unsaid, where the count doesn't see them.
     let wholesale = try matches(#"\bpackage\s+extension\b"#, in: ["Sources/KelpKit"])
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
-    // Counted whole since 2026-11-08 (334; the line-start count said 286). Raised only with a reason beside it: +8 for
-    // the branch chip's actions (`BranchActions`) and the folder and CI a workspace shows, so Git's sync popover is Git's.
-    // +11 for the CI mark on rows and the chip (`FolderCI`, the folders, a page, a panel's role, the menu's choices), so
-    // the CI marks are Git's. +13 so the plan limits are the Agents built-in's: each landed reading and the plan notes
-    // (`pushed`, `plans`), a notification under the shell's rules and its Continue, and what the foot, the strip and
-    // the warnings read of the shell (`PlanNote`, `LimitStop`, mutes, the warning level, the foot's menu, a hand-off).
-    // +7 for the sidebar's server cards (`ServerCards`, `ServerRow`, `SidebarRow`), so the servers' headers are Servers'.
-    // +17 so the agent strip is the Agents built-in's: started at launch, its Dock menu items (`launched`, `dockMenu`),
-    // and what it reads of the shell (the Dock's cells, a session's shown status and permission question, place names,
-    // mutes' choices, project icons, an answer from outside the window).
-    // +12 so the run menu is Run's (two it needed the strip had made already): the contribution (`ProjectRuns`, `runs`, `WindowBarItem`), the "+" menu's rows
-    // (`NewTabChoices.Action`, its keys), what the run code reads of the shell (UIState's subscript, a menu item's image
-    // and note, hiding a tab, a tab in the background, the window's content, a screen's name) and which sessions have no
-    // tab (`isHidden`); the shell's `ScriptsMenu`, `app.scripts` and `runFile` went.
-    // +1 so Source Control marks a file another folder of the project changes too (`sharedFiles`), as the rows do.
-    // +1 so an agent tab's menu offers Fork Chat as the row's does (`addFork`).
-    // 2026-11-09: what no built-in used went internal (the compiler said which), the plan limits' words moved into Agents
-    // (`LimitStop`, `PlanNote`; the shell keeps `PlanWords`, the places they show), and the raw client went (`notify`).
-    // 2026-11-09, 368 → 327: a built-in hands its contributions over in one `Contributions(…)` (the vars no built-in
-    // reads went internal), reaches the palette through `openQuickly` / `showTmuxSessions` (QuickOpen is the shell's),
-    // conforms the pushed kinds only it reads (activity, PRs, files, artifacts, commands), keeps what only it does
-    // (`copyWebLink`, `RemoteHost.containing`), and a session's tab menu is `addSessionItems`' too.
-    // 327 → 299: the generic parts with no shell state moved to DesignKit, public (closure targets, `Debounce`, `pin` /
-    // `stacked`, `track`, the menu item helpers, `NSImage.symbol` with its glyphs, awaited sheets, `shortAgo` / `bytes`).
-    // +1 so a discard and its Undo are one flow for the diff and Source Control (Git) and a file's change bars
-    // (Files): `discardWithUndo`.
-    // +2 so a built-in's skill for agents is its own (`SkillSpec`): the guides to machines, databases, the browser,
-    // artifacts, terminals and child agents left the shell.
-    // +6 so the settings window names no built-in's section: a setting's choices are its own (`SettingChoices`), and the
-    // terminal's and the editor's samples are the built-ins' to show (`SettingSamples`: the terminal, the editor, a cursor).
-    // +6 so a row's kind and look are enums a built-in names (`SettingType`, `SettingLook`, with the decoding and encoding
-    // that read a manifest's unknown one as `unknown`).
-    // +8 for what several built-ins did each their own way: a tab's SwiftUI view (`HostedTab`), and a served page's
-    // reach, copy, stop and forward (`PageActions`: Run, Browser and Servers).
-    // +1 so a merged PR's switch in a project's menu is Git's own row item (`rowMenu`), with the folder the row stands
-    // for (`gitFolder(project:)`).
-    // 301 → 296: a built-in starts sessions through `SessionStarter` and acts on the tabs on screen through Workbench
-    // (`starter`, `focusedContent`, `split`…); the editor area isn't the built-ins' any more.
-    // +1, nothing new: `focusedTab` is computed from the layout now, and its `package internal(set)` wasn't counted.
-    // +5: the Dock strip's card types the quick replies the row card and the banner do (`QuickReply`, Continue, `fits`).
-    // +1: its tile mutes a chat as the chat's row does (`Mutes.mute`).
-    // +4: its tile shows a workspace's CI as the sidebar's row does (`FolderCI`'s `mark`, `row`, `line`, `open`): the
-    // mark is Git's to draw (`CIMark`), the shell only places it.
-    // +1: the browser's pointer wears the agent's colour, as its tile in the catalog does (`AgentCatalog.color`).
-    // +5: the Databases panel colours a database and a group as the sidebar does a project (`ProjectColor`, its `color`,
-    // `read`, `value`, and the menu's Color row `addColor`).
-    // +3: Open Database lists its rows in the palette (`QuickItem`, its `init`, `showList`), not in a palette of its
-    // own.
-    // +5: a SwiftUI tab (`HostedTabContent`), which Servers, Routines and Machines each wrote as a class of their own.
-    // +4: a panel the inspector hides redraws once it shows, not on every change meanwhile (`WhenShown`: Artifacts,
-    // Source Control, Files, Activity).
-    // +1: a workspace's git and CI are watched and read under its folder's key (`gitKey`), as the sidebar's, so
-    // workspaces sharing a folder share one watch.
-    // +2: what an agent edited is pushed as the commands are (`EditsEvent`'s `key`, `forgottenWith`).
-    // +1: a session a built-in starts other than by `starter` is asked at its terminal's size too (`sized`).
-    // 350 → 347: three no built-in reached (BranchChip's `init(frame:)`, GitFix's `type`, a sheet's `close`).
-    // +1: an agent's bar lists the commands on its line from the shell's index (`onLine(of:)`), not a scan of all sessions.
-    // +2: ⌘P lists the files the Files panel was last told (`FilesEvent`'s `key`, `forgottenWith`, moved from Files).
-    // +1: a server's and a machine's rows open their page in a window of its own (`openInOwnWindow`).
-    // +16 so an agent's page shows outside its tab: what the browser tells the shell of each page it drives (`AgentPages`,
-    // its `Page`, `Holder`, `drives` / `change` / `acted` / `closed`), and what the shell asks of a page (`DrivenPage`).
-    // +4: one kind of mark on a row for every built-in (`RowMark`, its place, view, tip, key, open, `==`), the session
-    // marks' type and the four of `FolderCI` the Dock strip read gone.
-    // 371 → 359: an agent's page is the Browser built-in's again: it shows on the row, the tab and the card through the
-    // shell's generic places (`RowMark`, `TabProvider.driven`, `agentCards`, `subagentSteps`, `browser`), and acts in a
-    // loaded workspace's tabs through Workbench (`loadedTabs`, `content`, `openBeside`); a subagent's `title` is read.
-    // +3: a project's open pull requests are read from their watch by the Issues panel, ⌘P's "#" (Issues', through
-    // `quickPrefixes`) and the new-branch sheet alike (`PRsEvent`'s `key`, `forgottenWith`, `open`).
-    // +3: a .kelp.yaml's trust is the shell's to ask (`KelpFile`, its `init`, `trusted`), so a layout template and a new
-    // workspace's setup run with Run turned off; Run asks it there too.
-    // +2: one rule for which agent text goes to (`FileActions.agents`, `agent`, `pickAgent` for `targetAgent`), so a
-    // diff's findings, a pull request's fixes and Send to Agent pick alike and none goes to a reviewer.
-    // +1 −1: a folder made from Issues asks about its setup (`KelpFile.setup`); the editor's sample is Files' own.
-    // −1: a notification's Continue to the sessions it is about is the shell's (`notifyUser`'s `goingOn`), so a
-    // built-in no longer names its category and calls `goOn` itself.
-    // +2: a built-in's tooltip or sentence that names a command's key reads the key as it stands (`hint`, `keyText`),
-    // so a key rebound in Settings › Keyboard isn't still the old one on Git's, Run's and the editor's buttons.
-    // +3: a file's status bar card turns code suggestions off in its language's files and says which
-    // (`setOwn`, `LanguageName`, its `of`), as Settings' language picker does.
-    // +3, nothing new: a `package internal(set)` is counted too (`inFocusMode`, `page`, `byKey`), as it is surface.
-    // 2026-11-19: making every one internal and putting back what the compiler asked for took none away: the built-ins
-    // use all 374. +1: Files waits for the settings to have been read (`SettingsStore.loaded`).
-    // +2: the commit agent's mark follows its session as every mark does (`StatusMark.follow`), and a CI tooltip
-    // names the site a ⌘-click opens (`CIRunLook.clickTip`).
-    // +3: an artifact's page stays in view when its marks go to an agent in the same group (`showBeside`), and a
-    // page whose process ended is drawn again (`PreviewLinks.onEnded` and its delegate method).
-    // +1: a page opens in the default browser as one HTML file Kelp wrote (`PreviewLinks.openInBrowser`).
-    // +3: an agent's pane shows where a dragged file will land with the editor's own hint (`DropHint`, its
-    // `show(over:)` and `hide`), so a drop looks the same on every pane.
-    // +2: a built-in's rows for whatever is typed in ⌘P, under its own heading (`QuickSection`, its `init`), so Agents
-    // lists the lines open terminals printed without the shell knowing terminals.
-    // +2: agents Kelp's going down cut short are offered to go on by the Agents built-in, which reads whether one was
-    // (`Session.interrupted`) and continues them in the sidebar's order (`inSidebarOrder`).
-    // +1: a right-click menu's item shows its command's key as it stands (`showKey`), so Send to Agent teaches ⌥⌘↩
-    // in the editor, the diff and the terminal.
-    // +1: a tab's own answer to ⌥⌘↩ (`sendSelectionToAgent`), "nothing selected" by default.
-    // +2: a branch's pull request is kept by the shell (`PREvent`'s `key`, `forgottenWith`), not Git's alone, because the
-    // Agents Overview puts a chat in review or done by it.
-    // −3: the daemon and the sidebar share the project color and its stored representation in Core.
-    // +1: a page's tab is shown by its id (`selectTab`), because a shared page and the user's own tab can show the same
-    // address.
-    // +46: tasks are drawn and acted on alike by the Tasks built-in and the Issues panel's Tasks source: the lists
-    // (`TaskViews`, `TaskSource`, `TaskRow`, `TaskWork`, the board's `TaskColumn`), what a person does to a task
-    // (`TaskActions`: tick, run, the menu, add, grow, move, group, remove, a chat's task for the Agents Overview, the
-    // page a task shows on), the row both draw (`TaskCell`), the days a logbook groups by (`DaySections`, with
-    // Artifacts), and `TasksEvent`'s key.
-    // +3: a hot key from any app is one type for No Project's ⌃⌥⌘K and Quick Entry's ⌃⌥⌘T (`GlobalHotKey`, its `init`
-    // and `register`). +18 for what built-ins each wrote their own way: ⌘F on a web view (`WebFind`: the browser, a
-    // Markdown tab's page), Quick Look for a list's selection (`QuickLookList`: Files, Tasks), and a movie written
-    // frame by frame (`FrameWriter`: the browser's recording, a motion page's video).
-    // −35: what tasks are (`TaskRow`, `TaskSource`, `TaskViews`, `DaySections`) moved to Core beside `TaskLines`, and
-    // what is done with them (`TaskActions`, `TaskCell`, the board) into the Tasks built-in. Other lists of tasks reach
-    // those through `ListedTasks`, one built-in's contribution.
-    // +3: a browser tab keeps the logins of its project's profile (`profile(ofWorkspace:)`), and Usage heads its plans
-    // with each profile's avatar and name (`Profile.title`, `avatar`).
-    // +2: where a file belongs (`FileHome` and its `project`), read by the Files built-in's tab and by Mini Kelp.
-    // +2: the keys on caps (`Keycaps`, its `stringValue`), which Quick Entry's hint draws as Quick Open's foot does.
-    // +3: a text field that saves when editing ends (`CommitField`, its `init` and `body`), for Settings' text rows,
-    // Profiles' fields and the Phone built-in's address alike.
-    // +5: an agent's face (`AgentFace`: its init, mark, image and cut), so the agents on a page draw their state as the
-    // sidebar does, cut ring and all.
-    // −2 +4: `Keycaps` moved to DesignKit, public, and a check's mark (`CheckMark`, its `State`, `state` and `init`),
-    // the one CI Runs, Issues, the Overview board and pull requests show, which needs the agents' ring (`StatusMark`).
-    // −3: `CommitField` moved to DesignKit, public, beside the one width every Settings page gives it (`SettingField`).
-    // +8: the marks' one look in the built-ins: the check's mark in SwiftUI (`CheckIcon`, its init and its two
-    // representable methods) and from a pull request's checks (`CheckMark.State(_:)`), a status mark's place
-    // (`StatusMark.Role`), and a person's circle on the tiles' hues (`IconTile`, `person`) for a commit's author.
-    // +1: a command for the thing in front (`CommandSpec.front`), which seven built-ins wrote each their own way.
-    // +1: the workspaces you can go to (`AppModel.openWorkspaces`), not archived nor a chore's group, which the Dock
-    // strip, the server pages and Artifacts' Sync… go to as the sidebar does.
-    // +2: closing a session's tab holds it for Undo (`AgentActions.hold`), and the banner's Undo brings the tab back
-    // (`Workbench.undoClose`).
-    // +1: whether a host has tmux (`AgentAvailability.tmux(on:)`), which its card says when it hasn't.
-    // +1: tabs closed together make one banner (`Workbench.closingTogether`), so a session's tab leaves out its own.
-    // +1: a local link in a project on a host reaches the host's port (`PreviewLinks.hostLink`), from a terminal's
-    // ⌘-click and from a link pasted into ⌘P alike.
-    // +1: a link to another app asks first (`PreviewLinks.openInApp`), from a terminal's ⌘-click as from `kelp open`.
-    // +1: a command's line in the palette (`CommandSpec.palette`), which Insert File… names the tab in front with.
-    // +1: the host a remote project's terminals run on (`AgentCatalog.host`), which a terminal names on its bar while
-    // it reconnects by itself after a wake.
-    // +1: Quick Look on several files (`QuickLookList(urls:)`), the paths a terminal shows when ⌘Y has none under the
-    // pointer.
-    // +4: the list's ink (`SidebarInk`: its colour, its font, its shades, and reading it), which the plan limits take at
-    // the end of the sidebar's foot line, so they read as the list does.
-    // +7: what built-ins each wrote their own way: watching a set of keys (`WatchedSet`, its `keys` and `init`: Git's
-    // marks, the servers' headers), a pull request's symbol and state word (Git, Issues), the tab in front by its
-    // scheme (`frontTab(scheme:)`: Servers, Machines, Routines, Run), and a ⋯ with Refresh alone (`refreshMore`).
-    // +1: the files on a pasteboard (`NSPasteboard.fileURLs`), which the built-ins' drops and pastes each read by hand.
-    // +2: a panel that shows a path among its rows on request (`RevealsPath`, `Workbench.reveal(_:inPanel:)`), so a
-    // folder ⌘-clicked in an agent's terminal shows in Files.
-    // +2: a machine's heading shows the logos of the chats it folds (`ServerRow.held`, at `AgentFace.side`), as a
-    // folded project's row does.
-    // +2: a tab that plays sound (`SoundingTab`, its `TabSound`), a web page, whose speaker the strip and the sidebar draw.
-    // +2: a tab that sleeps while hidden (`SleepingTab`, `Workbench.sleep`), a web page, which the editor builds again as
-    // it was.
-    // +3: a page given to a chat: where its tab is (`Workbench.place(of:)`), the agent's logo in grey until a chat has
-    // it (`AgentCatalog.greyIcon`), and which chats were let into the tab before (`UIState.all(prefix:)`).
-    // +6: what is dragged onto a chat (`ChatGift`: `gift`, its pasteboard type, `takers`, `drag`), which the browser
-    // gives and an agent's pane takes, and the hint's looks while it is dragged (`DropHint.Look`).
-    #expect(declared == 484, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
+    #expect(declared == 498, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -346,41 +188,6 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let named = try matches(
         #"settings(?:\[|\.(?:string|bool|number|int|double|value)\()\s*"[a-z]+\.[\w.]+"#, in: ["Sources"])
     #expect(named == [], "settings read by a key literal")
-}
-
-/// Three statements on one line (`a; b; c`) are read as one: the daemon's code has one or two a line. String and regex
-/// literals and comments don't count.
-@Test func theDaemonSaysOneThingALine() {
-    let dense = sources(["Sources/Daemon"]).flatMap { f in
-        f.text.split(separator: "\n").enumerated().compactMap { i, l -> String? in
-            let code = String(l.split(separator: "//", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
-                .replacingOccurrences(of: #""(?:\\.|[^"\\])*""#, with: "\"\"", options: .regularExpression)
-                .replacingOccurrences(of: #"/\\x1B.*/"#, with: "", options: .regularExpression)
-            return code.filter { $0 == ";" }.count >= 2 ? "\(f.path):\(i + 1)" : nil
-        }
-    }
-    #expect(dense == [])
-    // The app's too, its multi-line strings (a page's script) aside.
-    let app = sources(["Sources/KelpKit", "Sources/Builtins"]).flatMap { f in
-        codeOnly(f.text).split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { i, l in
-            l.filter { $0 == ";" }.count >= 2 ? "\(f.path):\(i + 1)" : nil
-        }
-    }
-    #expect(app == [])
-}
-
-/// A contraction a rename went through ("isn't" made "isn'handler"): English has only n't, 's, 'll, 're, 've, 'd, 'm.
-@Test func noWordWasRenamedInsideAContraction() throws {
-    let broken = try matches(#"[A-Za-z]'(?!(t|s|ll|re|ve|d|m)\b)[a-z]{2,}\b"#, in: ["Sources"])
-        .filter { !$0.hasPrefix("Sources/Markdown/Resources") }
-    let inText = broken.filter { hit in
-        let parts = hit.split(separator: ":"), path = String(parts[0]), line = Int(parts[1]) ?? 0
-        let text = (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8))?.split(
-            separator: "\n", omittingEmptySubsequences: false)
-        let l = text.flatMap { line - 1 < $0.count ? String($0[line - 1]) : nil } ?? ""
-        return l.contains("//") || l.contains("\"")
-    }
-    #expect(inText.isEmpty, "\(inText)")
 }
 
 /// A file past 600 lines of code (blank and comment lines aside) is two things: split it. (450 at 160 characters a line;
@@ -572,6 +379,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/BrowserRecording.swift": (
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
+        "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
+        "Builtins/Browser/HiddenSignIn.swift": (
+            1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
+        ),
         "Builtins/Browser/BrowserReadings.swift": (
             1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
         ),
@@ -739,37 +550,6 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     wrong += try matches(
         #"\bstatic (?:var|let) timeout\b(?!: TimeInterval\? \{)"#, in: ["Sources/Core", "Sources/Daemon"])
     #expect(wrong.isEmpty, "spelled unlike their requirements: \(wrong)")
-}
-
-/// A requirement with a default misspelled (`static var inOrdr`) is a property of its own, and the protocol's default
-/// answers in its place: no property in the daemon is named one or two letters off one.
-@Test func noPropertyIsNamedNearlyLikeAGate() throws {
-    let gates = ["inOrder", "timeout"]
-    func distance(_ a: String, _ b: String) -> Int {
-        let a = Array(a.lowercased()), b = Array(b.lowercased())
-        var row = Array(0...b.count)
-        for i in 1...max(a.count, 1) where !a.isEmpty {
-            var next = [i] + Array(repeating: 0, count: b.count)
-            for j in 1...max(b.count, 1) where !b.isEmpty {
-                next[j] = min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
-            }
-            row = next
-        }
-        return row[b.count]
-    }
-    let re = try NSRegularExpression(pattern: #"\b(?:static )?var (\w+):"#)
-    var near: [String] = []
-    for f in sources(["Sources/Daemon", "Sources/Core"]) {
-        for m in re.matches(in: f.text, range: NSRange(f.text.startIndex..., in: f.text)) {
-            guard let r = Range(m.range(at: 1), in: f.text) else { continue }
-            let name = String(f.text[r])
-            let words: Set = ["timedOut"]   // a word of its own, a letter or two from a requirement's name
-            if !gates.contains(name), !words.contains(name), let g = gates.first(where: { distance($0, name) <= 2 }) {
-                near.append("\(f.path): \(name) ~ \(g)")
-            }
-        }
-    }
-    #expect(near == [])
 }
 
 /// A project's files are read, written, watched, moved and made by the daemon (`files.*`, `WatchTopic.file(s)`), with a

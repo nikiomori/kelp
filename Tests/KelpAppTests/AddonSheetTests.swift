@@ -19,9 +19,8 @@ import Testing
 
     /// The sheet says what it read under the field, takes a name and what the server signs in with, and stays its
     /// width; with KELP_SHOT it writes its picture there, for a look by eye.
-    @Test func theSheetShowsWhatItRead() async throws {
-        let rig = try await AppRig(files: [:])
-        defer { rig.done() }
+    @Test func theSheetShowsWhatItRead() throws {
+        let rig = BareApp()
         let found = [
             Addon(
                 kind: .server, name: "node_repl", source: .yours, origin: "~/.codex/config.toml", agents: ["codex"],

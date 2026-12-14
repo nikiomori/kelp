@@ -181,7 +181,7 @@ final class CardModel {
         case .project(let id):
             guard let project = app.repo(id) else { return nil }
             title = app.projectName(project.id) ?? project.name
-            subtitle = app.projectPlace(project)
+            subtitle = app.projectPlaceAndBranch(project)
             // Every screen's chats, screen by screen, each screen's under its name.
             let screens = app.workspaces(of: project)
             agents = screens.flatMap { app.liveChats(in: $0.id) }

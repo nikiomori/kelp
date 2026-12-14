@@ -72,37 +72,27 @@ import Testing
     #expect(lines[2].hasPrefix("Memory ") && lines[2].hasSuffix(" · 25%"), "\(lines[2])")
 }
 
-/// Under a connected server's name its heading shows its CPU, memory and disk as an icon each (named for VoiceOver)
-/// and a share, in the list's faint ink, a share and its icon orange from 90, and leaves out what it hasn't read.
+/// A machine's bars stand for its CPU, memory and disk in that order, one it hasn't read empty in its place, each as
+/// tall as its share and orange from 90 %.
 @MainActor
 @Test(
     arguments: [
-        (12, 51, 67, "CPU 12%  Memory 51%  Disk 67%", [false, false, false]),
-        (95, 51, 95, "CPU 95%  Memory 51%  Disk 95%", [true, false, true]),
-        (nil, 51, 67, "Memory 51%  Disk 67%", [false, false]),
-        (nil, nil, 67, "Disk 67%", [false])
-    ] as [(Double?, Int?, Int?, String, [Bool])])
-func aServersLoadIsItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?, said: String, orange: [Bool]) {
+        (12, 51, 67, [0.12, 0.51, 0.67], [false, false, false]),
+        (95, 51, 90, [0.95, 0.51, 0.9], [true, false, true]),
+        (nil, 51, 67, [nil, 0.51, 0.67], [false, false, false]),
+        (nil, nil, nil, [nil, nil, nil], [false, false, false])
+    ] as [(Double?, Int?, Int?, [Double?], [Bool])])
+func aMachinesBarsAreItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?, shares: [Double?], orange: [Bool]) {
     var stats = HostStats(host: "box", connected: true)
     stats.cpu = cpu
     (stats.memory, stats.memoryTotal) = (memory, memory.map { _ in 100 })
     (stats.disk, stats.diskTotal) = (disk, disk.map { _ in 100 })
-    let faint = NSColor.white.withAlphaComponent(0.32)
-    let load = ServerHeader.load(stats, font: .monospacedSystemFont(ofSize: 12, weight: .regular), color: faint)
-    #expect(ServerHeader.spoken(load) == said)
-    // Each icon and its share in one colour: orange together, or neither.
-    var icons: [Bool] = [], shares: [Bool] = []
-    load.enumerateAttribute(.attachment, in: NSRange(location: 0, length: load.length)) { icon, range, _ in
-        let orange =
-            load.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor == .textOrange
-        if icon != nil {
-            icons.append(orange)
-        } else if load.attributedSubstring(from: range).string.contains("%") {
-            shares.append(orange)
-        }
+    #expect(ServerHeader.shares(stats) == shares)
+    #expect(shares.map { $0.map { LoadBars.color($0, ink: .white) == .textOrange } ?? false } == orange)
+    let bar = NSRect(x: 0, y: 0, width: 3, height: 12)
+    for (share, tall) in [(0, 1), (0.05, 1), (0.5, 6), (1, 12), (1.2, 12)] as [(Double, CGFloat)] {
+        #expect(LoadBars.fill(share, in: bar) == NSRect(x: 0, y: 0, width: 3, height: tall), "\(share)")
     }
-    #expect(icons == orange)
-    #expect(shares == orange)
 }
 
 /// The processes' table sorts by the column its header names, the other way on a second click, and rows that are
@@ -149,6 +139,30 @@ func aServersLoadIsItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?, s
     #expect(!outline.isExpandable(outline.item(atRow: 0)))
     rows.show([ServerProcesses.Line(id: "nginx", members: [process(1), process(2)])])
     #expect(outline.isExpandable(outline.item(atRow: 0)))
+}
+
+/// The processes' table at the least width the page gives it shows every column whole, the last one too.
+@MainActor @Test func aServersProcessesFitTheirLeastWidth() throws {
+    let key = "NSTableView Columns v3 ServerProcesses", kept = UserDefaults.standard.object(forKey: key)
+    UserDefaults.standard.removeObject(forKey: key)
+    defer { UserDefaults.standard.set(kept, forKey: key) }
+    let table = ProcessTable(
+        app: AppModel(builtins: []), lines: [], order: .constant(.init(by: .cpu, ascending: false)))
+    let rows = table.makeCoordinator(), scroll = table.make(rows)
+    scroll.frame = NSRect(x: 0, y: 0, width: ProcessTable.least, height: 300)
+    scroll.layoutSubtreeIfNeeded()
+    let last = rows.outline.rect(ofColumn: rows.outline.numberOfColumns - 1)
+    #expect(last.maxX <= scroll.contentView.bounds.width, "\(last.maxX) of \(ProcessTable.least)")
+}
+
+/// What a disk has left, in the total's unit, and nothing until both numbers are read.
+@Test(
+    arguments: [(nil, 100, nil), (3 << 30, nil, nil), (3 << 30, 4 << 30, "1.00 GB"), (5 << 30, 4 << 30, "0.00 GB")]
+        as [(Int?, Int?, String?)])
+func aServerSaysWhatItsDiskHasLeft(used: Int?, total: Int?, said: String?) {
+    var stats = HostStats(host: "box", connected: true)
+    (stats.disk, stats.diskTotal) = (used, total)
+    #expect(ServerReading.free(stats) == said)
 }
 
 @Test func aServersMembershipUsesEachMarkerOnceAndKeepsTheModelOrder() throws {
@@ -203,19 +217,6 @@ func aHostWithoutTmuxSaysSoOnItsCard(found: [String]?, line: String?) {
     let app = AppModel(builtins: [])
     if let found { app.availability.heard("box", found) }
     #expect(tmuxLine(app, "box") == line)
-}
-
-extension ServerHeader {
-    /// The readings as words: each icon by its name, then its share ("CPU 12%  Disk 93%").
-    static func spoken(_ load: NSAttributedString) -> String {
-        var words = ""
-        load.enumerateAttribute(.attachment, in: NSRange(location: 0, length: load.length)) { icon, range, _ in
-            words +=
-                (icon as? NSTextAttachment).map { ($0.image?.accessibilityDescription ?? "?") + " " }
-                ?? load.attributedSubstring(from: range).string.replacingOccurrences(of: "\u{2009}", with: "")
-        }
-        return words
-    }
 }
 
 /// This Mac reads itself: memory and the startup disk at once, each within its total, and the CPU share from the second

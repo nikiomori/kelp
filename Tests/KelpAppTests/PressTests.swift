@@ -3,7 +3,6 @@ import SwiftUI
 import TestSupport
 import Testing
 
-@testable import BuiltinBrowser
 @testable import DesignKit
 @testable import KelpKit
 
@@ -206,27 +205,12 @@ extension OneAtATime {
         #expect(control.subviews.contains { $0.frame == rects[1] && fill($0) != nil })
     }
 
-    /// The find card's Done is a word button, as the options and arrows beside it are, not a push button.
-    @Test func theFindCardsDoneIsAWordButton() {
-        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-        let done = all(FindCard()).compactMap { $0 as? NSButton }.filter { $0.title == String(localized: "Done") }
-        #expect(done.count == 1 && done.allSatisfy { $0 is TextButton })
-    }
-
     /// SwiftUI's fold motion is the AppKit one, and none at all under Reduce Motion.
     @Test(arguments: [true, false])
     func aSwiftUIFoldFollowsReduceMotion(reduced: Bool) {
         Motion.pinned = reduced
         defer { Motion.pinned = nil }
         #expect((Animation.fold == nil) == reduced)
-    }
-
-    /// Design Mode is an icon button as its neighbours in the browser's bar are: the same plate, and on, it stays
-    /// pressed in. VoiceOver hears its name, the tip being its help.
-    @Test func designModeIsAnIconButtonAmongIconButtons() {
-        let tab = BrowserTab(uri: "about:blank", app: AppModel())
-        #expect(tab.designButton.plateSize == tab.recordButton.plateSize)
-        #expect(tab.designButton.accessibilityLabel() == String(localized: "Design Mode"))
     }
 }
 

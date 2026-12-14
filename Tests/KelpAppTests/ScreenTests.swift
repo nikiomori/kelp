@@ -86,8 +86,8 @@ extension OneAtATime {
             #expect(r[0].contains("Atlas"))
             #expect(r[1].contains("feat/login") && r[2].contains("Fix login bug"))   // the agent sits right under its workspace
             #expect(r.flatMap { $0 }.contains("Billing rewrite"))   // a note is the workspace's name
-            #expect(r.flatMap { $0 }.contains("feat/billing"))   // and its branch stands beside it, not twice when they're one
-            #expect(r[1].filter { $0 == "feat/login" }.count == 1)
+            // Its branch doesn't stand beside it: the hover card and the title bar name it.
+            #expect(!r.flatMap { $0 }.contains { $0.contains("feat/billing") })
         }
     }
 

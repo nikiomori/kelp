@@ -253,6 +253,9 @@ final class InspectorController: NSViewController {
             pin(countBadge, on: button)
             counts.append(countBadge)
             selector.addArrangedSubview(button)
+            // The last icon of a row, and every icon of a column, has the window's edge beside it, not another icon.
+            countBadge.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -Metrics.iconGap)
+                .isActive = true
             return button
         }
         selector.addArrangedSubview(more)

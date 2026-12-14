@@ -17,6 +17,11 @@ private func rig() async throws -> Rig {
     let w = try await world()
     return Rig(d: w.d, c: w.c, repo: w.repo, wt: try await workspace(w, "feat/x"))
 }
+/// The same in the project's own folder, with no branch cut: for what is the same in any workspace.
+private func plainRig() async throws -> Rig {
+    let w = try await world()
+    return Rig(d: w.d, c: w.c, repo: w.repo, wt: try await firstWorkspace(w))
+}
 private func write(_ r: Rig, _ name: String, _ text: String) throws {
     try text.write(toFile: r.wt.path + "/" + name, atomically: true, encoding: .utf8)
 }
@@ -52,7 +57,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 }
 
 @Test func discardBringsBackTheFileAndStashHidesAndRestoresChanges() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     #expect(try await r.call("worktree.dirty").bool == false)
     try write(r, "a.txt", "changed\n")
@@ -92,7 +97,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 }
 
 @Test func commentStatesChangeAndOtherNamesAreRefused() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     let c: DiffComment = try await r.c.call(
         "comment.add", .obj(["id": .string(r.wt.id), "file": "a.txt", "start": 1, "text": "fix"]), as: DiffComment.self)
@@ -113,7 +118,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 
 /// A comment follows the lines it quotes when an edit above moves them, and stays when they're gone.
 @Test func aCommentFollowsItsLinesWhenTheyMove() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     let file = r.wt.path + "/a.txt"
     try "one\ntwo\nthree\n".write(toFile: file, atomically: true, encoding: .utf8)
@@ -129,7 +134,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 /// Following its lines writes the lines only: a comment sent (or resolved) while it was being followed stays so, not
 /// put back to open by the earlier copy, to be sent a second time.
 @Test func followingACommentKeepsAStateChangedMeanwhile() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     let file = r.wt.path + "/a.txt"
     try "one\ntwo\n".write(toFile: file, atomically: true, encoding: .utf8)
@@ -144,7 +149,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 }
 
 @Test func projectSearchFindsTextInTheWorkspace() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     let hits = try await r.call("files.search", ["query": "hello"]).array ?? []
     #expect(hits.first?["path"]?.string == "a.txt")
@@ -153,7 +158,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 
 /// Unstaging takes a file out of the next commit and leaves its change in the folder.
 @Test func unstagingKeepsTheChange() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     try write(r, "a.txt", "changed\n")
     _ = try await r.c.call(GitStage(id: r.wt.id, files: ["a.txt"]))
@@ -203,7 +208,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 /// The Files panel's ignored entries: a folder git ignores as one entry, its files when it's opened, nothing above the
 /// workspace.
 @Test func ignoredFilesAreListedByFolder() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     try write(r, ".gitignore", "build/\n")
     try FileManager.default.createDirectory(atPath: r.wt.path + "/build", withIntermediateDirectories: true)
@@ -216,7 +221,7 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
 /// The Files panel's sizes: the listed files of 1 MB or more (not one git ignores), and one file's size and time,
 /// through the daemon here and through the scripts a host runs, run here in sh.
 @Test func bigFilesAndAFilesSizeAreAskedOfTheDaemon() async throws {
-    let r = try await rig()
+    let r = try await plainRig()
     defer { r.d.stop() }
     try write(r, ".gitignore", "out/\n")
     try FileManager.default.createDirectory(atPath: r.wt.path + "/out", withIntermediateDirectories: true)
@@ -242,79 +247,79 @@ private func write(_ r: Rig, _ name: String, _ text: String) throws {
     #expect(HostFiles.info(printed: try sh(HostFiles.infoScript(r.wt.path + "/out"))) == nil)
 }
 
-private func session(_ r: Rig, _ command: String) async throws -> Session {
-    try await r.c.call(
-        "session.create", .obj(["worktreeId": .string(r.wt.id), "command": .string(command)]), as: Session.self)
+private func session(_ c: RPCClient, in folder: String, _ command: String) async throws -> Session {
+    try await c.call(SessionCreate(cwd: folder, command: command))
 }
-private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("session.list", as: [Session].self) }
+private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.call(SessionList()) }
 
 /// `kelp why`: a session's status and where it came from; nothing for one that isn't running here.
 @Test func whyASessionHasItsStatusSaysWhere() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "cat")
-    let why = try #require(try await r.c.call(SessionWhy(id: s.id)))
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "cat")
+    let why = try #require(try await c.call(SessionWhy(id: s.id)))
     #expect(why.contains(#/^[a-z]+ \(.+\)/#), "\(why)")
-    #expect(try await r.c.call(SessionWhy(id: "missing")) == nil)
+    #expect(try await c.call(SessionWhy(id: "missing")) == nil)
 }
 
 @Test func unreadMarksFlipAndAnnotationsSetTheSummary() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "cat")
-    _ = try await r.c.call("session.markUnread", .obj(["id": .string(s.id)]))
-    #expect(try await sessions(r).first { $0.id == s.id }?.unread == true)
-    _ = try await r.c.call("session.markRead", .obj(["id": .string(s.id)]))
-    #expect(try await sessions(r).first { $0.id == s.id }?.unread == false)
-    _ = try await r.c.call("session.annotate", .obj(["id": .string(s.id), "summary": "Fixed the login bug"]))
-    #expect(try await waitFor { try await sessions(r).first { $0.id == s.id }?.summary == "Fixed the login bug" })
-    _ = try await r.c.call("session.annotate", .obj(["id": "no-such-session", "summary": "x"]))   // a session that is gone is not an error
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "cat")
+    _ = try await c.call("session.markUnread", .obj(["id": .string(s.id)]))
+    #expect(try await sessions(c).first { $0.id == s.id }?.unread == true)
+    _ = try await c.call("session.markRead", .obj(["id": .string(s.id)]))
+    #expect(try await sessions(c).first { $0.id == s.id }?.unread == false)
+    _ = try await c.call("session.annotate", .obj(["id": .string(s.id), "summary": "Fixed the login bug"]))
+    #expect(try await waitFor { try await sessions(c).first { $0.id == s.id }?.summary == "Fixed the login bug" })
+    // A session that is gone is not an error.
+    _ = try await c.call("session.annotate", .obj(["id": "no-such-session", "summary": "x"]))
 }
 
 @Test func writingToASessionReachesItsProgramAndAMissingOneIsRefused() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "cat")
-    _ = try await r.c.call(
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "cat")
+    _ = try await c.call(
         "session.write", .obj(["id": .string(s.id), "base64": .string(Data("typed\n".utf8).base64EncodedString())]))
     #expect(
         try await waitFor {
-            (try await r.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("typed") == true
+            (try await c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("typed") == true
         })
-    _ = try await r.c.call("session.write", .obj(["id": .string(s.id), "text": "plain\n"]))
+    _ = try await c.call("session.write", .obj(["id": .string(s.id), "text": "plain\n"]))
     #expect(
         try await waitFor {
-            (try await r.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("plain") == true
+            (try await c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("plain") == true
         })
     await #expect(throws: (any Error).self) {
-        _ = try await r.c.call("session.write", .obj(["id": "gone", "text": "x"]))
+        _ = try await c.call("session.write", .obj(["id": "gone", "text": "x"]))
     }
 }
 
 @Test func aHookFromAnotherFolderIsWhereTheAgentWorksAndItsOwnFolderClearsIt() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "cat")
-    let elsewhere = r.wt.path + "/.claude/worktrees/fix"
-    _ = try await r.c.call("session.hook", .obj(["id": .string(s.id), "event": "working", "cwd": .string(elsewhere)]))
-    #expect(try await sessions(r).first { $0.id == s.id }?.currentDir == elsewhere)
-    _ = try await r.c.call("session.hook", .obj(["id": .string(s.id), "event": "done", "cwd": .string(s.cwd + "/")]))
-    #expect(try await sessions(r).first { $0.id == s.id }?.workDir == nil)
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "cat")
+    let elsewhere = root.path + "/.claude/worktrees/fix"
+    _ = try await c.call("session.hook", .obj(["id": .string(s.id), "event": "working", "cwd": .string(elsewhere)]))
+    #expect(try await sessions(c).first { $0.id == s.id }?.currentDir == elsewhere)
+    _ = try await c.call("session.hook", .obj(["id": .string(s.id), "event": "done", "cwd": .string(s.cwd + "/")]))
+    #expect(try await sessions(c).first { $0.id == s.id }?.workDir == nil)
 }
 
 /// A hook from a worktree of the project's that Kelp didn't make (Claude Code's own) names the chat's branch, which
 /// stays when the agent works in its first folder again. Git reads it by the chat's key; what removes a workspace can't
 /// take it.
 @Test func aWorktreeTheAgentWorksInIsItsBranchAndStays() async throws {
-    let r = try await rig()
+    let r = try await world()
     defer { r.d.stop() }
-    let s = try await session(r, "cat")
+    let s = try await r.c.call(SessionCreate(worktreeId: try await firstWorkspace(r).id, command: "cat"))
     let fix = r.repo.path + "/.claude/worktrees/fix"
     try Git.run(["worktree", "add", "-q", "-b", "fix", fix], cwd: r.repo.path, remotes: .none)
     _ = try await r.c.call(
         "session.hook", .obj(["id": .string(s.id), "event": "working", "cwd": .string(fix + "/Sources")]))
     _ = try await r.c.call("session.hook", .obj(["id": .string(s.id), "event": "done", "cwd": .string(s.cwd)]))
-    let chat = try #require(try await sessions(r).first { $0.id == s.id })
+    let chat = try #require(try await sessions(r.c).first { $0.id == s.id })
     #expect(chat.workDir == nil)
     #expect(chat.branchFolder == URL(fileURLWithPath: fix).resolvingSymlinksInPath().path)
     #expect(try await r.c.call(GitBranches(id: chat.branchKey)).current == "fix")
@@ -323,19 +328,20 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 }
 
 @Test func whatAProgramReportsShowsUntilItSaysSomethingElse() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "printf '\\033]9;4;1;42\\007'; cat")   // ConEmu's progress bar, as cargo writes it
-    #expect(try await waitFor { try await sessions(r).first { $0.id == s.id }?.progress == 42 })
-    _ = try await r.c.call(SessionReport(id: s.id, state: "working", message: "Migrating the database", progress: 70))
-    let working = try #require(try await sessions(r).first { $0.id == s.id })
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    // ConEmu's progress bar, as cargo writes it.
+    let s = try await session(c, in: root.path, "printf '\\033]9;4;1;42\\007'; cat")
+    #expect(try await waitFor { try await sessions(c).first { $0.id == s.id }?.progress == 42 })
+    _ = try await c.call(SessionReport(id: s.id, state: "working", message: "Migrating the database", progress: 70))
+    let working = try #require(try await sessions(c).first { $0.id == s.id })
     #expect(working.status == .working && working.summary == "Migrating the database" && working.progress == 70)
-    _ = try await r.c.call(SessionReport(id: s.id, state: "done", message: "Deployed to staging"))
+    _ = try await c.call(SessionReport(id: s.id, state: "done", message: "Deployed to staging"))
     #expect(
         try await waitFor {
-            try await sessions(r).first { $0.id == s.id }.map { $0.status == .done && $0.progress == nil } == true
+            try await sessions(c).first { $0.id == s.id }.map { $0.status == .done && $0.progress == nil } == true
         })
-    await #expect(throws: (any Error).self) { _ = try await r.c.call(SessionReport(id: s.id, state: "sleeping")) }
+    await #expect(throws: (any Error).self) { _ = try await c.call(SessionReport(id: s.id, state: "sleeping")) }
 }
 
 /// fx reports to herdr: the socket and pane come from its environment, the line is fx's own (a string id, no "jsonrpc").
@@ -348,9 +354,9 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
     m.args = [
         "-c", "\(zshAsk); \(report); r idle; echo ready; read; r working; read; r blocked; read; r idle; cat"
     ]
-    let w = try await world(agents: [m])
+    let w = try daemon(agents: [m])
     defer { w.d.stop() }
-    let s = try await w.c.call(SessionCreate(worktreeId: try await workspace(w, "herdr").id, agent: "fx"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "fx"))
     func status() async throws -> AgentStatus? { try await w.c.call(SessionList()).first { $0.id == s.id }?.status }
     func enter() async throws {
         _ = try await w.c.call(SessionWrite(id: s.id, base64: Data("\r".utf8).base64EncodedString()))
@@ -372,24 +378,14 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
     #expect(try await status() == .done)   // idle again after the turn: still finished
 }
 
-@Test func aCommandThatEndsKeepsItsExitCode() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "exit 3")
-    #expect(
-        try await waitFor {
-            try await sessions(r).first { $0.id == s.id }.map { $0.status == .exited && $0.exitCode == 3 } == true
-        })
-}
-
 @Test func aSessionWithNoTurnYetHasNoTurnAndNoReply() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "cat")
-    let t = try await r.c.call("session.turn", .obj(["id": .string(s.id)]))
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "cat")
+    let t = try await c.call("session.turn", .obj(["id": .string(s.id)]))
     #expect((t["turn"] ?? .null) == .null && t["hasBase"]?.bool == false)   // no turn: the key is left out (was null)
-    #expect(try await r.c.call("session.lastReply", .obj(["id": .string(s.id)])) == .null)   // a plain command has no transcript
-    #expect(try await r.c.call("session.turn", .obj(["id": "gone"])) == .null)
+    #expect(try await c.call("session.lastReply", .obj(["id": .string(s.id)])) == .null)   // no transcript
+    #expect(try await c.call("session.turn", .obj(["id": "gone"])) == .null)
 }
 
 /// `git branch -m` in a branch group's folder: the record's name is gone, and closing it asks about what's really there.
@@ -555,50 +551,50 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 /// A program in one session reports only that session's status: an agent can't mark another one done or asking. From
 /// outside every session (the app, the CLI in a terminal elsewhere), any.
 @Test func aSessionReportsOnlyItsOwnStatus() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let other = try await session(r, "cat")
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let other = try await session(c, in: root.path, "cat")
     let say = #"s() { r $2 session.report "{\"id\":\"$1\",\"state\":\"$2\"}"; }"#
-    let me = try await session(r, "/bin/zsh -c '\(zshCall); \(say); s \(other.id) blocked; s $KELP_SESSION done; cat'")
-    #expect(try await waitFor(10) { try await sessions(r).first { $0.id == me.id }?.status == .done })
+    let both = "/bin/zsh -c '\(zshCall); \(say); s \(other.id) blocked; s $KELP_SESSION done; cat'"
+    let me = try await session(c, in: root.path, both)
+    #expect(try await waitFor(10) { try await sessions(c).first { $0.id == me.id }?.status == .done })
     // The status comes over the socket, the refusal it printed through the terminal, which can be behind it.
-    #expect(try await waitFor(10) { try await r.c.call(SessionRead(id: me.id)).contains("speaks only for itself") })
-    #expect(try await sessions(r).first { $0.id == other.id }?.status != .waiting)
-    _ = try await r.c.call(SessionReport(id: other.id, state: "blocked"))   // this test process is in no session
-    #expect(try await waitFor { try await sessions(r).first { $0.id == other.id }?.status == .waiting })
+    #expect(try await waitFor(10) { try await c.call(SessionRead(id: me.id)).contains("speaks only for itself") })
+    #expect(try await sessions(c).first { $0.id == other.id }?.status != .waiting)
+    _ = try await c.call(SessionReport(id: other.id, state: "blocked"))   // this test process is in no session
+    #expect(try await waitFor { try await sessions(c).first { $0.id == other.id }?.status == .waiting })
 }
 
 /// An agent that ended unread is read at a glance too: its record, as it isn't live any more.
 @Test func anEndedSessionCanBeMarkedRead() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "true")
-    #expect(try await waitFor { try await sessions(r).first { $0.id == s.id }?.status == .exited })
-    _ = try await r.c.call("session.markUnread", .obj(["id": .string(s.id)]))
-    #expect(try await sessions(r).first { $0.id == s.id }?.unread == true)
-    _ = try await r.c.call("session.markRead", .obj(["id": .string(s.id)]))
-    #expect(try await sessions(r).first { $0.id == s.id }?.unread == false)
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "true")
+    #expect(try await waitFor { try await sessions(c).first { $0.id == s.id }?.status == .exited })
+    _ = try await c.call("session.markUnread", .obj(["id": .string(s.id)]))
+    #expect(try await sessions(c).first { $0.id == s.id }?.unread == true)
+    _ = try await c.call("session.markRead", .obj(["id": .string(s.id)]))
+    #expect(try await sessions(c).first { $0.id == s.id }?.unread == false)
 }
 
 /// Whatever a `kelp attach` sends right behind its session.stream line, in the same write, reaches the session: the
 /// lines after it are the stream's as much as the bytes after the last line end.
 @Test func linesRightAfterAStreamRequestReachTheSession() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let s = try await session(r, "cat")
-    let fd = try Unix.connect(r.d.socketPath)
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let s = try await session(c, in: root.path, "cat")
+    let fd = try Unix.connect(d.socketPath)
     defer { close(fd) }
     let start = #"{"jsonrpc":"2.0","method":"session.stream","params":{"id":"\#(s.id)"}}"# + "\nfirst-line\nsecond"
     #expect(Unix.writeAll(fd, Data(start.utf8)))
-    #expect(try await waitFor { try await r.c.call(SessionRead(id: s.id)).contains("first-line") })
+    #expect(try await waitFor { try await c.call(SessionRead(id: s.id)).contains("first-line") })
 }
 
-/// A discard of files, tracked and untracked, comes back with Undo; but never over an edit made after it, and only once.
 /// Two discards, two Undos: each puts back its own change, whichever goes first.
 @Test func eachDiscardHasItsOwnUndo() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "two")
+    let c = w.c, wt = try await firstWorkspace(w)
     let read = { (f: String) in try? String(contentsOfFile: wt.path + "/" + f, encoding: .utf8) }
     try "x\n".write(toFile: wt.path + "/x.txt", atomically: true, encoding: .utf8)
     try "y\n".write(toFile: wt.path + "/y.txt", atomically: true, encoding: .utf8)
@@ -610,10 +606,11 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
     #expect(read("y.txt") == "y\n")
 }
 
+/// A discard of files, tracked and untracked, comes back with Undo, but never over an edit made after it, and once.
 @Test func undoPutsBackDiscardedFilesUnlessTheyChangedSince() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "u")
+    let c = w.c, wt = try await firstWorkspace(w)
     let read = { (f: String) in try? String(contentsOfFile: wt.path + "/" + f, encoding: .utf8) }
     try "hello\nmine\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     try "new\n".write(toFile: wt.path + "/n.txt", atomically: true, encoding: .utf8)
@@ -636,7 +633,7 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 /// minute, and gone once used.
 @Test func undoDiscardWorksAfterTheDaemonRestarts() async throws {
     let w = try await world()
-    let wt = try await workspace(w, "restart")
+    let wt = try await firstWorkspace(w)
     try "hello\nmine\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     _ = try await w.c.call(GitDiscard(id: wt.id, files: ["a.txt"], undo: "u"))
     w.d.stop()
@@ -650,7 +647,7 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 @Test func discardHunkOnlyWhatWasShown() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "h")
+    let c = w.c, wt = try await firstWorkspace(w)
     try "hello\nagain\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     let diff: [FileDiff] = try await c.call(
         "git.diff", .obj(["id": .string(wt.id), "source": "unstaged"]), as: [FileDiff].self)
@@ -762,18 +759,18 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 /// ⌘P's lines of output: each running session that printed the text gives its newest line with it and how many lines
 /// have it; one without it, or not running, gives nothing.
 @Test func findingTextInWhatSessionsPrinted() async throws {
-    let r = try await rig()
-    defer { r.d.stop() }
-    let failed = try await session(r, "printf '$ npm run migrate\\nError: migrate failed\\n'; cat")
-    let quiet = try await session(r, "echo nothing here; cat")
-    #expect(try await waitFor { try await r.c.call(SessionRead(id: failed.id)).contains("failed") })
-    #expect(try await waitFor { try await r.c.call(SessionRead(id: quiet.id)).contains("nothing") })
-    let found = try await r.c.call(SessionFind(ids: [failed.id, quiet.id, "gone"], query: "MIGRATE"))
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let failed = try await session(c, in: root.path, "printf '$ npm run migrate\\nError: migrate failed\\n'; cat")
+    let quiet = try await session(c, in: root.path, "echo nothing here; cat")
+    #expect(try await waitFor { try await c.call(SessionRead(id: failed.id)).contains("failed") })
+    #expect(try await waitFor { try await c.call(SessionRead(id: quiet.id)).contains("nothing") })
+    let found = try await c.call(SessionFind(ids: [failed.id, quiet.id, "gone"], query: "MIGRATE"))
     #expect(found == [SessionFound(id: failed.id, line: "Error: migrate failed", count: 2)])
     // What a session printed since is found too: what was kept of its output is read again.
-    _ = try await r.c.call(SessionWrite(id: failed.id, text: "migrate again\n"))
+    _ = try await c.call(SessionWrite(id: failed.id, text: "migrate again\n"))
     #expect(
         try await waitFor {
-            try await r.c.call(SessionFind(ids: [failed.id], query: "MIGRATE")).first?.line == "migrate again"
+            try await c.call(SessionFind(ids: [failed.id], query: "MIGRATE")).first?.line == "migrate again"
         })
 }

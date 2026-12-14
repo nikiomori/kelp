@@ -108,8 +108,28 @@ private func machine() -> VMInfo {
 }
 
 extension OneAtATime {
+    /// One line runs over the foot's first block, whichever that is, and none between its blocks; with nothing in the
+    /// foot there is no line.
+    @Test func theFootHasOneLineOverItsFirstBlock() throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, _ in
+            let foot = try #require(vc.sections as? SidebarFoot)
+            foot.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            vc.view.layoutSubtreeIfNeeded()
+            #expect(foot.line == nil)
+            for count in 1...2 {
+                let block = NSView()
+                block.heightAnchor.constraint(equalToConstant: 30).isActive = true
+                foot.addArrangedSubview(block)
+                block.widthAnchor.constraint(equalTo: foot.widthAnchor).isActive = true
+                vc.view.layoutSubtreeIfNeeded()
+                #expect(foot.bounds.height == CGFloat(30 * count))
+                #expect(try Ink(foot).hairlines == [Metrics.hairline / 2])
+            }
+        }
+    }
+
     /// The Machines heading has its chevron centred on the projects' icons, its title where their names start and its
-    /// + where their last mark ends; folded, it stands in the middle between the hairlines over and under it. Each
+    /// + where their last mark ends; folded, its marks stand in the middle of its title. Each
     /// machine's mark is centred on the icons too, its name starts on the names' line and its agents end on the last
     /// marks' line.
     @Test func theMachinesBlockStandsOnTheSidebarsColumns() throws {
@@ -121,15 +141,15 @@ extension OneAtATime {
             vc.makeSections()
             vc.app.land(MachinesEvent(machines: [machine()]))
             vc.view.frame.size.width = 280
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             vc.view.layoutSubtreeIfNeeded()
             let column = try columns(vc, o)
             let block = try #require(vc.sections?.arrangedSubviews.first { $0 is NSHostingView<MachinesView> })
             let left = vc.view.convert(block.bounds, from: block).minX
             var ink = try Ink(block)
-            let top = try #require(ink.hairlines.first)
-            // The chevron, the title and the + (the heading's first 30 pt under its hairline).
-            let heading = ink.runs(top + 1, top + 31)
+            #expect(ink.hairlines.isEmpty)   // the foot's one line is over the first block
+            // The chevron, the title and the + (the heading's first 30 pt).
+            let heading = ink.runs(0, 30)
             try #require(heading.count == 3, "\(heading)")
             let title = try inkAlone(Text("Machines").sectionTitle().fontDesign(vc.app.themes.chromeDesign))
             let plus = try inkAlone(Image(systemName: "plus").font(.symbol(Metrics.iconSmall)))
@@ -150,7 +170,7 @@ extension OneAtATime {
             let glyph = heading[2].midY - plus.rect.midY + plus.size.height / 2
             near(under.midY, vc.view.convert(NSPoint(x: 0, y: glyph), from: block).y, "the menu anchor's middle")
             // The machine's row: its mark, its name over its line, and the agent's face at the end.
-            let row = ink.runs(top + 40, top + 60)
+            let row = ink.runs(39, 59)
             try #require(row.count >= 3, "\(row)")
             let face = try inkAlone(
                 Image(nsImage: try #require(vc.app.catalog.icon("claude", size: Metrics.iconLarge))))
@@ -165,11 +185,11 @@ extension OneAtATime {
             near(left + row[row.count - 1].maxX + face.size.width - face.rect.maxX, column.end, "the agent's face")
 
             UserDefaults.standard.set(true, forKey: "machines.folded")
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             vc.view.layoutSubtreeIfNeeded()
             ink = try Ink(block)
             // The heading's marks centre on its title, which stands on the row's bottom as a section heading's does.
-            let folded = ink.runs(top + 1, block.bounds.height)
+            let folded = ink.runs(0, block.bounds.height)
             try #require(folded.count >= 3, "\(folded)")   // the chevron, the title, what the fold sums up, the +
             let last = folded[folded.count - 1]
             near(
@@ -192,14 +212,14 @@ extension OneAtATime {
             let sections = try #require(vc.sections)
             sections.addArrangedSubview(foot)
             foot.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             vc.view.layoutSubtreeIfNeeded()
             let column = try columns(vc, o)
             let left = vc.view.convert(foot.bounds, from: foot).minX
             let ink = try Ink(foot)
-            let top = try #require(ink.hairlines.first)
-            // The icon, the name and the percents (the 16 pt the icon takes, 8 pt under the hairline), then the bar.
-            let line = ink.runs(top + 8, top + 24)
+            #expect(ink.hairlines.isEmpty)   // the foot's one line is over the first block
+            // The icon, the name and the percents (the 16 pt the icon takes, 8 pt down), then the bar.
+            let line = ink.runs(8, 24)
             try #require(line.count >= 3, "\(line)")
             let icon = try inkAlone(
                 Image(nsImage: try #require(vc.app.catalog.icon("claude"))).frame(width: 16, height: 16))
@@ -210,7 +230,7 @@ extension OneAtATime {
             near(left + line[0].midX - icon.rect.midX + icon.size.width / 2, column.icon, "the agent's icon")
             near(left + line[1].minX - name.rect.minX, column.name, "the agent's name")
             near(left + line[line.count - 1].maxX + share.size.width - share.rect.maxX, column.end, "the last percent")
-            let bar = try #require(ink.runs(top + 25, foot.bounds.height).first)
+            let bar = try #require(ink.runs(24.5, foot.bounds.height).first)
             near(left + bar.minX, column.name, "the bar")
         }
     }

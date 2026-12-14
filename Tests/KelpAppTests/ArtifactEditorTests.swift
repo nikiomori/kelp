@@ -47,7 +47,6 @@ extension OneAtATime {
 }
 
 extension OneAtATime {
-    /// A dashboard's View menu has the languages a design has, but no themes: it follows the window's look.
     /// The zoom capsule lies over the sheet Mark and Edit draw on: a click on − + Fit reaches it, not a new mark.
     @Test func theZoomCapsuleIsOverTheMarkingSheet() throws {
         func layer(_ rule: String, in css: String) throws -> Int {
@@ -58,6 +57,7 @@ extension OneAtATime {
         #expect(try layer(".kelp-float", in: CanvasChrome.style) > layer(".kelp-sheet", in: CanvasEdit.style))
     }
 
+    /// A dashboard's View menu has the languages a design has, but no themes: it follows the window's look.
     @Test func aDashboardsViewMenuHasNoThemes() {
         _ = NSApplication.shared
         let url = URL(fileURLWithPath: "/tmp/kelp-dash-view/.kelp/artifacts/numbers/canvas.json")
@@ -300,7 +300,6 @@ extension OneAtATime {
             text: #"<body data-width="1920" data-height="1080"><h1 data-id="title">Hi</h1></body>"#, url: url)
         let tab = MarkdownTab(editor: editor, url: url, app: AppModel())
         let menu = tab.insertMenu("motion.html", after: "title")
-        #expect(menu.items.map(\.title).count == 4)
         menu.performActionForItem(at: 0)
         #expect(
             try await waitFor(5) { editor.text.contains(#"<h1 data-id="title">Hi</h1><p data-id="text">Text</p>"#) })

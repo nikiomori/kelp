@@ -1,0 +1,333 @@
+import AppKit
+import SwiftUI
+import TestSupport
+import Testing
+import WebKit
+
+@testable import BuiltinBrowser
+@testable import Core
+@testable import KelpKit
+
+private typealias Login = BrowserPasswords.Login
+
+/// A page of the user's in a window, at a site of its own, whose passwords are gone once `body` is done.
+@MainActor private func withPage(_ html: String, _ body: (LoginPage) async throws -> Void) async throws {
+    _ = TestIsolation.root
+    _ = NSApplication.shared
+    let page = LoginPage()
+    try await page.load(html)
+    let logins: () async throws -> Void = {
+        for login in try await page.passwords.logins(for: page.site) { try await page.passwords.remove(login) }
+    }
+    do { try await body(page) } catch {
+        try await logins()
+        throw error
+    }
+    page.tab.logins.closeList()
+    try await logins()
+}
+
+@MainActor private final class LoginPage {
+    let tab = BrowserTab(uri: "about:blank", app: AppModel()),
+        site = "https://\(UUID().uuidString.lowercased()).example.test"
+    let passwords = BrowserPasswords(store: nil)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+
+    init() {
+        window.isReleasedWhenClosed = false
+        window.contentView = tab.view
+        window.orderFront(nil)
+        tab.view.layoutSubtreeIfNeeded()
+    }
+    isolated deinit { window.close() }
+
+    func load(_ html: String, path: String = "/login") async throws {
+        let url = try #require(URL(string: site + path))
+        tab.web.loadHTMLString(html, baseURL: url)
+        try #require(try await waitFor { tab.web.url == url && !tab.web.isLoading })
+    }
+    func save(_ name: String, _ password: String) async throws {
+        try await passwords.save(password, for: try #require(Login(site: site, username: name)))
+    }
+    func saved(_ name: String) async throws -> String? {
+        let login = try #require(Login(site: site, username: name))
+        return try await passwords.logins().contains(login) ? try await passwords.password(for: login) : nil
+    }
+    @discardableResult func js(_ script: String, in world: WKContentWorld = .page) async throws -> Any? {
+        try await tab.web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: world)
+    }
+    func value(_ id: String) async throws -> String? {
+        try await js("return document.getElementById('\(id)').value") as? String
+    }
+
+    /// As the user's click in a field: the page's script is asked for what it would do with one.
+    func click(_ id: String) async throws -> Bool {
+        try await js("return __kelpLogins.offer(document.getElementById('\(id)'))", in: BrowserTab.world) as? Bool
+            == true
+    }
+    /// As the user's press of the form's button.
+    func send(_ values: [String: String]) async throws {
+        for (id, value) in values { try await js("document.getElementById('\(id)').value = '\(value)'") }
+        try await js("__kelpLogins.sent(document.forms[0])", in: BrowserTab.world)
+        try #require(try await waitFor { tab.logins.sent != nil })
+    }
+    func offered() async throws -> LoginList {
+        try #require(try await waitFor { tab.logins.list != nil })
+        return try #require(tab.logins.list)
+    }
+    var card: SavePasswordCard? {
+        tab.logins.card?.allSubviews(of: NSHostingView<SavePasswordCard>.self).first?.rootView
+    }
+}
+
+private let signIn = """
+    <form action='/session'><label>Email <input id='who'></label>
+    <input id='pw' type='password' autocomplete='current-password'><button>Log in</button></form>
+    """
+private let signUp = """
+    <form action='/join'><label>Email <input id='who'></label><input id='pw' type='password'>
+    <input id='again' type='password'><button>Create account</button></form>
+    """
+private let change = """
+    <form action='/password'><label>Current password <input id='old' type='password'></label>
+    <label>New password <input id='pw' type='password'></label>
+    <label>Repeat it <input id='again' type='password'></label>
+    <button>Change</button></form>
+    """
+
+extension OneAtATime {
+    @Test(.timeLimit(minutes: 1)) func aClickInALoginFieldListsItsSitesAccounts() async throws {
+        try await withPage(signIn) { page in
+            #expect(try await page.click("who"))   // nothing saved here: no list
+            try await page.save("ada", "one")
+            try await page.save("ben", "two")
+            #expect(page.tab.logins.list == nil)
+            #expect(try await page.click("pw"))
+            let list = try await page.offered()
+            #expect(list.isShown && list.choices.rows.count == 3)
+            #expect(list.take(125) && list.choices.chosen == 1)   // ↓
+            #expect(try await page.value("pw") == "")   // nothing goes in until a pick
+            #expect(list.take(36))   // Return
+            try #require(try await waitFor { try await page.value("pw") == "two" })
+            #expect(try await page.value("who") == "ben")
+            #expect(!list.isShown && page.tab.usedSavedPassword)
+            // Ben was used last, so he comes first the next time.
+            let ben = try #require(Login(site: page.site, username: "ben"))
+            try #require(
+                try await waitFor { try await page.passwords.entries().first { $0.login == ben }?.used != nil })
+            #expect(try await page.click("who"))
+            if case .account(let first) = try await page.offered().choices.rows[0] { #expect(first.login == ben) }
+        }
+    }
+
+    /// The list opens for a person's click, and closes at any key that isn't its own, which the page gets.
+    @Test(.timeLimit(minutes: 1)) func onlyAPersonOpensTheLoginList() async throws {
+        try await withPage(signIn) { page in
+            try await page.save("ada", "one")
+            try await page.js(
+                """
+                const pw = document.getElementById('pw');
+                pw.focus(); pw.click(); pw.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+                pw.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+                """)
+            #expect(try await page.js("return __kelpLogins.at === null", in: BrowserTab.world) as? Bool == true)
+            let box = try #require(
+                try await page.js(
+                    "const b = document.getElementById('pw').getBoundingClientRect(); return [b.x + 5, b.y + 5]")
+                    as? [Double])
+            let point = page.tab.web.convert(NSPoint(x: box[0], y: box[1]), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: page.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ))
+                if type == .leftMouseDown {
+                    page.tab.web.mouseDown(with: event)
+                } else {
+                    page.tab.web.mouseUp(with: event)
+                }
+            }
+            let list = try await page.offered()
+            #expect(!list.take(0) && !list.isShown)   // "a"
+        }
+    }
+
+    @Test(.timeLimit(minutes: 1)) func loginFieldsAreToldApart() async throws {
+        try await withPage(signIn) { page in
+            try await page.save("ada", "one")
+            let cases: [(String, String, String?)] = [
+                (signIn, "who", "ada"), (signUp, "who", nil), (signUp, "pw", "strong"), (signUp, "again", "strong"),
+                (change, "old", nil), (change, "pw", "strong"),
+                ("<form><input id=q name=search></form>", "q", nil),
+                ("<form><input id=u autocomplete=username><button>Next</button></form>", "u", "ada"),
+                (
+                    "<form><input id=u type=email><input id=p type=password autocomplete=new-password></form>", "p",
+                    "strong"
+                ),
+                ("<form><input id=p type=password autocomplete=new-password maxlength=12></form>", "p", nil),
+                ("<form action='https://other.example.test/'><input id=p type=password></form>", "p", nil),
+                ("<form style='opacity:0'><input id=p type=password></form>", "p", nil)
+            ]
+            for (html, field, shows) in cases {
+                try await page.load(html)
+                #expect(try await page.click(field) == (shows != nil), "\(field) in \(html)")
+                guard let shows else { continue }
+                let row = try #require(try await page.offered().choices.rows.first)
+                if case .account(let entry) = row {
+                    #expect(entry.login.username == shows)
+                } else {
+                    #expect(shows == "strong")
+                }
+                page.tab.logins.closeList()
+            }
+        }
+    }
+
+    /// A page could have the user double-click where the list comes.
+    @Test(.timeLimit(minutes: 1)) func aClickTheMomentTheListOpensPicksNothing() async throws {
+        try await withPage(signIn) { page in
+            try await page.save("ada", "one")
+            _ = try await page.click("pw")
+            let list = try await page.offered(), row = list.choices.rows[0]
+            list.click(row)
+            #expect(list.isShown)
+            list.click(row, at: .now + LoginList.tooSoon)
+            try #require(try await waitFor { try await page.value("pw") == "one" })
+        }
+    }
+
+    @Test(.timeLimit(minutes: 1)) func aNewPasswordIsOfferedOnceTheSiteTookIt() async throws {
+        try await withPage(signIn) { page in
+            try await page.send(["who": "ada", "pw": "wrong"])
+            try await page.load(signIn)   // the site asks again
+            try #require(try await waitFor { !page.tab.logins.holds })   // forgotten, and no card came
+            try await page.send(["who": "ada", "pw": "one"])
+            try await page.load("<h1>Hi, Ada</h1>", path: "/home")
+            try #require(try await waitFor { page.card != nil })
+            let card = try #require(page.card)
+            #expect(card.isNew && card.login.username == "ada")
+            #expect(try await page.saved("ada") == nil)   // not before the answer
+            card.answer(.save)
+            try #require(try await waitFor { try await page.saved("ada") == "one" })
+            #expect(page.card == nil && !page.tab.logins.holds)
+        }
+    }
+
+    /// A page that signs in without loading another one: its form goes.
+    @Test(.timeLimit(minutes: 1)) func aChangedPasswordIsOfferedAsAnUpdate() async throws {
+        try await withPage(signIn) { page in
+            try await page.save("ada", "old")
+            try await page.send(["who": "ada", "pw": "new"])
+            try await page.js("document.body.innerHTML = '<h1>Hi, Ada</h1>'")
+            try #require(try await waitFor { page.card != nil })
+            #expect(page.card?.isNew == false)
+            #expect(try await page.saved("ada") == "old")
+            page.card?.answer(.notNow)
+            #expect(page.card == nil)
+            #expect(try await page.saved("ada") == "old")
+        }
+    }
+
+    /// The username comes on a page before the password's, as on many big sites.
+    @Test(.timeLimit(minutes: 1)) func aUsernameFromThePageBeforeIsKept() async throws {
+        let next = "<form><input id='pw' type='password'><button>Log in</button></form>"
+        try await withPage(next) { page in
+            page.tab.logins.heard(["origin": page.site, "name": "ada"])
+            try await page.send(["pw": "one"])
+            #expect(page.tab.logins.sent?.name == "ada")
+        }
+    }
+
+    @Test(.timeLimit(minutes: 1)) func aStrongPasswordIsSavedUnderTheNameOfTheForm() async throws {
+        try await withPage(signUp) { page in
+            try await page.js("document.getElementById('who').value = 'adda'")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            try #require(try await waitFor { try await page.saved("adda") != nil })
+            let made = try #require(try await page.value("pw"))
+            #expect(made.count == BrowserPasswords.strongLength)
+            #expect(try await page.value("again") == made)
+            #expect(try await page.saved("adda") == made)
+            // The name is put right before the form is sent.
+            try await page.send(["who": "ada"])
+            try #require(try await waitFor { try await page.saved("ada") == made })
+            #expect(try await page.saved("adda") == nil)
+        }
+    }
+
+    /// The password made for one account stays that account's, whoever signs in next in the tab.
+    @Test(.timeLimit(minutes: 1), arguments: ["sent", "left", "in the same document"])
+    func aStrongPasswordStaysWithItsAccount(_ how: String) async throws {
+        try await withPage(signUp) { page in
+            try await page.js("document.getElementById('who').value = 'ada'")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            try #require(try await waitFor { try await page.saved("ada") != nil })
+            if how == "in the same document" {
+                try await page.js("document.body.innerHTML = `\(signIn)`")
+            } else {
+                if how == "sent" { try await page.send([:]) }
+                try await page.load(signIn)
+                try #require(try await waitFor { !page.tab.logins.holds })
+            }
+            // The user types another name in the sign-in form.
+            page.tab.logins.heard(["origin": page.site, "name": "ben", "here": false])
+            try await page.send(["who": "ben", "pw": "two"])
+            try await page.load("<h1>Hi, Ben</h1>", path: "/home")
+            try #require(try await waitFor { page.card != nil })
+            #expect(page.card?.login.username == "ben")
+            #expect(try await page.saved("ada") != nil)
+            #expect(try await page.saved("ben") == nil)
+        }
+    }
+
+    @Test(.timeLimit(minutes: 1)) func aStrongPasswordDoesNotReplaceASavedOneAtOnce() async throws {
+        try await withPage(signUp) { page in
+            try await page.save("ada", "old")
+            try await page.js("document.getElementById('who').value = 'ada'")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            try #require(try await waitFor { page.tab.logins.made?.login != nil })
+            // Asks once more, so the change above is through.
+            try await page.passwords.set(.ask, for: nil)
+            #expect(try await page.saved("ada") == "old")
+            try await page.send([:])
+            try await page.load("<p>Welcome back</p>", path: "/home")
+            try #require(try await waitFor { page.card != nil })
+            #expect(page.card?.isNew == false)
+        }
+    }
+
+    /// Until the site took the new password, the saved one is the one that works.
+    @Test(.timeLimit(minutes: 1)) func aStrongPasswordForASavedLoginWaitsForTheSite() async throws {
+        try await withPage(change) { page in
+            try await page.save("ada", "old")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            try #require(try await waitFor { try await page.value("pw")?.isEmpty == false })
+            let made = try #require(try await page.value("pw"))
+            #expect(try await page.value("old") == "")
+            #expect(try await page.saved("ada") == "old")
+            try await page.send(["old": "old"])
+            try await page.load("<p>Password changed</p>", path: "/settings")
+            try #require(try await waitFor { page.card != nil })
+            #expect(page.card?.isNew == false && page.card?.login.username == "ada")
+            page.card?.answer(.save)
+            try #require(try await waitFor { try await page.saved("ada") == made })
+        }
+    }
+
+    /// Nothing typed in a page an agent drives is kept, and no list opens there.
+    @Test(.timeLimit(minutes: 1)) func aPageAnAgentHadOffersNoPasswords() async throws {
+        try await withPage(signIn) { page in
+            try await page.save("ada", "one")
+            page.tab.giving.hadAgent = true
+            let asked = page.tab.logins.asked
+            _ = try await page.click("pw")
+            page.tab.logins.heard(["origin": page.site, "sent": true, "name": "ben", "password": "two"])
+            #expect(page.tab.logins.asked == asked && page.tab.logins.sent == nil)
+        }
+    }
+}

@@ -18,6 +18,7 @@ extension Builtins {
                 CommandSpec(id: "browser.new", title: "New Browser Tab", key: "shift+cmd+b") { args in
                     app.workbench.open(args["url"]?.string ?? "about:blank#\(UUID().uuidString.prefix(6))")
                 },
+                CommandSpec(id: "browser.passwords", title: "Passwords") { _ in app.workbench.open("passwords:") },
                 // What the browser tab in front does from its bar and its ⋯ menu.
                 pageCommand(app, "browser.readings", "How This Page Runs, Test Conditions") { $0.showReadings() },
                 pageCommand(app, "browser.give", "Give This Page to an Agent", when: { $0.canGive }) {
@@ -57,7 +58,12 @@ extension Builtins {
                     },
                     isPage: true,
                     driven: { BrowserMarks.driven($0, app) },
-                    makeIn: { BrowserTab(uri: $0, app: app, workspace: $1) })
+                    makeIn: { BrowserTab(uri: $0, app: app, workspace: $1) }),
+                TabProvider(
+                    schemes: ["passwords"],
+                    make: { passwordsTab(uri: $0, workspace: app.workbench.workspaceId, app: app) },
+                    placeholder: { _ in (String(localized: "Passwords"), .symbol("key"), nil) },
+                    makeIn: { passwordsTab(uri: $0, workspace: $1, app: app) })
             ],
             // A page an agent drives puts a mark on the agent's row. A project's menu says whether new chats in the
             // project get the browser skill.

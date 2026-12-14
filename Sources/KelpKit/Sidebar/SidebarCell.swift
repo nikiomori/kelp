@@ -118,9 +118,7 @@ final class SidebarCell: NSTableCellView {
         button.isHidden = true
         return button
     }()
-    /// On a project's row, this shows in grey the name of the one workspace the row stands for, what the project's
-    /// agents do while it is folded, and the fold button.
-    /// On a heading's row, it shows the branch of the heading's folder, when that folder has code of its own.
+    /// A group's grey line beside its name (`showGroupLine`).
     let detail = NSTextField(labelWithString: "")
     /// On a web page's row, or the row that folds them, the logo of the agent that has the page.
     lazy var driver = NSImageView()
@@ -193,12 +191,12 @@ final class SidebarCell: NSTableCellView {
             slot.wantsLayer = true
             glow.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
             slot.layer?.insertSublayer(glow, at: 0)
-            styleBranch()
-            layout(row: [slot, title, detail, muted, trailing, changes, pr, ci, locate, button])
+            icon.contentTintColor = ink(.dim)
+            layout(row: [slot, title, muted, trailing, changes, pr, ci, locate, button])
         case .workspace:
             // A group is a row like any other, with its contents a step further in, because a heading didn't show
             // where the group ended.
-            styleBranch()
+            styleLine()
             icon.symbolConfiguration = .chrome()
             fillSlot(icon)
             hourglass.symbolConfiguration = .chrome(Metrics.iconSmall)
@@ -304,7 +302,10 @@ final class SidebarCell: NSTableCellView {
             glowColor = repo.flatMap { app.arrangement.iconColor(folder: $0.path) }
             if glowColor == nil { glow.shadowOpacity = 0 }
             if let repo, !missing {
-                ProjectIcon.show(repo.path, in: icon, app: app, grey: isQuiet)
+                // A quiet project's colour glows only under the pointer (`glowIcon`), and while it is being picked.
+                ProjectIcon.show(
+                    repo.path, in: icon, app: app, grey: isQuiet,
+                    glows: !isQuiet || app.arrangement.colorPreview?.project == id)
             } else {
                 icon.image = missing ? .symbol("questionmark.folder") : nil
             }
@@ -317,16 +318,11 @@ final class SidebarCell: NSTableCellView {
             toolTip =
                 missing
                 ? String(localized: "\(repo?.path ?? "") isn’t there anymore. Right-click › Locate… if it moved.")
-                : repo.map(app.projectPlace)
+                : repo.map(app.projectPlaceAndBranch)
             say([title.stringValue, toolTip])
             // The agents' own rows and the line above the projects show who needs you. When the project is folded,
             // its row sums them up.
             locate.isHidden = !missing
-            // Its folder's branch, in grey, while that isn't the project's base: an agent may have checked another out
-            // in the project's own folder. With a row for the project's own screen, that row says it.
-            let current = folder.flatMap { app.gitState.branch($0.id) }
-            detail.stringValue = current.flatMap { $0 == repo?.baseBranch ? nil : $0 } ?? ""
-            detail.isHidden = detail.stringValue.isEmpty
             // Folded, a project with one screen says what its chats do; one with more leaves that to its screens.
             let folded = owner?.isCollapsed(node) == true
             showFolded(folded ? node.hidden.compactMap(app.session) : [])
@@ -437,8 +433,8 @@ extension SidebarCell {
         return button
     }
 
-    /// Styles the branch after a project's or a group's name: faint, and the first to give way.
-    fileprivate func styleBranch() {
+    /// Styles the line after a group's name: faint, and the first to give way.
+    fileprivate func styleLine() {
         icon.contentTintColor = ink(.dim)
         detail.font = ink.font
         detail.textColor = ink(.faint)

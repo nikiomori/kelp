@@ -84,6 +84,11 @@ package enum IconTile {
         return img
     }
 
+    /// A web site: its first letter in white on the hue its name always gets.
+    package static func site(_ host: String, size: CGFloat) -> NSImage {
+        letter(host, color: hue(host).ink(false), size: size)
+    }
+
     /// A person (a commit's author): their initial in the label's colour on a circle of the tile's hue for the name,
     /// because white letters on a bright colour were about 2:1.
     package static func person(_ name: String, size: CGFloat) -> NSImage {
@@ -151,10 +156,11 @@ package enum IconTile {
 }
 
 extension NSImage {
-    /// The same picture without its colour, at the same size (for a paused agent's icon). It is rendered once, because
+    /// The same picture without its colour, at the same size (for a paused agent's icon), as sharp as the context it is
+    /// asked for in, when there is one (`ProjectIcon.greyed`). It is rendered once, because
     /// an `NSCIImageRep` makes a new CIContext (Metal libraries loaded and hashed) each time it's drawn.
     @MainActor var grayscale: NSImage {
-        guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil),
+        guard let cg = cgImage(forProposedRect: nil, context: .current, hints: nil),
             let gray = IconTile.ci.createCGImage(
                 CIImage(cgImage: cg).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]),
                 from: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))

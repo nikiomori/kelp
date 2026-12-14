@@ -102,7 +102,7 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
         }
     }
     func named(_ hits: [(path: String, code: String, at: Range<String.Index>)]) -> [String] {
-        hits.map { "\($0.path):\($0.code[..<$0.at.lowerBound].filter { $0 == "\n" }.count + 1)" }
+        hits.map { "\($0.path):\(line(of: $0.at.lowerBound, in: $0.code))" }
     }
     let unsafe = try found(#"nonisolated\(unsafe\)"#, in: files)
     let statics = try found(#"\bstatic var \w+(?:\s*:\s*[^={\n]+)?\s*="#, in: files)
@@ -140,6 +140,8 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
         "Sources/AgentData/Usage.swift: rollouts": "a Codex rollout's limits, keyed by its path, size and date",
         "Sources/Core/Artifacts/ArtifactPages.swift: pageUses":
             "what a page's copy uses beside it, keyed by its path, size and date",
+        "Sources/Core/System/BrowserPasswords.swift: turn":
+            "one change at a time to a Keychain item, which the app alone writes; no daemon reads it",
         "Sources/Core/Values/Profile.swift: answers":
             "each daemon's answer for the folders it keeps, keyed by the daemon and gone with it: one answers no other's"
     ]

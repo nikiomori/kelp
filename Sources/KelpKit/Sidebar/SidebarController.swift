@@ -218,9 +218,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
         // The built-ins' own blocks (Machines, the plan limits at the foot) go under the projects. They are made again
         // when a built-in is turned on or off.
-        let machines = NSStackView()
-        machines.orientation = .vertical
-        machines.spacing = 0
+        let machines = SidebarFoot()
         sections = machines
         track(owner: self) { [app] in
             app.extensions.all.sidebarSections.map(\.id)
@@ -302,7 +300,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.refresh()
         }
         followSessions()
-        followServers()
         track(owner: self) { [app] in
             app.workbench.workspaceId
         } changed: { [weak self] _ in
