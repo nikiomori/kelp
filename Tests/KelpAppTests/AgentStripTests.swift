@@ -32,10 +32,6 @@ private func session(
     #expect(items.first?.words == "Allow npm test?")
 }
 
-@MainActor @Test func theStripSaysSomethingForAQuestionWithoutWords() {
-    #expect(StripModel.items([session("a", .waiting)], workspaces: places).first?.words == "Needs your input")
-}
-
 @MainActor @Test func twoQuestionsInAWorkspaceShowTheOldestAndListTheOther() {
     var old = session("a", .waiting, summary: "Old", at: 1), new = session("a", .waiting, summary: "New", at: 2)
     old.title = "Login"
@@ -182,7 +178,7 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(StripModel.items([working], workspaces: places).first?.words == "Working")   // the pill says it works; the tip, at what
     #expect(StripModel.items([working], workspaces: places).first?.agents == ["Working · Fix the login race"])
     #expect(StripModel.items([working, session("a", .working)], workspaces: places).first?.words == "Working: 2")
-    #expect(StripModel.items([session("a", .working)], workspaces: places).first?.words == "Working")
+    #expect(StripModel.items([session("a", .waiting)], workspaces: places).first?.words == "Needs your input")
     #expect(
         StripModel.items([session("a", .done, unread: true, summary: "Release notes updated")], workspaces: places)
             .first?.words == "Done: Release notes updated")
@@ -358,8 +354,7 @@ extension StripPlaceTests {
     /// A refresh for nothing it shows (Kelp coming to the front with the strip set to stay, a screen's other change) lays
     /// nothing out, and a move to another place doesn't measure the same tiles again.
     @Test func theStripIsMeasuredOnlyWhenItsTilesChange() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
+        let rig = BareApp()
         _ = NSApplication.shared
         let strip = AgentStrip(app: rig.app)
         strip.front = { false }   // behind another app, whatever another test brings forward

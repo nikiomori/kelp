@@ -305,9 +305,12 @@ public struct DatabaseRun: Codable, Sendable, Equatable, Identifiable {
     public var rows: Int?, changed: Int?, ms: Int?
     /// The database's error, or the reason the statement didn't run.
     public var error: String?
+    /// True for an asked change that Allow All in This Chat doesn't cover: it can empty a table, or Kelp couldn't try
+    /// or count it.
+    public var alwaysAsks: Bool?
     public init(
         id: String, database: String, sql: String, session: String?, at: Date, state: State, rows: Int? = nil,
-        changed: Int? = nil, ms: Int? = nil, error: String? = nil
+        changed: Int? = nil, ms: Int? = nil, error: String? = nil, alwaysAsks: Bool? = nil
     ) {
         self.id = id
         self.database = database
@@ -319,6 +322,7 @@ public struct DatabaseRun: Codable, Sendable, Equatable, Identifiable {
         self.changed = changed
         self.ms = ms
         self.error = error
+        self.alwaysAsks = alwaysAsks
     }
 }
 

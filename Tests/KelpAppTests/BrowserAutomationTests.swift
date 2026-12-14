@@ -728,8 +728,8 @@ extension OneAtATime {
     #expect(BrowserTab.shownName(#"textbox "Say \"hi\"""#) == #"Say "hi""#)
     #expect(BrowserTab.shownName("textbox") == nil)
     #expect(BrowserTab.verb(.click) == "clicks" && BrowserTab.verb(.type) == "types in")
-    #expect(BrowserTab.vivid("#D97857").hexString == "#d97857")   // Claude's orange
-    #expect(BrowserTab.vivid("#262626") == .systemPurple && BrowserTab.vivid(nil) == .systemPurple)
+    #expect(AgentCatalog.vivid("#D97857").hexString == "#d97857")   // Claude's orange
+    #expect(AgentCatalog.vivid("#262626") == .systemPurple && AgentCatalog.vivid(nil) == .systemPurple)
     let tab = BrowserTab(uri: TabURI.agentPage("about:blank"), app: AppModel())
     tab.watch().names["e2"] = (1, #"button "Save""#)
     let look = tab.pointerLook(.click, ref: "e2", .object([:]))
@@ -758,15 +758,17 @@ extension OneAtATime {
     let tab = BrowserTab(uri: "about:blank#opener", app: app)
     tab.web.loadHTMLString("<p>opener</p>", baseURL: URL(string: "https://example.com/"))
     #expect(try await waitFor { !tab.web.isLoading && tab.web.url != nil })
-    BrowserTab.opened = [:]
-    _ = try await tab.web.evaluateJavaScript("window.open('about:blank', '_blank'); 1")
-    #expect(try await waitFor { !BrowserTab.opened.isEmpty })
-    let (key, (popup, _)) = try #require(BrowserTab.opened.first)
+    _ = try await tab.web.evaluateJavaScript("window.open('about:blank', 'mine'); 1")
+    // Found by its name: the tests that run beside this one open windows too.
+    var mine: (key: String, web: WKWebView)?
+    for (key, window) in BrowserTab.opened
+    where try await window.web.evaluateJavaScript("window.name") as? String == "mine" { mine = (key, window.web) }
+    let (key, popup) = try #require(mine)
     let agent = BrowserTab(uri: TabURI.agentPage(key), app: app)
     #expect(agent.web !== popup && !agent.web.configuration.websiteDataStore.isPersistent)
     #expect(BrowserTab.opened[key]?.web === popup)
     let opened = BrowserTab(uri: key, app: app)
-    #expect(opened.web === popup && BrowserTab.opened.isEmpty)
+    #expect(opened.web === popup && BrowserTab.opened[key] == nil)
     #expect(try await opened.web.evaluateJavaScript("window.opener !== null") as? Bool == true)
 }
 
@@ -806,11 +808,10 @@ extension OneAtATime {
     }
     /// Long enough for a frame or two at 10 a second.
     func frames() async throws { try await Task.sleep(for: .milliseconds(200 * testSlowness)) }
-    /// Until the page as it is now was recorded: on a busy Mac a frame can take longer than that. The first picture
-    /// to come may have been taken before, the second wasn't.
+    /// Until the page as it is now was recorded. The first picture to come may have been taken before, the second
+    /// wasn't.
     func recorded() async throws {
         let recording = try #require(tab.recording), before = recording.taken
-        try await frames()
         #expect(try await waitFor { recording.taken >= before + 2 })
     }
     let colours = {
@@ -824,7 +825,7 @@ extension OneAtATime {
     #expect(CGImageSourceGetCount(gif) == 3)
 
     let movie = AVURLAsset(url: try await record("page.mp4", while: colours))
-    #expect(try await movie.load(.duration).seconds > 0.4)   // it was recorded through three waits of 0.2 s
+    #expect(try await movie.load(.duration).seconds > 0.3)   // six frames or more, 0.1 s apart
     #expect(try await movie.loadTracks(withMediaType: .video).count == 1)
 
     // The user's page: a recording starts (and only one), and the page changes as they use it, but no frame is taken.

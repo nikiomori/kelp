@@ -213,6 +213,120 @@
         ],
         "type" : "string"
       },
+      "AgentDatabases" : {
+        "description" : "What an agent's chat does with databases now: the ones it worked with this turn, and whether its changes go through without asking (`db.allowAll`). It is kept in kelpd's memory alone, never saved.",
+        "properties" : {
+          "allowsAll" : {
+            "description" : "Whether the user pressed Allow All in This Chat.",
+            "type" : "boolean"
+          },
+          "places" : {
+            "description" : "The databases it worked with, the latest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/AgentDatabases.Place"
+            },
+            "type" : "array"
+          },
+          "session" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "allowsAll",
+          "places",
+          "session"
+        ],
+        "type" : "object"
+      },
+      "AgentDatabases.Place" : {
+        "description" : "One database the chat worked with this turn.",
+        "properties" : {
+          "at" : {
+            "description" : "When its last statement began or ended.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "changes" : {
+            "type" : "integer"
+          },
+          "database" : {
+            "type" : "string"
+          },
+          "reads" : {
+            "description" : "How many of its statements only read, and how many changed something.",
+            "type" : "integer"
+          },
+          "running" : {
+            "description" : "How many of its statements run now. One that waits for the user's Allow doesn't count.",
+            "type" : "integer"
+          },
+          "steps" : {
+            "description" : "Its last statements (`keptSteps`), the newest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/AgentDatabases.Step"
+            },
+            "type" : "array"
+          },
+          "worktreeId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "changes",
+          "database",
+          "reads",
+          "running",
+          "steps",
+          "worktreeId"
+        ],
+        "type" : "object"
+      },
+      "AgentDatabases.Step" : {
+        "description" : "One statement that ran: what it did, to which table (when its text says) and to how many rows.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/AgentDatabases.Step.Kind"
+          },
+          "rows" : {
+            "type" : "integer"
+          },
+          "table" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "AgentDatabases.Step.Kind" : {
+        "enum" : [
+          "reads",
+          "changes"
+        ],
+        "type" : "string"
+      },
+      "AgentDatabasesEvent" : {
+        "description" : "The chats that work with databases now, or whose changes go through without asking.",
+        "properties" : {
+          "agents" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgentDatabases"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "agents"
+        ],
+        "type" : "object"
+      },
       "AgentSessionInfo" : {
         "description" : "One resumable conversation of a CLI coding agent, read from its on-disk transcript (AgentData reads them).",
         "properties" : {
@@ -2092,6 +2206,10 @@
       "DatabaseRun" : {
         "description" : "A statement run on a project's database, either by an agent (`session`) or by the user.",
         "properties" : {
+          "alwaysAsks" : {
+            "description" : "True for an asked change that Allow All in This Chat doesn't cover: it can empty a table, or Kelp couldn't try or count it.",
+            "type" : "boolean"
+          },
           "at" : {
             "format" : "seconds-since-2001",
             "type" : "number"
@@ -7525,6 +7643,7 @@
           "machineDetail",
           "artifacts",
           "databases",
+          "agentDatabases",
           "phone",
           "prs",
           "tasks",
@@ -9359,6 +9478,41 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/DatabasesEvent"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Lets a chat's changes to the databases that ask go through without asking (Allow All in This Chat), or ends that (Ask Again). `run` is the asked change the button was shown with: it is allowed too, as are the others that wait in that chat, except those that always ask (`DatabaseRun.alwaysAsks`). Returns false, and changes nothing, when that change no longer waits. It ends when the chat closes and when kelpd restarts.",
+      "name" : "db.allowAll",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "on",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "run",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "session",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
         }
       },
       "x-internal" : true
@@ -17660,6 +17814,13 @@
       "name" : "event.activity",
       "params" : {
         "$ref" : "#/components/schemas/ActivityEvent"
+      }
+    },
+    {
+      "description" : "The chats that work with databases now, or whose changes go through without asking.",
+      "name" : "event.agentDatabases",
+      "params" : {
+        "$ref" : "#/components/schemas/AgentDatabasesEvent"
       }
     },
     {

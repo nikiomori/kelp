@@ -11,7 +11,7 @@ import Testing
 @Test func undoingATurnKeepsWhatTheUserHadStaged() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "staging")
+    let wt = try await firstWorkspace(w)
     let lines = (1...10).map { "line \($0)" }
     func text(_ changes: [Int: String]) -> String {
         lines.enumerated().map { changes[$0.offset + 1] ?? $0.element }.joined(separator: "\n") + "\n"
@@ -39,7 +39,9 @@ import Testing
     let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
     // The index is read before the turn is listed and kept just after: waited for, not assumed.
     #expect(
-        try await waitFor(10) { Git.succeeds(["rev-parse", "--verify", "-q", Turns.stagedRef(turn.id)], cwd: wt.path, remotes: .none) })
+        try await waitFor(10) {
+            Git.succeeds(["rev-parse", "--verify", "-q", Turns.stagedRef(turn.id)], cwd: wt.path, remotes: .none)
+        })
     // The agent edits both files and stages everything.
     let agentTree = text([1: "mine", 5: "agent's", 10: "mine too"])
     try write("f.txt", agentTree)

@@ -321,30 +321,32 @@ extension OneAtATime {
     /// A few changes take their rows' height and the graph follows right under them, not half the panel down. Once the
     /// graph was dragged to a height of its own (200), it keeps that height, and the changes have the rest, as in VS
     /// Code: held to their rows, they put the divider back under them.
-    @Test(arguments: [nil, 200] as [CGFloat?]) func theGraphFollowsAShortListOfChanges(dragged: CGFloat?) async throws {
+    @Test func theGraphFollowsAShortListOfChanges() async throws {
         let kept = ["scm.graphHeight", "scm.collapsed"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
         defer { for (key, value) in kept { UserDefaults.standard.set(value, forKey: key) } }   // the process's: put back
         for (key, _) in kept { UserDefaults.standard.removeObject(forKey: key) }
-        if let dragged { UserDefaults.standard.set(dragged, forKey: "scm.graphHeight") }
         let rig = try await AppRig(files: ["kept.txt": "a\n"])
         defer { rig.done() }
         try rig.write("kept.txt", "b\n")
-        let vc = SourceControlController(app: rig.app)
-        rig.show(vc, 320, 800)
-        vc.followWatches()
-        let outline = try #require(outlines(in: vc.view).first), graph = try #require(outlines(in: vc.view).last)
-        #expect(try await waitFor { !(outline.numberOfRows < 2 || graph.numberOfRows < 1) })
-        vc.view.window?.setContentSize(NSSize(width: 320, height: 800))   // the window took the panel's fitting size
-        vc.view.layoutSubtreeIfNeeded()
-        let changes = try #require(outline.enclosingScrollView),
-            rows = outline.rect(ofRow: outline.numberOfRows - 1).maxY
-        let below = try #require(graph.enclosingScrollView).frame
-        if let dragged {
-            #expect(abs(below.height - dragged) < 1, "\(below) for \(dragged), changes \(changes.frame)")
-            #expect(changes.frame.height > rows + 100, "\(changes.frame.height) for \(rows) of rows")
-        } else {
-            #expect(abs(changes.frame.height - rows) < 1, "\(changes.frame.height) for \(rows) of rows")
-            #expect(below.height > vc.view.bounds.height / 2, "\(below) in \(vc.view.bounds), changes \(changes.frame)")
+        for dragged in [nil, 200] as [CGFloat?] {
+            if let dragged { UserDefaults.standard.set(dragged, forKey: "scm.graphHeight") }
+            let vc = SourceControlController(app: rig.app)
+            rig.show(vc, 320, 800)
+            vc.followWatches()
+            let outline = try #require(outlines(in: vc.view).first), graph = try #require(outlines(in: vc.view).last)
+            #expect(try await waitFor { !(outline.numberOfRows < 2 || graph.numberOfRows < 1) })
+            vc.view.window?.setContentSize(NSSize(width: 320, height: 800))   // it took the panel's fitting size
+            vc.view.layoutSubtreeIfNeeded()
+            let changes = try #require(outline.enclosingScrollView).frame
+            let rows = outline.rect(ofRow: outline.numberOfRows - 1).maxY
+            let below = try #require(graph.enclosingScrollView).frame
+            if let dragged {
+                #expect(abs(below.height - dragged) < 1, "\(below) for \(dragged), changes \(changes)")
+                #expect(changes.height > rows + 100, "\(changes.height) for \(rows) of rows")
+            } else {
+                #expect(abs(changes.height - rows) < 1, "\(changes.height) for \(rows) of rows")
+                #expect(below.height > vc.view.bounds.height / 2, "\(below) in \(vc.view.bounds), changes \(changes)")
+            }
         }
     }
 

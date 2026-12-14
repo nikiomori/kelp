@@ -230,3 +230,25 @@ public struct DatabasesEvent: RPCEvent, Equatable {
         self.migrations = migrations
     }
 }
+
+/// Lets a chat's changes to the databases that ask go through without asking (Allow All in This Chat), or ends that
+/// (Ask Again). `run` is the asked change the button was shown with: it is allowed too, as are the others that wait in
+/// that chat, except those that always ask (`DatabaseRun.alwaysAsks`). Returns false, and changes nothing, when that
+/// change no longer waits. It ends when the chat closes and when kelpd restarts.
+public struct DatabaseAllowAll: InternalMethod {
+    public static let name = "db.allowAll"
+    public typealias Result = Bool
+    public var session: String, on: Bool, run: String?
+    public init(session: String, on: Bool, run: String? = nil) {
+        self.session = session
+        self.on = on
+        self.run = run
+    }
+}
+
+/// The chats that work with databases now, or whose changes go through without asking.
+public struct AgentDatabasesEvent: RPCEvent, Equatable {
+    public static let name = "event.agentDatabases"
+    public var agents: [AgentDatabases]
+    public init(agents: [AgentDatabases]) { self.agents = agents }
+}

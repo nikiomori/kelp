@@ -173,7 +173,7 @@ extension BrowserTab {
             pageId,
             AgentPages.Page(
                 session: session, subagent: nil, workspace: place.workspace, tab: place.tab, title: title,
-                url: url.absoluteString, color: Self.vivid(app.catalog.color(app.session(session)?.agent))),
+                url: url.absoluteString, color: app.catalog.vivid(app.session(session)?.agent)),
             handle: self)
         pages.browsed[AgentPages.Scope(workspace: place.workspace, owner: session, subagent: nil)] =
             AgentPages.Visit(tab: place.tab, sharedSite: nil, given: true)

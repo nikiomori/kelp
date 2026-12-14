@@ -99,12 +99,4 @@ func aTablesLastColumnStaysInSight(kept: CGFloat, wide: CGFloat) {
     #expect(capsules.allSatisfy { $0.isHidden })
 }
 
-/// The parked agents' heading shows their count on a section's capsule, and VoiceOver reads it as one line.
-@MainActor @Test func theParkedHeadingCountsOnACapsule() throws {
-    let heading = parkedHeader(count: 3)
-    let capsule = try #require(all(heading).compactMap { $0 as? CountCapsule }.first)
-    #expect(capsule.text == "3" && !capsule.isHidden)
-    #expect(heading.accessibilityLabel() == "Parked, 3")
-}
-
 @MainActor private func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }

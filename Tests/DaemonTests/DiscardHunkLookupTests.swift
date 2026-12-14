@@ -10,7 +10,7 @@ import Testing
 @Test func theSecondHunkOfAFileIsDiscardedByItsFingerprint() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "second-hunk")
+    let wt = try await firstWorkspace(w)
     let lines = (1...20).map { "line \($0)" }
     func text(_ changes: [Int: String]) -> String {
         lines.enumerated().map { changes[$0.offset + 1] ?? $0.element }.joined(separator: "\n") + "\n"

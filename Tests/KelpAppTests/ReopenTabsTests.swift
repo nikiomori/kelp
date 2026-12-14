@@ -7,6 +7,7 @@ import WorkbenchKit
 
 @testable import BuiltinFiles
 @testable import Daemon
+@testable import EditorKit
 @testable import KelpKit
 
 extension OneAtATime {
@@ -32,28 +33,6 @@ extension OneAtATime {
         bench.workspaceId = nil
         area.select(tabs[0])
         #expect(bench.history.places.last == .init(ws, tab: tabs[1]))
-    }
-
-    /// A file comes back in its place, at the line it was on, and only once.
-    @Test func aClosedFileComesBackInItsPlaceAtItsLine() async throws {
-        let rig = try await AppRig(files: ["a.txt": "1\n2\n3\n4\n", "b.txt": "b\n"])
-        defer { rig.done() }
-        _ = NSApplication.shared
-        rig.app.extensions.reload()
-        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
-        area.arrangedByHand()
-        let a = TabURI.file(rig.repo + "/a.txt"), b = TabURI.file(rig.repo + "/b.txt")
-        area.open(a)
-        area.open(b)
-        let id = try #require(area.layout.tab(uri: a)?.id)
-        _ = await area.closeTabAsking(id)
-        #expect(area.layout.tab(uri: a) == nil)
-        let closed = try #require(rig.app.workbench.closedTabs.all.first)
-        #expect(closed.title == "a.txt")
-        #expect(closed.index == 0)
-        area.reopen(closed)
-        #expect(area.layout.focusedGroup?.tabs.map(\.uri) == [closed.uri, b])
-        #expect(area.layout.allTabs.count == 2)
     }
 
     /// What a Don't Save threw away isn't offered, and what Kelp closed itself isn't either.
@@ -320,10 +299,11 @@ extension OneAtATime {
     }
 
     /// ⇧⌘T after Close Other Tabs brings the whole set back at once, each tab in its place, as the banner's Undo does;
-    /// the next ⇧⌘T brings the tab closed before it. Recently Closed still lists each tab.
+    /// the next ⇧⌘T brings the tab closed before it, in its place too. Recently Closed still lists each tab, a file at
+    /// the line it was on.
     @Test func reopeningBringsBackTabsClosedTogetherWhole() async throws {
         _ = NSApplication.shared
-        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n", "d.txt": "d\n"])
+        let rig = try await AppRig(files: ["a.txt": "1\n2\n3\n4\n", "b.txt": "b\n", "c.txt": "c\n", "d.txt": "d\n"])
         let app = rig.app, main = MainWindowController(app: rig.app)
         defer {
             withExtendedLifetime(main) {}
@@ -334,14 +314,24 @@ extension OneAtATime {
         let area = try #require(main.editors.current)
         let uris = ["a", "b", "c", "d"].map { TabURI.file(rig.repo + "/\($0).txt") }
         uris.forEach { area.open($0) }
-        _ = await area.closeTabAsking(try #require(area.layout.tab(uri: uris[3])?.id))
-        await area.closeTogether(area.tabs(beside: try #require(area.layout.tab(uri: uris[1])?.id)))
-        #expect(area.layout.allTabs.map(\.uri) == [uris[1]])
-        #expect(app.workbench.reopenableTabs.map(\.uri) == [uris[2], uris[0], uris[3]])
+        func names(_ uris: [String]) -> [String] {   // a URI may carry the line its file was on
+            uris.map { (TabURI.filePath($0).path as NSString).lastPathComponent }
+        }
+        func open() -> [String] { names(area.layout.allTabs.map(\.uri)) }
+        let first = try #require(area.layout.tab(uri: uris[0])?.id)
+        area.select(first)
+        let file = try #require(area.focusedContent as? FileTab)
+        await file.loading?.value
+        try #require(file.editor).textView.setSelectedRange(NSRange(location: 4, length: 1))   // on its third line
+        _ = await area.closeTabAsking(first)
+        #expect(app.workbench.reopenableTabs.map { TabURI.filePath($0.uri).line } == [3])
+        await area.closeTogether(area.tabs(beside: try #require(area.layout.tab(uri: uris[2])?.id)))
+        #expect(open() == ["c.txt"])
+        #expect(names(app.workbench.reopenableTabs.map(\.uri)) == ["d.txt", "b.txt", "a.txt"])
         app.workbench.reopenClosedTab()
-        #expect(try await waitFor { area.layout.allTabs.map(\.uri) == Array(uris.prefix(3)) })
+        #expect(try await waitFor { open() == ["b.txt", "c.txt", "d.txt"] })
         app.workbench.reopenClosedTab()
-        #expect(try await waitFor { area.layout.allTabs.map(\.uri) == uris })
+        #expect(try await waitFor { open() == ["a.txt", "b.txt", "c.txt", "d.txt"] })
         #expect(app.workbench.reopenableTabs.isEmpty)
     }
 }

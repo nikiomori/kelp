@@ -6,13 +6,13 @@ import Testing
 @testable import Daemon
 
 /// A project made of repositories side by side, with one change in each of two and none in the third.
-private func severalRepos(_ w: World) async throws -> Worktree {
+private func severalRepos(_ c: RPCClient) async throws -> Worktree {
     let parent = tmp().path
     for name in ["be", "fe", "shared"] {
         try FileManager.default.moveItem(atPath: try makeRepo(), toPath: parent + "/" + name)
     }
-    let project = try await w.c.call(RepoAdd(path: parent))
-    let wt = try #require(try await w.c.call(WorktreeList()).first { $0.repoId == project.id })
+    let project = try await c.call(RepoAdd(path: parent))
+    let wt = try #require(try await c.call(WorktreeList()).first { $0.repoId == project.id })
     try "fe\n".write(toFile: wt.path + "/fe/a.txt", atomically: true, encoding: .utf8)
     try "be\n".write(toFile: wt.path + "/be/new.txt", atomically: true, encoding: .utf8)
     return wt
@@ -21,9 +21,9 @@ private func severalRepos(_ w: World) async throws -> Worktree {
 /// The folder's git methods act on each file's repository, named by the path's first part, as Source Control lists
 /// them: before, every one of them failed with "not a git repository".
 @Test func aFolderOfRepositoriesStagesDiffsAndDiscardsInEachFilesRepository() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await severalRepos(w)
+    let wt = try await severalRepos(w.c)
     #expect(Set(try await w.c.call(GitStatus(id: wt.id)).map(\.path)) == ["fe/a.txt", "be/new.txt"])
     #expect(try await w.c.call(GitDiff(id: wt.id, file: "fe/a.txt")).map(\.path) == ["fe/a.txt"])
     let all = try await w.c.call(GitDiff(id: wt.id)).map(\.path)
@@ -41,9 +41,9 @@ private func severalRepos(_ w: World) async throws -> Worktree {
 
 /// One message commits in each repository with something to commit, and only there (S2: one field, a commit in each).
 @Test func aFolderOfRepositoriesCommitsInEachRepositoryWithChanges() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await severalRepos(w)
+    let wt = try await severalRepos(w.c)
     let head = { (name: String) in try Git.line(["rev-parse", "HEAD"], cwd: wt.path + "/" + name, remotes: .none) }
     let shared = try head("shared")
     _ = try await w.c.call(GitStage(id: wt.id, files: ["fe/a.txt"]))
@@ -60,9 +60,9 @@ private func severalRepos(_ w: World) async throws -> Worktree {
 /// A commit that fails in one repository after another committed says what was made, since it stays: before, only the
 /// error came back, and the commit in the first repository went unnamed.
 @Test func aCommitThatFailsInOneRepositoryNamesTheOnesMade() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await severalRepos(w)
+    let wt = try await severalRepos(w.c)
     let hook = wt.path + "/fe/.git/hooks/pre-commit"
     try "#!/bin/sh\nexit 1\n".write(toFile: hook, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook)
@@ -80,9 +80,9 @@ private func severalRepos(_ w: World) async throws -> Worktree {
 /// with what isn't a repository linked; removing the group takes each worktree and its branch. Before, the folder had
 /// "no branches".
 @Test func aFolderOfRepositoriesBranchesInEachOfThem() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await severalRepos(w)
+    let wt = try await severalRepos(w.c)
     try FileManager.default.createDirectory(atPath: wt.path + "/notes", withIntermediateDirectories: true)
     let made = try await w.c.call(WorktreeCreate(repoId: wt.repoId, branch: "pay", setup: false)).worktree
     for name in ["be", "fe", "shared"] {

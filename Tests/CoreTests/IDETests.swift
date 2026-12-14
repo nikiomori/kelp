@@ -52,12 +52,6 @@ import Testing
     #expect(IDE.uri(for: "session:abc-def", cwd: "/w") == "session:abc-def")
 }
 
-@Test func droppedPathsAreBackslashEscaped() {
-    #expect(ShellQuote.escapedPath("/tmp/My File's (1).png") == #"/tmp/My\ File\'s\ \(1\).png"#)
-    #expect(ShellQuote.escapedPath(#"/a\b"#) == #"/a\\b"#)
-    #expect(ShellQuote.escapedPath("/plain/path.txt") == "/plain/path.txt")
-}
-
 /// Workspaces of a project share its folder: `kelp open` from an agent means that agent's own workspace.
 @Test func workspaceOfTheCallingAgent() {
     let dir = tmp().path
@@ -118,9 +112,13 @@ import Testing
     #expect(!workspace("").isUnnamed && workspace("").displayName == "main")
 }
 
-/// A dropped file's name types no line break and no mark that turns text around: a newline in it would press Return in
-/// the agent's prompt, and a direction mark would show a name other than the one typed.
+/// A dropped file's path is escaped for the shell, and types no line break and no mark that turns text around: a
+/// newline in it would press Return in the agent's prompt, and a direction mark would show a name other than the one
+/// typed.
 @Test(arguments: [
+    ("/tmp/My File's (1).png", #"/tmp/My\ File\'s\ \(1\).png"#),
+    (#"/a\b"#, #"/a\\b"#),
+    ("/plain/path.txt", "/plain/path.txt"),
     ("/tmp/a\nb.png", #"/tmp/a\ b.png"#),
     ("/tmp/a\rb", #"/tmp/a\ b"#),
     ("/tmp/report\u{202E}fdp.exe", "/tmp/reportfdp.exe"),

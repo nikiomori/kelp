@@ -86,13 +86,10 @@ final class Box: @unchecked Sendable {
         id: "sizer", name: "Sizer", command: "/bin/sh",
         args: ["-c", "trap 'echo SIZE=$(stty size)' WINCH; echo SIZE=$(stty size); while :; do sleep 0.1; done", "x"],
         resumeArgs: ["--resume"])
-    let w = try await world(agents: [sizer])
+    let w = try daemon(agents: [sizer])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "sizes")
-    let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "sizer"]), as: Session.self)
-    _ = try await w.c.call("worktree.archive", .obj(["id": .string(wt.id)]))
-    _ = try await w.c.call("worktree.unarchive", .obj(["id": .string(wt.id)]))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "sizer"))
+    w.d.sessions.pauseOne(s.id)
     #expect(w.d.sessions.existing(s.id) == nil)
     // Its wake waits here while the terminal gets its real size.
     let held = Box(), release = DispatchSemaphore(value: 0)
@@ -129,11 +126,9 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
     let kelp = try builtProduct("kelp")
     let brief = AgentManifest(
         id: "brief", name: "Brief", command: "/bin/sh", args: ["-c", "echo DONE", "x"], resumeArgs: ["--resume"])
-    let w = try await world(agents: [brief])
+    let w = try daemon(agents: [brief])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "brief")
-    let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "brief"]), as: Session.self)
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "brief"))
     // Ended before the attach: one that comes while the program still runs stays on its last screen.
     #expect(try await waitFor(10) { w.d.sessions.existing(s.id) == nil })
     let term = try PTY(
@@ -391,11 +386,9 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
             "trap 'echo SIZE=$(stty size)' WINCH; head -c 1100000 /dev/zero | tr '\\0' x; echo; echo SIZE=$(stty size); "
                 + "while :; do sleep 0.1; done", "x"
         ])
-    let w = try await world(agents: [painter])
+    let w = try daemon(agents: [painter])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "repaint")
-    let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "painter"]), as: Session.self)
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "painter"))
     let read = { (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string ?? "" }
     #expect(try await waitFor(10) { try await read().contains("SIZE=") })
     let size = try #require(try await read().components(separatedBy: "SIZE=").last?.prefix { !$0.isNewline })

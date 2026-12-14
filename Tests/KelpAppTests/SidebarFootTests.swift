@@ -141,7 +141,7 @@ extension OneAtATime {
             vc.makeSections()
             vc.app.land(MachinesEvent(machines: [machine()]))
             vc.view.frame.size.width = 280
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             vc.view.layoutSubtreeIfNeeded()
             let column = try columns(vc, o)
             let block = try #require(vc.sections?.arrangedSubviews.first { $0 is NSHostingView<MachinesView> })
@@ -185,7 +185,7 @@ extension OneAtATime {
             near(left + row[row.count - 1].maxX + face.size.width - face.rect.maxX, column.end, "the agent's face")
 
             UserDefaults.standard.set(true, forKey: "machines.folded")
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             vc.view.layoutSubtreeIfNeeded()
             ink = try Ink(block)
             // The heading's marks centre on its title, which stands on the row's bottom as a section heading's does.
@@ -212,7 +212,7 @@ extension OneAtATime {
             let sections = try #require(vc.sections)
             sections.addArrangedSubview(foot)
             foot.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             vc.view.layoutSubtreeIfNeeded()
             let column = try columns(vc, o)
             let left = vc.view.convert(foot.bounds, from: foot).minX

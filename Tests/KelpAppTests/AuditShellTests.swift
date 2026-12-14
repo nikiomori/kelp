@@ -30,17 +30,6 @@ func aRunsCheckIsTheOneCheckMark(status: String, conclusion: String?, shows: Che
     #expect((CIRunLook.mark(status, conclusion) as? CheckMark)?.state == shows)
 }
 
-/// When two folders change the same files, the changes dot is doubled, not coloured: it's a state, not a call. The dots
-/// are drawn symbols, not a typed "•" whose size and weight followed the look's typeface.
-@MainActor @Test func sharedChangesAreADoubleGreyDot() {
-    for (shared, count) in [(false, 1), (true, 2)] {
-        let dot = SidebarCell.dot(shared: shared)
-        #expect(dot.string == String(repeating: "\u{FFFC}", count: count))   // an attachment each
-        #expect(dot.attribute(.attachment, at: 0, effectiveRange: nil) is NSTextAttachment)
-        #expect(dot.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
-    }
-}
-
 /// The branch chip's glyph stays where a plain title leaves it, in the slot the CI mark is drawn over, so the mark never
 /// covers the branch's name. Drawn, because the cell's own rects don't follow a title that hugs its image.
 @MainActor @Test func theBranchChipsGlyphStaysInTheSlotTheCIMarkCovers() throws {

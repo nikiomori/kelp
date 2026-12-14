@@ -17,6 +17,8 @@ extension Databases {
         var run = DatabaseRun(
             id: UUID().uuidString, database: name, sql: statements.joined(separator: ";\n"), session: session,
             at: Date(), state: .done)
+        agents.running(run, in: databaseQuery.worktreeId, 1)
+        defer { agents.running(run, in: databaseQuery.worktreeId, -1) }
         do {
             // MySQL commits a DDL statement as it runs it, and every statement before it too
             if engine == .mysql, let alone = statements.first(where: { !SQLText.mayTry($0, engine) }) {
@@ -37,10 +39,14 @@ extension Databases {
                 }
                 let tried = try await DatabaseEngines.batch(
                     databaseConnection, statements, keep: { _ in false }, off: offloads)
-                run.state = .asks
                 // A change inside a query (`changesUncounted`) counts what it returns: the total isn't the rows'
                 let uncounted = statements.contains(where: SQLText.changesUncounted)
                 run.changed = uncounted ? nil : Self.total(tried)
+                asked = tried
+                let always = asksAlways(statements, databaseConnection, changed: tried, ls)
+                if !always, agents.allowsAll(session) { break }
+                run.alwaysAsks = always ? true : nil
+                run.state = .asks
                 var said = Self.result(run.id, statements, tried, ms: 0)
                 said.risk = await risk(databaseConnection, statements)
                 note(databaseQuery.worktreeId, run, result: said)
@@ -50,7 +56,6 @@ extension Databases {
                 guard await answered(databaseQuery, &run, ls, question, asker: asker.pid) else {
                     throw RPCError.refused(run.error ?? "The user didn't allow it.")
                 }
-                asked = tried
             case .free: break
             }
             let started = Date(), allowed = asked
@@ -70,6 +75,9 @@ extension Databases {
             run.ms = ms
             let result = Self.result(run.id, statements, changed, ms: ms)
             note(databaseQuery.worktreeId, run, result: result)
+            agents.did(
+                run, in: databaseQuery.worktreeId,
+                .init(run.changed == nil ? .reads : .changes, rows: run.changed, at: Date()))
             if changes { await turnChanged(run) }
             return result
         } catch let failure as DatabaseFailure { throw failed(databaseQuery, &run, failure) }

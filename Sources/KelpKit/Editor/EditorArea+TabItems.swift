@@ -10,7 +10,13 @@ extension EditorArea {
     /// with a glow of that colour. Any session's tab shows the port it serves as a plain label; the capsule in the
     /// title bar is what opens it.
     func runLook(_ item: TabStrip.Item, _ tab: TabRef) -> TabStrip.Item {
-        if let driven = app.extensions.tabProvider(for: tab.uri)?.driven { return drivenLook(item, tab, driven) }
+        let provider = app.extensions.tabProvider(for: tab.uri)
+        if let driven = provider?.driven { return drivenLook(item, tab, driven) }
+        if let glow = provider?.glow {
+            var item = item
+            item.glow = glow(tab.uri)
+            return item
+        }
         guard TabURI.scheme(tab.uri) == "session", let session = app.session(TabURI.body(tab.uri)),
             session.status != .exited
         else {
@@ -18,6 +24,7 @@ extension EditorArea {
         }
         var item = item
         if !session.isTerminal { item.card = .agent(session.id) }   // an agent's tab shows the sidebar's card; a terminal keeps its tooltip
+        item.mark = app.extensions.rowMarks(.agent(session.id)).first { $0.place == .tab }
         item.muted = Mutes.isMuted(session, in: app)
         let runs = app.extensions.all.runs
         if let look = runs?.look(session) {
@@ -28,6 +35,18 @@ extension EditorArea {
         if let port = runs?.port(session) { item.title += " · :\(port)" }
         return item
     }
+
+    /// What agents' work with something shows on this window's tabs: the marks after the agents' names, and the glows
+    /// (`TabProvider.glow`). A change of it draws the tabs again.
+    var workLooks: [WorkLook] {
+        layout.allTabs.map { tab in
+            let agent = TabURI.scheme(tab.uri) == "session" ? TabURI.body(tab.uri) : nil
+            return WorkLook(
+                mark: agent.flatMap { app.extensions.rowMarks(.agent($0)).first { $0.place == .tab } },
+                glow: app.extensions.tabProvider(for: tab.uri)?.glow?(tab.uri))
+        }
+    }
+    struct WorkLook: Equatable { let mark: RowMark?, glow: NSColor? }
 
     /// The folder each terminal of this window adds to its name (`folders`), by session.
     var terminalFolders: [String: String] {

@@ -5,16 +5,19 @@ import Testing
 @testable import Core
 @testable import GitKit
 
-/// This process's git and Kelp see none of the user's own (TestIsolation). Repos live under its folder.
-func tempRepo() throws -> String {
+/// The repository every `tempRepo` copies: made once, as three git runs a test were most of this target's time.
+private let template = Result { () throws -> String in
     let d = tmp().path
     try Git.run(["init", "-q", "-b", "main"], cwd: d, remotes: .none)
     try "a\nb\nc\n".write(toFile: d + "/f.txt", atomically: true, encoding: .utf8)
     try "SECRET=1\n".write(toFile: d + "/.env", atomically: true, encoding: .utf8)
     try Git.run(["add", "f.txt"], cwd: d, remotes: .none)
-    try Git.run(["commit", "-qm", "init"], cwd: d, remotes: .none)
+    try Git.run(["-c", "maintenance.auto=false", "commit", "-qm", "init"], cwd: d, remotes: .none)   // nothing goes on
     return d
 }
+
+/// This process's git and Kelp see none of the user's own (TestIsolation). Repos live under its folder.
+func tempRepo() throws -> String { try copiedRepo(template.get()) }
 
 @Test func worktreeLifecycle() throws {
     let repo = try tempRepo()
@@ -69,18 +72,6 @@ func tempRepo() throws -> String {
     #expect(file[1] == "2" && file[28] == "twenty-nine")
     #expect(try Git.diff(repo, source: .unstaged, file: "g.txt", remotes: .none).isEmpty)
     #expect(try Git.diff(repo, source: .staged, remotes: .none).count == 1)
-}
-
-@Test func statusUntrackedAndCommit() throws {
-    let repo = try tempRepo()
-    try "x\n".write(toFile: repo + "/new.txt", atomically: true, encoding: .utf8)
-    let s = try Git.status(repo, remotes: .none)
-    #expect(s.contains { $0.path == "new.txt" && $0.untracked })
-    let d = try Git.diff(repo, source: .allUncommitted, remotes: .none)
-    #expect(d.contains { $0.path == "new.txt" && $0.additions == 1 })
-    try Git.stage(repo, files: ["new.txt"], remotes: .none)
-    _ = try Git.commit(repo, message: "add new", remotes: .none)
-    #expect(try Git.log(repo, limit: 1, remotes: .none).first?.subject == "add new")
 }
 
 @Test func mergeAndConflict() throws {
@@ -243,23 +234,6 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
     #expect(LineStats.kind("contest/main.go") == .code)
 }
 
-@Test func snapshotSeesNewAndChangedFiles() throws {
-    let d = tmp().path
-    try Git.run(["init", "-q", "-b", "main"], cwd: d, remotes: .none)
-    try "a\n".write(toFile: d + "/a.txt", atomically: true, encoding: .utf8)
-    try Git.run(["add", "."], cwd: d, remotes: .none)
-    try Git.run(["commit", "-qm", "init"], cwd: d, remotes: .none)
-    try "a\nb\n".write(toFile: d + "/a.txt", atomically: true, encoding: .utf8)   // changed before the turn: not the agent's
-    let base = try Git.snapshotTree(d, remotes: .none)
-    try "a\nb\nc\n".write(toFile: d + "/a.txt", atomically: true, encoding: .utf8)
-    try "new\n".write(toFile: d + "/n.txt", atomically: true, encoding: .utf8)
-    let ch = try Git.changesSince(tree: base, cwd: d, remotes: .none)
-    #expect(ch.map(\.path).sorted() == ["a.txt", "n.txt"])
-    #expect(ch.first { $0.path == "a.txt" }?.added == 1)
-    #expect(try Git.status(d, remotes: .none).contains { $0.untracked && $0.path == "n.txt" })   // the real index is untouched
-    #expect(try Git.diff(d, source: .since(tree: base), remotes: .none).count == 2)
-}
-
 @Test func hunksAtAFileEndWithoutNewlineStageAndDiscard() throws {
     let repo = try tempRepo()
     try "a\nb".write(toFile: repo + "/n.txt", atomically: true, encoding: .utf8)
@@ -308,8 +282,9 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
     #expect(Set(try Git.diff(repo, source: .unstaged, remotes: .none).map(\.path)) == Set(names + [".env"]))
     try Git.stage(repo, files: ["файл.txt"], remotes: .none)
     #expect(try Git.status(repo, remotes: .none).first { $0.path == "файл.txt" }?.staged == true)
-    let head = try Git.log(repo, limit: 1, remotes: .none)[0].hash
-    #expect(Set(try Git.commitFiles(repo, commit: head, remotes: .none).map(\.path)) == Set(names))
+    let head = try Git.log(repo, limit: 1, remotes: .none)[0]
+    #expect(head.subject == "names")
+    #expect(Set(try Git.commitFiles(repo, commit: head.hash, remotes: .none).map(\.path)) == Set(names))
 }
 
 @Test func fileNamesArentPatterns() throws {
@@ -486,11 +461,13 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
 
 @Test func aSnapshotShowsExactlyWhatChangedAndLeavesTheRealIndexAlone() throws {
     let repo = try tempRepo()
+    // Changed before the turn: not the agent's.
+    try "a\nb\nc\nmine\n".write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)
     let before = try Git.snapshotTree(repo, remotes: .none)
     #expect(
         try Git.snapshotTree(repo, remotes: .none) == before
             && Git.changesSince(tree: before, cwd: repo, remotes: .none).isEmpty)   // nothing changed, same tree
-    try "a\nb\nc\nd\n".write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)   // +1 line in a tracked file
+    try "a\nb\nc\nmine\nd\n".write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)   // +1 line in it
     try "x\ny\n".write(toFile: repo + "/new.txt", atomically: true, encoding: .utf8)   // a new file counts too
     let changes = try Git.changesSince(tree: before, cwd: repo, remotes: .none).sorted { $0.path < $1.path }
     #expect(
@@ -498,6 +475,8 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
             && changes.map(\.removed) == [0, 0])
     #expect(try Git.run(["diff", "--cached", "--name-only"], cwd: repo, remotes: .none).isEmpty)   // the real index stayed as it was: nothing got staged
     #expect(try Git.status(repo, remotes: .none).contains { $0.path == "new.txt" && $0.untracked })
+    let since = try Git.diff(repo, source: .since(tree: before), remotes: .none)
+    #expect(since.map(\.path).sorted() == ["f.txt", "new.txt"])
 }
 
 @Test func sharedFoldersNeverLinkOutsideTheProject() throws {
@@ -599,7 +578,8 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
     #expect(throws: GitError.self) { try Git.branchFiles(repo, base: "--output=x", remotes: .none) }
 }
 
-/// What a turn keeps under refs/kelp: a ref made, read back, and dropped with others in one run.
+/// What a turn keeps under refs/kelp: a ref made, read back, and dropped with others in one run, which can set the new
+/// turn's too; one already gone stops none of them.
 @Test func refsAreKeptReadAndDropped() throws {
     let repo = try tempRepo()
     let head = try #require(try Git.head(repo, remotes: .none))
@@ -611,6 +591,10 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
     #expect(
         try Git.resolve("refs/kelp/a", cwd: repo, remotes: .none) == nil
             && Git.resolve("refs/kelp/b", cwd: repo, remotes: .none) == nil)
+    try Git.setRef("refs/kelp/old", to: head, cwd: repo, remotes: .none)
+    try Git.deleteRefs(["refs/kelp/old", "refs/kelp/gone"], setting: [("refs/kelp/c", head)], cwd: repo, remotes: .none)
+    #expect(try Git.resolve("refs/kelp/c", cwd: repo, remotes: .none) == head)
+    #expect(try Git.resolve("refs/kelp/old", cwd: repo, remotes: .none) == nil)
 }
 
 /// Git on a host runs in sh whatever the login shell there is, with Kelp's environment in the command (ssh leaves this

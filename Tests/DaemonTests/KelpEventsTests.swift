@@ -31,7 +31,7 @@ private func following(_ w: World, _ args: [String]) throws -> (p: Process, out:
         id: "resumable", name: "Resumable", command: "/bin/cat", args: [], resumeArgs: ["--resume"])
     let w = try await world(agents: [resumable])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "feat/events")
+    let wt = try await firstWorkspace(w)
     let a = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "resumable", title: "A"))
     let b = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "cat", title: "B"))
     _ = try await w.c.call(SessionHook(id: a.id, event: "done"))

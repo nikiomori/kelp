@@ -68,10 +68,15 @@ extension DatabaseResultRead: Handled {
     func handle(_ dbs: Databases) throws -> QueryResult? { dbs.result(worktreeId, id) }
 }
 
+extension DatabaseAllowAll: Handled {
+    // Only the user's click may do this: no agent may call it (`AgentRules.methods`), whichever chat it names.
+    func handle(_ dbs: Databases) -> Bool { dbs.allowAll(session, on, shown: run) }
+}
+
 extension Methods {
     static let databaseMethods: [any Answered.Type] = [
         DatabaseList.self, DatabaseSchemaRead.self, DatabaseQuery.self, DatabaseSave.self, DatabaseRemove.self,
         DatabaseCopy.self, DatabaseCopyRemove.self, DatabaseActivity.self, DatabaseResultRead.self, DatabaseDiff.self,
-        DatabaseCancel.self
+        DatabaseCancel.self, DatabaseAllowAll.self
     ]
 }
