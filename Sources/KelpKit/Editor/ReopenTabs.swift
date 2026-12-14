@@ -5,7 +5,8 @@ import WorkbenchKit
 
 /// ⇧⌘T: a tab closed by hand comes back in its place. A file comes back at its line. A session closed in the last
 /// minute comes back as it was, the same process (`AgentActions.hold`); after that an agent resumes its conversation,
-/// and a terminal comes back as a new shell in its folder, since what it ran isn't run again.
+/// and a terminal comes back as a new shell in its folder, since what it ran isn't run again. An agent's command that
+/// ended well comes back with what it printed, not run again either (a release would go out twice).
 extension EditorArea {
     /// Remembers a closing tab. Call it before the tab leaves the layout, while it still has a place.
     func rememberClosing(_ id: String) {
@@ -64,6 +65,7 @@ extension EditorArea {
         guard let session = app.session(sid) else { return }
         closed.remove(sid)
         place(closedTab)
+        if app.workbench.isAgentsDoneCommand(session) { return }   // its bar offers Restart
         if session.isTerminal {
             starter.newShell(like: session, inTabOf: closedTab.uri)
         } else {
