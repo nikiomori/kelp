@@ -29,7 +29,7 @@ jobs:
             targets: KelpAppTests ArchitectureTests MarkdownTests KelpApp kelp kelpd
             # The driver compiles a module 25 files at a time, a process each, and every process expands all the module's
             # test macros again: KelpAppTests took 10 of them and 135 s on three cores, 85 s in three.
-            build: &build swift build --manifest-cache local --build-tests -Xswiftc -driver-batch-size-limit -Xswiftc 1000
+            build: &build swift build --manifest-cache local --disable-index-store --build-tests -Xswiftc -driver-batch-size-limit -Xswiftc 1000
             # KelpAppTests run one at a time in a process (they share its main thread), in three processes at once, split
             # by name into parts that take about as long: they mostly wait, and one process used half a core. Four took as
             # long as two pairs. The last takes every name the others don't. The other two bundles first, by themselves:
@@ -93,6 +93,7 @@ jobs:
         name: Build
         run: |
           start=$SECONDS
+          (for i in $(seq 1 30); do echo "PROBE $i $(ps -Ao pcpu=,etime=,args= -r | head -4 | cut -c1-170 | tr '\n' '~')"; sleep 2; done) &   # TEMPORARY
           ${{ matrix.build }}
           echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
       # KELP_TEST_SLOW: the tests' waits and limits that many times as long as on a Mac of one's own.
@@ -211,7 +212,7 @@ jobs:
             # tmux (Kelp's tmux terminals, a pane's caller: those tests skip without it) installs while the build runs.
             build: &tsan-build |
               (command -v tmux || brew install tmux) & tmux=$!
-              swift build --manifest-cache local --build-tests --sanitize=thread -Xswiftc -driver-batch-size-limit -Xswiftc 1000
+              swift build --manifest-cache local --disable-index-store --build-tests --sanitize=thread -Xswiftc -driver-batch-size-limit -Xswiftc 1000
               wait $tmux
             test: &tsan-test SANITIZE=thread LIMIT=720 scripts/test-bundles.sh "DaemonTests --$PICK DaemonTests\.(\w+/)?a"
           - name: Daemon under Thread Sanitizer (the rest)
