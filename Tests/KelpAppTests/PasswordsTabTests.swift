@@ -94,6 +94,7 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
     here = true
     #expect(await export())
     #expect(try PasswordFile(Data(contentsOf: file)).rows.map(\.password) == ["secret"])
+    #expect(try await String(contentsOf: file, encoding: .utf8) == BrowserPasswords(store: store).exported())
     let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
     #expect(mode == 0o600)
     #expect(await !book.export(store) { nil })
