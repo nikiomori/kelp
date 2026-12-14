@@ -43,6 +43,8 @@ final class AgentPages {
         var holder: Holder = .agent
         /// The site where the agent drives the page with the user's login (`BrowserTab.loginSite`).
         var login: String?
+        /// Whether the chat gets the page once the user is signed in on it. Nothing shows it as the chat's before.
+        var coming = false
     }
 
     /// The pages by id. There is one id for each web view an agent drives.
@@ -108,7 +110,7 @@ final class AgentPages {
     /// Returns the pages of a session: the session's own pages first, then those of its subagents. Within each group
     /// the page that acted most recently comes first.
     func of(session: String) -> [(id: String, page: Page)] {
-        pages.filter { $0.value.session == session }.map { (id: $0.key, page: $0.value) }.sorted {
+        pages.filter { $0.value.session == session && !$0.value.coming }.map { (id: $0.key, page: $0.value) }.sorted {
             ($0.page.subagent == nil ? 0 : 1, -($0.page.steps.last?.at.timeIntervalSince1970 ?? 0), $0.id)
                 < ($1.page.subagent == nil ? 0 : 1, -($1.page.steps.last?.at.timeIntervalSince1970 ?? 0), $1.id)
         }

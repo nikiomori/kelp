@@ -9,17 +9,18 @@ extension LiveSession.State {
     // String.contains compares Characters, and on a stream of output that took most of the daemon's time.
 
     /// Reads OSC 7501 reports and ConEmu progress, and returns true when the agent asked whether Kelp reads the
-    /// reports. An agent with hooks is read for its subagents alone, because only there does it say what each does; its
-    /// status still comes from its hooks.
+    /// reports. The status of an agent with hooks comes from them, and its reports add what each subagent does and what
+    /// no hook says (`besideHooks`).
     mutating func readReports(_ text: String, _ data: Data) -> Bool {
         var probe = false
         if data.range(of: Data(ProgramStatus.prefix.utf8)) != nil || !oscCarry.isEmpty {
             for item in ProgramStatus.scan(text, carry: &oscCarry) {
                 switch item {
                 case .query: probe = true
-                case .report(let report) where report.id != nil: subagentReported(report)
-                case .report(let report) where !hooked: apply(report)
-                default: break
+                case .report(let report):
+                    if hooked { besideHooks(report) }
+                    if report.id != nil || report.state == "clear" { subagentReported(report) }
+                    if report.id == nil, !hooked { apply(report) }
                 }
             }
         }
@@ -137,16 +138,22 @@ extension LiveSession.State {
     }
 
     /// A hook knows a subagent's kind and may come first, so a report never overwrites the kind; it adds only what the
-    /// report itself knows.
+    /// report itself knows. Nor does it start one for an agent whose hooks tell of them, because such an agent has
+    /// records for other things too: Claude Code for a command in the background, Codex for a dialog at start,
+    /// OpenCode for the conversation itself. fx's socket (`herdr`) doesn't tell, so its records do.
+    /// A clear takes the records under its id along ("a1/b2" under "a1"), and one with no id takes them all.
     private mutating func subagentReported(_ report: ProgramStatus.Report) {
-        guard let id = report.id else { return }
         var running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
-        if report.state == "working" || report.state == "blocked" {
-            if running[id] == nil { running[id] = "" }
+        if let id = report.id, report.state == "working" || report.state == "blocked" {
+            if running[id] == nil, !hooked || agent.hooks == .herdr { running[id] = "" }
             if let title = report.title { tasks[id] = title }
         } else {
-            running[id] = nil
-            tasks[id] = nil
+            let gone = { (id: String) in
+                guard let cleared = report.id else { return true }
+                return id == cleared || (report.state == "clear" && id.hasPrefix(cleared + "/"))
+            }
+            running = running.filter { !gone($0.key) }
+            tasks = tasks.filter { !gone($0.key) }
         }
         record.subagents = running.isEmpty ? nil : running
         record.subagentTasks = tasks.isEmpty ? nil : tasks

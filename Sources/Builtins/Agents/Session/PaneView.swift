@@ -25,6 +25,8 @@ final class PaneView: NSView {
     private let endedSlot = NSView()
     private(set) lazy var endedHeight = endedSlot.heightAnchor.constraint(equalToConstant: 0)
     private var endedLeaving = false
+    /// What of the user's the chat was let into, over the terminal (`PaneView+Lines.swift`).
+    let lines = ChatLines()
     /// The bar under the terminal that lists the commands an agent ran.
     private let commands: CommandsBar
     /// The strip over the bottom of the terminal, made the first time a plan limit stops this agent.
@@ -69,6 +71,7 @@ final class PaneView: NSView {
             commands.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         buildEndedBar()
+        buildLines()
         attached = !session.interrupted
         buildTerminal(session, session.interrupted ? Self.replay(session) : nil)
         commands.onClosed = { [weak self] in self?.focus() }
@@ -132,7 +135,7 @@ final class PaneView: NSView {
         terminal.translatesAutoresizingMaskIntoConstraints = false
         addSubview(terminal, positioned: .below, relativeTo: nil)
         NSLayoutConstraint.activate([
-            terminal.topAnchor.constraint(equalTo: topAnchor),
+            terminal.topAnchor.constraint(equalTo: lines.bottomAnchor),
             terminal.leadingAnchor.constraint(equalTo: leadingAnchor),
             terminal.trailingAnchor.constraint(equalTo: trailingAnchor),
             terminal.bottomAnchor.constraint(equalTo: endedSlot.topAnchor)

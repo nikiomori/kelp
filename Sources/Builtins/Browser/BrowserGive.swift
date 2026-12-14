@@ -30,6 +30,10 @@ final class PageGiving {
     @ObservationIgnored var hadAgent = false
     /// Whether the recording under way is the agent's.
     @ObservationIgnored var records = false
+    /// Whether the user is still signing in on the page with a password Kelp filled in: the chat gets it after that.
+    var signingIn = false
+    /// Follows the sign-in (`waitForSignIn`).
+    @ObservationIgnored var waits: Task<Void, Error>?
     /// The agent's logo in the page's bar.
     let button = IconButton(nil, tip: "", target: nil, action: nil)
     /// The strip's other button, before the main one.
@@ -66,6 +70,10 @@ extension BrowserTab {
         guard canGive else { return nil }
         if let given = giving.grant.flatMap({ app.session($0.session) }) {
             let name = app.catalog.name(given.agent)
+            guard !giving.signingIn else {
+                return GiveLook(
+                    icon: app.catalog.greyIcon(given.agent, size: Metrics.appIcon), tip: Self.signingInWords(name))
+            }
             return GiveLook(
                 icon: app.catalog.icon(given.agent, size: Metrics.appIcon),
                 tip: String(localized: "\(name) has this page"))
@@ -99,7 +107,9 @@ extension BrowserTab {
             .sectionHeader(
                 title: grant == nil
                     ? String(localized: "Give this page to")
-                    : String(localized: "\(driverName("")) has this page")))
+                    : giving.signingIn
+                        ? Self.signingInWords(driverName(""))
+                        : String(localized: "\(driverName("")) has this page")))
         let chats = FileActions(app).agents(in: screen)
         for chat in chats {
             let item = menu.add(app.catalog.displayName(chat)) { [weak self] in self?.give(to: chat.id) }
@@ -116,7 +126,8 @@ extension BrowserTab {
             let item = menu.add(String(localized: "New Chat with This Page")) { [weak self] in self?.giveToNewChat() }
             item.show(.symbol("plus"))
         } else {
-            menu.add(String(localized: "Take Back")) { [weak self] in self?.takeBack() }
+            let title = giving.signingIn ? String(localized: "Cancel") : String(localized: "Take Back")
+            menu.add(title) { [weak self] in self?.takeBack() }
         }
         return menu
     }
@@ -126,6 +137,7 @@ extension BrowserTab {
         // The draft is typed by the new chat's launch, so it lands once the agent takes text.
         app.workbench.starter?.newAgent(prompt: Self.givenPrompt(url), draft: true) { [weak self] chat in
             self?.hand(to: chat.id)
+            Task { await self?.bringForward(for: chat.id) }
         }
     }
 
@@ -136,6 +148,15 @@ extension BrowserTab {
         hand(to: session)
         Task {
             await app.call(SessionSend(id: session, text: Self.givenPrompt(url), enter: false))
+            await bringForward(for: session)
+        }
+    }
+
+    /// The user goes on in the chat, or first on the page while they still sign in there.
+    private func bringForward(for session: String) async {
+        if giving.signingIn, await signInShown() != nil {
+            AgentPages.of(app).show(pageId)
+        } else {
             app.workbench.focus(session: session)
         }
     }
@@ -149,34 +170,42 @@ extension BrowserTab {
         return "On my page \(place) (kelp browser): "
     }
 
-    /// Makes the page the chat's. A page Kelp filled a saved password into stays closed to agents, so the chat gets its
-    /// address in a new tab.
+    static func signingInWords(_ name: String) -> String {
+        String(localized: "\(name) gets this page once you’re signed in")
+    }
+
+    /// Makes the page the chat's. While a password Kelp filled in is on it, the chat waits until the user is signed in.
     func hand(to session: String) {
         guard let url = page.url ?? URL(string: start), let site = AgentSites.site(of: url.absoluteString),
             let place = app.workbench.place(of: self)
         else { return }
-        guard !usedSavedPassword else {
-            let made = app.workbench.openBeside(url.absoluteString, in: place.workspace, reuse: false)
-            let fresh = made.flatMap { app.workbench.content($0, in: place.workspace) as? BrowserTab }
-            fresh?.hand(to: session)
-            return
-        }
-        let pages = AgentPages.of(app)
         endDrive()   // what it kept was for the chat that had the page before
-        pages.forget(tab: place.tab)
+        AgentPages.of(app).forget(tab: place.tab)
         if loginSite != nil { hostChip.isHidden = true }
         loginSite = nil
         giving.grant = PageGrant(session: session, address: url, sites: [site])
-        let drive = watch()
-        drive.driver = session
-        pages.drives(
+        AgentPages.of(app).browsed[AgentPages.Scope(workspace: place.workspace, owner: session, subagent: nil)] =
+            AgentPages.Visit(tab: place.tab, sharedSite: nil, given: true)
+        if usedSavedPassword { waitForSignIn() } else { startDrive() }
+    }
+
+    /// Lists the page among the chat's.
+    func listGiven() {
+        guard let grant = giving.grant, let place = app.workbench.place(of: self) else { return }
+        AgentPages.of(app).drives(
             pageId,
             AgentPages.Page(
-                session: session, subagent: nil, workspace: place.workspace, tab: place.tab, title: title,
-                url: url.absoluteString, color: app.catalog.vivid(app.session(session)?.agent)),
+                session: grant.session, subagent: nil, workspace: place.workspace, tab: place.tab, title: title,
+                url: (page.url ?? grant.address).absoluteString,
+                color: app.catalog.vivid(app.session(grant.session)?.agent), coming: giving.signingIn),
             handle: self)
-        pages.browsed[AgentPages.Scope(workspace: place.workspace, owner: session, subagent: nil)] =
-            AgentPages.Visit(tab: place.tab, sharedSite: nil, given: true)
+    }
+
+    /// Lets the chat that has the grant into the page.
+    func startDrive() {
+        guard let grant = giving.grant else { return }
+        listGiven()
+        watch().driver = grant.session
         showAgentBar()
     }
 
@@ -188,6 +217,8 @@ extension BrowserTab {
             Task { await app.call(SessionChoose(id: grant.session, answer: "deny", question: question)) }
         }
         giving.grant = nil
+        giving.signingIn = false
+        giving.waits?.cancel()
         if let place = app.workbench.place(of: self) { AgentPages.of(app).forget(tab: place.tab) }
         endDrive()
         showAgentBar()
@@ -195,7 +226,8 @@ extension BrowserTab {
     }
 
     /// Lets go of what an agent left on the tab. A command that waits for the page goes on, and finds it gone.
-    private func endDrive() {
+    func endDrive() {
+        AgentPages.of(app).closed(pageId)
         guard let old = drive else { return }
         if recording != nil, giving.records { saveRecording() }
         drive = nil
@@ -203,7 +235,6 @@ extension BrowserTab {
         giving.hadAgent = true
         web.configuration.userContentController.removeScriptMessageHandler(forName: "kelpWatch")
         stopWatchingUser()
-        AgentPages.of(app).closed(pageId)
         slowDown()
     }
 }

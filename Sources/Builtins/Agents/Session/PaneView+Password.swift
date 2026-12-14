@@ -13,7 +13,7 @@ extension PaneView {
             guard let self else { return }
             ghostty?.hidesTyping = asks
             guard asks || lock != nil else { return }   // made at the first prompt
-            let lock = lock ?? LockPill(in: self)
+            let lock = lock ?? LockPill(in: self, under: lines)
             self.lock = lock
             lock.show(asks)
         }
@@ -26,7 +26,7 @@ extension PaneView {
 final class LockPill: NSView {
     let label = NSTextField(labelWithString: String(localized: "Typing is hidden from other apps"))
 
-    init(in host: NSView) {
+    init(in host: NSView, under top: NSView) {
         super.init(frame: .zero)
         label.font = .ui(TextSize.row)
         let icon = NSImageView(image: .symbol("lock.fill", nil, size: Metrics.iconSmall))
@@ -42,7 +42,7 @@ final class LockPill: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(self)
         NSLayoutConstraint.activate([   // as the find bar floats (`FindCard.float`)
-            topAnchor.constraint(equalTo: host.topAnchor, constant: Metrics.gapWide),
+            topAnchor.constraint(equalTo: top.bottomAnchor, constant: Metrics.gapWide),
             trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Metrics.gapWide * 2)
         ])
     }

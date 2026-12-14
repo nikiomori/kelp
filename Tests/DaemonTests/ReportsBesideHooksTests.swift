@@ -1,0 +1,131 @@
+import Agents
+import Core
+import Foundation
+import Testing
+
+@testable import Daemon
+
+// What an agent with hooks says of itself in OSC 7501 beside them (`State.besideHooks`), and whose its records are.
+
+private func hooked(_ transport: HookTransport = .settingsFlag("--settings"), asks: [AgentManifest.AutoAnswer] = [])
+    -> LiveSession.State
+{
+    LiveSession.State(
+        record: Session(cwd: "/", command: "claude", agent: "claude"),
+        manifest: AgentManifest(
+            id: "claude", name: "Claude Code", command: "claude", hooks: transport, autoAnswers: asks),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+}
+
+extension LiveSession.State {
+    /// The program writes these reports (OSC 7501) to its terminal, one after another.
+    fileprivate mutating func reports(_ bodies: String...) {
+        for body in bodies {
+            let text = "\u{1B}]7501;\(body)\u{1B}\\"
+            _ = readReports(text, Data(text.utf8))
+            _ = sync()
+        }
+    }
+}
+
+/// Codex's questions, its MCP servers' and a sign-in have no hook: only its report says it waits. The question is over
+/// when the report says so, not at a key, because it may have more to ask.
+@Test(arguments: [
+    ("question", "Needs your answer"), ("auth", "Needs a password"), ("permission", "Needs your permission")
+])
+func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
+    var s = hooked(.codexConfig)
+    s.hook(.working)
+    s.reports("state=working:app=codex", "state=blocked:kind=\(kind):app=codex")
+    #expect(s.record.status == .waiting && s.record.summary == line && s.asked)
+    let answered = s.answeredOne()
+    #expect(!answered)
+    s.reports("state=working:app=codex")
+    #expect(s.record.status == .working && s.record.summary.isEmpty && !s.asked)
+}
+
+/// A dialog before the first prompt is a record of its own: it asks, is no subagent, and leaves the row as it was. Another
+/// record's news doesn't end it, and one Kelp answers itself calls nobody.
+@Test func aDialogAtStartAsks() {
+    var s = hooked(.codexConfig)
+    s.reports("state=blocked:kind=permission:id=startup/hooks:app=codex")
+    #expect(s.record.status == .waiting && s.record.subagentRuns == nil)
+    s.reports("state=idle:app=codex")
+    #expect(s.record.status == .waiting)
+    s.reports("state=clear:id=startup/hooks")
+    #expect(s.record.status == .idle && s.record.subagentRuns == nil)
+
+    var trusted = hooked(.codexConfig, asks: [AgentManifest.trust])
+    trusted.ring = Data("Do you trust the contents of this directory?".utf8)
+    trusted.reports("state=blocked:kind=permission:id=startup/trust:app=codex")
+    #expect(trusted.record.status == .idle)
+}
+
+/// A dialog a hook told of stays the hook's, whichever of the two comes first: it isn't asked twice, and it ends once.
+@Test(arguments: [false, true]) func aDialogBothTellOfIsOne(reportFirst: Bool) {
+    var s = hooked()
+    s.hook(.working)
+    if reportFirst { s.reports("state=blocked:kind=permission") }
+    s.hook(.waiting, message: "Run npm test?", asker: "")
+    _ = s.sync()
+    if !reportFirst { s.reports("state=blocked:kind=permission") }
+    #expect(s.record.status == .waiting && s.record.summary == "Run npm test?")
+    if s.answeredOne() { s.detector.override(.working) }
+    s.reports("state=working")
+    #expect(s.record.status == .working && !s.asked)
+}
+
+/// What a report says of a turn counts beside hooks only where no hook tells: the user's stop, and Codex's failed turn.
+/// A turn's end is its Stop's, and a turn held for what it waits on stays held.
+@Test(arguments: [
+    (HookTransport.codexConfig, "idle", true, AgentStatus.idle),
+    (.settingsFlag("--settings"), "idle", true, .idle),
+    (.codexConfig, "idle", false, .working),
+    (.codexConfig, "error", false, .error),
+    (.settingsFlag("--settings"), "error", false, .working),
+    (.codexConfig, "done", false, .working)
+])
+func aReportBesideHooksEndsATurnNoHookEnds(
+    transport: HookTransport, state: String, stopped: Bool, becomes: AgentStatus
+) {
+    var s = hooked(transport)
+    s.hook(.working)
+    _ = s.sync()
+    if stopped { s.stopKeyAt = Date() }
+    s.reports("state=\(state)")
+    #expect(s.record.status == becomes)
+    #expect(s.record.summary == (stopped ? "Stopped by you" : ""))
+
+    var held = hooked(transport)
+    held.hook(.working)
+    held.kept.holding = true
+    if stopped { held.stopKeyAt = Date() }
+    held.reports("state=\(state)")
+    #expect(held.record.status == .working)
+}
+
+/// Claude Code reports a command in the background as it does a subagent, and OpenCode the conversation itself: an agent
+/// whose hooks tell of subagents has only those. A report starts one where nothing else tells (fx, an agent with no hooks).
+@Test func aReportIsASubagentOnlyWhereHooksTellOfNone() {
+    let shell = "state=working:id=b1:title=" + Data("npm test".utf8).base64EncodedString()
+    var claude = hooked()
+    claude.hook(.working)
+    claude.reports(shell)
+    #expect(claude.record.subagentRuns == nil)
+    var fx = hooked(.herdr)
+    fx.hook(.working)
+    fx.reports(shell)
+    #expect(fx.record.runningSubagents.map(\.task) == ["npm test"])
+}
+
+/// A clear takes the records under its id along, and one with no id takes them all (the protocol's rule).
+@Test func aClearTakesTheRecordsUnderIt() {
+    var s = hooked(.herdr)
+    s.hook(.working)
+    let start = ["a", "a/1", "ab", "c"].map { "state=working:id=\($0)" }
+    for body in start { s.reports(body) }
+    s.reports("state=clear:id=a")
+    #expect(s.record.subagents?.keys.sorted() == ["ab", "c"])
+    s.reports("state=clear")
+    #expect(s.record.subagents == nil)
+}

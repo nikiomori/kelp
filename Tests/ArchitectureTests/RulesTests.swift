@@ -167,6 +167,7 @@ import Testing
         "Sources/Builtins/Files/FileNode.swift": "the file tree's keys, all spelled from its root",
         "Sources/Daemon/Databases/DatabaseCopy.swift": "both sides resolved first, after `Paths.inside`",
         "Sources/Daemon/Hosts/HostFiles.swift": "a host's path, which this Mac can't resolve",
+        "Sources/Daemon/Sessions/Live/LiveSessionState+Output.swift": "ids of a program's status records, not paths",
         "Sources/Daemon/Workspaces/DiskUsage+Host.swift": "a host's paths, rebased from one root to another",
         "Sources/Daemon/Workspaces/DiskUsage+Temp.swift": "open files, thousands, as the system resolved them",
         "Sources/Daemon/Workspaces/DiskUsage.swift": "paths of one listing (git's, du's), relative or spelled alike",
@@ -295,8 +296,9 @@ import Testing
 /// `false`, a string…) or goes on (`continue`, `break`). `failuresAreNotSwallowed` counts the `try?`s. Each module's
 /// count is a ceiling that holds both ways.
 @Test func emptyCatchesAreCounted() throws {
+    // Builtins +1: a frame that no longer answers took its sign-in with it (`BrowserTab.signInShown`).
     let ceilings = [
-        "Daemon": 39, "Core": 17, "Builtins": 29, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
+        "Daemon": 39, "Core": 17, "Builtins": 30, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
         "Agents": 1, "LSPKit": 1, "GitKit": 1, "Integrations": 1
     ]
     let modules = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)

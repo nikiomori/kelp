@@ -341,12 +341,34 @@ final class EditorArea: NSViewController {
             render()
             focusSelected()
         }
+        group.giftTab = { [weak self] in self?.gift(on: $0, toChatOf: gid) }
+        group.strip.springs = { [weak self] id, drag in
+            guard let self, let chat = layout.allTabs.first(where: { $0.id == id }).flatMap(Self.chat) else {
+                return false
+            }
+            return app.workbench.gift(on: drag)?.goes(to: chat) == true
+        }
         group.onDropFiles = { [weak self] urls in
             self?.layout.focused = gid
             self?.app.workbench.open(files: urls) { self?.open($0) }
         }
         groupViews[gid] = group
         return group
+    }
+
+    private static func chat(in tab: TabRef) -> String? {
+        TabURI.scheme(tab.uri) == "session" ? TabURI.body(tab.uri) : nil
+    }
+
+    /// A page's tab over the middle of a chat's pane goes to the chat, when it can have the page.
+    private func gift(on drag: NSPasteboard, toChatOf gid: String) -> GroupView.TabGift? {
+        guard let front = layout.groups[gid]?.selectedTab, let chat = Self.chat(in: front),
+            let page = app.workbench.gift(on: drag), page.goes(to: chat)
+        else { return nil }
+        let agent = app.session(chat)?.agent, name = app.catalog.name(agent)
+        return GroupView.TabGift(
+            icon: app.catalog.icon(agent), words: String(localized: "Give this page to \(name)")
+        ) { page.give(to: chat) }
     }
 
     /// Refreshes the strip and the visible content of one group. It must stay cheap, because it runs on every title or

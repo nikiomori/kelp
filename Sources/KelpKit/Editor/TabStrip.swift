@@ -38,6 +38,9 @@ final class TabStrip: NSView {
     var onSound: ((String) -> Void)?
     var onMenu: ((String) -> NSMenu?)?
     var onDropTab: ((String, Int) -> Void)?   // tab id, index in this strip
+    /// Whether the tab, by id, comes forward while what is dragged is held over it, and the tab that waits for that.
+    var springs: ((String, NSPasteboard) -> Bool)?
+    var springing: String?
     /// A file dropped on one of the tabs, and whether that tab is in front (`GroupView.drop`).
     var onDropFile: ((NSDraggingInfo, Bool) -> Bool)?
     var addMenu: (() -> NSMenu)?

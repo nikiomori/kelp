@@ -7,7 +7,7 @@ final class GroupView: NSView {
     let groupId: String
     let strip = TabStrip()
     let container = NSView()   // what shows the selected tab
-    private let hint = DropHint()
+    let hint = DropHint()
     private(set) weak var shown: NSView?
     private let veil = Veil()
     /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked
@@ -21,6 +21,10 @@ final class GroupView: NSView {
         didSet { if breathing != oldValue { ring.show(attention, breathing: breathing) } }
     }
     var onDropTab: ((String, NSRectEdge?) -> Void)?   // nil edge = into this group
+    /// What the tab dragged now does in the middle in place of coming into this group, nil for most: a web page goes to
+    /// the chat shown here (`ChatGift`).
+    struct TabGift { let icon: NSImage?, words: String, give: () -> Void }
+    var giftTab: ((NSPasteboard) -> TabGift?)?
     /// Files from Finder or the Files panel, dropped on a tab that isn't a terminal (a terminal types their paths).
     var onDropFiles: (([URL]) -> Void)?
     /// Handles a tab dropped right at an outer side of the whole editor area, which splits along all of it.
@@ -113,7 +117,7 @@ final class GroupView: NSView {
         for part in [container, veil, ring] as [NSView] { part.settleIn(after: delay) }
     }
 
-    // MARK: tab dropped on the content: an edge splits, the middle moves the tab here
+    // MARK: tab dropped on the content: an edge splits, the middle moves the tab here or gives its page to the chat
 
     /// Returns the side of this group that is also a side of the editor area, when the drop is within 18 pt of it.
     private func outerEdge(_ sender: NSDraggingInfo) -> NSRectEdge? {
@@ -137,9 +141,10 @@ final class GroupView: NSView {
         if nearest == 1 - fx { return .maxX }
         return nearest == fy ? .minY : .maxY
     }
-    private func showHint(_ edge: NSRectEdge?) {
+    private func showHint(_ edge: NSRectEdge?, _ gift: TabGift? = nil) {
         var hintFrame = DropHint.across(container.frame)
         if let edge { hintFrame = hintFrame.share(1 / 2, from: edge) }
+        hint.say(gift?.words, icon: gift?.icon)
         hint.show(hintFrame)
     }
     /// A file dropped on a tab of this group (`TabButton`) or on its agent's sidebar row. On the tab in front, which
@@ -163,7 +168,8 @@ final class GroupView: NSView {
             return .move
         }
         showOuterHint?(nil)
-        showHint(edge(sender))
+        let side = edge(sender)
+        showHint(side, side == nil ? giftTab?(sender.draggingPasteboard) : nil)
         return .move
     }
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -182,7 +188,12 @@ final class GroupView: NSView {
             onDropOuter?(id, outer)
             return true
         }
-        onDropTab?(id, edge(sender))
+        let side = edge(sender)
+        if side == nil, let gift = giftTab?(sender.draggingPasteboard) {
+            gift.give()
+        } else {
+            onDropTab?(id, side)
+        }
         return true
     }
 }
@@ -241,6 +252,14 @@ package final class DropHint: NSView {
         fadeIn()
     }
 
+    private(set) lazy var pill = HintPill(in: self)
+    /// Says in a pill in the middle what the drop does, where its place alone doesn't tell; nil takes the pill away.
+    func say(_ words: String?, icon: NSImage?) {
+        if words != nil || !subviews.isEmpty { pill.isHidden = words == nil }   // made at the first words
+        guard let words else { return }
+        (pill.label.stringValue, pill.icon.image) = (words, icon)
+    }
+
     /// Coloured as it shows, so it has the theme's accent and the appearance as they are now.
     private func colour(_ look: Look, at duration: TimeInterval) {
         self.look = look
@@ -262,4 +281,31 @@ package final class DropHint: NSView {
             return self?.leaving != true
         }
     }
+}
+
+/// The words on a `DropHint`, with an agent's logo before them.
+final class HintPill: NSView {
+    let label = NSTextField(labelWithString: ""), icon = NSImageView()
+
+    init(in hint: NSView) {
+        super.init(frame: .zero)
+        label.font = .ui(TextSize.body, weight: .semibold)
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [icon, label]), plate = NSView()
+        row.spacing = Metrics.gapWide
+        let inset = NSEdgeInsets(
+            top: Metrics.gap, left: Metrics.inset, bottom: Metrics.gap, right: Metrics.inset)
+        plate.pin(row, inset: inset)
+        pin(FloatingCard(plate, radius: (label.fittingSize.height + inset.top + inset.bottom) / 2))   // a capsule
+        translatesAutoresizingMaskIntoConstraints = false
+        hint.addSubview(self)
+        NSLayoutConstraint.activate([
+            centerXAnchor.constraint(equalTo: hint.centerXAnchor),
+            centerYAnchor.constraint(equalTo: hint.centerYAnchor),
+            widthAnchor.constraint(lessThanOrEqualTo: hint.widthAnchor, constant: -Metrics.gapWide)
+                .withPriority(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue - 10)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
 }

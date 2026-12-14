@@ -106,8 +106,11 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// user browses.
     @ObservationIgnored var drive: AgentDrive?
     /// Once a password has been sent to this web view, no agent may inspect it (even through Back or a restored
-    /// shared-tab reference). The user's cookies can still be shared in a fresh tab.
+    /// shared-tab reference), unless the user gives it the page: then it waits for the sign-in (`waitForSignIn`). The
+    /// user's cookies can still be shared in a fresh tab.
     @ObservationIgnored var usedSavedPassword = false
+    /// The frame Kelp filled last, when the fields weren't the page's own.
+    @ObservationIgnored var filledFrame: WKFrameInfo?
     /// The login fields the user clicks in the page, and what they sign in with (PageLogins.swift).
     @ObservationIgnored private(set) lazy var logins = PageLogins(self)
     /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
