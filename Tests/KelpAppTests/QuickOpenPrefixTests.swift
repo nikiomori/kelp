@@ -206,10 +206,7 @@ private final class Forwarder: Sendable {
 /// A bare word that is a Host in ~/.ssh/config puts its SSH row first and keeps what the word finds below it ("devbox"
 /// may mean devbox.ts); a host with a user lists its row alone, as a link or a path does.
 @MainActor
-@Test(arguments: [
-    ("devbox", ["Open “devbox” over SSH…", "devbox.ts"]), ("nik@devbox", ["Open “devbox” over SSH…"])
-])
-func aHostWordKeepsWhatItFindsBelowItsRow(typed: String, shown: [String]) async throws {
+@Test func aHostWordKeepsWhatItFindsBelowItsRow() async throws {
     let rig = try await AppRig(files: ["devbox.ts": "x\n"])
     defer { rig.done() }
     let open = QuickOpen(app: rig.app)
@@ -217,30 +214,33 @@ func aHostWordKeepsWhatItFindsBelowItsRow(typed: String, shown: [String]) async 
     open.list(query: "")
     #expect(try await waitFor { open.files.paths.count == 1 })
     open.sshHosts = ["devbox"]   // as read from ~/.ssh/config when the palette shows
-    open.field.stringValue = typed
-    open.filter()
-    await open.scoring?.value
-    #expect(open.rows.compactMap { if case .item(let it) = $0 { it.title } else { nil } } == shown)
+    for (typed, shown) in [
+        ("devbox", ["Open “devbox” over SSH…", "devbox.ts"]), ("nik@devbox", ["Open “devbox” over SSH…"])
+    ] {
+        open.field.stringValue = typed
+        open.filter()
+        await open.scoring?.value
+        #expect(open.rows.compactMap { if case .item(let it) = $0 { it.title } else { nil } } == shown, "\(typed)")
+    }
 }
 
 /// ⌘↩ does the selected row's other thing, and on a row without one what ↩ does. The panel takes it before the menus.
-@MainActor @Test(arguments: [true, false]) func commandReturnDoesARowsOtherThing(other: Bool) async throws {
-    let rig = try await AppRig()
-    defer { rig.done() }
-    let open = rig.app.quickOpen
-    open.show(commandsOnly: false)
-    await open.filesLoad?.value   // which lists the rows again
-    await open.scoring?.value
+@MainActor @Test(arguments: [true, false]) func commandReturnDoesARowsOtherThing(other: Bool) throws {
+    _ = testHome
+    _ = NSApplication.shared
+    let open = QuickOpen(app: AppModel(builtins: []))
+    open.build()
     var ran: [String] = []
     var row = QuickOpen.Item(kind: "Link", icon: "", title: "Row", detail: "", action: { ran.append("action") })
     if other { row.alternate = { ran.append("other") } }
     open.setRows([row], grouped: false)
+    open.table.selectRowIndexes([0], byExtendingSelection: false)
     let key = try #require(
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
             characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
-    #expect(open.panel.performKeyEquivalent(with: key))
-    #expect(try await waitFor { ran == [other ? "other" : "action"] })
+    #expect(withExtendedLifetime(open) { open.panel.performKeyEquivalent(with: key) })
+    #expect(ran == [other ? "other" : "action"])
 }
 
 /// The palette finds a command by the everyday words it declares ("zoom" for text size), read with its title.

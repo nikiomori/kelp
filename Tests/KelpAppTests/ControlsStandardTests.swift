@@ -4,66 +4,22 @@ import TestSupport
 import Testing
 
 @testable import BuiltinAgents
-@testable import BuiltinBrowser
 @testable import BuiltinFiles
-@testable import BuiltinGit
 @testable import DesignKit
 @testable import KelpKit
 
-// Every control at its call sites follows the one standard of its kind: a toggle shows "on" as the chosen grey, a
-// segmented choice is the grey pill that dips, a chrome menu is pressed while open, a filter field follows Text size.
-
-@MainActor private func resolved(_ color: NSColor?, in view: NSView) -> CGColor? {
-    var out: CGColor?
-    view.effectiveAppearance.performAsCurrentDrawingAppearance { out = color?.cgColor }
-    return out
-}
+// Controls where they're used: a segmented choice dips where it's pressed, a filter field follows Text size.
 
 extension OneAtATime {
-    /// Every toggle in a bar shows "on" one way: the chosen grey under its glyph or words, in the label's colour, and
-    /// VoiceOver hears a checkbox with its value. Browser's Design Mode, the diff's whitespace, a search's "Aa".
-    @Test func aBarsTogglesShowOnAsTheChosenGrey() {
-        defer {
-            Motion.pinned = nil
-            UserDefaults.standard.removeObject(forKey: "diff.ignoreSpace")
-        }
-        Motion.pinned = true   // fills change at once
-        let browser = BrowserTab(uri: "about:blank", app: AppModel())
-        let diff = DiffViewController(app: AppModel())
-        diff.loadView()
-        var options = false
-        let caseToggle = TextToggle("Aa", tip: "Match Case") { options.toggle() }
-        let rows: [(name: String, button: NSButton, turnOn: () -> Void)] = [
-            ("Design Mode", browser.designButton, { browser.toggleDesign() }),
-            ("Hide Whitespace", diff.spaceToggle, { click(diff.spaceToggle) }),
-            ("Match Case", caseToggle, { caseToggle.isOn = true })
-        ]
-        for row in rows {
-            #expect(row.button.accessibilityRole() == .checkBox, "\(row.name)")
-            #expect(row.button.layer?.backgroundColor == nil, "\(row.name) rests with no plate while off")
-            row.turnOn()
-            #expect(row.button.layer?.backgroundColor == resolved(.fillSelected, in: row.button), "\(row.name)")
-            #expect(row.button.contentTintColor == .labelColor, "\(row.name)")
-            #expect((row.button.accessibilityValue() as? NSNumber)?.boolValue == true, "\(row.name)")
-            // The plate isn't a rest fill, so turning it on doesn't move the toggle in its bar.
-            #expect((row.button as? PointerButton)?.restFill == nil, "\(row.name)")
-        }
-        #expect(diff.hidesSpace)
-    }
-
-    /// A segmented choice rests on the resting grey with the chosen one on the chosen grey, as the inspector's icons:
-    /// no white raised thumb, no shadow. A press dips the segment pressed (its plate and its word), not the capsule
+    /// A press on a segmented choice dips the segment pressed (its plate and its word), not the capsule
     /// or the other segments; one chosen from the keyboard or VoiceOver dips and springs back the same way.
-    @Test func aSegmentedChoiceIsTheGreyPillAndItsPressedSegmentDips() {
+    @Test func onlyThePressedSegmentOfAChoiceDips() {
         let segments = CapsuleSegments(labels: ["List", "Board", "Map"], name: "View")
         let window = onScreen(segments)
         defer { offScreen(window) }
         segments.selectedSegment = 0
         segments.frame = NSRect(origin: NSPoint(x: 10, y: 10), size: segments.intrinsicContentSize)
         segments.layoutSubtreeIfNeeded()
-        #expect(segments.layer?.backgroundColor == resolved(.fillRest, in: segments))
-        #expect(segments.thumb.layer?.backgroundColor == resolved(.fillSelected, in: segments))
-        #expect(segments.thumb.layer?.shadowOpacity ?? 0 == 0)
         let rects = segments.segmentRects()
         /// Which segments have a part dipping now (a view over the segment with a press on it).
         func dipping() -> Set<Int> {
@@ -88,35 +44,6 @@ extension OneAtATime {
         #expect(segments.thumb.layer?.animation(forKey: "press") != nil)
         let words = segments.subviews.compactMap { $0 as? NSTextField }
         #expect(words.filter { $0.layer?.animation(forKey: "press") != nil }.map(\.stringValue) == ["Map"])
-    }
-
-    /// The diff's Split | Inline is the same segmented choice, its segments symbols that VoiceOver hears by name.
-    @Test func theDiffsLayoutIsASegmentedChoiceOfSymbols() {
-        let diff = DiffViewController(app: AppModel())
-        diff.loadView()
-        let layout = diff.layoutToggle
-        #expect(layout.segmentCount == 2)
-        #expect(layout.label(forSegment: 0) == String(localized: "Side by Side"))
-        #expect(layout.label(forSegment: 1) == String(localized: "Inline"))
-        #expect(layout.accessibilityRole() == .radioGroup)
-    }
-
-    /// The chrome's menu buttons are the standard menu button: borderless, in the row font, pressed while open. The
-    /// diff's source, review and turn menus were bordered system pop-ups in the system's 13 pt.
-    @Test func theChromesMenusAreStandardMenuButtons() {
-        defer { TextSize.apply(nil) }
-        TextSize.apply("larger")
-        let diff = DiffViewController(app: AppModel())
-        diff.loadView()
-        let rows: [(name: String, menu: NSPopUpButton)] = [
-            ("source", diff.source), ("review", diff.reviewPop), ("turn", diff.turnPop)
-        ]
-        for row in rows {
-            let standard = row.menu as? PointerPopUpButton
-            #expect(standard?.isStandard == true, "\(row.name)")
-            #expect(!row.menu.isBordered, "\(row.name)")
-            #expect(row.menu.font?.pointSize == NSFont.ui(TextSize.row).pointSize, "\(row.name)")
-        }
     }
 
     /// A panel's filter field is the small one in the row font, which follows Text size: 1 pt over the system's

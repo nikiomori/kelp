@@ -189,7 +189,8 @@ func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: 
 @MainActor @Test func everyPanelHasItsOwnIcon() {
     let app = AppModel(builtins: Builtins.all)
     let all = Builtins.all.map { $0.contribute(app) }
-    let icons = all.flatMap { $0.panels.map(\.icon) } + all.flatMap(\.editors).filter { $0.id == "tasks.open" }.map(\.icon)
+    let icons =
+        all.flatMap { $0.panels.map(\.icon) } + all.flatMap(\.editors).filter { $0.id == "tasks.open" }.map(\.icon)
     #expect(icons.count > 5)
     #expect(Set(icons).count == icons.count, "\(icons)")
 }
@@ -403,7 +404,6 @@ func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: 
     m.arrangement.park("s1", until: Date().addingTimeInterval(0.3))
     #expect(m.arrangement.parked["s1"] != nil)
     #expect(try await waitFor { m.arrangement.parked["s1"] == nil })
-    #expect(m.arrangement.parked["s1"] == nil)
 }
 
 /// The Issues panel shows the list last asked for: the slower reply of a filter left behind (All open, then Mine) used

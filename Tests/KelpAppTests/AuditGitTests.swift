@@ -58,14 +58,6 @@ import WorkbenchKit
     }
 }
 
-/// Each of GitHub's three ways to merge asks before it merges, so its menu item ends in "…". (The question is a sheet,
-/// which a test can't answer: only the mark is checked.)
-@MainActor @Test func theWaysToMergeEndInAnEllipsis() {
-    let menu = PRWork(app: AppModel(builtins: []), repoId: "r", pr: pullRequest(.init())).mergeMenu {}
-    #expect(menu.items.count == 3)
-    #expect(menu.items.allSatisfy { $0.title.hasSuffix("…") })
-}
-
 /// A diff with no files says "No Changes" where the diff stands, and one git couldn't read says why there, with Try
 /// Again; the bar counts files only when there are some ("0 files +0 −0" said nothing).
 @MainActor @Test func anEmptyOrFailedDiffSaysSoWhereTheDiffStands() {

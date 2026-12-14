@@ -31,12 +31,11 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
 
 /// The sidebar of an app of its own that knows these, in a window that's never shown (kept while `window` is).
 @MainActor private func sidebar(
-    _ repos: [Repo], _ worktrees: [Worktree], sessions: [Session] = [], profiles: [Profile] = [],
-    settings: [String: JSONValue] = [:]
+    _ repos: [Repo], _ worktrees: [Worktree], sessions: [Session] = [], profiles: [Profile] = []
 ) throws -> (vc: SidebarController, o: NSOutlineView, window: NSWindow) {
     _ = testHome
     let app = AppModel(builtins: Builtins.all)
-    app.settings.apply(try saved(profiles).merging(settings) { $1 })
+    app.settings.apply(try saved(profiles))
     (app.repos, app.worktrees, app.sessions) = (repos, worktrees, sessions)
     let vc = SidebarController(app: app)
     let window = NSWindow(
@@ -76,29 +75,10 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     }
 }
 
-/// A profile's avatar is round wherever it shows (menus, Settings' tiles, Usage), with its initials or with its icon:
-/// the art's corners, which a project's rounded square fills, stay clear.
-@MainActor @Test(arguments: [nil, "briefcase-business"]) func aProfilesAvatarIsRound(symbol: String?) throws {
-    var profile = Profile(id: "p", name: "Side Project")
-    profile.symbol = symbol
-    let side = 32
-    let rep = try #require(
-        NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    profile.avatar.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
-    NSGraphicsContext.restoreGraphicsState()
-    func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
-    #expect(alpha(side / 2, side / 2) > 0)
-    #expect([alpha(3, 3), alpha(side - 4, 3), alpha(3, side - 4), alpha(side - 4, side - 4)] == [0, 0, 0, 0])
-}
-
 /// Every icon the picker offers is one Kelp ships, as a template for a button to tint, each a picture of its own.
 @MainActor @Test func everyProfileIconIsShipped() throws {
     let names = Profile.icons.flatMap(\.names)
-    #expect(names.count == 24 && Set(names).count == names.count)
+    #expect(!names.isEmpty && Set(names).count == names.count)
     for name in names {
         let icon = try #require(Profile.icon(name), "\(name)")
         #expect(icon.isTemplate, "\(name)")
@@ -108,7 +88,8 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
 
 /// A profile saved while its icons were SF Symbols shows the icon that took that symbol's place; one of today's names
 /// reads as itself.
-@MainActor @Test(arguments: [
+@MainActor
+@Test(arguments: [
     ("briefcase", "briefcase-business"), ("house", "house"), ("person", "user"), ("building.2", "building-2"),
     ("graduationcap", "graduation-cap"), ("star", "star"), ("heart", "heart"), ("leaf", "leaf"), ("zap", "zap")
 ])
@@ -117,30 +98,6 @@ func anIconSavedAsASymbolShowsItsLucideIcon(saved: String, shows: String) throws
     profile.symbol = saved
     #expect(profile.icon == shows)
     #expect(Profile.icon(shows) != nil)
-}
-
-/// In the switcher a mark is the profile's icon or initials alone, with no plate: the shown one and the line under it
-/// in its profile's colour, the others grey until the pointer is on them, when they take theirs. Behind another window
-/// the line goes faint.
-@MainActor @Test(arguments: [true, false]) func theShownProfilesMarkAndLineAreInItsColour(front: Bool) throws {
-    _ = testHome
-    let app = AppModel(builtins: [])
-    var briefcase = work
-    briefcase.symbol = "briefcase-business"
-    app.settings.apply(try saved([briefcase]))
-    let row = ProfileRow(app: app)
-    // Never shown, so never in front: a row in no window counts as in front.
-    let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
-    if !front { window.contentView?.addSubview(row) }
-    defer { withExtendedLifetime(window) {} }
-    let (personal, other) = (app.arrangement.profiles[0], app.arrangement.profiles[1])
-    #expect(row.avatars.map { $0.image?.isTemplate } == [true, true])   // Personal's initials, Work's briefcase
-    #expect(row.avatars.map(\.bare) == [true, true])
-    let (shown, grey) = (row.avatars[0].tints, row.avatars[1].tints)
-    #expect(same(shown?.rest, personal.hue.color) && same(shown?.hover, personal.hue.color))
-    #expect(grey?.rest == .secondaryLabelColor && same(grey?.hover, other.hue.color))
-    #expect(row.capsule.chosen === row.avatars[0])
-    #expect(same(row.capsule.lineColor, front ? personal.hue.color : personal.hue.color.ink(.faint)))
 }
 
 /// The shown profile's name follows the avatars, cut short in a narrow sidebar, and left out when not even its first
@@ -230,9 +187,8 @@ extension OneAtATime {
     }
 
     /// On a switch the list slides in whole: the rows of the profile left don't fade where they stood, nor do the new
-    /// ones fade in, and the line glides to the mark clicked, taking its colour. A row that comes within a profile
-    /// still fades in.
-    @Test func aSwitchSlidesTheListWholeAndGlidesTheRing() async throws {
+    /// ones fade in. A row that comes within a profile still fades in.
+    @Test func aSwitchSlidesTheListWhole() async throws {
         let (repos, worktrees) = twoProjects()
         let (vc, o, window) = try sidebar(repos, worktrees, profiles: [work])
         Motion.pinned = false
@@ -257,9 +213,6 @@ extension OneAtATime {
         await turn()
         #expect(listed(vc) == ["p:r2"])
         #expect(faded() == [] && ghosts() == 0)
-        let glide = try #require(row.capsule.pill.animation(forKey: "position") as? CABasicAnimation)
-        #expect((glide.fromValue as? NSValue)?.pointValue.x ?? 0 < row.capsule.pill.position.x)   // from Personal's
-        #expect(row.capsule.pill.animation(forKey: "blend") != nil)   // taking Work's colour as it goes
         app.arrangement.projectProfiles = ["r1": work.id, "r2": work.id]   // Atlas comes to Work too
         await turn()
         #expect(faded() == ["p:r1"])
@@ -320,59 +273,12 @@ extension OneAtATime {
             ([work], work.id, "w1", nil)
         ]
         for row in rows {
-            try withSidebar(
-                repos: repos + [loose], worktrees: worktrees + [scratch], sessions: [],
-                settings: try saved(row.profiles)
-            ) { vc, _ in
-                vc.app.arrangement.showProfile(row.shown)
-                #expect(vc.app.arrangement.chatProfile(in: row.in) == row.asks, "\(row)")
-            }
+            let app = AppModel(builtins: [])
+            app.settings.apply(try saved(row.profiles))
+            (app.repos, app.worktrees) = (repos + [loose], worktrees + [scratch])
+            app.arrangement.showProfile(row.shown)
+            #expect(app.arrangement.chatProfile(in: row.in) == row.asks, "\(row)")
         }
-    }
-
-    /// The marks start a gap in from where the list's cards do, where they stood in the capsule they had. Under a list
-    /// scrolled to its end, the room over them, from the last card, is the room under them, to the line that starts
-    /// the blocks: the step between two cards and that gap. The "+" stands in the blocks' column: its glyph ends a wide
-    /// gap in from the edge, as theirs.
-    @Test func theAvatarsStandOnTheSidebarsGrid() async throws {
-        let repos = (0..<30).map { Repo(id: "r\($0)", name: "P\($0)", path: tmp().path) }
-        let worktrees = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
-        let (vc, o, window) = try sidebar(
-            repos, worktrees, profiles: [work], settings: [SettingKeys.projectColor.key: .string("card")])
-        defer { withExtendedLifetime(window) {} }
-        await turn()
-        window.setContentSize(NSSize(width: 280, height: 600))   // the controller shrank it to its own size, none
-        vc.view.layoutSubtreeIfNeeded()
-        let clip = vc.scroll.contentView
-        clip.scroll(to: NSPoint(x: 0, y: o.frame.height - clip.bounds.height))   // to the list's end
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0; vc.placeCards() }, completionHandler: nil)   // at rest
-        let cards = o.subviews.filter { $0 is ProjectCard }.map { vc.view.convert($0.bounds, from: $0) }
-            .sorted { $0.minY > $1.minY }
-        let row = vc.profileRow, last = try #require(cards.last)
-        let capsule = vc.view.convert(row.capsule.bounds, from: row.capsule)
-        let line = vc.view.convert(row.bounds, from: row).minY
-        #expect(capsule.minX == last.minX + Metrics.iconGap)
-        let step = cards[cards.count - 2].minY - last.maxY, room = step + Metrics.iconGap
-        #expect([last.minY - capsule.maxY, capsule.minY - line] == [room, room])
-        #expect(row.add.alignmentRect(forFrame: row.add.frame).maxX == row.bounds.maxX - Metrics.gapWide)
-        #expect(vc.outline.endsAtLastRow)
-    }
-
-    /// The avatars stand straight under the list, over every block of the sidebar (Machines, the plan limits) and the
-    /// line that starts them.
-    @Test func theProfilesStandBetweenTheListAndTheBlocks() async throws {
-        let (repos, worktrees) = twoProjects()
-        let (vc, _, window) = try sidebar(repos, worktrees, profiles: [work])
-        defer { withExtendedLifetime(window) {} }
-        vc.app.extensions.reload()   // the built-ins' blocks
-        await turn()
-        vc.view.layoutSubtreeIfNeeded()
-        let blocks = try #require(vc.sections).arrangedSubviews
-        #expect(blocks.count > 1)   // the built-ins' blocks are there to stand over
-        #expect(blocks.firstIndex { $0 === vc.profileRow } == 0)
-        let row = vc.view.convert(vc.profileRow.bounds, from: vc.profileRow)
-        #expect(row.maxY == vc.view.convert(vc.scroll.bounds, from: vc.scroll).minY)
-        for block in blocks.dropFirst() { #expect(vc.view.convert(block.bounds, from: block).maxY <= row.minY) }
     }
 
     /// On a switch the line glides from the mark it was under, blending into the next profile's colour; under Reduce

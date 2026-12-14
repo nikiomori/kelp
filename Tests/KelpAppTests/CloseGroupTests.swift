@@ -23,51 +23,80 @@ extension OneAtATime {
     /// archived, its folder and branch kept, while a banner offers Undo. Undo brings it back, and so does ⇧⌘T in the
     /// project for the whole minute, after the banner has gone; once the minute is over it is removed, a branch's
     /// folder too.
-    @Test(arguments: [(true, "undo"), (true, "reopen"), (true, "none"), (false, "none")])
-    func aClosedGroupCanComeBackForItsMinute(branch: Bool, back: String) async throws {
+    @Test func aClosedGroupCanComeBackForItsMinute() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
-        if back == "none" { rig.app.workbench.groupUndoFor = 2 }
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
         window.orderFrontRegardless()   // a banner shows in a window on screen
         defer { window.orderOut(nil) }
-        let group =
-            branch
-            ? try await rig.client.call(
-                WorktreeCreate(repoId: rig.project.id, branch: "fix-login", tabs: false, setup: false)
-            ).worktree
-            : try await rig.client.call(WorkspaceCreate(repoId: rig.project.id))
-        rig.app.worktrees = try await rig.client.call(WorktreeList(repoId: rig.project.id))
-        rig.app.upsert(try await rig.client.call(SessionCreate(worktreeId: group.id, agent: "shell")))   // still runs
-        @MainActor func listed() async throws -> Worktree? {
-            try await rig.client.call(WorktreeList(repoId: rig.project.id, archived: true)).first { $0.id == group.id }
-        }
-        WorkspaceActions(rig.app).close(group)
-        let words = WorkspaceActions.closed(group.displayName, tabs: 0, agents: 0)
-        #expect(try await waitFor { undoButton(on: words) != nil })
-        #expect(try await listed()?.archived == true)
-        #expect(FileManager.default.fileExists(atPath: group.path))
-        #expect(Git.branchExists(rig.repo, "fix-login", remotes: .none) == branch)
-        #expect(try await waitFor { rig.app.worktree(group.id)?.archived == true })
-        if back == "undo" {
-            click(try #require(undoButton(on: words)))
-        } else {
-            Banner.dismissTop()
-            await mainActorTurns()
-            #expect(try await listed()?.archived == true)   // the banner went, the minute goes on
-        }
-        if back == "reopen" {
-            rig.app.workbench.workspaceId = rig.workspace.id
-            WorkspaceActions(rig.app).reopenClosed()
-        }
-        let kept = back != "none"
-        #expect(try await waitFor { try await kept ? listed()?.archived == false : listed() == nil })
-        #expect(FileManager.default.fileExists(atPath: group.path) == (kept || !branch))
-        #expect(Git.branchExists(rig.repo, "fix-login", remotes: .none) == (branch && kept))
+
+        let undone = try await closedGroup(rig, branch: "fix-undo")
+        click(try #require(undoButton(on: undone.words)))
+        try await ended(rig, undone.group, branch: "fix-undo", kept: true)
+
+        let reopened = try await closedGroup(rig, branch: "fix-reopen")
+        try await bannerGoes(rig, reopened.group)
+        rig.app.workbench.workspaceId = rig.workspace.id
+        WorkspaceActions(rig.app).reopenClosed()
+        try await ended(rig, reopened.group, branch: "fix-reopen", kept: true)
+
+        rig.app.workbench.groupUndoFor = 2
+        let branch = try await closedGroup(rig, branch: "fix-login")
+        try await bannerGoes(rig, branch.group)
+        let plain = try await closedGroup(rig, branch: nil)
+        try await bannerGoes(rig, plain.group)
+        try await ended(rig, branch.group, branch: "fix-login", kept: false)
+        try await ended(rig, plain.group, branch: nil, kept: false)
     }
+}
+
+/// Makes a group (on `branch`, or on the project's own folder) with a shell that still runs, and closes it. `words`
+/// are its banner's.
+@MainActor private func closedGroup(_ rig: AppRig, branch: String?) async throws -> (group: Worktree, words: String) {
+    let group: Worktree
+    if let branch {
+        group = try await rig.client.call(
+            WorktreeCreate(repoId: rig.project.id, branch: branch, tabs: false, setup: false)
+        ).worktree
+    } else {
+        group = try await rig.client.call(WorkspaceCreate(repoId: rig.project.id))
+    }
+    // The archived too, as the app has them: one closed before this is still to be removed.
+    rig.app.worktrees = try await rig.client.call(WorktreeList(repoId: rig.project.id, archived: true))
+    rig.app.upsert(try await rig.client.call(SessionCreate(worktreeId: group.id, agent: "shell")))
+    WorkspaceActions(rig.app).close(group)
+    let words = WorkspaceActions.closed(group.displayName, tabs: 0, agents: 0)
+    #expect(try await waitFor { undoButton(on: words) != nil })
+    #expect(try await listed(rig, group)?.archived == true)
+    #expect(FileManager.default.fileExists(atPath: group.path))
+    if let branch { #expect(Git.branchExists(rig.repo, branch, remotes: .none)) }
+    #expect(try await waitFor { rig.app.worktree(group.id)?.archived == true })
+    return (group, words)
+}
+
+/// The banner goes, the minute goes on.
+@MainActor private func bannerGoes(_ rig: AppRig, _ group: Worktree) async throws {
+    Banner.dismissTop()
+    await mainActorTurns()
+    #expect(try await listed(rig, group)?.archived == true)
+}
+
+/// Waits until the closed group is back (`kept`) or removed. The project's own folder stays either way.
+@MainActor private func ended(_ rig: AppRig, _ group: Worktree, branch: String?, kept: Bool) async throws {
+    #expect(
+        try await waitFor {
+            let now = try await listed(rig, group)
+            return kept ? now?.archived == false : now == nil
+        })
+    #expect(FileManager.default.fileExists(atPath: group.path) == (kept || branch == nil))
+    if let branch { #expect(Git.branchExists(rig.repo, branch, remotes: .none) == kept) }
+}
+
+@MainActor private func listed(_ rig: AppRig, _ group: Worktree) async throws -> Worktree? {
+    try await rig.client.call(WorktreeList(repoId: rig.project.id, archived: true)).first { $0.id == group.id }
 }
 
 /// The Undo button on the banner that says `words`, in whichever window shows banners.

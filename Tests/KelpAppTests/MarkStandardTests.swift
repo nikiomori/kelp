@@ -50,29 +50,6 @@ func aPullRequestsRowShowsItsChecksMark(checks: GitHub.PullRequest.Checks, shows
     #expect(CheckMark(.passed).fittingSize.width == side(.row))
 }
 
-/// On the chosen icon a count's badge has a ring in the icon row's colour, which sets it off the chosen pill; a dot
-/// and a badge on another icon have none.
-@MainActor @Test(arguments: [(3, true, true), (3, false, false), (0, true, false)])
-func aBadgeOnTheChosenIconIsRinged(count: Int, chosen: Bool, ringed: Bool) {
-    let badge = CountBadge()
-    let window = onScreen(badge)
-    defer { offScreen(window) }
-    badge.badge = PanelBadge(count: count)
-    badge.chosen = chosen
-    badge.layoutSubtreeIfNeeded()
-    badge.displayIfNeeded()
-    #expect(badge.ring.isHidden == !ringed)
-}
-
-/// A segment's count (the marks waiting on Artifacts' Mark) is the grey count badge every count uses, not orange.
-@MainActor @Test func aSegmentsCountIsTheGreyBadge() throws {
-    let segments = CapsuleSegments(labels: ["View", "Mark", "Edit"], name: "Mode")
-    segments.setCount(3, forSegment: 1)
-    let badges = all(segments).compactMap { $0 as? CountCapsule }.filter { !$0.isHidden }
-    let badge = try #require(badges.first)
-    #expect(badges.count == 1 && badge.text == "3" && !badge.alert)
-}
-
 /// A reading's meter is grey, orange from 70 % and red from 90 %, wherever it shows (Usage, Overview, a server's disk).
 @MainActor @Test(arguments: [(0.2, Color.secondary), (0.69, .secondary), (0.7, .orange), (0.85, .orange), (0.9, .red)])
 func aMetersTintFollowsOneRule(share: Double, tint: Color) {

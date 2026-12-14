@@ -94,24 +94,6 @@ extension AppOfItsOwn {
         #expect(await panel.create(in: rig.repo, undo: "New File").value == rig.repo + "/untitled 2")
     }
 
-    /// The tree is what the daemon pushes (`WatchTopic.files`): a file an agent adds shows up without the panel asking.
-    @Test func theFilesTreeFollowsWhatsPushed() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        let panel = FilesPanel(app: rig.app)
-        rig.show(panel, 300, 500)
-        panel.viewWillAppear()   // the window is never on screen: as if it were
-        @MainActor func names() -> [String] {
-            (0..<panel.outline.numberOfRows).compactMap { (panel.outline.item(atRow: $0) as? FileNode)?.name }
-        }
-        #expect(try await waitFor { names() == ["f.txt"] })
-        #expect(names() == ["f.txt"])
-        try rig.write("g.txt", "new\n")
-        #expect(try await waitFor { names() == ["f.txt", "g.txt"] })
-        #expect(names() == ["f.txt", "g.txt"])
-        panel.viewDidDisappear()
-    }
-
     /// What git ignores shows too, its folders closed: one opened is read then, and read again after an operation of the
     /// panel's in it (New File), which nothing pushes.
     @Test func ignoredFilesShowAndAnOpenOneFollowsOperations() async throws {

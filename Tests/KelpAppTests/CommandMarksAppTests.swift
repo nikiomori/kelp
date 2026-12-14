@@ -102,9 +102,8 @@ func aLongCommandsEndIsToldOnce(old: Session, new: Session, ends: Bool) {
 
 /// ⌘↑ and ⌘↓ go to the previous and next prompt in the terminal in front; no other command takes the keys, and with no
 /// terminal in front they're off, so an editor keeps them.
-@MainActor @Test func theKeysThatJumpToAPromptAreATerminalsOnly() async throws {
-    let rig = try await AppRig()
-    defer { rig.done() }
+@MainActor @Test func theKeysThatJumpToAPromptAreATerminalsOnly() {
+    let rig = BareApp()
     _ = NSApplication.shared
     rig.app.extensions.reload()
     for (id, key) in [("terminal.previousPrompt", "cmd+up"), ("terminal.nextPrompt", "cmd+down")] {

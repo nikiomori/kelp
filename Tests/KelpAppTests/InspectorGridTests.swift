@@ -95,18 +95,21 @@ extension AppOfItsOwn {
 
     /// Activity: a session's icon starts under the header's figures, and its Stop ends where a bar's last button does.
     @Test func activityRowsStandOnThePanelsGrid() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        defer { rig.app.latest(ActivityEvent.self).byKey[""] = nil }
+        let bare = BareApp()
         var session = Session(cwd: "/", command: "x", agent: "shell", status: .working)
-        session.worktreeId = rig.workspace.id
-        rig.app.sessions = [session]
-        let vc = ActivityController(app: rig.app)
-        sized(vc, in: rig)
+        session.worktreeId = bare.workspace.id
+        bare.app.sessions = [session]
+        let vc = ActivityController(app: bare.app)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 500), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentViewController = vc
+        window.setContentSize(NSSize(width: 300, height: 500))   // the panel's own fitting size is narrower
+        defer { window.contentViewController = nil }   // the window kept until then
         let table = try #require(all(vc.view).compactMap { $0 as? NSTableView }.first)
-        rig.app.land(ActivityEvent(usage: [.init(session: session.id, cpu: 1, memory: 1000, processes: 2)]))
+        bare.app.land(ActivityEvent(usage: [.init(session: session.id, cpu: 1, memory: 1000, processes: 2)]))
         try #require(try await waitFor { table.numberOfRows == 1 })
-        vc.view.window?.layoutIfNeeded()
+        window.layoutIfNeeded()
         let cell = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSStackView)
         let views = cell.arrangedSubviews
         #expect(edges(try #require(views.first), in: vc.view).left == (try headerStart(vc.view)))

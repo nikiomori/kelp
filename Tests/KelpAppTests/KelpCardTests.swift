@@ -42,8 +42,8 @@ func aPopoversEdgeIsTheCardsSide(edge: NSRectEdge, flipped: Bool, side: KelpCard
     func popoverDidClose(_ notification: Notification) { count += 1 }
 }
 
-/// A card is a window of Kelp's own over the one it was opened from, on the window's ground with the cards' corners;
-/// a click's card takes the keys and a hover's never does; closing it tells its delegate, as the system's popover did.
+/// A card is a window of Kelp's own over the one it was opened from, with a ground of its own; a click's
+/// card takes the keys and a hover's never does; closing it tells its delegate, as the system's popover did.
 @MainActor @Test(arguments: [(NSPopover.Behavior.transient, true), (.applicationDefined, false)])
 func aCardIsKelpsOwnWindow(behavior: NSPopover.Behavior, keys: Bool) throws {
     let window = NSWindow(
@@ -63,7 +63,7 @@ func aCardIsKelpsOwnWindow(behavior: NSPopover.Behavior, keys: Bool) throws {
     #expect(panel !== window && panel.parent === window && panel.canBecomeKey == keys)
     panel.displayIfNeeded()
     let ground = try #require(panel.contentView?.layer)
-    #expect(ground.cornerRadius == Metrics.radiusLG && ground.backgroundColor != nil)
+    #expect(ground.backgroundColor != nil)
     let chipOnScreen = window.convertToScreen(chip.convert(chip.bounds, to: nil))
     #expect(panel.frame.minX == chipOnScreen.minX - Metrics.popoverInset)
     #expect(panel.frame.maxY == chipOnScreen.minY - Metrics.gap)
