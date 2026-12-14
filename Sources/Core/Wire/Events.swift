@@ -11,6 +11,7 @@ public protocol RPCEvent: Codable, Sendable {
 /// Every event the daemon sends.
 public let rpcEvents: [any RPCEvent.Type] = [
     Session.self, OutputEvent.self, DevServerEvent.self, PortBusyEvent.self, ChangedEvent.self, CloneEvent.self,
+    DiskCleanEvent.self,
     SettingsEvent.self, SettingsProblemEvent.self, UIEvent.self, UIBrowserEvent.self, Repo.self, Worktree.self,
     RemovedEvent.self,
     LandedEvent.self,
@@ -73,6 +74,21 @@ public struct CloneEvent: RPCEvent {
     public init(id: String, line: String) {
         self.id = id
         self.line = line
+    }
+}
+
+/// How far a `repo.diskClean` is, sent to the connection that asked for it, a few times a second.
+public struct DiskCleanEvent: RPCEvent {
+    public static let name = "event.diskClean"
+    /// The project, and the path being cleaned.
+    public var id: String, path: String
+    /// The bytes deleted of it so far, and whether all of it is gone.
+    public var freed: Int, gone: Bool
+    public init(id: String, path: String, freed: Int, gone: Bool) {
+        self.id = id
+        self.path = path
+        self.freed = freed
+        self.gone = gone
     }
 }
 
