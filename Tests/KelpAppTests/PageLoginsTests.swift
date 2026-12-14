@@ -289,7 +289,7 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func aUsernameFromThePageBeforeIsKept() async throws {
         let next = "<form><input id='pw' type='password'><button>Log in</button></form>"
         try await withPage(next) { page in
-            page.tab.logins.heard(["origin": page.site, "name": "ada"])
+            page.tab.logins.heard(["name": "ada"], from: page.site)
             try await page.send(["pw": "one"])
             #expect(page.tab.logins.sent?.name == "ada")
         }
@@ -328,7 +328,7 @@ extension OneAtATime {
                 try #require(try await waitFor { !page.tab.logins.holds })
             }
             // The user types another name in the sign-in form.
-            page.tab.logins.heard(["origin": page.site, "name": "ben", "here": false])
+            page.tab.logins.heard(["name": "ben", "here": false], from: page.site)
             try await page.send(["who": "ben", "pw": "two"])
             try await page.load("<h1>Hi, Ben</h1>", path: "/home")
             try #require(try await waitFor { page.card != nil })
@@ -381,7 +381,7 @@ extension OneAtATime {
             page.tab.giving.hadAgent = true
             let asked = page.tab.logins.asked
             _ = try await page.click("pw")
-            page.tab.logins.heard(["origin": page.site, "sent": true, "name": "ben", "password": "two"])
+            page.tab.logins.heard(["sent": true, "name": "ben", "password": "two"], from: page.site)
             #expect(page.tab.logins.asked == asked && page.tab.logins.sent == nil)
         }
     }

@@ -383,6 +383,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
+        "Builtins/Browser/PageLogins.swift": (
+            1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
+        ),
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
         ),
