@@ -754,7 +754,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"\.font\(\.(headline|subheadline|caption|footnote|title|body|callout)"#,
             in: chromeDirs + ["Sources/EditorKit"]),
         0, "system text styles")
-    exactly(try matches(#"(cornerRadius|[dD]uration) = \d"#, in: chromeDirs), 1, "radii and durations")
+    exactly(try matches(#"(cornerRadius|[dD]uration) = \d"#, in: chromeDirs), 0, "radii and durations")
     // A gap or an inset of 2 pt or more typed as a number: a constraint's constant, a stack's spacing, a SwiftUI
     // padding, an edge inset (one count a call). A 1-pt step is a hairline's, not a gap. Most equal a token already
     // (`Metrics.gap`, `inset`, `gapTight`…); the rest are a place's own optical fit.

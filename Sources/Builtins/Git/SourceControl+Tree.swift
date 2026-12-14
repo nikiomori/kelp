@@ -88,13 +88,15 @@ extension SourceControlController {
         let rowPlaces = settling ? graphOutline.rowPlaces(graphKey) : [:]
         if settling, view.window != nil { graphOutline.crossfade(Motion.base) }
         readPlaces()
+        readEnds()
         let before = Self.flat(graphRoots)
         var rows = Rows(graphNodes)
         let out = commits.indices.map { index in
             let commit = commits[index], hash = commit.hash
             let look = Node.Look.commit(
                 commit, head: hash.hasPrefix(info?.head ?? "\u{0}"), pushed: pushed(hash),
-                place: standing[hash] ?? .branch, lands: landing[hash], arrives: arriving[hash])
+                place: standing[hash] ?? .branch, lands: landing[hash], arrives: arriving[hash],
+                ends: endLines[hash] ?? [])
             let node = rows.node(hash, .commit(index), look: look)
             node.children =
                 openCommits.contains(hash)
@@ -135,7 +137,11 @@ extension SourceControlController {
             return true
         }
         let rows = IndexSet(redrawn.map { outline.row(forItem: $0) }.filter { $0 >= 0 })
-        if !rows.isEmpty { outline.reloadData(forRowIndexes: rows, columnIndexes: [0]) }
+        if !rows.isEmpty {
+            outline.reloadData(forRowIndexes: rows, columnIndexes: [0])
+            // A commit that got or lost its line of branches, or of words for a cut line, is as tall as it now shows.
+            NSAnimationContext.still { outline.noteHeightOfRows(withIndexesChanged: rows) }
+        }
         return !rows.isEmpty
     }
 
@@ -189,7 +195,9 @@ extension SourceControlController {
         case .section?, .note?, .repo?: TextSize.of(Metrics.rowSection)
         case .commit(let index)?:
             commits.indices.contains(index)
-                ? CommitCell.height(commits[index].refs, remotes: remoteRefs) : CommitCell.lineHeight
+                ? CommitCell.height(
+                    commits[index].refs, remotes: remoteRefs, ends: endLines[commits[index].hash]?.count ?? 0)
+                : CommitCell.lineHeight
         default: TextSize.of(Metrics.row)
         }
     }
@@ -270,13 +278,12 @@ extension SourceControlController {
         cell.show(
             commit, graphWidth: Self.graphWidth(commit), isHead: commit.hash.hasPrefix(info?.head ?? "\u{0}"),
             pushed: pushed, landsAfter: landing[commit.hash], arrivesAfter: arriving[commit.hash], place: place,
-            remotes: remoteRefs)
+            remotes: remoteRefs, ends: endLines[commit.hash] ?? [])
         cell.pulse(syncing?.push == true)
         cell.onHover = { [weak self, weak cell] on in
             if let self, let cell { self.card.hover(on, commit: commit, pushed: pushed, place: place, over: cell) }
         }
-        cell.endWords = { [weak self] end in self?.endWords(end, of: commit.hash) }
-        cell.endFollows = { [weak self] end in self?.endFollows(end, of: commit.hash) ?? false }
+        cell.onEnd = { [weak self] line, words in self?.follow(line, of: commit.hash, from: words) }
         return cell
     }
 

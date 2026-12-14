@@ -34,7 +34,9 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         /// What a file's or a commit's row shows. A rebuild draws again only the rows whose look changed.
         enum Look: Equatable {
             case file(FileChange, shared: [String], commit: Int?)
-            case commit(GraphCommit, head: Bool, pushed: Bool?, place: CommitPlace, lands: Double?, arrives: Double?)
+            case commit(
+                GraphCommit, head: Bool, pushed: Bool?, place: CommitPlace, lands: Double?, arrives: Double?,
+                ends: [EndLine])
             case commitFile(FileChange, lines: [GraphLine])
         }
         var kind: Kind
@@ -97,6 +99,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     var commits: [GraphCommit] = [] { didSet { jumps = GraphJumps(commits) } }
     /// Where the graph's cut lines lead, and the two commits the list last went between, so a click leads back.
     var jumps = GraphJumps([]), lastJump: (from: String, to: String)?
+    /// What the commits' rows say of their cut lines, as the last rebuild read them.
+    var endLines: [String: [EndLine]] = [:]
     var unpushed = Set<String>()
     /// Where each commit stands to the branch checked out, and the remote branches, as the last rebuild read them.
     var standing: [String: CommitPlace] = [:], remoteRefs = Set<String>()

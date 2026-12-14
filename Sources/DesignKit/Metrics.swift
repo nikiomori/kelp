@@ -260,3 +260,13 @@ extension CATransaction {
         commit()
     }
 }
+
+extension NSAnimationContext {
+    /// Runs `body` with AppKit's own animations (a table's rows, an animator) taking no time.
+    public static func still(_ body: () -> Void) {
+        runAnimationGroup { context in
+            context.duration = 0
+            body()
+        }
+    }
+}

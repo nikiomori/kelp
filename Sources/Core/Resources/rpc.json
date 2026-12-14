@@ -3472,6 +3472,10 @@
           "subject" : {
             "type" : "string"
           },
+          "title" : {
+            "description" : "A merged pull request's title, which its merge's subject (\"Merge pull request #12 from…\") leaves out.",
+            "type" : "string"
+          },
           "top" : {
             "items" : {
               "items" : {

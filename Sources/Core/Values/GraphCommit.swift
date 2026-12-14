@@ -8,6 +8,8 @@ public struct GraphCommit: Codable, Sendable, Equatable {
     public var author: String
     public var date: Double
     public var subject: String
+    /// A merged pull request's title, which its merge's subject ("Merge pull request #12 from…") leaves out.
+    public var title: String?
     /// `git log %D` items: "HEAD -> main", "origin/main", "tag: v1.0".
     public var refs: [String]
     public var lane: Int
@@ -26,7 +28,7 @@ public struct GraphCommit: Codable, Sendable, Equatable {
     public init(
         hash: String, parents: [String], author: String, date: Double, subject: String, refs: [String], lane: Int,
         top: [[Int]], bottom: [[Int]], line: Int? = nil, topLines: [Int]? = nil, bottomLines: [Int]? = nil,
-        cutOut: [GraphCut]? = nil, cutIn: Int? = nil
+        cutOut: [GraphCut]? = nil, cutIn: Int? = nil, title: String? = nil
     ) {
         self.hash = hash
         self.parents = parents
@@ -42,6 +44,7 @@ public struct GraphCommit: Codable, Sendable, Equatable {
         self.bottomLines = bottomLines
         self.cutOut = cutOut
         self.cutIn = cutIn
+        self.title = title
     }
 }
 

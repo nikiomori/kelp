@@ -139,3 +139,19 @@ func theBranchCheckedOutIsReadFromTheRows(ref: String, expected: [String]) {
     #expect(other.lane == 1 && other.line == 1)
     #expect(graph.last?.lane == 0 && graph.last?.line == 0)   // where both started
 }
+
+/// A merged pull request's title is the first line GitHub wrote under its merge's subject. Any other commit has none,
+/// and neither has a merge without a body.
+@Test(
+    arguments: [
+        ("Merge pull request #12 from a/b", "\nAdd the cart\n\nMore.", "Add the cart"),
+        ("Merge pull request #12 from a/b", "", nil), ("Merge branch 'x'", "Add the cart", nil), ("Fix", "Why.", nil)
+    ] as [(String, String, String?)])
+func aMergedPullRequestHasItsTitle(subject: String, body: String, title: String?) throws {
+    let repo = try tempRepo()
+    try Git.run(
+        ["-c", "maintenance.auto=false", "commit", "-q", "--allow-empty", "-m", subject, "-m", body], cwd: repo,
+        remotes: .none)
+    let newest = try #require(try Git.graph(repo, limit: 5, remotes: .none).commits.first)
+    #expect(newest.subject == subject && newest.title == title)
+}

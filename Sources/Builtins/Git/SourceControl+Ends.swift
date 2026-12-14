@@ -1,65 +1,94 @@
-// Following a cut line in the graph: a click on its end takes the list to its other end.
+// Following a cut line in the graph: a click on an end's words takes the list to the commit they name.
 import AppKit
 import Core
 import DesignKit
 import KelpKit
 
 extension SourceControlController {
-    /// The graph takes a plain click on the end of a cut line for itself, before the list selects the row.
-    func followEnds() {
-        graphOutline.onMouseDown = { [weak self] event in
-            guard let self, event.clickCount == 1,
-                event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control])
-            else { return false }
-            let point = graphOutline.convert(event.locationInWindow, from: nil), row = graphOutline.row(at: point)
-            guard row >= 0, case .commit(let index)? = (graphOutline.item(atRow: row) as? Node)?.kind,
-                let cell = graphOutline.view(atColumn: 0, row: row, makeIfNecessary: false) as? CommitCell,
-                let end = cell.end(at: cell.convert(point, from: graphOutline))
-            else { return false }
-            return follow(end: end, of: index, under: point.y)
+    /// Reads what each commit's row says of its cut lines.
+    func readEnds() {
+        endLines = [:]
+        for (index, commit) in commits.enumerated() where !commit.ends.isEmpty {
+            endLines[commit.hash] = jumps.lines(row: index, cameFrom: cameFrom(index))
         }
     }
 
-    /// The row the list was at when it last followed a line to this commit, so a click here leads back there.
+    /// The row the list was at when it last followed a line to this commit, which its words then name first.
     private func cameFrom(_ index: Int) -> Int? {
         lastJump.flatMap { $0.to == commits[index].hash ? jumps.row(of: $0.from) : nil }
     }
 
-    private func end(_ place: Int, of hash: String) -> (row: Int, end: CutEnd)? {
-        guard let row = jumps.row(of: hash), commits[row].ends.indices.contains(place) else { return nil }
-        return (row, commits[row].ends[place])
+    /// A click on an end's words. One line goes to its other end; where several come to the commit, a menu under the
+    /// words asks which.
+    func follow(_ line: EndLine, of hash: String, from words: NSView) {
+        let place = graphOutline.convert(NSPoint(x: 0, y: words.bounds.midY), from: words).y
+        let choices = endChoices(line, of: hash, under: place)
+        if choices.count == 1 { return choices[0].go() }
+        let menu = NSMenu()
+        for choice in choices { menu.add(choice.title, choice.go) }
+        if !choices.isEmpty { words.popUpMenuBelow(menu) }
     }
 
-    func endWords(_ place: Int, of hash: String) -> String? {
-        end(place, of: hash).flatMap { jumps.words(row: $0.row, end: $0.end, cameFrom: cameFrom($0.row)) }
+    /// A commit an end leads to, with what takes the list there.
+    typealias EndChoice = (title: String, go: @MainActor @Sendable () -> Void)
+    func endChoices(_ line: EndLine, of hash: String, under place: CGFloat) -> [EndChoice] {
+        guard let row = jumps.row(of: hash), commits[row].ends.indices.contains(line.end) else { return [] }
+        let end = commits[row].ends[line.end]
+        return jumps.targets(row: row, end: end, cameFrom: cameFrom(row)).map { target in
+            let to = commits[target].hash
+            return (commits[target].rowWords, { [weak self] in self?.go(from: hash, end, to: to, under: place) })
+        }
     }
 
-    func endFollows(_ place: Int, of hash: String) -> Bool {
-        end(place, of: hash).map { jumps.target(row: $0.row, end: $0.end) != nil } ?? false
-    }
-
-    /// Takes the list to the other end of a line cut at `commits[index]`: that end comes to where the pointer is
-    /// (`pointer`, down the list; its middle without one) as far as the list can scroll, and its row is lit for a
-    /// moment. False, and nothing moves, when the other end isn't among the commits loaded.
-    @discardableResult
-    func follow(end place: Int, of index: Int, under pointer: CGFloat? = nil) -> Bool {
-        guard commits.indices.contains(index), commits[index].ends.indices.contains(place) else { return false }
-        let end = commits[index].ends[place]
-        guard let target = jumps.target(row: index, end: end, cameFrom: cameFrom(index)),
-            let row = (0..<graphOutline.numberOfRows).first(where: {
-                if case .commit(target)? = (graphOutline.item(atRow: $0) as? Node)?.kind { true } else { false }
-            }), let clip = graphOutline.enclosingScrollView?.contentView
-        else { return false }
-        // The end that leads back is the one to bring under the pointer: a second click there returns.
-        let back = jumps.endBack(from: index, end: end, at: target).map { commits[target].ends[$0].down } ?? !end.down
+    /// Slides the list to the commit at the other end of a line. The words there that lead back come to `place` (down
+    /// the list, where the clicked words are) as far as the list can scroll, so a second click returns, and the row is
+    /// lit for a moment.
+    private func go(from hash: String, _ end: CutEnd, to other: String, under place: CGFloat) {
+        guard let from = jumps.row(of: hash), let target = jumps.row(of: other),
+            let clip = graphOutline.enclosingScrollView?.contentView
+        else { return }
+        let pointer = place - clip.bounds.minY
+        lastJump = (hash, other)
+        rebuildGraph()   // the commit reached names the one left first
         card.close()
-        if view.window != nil { graphOutline.crossfade(Motion.base) }
+        guard let node = graphNodes[other], case let row = graphOutline.row(forItem: node), row >= 0 else { return }
+        let back = jumps.endBack(from: from, end: end, at: target)
+        let index = endLines[other]?.firstIndex { $0.end == back }
+        let words =
+            index.map { CommitCell.wordsAt($0, refs: commits[target].refs, remotes: remoteRefs) }
+            ?? CommitCell.lineHeight / 2
         var bounds = clip.bounds
-        bounds.origin.y += graphOutline.rect(ofRow: row).minY + GraphView.anchor(down: back) - (pointer ?? bounds.midY)
-        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
-        graphOutline.enclosingScrollView?.reflectScrolledClipView(clip)
-        (graphOutline.rowView(atRow: row, makeIfNecessary: true) as? ListRowView)?.flash()
-        lastJump = (commits[index].hash, commits[target].hash)
-        return true
+        bounds.origin.y = graphOutline.rect(ofRow: row).minY + words - pointer
+        slide(clip, to: clip.constrainBoundsRect(bounds).origin) { [weak self] in
+            guard let self, case let row = graphOutline.row(forItem: node), row >= 0 else { return }
+            (graphOutline.rowView(atRow: row, makeIfNecessary: true) as? ListRowView)?.flash()
+        }
+    }
+
+    /// Scrolls the way the line goes, so it shows where the list went. A long way starts a screen before its end; under
+    /// Reduce Motion the list is there at once.
+    private func slide(_ clip: NSClipView, to origin: NSPoint, then done: @escaping @MainActor () -> Void) {
+        let list = clip.enclosingScrollView
+        func jump(_ y: CGFloat) {
+            clip.scroll(to: NSPoint(x: origin.x, y: y))
+            list?.reflectScrolledClipView(clip)
+        }
+        guard view.window != nil, !Motion.reduced else {
+            jump(origin.y)
+            return done()
+        }
+        let screen = clip.bounds.height, near = min(max(clip.bounds.minY, origin.y - screen), origin.y + screen)
+        if near != clip.bounds.minY { jump(near) }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.fold
+            context.timingFunction = Motion.soft
+            clip.animator().setBoundsOrigin(origin)
+        } completionHandler: {
+            // AppKit calls it on the main thread.
+            MainActor.assumeIsolated {
+                list?.reflectScrolledClipView(clip)
+                done()
+            }
+        }
     }
 }

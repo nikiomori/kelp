@@ -65,20 +65,16 @@ final class GraphView: NSView {
     /// How many colours there are, for what works out a line's without drawing it.
     nonisolated static let inks = 8
 
-    var commit: GraphCommit? { didSet { needsLayout = true } }   // its ends' tooltips and hands move with it
+    var commit: GraphCommit?
     var isHead = false
     /// Under an expanded commit, only these lines are drawn, straight down.
     var through: [GraphLine]?
-    /// With the pointer on the row, the ends of its cut lines show as whole lines with a tip, the way they go on.
-    var awake = false { didSet { if awake != oldValue { needsDisplay = true } } }
-    /// What the end at this place in the commit's `ends` says under the pointer, and whether a click follows it.
-    var endWords: ((Int) -> String?)?
-    var endFollows: ((Int) -> Bool)?
+    /// How far down the row the words of an end are, by its place in the commit's `ends`: an arrow going down ends
+    /// beside its words.
+    var wordsAt: [Int: CGFloat] = [:]
     override var isFlipped: Bool { true }
     /// The dot's height in the row: on the commit's words, above its branch line.
     private var mid: CGFloat { min(bounds.height, CommitCell.lineHeight) / 2 }
-    /// How far down its row an end is found, which is where the pointer meets it after the list went to it.
-    static func anchor(down: Bool) -> CGFloat { CommitCell.lineHeight / 2 * (down ? 1.75 : 0.5) }
 
     init() {
         super.init(frame: .zero)
@@ -97,7 +93,7 @@ final class GraphView: NSView {
         for (lanes, ink) in zip(commit.bottom, commit.bottomInks) {
             segment(lanes, from: mid, to: bounds.height, ink: ink)
         }
-        for end in commit.ends { draw(end, of: commit) }
+        for (place, end) in commit.ends.enumerated() { draw(end, of: commit, beside: wordsAt[place]) }
         let center = Self.x(commit.lane), col = Self.color(commit.ink)
         if isHead {
             let ring = NSBezierPath(ovalIn: NSRect(x: center - 4.5, y: mid - 4.5, width: 9, height: 9))
@@ -129,92 +125,29 @@ final class GraphView: NSView {
         path.stroke()
     }
 
-    /// The end of a line too long to draw whole. At rest it is dots to the row's edge, which say the line goes on:
-    /// straight under (or over) the dot, or from its side to the first free lane where that way is the commit's own
-    /// line. Under the pointer it is the line whole, a line's width short of the edge, with a tip the way it goes.
-    private func draw(_ end: CutEnd, of commit: GraphCommit) {
-        let (path, stop) = course(end, of: commit, awake: awake)
-        Self.color(Self.ink(end.line, lane: commit.lane)).setStroke()
-        path.lineWidth = 1.5
-        path.lineCapStyle = .round
-        guard awake else {
-            path.setLineDash([1.5, 2.6], count: 2, phase: 0)
-            path.stroke()
-            return
-        }
-        let back: CGFloat = end.down ? -3.2 : 3.2
-        path.move(to: NSPoint(x: stop.x - 3, y: stop.y + back))
-        path.line(to: stop)
-        path.line(to: NSPoint(x: stop.x + 3, y: stop.y + back))
-        path.lineJoinStyle = .round
-        path.stroke()
-    }
-
-    private func course(_ end: CutEnd, of commit: GraphCommit, awake: Bool) -> (path: NSBezierPath, stop: NSPoint) {
-        let mid = mid, x = Self.x(commit.lane), path = NSBezierPath()
+    /// The end of a line too long to draw whole: an arrow the way the line goes on, straight under (or over) the dot,
+    /// or from its side to the first free lane where that way is the commit's own line. One going down reaches to
+    /// `words`, the middle of what the row says of it.
+    private func draw(_ end: CutEnd, of commit: GraphCommit, beside words: CGFloat?) {
+        let mid = mid, x = Self.x(commit.lane), path = NSBezierPath(), tip: CGFloat = 3
         let to = end.side ? Self.x(commit.sideLane(below: end.down)) : x
-        let edge: CGFloat =
-            switch (end.down, end.side, awake) {
-            case (true, false, false): min(bounds.height, mid * 2 + 4)
-            case (true, false, true): min(bounds.height - 1.5, mid * 2 + 2)
-            case (true, true, _): mid * 2 - (awake ? 1 : 0)
-            case (false, _, _): awake ? 1.5 : 0
-            }
-        let stop = NSPoint(x: to, y: edge)
+        let stop = NSPoint(x: to, y: end.down ? min(bounds.height - 1.5, (words ?? mid * 2 - 1) + tip) : 1.5)
         path.move(to: NSPoint(x: x, y: mid))
         if end.side {
+            let turned = NSPoint(x: to, y: end.down ? min(stop.y, mid * 2 - 1) : stop.y)
             path.curve(
-                to: stop, controlPoint1: NSPoint(x: x + (to - x) * 0.55, y: mid),
+                to: turned, controlPoint1: NSPoint(x: x + (to - x) * 0.55, y: mid),
                 controlPoint2: NSPoint(x: to, y: mid * (end.down ? 1.25 : 0.75)))
-        } else {
-            path.line(to: stop)
         }
-        return (path, stop)
-    }
-
-    /// The room an end takes in the row: its lane's width for one straight under or over the dot, and from the dot's
-    /// side to its own lane for one beside it. The pointer is a hand there, and the tooltip is the end's.
-    func rect(of end: CutEnd, in commit: GraphCommit) -> NSRect {
-        let mid = mid, x = Self.x(commit.lane), half = Self.step / 2
-        let to = end.side ? Self.x(commit.sideLane(below: end.down)) : x
-        let top = end.down ? mid : 0, bottom = end.down ? min(bounds.height, mid * 2 + 4) : mid
-        return NSRect(x: end.side ? x + half : x - half, y: top, width: max(to - x, Self.step), height: bottom - top)
-    }
-
-    /// The end a click at `point` means, as its place in the commit's `ends`: the nearest, anywhere in the graph's
-    /// part of the row, since an end is a small thing to hit.
-    func end(at point: NSPoint) -> Int? {
-        guard let commit, through == nil else { return nil }
-        func far(_ end: CutEnd) -> CGFloat {
-            let box = rect(of: end, in: commit)
-            return hypot(max(box.minX - point.x, 0, point.x - box.maxX), max(box.minY - point.y, 0, point.y - box.maxY))
-        }
-        let ends = commit.ends
-        return ends.indices.min { far(ends[$0]) < far(ends[$1]) }
-    }
-
-    override func layout() {
-        super.layout()
-        removeAllToolTips()
-        window?.invalidateCursorRects(for: self)
-        guard let commit, through == nil else { return }
-        for end in commit.ends { addToolTip(rect(of: end, in: commit), owner: self, userData: nil) }
-    }
-
-    override func resetCursorRects() {
-        guard let commit, through == nil else { return }
-        for (index, end) in commit.ends.enumerated() where endFollows?(index) == true {
-            addCursorRect(rect(of: end, in: commit), cursor: .pointingHand)
-        }
-    }
-}
-
-extension GraphView: NSViewToolTipOwner {
-    func view(
-        _ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?
-    ) -> String {
-        guard let commit, let index = commit.ends.firstIndex(where: { rect(of: $0, in: commit).contains(point) })
-        else { return "" }
-        return endWords?(index) ?? ""
+        path.line(to: stop)
+        let back = end.down ? -tip : tip
+        path.move(to: NSPoint(x: stop.x - tip, y: stop.y + back))
+        path.line(to: stop)
+        path.line(to: NSPoint(x: stop.x + tip, y: stop.y + back))
+        path.lineWidth = 1.5
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        Self.color(Self.ink(end.line, lane: commit.lane)).setStroke()
+        path.stroke()
     }
 }

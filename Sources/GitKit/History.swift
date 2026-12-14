@@ -6,21 +6,22 @@ extension Git {
     public static func graph(_ path: String, limit: Int, remotes: Remotes) throws -> (
         commits: [GraphCommit], more: Bool
     ) {
-        let fmt = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e"
+        let fmt = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%b%x1e"
         let raw = try run(
             ["log", "--topo-order", "--format=\(fmt)", "-n\(limit + 1)", "--branches", "--tags", "--remotes", "HEAD"],
             cwd: path, remotes: remotes)
-        var rows: [(String, [String], String, Double, [String], String)] = []
+        var rows: [(String, [String], String, Double, [String], String, String?)] = []
         for rec in raw.split(separator: "\u{1e}") {
             let fields = rec.trimmingCharacters(in: .newlines).split(
-                separator: "\u{1f}", omittingEmptySubsequences: false
+                separator: "\u{1f}", maxSplits: 6, omittingEmptySubsequences: false
             )
             .map(String.init)
-            guard fields.count == 6 else { continue }
+            guard fields.count == 7 else { continue }
             rows.append(
                 (
                     fields[0], fields[1].split(separator: " ").map(String.init), fields[2], Double(fields[3]) ?? 0,
-                    fields[4].isEmpty ? [] : fields[4].components(separatedBy: ", "), fields[5]
+                    fields[4].isEmpty ? [] : fields[4].components(separatedBy: ", "), fields[5],
+                    pullRequestTitle(subject: fields[5], body: fields[6])
                 ))
         }
         let more = rows.count > limit
@@ -33,9 +34,17 @@ extension Git {
                     hash: row.0, parents: row.1, author: row.2, date: row.3, subject: row.5, refs: row.4,
                     lane: layout.lane, top: layout.top, bottom: layout.bottom, line: layout.line,
                     topLines: layout.topLines, bottomLines: layout.bottomLines, cutOut: layout.cutOut,
-                    cutIn: layout.cutIn)
+                    cutIn: layout.cutIn, title: row.6)
             }, more
         )
+    }
+
+    /// The title of the pull request a merge brought in: GitHub writes it as the body's first line, under "Merge pull
+    /// request #12 from owner/branch". Limit: other hosts' merges keep their subject.
+    static func pullRequestTitle(subject: String, body: String) -> String? {
+        guard subject.hasPrefix("Merge pull request #") else { return nil }
+        return body.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
     }
 
     /// Files a commit changed against its first parent: `[(status letter, path)]`.

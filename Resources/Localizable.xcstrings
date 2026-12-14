@@ -42334,24 +42334,58 @@
         }
       }
     },
-    "Goes on below the commits loaded so far": {
+    "continues at %@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Продолжается ниже загруженных коммитов"
+            "value": "продолжается в %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geht unterhalb der bisher geladenen Commits weiter"
+            "value": "geht weiter bei %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sigue por debajo de los commits cargados"
+            "value": "continúa en %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続き：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延续到 %@"
+          }
+        }
+      }
+    },
+    "goes on below the commits loaded so far": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "продолжается ниже загруженных коммитов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geht unterhalb der bisher geladenen Commits weiter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sigue por debajo de los commits cargados"
           }
         },
         "ja": {
@@ -42364,6 +42398,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "在已加载的提交之下继续"
+          }
+        }
+      }
+    },
+    "leads up to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ведёт вверх к %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "führt hinauf zu %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sube hasta %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向上通往 %@"
+          }
+        }
+      }
+    },
+    "merges %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вливает %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "führt %@ zusammen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fusiona %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マージ元：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合并了 %@"
+          }
+        }
+      }
+    },
+    "started from %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "начата от %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "begann bei %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parte de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分岐元：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始于 %@"
           }
         }
       }

@@ -24,32 +24,28 @@ final class CommitCell: NSTableCellView, Hoverable {
     /// The commit's branches and tags, on a line of their own under its words, so the words keep the row's room.
     private let refsRow = NSStackView()
     private var badges: [NSView] = [], refs: [String]?, refsInk = 0
+    /// What the commit's cut lines say, a line each, under its words and its branches.
+    private let endsColumn = NSStackView()
+    private var ends: [EndLine] = [], endsTop: NSLayoutConstraint?
     private var graphWidth: NSLayoutConstraint?
     /// Counts the calls to `show`, so a landing or arrival timed for the commit shown before doesn't play on the next.
     private var shown = 0
     /// Called when the pointer came onto or left the row, so the commit's card follows it.
     var onHover: ((Bool) -> Void)?
-    func setHover(_ on: Bool) {
-        graph.awake = on
-        onHover?(on)
-    }
-    /// What the ends of the commit's cut lines say under the pointer and whether a click follows them, by their place
-    /// in its `ends`.
-    var endWords: ((Int) -> String?)? {
-        get { graph.endWords }
-        set { graph.endWords = newValue }
-    }
-    var endFollows: ((Int) -> Bool)? {
-        get { graph.endFollows }
-        set { graph.endFollows = newValue }
-    }
-    /// The end a click at `point` in the row means, or nil outside the graph's part of it.
-    func end(at point: NSPoint) -> Int? { graph.frame.contains(point) ? graph.end(at: convert(point, to: graph)) : nil }
+    func setHover(_ on: Bool) { onHover?(on) }
+    /// Called for a click on the words of a cut line's end, with their view, under which a menu can open.
+    var onEnd: ((EndLine, NSView) -> Void)?
 
     /// The height of the commit's line. A commit with a branch or tag has them on a second line under it.
     static var lineHeight: CGFloat { TextSize.of(Metrics.row) }
-    static func height(_ refs: [String], remotes: Set<String>) -> CGFloat {
-        labels(refs, remotes: remotes).isEmpty ? lineHeight : TextSize.of(Metrics.rowTwoLine)
+    /// Each cut line's end (`EndLine`) has one more, as tall.
+    static func height(_ refs: [String], remotes: Set<String>, ends: Int = 0) -> CGFloat {
+        lineHeight + CGFloat((labels(refs, remotes: remotes).isEmpty ? 0 : 1) + ends) * secondLine
+    }
+    private static var secondLine: CGFloat { TextSize.of(Metrics.rowTwoLine - Metrics.row) }
+    /// How far down its row the words of the end at `index` are, at their middle.
+    static func wordsAt(_ index: Int, refs: [String], remotes: Set<String>) -> CGFloat {
+        height(refs, remotes: remotes, ends: index) + secondLine / 2 - Metrics.lineGap
     }
 
     /// The scope, shown while the row can spare the room. In a narrow panel the subject keeps it.
@@ -101,6 +97,13 @@ final class CommitCell: NSTableCellView, Hoverable {
         refsRow.spacing = 4
         refsRow.translatesAutoresizingMaskIntoConstraints = false
         addSubview(refsRow)
+        endsColumn.orientation = .vertical
+        endsColumn.alignment = .leading
+        endsColumn.spacing = 0
+        endsColumn.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(endsColumn)
+        let top = endsColumn.topAnchor.constraint(equalTo: topAnchor)
+        endsTop = top
         let width = graph.widthAnchor.constraint(equalToConstant: 0)
         graphWidth = width
         NSLayoutConstraint.activate([
@@ -112,7 +115,9 @@ final class CommitCell: NSTableCellView, Hoverable {
             row.topAnchor.constraint(equalTo: topAnchor), row.heightAnchor.constraint(equalToConstant: Self.lineHeight),
             refsRow.leadingAnchor.constraint(equalTo: row.leadingAnchor),
             refsRow.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor),
-            refsRow.topAnchor.constraint(equalTo: row.bottomAnchor, constant: -Metrics.lineGap)
+            refsRow.topAnchor.constraint(equalTo: row.bottomAnchor, constant: -Metrics.lineGap),
+            endsColumn.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            endsColumn.trailingAnchor.constraint(equalTo: row.trailingAnchor), top
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -123,10 +128,11 @@ final class CommitCell: NSTableCellView, Hoverable {
     /// `remotes` are the remote branches, whose labels get a cloud.
     func show(
         _ commit: GraphCommit, graphWidth width: CGFloat, isHead: Bool, pushed: Bool?, landsAfter delay: Double? = nil,
-        arrivesAfter arrival: Double? = nil, place: CommitPlace = .branch, remotes: Set<String> = []
+        arrivesAfter arrival: Double? = nil, place: CommitPlace = .branch, remotes: Set<String> = [],
+        ends: [EndLine] = []
     ) {
         shown += 1
-        let ticket = shown, parsedSubject = CommitSubject(commit.subject), unpushed = pushed == false
+        let ticket = shown, parsedSubject = CommitSubject(commit.title ?? commit.subject), unpushed = pushed == false
         commitHash = commit.hash
         settle()
         if let arrival, !Motion.reduced {
@@ -146,7 +152,10 @@ final class CommitCell: NSTableCellView, Hoverable {
         down.isHidden = pull == nil
         down.toolTip = pull
         bang.isHidden = !parsedSubject.breaking
-        let typeMark = Self.mark(parsedSubject, merge: commit.parents.count > 1)
+        let merge = commit.parents.count > 1
+        // A merged pull request shows its title, with the merge's mark whatever type the title names.
+        let typeMark =
+            merge && commit.title != nil ? "arrow.triangle.merge" : Self.mark(parsedSubject, merge: merge)
         mark.image = typeMark.map { .symbol($0, parsedSubject.type ?? String(localized: "Merge commit")) }
         mark.isHidden = typeMark == nil
         scope.stringValue = parsedSubject.scope ?? ""
@@ -158,10 +167,15 @@ final class CommitCell: NSTableCellView, Hoverable {
             }
         }
         showBadges(commit.refs, remotes: remotes, ink: commit.ink)
+        showEnds(ends)
+        endsTop?.constant = Self.height(commit.refs, remotes: remotes) - Metrics.lineGap
+        graph.wordsAt = Dictionary(
+            ends.enumerated().map { ($1.end, Self.wordsAt($0, refs: commit.refs, remotes: remotes)) },
+            uniquingKeysWith: { first, _ in first })
         // The card (CommitCard) shows all this to the pointer, and VoiceOver reads it here.
         let when = Date(timeIntervalSince1970: commit.date).formatted(date: .abbreviated, time: .shortened)
         setAccessibilityHelp(
-            "\(commit.subject)\n\n\(commit.author) · \(when)\n\(commit.hash.prefix(10))"
+            "\(commit.subject)\n\(commit.title ?? "")\n\(commit.author) · \(when)\n\(commit.hash.prefix(10))"
                 + (commit.refs.isEmpty ? "" : "\n" + commit.refs.joined(separator: ", "))
                 + (unpushed ? "\n" + String(localized: "Not pushed yet") : "") + (pull.map { "\n" + $0 } ?? ""))
     }
@@ -193,6 +207,19 @@ final class CommitCell: NSTableCellView, Hoverable {
         refsRow.isHidden = badges.isEmpty
         scopeLabel = scope
         scope.isHidden = bounds.width < TextSize.of(340)
+    }
+
+    /// The words of the ends of the commit's cut lines. A row scrolling in with the same ones keeps its views.
+    private func showEnds(_ lines: [EndLine]) {
+        guard lines != ends else { return }
+        ends = lines
+        endsColumn.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for line in lines {
+            let view = EndLineView(line) { [weak self] in self?.onEnd?(line, $0) }
+            endsColumn.addArrangedSubview(view)
+            view.heightAnchor.constraint(equalToConstant: Self.secondLine).isActive = true
+            view.widthAnchor.constraint(lessThanOrEqualTo: endsColumn.widthAnchor).isActive = true
+        }
     }
 
     /// A commit new in the graph comes in from above its place, which is where new commits come from.
