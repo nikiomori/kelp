@@ -36,6 +36,7 @@ final class Databases: Sendable {
     /// row), and the port forward for a remote database.
     let settings: SettingsStore, live: SessionTable, permissions: PermissionWaits, processes: SessionProcesses
     let clients: Clients
+    let agents: DatabaseAgents   // which chats work with databases now, and which change them without asking
     let turnKeeps: TurnDatabases   // the databases as agents' turns found them, for Undo Turn (Databases+Turns.swift)
     /// How many runs are kept per workspace (newest first), and how many of the latest runs keep their rows.
     static let keptRuns = 100, keptResults = 30
@@ -67,6 +68,7 @@ final class Databases: Sendable {
         processes = sessions.processes
         clients = sessions.clients
         self.watches = watches
+        agents = DatabaseAgents(watches: watches)
         self.remotes = remotes
         self.offloads = offloads
         turnKeeps = sessions.turns.databases
@@ -310,6 +312,13 @@ final class Databases: Sendable {
 
     func result(_ worktreeId: String, _ id: String) -> QueryResult? {
         kept.withLock { $0[worktreeId]?.results[id] }
+    }
+
+    /// The changes `session` waits for an answer about, in any workspace, that Allow All in This Chat covers.
+    func asking(_ session: String) -> [DatabaseRun] {
+        kept.withLock { $0.values.flatMap(\.runs) }.filter {
+            $0.session == session && $0.state == .asks && $0.alwaysAsks != true
+        }
     }
 
     func note(_ worktreeId: String, _ run: DatabaseRun, result: QueryResult? = nil) {

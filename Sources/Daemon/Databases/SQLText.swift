@@ -63,10 +63,11 @@ enum SQLText {
         return out + String(chars[from...])
     }
 
-    /// Reads `chars` as `reading` says and skips quotes. It reports each comment's range and each ";" that ends a
-    /// statement.
-    private static func walk(
-        _ chars: [Character], _ reading: Reading, comment: (Range<Int>) -> Void, ends: (Int) -> Void
+    /// Reads `chars` as `reading` says and skips quotes. It reports each comment's range, each quoted text's, and each
+    /// ";" that ends a statement.
+    static func walk(
+        _ chars: [Character], _ reading: Reading, comment: (Range<Int>) -> Void,
+        quote: (Range<Int>) -> Void = { _ in }, ends: (Int) -> Void
     ) {
         var i = 0
         func at(_ index: Int) -> Character? { index < chars.count ? chars[index] : nil }
@@ -136,6 +137,7 @@ enum SQLText {
                     if escapes, chars[end] == "\\", end + 1 < chars.count { end += 1 }
                     end += 1
                 }
+                quote(i..<min(end + 1, chars.count))
                 i = end + 1
             case "-" where next == "-" && (!reading.mysql || at(i + 2).map { $0.isWhitespace } ?? true):
                 let from = i
@@ -162,7 +164,9 @@ enum SQLText {
                     end += 1
                 }
                 if end < chars.count, chars[end] == "$" {
+                    let from = i
                     i = skip(to: String(chars[i...end]), from: end + 1)
+                    quote(from..<i)
                 } else {
                     i += 1
                 }

@@ -106,6 +106,7 @@ extension DatabaseTab {
                 asking.changed.map { String(localized: "\(who) wants to change \(Self.rows($0)) in \(address.name)") }
                 ?? String(localized: "\(who) wants to change \(address.name)")
             askText.toolTip = asking.sql
+            allowAll.isHidden = asking.alwaysAsks == true || asking.session == nil
         }
         if case .run(let id) = mode, was?.id == id, asking?.id != id { Task { await showRun(id) } }
         // History lists an agent's runs and any change; the tab's own reads of a page aren't history.
@@ -120,6 +121,10 @@ extension DatabaseTab {
     }
     @objc func allowAsked() { answer("allow") }
     @objc func denyAsked() { answer("deny") }
+    @objc func allowAllAsked() {
+        guard let asking, let session = asking.session else { return }
+        Notifications.allowAll(app, session, run: asking.id)
+    }
     private func answer(_ action: String) {
         guard let asking, let session = asking.session else { return }
         Notifications.answer(app, session, action, question: app.session(session)?.summary, run: asking.id)

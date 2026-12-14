@@ -180,14 +180,14 @@ extension Sessions {
             return
         }
         live.saved(saved.id, paused: saved.status == .paused, written: true)
-        let revision = saved.revision
-        _ = ls.update { $0.revision = revision }
+        _ = ls.update { [revision = saved.revision] in $0.revision = revision }
         said(saved)
     }
 
     private func said(_ session: Session) {
         let held = live.holds.hides(session)   // a closed tab's session, kept for Undo: nobody hears of it
         if !held { notify(session) }
+        turns.databases.databases?.agents.heard(session, closed: held)   // its turn's work, and Allow All
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
         [WatchTopic.context, .work].forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program

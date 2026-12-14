@@ -728,8 +728,8 @@ extension OneAtATime {
     #expect(BrowserTab.shownName(#"textbox "Say \"hi\"""#) == #"Say "hi""#)
     #expect(BrowserTab.shownName("textbox") == nil)
     #expect(BrowserTab.verb(.click) == "clicks" && BrowserTab.verb(.type) == "types in")
-    #expect(BrowserTab.vivid("#D97857").hexString == "#d97857")   // Claude's orange
-    #expect(BrowserTab.vivid("#262626") == .systemPurple && BrowserTab.vivid(nil) == .systemPurple)
+    #expect(AgentCatalog.vivid("#D97857").hexString == "#d97857")   // Claude's orange
+    #expect(AgentCatalog.vivid("#262626") == .systemPurple && AgentCatalog.vivid(nil) == .systemPurple)
     let tab = BrowserTab(uri: TabURI.agentPage("about:blank"), app: AppModel())
     tab.watch().names["e2"] = (1, #"button "Save""#)
     let look = tab.pointerLook(.click, ref: "e2", .object([:]))

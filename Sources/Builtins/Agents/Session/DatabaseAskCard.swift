@@ -6,10 +6,10 @@ import KelpKit
 /// A card over the bottom of an agent's terminal, shown while the agent waits for the user to allow a change to a
 /// database (`kelp db query`). It shows the database, the statement, and the first rows of the change as the trial run
 /// left them (`ChangePreview` shows each changed value as it was and as it becomes). It says how many rows changed,
-/// and offers Show Rows (which opens the database's tab), Deny and Allow. When the agent's row starts asking, the card
-/// reads the question from the workspace's database runs (`db.activity`) and the rows from `db.result`. The answer is
-/// sent the same way as an answer to a permission prompt. The card is made the first time this agent asks anything,
-/// but it shows only for a database's question.
+/// and offers Show Rows (which opens the database's tab), Deny, Allow All in This Chat and Allow. When the agent's row
+/// starts asking, the card reads the question from the workspace's database runs (`db.activity`) and the rows from
+/// `db.result`. The answer is sent the same way as an answer to a permission prompt. The card is made the first time
+/// this agent asks anything, but it shows only for a database's question.
 @MainActor
 final class DatabaseAskCard: NSView {
     private let app: AppModel, session: String, worktree: String
@@ -22,6 +22,8 @@ final class DatabaseAskCard: NSView {
     lazy var riskLine = FillStack(views: [risk])
     private let preview = ChangePreview()
     private lazy var showButton = NSButton(title: "", target: self, action: #selector(showRows))
+    /// Hidden for a change that always asks (`DatabaseRun.alwaysAsks`).
+    lazy var allowAll = NSButton(title: Notifications.allowAll, target: self, action: #selector(allowedAll))
     private var asking: DatabaseRun?
 
     init(app: AppModel, session: String, worktree: String) {
@@ -52,10 +54,11 @@ final class DatabaseAskCard: NSView {
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denied))
         let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowed))
-        for button in [showButton, deny, allow] { button.bezelStyle = .push }   // none takes Return, the terminal does
+        // None takes Return, the terminal does.
+        for button in [showButton, deny, allowAll, allow] { button.bezelStyle = .push }
         let head = NSStackView(views: [mark, title])
         head.spacing = Metrics.gap
-        let buttons = NSStackView(views: [showButton, NSView(), deny, allow])
+        let buttons = NSStackView(views: [showButton, NSView(), deny, allowAll, allow])
         buttons.spacing = Metrics.gapWide
         let stack = NSStackView.column([head, riskLine, sql, preview, detail, buttons], spacing: Metrics.gap)
         stack.edgeInsets = NSEdgeInsets(
@@ -102,6 +105,7 @@ final class DatabaseAskCard: NSView {
     /// change, and the line under the rows says how many more there are.
     func say(_ run: DatabaseRun, _ rows: QueryResult?) {
         let who = app.session(session).map { app.catalog.name($0.agent) } ?? String(localized: "The agent")
+        allowAll.isHidden = run.alwaysAsks == true
         sql.isHidden = rows?.statements != nil   // with several statements, each has its own line
         let said = rows?.risk.map(Self.sentence)
         risk.stringValue = said ?? ""
@@ -192,6 +196,9 @@ final class DatabaseAskCard: NSView {
         app.workbench.open(DatabaseTabURI.uri(worktree: worktree, name: run.database, run: run.id), split: .right)
     }
     @objc private func allowed() { answer("allow") }
+    @objc private func allowedAll() {
+        if let run = asking { Notifications.allowAll(app, session, run: run.id) }
+    }
     @objc private func denied() { answer("deny") }
     private func answer(_ action: String) {
         Notifications.answer(app, session, action, question: app.session(session)?.summary, run: asking?.id)

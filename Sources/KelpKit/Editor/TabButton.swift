@@ -39,6 +39,7 @@ final class TabButton: NSControl, NSDraggingSource {
     private let trailing = NSImageView()
     /// The speaker of a web page that makes sound or is muted. A click mutes the tab, or unmutes it.
     let speaker = PointerButton(frame: .zero)
+    let workMark = PointerButton(frame: .zero)   // the item's `mark` (TabButton+Mark)
     /// Where a file dragged over the tab lands: the tab, in the drop's look. Made once a file comes.
     lazy var dropHint = DropHint()
     private(set) var hover = false {
@@ -118,7 +119,10 @@ final class TabButton: NSControl, NSDraggingSource {
         trailing.symbolConfiguration = .chrome(Metrics.iconSmall)   // as big as the tab's icon, to be seen
         trailing.setAccessibilityElement(false)
         prepareSpeaker()
-        for part in [slot, title, trailing, speaker, chip, meter, full] as [NSView] { row.addArrangedSubview(part) }
+        prepareMark()
+        for part in [slot, title, workMark, trailing, speaker, chip, meter, full] as [NSView] {
+            row.addArrangedSubview(part)
+        }
         applyWidth()
         pin(row)
         content = row
@@ -183,6 +187,8 @@ final class TabButton: NSControl, NSDraggingSource {
         trailing.isHidden = after == nil
         // The user's own is blue whatever the accent (Graphite is grey); a muted agent's bell grey, as on its row.
         trailing.contentTintColor = it.muted ? .secondaryLabelColor : .systemBlue
+        showMark(it.mark)
+        row.setCustomSpacing(it.mark == nil ? NSStackView.useDefaultSpacing : Metrics.lineGap, after: title)
         showSpeaker(it.sound)
         chip.isHidden = (it.badge?.background ?? 0) == 0
         chip.show("terminal", count: it.badge?.background ?? 0)
@@ -192,7 +198,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // VoiceOver hears the agent's state too ("Claude Code, Needs your input"), because on screen the state replaces
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
-            title.stringValue, after?.accessibilityDescription, it.sound?.icon?.accessibilityDescription,
+            title.stringValue, it.mark?.tip, after?.accessibilityDescription, it.sound?.icon?.accessibilityDescription,
             it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
@@ -207,10 +213,11 @@ final class TabButton: NSControl, NSDraggingSource {
         SizeKey(
             title: title.stringValue, font: title.font, chip: chip.isHidden ? 0 : item?.badge?.background ?? 0,
             meter: meter.isHidden, full: full.isHidden ? "" : full.stringValue, trailing: !trailing.isHidden,
-            speaker: !speaker.isHidden)
+            speaker: !speaker.isHidden, work: workMark.isHidden ? 0 : workMark.fittingSize.width)
     }
     private struct SizeKey: Equatable {
-        let title: String, font: NSFont?, chip: Int, meter: Bool, full: String, trailing: Bool, speaker: Bool
+        let title: String, font: NSFont?, chip: Int, meter: Bool, full: String, trailing: Bool, speaker: Bool,
+            work: CGFloat
     }
 
     /// The state the icon's corner shows, as the sidebar's row has it (`SidebarCell.corner`): asking, failed, or
@@ -262,8 +269,8 @@ final class TabButton: NSControl, NSDraggingSource {
         face.logo.contentTintColor = item?.run ?? quiet(selected ? .labelColor : .secondaryLabelColor)
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
-        fadeBackground(to: nil)   // no plate, under the pointer either: the title brightens
-        fadeContent(to: stripDimmed && !hover && !news ? Metrics.tabDim : 1)
+        showGlow()   // else no plate, under the pointer either: the title brightens
+        fadeContent(to: stripDimmed && !hover && !news && item?.glow == nil ? Metrics.tabDim : 1)
         showLine(selected ? (groupFocused ? .solid : .dotted) : .none)
     }
 
@@ -288,7 +295,9 @@ final class TabButton: NSControl, NSDraggingSource {
     /// How narrow the tab gets at the regular width. Automatic turns the strip compact once tabs this narrow no longer
     /// fit.
     var regularMinimum: CGFloat {
-        let others = [speaker, chip, meter, full].filter { !$0.isHidden }.reduce(0) { $0 + $1.fittingSize.width + 6 }
+        let others = [workMark, speaker, chip, meter, full].filter { !$0.isHidden }.reduce(0) {
+            $0 + $1.fittingSize.width + 6
+        }
         let text = Self.minTitle(title.stringValue, font: TabTitle.widest, letters: 12)
         return max(76, 8 + 16 + 6 + text + others + 10)
     }
@@ -314,7 +323,7 @@ final class TabButton: NSControl, NSDraggingSource {
     /// The whole tab takes the click, label and icon included: in the title bar they would move the window instead.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        return hit.isDescendant(of: close) || hit.isDescendant(of: speaker) ? hit : self
+        return [close, speaker, workMark].contains { hit.isDescendant(of: $0) } ? hit : self
     }
     override var mouseDownCanMoveWindow: Bool { false }
     /// A capsule on macOS 26+, like the system's own controls there (search fields, buttons, Safari's tabs).
@@ -322,6 +331,7 @@ final class TabButton: NSControl, NSDraggingSource {
         super.layout()
         if #available(macOS 26, *) { layer?.cornerRadius = bounds.height / 2 }
         placeLine()
+        placeGlow()
         if let words = title.layer, let shimmer = words.mask {   // the shimmer was laid over the title's old size
             CATransaction.still { shimmer.frame = words.bounds }
         }
@@ -380,17 +390,4 @@ final class TabButton: NSControl, NSDraggingSource {
     nonisolated func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
         -> NSDragOperation
     { .move }
-}
-
-/// A tab's title, as wide as its words in the heaviest weight a title takes (a finished agent's, unread), so the tab
-/// keeps its width, and the tabs after it their places, when its title turns medium or semibold.
-final class TabTitle: NSTextField {
-    static var widest: NSFont { .ui(TextSize.row, weight: .semibold) }
-    override var intrinsicContentSize: NSSize {
-        var size = super.intrinsicContentSize
-        guard let heavy = cell?.copy() as? NSCell else { return size }
-        heavy.font = Self.widest
-        size.width = max(size.width, ceil(heavy.cellSize.width))
-        return size
-    }
 }

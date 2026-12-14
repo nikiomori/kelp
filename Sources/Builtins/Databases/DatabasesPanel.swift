@@ -19,6 +19,8 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         /// A group of All My Databases (TablePlus' group, DBeaver's folder, or one made here), with its rows under it.
         case group(String, count: Int)
         case problem(DatabaseInfo, DatabaseHealth), migrations(DatabaseInfo, notApplied: Int)
+        /// A chat whose changes go through without asking, under the database it worked with last, with Ask Again.
+        case allowsAll(DatabaseInfo, session: String)
         /// The project's card: its own row, then its databases, then Use a Database… (`empty` when it uses none yet).
         case project(count: Int)
         case use(empty: Bool)
@@ -131,6 +133,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         } changed: { [weak self] _ in
             self?.reload()
         }
+        followAgents()
         track(owner: self) { [app] in
             app.workbench.focusedTab
         } changed: { [weak self] _ in
@@ -180,6 +183,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         let event = listed
         failureBar.show(kept == nil ? nil : failed)
         let databases = event?.databases ?? [], library = event?.library ?? []
+        if let chat = only, app.session(chat)?.worktreeId != workspace { only = nil }   // it ran nothing here
         if event != nil {
             if library.count > libraryCount { libraryOpen = true }   // one was just imported or added: show it
             libraryCount = library.count
@@ -192,7 +196,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
                 databases: databases, library: library, runs: event?.runs ?? [],
                 find: search.stringValue.trimmingCharacters(in: .whitespaces).lowercased(), libraryOpen: libraryOpen,
                 activityOpen: activityOpen, only: only, folded: folded, health: health, libraryHealth: libraryHealth,
-                migrations: event?.migrations ?? [:]
+                migrations: event?.migrations ?? [:], allowed: AgentsAtDatabases.of(app).allowed(in: workspace)
             ).rows
         let none = event != nil && databases.isEmpty && library.isEmpty
         search.isHidden = none || (failed != nil && kept == nil)   // nothing to filter, as in Skills
@@ -279,7 +283,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
     }
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         switch rows[row] {
-        case .heading, .problem, .migrations, .project, .use, .group: false
+        case .heading, .problem, .migrations, .allowsAll, .project, .use, .group: false
         default: true
         }
     }
@@ -288,6 +292,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
             switch rows[row] {
             case .heading: TextSize.of(Metrics.rowSection)
             case .database, .asks, .problem, .use(empty: true): TextSize.of(Metrics.rowTwoLine)
+            case .allowsAll: TextSize.of(Metrics.rowTwoLine + TextSize.caption + Metrics.lineGap)   // its words wrap
             case .migrations, .run, .group, .project, .use: TextSize.of(Metrics.row)
             }
         let part = cards[row]
@@ -313,7 +318,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         case .project, .use, .database(_, library: false): "project"
         case .group(let name, _): "g:" + name
         case .database(let db, library: true): db.groupName.map { "g:" + $0 }
-        case .problem, .migrations: row > 0 ? owner(rows, row - 1) : nil
+        case .problem, .migrations, .allowsAll: row > 0 ? owner(rows, row - 1) : nil
         default: nil
         }
     }
@@ -340,6 +345,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
                 under: !library && Self.nested(db, among: app.latest(DatabasesEvent.self, workspace)?.databases ?? []))
         case .problem(let db, let checked): parts.problem(db, checked)
         case .migrations(_, let count): parts.migrations(count)
+        case .allowsAll(_, let session): parts.allowsAll(session)
         case .project(let count): parts.projectHead(count: count)
         case .use(let empty): parts.use(empty: empty)
         case .group(let name, let count):

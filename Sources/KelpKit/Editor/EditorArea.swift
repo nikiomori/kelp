@@ -102,6 +102,12 @@ final class EditorArea: NSViewController {
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
+        // So does what says an agent works with a database: the mark on its tab, the glow of the database's.
+        track(owner: self, now: false) { [weak self] in
+            self?.workLooks ?? []
+        } changed: { [weak self] _ in
+            self?.groupViews.keys.forEach { self?.refreshGroup($0) }
+        }
         track(owner: self) {
             app.themes.chromeText
         } changed: { [weak self] _ in   // the tabs' titles take the new size
