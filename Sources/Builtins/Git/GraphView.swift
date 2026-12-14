@@ -43,7 +43,7 @@ final class GraphView: NSView {
     ]
     static func width(lanes: Int) -> CGFloat { inset * 2 + CGFloat(max(lanes, 1) - 1) * step }
     /// Lanes past the last share it, so a row with more lines than fit never draws over its words.
-    static func x(_ lane: Int) -> CGFloat { inset + CGFloat(min(lane, maxLanes - 1)) * step }
+    static func x(_ lane: Int, of most: Int = maxLanes) -> CGFloat { inset + CGFloat(min(lane, most - 1)) * step }
     static func color(_ ink: Int) -> NSColor { colors[ink % colors.count] }
     /// The lines' colours at a strength text can be read in (4.5:1 on the panel, in both appearances), for the names of
     /// the branches and tags on a line's commits. The system colours are made for lines and dots.
@@ -67,6 +67,9 @@ final class GraphView: NSView {
 
     var commit: GraphCommit?
     var isHead = false
+    /// How many lanes fit: the panel's few, or what a wide page has room for.
+    var most = GraphView.maxLanes
+    private func at(_ lane: Int) -> CGFloat { Self.x(lane, of: most) }
     /// Under an expanded commit, only these lines are drawn, straight down.
     var through: [GraphLine]?
     /// How far down the row the words of an end are, by its place in the commit's `ends`: an arrow going down ends
@@ -94,7 +97,7 @@ final class GraphView: NSView {
             segment(lanes, from: mid, to: bounds.height, ink: ink)
         }
         for (place, end) in commit.ends.enumerated() { draw(end, of: commit, beside: wordsAt[place]) }
-        let center = Self.x(commit.lane), col = Self.color(commit.ink)
+        let center = at(commit.lane), col = Self.color(commit.ink)
         if isHead {
             let ring = NSBezierPath(ovalIn: NSRect(x: center - 4.5, y: mid - 4.5, width: 9, height: 9))
             NSColor.windowBackgroundColor.setFill()
@@ -111,7 +114,7 @@ final class GraphView: NSView {
     /// A line from `lanes[0]` at `y0` to `lanes[1]` at `y1`: straight down in one lane, curving between two.
     private func segment(_ lanes: [Int], from y0: CGFloat, to y1: CGFloat, ink: Int) {
         guard lanes.count == 2 else { return }
-        let x0 = Self.x(lanes[0]), x1 = Self.x(lanes[1]), path = NSBezierPath()
+        let x0 = at(lanes[0]), x1 = at(lanes[1]), path = NSBezierPath()
         path.move(to: NSPoint(x: x0, y: y0))
         if x0 == x1 {
             path.line(to: NSPoint(x: x1, y: y1))
@@ -129,8 +132,8 @@ final class GraphView: NSView {
     /// or from its side to the first free lane where that way is the commit's own line. One going down reaches to
     /// `words`, the middle of what the row says of it.
     private func draw(_ end: CutEnd, of commit: GraphCommit, beside words: CGFloat?) {
-        let mid = mid, x = Self.x(commit.lane), path = NSBezierPath(), tip: CGFloat = 3
-        let to = end.side ? Self.x(commit.sideLane(below: end.down)) : x
+        let mid = mid, x = at(commit.lane), path = NSBezierPath(), tip: CGFloat = 3
+        let to = end.side ? at(commit.sideLane(below: end.down)) : x
         let stop = NSPoint(x: to, y: end.down ? min(bounds.height - 1.5, (words ?? mid * 2 - 1) + tip) : 1.5)
         path.move(to: NSPoint(x: x, y: mid))
         if end.side {

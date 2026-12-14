@@ -251,12 +251,18 @@ final class CommitCardView: NSView {
                         labelWithAttributedString: GitFolders.changes(added: details.added, removed: details.removed)))
             }
         }
-        // The hash is a grey word with a dotted line under it, no plate: a click copies the whole hash and it says
-        // "Copied" for a moment. Under the pointer it goes to full ink, as a grey word in the sidebar does.
-        let hash = String(commit.hash.prefix(7))
+        let row = NSStackView(views: views + [NSView(), hashButton(commit.hash)])
+        row.spacing = Metrics.gap
+        return row
+    }
+
+    /// The short hash, a grey word with a dotted line under it, no plate: a click copies the whole hash and it says
+    /// "Copied" for a moment. Under the pointer it goes to full ink, as a grey word in the sidebar does.
+    static func hashButton(_ whole: String) -> PointerButton {
+        let hash = String(whole.prefix(7))
         weak var button: PointerButton?
         let copy = PointerButton(title: hash) {
-            copyText(commit.hash)
+            copyText(whole)
             button?.crossfade()
             button?.title = String(localized: "Copied")
             DispatchQueue.main.asyncAfter(deadline: .now() + Motion.linger) {
@@ -270,9 +276,7 @@ final class CommitCardView: NSView {
         copy.tints = (.secondaryLabelColor, .labelColor)
         copy.dotted = true
         copy.toolTip = String(localized: "Copy Commit Hash")
-        let row = NSStackView(views: views + [NSView(), copy])
-        row.spacing = Metrics.gap
-        return row
+        return copy
     }
 
     private static func label(_ string: String, font: NSFont) -> NSTextField {

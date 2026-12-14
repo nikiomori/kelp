@@ -355,7 +355,7 @@ extension SourceControlController {
                 if index == acts.count - 1, acts.count > 1 { menu.addItem(.separator()) }
                 menu.add(act.title) { act.run() }
             }
-        case .commit(let index): addCommitItems(commits[index], to: menu)
+        case .commit(let index): commitActions?.addItems(commits[index], to: menu)
         case .commitFile(let hash, let fileChange):
             menu.add(String(localized: "Open Changes")) { [weak self] in
                 if let worktree = self?.worktreeId {

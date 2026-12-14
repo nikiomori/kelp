@@ -150,10 +150,10 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
             else { return nil }
             return NSImage(data: data)
         }
-        commitCard.onAction = { [weak self] in self?.cardAction($0, $1) }
+        commitCard.onAction = { [weak self] in self?.commitActions?.card($0, $1) }
         commitCard.menu = { [weak self] commit in
             let menu = NSMenu()
-            self?.addCommitItems(commit, to: menu)
+            self?.commitActions?.addItems(commit, to: menu)
             return menu
         }
         return commitCard

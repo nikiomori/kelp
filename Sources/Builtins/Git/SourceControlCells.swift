@@ -149,6 +149,8 @@ final class FileCell: NSTableCellView, Hoverable {
     private let icon = NSImageView(), mark = NSImageView()
     private let name = NSTextField(labelWithString: ""), dir = NSTextField(labelWithString: "")
     private let letterField = GitLetter(), number = NSTextField(labelWithString: "")
+    /// "+90 −30", in a list that has the room (a commit's files on the Git page).
+    private let lines = NSTextField(labelWithString: "")
     private var leading: NSLayoutConstraint?
     /// Under a commit, the lanes below it, which run on through its files as in VS Code.
     private var lanes: GraphView?
@@ -170,7 +172,7 @@ final class FileCell: NSTableCellView, Hoverable {
         mark.contentTintColor = .secondaryLabelColor   // grey, so it isn't read as the orange M beside it
         number.font = .uiDigits(TextSize.micro, weight: .semibold)
         number.textColor = .secondaryLabelColor
-        let line: [NSView] = [icon, name, dir, NSView(), actions, mark, number, letterField]
+        let line: [NSView] = [icon, name, dir, NSView(), actions, mark, number, lines, letterField]
         leading = pinRow(self, line, leading: Metrics.inset).lead
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -181,7 +183,7 @@ final class FileCell: NSTableCellView, Hoverable {
         _ fileChange: FileChange, icon image: NSImage, letter: (String, NSColor), indent: CGFloat,
         actions rowActions: [RowAction],
         shared: [String] = [], commit: Int? = nil, through: (lines: [GraphLine], width: CGFloat)? = nil,
-        inside repo: String? = nil
+        inside repo: String? = nil, lines counted: NSAttributedString? = nil
     ) {
         alphaValue = 1   // a discarded file's row was faded out (`fadeRows`)
         path = fileChange.path
@@ -210,6 +212,8 @@ final class FileCell: NSTableCellView, Hoverable {
         number.stringValue = commit.map(String.init) ?? ""
         number.isHidden = commit == nil
         number.toolTip = commit.map { String(localized: "In commit \($0) of the plan") }
+        lines.attributedStringValue = counted ?? NSAttributedString()
+        lines.isHidden = counted == nil
         leading?.constant = indent + Metrics.inset
         toolTip = [fileChange.path, tip].compactMap { $0 }.joined(separator: "\n")
         showLanes(through)

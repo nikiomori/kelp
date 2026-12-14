@@ -11276,10 +11276,24 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns the history as graph rows, at most `limit`. `more` says there are more rows.",
+      "description" : "Returns the history as graph rows, at most `limit`. `more` says there are more rows. With `whole`, no line is cut short; with `head`, only the history of what is checked out; with `find`, the commits whose message, author or hash has that text, newest first and with no lines between them.",
       "name" : "git.graph",
       "paramStructure" : "by-name",
       "params" : [
+        {
+          "name" : "find",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "head",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
         {
           "name" : "id",
           "required" : true,
@@ -11292,6 +11306,13 @@
           "required" : false,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "whole",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],

@@ -170,7 +170,9 @@ public struct GitSwitch: RPCMethod {
         self.remote = remote
     }
 }
-/// Returns the history as graph rows, at most `limit`. `more` says there are more rows.
+/// Returns the history as graph rows, at most `limit`. `more` says there are more rows. With `whole`, no line is cut
+/// short; with `head`, only the history of what is checked out; with `find`, the commits whose message, author or hash
+/// has that text, newest first and with no lines between them.
 public struct GitGraph: RPCMethod {
     public static let name = "git.graph"
     public struct Result: Codable, Sendable, Equatable {
@@ -181,9 +183,13 @@ public struct GitGraph: RPCMethod {
         }
     }
     public var id: String, limit: Int?
-    public init(id: String, limit: Int? = nil) {
+    public var whole: Bool?, head: Bool?, find: String?
+    public init(id: String, limit: Int? = nil, whole: Bool? = nil, head: Bool? = nil, find: String? = nil) {
         self.id = id
         self.limit = limit
+        self.whole = whole
+        self.head = head
+        self.find = find
     }
 }
 /// Returns the files `commit` changed.

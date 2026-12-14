@@ -328,9 +328,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         // The rows show which machine an agent runs in, but not the machine's CPU and memory (new every 5 s while
         // one runs), so only the marks are followed. These are the marks built-ins put on agents' rows (the machine
-        // an agent runs in, the page it drives), followed as they change.
+        // an agent runs in, the page it drives) and projects' (the button to a Git page), followed as they change.
         track(owner: self) { [app] in
             app.sessions.map { app.extensions.rowMarks(.agent($0.id)) }
+                + app.repos.map { app.extensions.rowMarks(.project($0.id)) }
         } changed: { [weak self] _ in
             self?.updateVisibleCells()
         }

@@ -155,3 +155,54 @@ func aMergedPullRequestHasItsTitle(subject: String, body: String, title: String?
     let newest = try #require(try Git.graph(repo, limit: 5, remotes: .none).commits.first)
     #expect(newest.subject == subject && newest.title == title)
 }
+
+/// A repository where `main` moved on a long way after `side` left it, by authors a search can tell apart.
+private func longSplit() throws -> String {
+    let repo = try tempRepo()
+    func commit(_ subject: String, _ body: String = "", date: String? = nil, author: String = "Ada <ada@example.com>")
+        throws
+    {
+        let message = ["-m", subject] + (body.isEmpty ? [] : ["-m", body])
+        try Git.run(
+            ["-c", "maintenance.auto=false", "commit", "-q", "--allow-empty", "--author", author] + message, cwd: repo,
+            env: date.map { ["GIT_COMMITTER_DATE": $0] } ?? [:], remotes: .none)
+    }
+    try Git.run(["branch", "side"], cwd: repo, remotes: .none)
+    for number in 1...Git.graphReach + 2 { try commit("Step \(number)", number == 1 ? "Adds the [cart]." : "") }
+    // Committed last, so its row is at the top and its line runs past all of the steps.
+    try Git.run(["checkout", "-q", "side"], cwd: repo, remotes: .none)
+    try commit("On the side", date: "2040-01-01T00:00:00Z", author: "Grace <grace@example.com>")
+    try Git.run(["checkout", "-q", "main"], cwd: repo, remotes: .none)
+    return repo
+}
+
+/// Asked for whole, the graph cuts no line, however far it runs; asked for what is checked out, it leaves the other
+/// branches' commits out.
+@Test(arguments: [(false, false, true, true), (true, false, false, true), (true, true, false, false)])
+func aGraphIsWholeOrOneBranchAsAsked(whole: Bool, head: Bool, cut: Bool, side: Bool) throws {
+    let commits = try Git.graph(longSplit(), limit: 50, remotes: .none, whole: whole, head: head).commits
+    #expect(commits.contains { !($0.cutOut ?? []).isEmpty } == cut)
+    #expect(commits.contains { $0.subject == "On the side" } == side)
+}
+
+/// A search finds commits by any part of their message or author, in any case and as it is typed (a bracket is a
+/// bracket, a dash starts no option), each commit once.
+@Test(
+    arguments: [
+        ("SIDE", false, ["On the side"]), ("[cart]", false, ["Step 1"]), ("grace", false, ["On the side"]),
+        ("grace", true, []), ("step 1", false, ["Step 10", "Step 1"]), ("--all", false, []), ("none such", false, [])
+    ] as [(String, Bool, [String])])
+func aSearchFindsCommitsByMessageAndAuthor(text: String, head: Bool, found: [String]) throws {
+    let answer = try Git.find(text, in: longSplit(), head: head, limit: 50, remotes: .none)
+    #expect(Set(answer.commits.map(\.subject)) == Set(found) && answer.commits.count == found.count && !answer.more)
+    #expect(answer.commits.allSatisfy { $0.lane == 0 && $0.top.isEmpty && $0.bottom.isEmpty })
+}
+
+/// It finds one by the start of its hash too, and says when there is more than it gives.
+@Test func aSearchFindsACommitByItsHashAndSaysWhenThereIsMore() throws {
+    let repo = try longSplit(), one = try #require(try Git.graph(repo, limit: 50, remotes: .none).commits.last)
+    let byHash = try Git.find(String(one.hash.prefix(8)), in: repo, head: false, limit: 50, remotes: .none)
+    #expect(byHash.commits.map(\.hash) == [one.hash])
+    let some = try Git.find("Step", in: repo, head: false, limit: 3, remotes: .none)
+    #expect(some.commits.count == 3 && some.more)
+}

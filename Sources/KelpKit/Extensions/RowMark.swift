@@ -7,9 +7,9 @@ import Core
 package struct RowMark: Equatable {
     /// Where a mark shows. `chip`: on an agent's sidebar row, in place of the chip, when the row has no goal or command
     /// of its own to show. `button`: on an agent's sidebar row, as a button of its own beside the dots, in `tint` and
-    /// glowing in `glow`, where a click runs `open`. `tile`: in the corner of the Dock strip's tile for an agent in the
-    /// workspace, with a menu that offers `open` under `tip`. `tab`: after
-    /// the name on the agent's own tab, in `tint`, where a click runs `open`.
+    /// glowing in `glow`, where a click runs `open`; on a project's row, beside its +. `tile`: in the corner of the
+    /// Dock strip's tile for an agent in the workspace, with a menu that offers `open` under `tip`. `tab`: after the
+    /// name on the agent's own tab, in `tint`, where a click runs `open`.
     package enum Place: Sendable { case chip, button, tile, tab }
     package let place: Place
     /// An SF Symbol name. When it is nil, `view` makes a mark the built-in draws itself (Git's CI mark) when the mark

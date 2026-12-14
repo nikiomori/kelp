@@ -32,7 +32,7 @@ private func row(
     ])
 func aRowsGraphIsAsWideAsItDraws(commit: GraphCommit, lanes: Int) {
     #expect(SourceControlController.graphWidth(commit) == GraphView.width(lanes: min(lanes, GraphView.maxLanes)))
-    let drawn = ([commit.lane] + commit.top.flatMap { $0 }).map(GraphView.x).max() ?? 0
+    let drawn = ([commit.lane] + commit.top.flatMap { $0 }).map { GraphView.x($0) }.max() ?? 0
     #expect(drawn < SourceControlController.graphWidth(commit))
 }
 

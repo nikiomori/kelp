@@ -2,41 +2,70 @@ import Core
 import Foundation
 
 extension Git {
-    /// The first `limit` commits of every branch, tag and remote, newest first, with graph lanes.
-    public static func graph(_ path: String, limit: Int, remotes: Remotes) throws -> (
-        commits: [GraphCommit], more: Bool
-    ) {
-        let fmt = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%b%x1e"
-        let raw = try run(
-            ["log", "--topo-order", "--format=\(fmt)", "-n\(limit + 1)", "--branches", "--tags", "--remotes", "HEAD"],
-            cwd: path, remotes: remotes)
-        var rows: [(String, [String], String, Double, [String], String, String?)] = []
-        for rec in raw.split(separator: "\u{1e}") {
-            let fields = rec.trimmingCharacters(in: .newlines).split(
+    /// The first `limit` commits of every branch, tag and remote (with `head`, of what is checked out), newest first,
+    /// with graph lanes. With `whole`, no line is cut, however far it runs.
+    public static func graph(
+        _ path: String, limit: Int, remotes: Remotes, whole: Bool = false, head: Bool = false
+    ) throws -> (commits: [GraphCommit], more: Bool) {
+        let read = try log(["--topo-order", "-n\(limit + 1)"] + tips(head: head), in: path, remotes: remotes)
+        var rows = Array(read.prefix(limit))
+        let layouts = lanes(
+            rows.map { ($0.hash, $0.parents) }, trunk: trunk(rows.map { ($0.hash, $0.parents, $0.refs) }),
+            reach: whole ? .max : graphReach)
+        for (index, layout) in layouts.enumerated() {
+            rows[index].lane = layout.lane
+            rows[index].top = layout.top
+            rows[index].bottom = layout.bottom
+            rows[index].line = layout.line
+            rows[index].topLines = layout.topLines
+            rows[index].bottomLines = layout.bottomLines
+            rows[index].cutOut = layout.cutOut
+            rows[index].cutIn = layout.cutIn
+        }
+        return (rows, read.count > limit)
+    }
+
+    /// The newest `limit` commits whose message, author or hash has `text`, in any case. Git looks for it, so a long
+    /// history is never read whole here. They have no lines: what is between them isn't in the list.
+    public static func find(
+        _ text: String, in path: String, head: Bool, limit: Int, remotes: Remotes
+    ) throws -> (commits: [GraphCommit], more: Bool) {
+        let words = ["-i", "--fixed-strings", "-n\(limit + 1)"]
+        // A message and an author together would ask for commits that have both.
+        var found = try ["--grep=\(text)", "--author=\(text)"].flatMap {
+            try log(words + [$0] + tips(head: head), in: path, remotes: remotes)
+        }
+        if (4...64).contains(text.count), text.allSatisfy(\.isHexDigit) {
+            // Nothing (1) when no commit has it, 128 when several do.
+            let hash = try line(
+                ["rev-parse", "--verify", "--quiet", text + "^{commit}"], cwd: path, ok: [0, 1, 128], remotes: remotes)
+            if !hash.isEmpty { found += try log(["--no-walk", hash], in: path, remotes: remotes) }
+        }
+        var seen: Set<String> = []
+        found = found.filter { seen.insert($0.hash).inserted }.sorted { $0.date > $1.date }
+        return (Array(found.prefix(limit)), found.count > limit)
+    }
+
+    private static func tips(head: Bool) -> [String] {
+        head ? ["HEAD"] : ["--branches", "--tags", "--remotes", "HEAD"]
+    }
+
+    /// The commits `git log` gives for `arguments`, in its order, with no graph lanes yet.
+    private static func log(_ arguments: [String], in path: String, remotes: Remotes) throws -> [GraphCommit] {
+        let format = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%b%x1e"
+        let raw = try run(["log", "--format=\(format)"] + arguments + ["--"], cwd: path, remotes: remotes)
+        return raw.split(separator: "\u{1e}").compactMap { record in
+            let fields = record.trimmingCharacters(in: .newlines).split(
                 separator: "\u{1f}", maxSplits: 6, omittingEmptySubsequences: false
             )
             .map(String.init)
-            guard fields.count == 7 else { continue }
-            rows.append(
-                (
-                    fields[0], fields[1].split(separator: " ").map(String.init), fields[2], Double(fields[3]) ?? 0,
-                    fields[4].isEmpty ? [] : fields[4].components(separatedBy: ", "), fields[5],
-                    pullRequestTitle(subject: fields[5], body: fields[6])
-                ))
+            guard fields.count == 7 else { return nil }
+            return GraphCommit(
+                hash: fields[0], parents: fields[1].split(separator: " ").map(String.init), author: fields[2],
+                date: Double(fields[3]) ?? 0, subject: fields[5],
+                refs: fields[4].isEmpty ? [] : fields[4].components(separatedBy: ", "), lane: 0, top: [], bottom: [],
+                title: pullRequestTitle(subject: fields[5], body: fields[6]))
         }
-        let more = rows.count > limit
-        rows = Array(rows.prefix(limit))
-        let layouts = lanes(
-            rows.map { ($0.0, $0.1) }, trunk: trunk(rows.map { ($0.0, $0.1, $0.4) }), reach: graphReach)
-        return (
-            zip(rows, layouts).map { row, layout in
-                GraphCommit(
-                    hash: row.0, parents: row.1, author: row.2, date: row.3, subject: row.5, refs: row.4,
-                    lane: layout.lane, top: layout.top, bottom: layout.bottom, line: layout.line,
-                    topLines: layout.topLines, bottomLines: layout.bottomLines, cutOut: layout.cutOut,
-                    cutIn: layout.cutIn, title: row.6)
-            }, more
-        )
     }
 
     /// The title of the pull request a merge brought in: GitHub writes it as the body's first line, under "Merge pull
