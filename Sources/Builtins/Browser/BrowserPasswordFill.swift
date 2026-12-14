@@ -6,8 +6,22 @@ import WebKit
 
 extension BrowserTab {
     struct PasswordFillTarget: Equatable {
-        let origin: String
+        /// The site whose passwords fit there, and the one in the address bar: another when `frame` is another site's.
+        let origin: String, page: String
         let store: UUID?
+        /// The frame the fields are in; nil when they are the page's own.
+        let frame: WKFrameInfo?
+
+        init(origin: String, store: UUID?, frame: WKFrameInfo? = nil, page: String? = nil) {
+            (self.origin, self.store, self.frame, self.page) = (origin, store, frame, page ?? origin)
+        }
+        /// The page's site, when the fields are in a frame of another's.
+        var around: String? { page == origin ? nil : page }
+    }
+
+    /// Whether the page `target` was made for is still the one here.
+    func holds(_ target: PasswordFillTarget) -> Bool {
+        passwordFillTarget == PasswordFillTarget(origin: target.page, store: target.store)
     }
 
     /// Only separately opened personal pages. A popup's opener could be a shared tab and retain access to its DOM.
@@ -52,56 +66,58 @@ extension BrowserTab {
 
     /// Puts `login` in the page's sign-in form, which the user chose in Kelp's own menu or list.
     func fill(_ login: BrowserPasswords.Login, at target: PasswordFillTarget) async {
-        guard passwordFillTarget == target, login.origin == target.origin else { return }
+        guard holds(target), login.origin == target.origin else { return }
         do {
             let password = try await BrowserPasswords(store: target.store).password(for: login)
             guard view.window != nil else { return }
             let filled = try await fillPassword(password, for: login, at: target)
             if filled {
                 await app.part { PasswordBook() }.change(target.store) { try await $0.used(login) }
-            } else if passwordFillTarget == target {
+            } else if holds(target) {
                 Banner.show(String(localized: "No usable sign-in form on this page"))
             }
         } catch {
-            if passwordFillTarget == target { Banner.show(String(localized: "Couldn’t fill the saved password")) }
+            if holds(target) { Banner.show(String(localized: "Couldn’t fill the saved password")) }
         }
     }
 
     func fillPassword(_ password: String, for login: BrowserPasswords.Login, at target: PasswordFillTarget) async throws
         -> Bool
     {
-        guard passwordFillTarget == target, login.origin == target.origin else { return false }
+        guard holds(target), login.origin == target.origin else { return false }
         // Reserve the web view before yielding to WebKit: an agent request must not race the fill, even after restore.
         usedSavedPassword = true
         return try await web.callAsyncJavaScript(
             Self.passwordFillScript,
             arguments: ["origin": target.origin, "username": login.username, "password": password],
-            in: nil, contentWorld: Self.world) as? Bool == true
+            in: target.frame, contentWorld: Self.world) as? Bool == true
     }
 
     /// Puts a made password in the "new password" fields of the form the user clicked in. Returns the username typed
     /// there ("" when there is none yet), or nil when the form took nothing.
     func fillStrong(_ password: String, at target: PasswordFillTarget) async throws -> String? {
-        guard passwordFillTarget == target else { return nil }
+        guard holds(target) else { return nil }
         usedSavedPassword = true   // before yielding, as above
         return try await web.callAsyncJavaScript(
             """
             \(LoginFormsJS.forms)
-            const at = window.__kelpLogins?.at, form = at && location.origin === origin && freshForm(at);
+            const at = window.__kelpLogins?.at;
+            const form = at && location.origin === origin && self.origin === origin && allSecure() && freshForm(at);
             if (!form) return null;
             put(form.fresh, password);
             return form.user?.value || '';
-            """, arguments: ["origin": target.origin, "password": password], in: nil, contentWorld: Self.world)
+            """, arguments: ["origin": target.origin, "password": password], in: target.frame, contentWorld: Self.world)
             as? String
     }
 
-    /// Only inspect the main document and return a boolean. The page has no access to the script's arguments or
-    /// JS prototypes. Its own input listeners are notified only after both values have been set. The form the user
-    /// clicked in is the one meant; without a click there may be only one.
+    /// Only inspect the target's own document and return a boolean: a frame may have gone to another site since the
+    /// list opened, so the site is checked here, in the document that gets the password. The page has no access to the
+    /// script's arguments or JS prototypes. Its own input listeners are notified only after both values have been set.
+    /// The form the user clicked in is the one meant; without a click there may be only one.
     private static let passwordFillScript = """
-        if (window !== window.top || location.protocol !== 'https:' ||
-            location.origin !== origin || self.origin !== origin) return false;
+        if (location.protocol !== 'https:' || location.origin !== origin || self.origin !== origin) return false;
         \(LoginFormsJS.forms)
+        if (!allSecure()) return false;
         const at = window.__kelpLogins?.at, around = at?.isConnected && formOf(at), clicked = around && signIn(around);
         const forms = clicked ? [clicked] : allForms().map(signIn).filter(f => f);
         if (forms.length !== 1) return false; // two sign-in forms: don't guess which one the person meant

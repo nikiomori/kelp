@@ -14,7 +14,7 @@ private typealias Login = BrowserPasswords.Login
 private typealias Chat = BrowserPasswords.Chat
 
 /// A site over HTTPS on this Mac, with accounts of its own: what it was sent shows what an agent's sign-in really does.
-private final class LoginSite: @unchecked Sendable {   // its state is only touched on `queue`
+final class LoginSite: @unchecked Sendable {   // its state is only touched on `queue`
     private let listener: NWListener, queue = DispatchQueue(label: "login-site")
     private var accounts = ["ada": "pa+ss wörd&1"], requests: [String] = []
     var origin: String { "https://localhost:\(listener.port?.rawValue ?? 0)" }
@@ -111,6 +111,8 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
         case (_, "/join"): return ("200 OK", Self.signUp(""))
         case (_, "/two"): return ("200 OK", Self.twoSteps)
         case (_, "/app"): return ("200 OK", Self.app)
+        case (_, "/around"): return ("200 OK", "<iframe src='/bare' style='width: 500px; height: 300px'></iframe>")
+        case (_, "/bare"): return ("200 OK", Self.bare)
         case (_, "/loose"): return ("200 OK", Self.loose)
         case (_, "/address"):
             return ("200 OK", Self.signIn("").replacingOccurrences(of: "method=post action=/session", with: ""))
@@ -152,6 +154,11 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
           body: new URLSearchParams({user: user.value, password: pw.value})})).ok; if (ok) location = '/home' };
         </script>
         """
+    /// The sign-in alone, as a page of another site shows it in a frame.
+    private static let bare = """
+        <form method=post action=/session><input name=user id=user autocomplete=username>
+        <input name=password id=pw type=password><button id=go>Sign in</button></form>
+        """
     /// Never leaves its document, and keeps the login in this window's storage.
     private static let app = """
         <title>App</title><main></main><script>
@@ -167,7 +174,7 @@ private final class LoginSite: @unchecked Sendable {   // its state is only touc
 
 /// Lets Kelp's pages take this Mac's made-up certificate, in the test process alone: the app has no such method, so a
 /// wrong certificate stays an error there.
-@MainActor private let trustsLocalhost: Void = {
+@MainActor let trustsLocalhost: Void = {
     typealias Answer = @convention(block) (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     let take: @convention(block) (AnyObject, WKWebView, URLAuthenticationChallenge, Answer) -> Void = {
         _, _, challenge, answer in
