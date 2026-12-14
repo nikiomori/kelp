@@ -208,6 +208,8 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         for bar in [askBar, top.stack, filters.view, sqlBox, indexesBox, foot.stack] {
             bar.setClippingResistancePriority(clips, for: .horizontal)
         }
+        // The question's words shorten first, then Allow All goes, before its bar widens the pane.
+        askBar.setClippingResistancePriority(.init(2), for: .horizontal)
         // The list and the details keep their width as the window changes, and the rows take the rest. The user can
         // drag the list's width, which is kept per Mac. The details stay closed until a row is picked.
         whole.isVertical = true
@@ -296,7 +298,7 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         askText.font = .ui(TextSize.row, weight: .medium)
         askText.textColor = .textOrange
         askText.lineBreakMode = .byTruncatingTail
-        askText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        askText.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let show = NSButton(title: String(localized: "Show Rows"), target: self, action: #selector(showAsked))
         let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denyAsked))
         let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowAsked))
@@ -308,6 +310,8 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         mark.symbolConfiguration = .chrome()
         mark.contentTintColor = .textOrange
         for v in [mark, askText, NSView(), show, deny, allowAll, allow] { askBar.addArrangedSubview(v) }
+        // In a narrow tab Allow All gives way, or Deny and Allow would go past the edge: the chat's card has it too.
+        askBar.setVisibilityPriority(.detachOnlyIfNecessary, for: allowAll)
         askBar.spacing = Metrics.gapWide
         askBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         askBar.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.contentBar)).isActive = true

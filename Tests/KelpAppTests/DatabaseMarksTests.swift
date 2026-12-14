@@ -88,6 +88,29 @@ private func place(_ database: String = "app_dev", running: Int = 0, ago: TimeIn
     }
 }
 
+/// In a narrow tab the bar drops Allow All, so Allow stays inside the tab.
+@MainActor @Test(arguments: [(1100.0, true), (480, false)])
+func aNarrowAskBarKeepsAllow(width: Double, offersAll: Bool) throws {
+    let tab = DatabaseTab(uri: "db:w1/shop?run=r1", app: AppModel(builtins: []))
+    let box = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 600))
+    box.addSubview(tab.view)
+    tab.view.translatesAutoresizingMaskIntoConstraints = false
+    // As wide as its pane, which the editor's split lets a wider content push.
+    let pane = tab.view.widthAnchor.constraint(equalToConstant: width)
+    pane.priority = .defaultLow
+    NSLayoutConstraint.activate([
+        pane, tab.view.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+        tab.view.topAnchor.constraint(equalTo: box.topAnchor),
+        tab.view.bottomAnchor.constraint(equalTo: box.bottomAnchor)
+    ])
+    tab.askText.stringValue = "Claude Code wants to change 3 rows in shop"
+    tab.askBar.isHidden = false
+    box.layoutSubtreeIfNeeded()
+    #expect(tab.askBar.detachedViews.contains(tab.allowAll) != offersAll)
+    let allow = try #require(tab.askBar.arrangedSubviews.last)
+    #expect(allow.convert(allow.bounds, to: box).maxX <= width)
+}
+
 /// The tab shows the mark after its title, a click on it opens what the agent ran, and the rest of the tab stays the
 /// tab's own.
 @MainActor @Test func aTabsMarkTakesItsOwnClick() throws {
