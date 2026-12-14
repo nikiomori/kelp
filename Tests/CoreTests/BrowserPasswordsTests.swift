@@ -173,3 +173,64 @@ func theStricterTagRules(_ tags: [String], _ rule: BrowserPasswords.Rule, _ from
         #expect(Set(try await vault.logins()) == Set(logins))
     }
 }
+
+private typealias Typed = BrowserPasswords.Typed
+
+/// What is asked after a sign-in at a site with ada ("one") and ben ("two") saved.
+@Test(
+    arguments: [
+        ("cleo", "three", nil, "cleo", true),   // a new account
+        ("ada", "one", nil, nil, false),   // saved as it is
+        ("ada", "new", nil, "ada", false), (nil, "new", "two", "ben", false),   // told by the password it replaces
+        (nil, "new", "unknown", nil, false), (nil, "new", nil, nil, false)   // whose it is can't be told
+    ] as [(String?, String, String?, String?, Bool)])
+func onlyANewOrChangedPasswordIsOffered(
+    _ name: String?, _ password: String, _ current: String?, _ offered: String?, _ isNew: Bool
+) async throws {
+    try await withStore { _, vault in
+        for (name, password) in [("ada", "one"), ("ben", "two")] {
+            try await vault.save(password, for: try #require(Login(site: "example.test", username: name)))
+        }
+        let typed = Typed(origin: "https://example.test", name: name, password: password, current: current)
+        let offer = try await vault.offer(for: typed)
+        #expect(offer?.login.username == offered && (offer?.isNew ?? false) == isNew)
+    }
+}
+
+@Test func aSiteNeverToAskAboutIsAskedAboutAgainOnceSavedByHand() async throws {
+    try await withStore { _, vault in
+        let ada = try #require(Login(site: "example.test", username: "ada"))
+        let typed = Typed(origin: ada.origin, name: "ada", password: "one")
+        try await vault.neverAsk(ada.origin)
+        #expect(try await vault.offer(for: typed) == nil)
+        let elsewhere = Typed(origin: "https://other.example.test", name: "ada", password: "one")
+        #expect(try await vault.offer(for: elsewhere)?.isNew == true)
+        try await vault.save("one", for: ada)
+        #expect(try await vault.offer(for: Typed(origin: ada.origin, name: "ben", password: "two"))?.isNew == true)
+    }
+}
+
+/// The item a Kelp without "never ask" wrote is read, not taken for a broken one.
+@Test func aVaultFromBeforeNeverAskIsStillRead() async throws {
+    try await withStore { id, vault in
+        try Keychain.write(
+            """
+            {"items": [{"login": {"origin": "https://example.test", "username": "ada"}, "password": "one", "tags": []}],
+             "tags": [], "untagged": 1}
+            """,
+            matching: Keychain.query(service: service(id), account: "passwords"),
+            accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+        #expect(try await vault.logins().map(\.username) == ["ada"])
+        #expect(try await vault.offer(for: Typed(origin: "https://example.test", name: "ben", password: "x")) != nil)
+    }
+}
+
+@Test func aStrongPasswordPassesSitesRules() {
+    let made = (0..<200).map { _ in BrowserPasswords.strong() }
+    #expect(Set(made).count == made.count)
+    for password in made {
+        #expect(
+            password.count == BrowserPasswords.strongLength && password.split(separator: "-").map(\.count) == [6, 6, 6])
+        #expect(password.filter(\.isUppercase).count == 1 && password.filter(\.isNumber).count == 1)
+    }
+}

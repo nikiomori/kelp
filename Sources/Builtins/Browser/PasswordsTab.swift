@@ -91,7 +91,7 @@ struct PasswordsPage: View {
     @ViewBuilder private func filled(_ list: PasswordList) -> some View {
         if list.entries.isEmpty {
             EmptyState(String(localized: "No Passwords"), symbol: "key") {
-                Text("Save a site’s password to fill it in from the page’s ⋯ menu.")
+                Text("Sign in to a site in the browser, or add a password here.")
             } actions: {
                 Button("Add Password…") { editor = .add }
             }

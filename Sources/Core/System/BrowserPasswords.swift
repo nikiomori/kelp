@@ -85,6 +85,8 @@ package actor BrowserPasswords {
         var items: [Item] = [], tags = Tag.first
         /// What agents may do with a password without a tag.
         var untagged = Rule.ask
+        /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
+        var never: [String]?
 
         /// The strictest of `names`' tags. A tag the vault doesn't know hides the password, the safe way to be wrong.
         func ruling(_ names: [String]) -> (rule: Rule, tag: String?) {
@@ -114,8 +116,53 @@ package actor BrowserPasswords {
             } else {
                 vault.items.append(.init(login: login, password: password, made: .now))
             }
+            vault.never?.removeAll { $0 == login.origin }   // saving one there takes a Never back
         }
     }
+
+    /// What the user typed into a site's form and sent.
+    package struct Typed: Equatable, Sendable {
+        package let origin: String, name: String?, password: String
+        /// The password it replaces, where the form asked for that too.
+        package let current: String?
+        package init(origin: String, name: String?, password: String, current: String? = nil) {
+            (self.origin, self.name, self.password, self.current) = (origin, name, password, current)
+        }
+    }
+
+    /// The login to save `typed` under, and whether that is a new one. Nil when there is nothing to ask: it is saved
+    /// as it is, its user can't be told, or the site is one never to ask about.
+    /// Limit: a form without a username, on a site with no saved login, is never offered.
+    package func offer(for typed: Typed) throws -> (login: Login, isNew: Bool)? {
+        let vault = try read(), here = vault.items.filter { $0.login.origin == typed.origin }
+        let named = typed.name.flatMap { Login(site: typed.origin, username: $0) }
+        let current = here.first { typed.current != nil && $0.password == typed.current }
+        guard let login = named ?? current?.login ?? (here.count == 1 ? here.first?.login : nil) else { return nil }
+        if let saved = here.first(where: { $0.login == login }) {
+            return saved.password == typed.password ? nil : (login, false)
+        }
+        return vault.never?.contains(typed.origin) == true ? nil : (login, true)
+    }
+
+    /// Never asks again whether to save a password typed at `origin`, until one is saved there by hand.
+    package func neverAsk(_ origin: String) throws {
+        try change { vault in vault.never = (vault.never ?? []).filter { $0 != origin } + [origin] }
+    }
+
+    /// A password nobody has to remember: 20 characters, three groups of six with a capital and a digit among them, as
+    /// Apple's are, which sites' rules accept. Letters and digits that look alike are left out.
+    package static func strong() -> String {
+        let letters = Array("abcdefghijkmnpqrstuvwxyz"), capitals = Array("ABCDEFGHJKLMNPQRSTUVWXYZ")
+        var random = SystemRandomNumberGenerator()   // the system's secure one
+        func pick(_ from: [Character]) -> Character { from[Int.random(in: from.indices, using: &random)] }
+        var characters = (0..<strongLength - 2).map { _ in pick(letters) }
+        let places = characters.indices.shuffled(using: &random)
+        characters[places[0]] = pick(capitals)
+        characters[places[1]] = pick(Array("23456789"))
+        return stride(from: 0, to: characters.count, by: 6).map { String(characters[$0..<$0 + 6]) }
+            .joined(separator: "-")
+    }
+    package static let strongLength = 20
 
     package func password(for login: Login) throws -> String {
         guard let item = try read().items.first(where: { $0.login == login }) else {
