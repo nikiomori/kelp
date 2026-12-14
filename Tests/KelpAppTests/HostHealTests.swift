@@ -64,7 +64,7 @@ import Testing
     #expect(
         try await waitFor(10) {
             if !shown.restartButton.isHidden { bars.insert(shown.endedLabel.stringValue) }
-            return devbox.asked.count == 4
+            return devbox.asked.count >= 4   // a fifth may come between two looks on a busy Mac
         })
     // The countdown's own words are `theBarSaysWhyItCantReachTheHost`'s: these pauses round to 0 or 1 s.
     #expect(bars.contains { $0.hasPrefix("Can’t reach devbox: Operation timed out. Trying again in ") }, "\(bars)")
