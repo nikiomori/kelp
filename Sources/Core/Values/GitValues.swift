@@ -185,35 +185,6 @@ public struct FileLines: Codable, Sendable, Equatable {
     }
 }
 
-/// One row of the commit graph (VS Code's Source Control Graph). Lines are lane pairs:
-/// `top` runs from the row's top edge (lane `[0]`) to its middle (lane `[1]`), `bottom` from the middle to the bottom edge.
-public struct GraphCommit: Codable, Sendable, Equatable {
-    public var hash: String
-    public var parents: [String]
-    public var author: String
-    public var date: Double
-    public var subject: String
-    /// `git log %D` items: "HEAD -> main", "origin/main", "tag: v1.0".
-    public var refs: [String]
-    public var lane: Int
-    public var top: [[Int]]
-    public var bottom: [[Int]]
-    public init(
-        hash: String, parents: [String], author: String, date: Double, subject: String, refs: [String], lane: Int,
-        top: [[Int]], bottom: [[Int]]
-    ) {
-        self.hash = hash
-        self.parents = parents
-        self.author = author
-        self.date = date
-        self.subject = subject
-        self.refs = refs
-        self.lane = lane
-        self.top = top
-        self.bottom = bottom
-    }
-}
-
 public struct BranchInfo: Codable, Sendable, Equatable {
     public var current: String?   // nil when HEAD is detached
     public var head: String?   // short hash of HEAD (nil before the first commit)

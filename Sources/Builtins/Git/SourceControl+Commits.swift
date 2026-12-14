@@ -74,131 +74,22 @@ extension SourceControlController {
         return commits[index]
     }
 
-    /// Whether the commit is in the current branch's history, as far as the graph has read. The daemon refuses a
-    /// cherry-pick of one the branch has beyond that.
-    func inCurrentBranch(_ hash: String) -> Bool {
-        guard let head = info?.head, !head.isEmpty, let start = commits.first(where: { $0.hash.hasPrefix(head) })
-        else { return false }
-        let parents = Dictionary(commits.map { ($0.hash, $0.parents) }, uniquingKeysWith: { first, _ in first })
-        var seen: Set<String> = [], next = [start.hash]
-        while let current = next.popLast() {
-            if current == hash { return true }
-            if seen.insert(current).inserted { next += parents[current] ?? [] }
-        }
-        return false
-    }
-
-    /// The commit's actions, in order, into `menu`. Cherry-Pick is left out for a commit the branch already has.
-    func addCommitItems(_ commit: GraphCommit, to menu: NSMenu) {
-        let has = inCurrentBranch(commit.hash), branch = info?.current ?? "HEAD"
-        for action in CommitAction.allCases where action != .cherryPick || !has {
-            let item = menu.add(action.title(branch: branch)) { [weak self] in self?.act(action, on: commit) }
-            if let (key, modifiers) = action.key {
-                item.keyEquivalent = key
-                item.keyEquivalentModifierMask = modifiers
-            }
-            if action.endsGroup { menu.addItem(.separator()) }
+    /// What can be done to the commits on show. An action whose sheet was answered after another workspace came on
+    /// screen does nothing. The panel reads git again after one, as after any git action.
+    var commitActions: CommitActions? {
+        guard let wid = worktreeId else { return nil }
+        return CommitActions(app: app, worktreeId: wid, info: info, commits: commits) { [weak self] method in
+            guard let self, wid == worktreeId else { return }
+            run { _ in method }
         }
     }
+    func act(_ action: CommitAction, on commit: GraphCommit) { commitActions?.act(action, on: commit) }
 
     /// Whether the command can act: a commit is selected in the graph of the workspace on screen, and Cherry-Pick only
     /// for a commit the branch doesn't have.
     func canAct(_ action: CommitAction) -> Bool {
         guard worktreeId == app.workbench.workspaceId, let commit = selectedCommit else { return false }
-        return action != .cherryPick || !inCurrentBranch(commit.hash)
-    }
-
-    func act(_ action: CommitAction, on commit: GraphCommit) {
-        guard let wid = worktreeId else { return }
-        let app = self.app, short = String(commit.hash.prefix(7))
-        switch action {
-        case .open: app.workbench.open(DiffTab.uri(wid, commit: commit.hash))
-        case .browser:
-            Task {
-                guard let found = await app.call(GitWebPages(worktreeId: wid)),
-                    let url = (found?.commitURL(commit.hash)).flatMap(URL.init)
-                else { return }
-                PreviewLinks.openOutside(url)
-            }
-        case .agent: FileActions(app).sendToAgent(text: "commit \(commit.hash.prefix(10)) (\(commit.subject))")
-        case .checkOut: checkOut(commit)
-        case .branch: createBranch(at: commit)
-        case .cherryPick:
-            let branch = info?.current ?? "HEAD"
-            Task {
-                guard
-                    await confirm(
-                        String(localized: "Cherry-pick \(short) into \(branch)?"),
-                        detail: String(localized: "Its changes go onto \(branch) as a new commit."),
-                        action: String(localized: "Cherry-Pick"))
-                else { return }
-                commitAct(.cherryPick, commit, in: wid)
-            }
-        case .revert:
-            Task {
-                guard
-                    await confirm(
-                        String(localized: "Revert \(short)?"),
-                        detail: String(localized: "A new commit undoes its changes."),
-                        action: String(localized: "Revert"))
-                else { return }
-                commitAct(.revert, commit, in: wid)
-            }
-        case .copyHash: copyText(commit.hash)
-        case .copyMessage:
-            // The whole message: the graph has the subject, and the body comes with the details.
-            Task {
-                let body = await app.quiet(GitCommitDetails(id: wid, commit: commit.hash))?.body ?? ""
-                copyText(body.isEmpty ? commit.subject : commit.subject + "\n\n" + body)
-            }
-        }
-    }
-
-    /// Runs the daemon's side of an action once its sheet was answered, unless another workspace came on screen
-    /// meanwhile. The panel reads git again after it, as after any git action.
-    private func commitAct(_ op: GitCommitAct.Kind, _ commit: GraphCommit, in wid: String, branch: String? = nil) {
-        guard wid == worktreeId else { return }
-        run { GitCommitAct(worktreeId: $0, commit: commit.hash, op: op, branch: branch) }
-    }
-
-    /// Asks before HEAD leaves the branch, and offers a branch at the commit instead.
-    private func checkOut(_ commit: GraphCommit) {
-        guard let wid = worktreeId else { return }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Check out \(String(commit.hash.prefix(7)))?")
-        alert.informativeText = String(localized: "You’ll be on no branch.")
-        alert.addButton(withTitle: String(localized: "Check Out"))
-        alert.addButton(withTitle: String(localized: "Create Branch…"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        Task {
-            switch await runSheet(alert) {
-            case .alertFirstButtonReturn: commitAct(.checkout, commit, in: wid)
-            case .alertSecondButtonReturn: createBranch(at: commit)
-            default: break
-            }
-        }
-    }
-
-    /// Asks for the new branch's name, as the branch menu's Create Branch… does, then makes it at the commit.
-    private func createBranch(at commit: GraphCommit) {
-        guard let wid = worktreeId else { return }
-        Task {
-            let starts = String(localized: "Starts from \(String(commit.hash.prefix(7))) and switches to it.")
-            guard let name = await prompt(String(localized: "Create Branch"), starts), !name.isEmpty else { return }
-            commitAct(.branch, commit, in: wid, branch: name)
-        }
-    }
-
-    /// The card's buttons.
-    func cardAction(_ commit: GraphCommit, _ action: CommitCardView.Action) {
-        switch action {
-        case .open: act(.open, on: commit)
-        case .checkOut: act(.checkOut, on: commit)
-        case .menu(let button):
-            let menu = NSMenu()
-            addCommitItems(commit, to: menu)
-            button.popUpMenuBelow(menu)
-        }
+        return action != .cherryPick || commitActions?.inCurrentBranch(commit.hash) == false
     }
 
     /// A double click or Return on a commit opens all of its changes in one tab.

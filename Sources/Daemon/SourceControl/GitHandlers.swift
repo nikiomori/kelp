@@ -187,7 +187,13 @@ extension GitCommitAct: Handled {
 extension GitGraph: Handled {
     static let agents = AgentAccess.reads
     func handle(_ scm: SourceControl) throws -> Result {
-        let graph = try Git.graph(scm.folder(id), limit: max(1, limit ?? 200), remotes: scm.remotes)
+        let folder = try scm.folder(id), limit = max(1, limit ?? 200)
+        if let find, !find.isEmpty {
+            let found = try Git.find(find, in: folder, head: head == true, limit: limit, remotes: scm.remotes)
+            return Result(commits: found.commits, more: found.more)
+        }
+        let graph = try Git.graph(
+            folder, limit: limit, remotes: scm.remotes, whole: whole == true, head: head == true)
         return Result(commits: graph.commits, more: graph.more)
     }
 }

@@ -36,6 +36,11 @@ extension Builtins {
                 CommandSpec(id: "git.review", title: "Git: Review Changes", key: "shift+cmd+r") { _ in
                     if let workspace = app.workbench.workspaceId { app.workbench.open(DiffTab.uri(workspace)) }
                 },
+                CommandSpec(
+                    id: "git.page", title: "Git: Open Git Page", enabled: { projectWithPage(app) != nil }
+                ) { _ in
+                    if let id = projectWithPage(app) { GitPageTab.open(id, app) }
+                },
                 CommandSpec(id: "git.pullRequest", title: "Git: Create Pull Request…") { _ in
                     if let workspace = app.workbench.workspaceId { PRActions(app).create(worktree: workspace) }
                 },
@@ -124,6 +129,11 @@ extension Builtins {
             ],
             tabs: [
                 TabProvider(
+                    schemes: [GitPageTab.scheme], make: { GitPageTab(uri: $0, app: app) },
+                    placeholder: { uri in
+                        (GitPageTab.name, .symbol(GitPageTab.symbol), app.projectName(TabURI.body(uri)))
+                    }),
+                TabProvider(
                     schemes: ["diff"], make: { DiffTab(uri: $0, app: app) },
                     placeholder: { _ in (String(localized: "Changes"), .symbol("plus.forwardslash.minus"), nil) }),
                 TabProvider(
@@ -195,6 +205,12 @@ private func remote(
             Banner.show(done)
         }
     }
+}
+
+/// The project on screen, when it has a Git page.
+@MainActor
+private func projectWithPage(_ app: AppModel) -> String? {
+    app.worktree(app.workbench.workspaceId).map(\.repoId).flatMap { GitPageTab.hasPage($0, app) ? $0 : nil }
 }
 
 /// The graph's commit menu as commands, for the commit selected there.

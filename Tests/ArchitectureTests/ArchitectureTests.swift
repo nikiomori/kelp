@@ -110,7 +110,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let wholesale = try matches(#"\bpackage\s+extension\b"#, in: ["Sources/KelpKit"])
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
     // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
-    #expect(declared == 510, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 511, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -760,7 +760,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"\.font\(\.(headline|subheadline|caption|footnote|title|body|callout)"#,
             in: chromeDirs + ["Sources/EditorKit"]),
         0, "system text styles")
-    exactly(try matches(#"(cornerRadius|[dD]uration) = \d"#, in: chromeDirs), 1, "radii and durations")
+    exactly(try matches(#"(cornerRadius|[dD]uration) = \d"#, in: chromeDirs), 0, "radii and durations")
     // A gap or an inset of 2 pt or more typed as a number: a constraint's constant, a stack's spacing, a SwiftUI
     // padding, an edge inset (one count a call). A 1-pt step is a hairline's, not a gap. Most equal a token already
     // (`Metrics.gap`, `inset`, `gapTight`…); the rest are a place's own optical fit.

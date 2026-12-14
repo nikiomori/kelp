@@ -3453,6 +3453,22 @@
             },
             "type" : "array"
           },
+          "bottomLines" : {
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "cutIn" : {
+            "type" : "integer"
+          },
+          "cutOut" : {
+            "description" : "Lines that hold no lane, their other end being too many rows away: those that run out under the commit on their way to a parent, and the one that comes back to it from a child far above.",
+            "items" : {
+              "$ref" : "#/components/schemas/GraphCut"
+            },
+            "type" : "array"
+          },
           "date" : {
             "type" : "number"
           },
@@ -3460,6 +3476,10 @@
             "type" : "string"
           },
           "lane" : {
+            "type" : "integer"
+          },
+          "line" : {
+            "description" : "The line the commit is on. A line keeps its number from its tip down its first parents, whatever lane it runs in, and 0 is the branch checked out. Nil from a daemon that doesn't say; the lane's number stands in then.",
             "type" : "integer"
           },
           "parents" : {
@@ -3478,12 +3498,23 @@
           "subject" : {
             "type" : "string"
           },
+          "title" : {
+            "description" : "A merged pull request's title, which its merge's subject (\"Merge pull request #12 from…\") leaves out.",
+            "type" : "string"
+          },
           "top" : {
             "items" : {
               "items" : {
                 "type" : "integer"
               },
               "type" : "array"
+            },
+            "type" : "array"
+          },
+          "topLines" : {
+            "description" : "The lines of `top` and of `bottom`, in their order.",
+            "items" : {
+              "type" : "integer"
             },
             "type" : "array"
           }
@@ -3498,6 +3529,25 @@
           "refs",
           "subject",
           "top"
+        ],
+        "type" : "object"
+      },
+      "GraphCut" : {
+        "description" : "A line cut under its commit. To the first parent it ran straight down; another parent's came in from the side. `to` is the parent it leads to, where its other end is.",
+        "properties" : {
+          "first" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "integer"
+          },
+          "to" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "first",
+          "line"
         ],
         "type" : "object"
       },
@@ -11226,10 +11276,24 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns the history as graph rows, at most `limit`. `more` says there are more rows.",
+      "description" : "Returns the history as graph rows, at most `limit`. `more` says there are more rows. With `whole`, no line is cut short; with `head`, only the history of what is checked out; with `find`, the commits whose message, author or hash has that text, newest first and with no lines between them.",
       "name" : "git.graph",
       "paramStructure" : "by-name",
       "params" : [
+        {
+          "name" : "find",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "head",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
         {
           "name" : "id",
           "required" : true,
@@ -11242,6 +11306,13 @@
           "required" : false,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "whole",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],

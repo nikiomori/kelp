@@ -93,10 +93,11 @@ func aCommitsMenuListsItsActionsInOrder(commit: String, items: String) throws {
         GraphCommit(
             hash: hash, parents: parents, author: "", date: 0, subject: hash, refs: [], lane: 0, top: [], bottom: [])
     }
+    vc.worktreeId = "w"
     vc.commits = [c("head", ["base"]), c("side", ["base"]), c("base", [])]
     vc.info = BranchInfo(current: "main", head: "head", local: ["main"], remote: [], merging: false)
     let menu = NSMenu()
-    vc.addCommitItems(try #require(vc.commits.first { $0.hash == commit }), to: menu)
+    vc.commitActions?.addItems(try #require(vc.commits.first { $0.hash == commit }), to: menu)
     let shown = menu.items.map { item in
         guard !item.isSeparatorItem else { return "-" }
         let key = item.keyEquivalent == "\r" ? "↩" : item.keyEquivalent.isEmpty ? "" : "⌘" + item.keyEquivalent

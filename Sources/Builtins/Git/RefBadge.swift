@@ -11,13 +11,13 @@ struct RefLabel: Equatable {
     var remote: Bool { kind == .remote }
 }
 
-/// A branch's or tag's name in its commit's lane colour, at a strength text can be read in, with no plate, so the
-/// name points to its line. A glyph before it says a branch, a tag or a remote's branch; the branch you're on is
-/// semibold. The "+2" for the rest is grey.
+/// A branch's or tag's name in the colour of its commit's line (`ink`, a place in the graph's colours), at a strength
+/// text can be read in, with no plate, so the name points to its line. A glyph before it says a branch, a tag or a
+/// remote's branch; the branch you're on is semibold. The "+2" for the rest is grey.
 final class Badge: NSView {
     let text: NSAttributedString
-    init(_ label: RefLabel, lane: Int) {
-        let color: NSColor = label.kind == .more ? .secondaryLabelColor : GraphView.textColor(lane)
+    init(_ label: RefLabel, ink: Int) {
+        let color: NSColor = label.kind == .more ? .secondaryLabelColor : GraphView.textColor(ink)
         let middle = NSMutableParagraphStyle()
         middle.lineBreakMode = .byTruncatingMiddle   // a branch is cut in the middle, as Finder cuts a name
         let font = NSFont.ui(TextSize.micro, weight: label.strong ? .semibold : .medium)

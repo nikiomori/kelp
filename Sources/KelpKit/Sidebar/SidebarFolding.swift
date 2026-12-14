@@ -290,10 +290,7 @@ extension SidebarController {
 
     /// Runs `change` with nothing animated, so the rows and cards go straight to where they end up.
     func instantly(_ change: () -> Void) {
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0
-            change()
-        }
+        NSAnimationContext.still(change)
     }
 }
 

@@ -34,8 +34,10 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         /// What a file's or a commit's row shows. A rebuild draws again only the rows whose look changed.
         enum Look: Equatable {
             case file(FileChange, shared: [String], commit: Int?)
-            case commit(GraphCommit, head: Bool, pushed: Bool?, place: CommitPlace, lands: Double?, arrives: Double?)
-            case commitFile(FileChange, lanes: [Int])
+            case commit(
+                GraphCommit, head: Bool, pushed: Bool?, place: CommitPlace, lands: Double?, arrives: Double?,
+                ends: [EndLine])
+            case commitFile(FileChange, lines: [GraphLine])
         }
         var kind: Kind
         var look: Look?
@@ -94,7 +96,13 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     /// folder that is one.
     var repos: [String]?
     var repoBranches: [String: BranchInfo] = [:]
-    var commits: [GraphCommit] = []
+    var commits: [GraphCommit] = [] { didSet { jumps = GraphJumps(commits) } }
+    /// Where the graph's cut lines lead, and the two commits the list last went between, so a click leads back.
+    var jumps = GraphJumps([]), lastJump: (from: String, to: String)?
+    /// Lights the row a jump reached. A test puts its own here: the light is gone before a busy Mac can look at it.
+    var light: (ListRowView) -> Void = { $0.flash() }
+    /// What the commits' rows say of their cut lines, as the last rebuild read them.
+    var endLines: [String: [EndLine]] = [:]
     var unpushed = Set<String>()
     /// Where each commit stands to the branch checked out, and the remote branches, as the last rebuild read them.
     var standing: [String: CommitPlace] = [:], remoteRefs = Set<String>()
@@ -144,10 +152,10 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
             else { return nil }
             return NSImage(data: data)
         }
-        commitCard.onAction = { [weak self] in self?.cardAction($0, $1) }
+        commitCard.onAction = { [weak self] in self?.commitActions?.card($0, $1) }
         commitCard.menu = { [weak self] commit in
             let menu = NSMenu()
-            self?.addCommitItems(commit, to: menu)
+            self?.commitActions?.addItems(commit, to: menu)
             return menu
         }
         return commitCard
@@ -197,6 +205,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         graphBar.onToggle = { [weak self] in self?.toggle(.graph) }
         graphBar.onResize = { [weak self] in self?.resizeGraph(top: $0) }
         graphBar.onRefresh = { [weak self] in Task { await self?.refreshGraph() } }
+        graphBar.onOpen = { [weak self] in self?.openPage() }
 
         let root = NSView()
         let sep = NSBox()

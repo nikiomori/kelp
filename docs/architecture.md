@@ -170,7 +170,7 @@ view goes where its neighbours are: in a list or a pane, AppKit; a self-containe
 ## Source Control
 The Git built-in is a VS Code-style Source Control panel (`Sources/Builtins/Git/SourceControl.swift`): branch menu, commit box
 (Commit / Commit & Push / Amend), Merge / Staged / Changes sections with stage, unstage and discard, and a history graph
-whose lanes GitKit computes (`GitKit/History.swift`). Rows open `diff:` tabs, side by side or inline with hunk staging.
+whose lanes GitKit computes (`GitKit/GraphLanes.swift`). Rows open `diff:` tabs, side by side or inline with hunk staging.
 Git runs in the daemon (`Daemon/SourceControl/GitHandlers.swift`: `git.branches`, `git.switch`, `git.graph`, `git.commitFiles`,
 `git.discard`, `git.remote`, `git.stash` …), never on the main thread.
 

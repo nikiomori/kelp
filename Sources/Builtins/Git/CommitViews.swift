@@ -1,4 +1,4 @@
-// The views of the commit history: a commit's row with its badges, and the lane graph beside it.
+// The views of the commit history: a commit's row with its badges. The graph beside it is GraphView.swift.
 import AppKit
 import Core
 import DesignKit
@@ -23,18 +23,29 @@ final class CommitCell: NSTableCellView, Hoverable {
     private let row = NSStackView()
     /// The commit's branches and tags, on a line of their own under its words, so the words keep the row's room.
     private let refsRow = NSStackView()
-    private var badges: [NSView] = [], refs: [String]?, refsLane = 0
+    private var badges: [NSView] = [], refs: [String]?, refsInk = 0
+    /// What the commit's cut lines say, a line each, under its words and its branches.
+    private let endsColumn = NSStackView()
+    private var ends: [EndLine] = [], endsTop: NSLayoutConstraint?
     private var graphWidth: NSLayoutConstraint?
     /// Counts the calls to `show`, so a landing or arrival timed for the commit shown before doesn't play on the next.
     private var shown = 0
     /// Called when the pointer came onto or left the row, so the commit's card follows it.
     var onHover: ((Bool) -> Void)?
     func setHover(_ on: Bool) { onHover?(on) }
+    /// Called for a click on the words of a cut line's end, with their view, under which a menu can open.
+    var onEnd: ((EndLine, NSView) -> Void)?
 
     /// The height of the commit's line. A commit with a branch or tag has them on a second line under it.
     static var lineHeight: CGFloat { TextSize.of(Metrics.row) }
-    static func height(_ refs: [String], remotes: Set<String>) -> CGFloat {
-        labels(refs, remotes: remotes).isEmpty ? lineHeight : TextSize.of(Metrics.rowTwoLine)
+    /// Each cut line's end (`EndLine`) has one more, as tall.
+    static func height(_ refs: [String], remotes: Set<String>, ends: Int = 0) -> CGFloat {
+        lineHeight + CGFloat((labels(refs, remotes: remotes).isEmpty ? 0 : 1) + ends) * secondLine
+    }
+    private static var secondLine: CGFloat { TextSize.of(Metrics.rowTwoLine - Metrics.row) }
+    /// How far down its row the words of the end at `index` are, at their middle.
+    static func wordsAt(_ index: Int, refs: [String], remotes: Set<String>) -> CGFloat {
+        height(refs, remotes: remotes, ends: index) + secondLine / 2 - Metrics.lineGap
     }
 
     /// The scope, shown while the row can spare the room. In a narrow panel the subject keeps it.
@@ -86,6 +97,13 @@ final class CommitCell: NSTableCellView, Hoverable {
         refsRow.spacing = 4
         refsRow.translatesAutoresizingMaskIntoConstraints = false
         addSubview(refsRow)
+        endsColumn.orientation = .vertical
+        endsColumn.alignment = .leading
+        endsColumn.spacing = 0
+        endsColumn.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(endsColumn)
+        let top = endsColumn.topAnchor.constraint(equalTo: topAnchor)
+        endsTop = top
         let width = graph.widthAnchor.constraint(equalToConstant: 0)
         graphWidth = width
         NSLayoutConstraint.activate([
@@ -97,7 +115,9 @@ final class CommitCell: NSTableCellView, Hoverable {
             row.topAnchor.constraint(equalTo: topAnchor), row.heightAnchor.constraint(equalToConstant: Self.lineHeight),
             refsRow.leadingAnchor.constraint(equalTo: row.leadingAnchor),
             refsRow.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor),
-            refsRow.topAnchor.constraint(equalTo: row.bottomAnchor, constant: -Metrics.lineGap)
+            refsRow.topAnchor.constraint(equalTo: row.bottomAnchor, constant: -Metrics.lineGap),
+            endsColumn.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            endsColumn.trailingAnchor.constraint(equalTo: row.trailingAnchor), top
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -108,10 +128,11 @@ final class CommitCell: NSTableCellView, Hoverable {
     /// `remotes` are the remote branches, whose labels get a cloud.
     func show(
         _ commit: GraphCommit, graphWidth width: CGFloat, isHead: Bool, pushed: Bool?, landsAfter delay: Double? = nil,
-        arrivesAfter arrival: Double? = nil, place: CommitPlace = .branch, remotes: Set<String> = []
+        arrivesAfter arrival: Double? = nil, place: CommitPlace = .branch, remotes: Set<String> = [],
+        ends: [EndLine] = []
     ) {
         shown += 1
-        let ticket = shown, parsedSubject = CommitSubject(commit.subject), unpushed = pushed == false
+        let ticket = shown, parsedSubject = CommitSubject(commit.title ?? commit.subject), unpushed = pushed == false
         commitHash = commit.hash
         settle()
         if let arrival, !Motion.reduced {
@@ -131,7 +152,10 @@ final class CommitCell: NSTableCellView, Hoverable {
         down.isHidden = pull == nil
         down.toolTip = pull
         bang.isHidden = !parsedSubject.breaking
-        let typeMark = Self.mark(parsedSubject, merge: commit.parents.count > 1)
+        let merge = commit.parents.count > 1
+        // A merged pull request shows its title, with the merge's mark whatever type the title names.
+        let typeMark =
+            merge && commit.title != nil ? "arrow.triangle.merge" : Self.mark(parsedSubject, merge: merge)
         mark.image = typeMark.map { .symbol($0, parsedSubject.type ?? String(localized: "Merge commit")) }
         mark.isHidden = typeMark == nil
         scope.stringValue = parsedSubject.scope ?? ""
@@ -142,11 +166,16 @@ final class CommitCell: NSTableCellView, Hoverable {
                 if self?.shown == ticket { self?.land() }
             }
         }
-        showBadges(commit.refs, remotes: remotes, lane: commit.lane)
+        showBadges(commit.refs, remotes: remotes, ink: commit.ink)
+        showEnds(ends)
+        endsTop?.constant = Self.height(commit.refs, remotes: remotes) - Metrics.lineGap
+        graph.wordsAt = Dictionary(
+            ends.enumerated().map { ($1.end, Self.wordsAt($0, refs: commit.refs, remotes: remotes)) },
+            uniquingKeysWith: { first, _ in first })
         // The card (CommitCard) shows all this to the pointer, and VoiceOver reads it here.
         let when = Date(timeIntervalSince1970: commit.date).formatted(date: .abbreviated, time: .shortened)
         setAccessibilityHelp(
-            "\(commit.subject)\n\n\(commit.author) · \(when)\n\(commit.hash.prefix(10))"
+            "\(commit.subject)\n\(commit.title ?? "")\n\(commit.author) · \(when)\n\(commit.hash.prefix(10))"
                 + (commit.refs.isEmpty ? "" : "\n" + commit.refs.joined(separator: ", "))
                 + (unpushed ? "\n" + String(localized: "Not pushed yet") : "") + (pull.map { "\n" + $0 } ?? ""))
     }
@@ -167,17 +196,30 @@ final class CommitCell: NSTableCellView, Hoverable {
     }
 
     /// The branches and tags go on the second line, so the commit's own line is the same with or without them.
-    private func showBadges(_ refs: [String], remotes: Set<String>, lane: Int) {
-        if refs != self.refs || lane != refsLane {
+    private func showBadges(_ refs: [String], remotes: Set<String>, ink: Int) {
+        if refs != self.refs || ink != refsInk {
             self.refs = refs
-            refsLane = lane
+            refsInk = ink
             badges.forEach { $0.removeFromSuperview() }
-            badges = Self.badges(refs, remotes: remotes, lane: lane)
+            badges = Self.badges(refs, remotes: remotes, ink: ink)
             for badge in badges { refsRow.addArrangedSubview(badge) }
         }
         refsRow.isHidden = badges.isEmpty
         scopeLabel = scope
         scope.isHidden = bounds.width < TextSize.of(340)
+    }
+
+    /// The words of the ends of the commit's cut lines. A row scrolling in with the same ones keeps its views.
+    private func showEnds(_ lines: [EndLine]) {
+        guard lines != ends else { return }
+        ends = lines
+        endsColumn.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for line in lines {
+            let view = EndLineView(line) { [weak self] in self?.onEnd?(line, $0) }
+            endsColumn.addArrangedSubview(view)
+            view.heightAnchor.constraint(equalToConstant: Self.secondLine).isActive = true
+            view.widthAnchor.constraint(lessThanOrEqualTo: endsColumn.widthAnchor).isActive = true
+        }
     }
 
     /// A commit new in the graph comes in from above its place, which is where new commits come from.
@@ -234,16 +276,16 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// The first branch or tag, then how many more (their names in its tooltip). In the commit's line they leave the
     /// words their room.
-    static func badges(_ refs: [String], remotes: Set<String>, lane: Int) -> [NSView] {
+    static func badges(_ refs: [String], remotes: Set<String>, ink: Int) -> [NSView] {
         let out = labels(refs, remotes: remotes)
         var views: [NSView] = out.prefix(1).map {
-            let badge = Badge($0, lane: lane)
+            let badge = Badge($0, ink: ink)
             // On its own line the name has the row's width; only a name longer than that ends in "…".
             badge.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return badge
         }
         if out.count > 1 {
-            let more = Badge(RefLabel(text: "+\(out.count - 1)", kind: .more), lane: lane)
+            let more = Badge(RefLabel(text: "+\(out.count - 1)", kind: .more), ink: ink)
             more.toolTip = out.dropFirst().map(\.text).joined(separator: "\n")
             views.append(more)
         }
@@ -290,78 +332,5 @@ final class CommitCell: NSTableCellView, Hoverable {
                 ? date.formatted(.dateTime.month(.abbreviated).day())
                 : date.formatted(.dateTime.month(.abbreviated).day().year())
         }
-    }
-}
-
-/// One row of the history graph: lines from the row above to the dot, and from the dot to the row below.
-final class GraphView: NSView {
-    static let maxLanes = 6
-    static let step: CGFloat = 11, inset: CGFloat = 7
-    /// Where a commit's graph starts in its row: at the panel's inset, so the subjects start under the section's title.
-    static let leading = Metrics.inset
-    static let colors: [NSColor] = [
-        .systemBlue, .systemPurple, .systemOrange, .systemTeal, .systemPink, .systemGreen, .systemIndigo, .systemBrown
-    ]
-    static func width(lanes: Int) -> CGFloat { inset * 2 + CGFloat(max(lanes, 1) - 1) * step }
-    static func x(_ lane: Int) -> CGFloat { inset + CGFloat(lane) * step }
-    static func color(_ lane: Int) -> NSColor { colors[lane % colors.count] }
-    /// The lanes' colours at a strength text can be read in (4.5:1 on the panel, in both appearances), for the names of
-    /// the branches and tags on a lane's commits. The system colours are made for lines and dots.
-    static let textColors: [NSColor] = [
-        .textBlue, .textPurple, .textOrange,
-        .dynamic(light: NSColor(hex: 0x00707D), dark: .systemTeal),
-        .dynamic(light: NSColor(hex: 0xC2185B), dark: NSColor(hex: 0xFF6FA8)),
-        .textGreen,
-        .dynamic(light: NSColor(hex: 0x4B3FC4), dark: NSColor(hex: 0x9D97FF)),
-        .dynamic(light: NSColor(hex: 0x7A5230), dark: NSColor(hex: 0xC9A27E))
-    ]
-    static func textColor(_ lane: Int) -> NSColor { textColors[lane % textColors.count] }
-
-    var commit: GraphCommit?
-    var isHead = false
-    /// Under an expanded commit, only these lanes are drawn, straight down.
-    var through: [Int]?
-    override var isFlipped: Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if let through {
-            for lane in through { segment([lane, lane], from: 0, to: bounds.height, color: Self.color(lane)) }
-            return
-        }
-        guard let commit else { return }
-        let mid = min(bounds.height, CommitCell.lineHeight) / 2   // on the commit's words, above its branch line
-        for l in commit.top { segment(l, from: 0, to: mid, color: Self.color(l[0])) }
-        for lanes in commit.bottom {
-            segment(lanes, from: mid, to: bounds.height, color: Self.color(lanes.count == 2 ? lanes[1] : commit.lane))
-        }
-        let center = Self.x(commit.lane), col = Self.color(commit.lane)
-        if isHead {
-            let ring = NSBezierPath(ovalIn: NSRect(x: center - 4.5, y: mid - 4.5, width: 9, height: 9))
-            NSColor.windowBackgroundColor.setFill()
-            ring.fill()
-            ring.lineWidth = 2
-            col.setStroke()
-            ring.stroke()
-        } else {
-            col.setFill()
-            NSBezierPath(ovalIn: NSRect(x: center - 3.5, y: mid - 3.5, width: 7, height: 7)).fill()
-        }
-    }
-
-    /// A line from `lanes[0]` at `y0` to `lanes[1]` at `y1`: straight down in one lane, curving between two.
-    private func segment(_ lanes: [Int], from y0: CGFloat, to y1: CGFloat, color: NSColor) {
-        guard lanes.count == 2 else { return }
-        let x0 = Self.x(lanes[0]), x1 = Self.x(lanes[1]), path = NSBezierPath()
-        path.move(to: NSPoint(x: x0, y: y0))
-        if x0 == x1 {
-            path.line(to: NSPoint(x: x1, y: y1))
-        } else {
-            path.curve(
-                to: NSPoint(x: x1, y: y1), controlPoint1: NSPoint(x: x0, y: (y0 + y1) / 2),
-                controlPoint2: NSPoint(x: x1, y: (y0 + y1) / 2))
-        }
-        path.lineWidth = 1.5
-        color.setStroke()
-        path.stroke()
     }
 }

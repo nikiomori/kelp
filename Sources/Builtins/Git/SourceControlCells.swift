@@ -12,10 +12,14 @@ import KelpKit
 @MainActor
 private final class RowActions: HoverActions {
     private var actions: [RowAction] = []
-    /// Shows the actions while the pointer is on the row, and gives their room back when it goes.
+    /// Shows the actions while the pointer is on the row, and gives their room back when it goes. Those that stay are
+    /// there without it.
     func show(hovering on: Bool) {
-        shown = on
-        isHidden = actions.isEmpty || !on
+        let some = actions.contains { on || $0.stays }
+        if some, shown, window != nil { crossfade() }   // the others come and go beside one that stays
+        for (button, action) in zip(arrangedSubviews, actions) { button.isHidden = !on && !action.stays }
+        shown = some
+        isHidden = !some
     }
     func show(_ new: [RowAction]) {
         defer { actions = new }
@@ -149,6 +153,8 @@ final class FileCell: NSTableCellView, Hoverable {
     private let icon = NSImageView(), mark = NSImageView()
     private let name = NSTextField(labelWithString: ""), dir = NSTextField(labelWithString: "")
     private let letterField = GitLetter(), number = NSTextField(labelWithString: "")
+    /// "+90 −30", in a list that has the room (a commit's files on the Git page).
+    private let lines = NSTextField(labelWithString: "")
     private var leading: NSLayoutConstraint?
     /// Under a commit, the lanes below it, which run on through its files as in VS Code.
     private var lanes: GraphView?
@@ -170,18 +176,18 @@ final class FileCell: NSTableCellView, Hoverable {
         mark.contentTintColor = .secondaryLabelColor   // grey, so it isn't read as the orange M beside it
         number.font = .uiDigits(TextSize.micro, weight: .semibold)
         number.textColor = .secondaryLabelColor
-        let line: [NSView] = [icon, name, dir, NSView(), actions, mark, number, letterField]
+        let line: [NSView] = [icon, name, dir, NSView(), actions, mark, number, lines, letterField]
         leading = pinRow(self, line, leading: Metrics.inset).lead
     }
     required init?(coder: NSCoder) { fatalError() }
 
     /// `shared` holds the branches of other folders of the project that change this file too
-    /// (`AppModel.sharedFiles`). `through` holds, under a commit, the lanes that run on past it and the graph's width.
+    /// (`AppModel.sharedFiles`). `through` holds, under a commit, the lines that run on past it and the graph's width.
     func show(
         _ fileChange: FileChange, icon image: NSImage, letter: (String, NSColor), indent: CGFloat,
         actions rowActions: [RowAction],
-        shared: [String] = [], commit: Int? = nil, through: (lanes: [Int], width: CGFloat)? = nil,
-        inside repo: String? = nil
+        shared: [String] = [], commit: Int? = nil, through: (lines: [GraphLine], width: CGFloat)? = nil,
+        inside repo: String? = nil, lines counted: NSAttributedString? = nil
     ) {
         alphaValue = 1   // a discarded file's row was faded out (`fadeRows`)
         path = fileChange.path
@@ -210,12 +216,14 @@ final class FileCell: NSTableCellView, Hoverable {
         number.stringValue = commit.map(String.init) ?? ""
         number.isHidden = commit == nil
         number.toolTip = commit.map { String(localized: "In commit \($0) of the plan") }
+        lines.attributedStringValue = counted ?? NSAttributedString()
+        lines.isHidden = counted == nil
         leading?.constant = indent + Metrics.inset
         toolTip = [fileChange.path, tip].compactMap { $0 }.joined(separator: "\n")
         showLanes(through)
     }
 
-    private func showLanes(_ through: (lanes: [Int], width: CGFloat)?) {
+    private func showLanes(_ through: (lines: [GraphLine], width: CGFloat)?) {
         guard let through else {
             lanes?.isHidden = true
             return
@@ -227,7 +235,7 @@ final class FileCell: NSTableCellView, Hoverable {
             lanes = graph
         }
         graph.isHidden = false
-        graph.through = through.lanes
+        graph.through = through.lines
         graph.frame = NSRect(x: GraphView.leading, y: 0, width: through.width, height: max(bounds.height, 22))
         graph.needsDisplay = true
     }
