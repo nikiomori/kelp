@@ -294,7 +294,7 @@ private func loneAgent() async throws -> (w: World, s: Session) {
 }
 
 /// A terminal report says what a subagent does, and a hook what kind it is: the same id, so the two make one. An agent with
-/// hooks is read for this alone, its own state in a report changes nothing.
+/// hooks is said by them to have a subagent, so its report waits for the hook, and its own question is read from a report too.
 @Test(arguments: [false, true]) func aSubagentsTaskComesFromItsReport(hooked: Bool) async throws {
     let task = Data("Counts files".utf8).base64EncodedString()
     func report(_ body: String) -> String { "printf '\\033]7501;\(body)\\007'; " }
@@ -308,13 +308,14 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     defer { w.d.stop() }
     let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "fake"))
     func now() async throws -> Session? { try await w.c.call(SessionList()).first { $0.id == s.id } }
-    #expect(try await waitFor(5) { try await now()?.runningSubagents.first?.task == "Counts files" })
+    #expect(try await waitFor(5) { try await now()?.subagentTasks == ["a1": "Counts files"] })
+    #expect(try await now()?.runningSubagents.count == (hooked ? 0 : 1))
     var start = SessionHook(id: s.id, event: "subagent", hookName: "SubagentStart", agentId: "a1")
     start.agentType = "Explore"
     _ = try await w.c.call(start)
     #expect(
         try await now()?.runningSubagents.map { [$0.id, $0.kind, $0.task] } == [["a1", "Explore", "Counts files"]])
-    #expect(try await now()?.status == (hooked ? .idle : .waiting))
+    #expect(try await now()?.status == .waiting)
     _ = try await w.c.call(SessionWrite(id: s.id, base64: Data("\n".utf8).base64EncodedString()))   // now it reports a1 done
     #expect(
         try await waitFor(5) {

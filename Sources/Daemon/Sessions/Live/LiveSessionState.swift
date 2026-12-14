@@ -5,59 +5,6 @@ import GitKit
 import os
 
 extension LiveSession {
-    /// What a session's status and typing rest on beside its record, all of it handed to the kelpd that takes over
-    /// (`Handover.Status`), so a field added here goes over an update by itself. When this was lost, a Stop held for
-    /// subagents read as done three minutes after an update, a dialog answered elsewhere stayed Needs You, an agent
-    /// that reports itself was guessed at again, a multi-line send was submitted line by line, and the next send's
-    /// Enter sent an unread draft or the user's half line. It is read leniently, so a field an older kelpd didn't hand
-    /// over has its default.
-    struct Kept: Codable, Sendable {
-        /// The last Stop was held as working (subagents, a goal, a command): the agent is quiet by design until it wakes.
-        var holding = false
-        /// The last Stop left work in the background or a timer, so the agent is quiet but something will wake it. It
-        /// is assumed until a Stop says otherwise.
-        var parked = true
-        /// Whose permission dialogs are open, and how many: subagents by id, "" for the main thread. Claude Code sends
-        /// no hook for an answer, and none for the next dialog of a batch when the first is answered.
-        var asking: [String: Int] = [:]
-        /// Whether AskUserQuestion is open. A key answers one of its questions, and only its PostToolUse says that was
-        /// the last.
-        var questionOpen = false
-        var turnEnd = TurnEnd()
-        var transcript: String?
-        /// A line was sent and no key pressed since, so the input box is empty; `typing` alone can't say (↑ brings
-        /// back an old prompt).
-        var boxEmpty = false
-        /// Whether the program turned on bracketed paste (ESC[?2004h), so it tells a paste from typing.
-        var pasteMode = false
-        /// A draft is typed but not sent (an issue's brief, a hand-off's): the user reads it and presses Return. Until
-        /// the user types anything, text sent meanwhile waits behind the draft, because its Enter would submit the
-        /// draft unread.
-        var draftWaiting = false
-        /// What the user typed and hasn't sent, as far as their keys tell (arrows and history recall aren't followed).
-        var typing = ""
-        /// Whether a hook or a report came, which shows the agent has hooks and they run.
-        var hooksSpoke = false
-
-        init() {}
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            let kept = Kept()
-            holding = try container.decodeIfPresent(Bool.self, forKey: .holding) ?? kept.holding
-            parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? kept.parked
-            asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
-            questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
-            turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
-            transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
-            boxEmpty = try container.decodeIfPresent(Bool.self, forKey: .boxEmpty) ?? kept.boxEmpty
-            pasteMode = try container.decodeIfPresent(Bool.self, forKey: .pasteMode) ?? kept.pasteMode
-            draftWaiting = try container.decodeIfPresent(Bool.self, forKey: .draftWaiting) ?? kept.draftWaiting
-            typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing
-            hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
-        }
-    }
-
     /// Everything about the session that changes, only ever read or written inside `state.withLock`. The `let`s are
     /// fixed at launch.
     struct State {

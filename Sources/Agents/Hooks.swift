@@ -252,7 +252,8 @@ public enum Hooks {
               switch (event.type) {
                 case "session.execution.started": if (own) report("working"); break;
                 case "session.execution.succeeded": case "session.execution.interrupted":
-                case "session.execution.failed": if (own) report("done"); break;
+                  if (own) report("done"); break;
+                case "session.execution.failed": if (own) report("error"); break;
                 case "permission.asked": case "form.created": report("waiting"); break;
                 case "permission.replied": case "permission.rejected": case "form.replied": case "form.cancelled":
                   report("working"); break;

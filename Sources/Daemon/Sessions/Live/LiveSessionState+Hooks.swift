@@ -43,6 +43,51 @@ extension LiveSession.State {
         }
     }
 
+    /// What an agent with hooks reports of itself (OSC 7501), read only for what none of its hooks say, because the
+    /// hooks say the rest and the two would race:
+    /// - a question without a hook: Codex's own, its MCP servers', a sign-in, a dialog at start (a record of its own,
+    ///   `startup/hooks`). It is over when the same record says anything else, not at a key, because one question may
+    ///   have more to ask;
+    /// - a turn the user just stopped, which each agent words differently on screen;
+    /// - a turn of Codex's that failed, which ends with no Stop. Claude Code and Qwen Code have StopFailure.
+    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this.
+    mutating func besideHooks(_ report: ProgramStatus.Report) {
+        guard detector.hooked else { return }
+        let who = report.id ?? ""
+        if report.state == "blocked" {
+            guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
+            kept.reportAsked = .init(by: who, before: detector.status)
+            kept.questionOpen = true
+            record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
+            record.choices = nil
+            detector.program(report.state, by: report.app)
+            return
+        }
+        if let question = kept.reportAsked, question.by == who {
+            kept.reportAsked = nil
+            kept.questionOpen = false
+            if detector.status == .waiting, kept.asking.isEmpty {
+                record.summary = ""
+                detector.override(question.before, because: "the question it reported is over")
+            }
+        }
+        guard report.id == nil, detector.status == .working, !kept.holding else { return }
+        if report.state == "idle", Date().timeIntervalSince(stopKeyAt) < 10 {
+            nothingAsked()
+            interruptArmed = nil
+            record.summary = "Stopped by you"
+            detector.program(report.state, cutShort: true, by: report.app)
+        } else if report.state == "error", agent.hooks == .codexConfig {
+            record.summary = report.msg ?? ""
+            detector.program(report.state, by: report.app)
+        }
+    }
+
+    /// Whether Kelp answers the agent's first question itself (`autoAnswers`), so nobody needs to be called for it.
+    private var answersItself: Bool {
+        steering != nil || answersDue > 0 || (!autoAnswers.isEmpty && !typedYet && trustQuestionOpen())
+    }
+
     /// Applies a hook event the agent sent: its new status, and what a compaction or a question shows on the session's
     /// row. The parameters:
     /// - `trigger`: PreCompact's "manual" or "auto".
@@ -191,6 +236,7 @@ extension LiveSession.State {
     mutating func nothingAsked() {
         kept.asking.removeAll()
         kept.questionOpen = false
+        kept.reportAsked = nil
     }
 
     /// A sign of life from the agent: a hook, or what it printed.
