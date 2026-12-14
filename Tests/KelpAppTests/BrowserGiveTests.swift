@@ -122,6 +122,37 @@ extension OneAtATime {
         await #expect(throws: RPCError.self) { try await rig.run(.info) }
     }
 
+    /// The strip, the chat's row and the tab speak of the user's login unless the site keeps nothing in the tab, so
+    /// there can't be one. WebKit doesn't list what a host of one word keeps, so there they speak of it always.
+    @Test(
+        .timeLimit(minutes: 1),
+        arguments: [
+            ("", ".example", false), ("document.cookie = 'a=1'", ".example", true),
+            ("localStorage.a = 1", ".example", true), ("sessionStorage.a = 1", ".example", true),
+            ("indexedDB.open('a')", ".example", true), ("", "", true)
+        ])
+    func aGivenPageSpeaksOfALoginOnlyWhereOneCanBe(keeps: String, domain: String, login: Bool) async throws {
+        let rig = GiveRig()
+        defer { rig.done() }
+        // A site of the test's own: the store outlives it.
+        let place = "shop-\(UUID().uuidString.lowercased())" + domain, words = "Claude Code has this page"
+        let tab = try await rig.page("<p>Cart</p>", at: "https://\(place)/cart")
+        _ = try await tab.web.evaluateJavaScript(keeps + "; 0")
+        tab.hand(to: "c1")
+        await tab.checkLogin()?.value
+        let text = login ? "\(words), with your login on \(place)" : words
+        #expect(tab.agentLabel.stringValue == text)
+        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [login])
+
+        // The user signs in on the page, and hands it back.
+        guard !login else { return }
+        tab.userTakes()
+        _ = try await tab.web.evaluateJavaScript("document.cookie = 'a=1'; 0")
+        tab.agentButton.onClick?()
+        #expect(try await waitFor { tab.agentLabel.stringValue == "\(words), with your login on \(place)" })
+        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [true])
+    }
+
     /// The user's click holds the agent off; Hand Back lets it go on, and Keep It ends it.
     @Test(.timeLimit(minutes: 1), arguments: [true, false]) func aClickInAGivenPageAsksWhoKeepsIt(keeps: Bool)
         async throws

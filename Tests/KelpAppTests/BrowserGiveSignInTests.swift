@@ -214,6 +214,9 @@ extension OneAtATime {
         let refused = await #expect(throws: RPCError.self) { try await click.value }
         #expect(refused?.message.contains("nothing was done") == true)
         #expect(try await tab.signInShown() == nil)
+        // The site keeps nothing in the tab, yet a password of the user's went in.
+        await tab.checkLogin()?.value
+        #expect(tab.agentLabel.stringValue.contains("with your login on"))
     }
 
     /// The form with the password comes back through what the agent did, or the user: the page is closed to the chat
