@@ -40,6 +40,9 @@ extension Databases {
         var run = DatabaseRun(
             id: id, database: target.database.name, sql: sql, session: session, at: Date(), state: .done)
         let access = forAgent ? target.database.agentAccess : .free
+        agents.running(run, in: wid, 1)
+        defer { agents.running(run, in: wid, -1) }
+        var trial: QueryResult?
         do {
             let started = Date()
             // Keep to the range Settings offers, because settings.json (or an agent's `kelp settings set`) can hold
@@ -47,7 +50,10 @@ extension Databases {
             let timeout = min(DatabaseTimes.longestRead, max(1, settings[SettingKeys.databaseTimeout]))
             guard SQLText.mayTryAsRead(sql, target.database.engine) else { throw DatabaseFailure.change }
             let rows = try await DatabaseEngines.read(target, sql, timeout: timeout, off: offloads)
-            return finish(databaseQuery, &run, rows, started: started, agent: forAgent)
+            let sent = finish(databaseQuery, &run, rows, started: started, agent: forAgent)
+            let read = SQLText.readTable(sql, target.database.engine)
+            agents.did(run, in: wid, .init(.reads, table: read, rows: run.rows, at: Date()))
+            return sent
         } catch DatabaseFailure.change {
             switch access {
             case .hidden, .structure, .read:
@@ -65,10 +71,9 @@ extension Databases {
                 // A failure in this catch's body isn't caught by the outer catch, so it is reported here (a server that
                 // refuses changes)
                 let yes: Bool
-                do { yes = try await allowed(databaseQuery, target, sql, &run, asker: (session, pid)) } catch let
-                    failure
-                    as DatabaseFailure
-                {
+                do {
+                    (yes, trial) = try await allowed(databaseQuery, target, sql, &run, asker: (session, pid))
+                } catch let failure as DatabaseFailure {
                     throw failed(databaseQuery, &run, failure)
                 }
                 guard yes else { throw RPCError.refused(run.error ?? "The user didn't allow it.") }
@@ -76,7 +81,7 @@ extension Databases {
             case .free:
                 // An agent's change on a database that asks nobody is tried first too, so what it does to its rows is
                 // kept with it
-                let tried = access == .ask ? result(wid, id) : forAgent ? await triedFirst(target, sql, id) : nil
+                let tried = access == .ask ? trial : forAgent ? await triedFirst(target, sql, id) : nil
                 let started = Date()
                 // The change may touch only the number of rows the user allowed, because the table can change while
                 // the user is asked. A change whose count isn't its rows' (`changesUncounted`) is still held to the
@@ -88,6 +93,7 @@ extension Databases {
                     let rows = try await DatabaseEngines.write(target, saying, allowed: asked, off: offloads)
                     run.state = .done
                     let sent = finish(databaseQuery, &run, rows, started: started, agent: forAgent, tried: tried)
+                    agents.did(run, in: wid, .init(.changes, table: Self.table(sql), rows: run.changed, at: Date()))
                     await turnChanged(run)
                     return sent
                 } catch let failure as DatabaseFailure { throw failed(databaseQuery, &run, failure) }
@@ -182,14 +188,15 @@ extension Databases {
         return RPCError.invalidParams(run.error ?? failure.message)
     }
 
-    /// Tries the change and rolls it back, then asks the user on the agent's row. Returns whether the user allowed it.
+    /// Tries the change and rolls it back, then asks the user on the agent's row, unless they let the chat change
+    /// databases without asking (`DatabaseAllowAll`). Returns whether the change may run, and its trial as it is kept.
     /// `asker` is the agent's session and the program its command runs in.
     private func allowed(
         _ databaseQuery: DatabaseQuery, _ databaseConnection: DatabaseConnection, _ sql: String,
         _ run: inout DatabaseRun,
         asker: (session: String?, pid: pid_t?)
-    ) async throws -> Bool {
-        guard let ls = whoToAsk(databaseQuery, databaseConnection, &run, asker.session) else { return false }
+    ) async throws -> (Bool, QueryResult?) {
+        guard let ls = whoToAsk(databaseQuery, databaseConnection, &run, asker.session) else { return (false, nil) }
         var trial: DatabaseRows?
         do {
             trial = try await DatabaseEngines.trial(databaseConnection, sql, off: offloads)
@@ -212,14 +219,28 @@ extension Databases {
             let risk = await risk(databaseConnection, sql, change: kept?.change)
             kept?.risk = risk
         }
-        run.state = .asks
         // Only a row change's count is the rows that would change: a DDL's 0 or a WITH's selected rows isn't
         run.changed = SQLText.countsItsRows(sql) ? trial?.changed : nil
+        let always = asksAlways([sql], databaseConnection, changed: [run.changed], ls)
+        if !always, agents.allowsAll(asker.session) { return (true, kept) }
+        run.alwaysAsks = always ? true : nil
+        run.state = .asks
         note(databaseQuery.worktreeId, run, result: kept)
         let question = Self.question(
             sql, database: databaseConnection.database.name, changed: trial?.changed,
             held: DatabaseEngines.runner(databaseConnection, off: offloads).holdsAllowed)
-        return await answered(databaseQuery, &run, ls, question, asker: asker.pid)
+        return (await answered(databaseQuery, &run, ls, question, asker: asker.pid), kept)
+    }
+
+    /// Whether one of the statements asks even after Allow All in This Chat (`SQLText.alwaysAsks`). An agent typed into
+    /// a terminal always asks: the terminal outlives it, and the next agent there would go on without asking.
+    func asksAlways(
+        _ statements: [String], _ databaseConnection: DatabaseConnection, changed: [Int?], _ ls: LiveSession
+    ) -> Bool {
+        !ls.snapshot.isAgent
+            || zip(statements, changed).contains {
+                SQLText.alwaysAsks($0, databaseConnection.database.engine, changed: $1)
+            }
     }
 
     /// Returns the agent's session to ask about a change. Returns nil, and marks the run refused, when there's no
@@ -247,6 +268,8 @@ extension Databases {
         _ databaseQuery: DatabaseQuery, _ run: inout DatabaseRun, _ ls: LiveSession, _ question: String,
         asker: pid_t?
     ) async -> Bool {
+        agents.running(run, in: databaseQuery.worktreeId, -1)   // nothing runs while the user is asked
+        defer { agents.running(run, in: databaseQuery.worktreeId, 1) }
         let answer = await permissions.waitForKelp(
             ls, question: question, within: DatabaseQuery.answerWithin, asker: asker, run: run.id)
         guard answer == "allow" else {

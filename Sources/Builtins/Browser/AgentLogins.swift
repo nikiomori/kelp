@@ -153,7 +153,7 @@ extension BrowserTab {
     private static let signsInJS = """
         window.__kelpAnywhere = true;
         \(LoginFormsJS.forms)
-        return [...document.forms].filter(signIn).length === 1;
+        return allForms().filter(signIn).length === 1;
         """
     /// What the agent typed in the sign-up form, and the fields still missing. Passwords aren't read.
     private static let typedJS = """
@@ -161,7 +161,7 @@ extension BrowserTab {
         \(LoginFormsJS.forms)
         const form = signUpForm();
         if (!form) return null;
-        const controls = others(form.fresh[0].form);
+        const controls = others(formOf(form.fresh[0]));
         return {
           typed: controls.map(e => ({key: keyOf(e), value: e.value, on: !!e.checked})),
           missing: controls.filter(e => e !== form.user && !e.checkValidity()).map(e =>

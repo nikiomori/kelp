@@ -151,6 +151,43 @@ package actor BrowserPasswords {
         return kept
     }
 
+    /// Which of `rows` aren't saved yet, and how many are, with another password.
+    package func unsaved(_ rows: [PasswordFile.Row]) throws -> (new: [PasswordFile.Row], differing: Int) {
+        let saved = Dictionary(try read().items.map { ($0.login, $0.password) }, uniquingKeysWith: { $1 })
+        return (
+            rows.filter { saved[$0.login] == nil },
+            rows.count { row in saved[row.login].map { $0 != row.password } ?? false }
+        )
+    }
+
+    /// Takes in another manager's passwords, each as Private, so agents don't know of it, beside its own tags. One
+    /// that is saved already stays as it is. Returns how many came in.
+    @discardableResult
+    package func add(_ rows: [PasswordFile.Row]) throws -> Int {
+        var added = 0
+        try change { vault in
+            let saved = Set(vault.items.map(\.login)), new = rows.filter { !saved.contains($0.login) }
+            added = new.count
+            guard !new.isEmpty else { return }
+            // Private hides here whatever became of the tag since: a password is never shown to agents by an import.
+            if let at = vault.tags.firstIndex(where: { $0.name == Tag.hidden }) {
+                vault.tags[at].rule = .hidden
+            } else {
+                vault.tags.append(Tag(Tag.hidden, .hidden))
+            }
+            for row in new {
+                for tag in row.tags where !vault.tags.contains(where: { $0.name == tag }) {
+                    vault.tags.append(Tag(tag, .ask))
+                }
+                vault.items.append(
+                    .init(
+                        login: row.login, password: row.password,
+                        tags: row.tags.filter { $0 != Tag.hidden } + [Tag.hidden], made: .now))
+            }
+        }
+        return added
+    }
+
     /// Lets agents use the password without asking again, or takes that back.
     package func allow(_ login: Login, _ on: Bool) throws { try change(login) { $0.allowed = on ? .now : nil } }
 
@@ -203,6 +240,10 @@ package actor BrowserPasswords {
             throw Keychain.error(errSecItemNotFound)
         }
         return item.password
+    }
+
+    func saved() throws -> [(login: Login, password: String, tags: [String])] {
+        try read().items.map { ($0.login, $0.password, $0.tags) }
     }
 
     /// Notes that the password was filled into a page just now, for the agent of `chat` or for the user.

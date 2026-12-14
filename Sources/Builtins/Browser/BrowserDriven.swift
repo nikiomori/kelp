@@ -23,7 +23,7 @@ extension BrowserTab {
         page.tab = tab
         page.title = title
         page.url = web.url?.absoluteString ?? start
-        page.color = Self.vivid(app.catalog.color(app.session(session)?.agent))
+        page.color = app.catalog.vivid(app.session(session)?.agent)
         pages.drives(pageId, page, handle: self)
         let subagent = args["subagent"]?.string
         if drive?.driver != session || drive?.subagent != subagent {

@@ -58,6 +58,8 @@ struct PasswordsPage: View {
     @State private var chosen: BrowserPasswords.Login?
     @State private var hovered: BrowserPasswords.Login?
     @State private var editor: Editor?
+    @State private var importing: PasswordImportSheet.Content?
+    @State private var exporting = false
     private static let listWidth: CGFloat = 320
 
     enum Editor: Hashable, Identifiable {
@@ -78,6 +80,32 @@ struct PasswordsPage: View {
                 await book.change(store) { _ in }   // the others read again
             }
         }
+        .sheet(item: $importing) { content in
+            PasswordImportSheet(content: content) { rows in
+                var count: Int?
+                await book.change(store) { count = try await $0.add(rows) }
+                return count
+            }
+        }
+        .sheet(isPresented: $exporting) {
+            PasswordExportSheet(count: list?.entries.count ?? 0) { Task { await book.export(store) } }
+        }
+    }
+
+    @ViewBuilder private var additions: some View {
+        Button("Add Password…") { editor = .add }
+        Button("Import Passwords…") { Task { await bringIn() } }
+        Divider()
+        Button("Export Passwords…") { exporting = true }
+    }
+
+    private func bringIn() async {
+        guard let url = await PasswordImport.choose() else { return }
+        do {
+            importing = .found(try await PasswordImport.read(url, for: store))
+        } catch let error as PasswordFile.Unreadable {
+            importing = .refused(error)
+        } catch { Banner.show(error.localizedDescription, style: .error) }
     }
 
     private var error: some View {
@@ -93,6 +121,7 @@ struct PasswordsPage: View {
             EmptyState(String(localized: "No Passwords"), symbol: "key") {
                 Text("Sign in to a site in the browser, or add a password here.")
             } actions: {
+                Button("Import Passwords…") { Task { await bringIn() } }
                 Button("Add Password…") { editor = .add }
             }
         } else {
@@ -115,12 +144,13 @@ struct PasswordsPage: View {
                 SearchField(
                     String(localized: "Search"),
                     text: Binding(get: { self.list?.needle ?? "" }, set: { self.list?.needle = $0 }))
-                Button {
-                    editor = .add
+                Menu {
+                    additions
                 } label: {
-                    Image(systemName: "plus")
+                    Image(systemName: "plus").font(.symbol())
                 }
-                .buttonStyle(IconButtonStyle(String(localized: "Add Password…")))
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
+                .help(String(localized: "Add Passwords")).accessibilityLabel(String(localized: "Add Passwords"))
             }
             .padding(.horizontal, Metrics.gapWide)
             ScrollView(.horizontal) {

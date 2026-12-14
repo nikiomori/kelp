@@ -116,13 +116,14 @@ extension Builtins {
                     },
                     placeholder: { uri in
                         (DatabaseURI(uri).map(DatabaseTab.title) ?? TabURI.body(uri), .symbol(DatabaseLook.symbol), nil)
-                    })
+                    }, glow: { DatabaseMarks.glow($0, app) })
             ],
+            rowMarks: [{ DatabaseMarks.row($0, app) }],
             // "+" and the empty workspace offer Database when the workspace has a database. So the databases are
             // followed while the workspace is on screen; the daemon reads them again only when a file naming one
             // changes.
-            launched: [{ DatabaseFollow.start(app) }],
-            skills: [databasesSkill]
+            launched: [{ DatabaseFollow.start(app) }, { AgentsAtDatabases.of(app).follow() }],
+            skills: [databasesSkill], agentCards: [{ session, _ in DatabaseMarks.card(session, app) }]
         )
     }
 }

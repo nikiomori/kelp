@@ -35,4 +35,16 @@ package enum Notifications {
     package static func answer(_ app: AppModel, _ id: String, _ action: String, question: String?, run: String? = nil) {
         app.notifier?.answer(id, action, question: question, run: run)
     }
+
+    /// The button that lets a chat change databases without asking, beside Allow wherever the change's rows show.
+    package static var allowAll: String { String(localized: "Allow All in This Chat") }
+
+    /// Allows the change `run` and every other that the chat `id` makes, until Ask Again. If the change no longer
+    /// waits, nothing is allowed, and the chat comes up instead, as for an answer.
+    package static func allowAll(_ app: AppModel, _ id: String, run: String) {
+        Task {
+            let ok = await app.call(DatabaseAllowAll(session: id, on: true, run: run)) ?? false
+            if !ok { app.workbench.focus(session: id) }
+        }
+    }
 }
