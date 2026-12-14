@@ -201,7 +201,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         \(LoginFormsJS.forms)
         """
     private static let signInJS = """
-        const found = [...document.forms].map(form => [form, signIn(form)]).filter(([, f]) => f);
+        const found = allForms().map(form => [form, signIn(form)]).filter(([, f]) => f);
         if (found.length !== 1) return null;
         const [form, {user, pw}] = found[0];
         if (needsPassword && !pw) return null;
@@ -214,7 +214,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     private static let signUpJS = """
         const form = signUpForm();
         if (!form) return null;
-        const {fresh, user} = form, controls = others(fresh[0].form);
+        const {fresh, user} = form, controls = others(formOf(fresh[0]));
         for (const {key, value, on} of typed) {
           const field = controls.find(e => keyOf(e) === key);
           if (!field) continue;
@@ -223,12 +223,13 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         }
         if (user && !controls.some(e => e.value === username)) put([user], username);
         put(fresh, password);
-        window.__kelpForm = fresh[0].form;
+        window.__kelpForm = formOf(fresh[0]);
         return 'all';
         """
     /// Sends the form as Return in it does: with its first button.
     private static let sendJS = """
-        const form = window.__kelpForm, button = [...form.elements].find(e => e.type === 'submit');
+        \(LoginFormsJS.forms)
+        const form = window.__kelpForm, button = sender(form);
         for (let i = 0; button?.disabled && i < 20; i++) await new Promise(r => setTimeout(r, 100));
         setTimeout(() => button ? button.click() : form.requestSubmit(), 0);
         return true;
@@ -238,7 +239,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         const said = [...document.querySelectorAll(wrong)].filter(shown).map(e => e.innerText.trim()).find(t => t);
         return {
           asks: [...document.querySelectorAll('input[type=password]')].some(shown),
-          same: !!window.__kelpForm, signIn: [...document.forms].some(signIn),
+          same: !!window.__kelpForm, signIn: allForms().some(signIn),
           said: said ? said.replace(/\\s+/g, ' ').slice(0, 200) : null
         };
         """

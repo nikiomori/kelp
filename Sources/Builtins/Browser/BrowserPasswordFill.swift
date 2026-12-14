@@ -102,8 +102,8 @@ extension BrowserTab {
         if (window !== window.top || location.protocol !== 'https:' ||
             location.origin !== origin || self.origin !== origin) return false;
         \(LoginFormsJS.forms)
-        const at = window.__kelpLogins?.at, clicked = at?.isConnected && at.form && signIn(at.form);
-        const forms = clicked ? [clicked] : [...document.forms].map(signIn).filter(f => f);
+        const at = window.__kelpLogins?.at, around = at?.isConnected && formOf(at), clicked = around && signIn(around);
+        const forms = clicked ? [clicked] : allForms().map(signIn).filter(f => f);
         if (forms.length !== 1) return false; // two sign-in forms: don't guess which one the person meant
         const {user, pw} = forms[0];
         if (user) user.value = username;

@@ -85,6 +85,14 @@ private let signIn = """
     <form action='/session'><label>Email <input id='who'></label>
     <input id='pw' type='password' autocomplete='current-password'><button>Log in</button></form>
     """
+/// A search above, a newsletter below, and a sign-in between them without a `<form>`.
+private let looseSignIn = """
+    <header><input id='q' type='search'><button>Search</button></header>
+    <div id='card'><h2>Log in</h2><div><label>Email <input id='who'></label></div>
+    <div><input id='pw' type='password'><button id='eye' aria-label='Show password'></button></div>
+    <button id='forgot'>Forgot password?</button><div id='go' role='button'>Log in</div></div>
+    <footer><input id='news' type='email'><button id='sub'>Subscribe</button></footer>
+    """
 private let signUp = """
     <form action='/join'><label>Email <input id='who'></label><input id='pw' type='password'>
     <input id='again' type='password'><button>Create account</button></form>
@@ -168,7 +176,18 @@ extension OneAtATime {
                 ),
                 ("<form><input id=p type=password autocomplete=new-password maxlength=12></form>", "p", nil),
                 ("<form action='https://other.example.test/'><input id=p type=password></form>", "p", nil),
-                ("<form style='opacity:0'><input id=p type=password></form>", "p", nil)
+                ("<form style='opacity:0'><input id=p type=password></form>", "p", nil),
+                // Without a <form>: the fields that share a box with the button that sends them.
+                (looseSignIn, "who", "ada"), (looseSignIn, "pw", "ada"), (looseSignIn, "q", nil),
+                (looseSignIn, "news", nil),
+                ("<div><input id=u autocomplete=username><button type=button>Next</button></div>", "u", "ada"),
+                (
+                    "<div><input id=e type=email><input id=p type=password><button>Create account</button></div>", "p",
+                    "strong"
+                ),
+                ("<div><input id=p type=password></div>", "p", nil),
+                ("<div><input id=p type=password><button>Show</button></div>", "p", nil),
+                ("<div style='opacity:0'><input id=p type=password><button>Log in</button></div>", "p", nil)
             ]
             for (html, field, shows) in cases {
                 try await page.load(html)
@@ -227,6 +246,33 @@ extension OneAtATime {
             page.card?.answer(.notNow)
             #expect(page.card == nil)
             #expect(try await page.saved("ada") == "old")
+        }
+    }
+
+    /// A page whose own script signs in, with no form around the fields. Its other buttons send nothing.
+    @Test(.timeLimit(minutes: 1)) func fieldsWithoutAFormAreSavedAndFilledToo() async throws {
+        try await withPage(looseSignIn) { page in
+            try await page.js(
+                "who.value = 'ada'; pw.value = 'one'; q.value = 'coffee'; news.value = 'ben@example.test'")
+            for button in ["eye", "forgot", "sub"] {
+                try await page.js("__kelpLogins.pressed(document.getElementById('\(button)'))", in: BrowserTab.world)
+            }
+            #expect(page.tab.logins.sent == nil)
+            try await page.js("__kelpLogins.pressed(document.getElementById('go'))", in: BrowserTab.world)
+            try #require(try await waitFor { page.tab.logins.sent != nil })
+            #expect(page.tab.logins.sent?.name == "ada" && page.tab.logins.sent?.password == "one")
+            try await page.js("card.innerHTML = '<h1>Hi, Ada</h1>'")
+            try #require(try await waitFor { page.card != nil })
+            page.card?.answer(.save)
+            try #require(try await waitFor { try await page.saved("ada") == "one" })
+            // It comes back the next time, into these fields alone.
+            try await page.load(looseSignIn)
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)   // Return
+            try #require(try await waitFor { try await page.value("pw") == "one" })
+            #expect(try await page.value("who") == "ada")
+            #expect(try await page.value("q") == "")
+            #expect(try await page.value("news") == "")
         }
     }
 
