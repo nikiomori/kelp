@@ -335,7 +335,7 @@ public struct RepoDiskTrash: InternalMethod {
 
 /// Cleans the paths in `paths` that `repo.diskUsage` lists as trash and not in use (`Item.cleans`). Builds are deleted
 /// for good, so their space is free at once, and scratch folders go to the Trash. Each path is checked again first, and
-/// each kept one says why. A remote project's disk isn't cleaned.
+/// each kept one says why. A remote project's disk isn't cleaned. Progress comes as `event.diskClean`.
 public struct RepoDiskClean: InternalMethod {
     public static let name = "repo.diskClean"
     public typealias Result = RepoRemoveWorktrees.Result

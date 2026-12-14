@@ -2529,6 +2529,32 @@
         ],
         "type" : "string"
       },
+      "DiskCleanEvent" : {
+        "description" : "How far a `repo.diskClean` is, sent to the connection that asked for it, a few times a second.",
+        "properties" : {
+          "freed" : {
+            "description" : "The bytes deleted of it so far, and whether all of it is gone.",
+            "type" : "integer"
+          },
+          "gone" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "description" : "The project, and the path being cleaned.",
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "freed",
+          "gone",
+          "id",
+          "path"
+        ],
+        "type" : "object"
+      },
       "EditsEvent" : {
         "description" : "The file an agent's tools changed last. `count` counts the agent's edits, so the same file edited again is news too.",
         "properties" : {
@@ -14213,7 +14239,7 @@
       }
     },
     {
-      "description" : "Cleans the paths in `paths` that `repo.diskUsage` lists as trash and not in use (`Item.cleans`). Builds are deleted for good, so their space is free at once, and scratch folders go to the Trash. Each path is checked again first, and each kept one says why. A remote project's disk isn't cleaned.",
+      "description" : "Cleans the paths in `paths` that `repo.diskUsage` lists as trash and not in use (`Item.cleans`). Builds are deleted for good, so their space is free at once, and scratch folders go to the Trash. Each path is checked again first, and each kept one says why. A remote project's disk isn't cleaned. Progress comes as `event.diskClean`.",
       "name" : "repo.diskClean",
       "paramStructure" : "by-name",
       "params" : [
@@ -17906,6 +17932,13 @@
       "name" : "event.devserver",
       "params" : {
         "$ref" : "#/components/schemas/DevServerEvent"
+      }
+    },
+    {
+      "description" : "How far a `repo.diskClean` is, sent to the connection that asked for it, a few times a second.",
+      "name" : "event.diskClean",
+      "params" : {
+        "$ref" : "#/components/schemas/DiskCleanEvent"
       }
     },
     {

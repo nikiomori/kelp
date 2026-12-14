@@ -307,9 +307,9 @@ extension RepoDiskTrash: Handled {
 
 extension RepoDiskClean: Handled {
     var fence: Fence { Fence(notForAgents: "Only the user clears a project's disk.") }
-    func handle(_ disk: DiskUsage) throws -> Result {
+    func handle(_ disk: DiskUsage, conn: Int) throws -> Result {
         guard let repo = try disk.workspaces.store.repo(id) else { throw RPCError.noProject(id) }
-        return try disk.clean(paths, of: repo)
+        return try disk.clean(paths, of: repo) { disk.workspaces.notify($0, to: [conn]) }
     }
 }
 

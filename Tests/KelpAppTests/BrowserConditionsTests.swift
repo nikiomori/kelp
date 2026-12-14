@@ -26,8 +26,9 @@ import WorkbenchKit
 @MainActor private func value(_ script: String, _ tab: BrowserTab) async throws -> String {
     "\(try await tab.run("return " + script, page: true) ?? "nil")"
 }
-/// When its document opened: another one after the page opened again.
-private let opened = "performance.timeOrigin + ''"
+/// A number its document keeps from the first time it's asked: another one after the page opened again. Not
+/// `performance.timeOrigin`, which moves by some milliseconds now and then while the page's process is slowed.
+private let opened = "(window.openedAs ??= Math.random()) + ''"
 private let hasWebGL = "!!document.createElement('canvas').getContext('webgl') + ''"
 private func words(_ pairs: [String: String], reset: Bool = false) -> JSONValue {
     .object(["set": .object(pairs.mapValues(JSONValue.string)), "reset": .bool(reset)])

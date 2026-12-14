@@ -1,8 +1,10 @@
 import Core
 import Foundation
+import TestSupport
 import Testing
 
 @testable import BuiltinFiles
+@testable import KelpKit
 
 /// A remote project's disk is its host's, and what's chosen there goes aside on it: the Disk Usage tab doesn't say
 /// "this Mac" or "Trash" of it.
@@ -47,17 +49,16 @@ func theFootsBarShowsOnlyWithTwoGroups(parts: [RepoDiskUsage.What], shows: Bool)
     #expect(DiskBar.shows(items) == shows)
 }
 
-/// The foot's words after the size: what rebuilds, else the host of a remote project. A project on this Mac with
-/// nothing to rebuild gets no words: "on this Mac" says nothing there.
+/// The foot's words after the size of a remote project, which Clean doesn't reach: what rebuilds, else the host. On this
+/// Mac the size gets no words: Clean says how much can go.
 @Test(
     arguments: [
-        ([RepoDiskUsage.What.files, .build], nil, "\(DiskNames.size(3 << 20)) rebuilds"),
+        ([RepoDiskUsage.What.files, .build], nil, nil),
         ([.files, .build], "box", "\(DiskNames.size(3 << 20)) rebuilds"),
         ([.files], "box", "on box"),
-        ([.files], nil, nil),
-        ([.files, .chats], nil, nil)
+        ([.files], nil, nil)
     ] as [([RepoDiskUsage.What], String?, String?)])
-func theFootSaysWhatRebuildsElseTheHost(parts: [RepoDiskUsage.What], host: String?, says: String?) {
+func theFootSaysWhatRebuildsOnAHostElseTheHost(parts: [RepoDiskUsage.What], host: String?, says: String?) {
     let items = parts.enumerated().map { i, what in
         RepoDiskUsage.Item(path: "/p/\(i)", bytes: what == .build ? 3 << 20 : 1 << 20, what: what, removable: true)
     }
@@ -141,4 +142,82 @@ func onlyTrashIsCleaned(item: RepoDiskUsage.Item, group: DiskGroup, cleans: Bool
     #expect(DiskNames.cleaned([build], inUse: 4) == "Freed \(size). 4 builds in use stayed.")
     #expect(DiskNames.cleaned([build, scratch], inUse: 0).hasPrefix("Freed \(size). Moved Scratch: s to the Trash"))
     #expect(DiskNames.clean(count: 1) == "Clean 1 Item" && DiskNames.clean(count: 12) == "Clean 12 Items")
+}
+
+/// The footer's tooltip says what happens to what Clean takes, and its word afterwards says "freed" only of what no
+/// longer takes space: a scratch folder is in the Trash.
+@Test(
+    arguments: [
+        ([part(.build, "/b")], "Delete 1 build that can be made again.", "Freed \(DiskNames.size(1 << 20))"),
+        (
+            [part(.build, "/b"), part(.build, "/c")], "Delete 2 builds that can be made again.",
+            "Freed \(DiskNames.size(2 << 20))"
+        ),
+        (
+            [part(.build, "/b"), part(.scratch, "/s")],
+            "Delete 1 build that can be made again. Move 1 chat’s temporary files to the Trash.",
+            "Cleaned \(DiskNames.size(2 << 20))"
+        ),
+        (
+            [part(.scratch, "/s"), part(.scratch, "/t")], "Move 2 chats’ temporary files to the Trash.",
+            "Cleaned \(DiskNames.size(2 << 20))"
+        )
+    ] as [([RepoDiskUsage.Item], String, String)])
+func theFootSaysWhatCleanDoes(items: [RepoDiskUsage.Item], before: String, after: String) {
+    #expect(DiskNames.cleaning(items) == before && DiskNames.freed(items) == after)
+}
+
+/// The stripes empty as far as the clean is, also inside one big build, and never past it when its files took more than
+/// was measured. The total keeps a part until all of it is gone. Another path's news isn't this clean's.
+@Test(
+    arguments: [
+        ([], 0, 10), ([("/a", 1, false)], 0.25, 10), ([("/a", 9, false)], 0.5, 10), ([("/a", 2, true)], 0.5, 8),
+        ([("/a", 2, true), ("/b", 1, false)], 0.75, 8), ([("/a", 2, true), ("/a", 1, false)], 0.5, 8),
+        ([("/a", 2, true), ("/b", 0, true)], 1, 6), ([("/files", 3, true)], 0, 10)
+    ] as [([(String, Int, Bool)], Double, Int)])
+func theStripesEmptyAsFarAsTheCleanIs(heard: [(String, Int, Bool)], emptied: Double, left: Int) {
+    let cleaning = cleaned(heard)
+    #expect(cleaning.emptied == emptied && cleaning.left(at: emptied) == left << 20)
+}
+
+/// A clean that went at once is still drawn part by part: the total drops as the pen passes each.
+@Test(arguments: [(0, 10), (0.4, 10), (0.5, 8), (0.9, 8), (1, 6)])
+func theTotalDropsAsThePenPasses(drawn: Double, left: Int) {
+    let cleaning = cleaned([("/a", 2, true), ("/b", 2, true)])
+    #expect(cleaning.left(at: drawn) == left << 20 && cleaning.unseen > 0)
+}
+
+private func cleaned(_ heard: [(String, Int, Bool)]) -> DiskCleaning {
+    let items = [part(.build, "/a", mb: 2), part(.build, "/b", mb: 2), part(.files, "/files", mb: 6)]
+    var cleaning = DiskCleaning(items, taking: ["/a", "/b"])
+    for (path, mb, gone) in heard { cleaning.heard(DiskCleanEvent(id: "r", path: path, freed: mb << 20, gone: gone)) }
+    return cleaning
+}
+
+extension AppOfItsOwn {
+    /// The footer's Clean deletes the build, and the footer follows: it cleans, says what it freed, and counts the
+    /// build no longer, without another measure.
+    @Test func theFootCleansWhatIsTrash() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let fm = FileManager.default, build = rig.repo + "/.build"
+        try ".build/\n".write(toFile: rig.repo + "/.git/info/exclude", atomically: true, encoding: .utf8)
+        try fm.createDirectory(atPath: build, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 2 << 20).write(to: URL(fileURLWithPath: build + "/app"))
+        for path in [build + "/app", build] {
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7200)], ofItemAtPath: path)
+        }
+        let sizes = DiskSizes(), id = rig.project.id
+        sizes.measure(id, app: rig.app)
+        try await waitFor { sizes.byRepo[id] != nil }
+        let trash = try #require(sizes.byRepo[id]).items.toClean, at = sizes.byRepo[id]?.at
+        #expect(trash.count == 1)
+        sizes.cleanAll(id, app: rig.app)
+        try await waitFor { sizes.cleaning[id] != nil }
+        #expect(await sizes.clean(trash.map(\.path), of: id, app: rig.app) == nil)   // one at a time
+        try await waitFor { sizes.freed[id] != nil }
+        #expect(sizes.freed[id]?.words == "Freed \(DiskNames.size(trash.bytes))" && !fm.fileExists(atPath: build))
+        #expect(sizes.cleaning[id] == nil && sizes.byRepo[id]?.at == at)
+        #expect(sizes.byRepo[id]?.items.contains { $0.what == .build } == false)
+    }
 }

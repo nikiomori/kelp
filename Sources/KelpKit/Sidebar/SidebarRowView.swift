@@ -41,6 +41,20 @@ final class SidebarRowView: NSTableRowView {
     /// pointer.
     var lit = false { didSet { if lit != oldValue { showHover() } } }
 
+    /// Whether the row's chat takes what is dragged now (`Workbench.takers`): the row lights up, more under the pointer.
+    var takesGift = false { didSet { if takesGift != oldValue { showDrop() } } }
+    override var isTargetForDropOperation: Bool { didSet { if takesGift { showDrop() } } }
+    private lazy var dropHint = DropHint()
+    private func showDrop() {
+        guard takesGift else { return dropHint.hide() }
+        if dropHint.superview == nil { addSubview(dropHint) }
+        dropHint.layer?.cornerRadius = Self.pillRadius(inCard: cardInset != nil)
+        dropHint.show(pillRect, as: isTargetForDropOperation ? .over : .wash)
+    }
+    override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
+        if !takesGift { super.drawDraggingDestinationFeedback(in: dirtyRect) }
+    }
+
     private func showHover() {
         for case let cell as SidebarCell in subviews { cell.raised = hovering || menuTarget || lit }
     }
@@ -127,6 +141,7 @@ final class SidebarRowView: NSTableRowView {
         layer?.removeAnimation(forKey: "cascade")   // the row may have scrolled away while it was coming in
         hovering = false
         menuTarget = false
+        takesGift = false
     }
     /// Rows scrolled under a still pointer often missed "exited" events and stayed lit, so each scroll rechecks it.
     private var scrollWatch: NSObjectProtocol?

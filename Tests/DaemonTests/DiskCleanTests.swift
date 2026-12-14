@@ -107,13 +107,17 @@ private struct Scene {
     for path in [kb, gone, s.temp + "/linked", s.root + "/.build"] { try s.age(path, days: 1) }
 
     let paths = [kb, gone, s.temp + "/linked", s.root + "/.build"]
-    let res = try s.disk.clean(paths + [kb + "/next", s.root, "/etc"], of: s.repo)
+    var told: [DiskCleanEvent] = []
+    let res = try s.disk.clean(paths + [kb + "/next", s.root, "/etc"], of: s.repo) { told.append($0) }
     #expect(res.removed == paths, "\(res)")
     #expect(res.kept.keys.sorted() == ["/etc", s.root, kb + "/next"].sorted())
     #expect(!s.exists(kb + "/out") && s.exists(kb + "/next/out/app") && s.exists(kb + "/mine.txt"))
     #expect(!s.exists(gone) && s.exists(s.temp + "/linked") && !s.exists(s.root + "/.build"))
     let left = s.d.workspaces.root.appendingPathComponent("cleaning").path
     #expect(FileManager.default.names(in: left).isEmpty)   // nothing waits to be deleted
+    // Each path that went is told once, with the bytes its files took, and what stayed isn't.
+    let ends = told.filter(\.gone)
+    #expect(ends.map(\.path) == paths && ends.allSatisfy { $0.id == s.repo.id && $0.freed >= 2 << 20 })
 }
 
 /// What is in use stays, whatever the caller saw: a build that changed within the hour, and one a program has a file of

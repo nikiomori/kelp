@@ -19,6 +19,14 @@ final class DiskSizes {
     /// Why the last measure failed, such as a host out of reach. The tab shows the reason, and the footer shows
     /// nothing.
     private(set) var failed: [String: String] = [:]
+    /// The cleans on their way, and what the last one freed while the footer says so, by project.
+    var cleaning: [String: DiskCleaning] = [:]
+    var freed: [String: Said] = [:]
+    struct Said: Equatable {
+        let words: String, id = UUID()
+    }
+    /// Counts the cleans that took something, so a measure from before one isn't taken for the project after it.
+    private var cleans = 0
     /// A measure this recent is shown as it is, without measuring again.
     static let fresh: TimeInterval = 600
 
@@ -27,11 +35,19 @@ final class DiskSizes {
         guard !measuring.contains(repoId), again || old else { return }
         measuring.insert(repoId)
         Task {
+            let before = cleans
             let (items, error) = await app.tryCall(RepoDiskUsage(id: repoId))
+            measuring.remove(repoId)
+            guard cleans == before else { return measure(repoId, app: app, again: true) }
             if let items { byRepo[repoId] = Measured(items: items, at: Date()) }
             failed[repoId] = error
-            measuring.remove(repoId)
         }
+    }
+
+    /// Takes the parts at `paths`, which a clean removed, out of the project's measure.
+    func took(_ paths: [String], of repoId: String) {
+        cleans += 1
+        byRepo[repoId]?.items.removeAll { paths.contains($0.path) }
     }
 }
 
@@ -128,12 +144,36 @@ enum DiskNames {
         }
     }
 
-    /// The footer's words after the size: how much of it the next build makes again, or else, for a remote project, the
-    /// host whose disk it is. A project on this Mac needs no place: its size stands alone.
+    /// The footer's words after the size of a remote project, which Clean doesn't reach: how much of it the next build
+    /// makes again, or else the host whose disk it is. On this Mac the size stands alone, or with Clean.
     static func foot(_ items: [RepoDiskUsage.Item], host: String?) -> String? {
+        guard let host else { return nil }
         let rebuilds = items.of(.rebuilds).bytes
-        if rebuilds > 0 { return String(localized: "\(size(rebuilds)) rebuilds") }
-        return host.map { place(host: $0) }
+        return rebuilds > 0 ? String(localized: "\(size(rebuilds)) rebuilds") : place(host: host)
+    }
+
+    /// Says in the footer what a clean did. What went to the Trash still takes its space, so then it isn't "freed".
+    static func freed(_ gone: [RepoDiskUsage.Item]) -> String {
+        gone.allSatisfy { $0.what == .build }
+            ? String(localized: "Freed \(size(gone.bytes))") : String(localized: "Cleaned \(size(gone.bytes))")
+    }
+
+    /// Says what happens to what Clean takes, as the footer's tooltip.
+    static func cleaning(_ items: [RepoDiskUsage.Item]) -> String {
+        let builds = items.count { $0.what == .build }, scratch = items.count - builds
+        var said: [String] = []
+        if builds == 1 { said.append(String(localized: "Delete 1 build that can be made again.")) }
+        if builds > 1 { said.append(String(localized: "Delete \(builds) builds that can be made again.")) }
+        if scratch == 1 { said.append(String(localized: "Move 1 chat’s temporary files to the Trash.")) }
+        if scratch > 1 { said.append(String(localized: "Move \(scratch) chats’ temporary files to the Trash.")) }
+        return said.joined(separator: " ")
+    }
+
+    /// Says that a clean left something, and why, or nil when all of it went.
+    static func kept(_ result: RepoDiskClean.Result) -> String? {
+        result.kept.values.first.map {
+            String(localized: "Cleaned \(result.removed.count), kept \(result.kept.count): \($0)")
+        }
     }
 
     /// The title of the button for the chosen parts. A host has no Trash, so there the parts are moved aside instead

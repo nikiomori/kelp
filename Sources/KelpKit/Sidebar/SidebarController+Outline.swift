@@ -139,6 +139,7 @@ extension SidebarController {
         rowView.cardInset = node.flatMap(cardInset)
         rowView.rule = node.map(ruled) ?? false
         rowView.content = node.map(rest) ?? 0
+        rowView.takesGift = agent(atRow: row).map(app.workbench.takers.contains) ?? false
         // A machine's heading and a project's row never close up, but for a project under a fold. This Mac's name
         // stands so near the top that the "+" under the pointer reaches past it, and a project's colour glows past its
         // row.

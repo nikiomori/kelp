@@ -1,9 +1,10 @@
 import AppKit
 import Core
+import DesignKit
 import SwiftUI
 import WorkbenchKit
 
-/// Dragging rows among their siblings, folders in from Finder, and files into an agent.
+/// Dragging rows among their siblings, folders in from Finder, and files, pages and parts of pages into an agent.
 extension SidebarController {
     // MARK: dragging: rows among their own, folders from Finder
 
@@ -60,12 +61,30 @@ extension SidebarController {
     /// The agent's row a file is over and the group with its tab in front, once its row sprang it open (or it already
     /// was): the file dropped there lands as on its pane, so the agent types the path.
     private func agentDrop(_ info: NSDraggingInfo) -> (node: Node, group: GroupView)? {
-        guard info.draggingPasteboard.types?.contains(Self.rowType) != true else { return nil }
+        guard info.draggingPasteboard.types?.contains(.fileURL) == true else { return nil }
         let row = outline.row(at: outline.convert(info.draggingLocation, from: nil))
         guard let id = agent(atRow: row), let node = outline.item(atRow: row) as? Node,
             let group = app.workbench.editor?.front(session: id)
         else { return nil }
         return (node, group)
+    }
+    /// The chat's row a page or a part of one is over, when the chat takes it. The row needn't open first.
+    private func giftDrop(_ info: NSDraggingInfo) -> (node: Node, session: String, gift: ChatGift)? {
+        let row = outline.row(at: outline.convert(info.draggingLocation, from: nil))
+        guard let gift = app.workbench.gift(on: info.draggingPasteboard), let id = agent(atRow: row), gift.goes(to: id),
+            let node = outline.item(atRow: row) as? Node
+        else { return nil }
+        return (node, id, gift)
+    }
+    /// Lights up the chats that take what is dragged.
+    func followGift() {
+        track(owner: self, now: false) { [app] in
+            app.workbench.takers
+        } changed: { [weak self] takers in
+            self?.outline.enumerateAvailableRowViews { view, row in
+                (view as? SidebarRowView)?.takesGift = self?.agent(atRow: row).map(takers.contains) ?? false
+            }
+        }
     }
     func outlineView(
         _ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?,
@@ -75,6 +94,10 @@ extension SidebarController {
             guard let drop = move(info) else { return [] }
             outlineView.setDropItem(drop.parent, dropChildIndex: drop.index)
             return .move
+        }
+        if let drop = giftDrop(info) {
+            outlineView.setDropItem(drop.node, dropChildIndex: NSOutlineViewDropOnItemIndex)
+            return info.draggingSourceOperationMask
         }
         if let drop = agentDrop(info) {
             outlineView.setDropItem(drop.node, dropChildIndex: NSOutlineViewDropOnItemIndex)   // on the agent's row
@@ -93,6 +116,10 @@ extension SidebarController {
             rows.insert(drop.node, at: drop.index)
             rows.remove(at: from < drop.index ? from : from + 1)
             app.reorder(rows.compactMap(\.id))
+            return true
+        }
+        if let drop = giftDrop(info) {
+            drop.gift.give(to: drop.session)
             return true
         }
         if let drop = agentDrop(info) { return drop.group.drop(info, inFront: true) }

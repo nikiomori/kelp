@@ -16,11 +16,7 @@ public final class FloatingCard: NSView {
         material.layer?.cornerRadius = radius
         material.layer?.cornerCurve = .continuous
         material.layer?.masksToBounds = true
-        let floatShadow = NSShadow()   // shadow-floating-sm: 0 2 6, black 20 %
-        floatShadow.shadowBlurRadius = 6
-        floatShadow.shadowOffset = NSSize(width: 0, height: -2)
-        floatShadow.shadowColor = NSColor.black.withAlphaComponent(0.2)
-        shadow = floatShadow
+        shadow = .floating
         pin(material)
         material.pin(content)
     }
@@ -53,5 +49,16 @@ public final class FloatingCard: NSView {
         effect.layer?.cornerRadius = radius
         effect.layer?.masksToBounds = true
         return effect
+    }
+}
+
+extension NSShadow {
+    /// What floats casts it: a card in a tab, a part of a page under the pointer (shadow-floating-sm: 0 2 6, black 20 %).
+    public static var floating: NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 6
+        shadow.shadowOffset = NSSize(width: 0, height: -2)
+        shadow.shadowColor = .black.withAlphaComponent(0.2)
+        return shadow
     }
 }

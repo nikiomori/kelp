@@ -29,6 +29,8 @@ struct DiskFill: View {
 struct DiskBar: View {
     static let gap = Metrics.lineGap   // between two parts
     let items: [RepoDiskUsage.Item]
+    /// While a clean runs, the share of the stripes it has emptied, and how long the pen takes to get there.
+    var emptied: Double?, step: TimeInterval = 0
 
     /// Whether there are two groups or more to set side by side: one group alone is a bar with nothing to compare.
     static func shows(_ items: [RepoDiskUsage.Item]) -> Bool {
@@ -47,7 +49,12 @@ struct DiskBar: View {
         GeometryReader { geo in
             HStack(spacing: Self.gap) {
                 ForEach(Self.parts(items, width: geo.size.width), id: \.group) { part in
-                    DiskFill(group: part.group).frame(width: part.width).clipShape(Capsule())
+                    if let emptied, part.group == .rebuilds {
+                        EmptyingStripes(width: part.width, drawn: emptied)
+                            .animation(EmptyingStripes.pen(step), value: emptied)
+                    } else {
+                        DiskFill(group: part.group).frame(width: part.width).clipShape(Capsule())
+                    }
                 }
             }
         }

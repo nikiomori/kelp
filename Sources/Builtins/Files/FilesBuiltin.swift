@@ -268,6 +268,11 @@ extension Builtins {
                     guard let progress = $0 as? SuggestPullEvent else { return false }
                     Suggestions.of(app).downloaded(progress)
                     return true
+                },
+                {
+                    guard let cleaned = $0 as? DiskCleanEvent else { return false }
+                    disk.heard(cleaned)
+                    return true
                 }
             ],
             fileView: { path in

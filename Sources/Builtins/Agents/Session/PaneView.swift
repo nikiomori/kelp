@@ -73,7 +73,8 @@ final class PaneView: NSView {
         buildTerminal(session, session.interrupted ? Self.replay(session) : nil)
         commands.onClosed = { [weak self] in self?.focus() }
         followPassword()
-        registerForDraggedTypes([.fileURL, .png, .tiff, .string])
+        registerForDraggedTypes([.fileURL, .png, .tiff, .string, .chatGift])
+        followGift()
         update(session)
         track(owner: self) { [app] in
             app.connections

@@ -89,6 +89,9 @@ package final class Workbench {
     /// What the web pages' tabs show, by tab id, for their rows in the sidebar. An editor area writes it as it makes a
     /// page and as the page changes. A page let go of keeps its name here until its tab closes.
     var pageLooks: [String: TabLook] = [:]
+    /// What is dragged now that only a chat takes (ChatGift.swift), and its drag, which AppKit doesn't keep.
+    package internal(set) var gift: ChatGift?
+    @ObservationIgnored var giftDrag: GiftDrag?
     /// What builds each sleeping page again, by tab id (`SleepingTab`).
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     /// Whether the workspace on screen puts its agents side by side as they open (the title bar's button, ⌃⌘T).
