@@ -575,6 +575,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
+        "Builtins/Browser/HiddenSignIn.swift": (
+            1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
+        ),
         "Builtins/Browser/BrowserReadings.swift": (
             1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
         ),

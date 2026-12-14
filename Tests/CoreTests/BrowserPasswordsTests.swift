@@ -142,6 +142,46 @@ func theStricterTagRules(_ tags: [String], _ rule: BrowserPasswords.Rule, _ from
     }
 }
 
+/// What the user let agents do holds until they take it back, and never for a password a tag hides.
+@Test func anAllowedPasswordIsUsedWithoutAskingUnlessHidden() async throws {
+    try await withStore { _, vault in
+        let login = try #require(Login(site: "example.test", username: "ada"))
+        try await vault.save("secret", for: login)
+        let ruling = { try await vault.entries().first?.ruling }
+        #expect(try await ruling() == .ask)
+        try await vault.allow(login, true)
+        #expect(try await ruling() == .use)
+        try await vault.save("another", for: login)
+        #expect(try await ruling() == .use)
+        try await vault.setTags([Tag.hidden], for: login)
+        #expect(try await ruling() == .hidden)
+        try await vault.setTags([], for: login)
+        try await vault.allow(login, false)
+        #expect(try await ruling() == .ask)
+    }
+}
+
+/// A password made for an agent says whose it is and what for; a login that is saved already stays as it was.
+@Test func aPasswordMadeForAnAgentNeverReplacesOne() async throws {
+    try await withStore { _, vault in
+        let chat = BrowserPasswords.Chat(title: "Search ranking", agent: "claude")
+        let ada = try #require(Login(site: "example.test", username: "ada"))
+        let buyer = try #require(Login(site: "example.test", username: "buyer"))
+        try await vault.save("mine", for: ada)
+        try await vault.setTags([Tag.hidden], for: ada)
+        #expect(try await !vault.keep("theirs", for: ada, by: chat, purpose: "x"))
+        #expect(try await vault.password(for: ada) == "mine")
+        #expect(try await vault.keep("theirs", for: buyer, by: chat, purpose: "an empty cart"))
+        let entry = try #require(try await vault.entries().first { $0.login == buyer })
+        #expect(entry.maker == chat && entry.purpose == "an empty cart")
+        #expect(entry.tags == [Tag.test] && entry.ruling == .use)
+        try await vault.used(buyer, by: chat)
+        #expect(try await vault.entries().first { $0.login == buyer }?.user == chat)
+        try await vault.used(buyer)   // the user, in a page of theirs
+        #expect(try await vault.entries().first { $0.login == buyer }?.user == nil)
+    }
+}
+
 @Test func passwordTagsKeepTheirRules() async throws {
     try await withStore { _, vault in
         let login = try #require(Login(site: "example.test", username: "ada"))

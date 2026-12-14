@@ -73,6 +73,11 @@ import Testing
         (.dialog, ["accept", "my", "name"], ["answer": "accept", "text": "my name"]),
         (.viewport, ["390x844"], ["size": "390x844"]),
         (.back, [], [:]),
+        (.login, [], [:]), (.login, ["sam@shop.example"], ["account": "sam@shop.example"]),
+        (
+            .signup, ["--for", "an empty cart", "--user", "buyer 1"],
+            ["user": "buyer 1", "for": "an empty cart"]
+        ),
         (.eval, ["-"], ["js": "document.title"]),
         (.screenshot, ["shots/s.png"], ["path": "/srv/shop/shots/s.png"]),
         (
@@ -90,6 +95,10 @@ import Testing
     for (action, words, expected) in rows {
         var words = words
         #expect(try BrowserWords.params(action, &words, here) == expected, "\(action) \(words)")
+    }
+    for words in [[], ["buyer"], ["--user", "buyer"], ["--user", "", "--for", "x"]] {
+        var words = words
+        #expect(throws: BrowserWords.Wrong.self, "\(words)") { try BrowserWords.params(.signup, &words, here) }
     }
     var missing = ["e1", "gone.png"]
     #expect(throws: BrowserWords.Wrong("Can't read gone.png")) { try BrowserWords.params(.upload, &missing, here) }
@@ -118,4 +127,28 @@ func aSwitchIsTakenOnce(words: [String], name: String, found: Bool, left: [Strin
     var words = words
     #expect(words.take(name) == found)
     #expect(words == left)
+}
+
+/// `kelp browser login` and `signup` as an agent reads them: the accounts by number, or where the sign-in led.
+@Test(
+    arguments: [
+        (.login, ["site": "shop.example", "accounts": .array([])], "no accounts for shop.example"),
+        (
+            .login,
+            [
+                "site": "shop.example",
+                "accounts": .array([.object(["user": "sam"]), .object(["user": "buyer", "for": "an empty cart"])])
+            ], "accounts for shop.example:\n1 sam\n2 buyer (an empty cart)"
+        ),
+        (
+            .login, ["site": "shop.example", "title": "Home", "url": "https://shop.example/", "page": "- text: Hi"],
+            "signed in → page \"Home\" https://shop.example/\n- text: Hi"
+        ),
+        (
+            .signup, ["site": "shop.example", "title": "Home", "url": "https://shop.example/"],
+            "password made and saved for shop.example\nsigned in → page \"Home\" https://shop.example/"
+        )
+    ] as [(BrowserAction, [String: JSONValue], String)])
+func aSignInIsSaidInLines(action: BrowserAction, answer: [String: JSONValue], lines: String) {
+    #expect(BrowserWords.text(action, "", .object(answer)) == lines)
 }

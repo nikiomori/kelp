@@ -156,6 +156,11 @@ public enum BrowserAction: String, Codable, CaseIterable, Sendable {
     /// The agent hands its page to the user and says what for (`args.text`), and the agent's row asks the user
     /// (`UIBrowserAsk`). The answer (`args.ended`: allow, deny, none, gone) takes the question off the page.
     case ask
+    /// Signs the agent's page in with a saved password the agent never sees (`args.account`: its number or username;
+    /// without it, the answer lists the site's accounts).
+    case login
+    /// Makes an account for the agent on the site, with a password Kelp makes and keeps (`args.user`, `args.for`).
+    case signup
 }
 
 /// `kelp browser` runs `action` on the browser tab of workspace `worktreeId`. The app performs it, and the app's answer

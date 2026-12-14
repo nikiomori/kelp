@@ -97,7 +97,7 @@ final class PermissionWaits: Sendable {
         return waiting != nil
     }
 
-    /// The sites whose login the user denied an agent, by session, until its turn ends: it isn't asked again meanwhile.
+    /// What the user denied an agent (`KelpWait.run`), by session, until its turn ends: it isn't asked again meanwhile.
     let deniedLogins = OSAllocatedUnfairLock<[String: Set<String>]>(initialState: [:])
 
     /// Ends every question Kelp asks for `id`'s commands with no answer, because the turn and its commands are over.
