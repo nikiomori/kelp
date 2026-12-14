@@ -63,16 +63,21 @@ extension AgentManifest {
             install: "curl -fsSL https://opencode.ai/install | bash", update: "opencode upgrade", npm: "opencode-ai",
             about: "Open source, works with any model provider", site: "opencode.ai", featured: 3),
         .init(
-            id: "gemini", name: "Gemini CLI", command: "gemini", modelFlag: "-m",
-            models: ["gemini-2.5-pro", "gemini-2.5-flash"], autoAnswers: [trust],
+            // Its menus' cursor is a dot: "Apply this change?  ● 1. Allow once".
+            id: "gemini", name: "Gemini CLI", command: "gemini", waitingPatterns: defaultWaiting + [#"● ?1\."#],
+            modelFlag: "-m",
+            models: ["gemini-2.5-pro", "gemini-2.5-flash"],
+            autoAnswers: [trust],
             install: "npm install -g @google/gemini-cli", update: "npm install -g @google/gemini-cli@latest",
             npm: "@google/gemini-cli",
             about: "Google’s agent for Code Assist and API keys: Antigravity took over free and AI Pro plans",
             color: "#007AFF", site: "gemini.google.com", providers: geminiProviders),
         .init(
-            // Cursor Agent's permission dialogs ("Run this command?", "Write to this file?"…) end on "Skip (esc or n)".
+            // Cursor Agent's permission dialogs have "Skip (esc or n)", for a file "Reject & propose changes (esc or n
+            // or p)", and for a deletion "Keep (n)".
             id: "cursor", name: "Cursor Agent", command: "cursor-agent",
-            waitingPatterns: defaultWaiting + [#"\(esc or n\)"#], modelFlag: "--model", autoAnswers: [trust],
+            waitingPatterns: defaultWaiting + [#"\(esc or n\b"#, #"Keep \(n\)"#], modelFlag: "--model",
+            autoAnswers: [trust],
             resumeArgs: ["resume"],
             install: "curl https://cursor.com/install -fsS | bash", update: "cursor-agent update",
             about: "Cursor’s agent in the terminal", color: "#262626", apps: ["Cursor"], site: "cursor.com",
@@ -170,7 +175,9 @@ extension AgentManifest {
             install: "npm install -g @github/copilot", update: "copilot update",
             npm: "@github/copilot", about: "GitHub Copilot in the terminal", site: "github.com"),
         .init(
-            id: "aider", name: "Aider", command: "aider", modelFlag: "--model",
+            // "Run shell command? (Y)es/(N)o/(D)on't ask again [Yes]: "
+            id: "aider", name: "Aider", command: "aider", waitingPatterns: defaultWaiting + [#"\(Y\)es/\(N\)o"#],
+            modelFlag: "--model",
             install: "curl -LsSf https://aider.chat/install.sh | sh",
             about: "Pair programming in git, any model", site: "aider.chat"),
         // CONFIGURE=false keeps provider questions out of the installer's tab. Goose asks them on its first run.

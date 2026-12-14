@@ -167,6 +167,7 @@ import Testing
         "Sources/Builtins/Files/FileNode.swift": "the file tree's keys, all spelled from its root",
         "Sources/Daemon/Databases/DatabaseCopy.swift": "both sides resolved first, after `Paths.inside`",
         "Sources/Daemon/Hosts/HostFiles.swift": "a host's path, which this Mac can't resolve",
+        "Sources/Daemon/Sessions/Live/LiveSessionState+Output.swift": "ids of a program's status records, not paths",
         "Sources/Daemon/Workspaces/DiskUsage+Host.swift": "a host's paths, rebased from one root to another",
         "Sources/Daemon/Workspaces/DiskUsage+Temp.swift": "open files, thousands, as the system resolved them",
         "Sources/Daemon/Workspaces/DiskUsage.swift": "paths of one listing (git's, du's), relative or spelled alike",
