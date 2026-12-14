@@ -82,6 +82,27 @@ func aFileWithoutPasswordsSaysSo(text: String, error: PasswordFile.Unreadable) {
     #expect(throws: error) { try file(text) }
 }
 
+/// What Kelp writes, Kelp reads: every password as it was, with its tags, whatever characters it has.
+@Test func exportedPasswordsComeBackTheSame() async throws {
+    _ = TestIsolation.root
+    let vault = BrowserPasswords(store: UUID())
+    let rows = try [
+        ("shop.example", "ada", "p,\"1\";\n x ", ["Work", "Clients"]), ("shop.example", "ben", "=пароль", []),
+        ("pay.example:8443", "ada, b", "p3", ["Private"])
+    ].map { site, user, password, tags in
+        (try #require(BrowserPasswords.Login(site: site, username: user)), password, tags)
+    }
+    for (login, password, tags) in rows {
+        try await vault.save(password, for: login)
+        try await vault.setTags(tags, for: login)
+    }
+    let read = try file(await vault.exported())
+    try await vault.removeAll()
+    #expect(read.rows.map(\.login) == rows.map(\.0))
+    #expect(read.rows.map(\.password) == rows.map(\.1) && read.rows.map(\.tags) == rows.map(\.2))
+    #expect(read.withoutHTTPS + read.withoutName + read.others + read.repeated == 0)
+}
+
 /// Agents know of nothing that was brought in, even when the user had let them know of Private since.
 @Test func broughtInPasswordsArePrivateAndReplaceNothing() async throws {
     _ = TestIsolation.root

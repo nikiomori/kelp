@@ -72,6 +72,34 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
     try await BrowserPasswords(store: store).removeAll()
 }
 
+/// Nothing is written, nor asked where, before the Mac's owner said it's them; the file is theirs alone to open, also
+/// where one that others could read was before.
+@MainActor @Test func passwordsAreExportedOnlyByTheMacsOwner() async throws {
+    let file = URL(fileURLWithPath: TestIsolation.root).appendingPathComponent("export-\(UUID().uuidString).csv")
+    let store = UUID(), login = try #require(Login(site: "example.test", username: "ada")), book = PasswordBook()
+    var here = false, asked = 0
+    book.unlock = { _ in here }
+    try await BrowserPasswords(store: store).save("secret", for: login)
+    func export() async -> Bool {
+        await book.export(store) {
+            asked += 1
+            return file
+        }
+    }
+    #expect(await !export())
+    #expect(asked == 0 && !FileManager.default.fileExists(atPath: file.path))
+    #expect(
+        FileManager.default.createFile(
+            atPath: file.path, contents: Data(repeating: 120, count: 9000), attributes: [.posixPermissions: 0o644]))
+    here = true
+    #expect(await export())
+    #expect(try PasswordFile(Data(contentsOf: file)).rows.map(\.password) == ["secret"])
+    let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+    #expect(mode == 0o600)
+    #expect(await !book.export(store) { nil })
+    try await BrowserPasswords(store: store).removeAll()
+}
+
 @MainActor @Test func aCopiedPasswordLeavesTheClipboardUnlessAnotherCopyCame() async throws {
     let board = NSPasteboard(name: .init("kelp-test-\(UUID().uuidString)"))
     defer { board.releaseGlobally() }
