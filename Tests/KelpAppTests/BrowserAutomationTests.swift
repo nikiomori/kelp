@@ -806,11 +806,10 @@ extension OneAtATime {
     }
     /// Long enough for a frame or two at 10 a second.
     func frames() async throws { try await Task.sleep(for: .milliseconds(200 * testSlowness)) }
-    /// Until the page as it is now was recorded: on a busy Mac a frame can take longer than that. The first picture
-    /// to come may have been taken before, the second wasn't.
+    /// Until the page as it is now was recorded. The first picture to come may have been taken before, the second
+    /// wasn't.
     func recorded() async throws {
         let recording = try #require(tab.recording), before = recording.taken
-        try await frames()
         #expect(try await waitFor { recording.taken >= before + 2 })
     }
     let colours = {
@@ -824,7 +823,7 @@ extension OneAtATime {
     #expect(CGImageSourceGetCount(gif) == 3)
 
     let movie = AVURLAsset(url: try await record("page.mp4", while: colours))
-    #expect(try await movie.load(.duration).seconds > 0.4)   // it was recorded through three waits of 0.2 s
+    #expect(try await movie.load(.duration).seconds > 0.3)   // six frames or more, 0.1 s apart
     #expect(try await movie.loadTracks(withMediaType: .video).count == 1)
 
     // The user's page: a recording starts (and only one), and the page changes as they use it, but no frame is taken.

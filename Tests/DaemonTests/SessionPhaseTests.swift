@@ -8,11 +8,10 @@ import Testing
 /// it), paused by its record or by a save that failed, ended, deleted. Input wakes only what's running, letting go or
 /// paused (`Sessions.mustWake`).
 @Test func aSessionsPhaseFollowsItsLife() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "phase")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "cat"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": "cat"]), as: Session.self)
     let table = w.d.sessions.live, ls = try #require(w.d.sessions.existing(s.id))
     var record = try #require(try w.d.store.session(s.id))
     func phase() -> SessionTable.Phase { table.phase(s.id) { record } }
@@ -42,7 +41,7 @@ import Testing
 
 /// Neither an ended session nor one that's gone takes input: it isn't woken.
 @Test func onlyARunningOrPausedSessionWakesForInput() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     var s = Session(worktreeId: nil, cwd: "/tmp", command: "cat", argv: ["cat"])
     s.status = .exited

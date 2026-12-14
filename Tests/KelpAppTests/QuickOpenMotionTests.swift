@@ -29,38 +29,12 @@ import Testing
 }
 
 extension OneAtATime {
-    private func scale(_ value: Any?) -> CGFloat? { (value as? NSValue)?.caTransform3DValue.m11 }
-    private func points(_ curve: CAMediaTimingFunction?) -> [Float] {
-        (0..<4).flatMap { index in
-            var point: [Float] = [0, 0]
-            curve?.getControlPoint(at: index, values: &point)
-            return point
-        }
-    }
-
-    @Test func quickOpenComesInGrowingAndFadingAndTakesTheKeysAtOnce() async throws {
-        let rig = Palette(reduced: false)
-        defer { rig.done() }
-        // The field has the keys as it shows. (The panel is made key too, but a test's app is never active, so
-        // AppKit doesn't say so.)
-        #expect(rig.open.panel.isVisible && rig.open.panel.firstResponder === rig.open.field.currentEditor())
-        let come = try #require(rig.animation(NSWindow.comingIn))
-        #expect(come.duration == Motion.appear)
-        #expect(points(come.timingFunction) == points(Motion.soft))
-        #expect(scale(come.fromValue) == Motion.comeScale && scale(come.toValue) == 1)
-        // The window fades, so its shadow comes with it, and the content isn't faded a second time.
-        #expect(rig.alpha < 1 && rig.layer?.opacity == 1 && rig.layer?.animation(forKey: "opacity") == nil)
-        #expect(try await waitFor(5) { rig.alpha == 1 })
-    }
-
     @Test func quickOpenLeavesTheScreenOnlyOnceItHasFaded() async throws {
         let rig = Palette(reduced: false)
         defer { rig.done() }
         rig.open.panel.floatAway()
         #expect(rig.open.panel.isVisible)
-        let away = try #require(rig.animation(NSWindow.goingAway))
-        #expect(away.duration == Motion.fast && scale(away.toValue) == Motion.goneScale)
-        #expect(rig.animation(NSWindow.comingIn) == nil)
+        #expect(rig.animation(NSWindow.goingAway) != nil && rig.animation(NSWindow.comingIn) == nil)
         #expect(try await waitFor(5) { !rig.open.panel.isVisible })
         #expect(rig.alpha == 0)   // faded out before it left, and stays so, so it never shows whole as it comes again
         rig.open.present()

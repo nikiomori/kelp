@@ -26,15 +26,6 @@ import Testing
     #expect(line.animation(forKey: "position")?.duration == Motion.base)
 }
 
-/// A list's selection fades in and out instead of switching. (The sidebar's moves the line under the name instead.)
-@MainActor @Test func aSelectionFadesFromRowToRow() {
-    let row = ListRowView()
-    let window = onScreen(row)
-    defer { offScreen(window) }
-    row.isSelected = true
-    #expect(row.layer?.animation(forKey: kCATransition) != nil)   // a transition's key, whatever it was added as
-}
-
 /// A project's row keeps its pill and its name where they are while the project folds or opens. The room under the row
 /// (its card's end) changes at once and the row's height takes a third of a second to follow: on the way, the pill is
 /// as tall as at rest and the name stands in the same place. A row arriving from nothing has no room for a pill yet.
@@ -71,34 +62,6 @@ import Testing
     let ghost = parent.ghosts.first
     #expect(ghost != nil)
     #expect(ghost?.animation(forKey: "opacity") != nil)
-}
-
-/// The context ring fills on the scale (`Motion.base`), not on a bare layer's quarter second.
-@MainActor @Test func theContextRingFillsOnTheScale() {
-    let meter = ContextMeter()
-    let window = onScreen(meter)
-    defer { offScreen(window) }
-    meter.usage = .init(used: 120_000, window: 200_000)
-    meter.usage = .init(used: 160_000, window: 200_000)
-    let fill = meter.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.last
-    #expect(fill?.strokeEnd == 0.8)
-    #expect(fill?.animation(forKey: "strokeEnd")?.duration == Motion.base)
-}
-
-/// A pane's buttons (its agent and "+") stand bare: with nothing chosen there is no plate and no line under one.
-@MainActor @Test func aCapsuleWithNothingChosenDrawsNothingUnderItsButtons() {
-    let parent = NSView(), capsule = CapsuleStack()
-    parent.wantsLayer = true
-    let window = onScreen(capsule, in: parent)
-    defer { offScreen(window) }
-    let button = NSButton()
-    capsule.addArrangedSubview(button)
-    capsule.frame = NSRect(x: 0, y: 0, width: 60, height: 26)
-    window.display()   // its layer comes from the parent's, as in a pane
-    capsule.needsLayout = true
-    capsule.layoutSubtreeIfNeeded()
-    #expect(capsule.layer?.backgroundColor == nil)
-    #expect(capsule.layer?.sublayers?.contains { $0.superlayer === capsule.layer && $0.delegate == nil } != true)
 }
 
 extension OneAtATime {

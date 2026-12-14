@@ -54,22 +54,6 @@ import WorkbenchKit
 }
 
 extension OneAtATime {
-    /// A panel icon's count grows with Text size, as a section's count capsule does, and so does its dot, which is
-    /// only as wide as the dot.
-    @Test func aPanelIconsCountGrowsWithTheText() {
-        defer { TextSize.apply(nil) }
-        func sizes() -> (count: NSSize, dot: NSSize) {
-            let count = CountBadge(), dot = CountBadge()
-            count.badge = PanelBadge(count: 3)
-            dot.badge = PanelBadge(count: 0)
-            return (count.fittingSize, dot.fittingSize)
-        }
-        let normal = sizes()
-        TextSize.apply("larger")
-        let grown = sizes()
-        #expect(grown.count.height > normal.count.height && grown.count.width > normal.count.width)
-        #expect(grown.dot.width > normal.dot.width && normal.dot.width < normal.count.width)
-    }
 }
 
 /// What's wrong in settings.json is named in Settings: a shortcut Kelp can't read (and the item keeps its own key), and

@@ -60,6 +60,9 @@ extension BrowserTab {
         case .console: return String(localized: "reads the console")
         case .network: return String(localized: "reads the requests")
         case .info: return String(localized: "looks at the page")
+        case .login where args["account"] == nil: return String(localized: "looks for your accounts")
+        case .login: return String(localized: "signs in")
+        case .signup: return String(localized: "makes an account")
         case .ask:
             return args["text"]?.string.map { String(localized: "asks you: \($0)") }
                 ?? String(localized: "hears your answer")

@@ -20,9 +20,8 @@ import Testing
         )
     ] as [(String, String?)])
 func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?) async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "startup")
     let fake =
         #"printf '\#(question)'; "#
         + #"if IFS= read -rsn1 -t \#(scaled(4)) k; then echo ANSWERED-BY-PROMPT; else echo NOT-ANSWERED; fi; "#
@@ -30,7 +29,7 @@ func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?
     let s: Session = try await w.c.call(
         "session.create",
         .obj([
-            "worktreeId": .string(wt.id), "command": .string("/bin/bash -c " + ShellQuote.word(fake)),
+            "cwd": .string(w.root.path), "command": .string("/bin/bash -c " + ShellQuote.word(fake)),
             "prompt": "Fix the bug"
         ]), as: Session.self)
     func screen() async throws -> String {
@@ -50,14 +49,13 @@ func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?
 @Test func theLaunchPromptWaitsForAnAutoAnswer() async throws {
     let script =
         #"printf 'Press Enter to continue '; read -r a; echo "ANSWER:[$a]"; while read -r l; do echo "GOT:$l"; done"#
-    let w = try await world(agents: [
+    let w = try daemon(agents: [
         AgentManifest(
             id: "asks", name: "Asks", command: "/bin/bash", args: ["-c", script, "x"],
             autoAnswers: [.init(pattern: "Press Enter to continue", input: "\r", after: 4)])
     ])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "answered")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "asks", prompt: "Fix the bug"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "asks", prompt: "Fix the bug"))
     var screen = ""
     #expect(
         try await waitFor(15) {
@@ -74,7 +72,7 @@ func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?
         args: ["-c", "trap '' HUP TERM; echo up; while :; do sleep 0.1; done", "x"], resumeArgs: ["--resume"])
     let w = try await world(agents: [stubborn])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "stubborn")
+    let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "stubborn"]), as: Session.self)
     #expect(
@@ -90,7 +88,7 @@ func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?
 @Test func aRefThatLooksLikeAnOptionIsRefused() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "refs")
+    let wt = try await firstWorkspace(w)
     let file = tmp().path + "-written"
     await expectRefusal(says: "isn't a branch or commit") {
         _ = try await w.c.call(
@@ -119,40 +117,22 @@ func theLaunchPromptWaitsForAStartupQuestion(question: String, inputBox: String?
 
 private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; done"
 
-/// Restart resumes the same conversation: the old program is gone first, even one that ignores the hangup.
-@Test func restartStartsTheNewCopyOnlyOnceTheOldIsGone() async throws {
-    let stubborn = AgentManifest(
-        id: "stubborn", name: "Stubborn", command: "/bin/bash", args: ["-c", stubbornScript, "x"],
-        resumeArgs: ["--resume"])
-    let w = try await world(agents: [stubborn])
-    defer { w.d.stop() }
-    let wt = try await workspace(w, "restart")
-    let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "stubborn"]), as: Session.self)
-    #expect(
-        try await waitFor(10) {
-            (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("up") == true
-        })
-    let r: Session = try await w.c.call("session.restart", .obj(["id": .string(s.id)]), as: Session.self)
-    #expect(kill(s.pid, 0) != 0)   // gone by the time the new one runs
-    _ = try await w.c.call("session.kill", .obj(["id": .string(r.id)]))
-}
-
 /// Two restarts at once (a double click): one starts the new copy, the other is refused while the old one takes its
-/// 2 s to go, rather than finding the old record still there and starting a second copy of the conversation.
+/// 2 s to go, rather than finding the old record still there and starting a second copy of the conversation. The old
+/// program is gone first, even one that ignores the hangup.
 @Test func twoRestartsAtOnceStartOneCopy() async throws {
     let stubborn = AgentManifest(
         id: "stubborn", name: "Stubborn", command: "/bin/bash", args: ["-c", stubbornScript, "x"],
         resumeArgs: ["--resume"])
-    let w = try await world(agents: [stubborn])
+    let w = try daemon(agents: [stubborn])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "restart2")
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "stubborn"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "stubborn"))
     #expect(try await waitFor(10) { (try await w.c.call(SessionRead(id: s.id))).contains("up") })
     async let first = try? w.c.call(SessionRestart(id: s.id))
     async let second = try? w.c.call(SessionRestart(id: s.id))
     let made = await [first, second].compactMap { $0 }
     #expect(made.count == 1, "restarted \(made.count) times")
+    #expect(kill(s.pid, 0) != 0)   // gone by the time the new one runs
     for session in made { _ = try await w.c.call(SessionKill(id: session.id)) }
 }
 
@@ -163,7 +143,7 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 @Test func removingAProjectEndsItsPrograms() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "gone"), dir = tmp().path
+    let wt = try await firstWorkspace(w), dir = tmp().path
     let all3 = (0..<3).map { "-e \(dir)/hup\($0)" }.joined(separator: " -a ")
     var all: [Session] = []
     for i in 0..<3 {
@@ -185,11 +165,10 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 
 /// A record published after its session was deleted stays deleted.
 @Test func aDeletedSessionIsNotBroughtBack() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "deleted")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
     let ls = try #require(w.d.sessions.existing(s.id))
     w.d.sessions.discard(s)
     // Late: a title or status change that looked the session up before it went, running or not.
@@ -201,11 +180,10 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 
 /// Several lines to a program that never turned on bracketed paste arrive as plain lines, not wrapped in ESC[200~.
 @Test func multiLineTextToAPlainReaderIsPlain() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "plain-lines")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "stty -echo; echo ready; exec cat -v"]),
+        "session.create", .obj(["cwd": .string(w.root.path), "command": "stty -echo; echo ready; exec cat -v"]),
         as: Session.self)
     #expect(
         try await waitFor(10) {
@@ -242,11 +220,10 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 @Test func aFreshRestartGetsItsOwnSessionId() async throws {
     var pinned = AgentManifest(id: "pinned", name: "Pinned", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
     pinned.sessionIdFlag = "--session-id"
-    let w = try await world(agents: [pinned])
+    let w = try daemon(agents: [pinned])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "fresh")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "pinned"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "pinned"]), as: Session.self)
     #expect(s.argv.contains(s.id.lowercased()))
     let r: Session = try await w.c.call(
         "session.restart", .obj(["id": .string(s.id), "resume": false]), as: Session.self)
@@ -257,13 +234,12 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 
 /// A program that turns on bracketed paste in two reads (ESC[?20 … 04h) is still known to take pastes.
 @Test func pasteModeSplitAcrossReadsIsSeen() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "split")
     let script = #"stty -echo; printf '\033[?20'; sleep 0.5; printf '04hready\n'; exec cat -v"#
     let s: Session = try await w.c.call(
         "session.create",
-        .obj(["worktreeId": .string(wt.id), "command": .string("/bin/bash -c " + ShellQuote.word(script))]),
+        .obj(["cwd": .string(w.root.path), "command": .string("/bin/bash -c " + ShellQuote.word(script))]),
         as: Session.self)
     #expect(
         try await waitFor(10) {
@@ -344,17 +320,15 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
         "(while :; do echo booting; sleep 0.3; done) & sleep 1; perl -MPOSIX -e 'tcflush(0, POSIX::TCIFLUSH)'; kill $!; echo ready; read -r line; echo GOT:$line; sleep 30"
     let slow = AgentManifest(
         id: "slow", name: "Slow", command: "/bin/bash", args: ["-c", script, "x"], resumeArgs: ["--resume"])
-    let w = try await world(agents: [slow])
+    let w = try daemon(agents: [slow])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "paused")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "slow"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "slow"]), as: Session.self)
     #expect(
         try await waitFor(10) {
             (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("ready") == true
         })
-    _ = try await w.c.call("worktree.archive", .obj(["id": .string(wt.id)]))
-    _ = try await w.c.call("worktree.unarchive", .obj(["id": .string(wt.id)]))
+    w.d.sessions.pauseOne(s.id)
     #expect(try await w.c.call("session.list", as: [Session].self).first { $0.id == s.id }?.status == .paused)
     _ = try await w.c.call("session.send", .obj(["id": .string(s.id), "text": "hello"]))
     // Up to 25 s: a program that never goes quiet counts as started then (the Thread Sanitizer's run is that slow).
@@ -370,17 +344,15 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
     let script = "echo ready; read -r a; echo GOT1:$a; read -r b; echo GOT2:$b; sleep 30"
     let slow = AgentManifest(
         id: "slow2", name: "Slow", command: "/bin/bash", args: ["-c", script, "x"], resumeArgs: ["--resume"])
-    let w = try await world(agents: [slow])
+    let w = try daemon(agents: [slow])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "two-sends")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "slow2"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "slow2"]), as: Session.self)
     #expect(
         try await waitFor(10) {
             (try await w.c.call("session.read", .obj(["id": .string(s.id)]))).string?.contains("ready") == true
         })
-    _ = try await w.c.call("worktree.archive", .obj(["id": .string(wt.id)]))
-    _ = try await w.c.call("worktree.unarchive", .obj(["id": .string(wt.id)]))
+    w.d.sessions.pauseOne(s.id)
     // One after the other (two at once have no order): the first wakes it and waits for it, the second comes meanwhile.
     _ = try await w.c.call("session.send", .obj(["id": .string(s.id), "text": "first"]))
     _ = try await w.c.call("session.send", .obj(["id": .string(s.id), "text": "second"]))
@@ -398,12 +370,11 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
     let sleepy = AgentManifest(
         id: "sleepy2", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; sleep 30", "x"],
         resumeArgs: ["--resume"])
-    let w = try await world(agents: [sleepy])
+    let w = try daemon(agents: [sleepy])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "resize")
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "sleepy2"]), as: Session.self)
-    _ = try await w.c.call("worktree.archive", .obj(["id": .string(wt.id)]))
+        "session.create", .obj(["cwd": .string(w.root.path), "agent": "sleepy2"]), as: Session.self)
+    w.d.sessions.pauseOne(s.id)
     _ = try await w.c.call("session.resize", .obj(["id": .string(s.id), "cols": 100, "rows": 30]))   // as a request: answered after it ran
     #expect(w.d.sessions.existing(s.id) == nil)
     #expect(try await w.c.call("session.list", as: [Session].self).first { $0.id == s.id }?.status == .paused)
@@ -411,7 +382,7 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 
 /// A session id names its log file: one that isn't a session's can't read another .log.
 @Test func readingHistoryNeedsARealSession() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     try "private\n".write(to: w.root.appendingPathComponent("other.log"), atomically: true, encoding: .utf8)
     try FileManager.default.createDirectory(
@@ -472,7 +443,7 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 
 /// A project without a workspace yet, synced from many threads at once, gets exactly one "Workspace 1".
 @Test func syncingAtOnceMakesOneFirstWorkspace() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let path = try makeRepo()
     let r = Repo(name: "fresh", path: path, baseBranch: "main")

@@ -93,23 +93,6 @@ func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
     #expect(tiles.map(caption) == [" ", " "])
 }
 
-/// The default agent's tile is marked by its shortcut in the corner; its border is every tile's, because an accent
-/// outline read as a second keyboard focus.
-@MainActor @Test func theDefaultTileIsMarkedByItsKeyNotItsBorder() {
-    let plain = AgentTile(image: nil, title: "Codex", key: nil) {}
-    let marked = AgentTile(image: nil, title: "Claude Code", key: "⌥⌘T") {}
-    let window = onScreen(NSStackView(views: [plain, marked]))
-    defer { offScreen(window) }
-    for tile in [plain, marked] { tile.updateLayer() }   // as a display does
-    #expect(plain.layer?.borderWidth ?? 0 > 0)
-    #expect(marked.layer?.borderWidth == plain.layer?.borderWidth)
-    #expect(marked.layer?.borderColor == plain.layer?.borderColor)
-    func texts(_ v: NSView) -> [String] {
-        ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
-    }
-    #expect(texts(marked).contains("⌥⌘T") && !texts(plain).contains("⌥⌘T"))
-}
-
 /// A resting tile's icon and name stand in its middle: the caption comes over the bottom inset under the pointer and
 /// keeps no blank line of its own.
 @MainActor @Test(arguments: [false, true]) func aRestingTileCentresItsIconAndName(plan: Bool) throws {

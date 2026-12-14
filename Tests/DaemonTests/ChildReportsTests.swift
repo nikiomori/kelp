@@ -1,5 +1,5 @@
-import Agents
 import AgentData
+import Agents
 import Core
 import Foundation
 import GRDB
@@ -71,6 +71,12 @@ private func family(parentAgent: String? = "fake", manifest: AgentManifest = fak
     return Family(w: w, parent: parent, child: child)
 }
 
+/// The agent alone, for what asks nothing of a child.
+private func loneAgent() async throws -> (w: World, s: Session) {
+    let w = try await world(agents: [fake])
+    return (w, try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "fake")))
+}
+
 /// What a child says reaches the agent that started it as input, once, in a block that says who it's from.
 @Test func aChildsResultReachesItsParentOnce() async throws {
     let f = try await family()
@@ -136,12 +142,12 @@ private func family(parentAgent: String? = "fake", manifest: AgentManifest = fak
 
 /// Idle pauses go one after another, up to 3 s each: one picked a while ago may be at work by its turn.
 @Test func anIdlePauseLeavesAnAgentThatMovedOn() async throws {
-    let f = try await family()
-    defer { f.w.d.stop() }
-    let ls = try #require(f.w.d.sessions.existing(f.parent.id))
-    _ = try await f.w.c.call(SessionReport(id: f.parent.id, state: "working"))
+    let (w, s) = try await loneAgent()
+    defer { w.d.stop() }
+    let ls = try #require(w.d.sessions.existing(s.id))
+    _ = try await w.c.call(SessionReport(id: s.id, state: "working"))
     #expect(!ls.letGoIdle(seen: ls.inputs))
-    _ = try await f.w.c.call(SessionReport(id: f.parent.id, state: "done"))
+    _ = try await w.c.call(SessionReport(id: s.id, state: "done"))
     #expect(ls.letGoIdle(seen: ls.inputs))
 }
 
@@ -260,32 +266,31 @@ private func family(parentAgent: String? = "fake", manifest: AgentManifest = fak
 /// An agent's own subagents are on its record while they run: a hook says each start and end, and a turn that's over takes
 /// the rest along, as nothing says when one is cut short. A Stop that waits for one leaves it working, with them.
 @Test func anAgentsSubagentsAreOnItsRecordWhileTheyRun() async throws {
-    let f = try await family()
-    defer { f.w.d.stop() }
-    let id = f.parent.id, c = f.w.c
+    let (w, s) = try await loneAgent()
+    defer { w.d.stop() }
+    let id = s.id, c = w.c
     func hook(_ name: String, _ agent: String, kind: String?) async throws {
         var h = SessionHook(id: id, event: "subagent", hookName: name, agentId: agent)
         h.agentType = kind
         _ = try await c.call(h)
     }
-    func kinds() async throws -> [String] {
-        try await c.call(SessionList()).first { $0.id == id }?.runningSubagents.map(\.kind) ?? []
-    }
+    func now() async throws -> Session? { try await c.call(SessionList()).first { $0.id == id } }
+    func kinds() async throws -> [String] { try await now()?.runningSubagents.map(\.kind) ?? [] }
     _ = try await c.call(SessionHook(id: id, event: "working"))
     try await hook("SubagentStart", "a1", kind: "Explore")
     try await hook("SubagentStart", "a2", kind: "Plan")
     #expect(try await waitFor(5) { try await kinds() == ["Explore", "Plan"] })
     try await hook("SubagentStop", "a1", kind: "Explore")
     #expect(try await waitFor(5) { try await kinds() == ["Plan"] })
-    #expect(try await c.call(SessionList()).first { $0.id == id }?.finishedSubagents.map(\.kind) == ["Explore"])
+    #expect(try await now()?.finishedSubagents.map(\.kind) == ["Explore"])
     let waitsForIt: JSONValue = .obj(["id": "a2", "type": "subagent", "status": "running"])
     _ = try await c.call(SessionHook(id: id, event: "done", backgroundTasks: [waitsForIt]))
-    #expect(try await f.status(id) == .working)
+    #expect(try await now()?.status == .working)
     #expect(try await kinds() == ["Plan"])
     _ = try await c.call(SessionHook(id: id, event: "done", backgroundTasks: []))
-    #expect(try await waitFor(5) { try await f.status(id) == .done })
+    #expect(try await waitFor(5) { try await now()?.status == .done })
     #expect(try await kinds() == [])
-    #expect(try await c.call(SessionList()).first { $0.id == id }?.subagentRuns == nil)
+    #expect(try await now()?.subagentRuns == nil)
 }
 
 /// A terminal report says what a subagent does, and a hook what kind it is: the same id, so the two make one. An agent with
@@ -320,9 +325,9 @@ private func family(parentAgent: String? = "fake", manifest: AgentManifest = fak
 
 /// A subagent's last step and journal come from its transcript beside the parent's, as long as the parent's is known.
 @Test func aSubagentsStepsAreReadFromItsTranscript() async throws {
-    let f = try await family()
-    defer { f.w.d.stop() }
-    let id = f.parent.id, c = f.w.c
+    let (w, s) = try await loneAgent()
+    defer { w.d.stop() }
+    let id = s.id, c = w.c
     let dir = tmp().appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let folder = dir.appendingPathComponent("0F/subagents")
@@ -343,10 +348,10 @@ private func family(parentAgent: String? = "fake", manifest: AgentManifest = fak
 /// Where an agent worked is read from its transcript and its subagents' beside it: files named from the project's root,
 /// a subagent's reads under its kind, sites by host only.
 @Test func anAgentsWorkIsReadFromItsTranscripts() async throws {
-    let f = try await family()
-    defer { f.w.d.stop() }
-    let id = f.parent.id, c = f.w.c
-    let root = try #require(try await c.call(WorktreeList(repoId: f.w.repo.id)).first).path
+    let (w, s) = try await loneAgent()
+    defer { w.d.stop() }
+    let id = s.id, c = w.c
+    let root = try #require(try await c.call(WorktreeList(repoId: w.repo.id)).first).path
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let folder = dir.appendingPathComponent("0F/subagents")

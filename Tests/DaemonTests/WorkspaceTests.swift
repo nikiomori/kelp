@@ -174,21 +174,24 @@ import os
 }
 
 /// A branch an agent made and works in from its own chat on another screen (its row's branch mark) stays while that
-/// chat is open, however old, with no session of its own: the agent is on it.
+/// chat is open, however old, with no session of its own: the agent is on it. It goes once that chat has ended.
+/// The chat is a record, not a program: one that slept 30 s had ended by itself on a slow runner, and its branch went.
 @Test func anAgentsBranchStaysWhileItsChatIsOpen() async throws {
-    let w = try await world(agents: [
-        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"])
-    ])
+    let w = try await world()
     defer { w.d.stop() }
-    let home = try #require(try await w.c.call(WorktreeList(repoId: w.repo.id)).first)
-    let chat = try await w.c.call(SessionCreate(worktreeId: home.id, agent: "sleepy"))
+    let home = try await firstWorkspace(w)
+    var chat = Session(worktreeId: home.id, cwd: home.path, command: "agent", status: .idle)
+    try w.d.store.save(chat)
     var branch = try await workspace(w, "helper/mine")
     branch.madeBy = chat.id
     branch.createdAt = Date().addingTimeInterval(-600)
     try w.d.store.save(branch)
     w.d.workspaces.headQueue.sync { w.d.workspaces.tidyBranches() }
     #expect(try w.d.store.worktree(branch.id) != nil && FileManager.default.fileExists(atPath: branch.path))
-    w.d.sessions.discard(chat)
+    chat.status = .exited
+    try w.d.store.save(chat)
+    w.d.workspaces.headQueue.sync { w.d.workspaces.tidyBranches() }
+    #expect(try w.d.store.worktree(branch.id) == nil)
 }
 
 /// Removing a workspace opened on a branch that was there already (`--existing`) removes its folder and keeps the
@@ -213,7 +216,7 @@ import os
 /// One opened on a branch that was there already, one with uncommitted files and one with nothing done stay.
 @Test func aBranchWhoseWorkLandedGoesByItself() async throws {
     let w = try await world(agents: [
-        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"])
+        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 600", "x"])
     ])
     defer { w.d.stop() }
     try Git.run(["branch", "old"], cwd: w.repo.path, remotes: .none)   // there before any group

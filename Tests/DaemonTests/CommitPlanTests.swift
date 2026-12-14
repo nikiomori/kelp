@@ -10,7 +10,7 @@ import Testing
 @Test func aProposedPlanIsTakenOnceThenCommittedFileByFile() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let wt = try await workspace(w, "feat/plan")
+    let wt = try await firstWorkspace(w)
     for (name, text) in [("a.txt", "changed\n"), ("n.txt", "new\n")] {
         try text.write(toFile: wt.path + "/" + name, atomically: true, encoding: .utf8)
     }

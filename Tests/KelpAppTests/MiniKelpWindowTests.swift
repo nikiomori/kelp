@@ -109,12 +109,15 @@ import WorkbenchKit
     ] as [(String, [String], String?, String, String)])
 func aFileBelongsToItsProjectOrToItsFolder(
     file: String, preferring: [String], workspace: String?, folder: String, trail: String
-) {
-    let f = Finder()
-    defer { f.done() }
-    let home = FileHome.of(f.path(file), in: f.app.worktrees, preferring: preferring)
+) throws {
+    let root = try #require(Paths.real(tmp().path))
+    for folder in ["atlas", "site/.git", "site/src", "Downloads"] {
+        try FileManager.default.createDirectory(atPath: root + "/" + folder, withIntermediateDirectories: true)
+    }
+    let groups = ["a", "b"].map { Worktree(id: $0, repoId: "r1", branch: "main", path: root + "/atlas", note: $0) }
+    let home = FileHome.of(root + "/" + file, in: groups, preferring: preferring)
     #expect(home.workspace == workspace)
-    #expect(home.folder == f.path(folder))
+    #expect(home.folder == root + "/" + folder)
     #expect(home.trail == trail)
 }
 

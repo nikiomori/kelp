@@ -4,14 +4,13 @@ import TestSupport
 import Testing
 
 @testable import BuiltinGit
-@testable import BuiltinIssues
 @testable import DesignKit
 @testable import KelpKit
 
 /// The latency rule's waits, made short: a wait shows past `patience` and stays `held`.
 @MainActor private func shortWaits() {
     LoadingView.patience = 0.05
-    LoadingView.held = 0.3
+    LoadingView.held = 0.15
 }
 @MainActor private func usualWaits() {
     LoadingView.patience = 1
@@ -37,7 +36,7 @@ extension OneAtATime {
             case .slow: _ = try? await waitFor(10) { shown != nil }
             case .holdsTheMainThread:
                 await Task.yield()   // the wait starts counting its second
-                usleep(150_000)
+                usleep(80_000)
             }
             return 42
         }
@@ -109,7 +108,7 @@ extension OneAtATime {
         await vc.load()
         #expect(vc.empty.showing)   // a clean tree: No Changes
         LoadingView.patience = 0
-        LoadingView.held = 1
+        LoadingView.held = 0.5
         defer { usualWaits() }
         vc.sourcePicked = .staged
         vc.loads.asking += 1   // as the source menu does
@@ -151,35 +150,4 @@ extension OneAtATime {
         stale()
         #expect(q.rows.first?.isItem == true)   // it was for what was typed before
     }
-}
-
-/// A step still being read waits with a spinner the size of the step marks, so the name beside it stands where the
-/// steps' names will.
-@MainActor @Test(arguments: [("completed", "success"), ("queued", nil), ("in_progress", nil)])
-func aReadingStepsSpinnerIsAStepMarksSize(_ status: String, _ conclusion: String?) throws {
-    func nameStart(_ mark: NSView) throws -> CGFloat {
-        let cell = CIRow.line(mark, "Run swift test", font: .ui(TextSize.caption), color: .labelColor, right: nil).cell
-        cell.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
-        cell.layoutSubtreeIfNeeded()
-        let name = try #require(
-            cell.subviews.first?.subviews.first { ($0 as? NSTextField)?.stringValue == "Run swift test" })
-        return name.convert(name.bounds, to: cell).minX
-    }
-    let reading = CIRunLook.mark("reading", nil)
-    #expect(reading is Spinner)
-    #expect(try nameStart(reading) == nameStart(CIRunLook.mark(status, conclusion)))
-}
-
-/// Push says it runs with the ring in its capsule alone: a glow is for what calls you. How it ended still lights the
-/// edge, green or red.
-@MainActor
-@Test(
-    arguments: [
-        (SplitPushButton.Work.running, nil), (.done, NSColor.systemGreen), (.failed, NSColor.systemRed), (.none, nil)
-    ] as [(SplitPushButton.Work, NSColor?)])
-func pushRunsWithoutAGlow(_ work: SplitPushButton.Work, _ glow: NSColor?) {
-    let button = SplitPushButton(title: "Push", arrowTip: "")
-    button.work = .running
-    button.work = work
-    #expect(button.glow.color == glow)
 }

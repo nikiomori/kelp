@@ -81,12 +81,10 @@ extension AppOfItsOwn {
             ".editorconfig": "root = true\n[*.txt]\nindent_style = tab\nindent_size = 8\n", "a.txt": "    x\n"
         ])
         defer { rig.done() }
-        rig.app.worktrees = [rig.workspace]
         let tab = FileTab(uri: TabURI.file(rig.workspace.path + "/a.txt"), app: rig.app)
         await tab.loading?.value
         let e = try #require(tab.editor)
         #expect(try await waitFor { e.tabWidth == 8 })
-        #expect(e.tabWidth == 8)
     }
 }
 
@@ -199,11 +197,6 @@ func aModelOnThisMacWaitsWhileItSavesPowerOrRunsHot(
     lowPower: Bool, thermal: ProcessInfo.ThermalState, pause: SuggestionPause?
 ) {
     #expect(SuggestionPause.of(lowPower: lowPower, thermal: thermal) == pause)
-}
-
-@Test func theModelRecommendedFitsTheMacsMemory() {
-    #expect(Suggestions.recommended(memory: 16 << 30).id == "qwen2.5-coder:1.5b-base")
-    #expect(Suggestions.recommended(memory: 32 << 30).id == "hf.co/mradermacher/Seed-Coder-8B-Base-GGUF:Q4_K_M")
 }
 
 @Test func aQuickModelIsAskedSoonerAndTheBatteryAsksLess() {

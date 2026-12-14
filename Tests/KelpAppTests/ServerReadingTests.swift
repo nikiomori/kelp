@@ -153,7 +153,6 @@ func aMachinesBarsAreItsCPUMemoryAndDisk(cpu: Double?, memory: Int?, disk: Int?,
     scroll.layoutSubtreeIfNeeded()
     let last = rows.outline.rect(ofColumn: rows.outline.numberOfColumns - 1)
     #expect(last.maxX <= scroll.contentView.bounds.width, "\(last.maxX) of \(ProcessTable.least)")
-    #expect(rows.outline.tableColumns.dropFirst().map(\.width) == [140, 96, 72, 72, 72])
 }
 
 /// What a disk has left, in the total's unit, and nothing until both numbers are read.

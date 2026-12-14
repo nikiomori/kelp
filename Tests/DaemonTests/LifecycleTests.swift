@@ -8,12 +8,6 @@ import os
 
 @testable import Daemon
 
-/// A daemon on a fresh home, a client, and the first workspace of one project.
-private func project() async throws -> (Daemon, RPCClient, Worktree, URL) {
-    let p = try await world()
-    return (p.d, p.c, try await firstWorkspace(p), p.root)
-}
-
 private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
     try await c.call("session.list", as: [Session].self).first { $0.id == id }?.status
 }
@@ -21,10 +15,9 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 /// An ended session leaves the live set (its fd and pid are nobody's now) but its tab still shows what it printed,
 /// and a hook that comes late neither wakes nor revives it.
 @Test func endedSessionLeavesButKeepsItsScreen() async throws {
-    let (d, c, w, _) = try await project()
+    let (d, c, root) = try daemon()
     defer { d.stop() }
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "echo last-words"]), as: Session.self)
+    let s = try await c.call(SessionCreate(cwd: root.path, command: "echo last-words"))
     #expect(try await waitFor { try await status(c, s.id) == .exited })
     #expect(try await waitFor { d.sessions.existing(s.id) == nil })
     let h = try await c.call("session.attach", .obj(["id": .string(s.id)]))
@@ -36,10 +29,9 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 
 /// Restart replaces the session: the old one's exit, which comes after, doesn't put its record (or log) back.
 @Test func restartLeavesNoGhost() async throws {
-    let (d, c, w, root) = try await project()
+    let (d, c, root) = try daemon()
     defer { d.stop() }
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await c.call(SessionCreate(cwd: root.path, command: "sleep 30"))
     let old = try #require(d.sessions.existing(s.id))
     let r: Session = try await c.call("session.restart", .obj(["id": .string(s.id)]), as: Session.self)
     #expect(try await waitFor(10) { kill(s.pid, 0) != 0 })   // the old program is gone
@@ -54,10 +46,9 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 
 /// Removing a project stops its agents: none keeps working (and spending) out of sight.
 @Test func removingAProjectEndsItsAgents() async throws {
-    let (d, c, w, _) = try await project()
+    let p = try await world(), (d, c) = (p.d, p.c), w = try await firstWorkspace(p)
     defer { d.stop() }
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await c.call(SessionCreate(worktreeId: w.id, command: "sleep 30"))
     _ = try await c.call("repo.remove", .obj(["id": .string(w.repoId)]))
     #expect(try await waitFor { kill(s.pid, 0) != 0 })
     #expect(try await c.call("session.list", as: [Session].self).allSatisfy { $0.id != s.id })
@@ -65,7 +56,7 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 
 /// Numbers out of range (a typo on the CLI: `kelp terminal read <id> -1`) are clamped, not a crash that ends every agent.
 @Test func outOfRangeNumbersAreClamped() async throws {
-    let (d, c, w, _) = try await project()
+    let p = try await world(), (d, c) = (p.d, p.c), w = try await firstWorkspace(p)
     defer { d.stop() }
     d.agentUsage.conversations.homes.withLock { $0 = (tmp(), tmp()) }
     let s: Session = try await c.call(
@@ -150,11 +141,10 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 
 /// `kelp attach` gets the history first and the live output after it, never a live chunk ahead of the history.
 @Test func attachSendsHistoryBeforeLiveOutput() async throws {
-    let (d, c, w, root) = try await project()
+    let (d, c, root) = try daemon()
     defer { d.stop() }
     let count = "i=0; while [ $i -lt 60000 ]; do i=$((i+1)); echo n$i; done; sleep 30"
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": .string(count)]), as: Session.self)
+    let s = try await c.call(SessionCreate(cwd: root.path, command: count))
     #expect(
         try await waitFor(10) {
             (try await c.call("session.read", .obj(["id": .string(s.id), "bytes": 100]))).string?.contains("n") == true
@@ -178,12 +168,11 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 /// Modes a program set before the replayed megabyte still reach a new terminal: Codex's alternate screen and mouse
 /// reporting (else the wheel scrolls the terminal, not Codex), in their order; synchronized output doesn't.
 @Test func attachRestoresModesSetBeforeTheReplay() async throws {
-    let (d, c, w, _) = try await project()
+    let (d, c, root) = try daemon()
     defer { d.stop() }
     let modes =
-        "printf '\\033[?1049h\\033[?1000;1006h\\033[?1007l\\033[?2026h'; head -c 3000000 /dev/zero | tr '\\0' x; echo; echo tail-mark; sleep 30"
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": .string(modes)]), as: Session.self)
+        "printf '\\033[?1049h\\033[?1000;1006h\\033[?1007l\\033[?2026h'; head -c 1200000 /dev/zero | tr '\\0' x; echo; echo tail-mark; sleep 30"
+    let s = try await c.call(SessionCreate(cwd: root.path, command: modes))
     #expect(
         try await waitFor(30) {
             try await c.call("session.read", .obj(["id": .string(s.id), "bytes": 200])).string?.contains("tail-mark")
@@ -198,11 +187,10 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 
 /// A session's log keeps what it printed across a pause (see hibernateAndWake) and stops growing at `logLimit`.
 @Test func historyLogStaysBounded() async throws {
-    let (d, c, w, root) = try await project()
+    let (d, c, root) = try daemon()
     defer { d.stop() }
     let flood = "head -c 9000000 /dev/zero | tr '\\0' x; echo; echo tail-mark; sleep 30"
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": .string(flood)]), as: Session.self)
+    let s = try await c.call(SessionCreate(cwd: root.path, command: flood))
     #expect(
         try await waitFor(30) {
             try await c.call("session.read", .obj(["id": .string(s.id), "bytes": 200])).string?.contains("tail-mark")
@@ -284,11 +272,10 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 
 /// The app's attach (JSON): the reply with the history comes before any live output, as with `kelp attach`.
 @Test func jsonAttachSendsHistoryBeforeLiveOutput() async throws {
-    let (d, c, w, root) = try await project()
+    let (d, c, root) = try daemon()
     defer { d.stop() }
     let count = "i=0; while [ $i -lt 300000 ]; do i=$((i+1)); echo n$i; done; sleep 30"
-    let s: Session = try await c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": .string(count)]), as: Session.self)
+    let s = try await c.call(SessionCreate(cwd: root.path, command: count))
     #expect(
         try await waitFor(10) {
             (try await c.call("session.read", .obj(["id": .string(s.id), "bytes": 100]))).string?.contains("n") == true
@@ -335,11 +322,9 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
     var pinned = AgentManifest(id: "pinned", name: "Pinned", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
     pinned.sessionIdFlag = "--session-id"
     pinned.resumeIdFlag = "--resume"
-    let w = try await world(agents: [pinned])
+    let w = try daemon(agents: [pinned])
     defer { w.d.stop() }
-    let wt = try await workspace(w, "resumed")
-    let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "pinned"]), as: Session.self)
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "pinned"))
     let other = UUID().uuidString.lowercased()
     func argv() async throws -> [String] {
         try await w.c.call("session.list", as: [Session].self).first { $0.id == s.id }?.argv ?? []

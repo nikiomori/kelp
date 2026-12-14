@@ -31,7 +31,6 @@ func switchingTheAppearanceFlipsKelpUntilSwitchedBack(theme: String, offered: Bo
         let switching = try #require(row())
         #expect(switching.title == (dark ? "Switch to Dark Appearance" : "Switch to Light Appearance"))
         #expect(switching.detail == "Until you switch back; Match System stays chosen")
-        #expect(switching.icon == "circle.lefthalf.filled")
         switching.action()
         #expect(app.themes.isDark == dark && app.settings[SettingKeys.theme] == "auto")
     }

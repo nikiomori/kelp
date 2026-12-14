@@ -8,7 +8,7 @@ import Testing
 /// A fork goes on from a copy of the conversation (`--fork-session`), never under the id the original keeps; an agent
 /// that can't copy its conversation, or one with nothing typed yet, is refused.
 @Test func aForkGoesOnFromACopyOfTheConversation() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let claude = AgentManifest.presets.first { $0.id == "claude" }!
     var old = Session(cwd: "/tmp", command: "claude", agent: "claude")

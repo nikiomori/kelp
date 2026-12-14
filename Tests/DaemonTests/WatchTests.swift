@@ -50,7 +50,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// A project made of repositories side by side is added without a git init, each repository answers git by its key,
 /// and the folder's own status sums them up under their names. Before, the folder was "not a git repository".
 @Test func aFolderOfRepositoriesIsAProjectOfThem() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let parent = tmp().path
     for name in ["be", "fe"] {
@@ -76,7 +76,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// A read of a workspace's databases or pages that fails is pushed with its reason, so the panel says it. Kept to the
 /// log, the failure left the panel waiting for an answer that never came.
 @Test func aWatchedReadThatFailsIsPushedWithItsReason() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let heard = Heard()
     heard.listen(w.c)
@@ -117,12 +117,11 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// A session's records come with rising revisions, and the reply that created it is older than all of them: an app that
 /// gets the reply after an event keeps what the event said.
 @Test func aSessionsRecordsComeWithRisingRevisions() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
     let heard = Heard()
     heard.listen(w.c)
-    let s = try await w.c.call(SessionCreate(worktreeId: wt.id, command: "echo hi; exec sleep 30"))
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "echo hi; exec sleep 30"))
     _ = try await w.c.call(SessionRename(id: s.id, title: "named"))
     #expect(try await waitFor(10) { heard.events(Session.self).contains { $0.id == s.id && $0.title == "named" } })
     let revisions = heard.events(Session.self).filter { $0.id == s.id }.compactMap(\.revision)
@@ -137,30 +136,34 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 
 /// Two clients watching one topic share one reader; it stops after the last one stops watching or goes away.
 @Test func watchersShareOneReaderThatStopsWithTheLast() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
+    w.d.watches.reading.withLock {
+        $0.topic = { key in
+            Watches.Topic { _ in (try? Wire.line(RPCNotification(PortsEvent(worktree: key.key, ports: []))), 0.2) }
+        }
+    }
     let a = try client(w.root), b = try client(w.root)
     let ha = Heard(), hb = Heard()
     ha.listen(a)
     hb.listen(b)
-    a.notify(WatchStart(.ports, wt.id))
-    b.notify(WatchStart(.ports, wt.id))
+    a.notify(WatchStart(.ports, "one"))
+    b.notify(WatchStart(.ports, "one"))
     #expect(try await waitFor(10) { !ha.events(PortsEvent.self).isEmpty && !hb.events(PortsEvent.self).isEmpty })
     #expect(w.d.watches.count == 1)
-    a.notify(WatchStop(.ports, wt.id))
+    a.notify(WatchStop(.ports, "one"))
     _ = try await b.call(Ping())   // after b's own connection was taken; a's stop is on its way
     #expect(try await waitFor(5) { w.d.watches.count == 1 })
     b.close()
     #expect(try await waitFor(5) { w.d.watches.count == 0 })
-    let key = Watches.Key(topic: .ports, key: wt.id)
-    let reads = w.d.watches.reads.withLock { $0?[key] ?? 0 }
-    // A ports reader reads every 3 s while anyone watches: once one started after the stop has been read twice, the
-    // stopped one's next read was due.
-    let probe = Watches.Key(topic: .ports, key: "probe")
-    w.c.notify(WatchStart(.ports, probe.key))
-    #expect(try await waitFor(10) { w.d.watches.reads.withLock { $0?[probe] ?? 0 } >= 2 })
-    #expect(w.d.watches.reads.withLock { $0?[key] ?? 0 } == reads)
+    // It reads every 0.2 s while anyone watches: once one started after the stop has been read twice more, the stopped
+    // one's next read was due. The first read of the new one gives a read already on its way time to be counted.
+    func reads(_ key: String) -> Int { w.d.watches.reads.withLock { $0?[.init(topic: .ports, key: key)] ?? 0 } }
+    w.c.notify(WatchStart(.ports, "probe"))
+    #expect(try await waitFor(10) { reads("probe") >= 1 })
+    let before = reads("one")
+    #expect(try await waitFor(10) { reads("probe") >= 3 })
+    #expect(reads("one") == before)
 }
 
 /// Projects and workspaces come as records when they change, including a workspace the list itself added, and removals say
@@ -198,7 +201,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// A watch stopped and started again while its first read was still out: that read, finishing last, says nothing. It
 /// used to be taken for the new watch's and pushed after the newer value, leaving the app with the old one.
 @Test func aReadFromBeforeAStopIsNotPushedAfterTheNewerOne() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
     let heard = Heard()
     heard.listen(w.c)
@@ -336,11 +339,10 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// An agent's Bash commands, as its hooks tell them: in its list, pushed to whoever watches it; the one running on its
 /// row; one whose end never came, stopped when its turn ends.
 @Test func anAgentsCommandsAreListedAndTheRunningOneIsOnItsRow() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
     let heard = Heard()
     heard.listen(w.c)
     w.c.notify(WatchStart(.commands, s.id))
@@ -371,11 +373,10 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// The file an agent's tools changed, as its PostToolUse names it: pushed to whoever follows its edits, the same file
 /// again too (its count moves).
 @Test func anAgentsEditsArePushedToWhoeverFollowsThem() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
     let heard = Heard()
     heard.listen(w.c)
     w.c.notify(WatchStart(.edits, s.id))
@@ -416,11 +417,10 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 
 /// Whoever looks at a subagent hears of its next step; a transcript says nothing of itself, so the topic reads it.
 @Test func aSubagentsStepsArePushedToWhoWatches() async throws {
-    let w = try await world()
+    let w = try daemon()
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
     let dir = tmp().appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let folder = dir.appendingPathComponent("0F/subagents")

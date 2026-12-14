@@ -102,7 +102,7 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
         }
     }
     func named(_ hits: [(path: String, code: String, at: Range<String.Index>)]) -> [String] {
-        hits.map { "\($0.path):\($0.code[..<$0.at.lowerBound].filter { $0 == "\n" }.count + 1)" }
+        hits.map { "\($0.path):\(line(of: $0.at.lowerBound, in: $0.code))" }
     }
     let unsafe = try found(#"nonisolated\(unsafe\)"#, in: files)
     let statics = try found(#"\bstatic var \w+(?:\s*:\s*[^={\n]+)?\s*="#, in: files)
