@@ -35,6 +35,31 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
     #expect(list.current(logins[0]) == nil && list.next(to: logins[0], by: 1) == nil)
 }
 
+/// What the sheet says before anything is saved: the new ones, those Kelp has already, the tags, what stays behind.
+@Test func anImportSaysWhatWillComeAndWhatStaysInTheFile() async throws {
+    let folder = URL(fileURLWithPath: TestIsolation.root)
+    let store = UUID(), vault = BrowserPasswords(store: store)
+    let file = folder.appendingPathComponent("import-\(UUID().uuidString).csv")
+    try """
+    folder,type,name,notes,login_uri,login_username,login_password,login_totp
+    Shops,login,a,,https://shop.example,ada,p1,
+    Shops,login,b,a note,https://pay.example,ada,p2,JBSW
+    Private,login,c,,https://bank.example,ada,p3,
+    Home,login,d,,http://router.example,admin,p4,
+    ,login,e,,https://mail.example,ada,theirs,
+    """.write(to: file, atomically: true, encoding: .utf8)
+    try await vault.save("mine", for: #require(Login(site: "mail.example", username: "ada")))
+    let found = try await PasswordImport.read(file, for: store)
+    #expect(found.new.map(\.password) == ["p1", "p2", "p3"] && found.differing == 1)
+    #expect(found.tags == ["Shops"] && found.file.hasFolders)
+    #expect(found.staying?.components(separatedBy: ", ").count == 3)   // http, the code, the note
+    #expect(try await vault.entries().count == 1)   // reading saved nothing
+    try "name,url,username,password\na,https://a.example,ada,p\n".write(to: file, atomically: true, encoding: .utf8)
+    let plain = try await PasswordImport.read(file, for: store)
+    #expect(plain.staying == nil && plain.tags.isEmpty && !plain.file.hasFolders)
+    try await vault.removeAll()
+}
+
 @MainActor @Test func aPasswordIsRevealedOnlyToTheMacsOwner() async throws {
     _ = TestIsolation.root
     let store = UUID(), login = try #require(Login(site: "example.test", username: "ada")), book = PasswordBook()
