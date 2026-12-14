@@ -133,15 +133,16 @@ extension SessionHook: Handled {
 }
 
 extension SessionHook {
-    /// Puts on the agent's row the page its own thread's tool starts on (`page`), for its face on that page. Only a
-    /// hook newer than what the session said since gets here (`newest`), so a late one puts back no page.
+    /// Puts on the agent's row the page its own thread's tool starts on (`page`), for its face on that page, and keeps
+    /// it, or a subagent's, among the pages the chat has used (`Session.pages`). Only a hook newer than what the
+    /// session said since gets here (`newest`), so a late one puts back no page.
     fileprivate func notePage(_ ls: LiveSession, _ sessions: Sessions) {
-        guard let page, agentId == nil else { return }
+        guard let page else { return }
         let roots = [ls.snapshot.cwd] + [ls.snapshot.workDir].compactMap { $0 }
-        guard let target = Artifacts.target(of: page, roots: roots),
-            ls.works(on: SessionPage(target: target, doing: page.doing, at: Date())) != nil
-        else { return }
-        sessions.publish(ls)
+        guard let target = Artifacts.target(of: page, roots: roots) else { return }
+        let first = ls.change { $0.use(page: target) }
+        let moved = agentId == nil && ls.works(on: SessionPage(target: target, doing: page.doing, at: Date())) != nil
+        if first || moved { sessions.publish(ls) }
     }
 
     /// A new prompt starts a new turn, which hasn't touched a page yet. (A turn's end keeps it: a held Stop goes on

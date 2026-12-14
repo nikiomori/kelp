@@ -73,12 +73,12 @@ extension OneAtATime {
         defer { Motion.pinned = nil }
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [chat("a", .working)]) { vc, o in
             let name = try cell(vc, o, 1)
-            #expect(name.shimmering && name.writing.superlayer == nil)
+            #expect(name.shimmering && name.pen.layer.superlayer == nil)
             vc.app.sessions[0].status = status
             vc.app.sessions[0].unread = unread
             name.update()
             #expect(!name.shimmering)
-            #expect((name.writing.superlayer != nil) == writes)
+            #expect((name.pen.layer.superlayer != nil) == writes)
             #expect((name.title.layer?.mask != nil) == writes)   // the new words show behind the pen
         }
     }

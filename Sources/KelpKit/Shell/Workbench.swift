@@ -99,6 +99,12 @@ package final class Workbench {
     /// The session last looked at in the workspace on screen, or else its newest chat. "Send to agent" and the diff's
     /// review go to it. It stays while a file or a page has the focus.
     package var lastSession: String?
+    /// The agent chat looked at last in the workspace on screen (the focused tab, when that is one), else the
+    /// workspace's newest that hasn't exited. Skills & MCP, the Map and the Artifacts panel follow it.
+    package var agentInFront: Session? {
+        if let last = lastSession.flatMap(app.session), last.worktreeId == workspaceId, last.isAgent { return last }
+        return app.sessions.last { $0.worktreeId == workspaceId && $0.isChat && $0.isAgent && $0.status != .exited }
+    }
     /// The agent the user last prompted, in any workspace: its turn began while its tab had the focus, or Send to
     /// Agent typed into it. ⇧⌘U goes back to it when no agent needs you.
     var lastPrompted: String?

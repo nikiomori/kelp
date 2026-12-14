@@ -8,8 +8,9 @@ import WorkbenchKit
 /// while the panel shows). Pages are grouped by their last change under Today / Yesterday / Previous 7 Days / Earlier.
 /// Each page gets one line with its kind, and a second line only when there's news (the agent is writing it, or a
 /// review waits for answers). A page not opened yet is in bold, and pages with the same title share one row. When the
-/// pointer rests on a row, a card shows the page. A file opens in a tab. A page on an agent's own service opens in the
-/// user's browser, because that browser is signed in to the service and Kelp's tabs aren't.
+/// pointer rests on a row, a card shows the page. The pages the chat in front uses are in full ink, the others grey
+/// (`ArtifactsPanel+Chat`). A file opens in a tab. A page on an agent's own service opens in the user's browser,
+/// because that browser is signed in to the service and Kelp's tabs aren't.
 @MainActor
 final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate,
     NSSearchFieldDelegate
@@ -35,6 +36,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
     private func readAgain() { if let wid = app.workbench.workspaceId { app.watchAgain(.artifacts, wid) } }
     private(set) var rows: [Row] = []
     private var count = 0
+    private(set) var items: [ArtifactItem] = []   // the pages listed, without the filter
     private lazy var watched = Watched(.artifacts, in: app)
     private lazy var card = ArtifactCard(app: app)
     private var shown = false
@@ -103,6 +105,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         } changed: { [weak self] _ in
             self?.markOpen()
         }
+        followChat()
     }
     override func viewDidAppear() {
         super.viewDidAppear()
@@ -152,6 +155,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         let list = (failed == nil ? latest : kept)?.items
         let items = list ?? []
         seedSeen(items)
+        self.items = items
         count = items.count
         let find = search.stringValue.trimmingCharacters(in: .whitespaces)
         let project = app.projectName(app.worktree(app.workbench.workspaceId)?.repoId)
@@ -178,7 +182,7 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         markOpen()
     }
     /// The workspace whose pages the rows list.
-    private var listed: String?
+    private(set) var listed: String?
     private func rowKey(_ row: Int) -> String? {
         guard rows.indices.contains(row) else { return nil }
         return switch rows[row] {
@@ -288,7 +292,10 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
         let cells = ArtifactCells(panel: self)
         switch rows[row] {
         case .heading(let text): return SectionHeading(text)
-        case .item(let item, let earlier): return cells.item(item, earlier: earlier.count)
+        case .item(let item, let earlier):
+            let cell = cells.item(item, earlier: earlier.count)
+            cell.show(look(row), SidebarInk.of(app), written: false)
+            return cell
         }
     }
 

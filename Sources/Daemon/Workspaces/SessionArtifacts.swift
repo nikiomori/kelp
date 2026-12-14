@@ -23,6 +23,17 @@ extension Sessions {
         }
     }
 
+    /// The pages `session` used, with those it made: a chat that goes on under a new id keeps both, because the pages
+    /// it made name the old one.
+    func pagesUsed(by session: Session) throws -> [String]? {
+        var kept = session
+        let root = try store.worktree(session.worktreeId ?? "")?.path ?? session.cwd
+        for (slug, record) in Artifacts.list(root: root) where record.session == session.id {
+            kept.use(page: Artifacts.target(slug, record, root: root))
+        }
+        return kept.pages
+    }
+
     /// Remote sessions have no local `kelp` hook. The panel picks up their published pages from the conversation
     /// over the host's existing connection, one read at a time.
     func pickUpHostArtifacts(of session: Session, in root: String) throws {
