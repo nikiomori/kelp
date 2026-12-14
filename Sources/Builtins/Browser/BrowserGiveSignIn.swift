@@ -31,6 +31,9 @@ extension BrowserTab {
         return await signInShown() == .filled
     }
 
+    /// How long between two looks at whether the sign-in is over. Tests set it.
+    static var signInPause = Duration.milliseconds(300)
+
     /// Keeps the page from the chat until the sign-in on it is over. Nothing of the agent's is in the page meanwhile,
     /// so Kelp goes on filling in passwords there.
     func waitForSignIn() {
@@ -47,7 +50,7 @@ extension BrowserTab {
                 if without == 3 { break }
                 if !says { self?.showAgentBar() }
                 says = true
-                try await Task.sleep(for: .milliseconds(300))   // ends here when the page is taken back
+                try await Task.sleep(for: Self.signInPause)   // ends here when the page is taken back
             }
             if !Task.isCancelled { self?.signedIn() }
         }

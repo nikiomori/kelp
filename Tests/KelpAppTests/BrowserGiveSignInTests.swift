@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import Network
 import TestSupport
 import Testing
 import WebKit
@@ -151,6 +152,52 @@ extension OneAtATime {
         #expect(try await rig.run(.snapshot).string?.contains("Hi, ada") == true)
     }
 
+    /// A page that shows neither form for a moment, as with a spinner between them, isn't signed in yet.
+    @Test(.timeLimit(minutes: 1)) func aSpinnerIsNotTheEndOfTheSignIn() async throws {
+        let rig = GiveRig(), pause = BrowserTab.signInPause
+        BrowserTab.signInPause = .seconds(1)
+        defer {
+            rig.done()
+            BrowserTab.signInPause = pause
+        }
+        let tab = try await rig.filled()
+        tab.hand(to: "c1")
+        try #require(try await waitFor { tab.agentLabel.stringValue == waiting })
+        let spin = "signin.remove(); await new Promise(r => setTimeout(r, 1100)); document.body.append(signin)"
+        _ = try await tab.web.callAsyncJavaScript(spin, contentWorld: .page)   // one look or two fall in it
+        #expect(tab.giving.signingIn && tab.drive == nil)
+    }
+
+    /// Nor is a page that still loads: its form may yet come.
+    @Test(.timeLimit(minutes: 1)) func aPageThatLoadsIsNotTheEndOfTheSignIn() async throws {
+        let rig = GiveRig(), silent = try NWListener(using: .tcp, on: .any), pause = BrowserTab.signInPause
+        BrowserTab.signInPause = .milliseconds(10)
+        var held: [NWConnection] = []
+        silent.newConnectionHandler = { connection in   // taken, and never answered
+            connection.start(queue: .main)
+            MainActor.assumeIsolated { held.append(connection) }   // the listener's queue is the main one
+        }
+        silent.start(queue: .main)
+        defer {
+            rig.done()
+            silent.cancel()
+            BrowserTab.signInPause = pause
+        }
+        try #require(try await waitFor { silent.port.map { $0.rawValue != 0 } == true })
+        let tab = try await rig.filled(), port = try #require(silent.port).rawValue
+        let html = "<p id=came>News</p><img src='https://localhost:\(port)/a.png'>"
+        tab.web.loadHTMLString(html, baseURL: URL(string: "https://shop.example/news"))
+        let came = "return !!document.getElementById('came')"
+        try #require(
+            try await waitFor { try await tab.web.callAsyncJavaScript(came, contentWorld: .page) as? Bool == true })
+        tab.hand(to: "c1")
+        for _ in 0..<30 { _ = try await tab.web.callAsyncJavaScript(came, contentWorld: .page) }
+        #expect(tab.web.isLoading && tab.giving.signingIn && tab.drive == nil)
+        held.forEach { $0.cancel() }
+        silent.cancel()
+        #expect(try await waitFor { tab.drive?.driver == "c1" })
+    }
+
     /// What the agent asks meanwhile waits too. Then it looks, and what would act says that nothing was done.
     @Test(.timeLimit(minutes: 1)) func commandsWaitForTheSignIn() async throws {
         let rig = GiveRig()
@@ -184,7 +231,10 @@ extension OneAtATime {
             #expect(answer["page"]?.string?.contains("signing in") == true && !"\(answer)".contains(adas))
         } else {
             _ = try await tab.web.callAsyncJavaScript("menu.click()", contentWorld: .page)
-            await #expect(throws: RPCError.self) { try await rig.run(.snapshot) }
+            let count = "menu.addEventListener('click', () => document.title = 'clicked')"
+            _ = try await tab.web.callAsyncJavaScript(count, contentWorld: .page)
+            await #expect(throws: RPCError.self) { try await rig.run(.click, ["ref": "#menu"]) }
+            #expect(try await tab.web.evaluateJavaScript("document.title") as? String != "clicked")   // not even done
         }
         #expect(tab.giving.signingIn && tab.drive == nil)
         #expect(try await waitFor { tab.agentLabel.stringValue == waiting })
@@ -231,7 +281,8 @@ extension OneAtATime {
         arguments: [
             "<p>Cart</p>",
             "<form><input type=password><input type=password><input type=password><button>Save</button></form>",
-            "<h1>Change your password</h1><form><input type=password autocomplete=new-password><button>Save</button></form>"
+            "<form><input type=password autocomplete=new-password><button>Save</button></form>",
+            "<h1>Change your password</h1><form><input type=password><button>Save</button></form>"
         ])
     func aSignInThatIsOverHoldsNothingUp(html: String) async throws {
         let rig = GiveRig()
