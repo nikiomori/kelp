@@ -49,6 +49,8 @@ extension NSColor {
     public static let textGreen = dynamic(light: NSColor(hex: 0x1C7332), dark: .systemGreen)
     public static let textRed = dynamic(light: NSColor(hex: 0xCC0014), dark: NSColor(hex: 0xFF6961))
     public static let textPurple = dynamic(light: NSColor(hex: 0x9C27B0), dark: NSColor(hex: 0xE07BFF))
+    /// The tag of passwords agents don't know about (Private).
+    public static let textPink = dynamic(light: NSColor(hex: 0xB0245A), dark: NSColor(hex: 0xFF9DB8))
     /// What came and isn't with you yet, as Mail's unread dot: a commit a pull would bring. Quiet, where orange calls
     /// for you. Lighter than systemBlue in dark appearances, darker in light ones, for text.
     public static let textBlue = dynamic(light: NSColor(hex: 0x0A5FD0), dark: NSColor(hex: 0x409CFF))

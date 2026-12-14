@@ -266,9 +266,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // it was.
     // +3: a page given to a chat: where its tab is (`Workbench.place(of:)`), the agent's logo in grey until a chat has
     // it (`AgentCatalog.greyIcon`), and which chats were let into the tab before (`UIState.all(prefix:)`).
+    // +2: a site's letter on its hue (`IconTile.site`), and content an agent's picture of the window leaves out
+    // (`View.keptFromAgents`): saved passwords.
     // +12: a server's page shows its files as the Files panel and a file's tab do: the tree's keys and row (`FilesOutline`,
     // `FileRowCell`), and a file shown inside another built-in's page (`FileView`, `fileView`).
-    #expect(declared == 490, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 492, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -572,6 +574,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/BrowserRecording.swift": (
             1, "a recording's frames, ten a second: WebKit says when it drew none"
         ),
+        "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/BrowserReadings.swift": (
             1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
         ),

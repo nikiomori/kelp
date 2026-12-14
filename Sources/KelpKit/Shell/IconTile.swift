@@ -84,6 +84,11 @@ package enum IconTile {
         return img
     }
 
+    /// A web site: its first letter in white on the hue its name always gets.
+    package static func site(_ host: String, size: CGFloat) -> NSImage {
+        letter(host, color: hue(host).ink(false), size: size)
+    }
+
     /// A person (a commit's author): their initial in the label's colour on a circle of the tile's hue for the name,
     /// because white letters on a bright colour were about 2:1.
     package static func person(_ name: String, size: CGFloat) -> NSImage {

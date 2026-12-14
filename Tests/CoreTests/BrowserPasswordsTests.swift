@@ -1,7 +1,9 @@
-import Core
 import Foundation
+import Security
 import TestSupport
 import Testing
+
+@testable import Core
 
 @Test func browserPasswordsMatchOnlyTheExactHTTPSOrigin() throws {
     typealias Login = BrowserPasswords.Login
@@ -54,4 +56,120 @@ import Testing
         throw error
     }
     try await other.removeAll()
+}
+
+private typealias Login = BrowserPasswords.Login
+private typealias Tag = BrowserPasswords.Tag
+
+/// The attributes of every Keychain item of `store`'s service, as any program of the user's can list them.
+private func listed(_ store: UUID) -> [[String: Any]] {
+    var query = Keychain.query(service: service(store))
+    query[kSecReturnAttributes as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitAll
+    var found: CFTypeRef?
+    _ = SecItemCopyMatching(query as CFDictionary, &found)
+    return found as? [[String: Any]] ?? []
+}
+private func service(_ store: UUID) -> String {
+    "\(Keychain.service).browser-passwords.\(Paths.root.standardizedFileURL.path).\(store.uuidString)"
+}
+
+/// Runs `body` on a store of its own, and leaves nothing of it in the Keychain.
+private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) async throws {
+    _ = TestIsolation.root
+    let id = UUID(), vault = BrowserPasswords(store: id)
+    do { try await body(id, vault) } catch {
+        try await vault.removeAll()
+        throw error
+    }
+    try await vault.removeAll()
+    #expect(listed(id).isEmpty)
+}
+
+@Test func browserPasswordsShowNoSiteOrUsernameInTheKeychain() async throws {
+    try await withStore { id, vault in
+        let login = try #require(Login(site: "hidden-site.example.test", username: "hidden-name"))
+        try await vault.save("secret", for: login)
+        let items = listed(id)
+        #expect(items.count == 1)
+        let open = items.flatMap(\.values).map { value in
+            (value as? Data).map { String(decoding: $0, as: UTF8.self) } ?? "\(value)"
+        }.joined(separator: " ")
+        for word in ["hidden-site", "hidden-name", "secret"] { #expect(!open.contains(word)) }
+    }
+}
+
+/// What an earlier Kelp saved, an item each with its site and username in the open, moves in as Private: agents
+/// couldn't use any of it before.
+@Test func browserPasswordsSavedEarlierMoveInAsPrivate() async throws {
+    try await withStore { id, vault in
+        let ada = try #require(Login(site: "example.test", username: "ada"))
+        let ben = try #require(Login(site: "example.test", username: "ben"))
+        func saveOld(_ password: String, _ login: Login) throws {
+            try Keychain.write(
+                password, matching: Keychain.query(service: service(id), account: login.origin + "\n" + login.username),
+                accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, label: login.origin)
+        }
+        try saveOld("one", ada)
+        try saveOld("two", ben)
+        let moved = try await vault.entries()
+        #expect(moved.map(\.login) == [ada, ben])
+        #expect(moved.allSatisfy { $0.tags == [Tag.hidden] && $0.rule == .hidden && $0.made != nil })
+        #expect(try await vault.password(for: ada) == "one")
+        #expect(try await vault.password(for: ben) == "two")
+        #expect(listed(id).count == 1)
+        // An older Kelp run again in between saves its own way: the later password holds.
+        try saveOld("three", ada)
+        #expect(try await vault.password(for: ada) == "three")
+        #expect(try await vault.entries().count == 2)
+        #expect(listed(id).count == 1)
+    }
+}
+
+@Test(
+    arguments: [
+        ([], .ask, nil), ([Tag.work], .ask, Tag.work), ([Tag.test], .use, Tag.test),
+        ([Tag.test, Tag.work], .ask, Tag.work), ([Tag.work, Tag.hidden, Tag.test], .hidden, Tag.hidden),
+        ([Tag.test, "gone"], .hidden, "gone")
+    ] as [([String], BrowserPasswords.Rule, String?)])
+func theStricterTagRules(_ tags: [String], _ rule: BrowserPasswords.Rule, _ from: String?) async throws {
+    try await withStore { _, vault in
+        let login = try #require(Login(site: "example.test", username: "ada"))
+        try await vault.save("secret", for: login)
+        try await vault.setTags(tags, for: login)
+        let entry = try #require(try await vault.entries().first)
+        #expect(entry.rule == rule && entry.ruledBy == from)
+    }
+}
+
+@Test func passwordTagsKeepTheirRules() async throws {
+    try await withStore { _, vault in
+        let login = try #require(Login(site: "example.test", username: "ada"))
+        try await vault.save("old", for: login)
+        try await vault.set(.hidden, for: "Family")
+        try await vault.setTags(["Family"], for: login)
+        try await vault.save("new", for: login)   // another password, the same tags
+        #expect(try await vault.entries().first?.rule == .hidden)
+        try await vault.removeTag("Family")   // worn, so it stays
+        #expect(try await vault.rules().tags.map(\.name) == Tag.first.map(\.name) + ["Family"])
+        try await vault.setTags([], for: login)
+        try await vault.removeTag("Family")
+        #expect(try await vault.rules().tags == Tag.first)
+        try await vault.set(.use, for: nil)
+        #expect(try await vault.entries().first?.rule == .use)
+    }
+}
+
+/// Every change reads the one item and writes it back, so two at once must not lose either.
+@Test func browserPasswordsSavedAtOnceAreAllKept() async throws {
+    try await withStore { id, vault in
+        let logins = try (0..<12).map { try #require(Login(site: "example.test", username: "user\($0)")) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for login in logins {
+                group.addTask { try await BrowserPasswords(store: id).save(login.username, for: login) }
+            }
+            try await group.waitForAll()
+        }
+        #expect(Set(try await vault.logins()) == Set(logins))
+    }
 }
