@@ -15,44 +15,31 @@ env:
   # A restored .build counts as built: Swift Build compares a file's size and time, not the inode a fresh disk changes.
   IgnoreFileSystemDeviceInodeChanges: 1
 jobs:
-  test:
+  app:
     name: ${{ matrix.name }}
     timeout-minutes: 30
     strategy:
-      fail-fast: false
       matrix:
         include:
-          # The app's tests run one at a time (they share one main thread, and side by side their waits ran out on a busy
-          # one), split by name over two runners as DaemonTests are: a… took 124-200 s, the rest 147-205 s. The first also
-          # runs the UI smoke, the second every other bundle and saves the cache, side by side (none shares the app's main
-          # thread). Every test run goes through scripts/whole-run.sh, which fails one that ended before its summary, and
-          # scripts/within.pl, which stops one that hung (CoreTests once sat 25 min, until the job's limit) and prints where
-          # its test process stood: limits about three times the slowest run seen.
-          # save: the one job of each cache kind that saves it, the one that ends first: a second save of a key is refused
-          # after it has packed the whole .build, 30-50 s. The first ended last in 21 of 26 runs (the smoke's minute): with
-          # the save moved here, 12 of 16 runs that saved would have ended 27 s sooner on average, 4 up to 39 s later.
-          - name: App tests (a…) and UI smoke
-            cache: tests
-            # Built once (`swift test --skip-build` then only runs): each build copies the Swift libraries into every test
-            # bundle and signs them, nothing compiled or not, 40 s for a second one.
-            # --disable-xctest: every test is Swift Testing's, and an XCTest pass still loads each bundle to find none.
-            build: &tests-build swift build --manifest-cache local --build-tests
-            test: >-
-              scripts/whole-run.sh perl scripts/within.pl 720 swift test --manifest-cache local --skip-build --disable-xctest
-              --no-parallel --filter 'KelpAppTests\.(\w+/)?a'
-            smoke: true
-          - name: App tests (the rest) and other tests
-            cache: tests
-            save: true
-            build: *tests-build
-            # The other bundles run even when an app test failed, and the step fails if either did.
+          # Each macOS job builds only the targets it names in `targets` (KELP_BUILD, Package.swift) and keeps a cache of
+          # its own kind. With everything built in each, a third of a job's build was for tests it didn't run.
+          # `swift build` makes everything at once: one call for each product is 5-10 s more for each.
+          - name: App tests and UI smoke
+            cache: app
+            targets: KelpAppTests ArchitectureTests KelpApp kelp kelpd
+            # The driver compiles a module 25 files at a time, a process each, and every process expands all the module's
+            # test macros again: KelpAppTests took 10 of them and 135 s on three cores, 85 s in three.
+            build: &build swift build --manifest-cache local --build-tests -Xswiftc -driver-batch-size-limit -Xswiftc 1000
+            # KelpAppTests run one at a time in a process (they share its main thread), in four processes at once, split by
+            # name into parts that take about as long: mostly they wait, and one process used half a core. The last takes
+            # every name the others don't. LIMIT is about three times the slowest run seen.
             test: |
-              scripts/whole-run.sh perl scripts/within.pl 720 swift test --manifest-cache local --skip-build --disable-xctest \
-                --no-parallel --filter KelpAppTests --skip 'KelpAppTests\.(\w+/)?a' || app=$?
-              # DaemonTests: the tsan job
-              scripts/whole-run.sh perl scripts/within.pl 400 swift test --manifest-cache local --skip-build --disable-xctest \
-                --skip 'KelpAppTests|DaemonTests'
-              exit ${app:-0}
+              LIMIT=720 scripts/test-bundles.sh ArchitectureTests \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?a[A-M]' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(a[N-Q]|[b-e])' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?a[^A-Q]' \
+                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?[a-e]'
+            smoke: true
     runs-on: xcode-27
     permissions: { contents: read }
     steps: &steps
@@ -60,20 +47,22 @@ jobs:
       - run: sudo xcode-select -s /Applications/Xcode_$XCODE.app
       # SwiftPM keys its manifest cache by the whole environment, and a runner's differs in every step (GITHUB_SHA, the
       # step's own files): every `swift` compiled each package's manifest again, 12 s on three cores. This one is the same,
-      # so a variable a build or a test run needs is named here: nothing else of the workflow's reaches them. KELP_TEST_SLOW:
-      # the tests' waits and limits twice as long on a 3-core runner (the Thread Sanitizer job's run says 4 itself).
+      # so a variable a build needs is named here: nothing else of the workflow's reaches it.
       - name: swift with the same environment every time
+        env: { TARGETS: "${{ matrix.targets }}" }
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
           cat > "$RUNNER_TEMP/bin/swift" <<EOF
           #!/bin/sh
           exec env -i HOME="$HOME" USER="$USER" SHELL="$SHELL" TMPDIR="$TMPDIR" PATH="$PATH" CI=true \\
             IgnoreFileSystemDeviceInodeChanges=$IgnoreFileSystemDeviceInodeChanges \\
-            SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH KELP_TEST_SLOW=2 \\
+            SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH KELP_BUILD="$TARGETS" \\
             /usr/bin/swift "\$@"
           EOF
           chmod +x "$RUNNER_TEMP/bin/swift"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          # A fresh runner reads the toolchain off a cold disk, about 10 s: done while the caches download.
+          (echo 'import AppKit; import Testing' | /usr/bin/xcrun swiftc -typecheck - ; /usr/bin/swift build --version) > /dev/null 2>&1 &
       # libghostty takes ~12 min to build: once per build-ghostty.sh (it pins GHOSTTY_COMMIT).
       - id: ghostty
         uses: actions/cache/restore@v6
@@ -103,9 +92,10 @@ jobs:
           start=$SECONDS
           ${{ matrix.build }}
           echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
+      # KELP_TEST_SLOW: the tests' waits and limits that many times as long as on a Mac of one's own.
       - name: Test
         run: ${{ matrix.test }}
-        env: { PICK: "${{ matrix.pick }}" }
+        env: { KELP_TEST_SLOW: "${{ matrix.slow || 2 }}", PICK: "${{ matrix.pick }}", TARGETS: "${{ matrix.targets }}" }
       # The app itself, on a few scenes (start page, Settings, a file, a terminal that ran a command), as pictures.
       - name: UI smoke
         if: matrix.smoke
@@ -119,7 +109,7 @@ jobs:
       # repositories is 3.5 GB of clones nothing reads again.
       - id: save
         if: >-
-          always() && matrix.save && steps.build.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
+          always() && !matrix.saveless && steps.build.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
           && (github.event_name == 'push' || fromJSON(steps.build.outputs.seconds) > 60)
         run: rm -rf .build/repositories
       - if: always() && steps.save.outcome == 'success'
@@ -137,7 +127,6 @@ jobs:
       matrix:
         include:
           - cache: release
-            save: true
             # What `make release` compiles: code a debug build leaves out (#if DEBUG) or puts in only there is checked too.
             # No dSYMs, as bundle.sh: dsymutil warns of every CodeEditLanguages object (its debug map is its maker's Mac).
             # Not optimized: what this checks is that the code compiles. Still whole-module, as -c release builds: with
@@ -150,24 +139,54 @@ jobs:
     runs-on: xcode-27
     permissions: { contents: read }
     steps: *steps
-  # A pull request that changes only what DaemonTests never build or read (the app's modules, other test bundles, the
-  # app bundle's resources) leaves them out: 44 of 71 merged ones, two of the five macOS runners free for other runs.
-  # Anything else, or a list that can't be read, runs them; a push always does (main's cache too).
-  daemon:
+  # What a pull request's files can't change isn't built for it, and leaves its macOS runner (of five) to other runs. Of
+  # the last 90 merged ones, 56 couldn't change what DaemonTests build or read, 49 what the packages' own tests do, 45
+  # neither. Any other file, or a list that can't be read, runs them; a push always does (main's caches too).
+  changes:
     runs-on: ubuntu-latest
-    outputs: { run: "${{ steps.files.outputs.run }}" }
+    outputs: { daemon: "${{ steps.files.outputs.daemon }}", packages: "${{ steps.files.outputs.packages }}" }
     steps:
       - id: files
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}" }
         run: |
-          run=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[].filename') \
-            && [ -n "$files" ] && ! awk '/^Tests\/(DaemonTests|TestSupport)/ || !/^(Sources\/(KelpKit|KelpApp|Builtins|DesignKit|EditorKit|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest)\/|Tests\/|Resources\/|docs\/|[^\/]+\.md$|scripts\/ui-smoke\.sh$)/ { found = 1 } END { exit !found }' <<< "$files"
-          then run=false; fi
-          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+          files=
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[].filename') || files=
+          fi
+          # needs NAME TESTS OTHERS: false when every file is one that NAME's tests neither build nor read: none of their
+          # own (TESTS), all under OTHERS or what no Swift test reads.
+          needs() {
+            run=true
+            if [ -n "$files" ] && ! grep -qE "^Tests/($2|TestSupport)" <<< "$files" \
+              && ! grep -qvE "^(Sources/($3)/|Tests/|Resources/|docs/|[^/]+\.md$|scripts/ui-smoke\.sh$)" <<< "$files"
+            then run=false; fi
+            echo "$1=$run" | tee -a "$GITHUB_OUTPUT"
+          }
+          app='KelpKit|KelpApp|Builtins|DesignKit|EditorKit'
+          packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|Markdown|TerminalKit|WorkbenchKit'
+          needs daemon DaemonTests "$app|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest"
+          needs packages "($packages)Tests" "$app|Daemon|kelpd|KelpResume"
+  packages:
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    name: ${{ matrix.name }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - name: Package tests
+            cache: packages
+            targets: >-
+              AgentDataTests AgentsTests CoreTests GitKitTests IntegrationsTests KelpCLITests KelpGuestTests KelpVMTests
+              LSPKitTests MarkdownTests TerminalKitTests WorkbenchKitTests
+            build: *build
+            test: LIMIT=400 scripts/test-bundles.sh $TARGETS
+    runs-on: xcode-27
+    permissions: { contents: read }
+    steps: *steps
   tsan:
-    needs: daemon
-    if: needs.daemon.outputs.run == 'true'
+    needs: changes
+    if: needs.changes.outputs.daemon == 'true'
     name: ${{ matrix.name }}
     timeout-minutes: 30
     strategy:
@@ -178,27 +197,21 @@ jobs:
           # and the others, about half each.
           - name: Daemon under Thread Sanitizer (a…)
             cache: tsan
+            saveless: true   # the other saves their cache: a second save of a key is refused after packing the whole .build
             pick: filter
-            # Only what DaemonTests needs, sanitized: kelp, kelpd and kelp-resume too (the PTY tests run them), not the app.
+            slow: 4
+            targets: &tsan-targets DaemonTests kelp kelpd KelpResume   # the PTY tests run the three programs
             # tmux (Kelp's tmux terminals, a pane's caller: those tests skip without it) installs while the build runs.
             build: &tsan-build |
               (command -v tmux || brew install tmux) & tmux=$!
-              for p in DaemonTests kelp kelpd kelp-resume; do swift build --manifest-cache local --sanitize=thread --product $p; done
+              swift build --manifest-cache local --build-tests --sanitize=thread -Xswiftc -driver-batch-size-limit -Xswiftc 1000
               wait $tmux
-            # `swift test --skip-build` wants every test bundle built, so its helper runs this one as swift test would.
-            # Limit: the helper is SwiftPM's own, not an interface; if it moves, use `swift test --sanitize=thread`.
-            test: &tsan-test |
-              X=$(xcode-select -p); T=$X/Toolchains/XcodeDefault.xctoolchain/usr; P=$X/Platforms/MacOSX.platform/Developer
-              B=.build/debug/DaemonTests.xctest/Contents/MacOS/DaemonTests
-              scripts/whole-run.sh perl scripts/within.pl 720 \
-                env KELP_TEST_SLOW=4 DYLD_INSERT_LIBRARIES=$(ls $T/lib/clang/*/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib | head -1) \
-                DYLD_FRAMEWORK_PATH=$P/Library/Frameworks DYLD_LIBRARY_PATH=$P/usr/lib \
-                $T/libexec/swift/pm/swiftpm-testing-helper --test-bundle-path $B --build-system swiftbuild $B --testing-library swift-testing \
-                --$PICK 'DaemonTests\.(\w+/)?a'
+            test: &tsan-test SANITIZE=thread LIMIT=720 scripts/test-bundles.sh "DaemonTests --$PICK DaemonTests\.(\w+/)?a"
           - name: Daemon under Thread Sanitizer (the rest)
             cache: tsan
-            save: true
             pick: skip
+            slow: 4
+            targets: *tsan-targets
             build: *tsan-build
             test: *tsan-test
     runs-on: xcode-27
@@ -208,7 +221,7 @@ jobs:
   # restoring the older one (it started late, waiting for a runner) lost it midway and built from nothing. A fork's pull
   # request can't delete: its old caches go as the store fills.
   prune:
-    needs: [test, release, tsan]
+    needs: [app, packages, release, tsan]
     if: always()
     runs-on: ubuntu-latest
     permissions: { actions: write }

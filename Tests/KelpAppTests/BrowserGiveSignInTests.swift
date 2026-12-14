@@ -77,7 +77,7 @@ extension OneAtATime {
             site.stop()
             frames = []
         }
-        BrowserTab.handBackWait = 0.3
+        BrowserTab.handBackWait = 0   // each refused command would wait that long for the sign-in to end
         let tab = try await rig.page(""), content = tab.web.configuration.userContentController
         let world = WKContentWorld.world(name: "test"), ear = FrameEar()
         content.add(ear, contentWorld: world, name: "frames")
