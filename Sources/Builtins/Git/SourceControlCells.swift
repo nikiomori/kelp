@@ -176,11 +176,11 @@ final class FileCell: NSTableCellView, Hoverable {
     required init?(coder: NSCoder) { fatalError() }
 
     /// `shared` holds the branches of other folders of the project that change this file too
-    /// (`AppModel.sharedFiles`). `through` holds, under a commit, the lanes that run on past it and the graph's width.
+    /// (`AppModel.sharedFiles`). `through` holds, under a commit, the lines that run on past it and the graph's width.
     func show(
         _ fileChange: FileChange, icon image: NSImage, letter: (String, NSColor), indent: CGFloat,
         actions rowActions: [RowAction],
-        shared: [String] = [], commit: Int? = nil, through: (lanes: [Int], width: CGFloat)? = nil,
+        shared: [String] = [], commit: Int? = nil, through: (lines: [GraphLine], width: CGFloat)? = nil,
         inside repo: String? = nil
     ) {
         alphaValue = 1   // a discarded file's row was faded out (`fadeRows`)
@@ -215,7 +215,7 @@ final class FileCell: NSTableCellView, Hoverable {
         showLanes(through)
     }
 
-    private func showLanes(_ through: (lanes: [Int], width: CGFloat)?) {
+    private func showLanes(_ through: (lines: [GraphLine], width: CGFloat)?) {
         guard let through else {
             lanes?.isHidden = true
             return
@@ -227,7 +227,7 @@ final class FileCell: NSTableCellView, Hoverable {
             lanes = graph
         }
         graph.isHidden = false
-        graph.through = through.lanes
+        graph.through = through.lines
         graph.frame = NSRect(x: GraphView.leading, y: 0, width: through.width, height: max(bounds.height, 22))
         graph.needsDisplay = true
     }

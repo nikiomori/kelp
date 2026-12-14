@@ -2,45 +2,6 @@ import Core
 import Foundation
 
 extension Git {
-    /// Lanes for commits in topological order (children before parents). A commit takes the lane that was waiting for it
-    /// (or the first free one); its first parent continues there, other parents join their lane or open a new one.
-    public static func lanes(_ commits: [(hash: String, parents: [String])]) -> [(
-        lane: Int, top: [[Int]], bottom: [[Int]]
-    )] {
-        var lanes: [String?] = []
-        var out: [(lane: Int, top: [[Int]], bottom: [[Int]])] = []
-        for commit in commits {
-            let col = lanes.firstIndex(of: commit.hash) ?? lanes.firstIndex(of: nil) ?? lanes.count
-            var top: [[Int]] = [], through: [Int] = []
-            for (lane, hash) in lanes.enumerated() {
-                guard let hash else { continue }
-                if hash == commit.hash {
-                    top.append([lane, col])
-                } else {
-                    top.append([lane, lane])
-                    through.append(lane)
-                }
-            }
-            if col == lanes.count { lanes.append(nil) }
-            for lane in lanes.indices where lanes[lane] == commit.hash { lanes[lane] = nil }
-            var bottom = through.map { [$0, $0] }
-            for (index, parent) in commit.parents.enumerated() {
-                // A parent that is already waiting is joined, except that a first parent waiting further right moves to
-                // this lane. That way the trunk stays leftmost, and the right lane merges into it at the parent's row.
-                if let parentLane = lanes.firstIndex(of: parent), index > 0 || parentLane < col {
-                    bottom.append([col, parentLane])
-                    continue
-                }
-                let parentLane = index == 0 ? col : (lanes.firstIndex(of: nil) ?? lanes.count)
-                if parentLane == lanes.count { lanes.append(parent) } else { lanes[parentLane] = parent }
-                bottom.append([col, parentLane])
-            }
-            while lanes.last == .some(nil) { lanes.removeLast() }
-            out.append((col, top, bottom))
-        }
-        return out
-    }
-
     /// The first `limit` commits of every branch, tag and remote, newest first, with graph lanes.
     public static func graph(_ path: String, limit: Int, remotes: Remotes) throws -> (
         commits: [GraphCommit], more: Bool
@@ -64,13 +25,15 @@ extension Git {
         }
         let more = rows.count > limit
         rows = Array(rows.prefix(limit))
-        let layouts = lanes(rows.map { ($0.0, $0.1) })
+        let layouts = lanes(
+            rows.map { ($0.0, $0.1) }, trunk: trunk(rows.map { ($0.0, $0.1, $0.4) }), reach: graphReach)
         return (
             zip(rows, layouts).map { row, layout in
                 GraphCommit(
                     hash: row.0, parents: row.1, author: row.2, date: row.3, subject: row.5, refs: row.4,
-                    lane: layout.lane, top: layout.top,
-                    bottom: layout.bottom)
+                    lane: layout.lane, top: layout.top, bottom: layout.bottom, line: layout.line,
+                    topLines: layout.topLines, bottomLines: layout.bottomLines, cutOut: layout.cutOut,
+                    cutIn: layout.cutIn)
             }, more
         )
     }

@@ -35,7 +35,7 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         enum Look: Equatable {
             case file(FileChange, shared: [String], commit: Int?)
             case commit(GraphCommit, head: Bool, pushed: Bool?, place: CommitPlace, lands: Double?, arrives: Double?)
-            case commitFile(FileChange, lanes: [Int])
+            case commitFile(FileChange, lines: [GraphLine])
         }
         var kind: Kind
         var look: Look?

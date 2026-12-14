@@ -423,11 +423,11 @@ extension OneAtATime {
 /// A commit's branches and tags lead its line in the graph: the first (HEAD's branch first), then how many more, their
 /// names in that badge's tooltip.
 @MainActor @Test func aCommitsLineLeadsWithItsFirstBranchAndHowManyMore() {
-    let v = CommitCell.badges(["origin/feat", "tag: v1", "HEAD -> main"], remotes: ["origin/feat"], lane: 0)
+    let v = CommitCell.badges(["origin/feat", "tag: v1", "HEAD -> main"], remotes: ["origin/feat"], ink: 0)
     #expect(v.count == 2 && v[0].toolTip == "main" && v[1].toolTip == "origin/feat\nv1")
     #expect(
-        CommitCell.badges([], remotes: [], lane: 0).isEmpty
-            && CommitCell.badges(["tag: v1"], remotes: [], lane: 0).count == 1)
+        CommitCell.badges([], remotes: [], ink: 0).isEmpty
+            && CommitCell.badges(["tag: v1"], remotes: [], ink: 0).count == 1)
 }
 
 /// Styled words in a narrow row stay on one line, cut short: a deleted file's struck-through name and a section's line

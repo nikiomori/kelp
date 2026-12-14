@@ -1,4 +1,4 @@
-// The views of the commit history: a commit's row with its badges, and the lane graph beside it.
+// The views of the commit history: a commit's row with its badges. The graph beside it is GraphView.swift.
 import AppKit
 import Core
 import DesignKit
@@ -23,7 +23,7 @@ final class CommitCell: NSTableCellView, Hoverable {
     private let row = NSStackView()
     /// The commit's branches and tags, on a line of their own under its words, so the words keep the row's room.
     private let refsRow = NSStackView()
-    private var badges: [NSView] = [], refs: [String]?, refsLane = 0
+    private var badges: [NSView] = [], refs: [String]?, refsInk = 0
     private var graphWidth: NSLayoutConstraint?
     /// Counts the calls to `show`, so a landing or arrival timed for the commit shown before doesn't play on the next.
     private var shown = 0
@@ -142,7 +142,7 @@ final class CommitCell: NSTableCellView, Hoverable {
                 if self?.shown == ticket { self?.land() }
             }
         }
-        showBadges(commit.refs, remotes: remotes, lane: commit.lane)
+        showBadges(commit.refs, remotes: remotes, ink: commit.ink)
         // The card (CommitCard) shows all this to the pointer, and VoiceOver reads it here.
         let when = Date(timeIntervalSince1970: commit.date).formatted(date: .abbreviated, time: .shortened)
         setAccessibilityHelp(
@@ -167,12 +167,12 @@ final class CommitCell: NSTableCellView, Hoverable {
     }
 
     /// The branches and tags go on the second line, so the commit's own line is the same with or without them.
-    private func showBadges(_ refs: [String], remotes: Set<String>, lane: Int) {
-        if refs != self.refs || lane != refsLane {
+    private func showBadges(_ refs: [String], remotes: Set<String>, ink: Int) {
+        if refs != self.refs || ink != refsInk {
             self.refs = refs
-            refsLane = lane
+            refsInk = ink
             badges.forEach { $0.removeFromSuperview() }
-            badges = Self.badges(refs, remotes: remotes, lane: lane)
+            badges = Self.badges(refs, remotes: remotes, ink: ink)
             for badge in badges { refsRow.addArrangedSubview(badge) }
         }
         refsRow.isHidden = badges.isEmpty
@@ -234,16 +234,16 @@ final class CommitCell: NSTableCellView, Hoverable {
 
     /// The first branch or tag, then how many more (their names in its tooltip). In the commit's line they leave the
     /// words their room.
-    static func badges(_ refs: [String], remotes: Set<String>, lane: Int) -> [NSView] {
+    static func badges(_ refs: [String], remotes: Set<String>, ink: Int) -> [NSView] {
         let out = labels(refs, remotes: remotes)
         var views: [NSView] = out.prefix(1).map {
-            let badge = Badge($0, lane: lane)
+            let badge = Badge($0, ink: ink)
             // On its own line the name has the row's width; only a name longer than that ends in "…".
             badge.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return badge
         }
         if out.count > 1 {
-            let more = Badge(RefLabel(text: "+\(out.count - 1)", kind: .more), lane: lane)
+            let more = Badge(RefLabel(text: "+\(out.count - 1)", kind: .more), ink: ink)
             more.toolTip = out.dropFirst().map(\.text).joined(separator: "\n")
             views.append(more)
         }
@@ -290,78 +290,5 @@ final class CommitCell: NSTableCellView, Hoverable {
                 ? date.formatted(.dateTime.month(.abbreviated).day())
                 : date.formatted(.dateTime.month(.abbreviated).day().year())
         }
-    }
-}
-
-/// One row of the history graph: lines from the row above to the dot, and from the dot to the row below.
-final class GraphView: NSView {
-    static let maxLanes = 6
-    static let step: CGFloat = 11, inset: CGFloat = 7
-    /// Where a commit's graph starts in its row: at the panel's inset, so the subjects start under the section's title.
-    static let leading = Metrics.inset
-    static let colors: [NSColor] = [
-        .systemBlue, .systemPurple, .systemOrange, .systemTeal, .systemPink, .systemGreen, .systemIndigo, .systemBrown
-    ]
-    static func width(lanes: Int) -> CGFloat { inset * 2 + CGFloat(max(lanes, 1) - 1) * step }
-    static func x(_ lane: Int) -> CGFloat { inset + CGFloat(lane) * step }
-    static func color(_ lane: Int) -> NSColor { colors[lane % colors.count] }
-    /// The lanes' colours at a strength text can be read in (4.5:1 on the panel, in both appearances), for the names of
-    /// the branches and tags on a lane's commits. The system colours are made for lines and dots.
-    static let textColors: [NSColor] = [
-        .textBlue, .textPurple, .textOrange,
-        .dynamic(light: NSColor(hex: 0x00707D), dark: .systemTeal),
-        .dynamic(light: NSColor(hex: 0xC2185B), dark: NSColor(hex: 0xFF6FA8)),
-        .textGreen,
-        .dynamic(light: NSColor(hex: 0x4B3FC4), dark: NSColor(hex: 0x9D97FF)),
-        .dynamic(light: NSColor(hex: 0x7A5230), dark: NSColor(hex: 0xC9A27E))
-    ]
-    static func textColor(_ lane: Int) -> NSColor { textColors[lane % textColors.count] }
-
-    var commit: GraphCommit?
-    var isHead = false
-    /// Under an expanded commit, only these lanes are drawn, straight down.
-    var through: [Int]?
-    override var isFlipped: Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if let through {
-            for lane in through { segment([lane, lane], from: 0, to: bounds.height, color: Self.color(lane)) }
-            return
-        }
-        guard let commit else { return }
-        let mid = min(bounds.height, CommitCell.lineHeight) / 2   // on the commit's words, above its branch line
-        for l in commit.top { segment(l, from: 0, to: mid, color: Self.color(l[0])) }
-        for lanes in commit.bottom {
-            segment(lanes, from: mid, to: bounds.height, color: Self.color(lanes.count == 2 ? lanes[1] : commit.lane))
-        }
-        let center = Self.x(commit.lane), col = Self.color(commit.lane)
-        if isHead {
-            let ring = NSBezierPath(ovalIn: NSRect(x: center - 4.5, y: mid - 4.5, width: 9, height: 9))
-            NSColor.windowBackgroundColor.setFill()
-            ring.fill()
-            ring.lineWidth = 2
-            col.setStroke()
-            ring.stroke()
-        } else {
-            col.setFill()
-            NSBezierPath(ovalIn: NSRect(x: center - 3.5, y: mid - 3.5, width: 7, height: 7)).fill()
-        }
-    }
-
-    /// A line from `lanes[0]` at `y0` to `lanes[1]` at `y1`: straight down in one lane, curving between two.
-    private func segment(_ lanes: [Int], from y0: CGFloat, to y1: CGFloat, color: NSColor) {
-        guard lanes.count == 2 else { return }
-        let x0 = Self.x(lanes[0]), x1 = Self.x(lanes[1]), path = NSBezierPath()
-        path.move(to: NSPoint(x: x0, y: y0))
-        if x0 == x1 {
-            path.line(to: NSPoint(x: x1, y: y1))
-        } else {
-            path.curve(
-                to: NSPoint(x: x1, y: y1), controlPoint1: NSPoint(x: x0, y: (y0 + y1) / 2),
-                controlPoint2: NSPoint(x: x1, y: (y0 + y1) / 2))
-        }
-        path.lineWidth = 1.5
-        color.setStroke()
-        path.stroke()
     }
 }

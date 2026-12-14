@@ -3427,6 +3427,22 @@
             },
             "type" : "array"
           },
+          "bottomLines" : {
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "cutIn" : {
+            "type" : "integer"
+          },
+          "cutOut" : {
+            "description" : "Lines that hold no lane, their other end being too many rows away: those that run out under the commit on their way to a parent, and the one that comes back to it from a child far above.",
+            "items" : {
+              "$ref" : "#/components/schemas/GraphCut"
+            },
+            "type" : "array"
+          },
           "date" : {
             "type" : "number"
           },
@@ -3434,6 +3450,10 @@
             "type" : "string"
           },
           "lane" : {
+            "type" : "integer"
+          },
+          "line" : {
+            "description" : "The line the commit is on. A line keeps its number from its tip down its first parents, whatever lane it runs in, and 0 is the branch checked out. Nil from a daemon that doesn't say; the lane's number stands in then.",
             "type" : "integer"
           },
           "parents" : {
@@ -3460,6 +3480,13 @@
               "type" : "array"
             },
             "type" : "array"
+          },
+          "topLines" : {
+            "description" : "The lines of `top` and of `bottom`, in their order.",
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
           }
         },
         "required" : [
@@ -3472,6 +3499,22 @@
           "refs",
           "subject",
           "top"
+        ],
+        "type" : "object"
+      },
+      "GraphCut" : {
+        "description" : "A line cut under its commit. To the first parent it ran straight down; another parent's came in from the side.",
+        "properties" : {
+          "first" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "first",
+          "line"
         ],
         "type" : "object"
       },

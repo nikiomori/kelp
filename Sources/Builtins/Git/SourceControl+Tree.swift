@@ -96,11 +96,10 @@ extension SourceControlController {
                 commit, head: hash.hasPrefix(info?.head ?? "\u{0}"), pushed: pushed(hash),
                 place: standing[hash] ?? .branch, lands: landing[hash], arrives: arriving[hash])
             let node = rows.node(hash, .commit(index), look: look)
-            let lanes = Set(commit.bottom.compactMap(\.last)).sorted()
             node.children =
                 openCommits.contains(hash)
                 ? (commitFiles[hash] ?? []).map {
-                    rows.node("\(hash) \($0.path)", .commitFile(hash, $0), look: .commitFile($0, lanes: lanes))
+                    rows.node("\(hash) \($0.path)", .commitFile(hash, $0), look: .commitFile($0, lines: commit.below))
                 } : []
             return node
         }
@@ -250,7 +249,7 @@ extension SourceControlController {
             cell.show(
                 fileChange, icon: app.fileIcons.image((fileChange.path as NSString).lastPathComponent),
                 letter: Self.letter(fileChange, .graph), indent: width + Metrics.gapWide, actions: [],
-                through: (Array(Set(commit?.bottom.compactMap(\.last) ?? [])), width))
+                through: (commit?.below ?? [], width))
             return cell
         case .note(let text):
             let cell = outline.makeView(withIdentifier: NoteCell.id, owner: nil) as? NoteCell ?? NoteCell()
@@ -282,8 +281,7 @@ extension SourceControlController {
     /// As wide as the lanes this commit's row draws, not the widest point of the whole graph, because one crossing far
     /// down made every row start its subject two lanes away from its line.
     static func graphWidth(_ commit: GraphCommit) -> CGFloat {
-        let lanes = ([commit.lane] + commit.top.flatMap { $0 } + commit.bottom.flatMap { $0 }).max() ?? 0
-        return GraphView.width(lanes: min(lanes + 1, GraphView.maxLanes))
+        GraphView.width(lanes: min(commit.lanesDrawn, GraphView.maxLanes))
     }
 
     private func loadMore() {

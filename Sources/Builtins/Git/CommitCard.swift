@@ -144,7 +144,7 @@ final class CommitCardView: NSView {
         rows.append(title)
         // The branches and tags stand right under the subject, in their lane's colour, as the graph shows them.
         let refs = CommitCell.labels(commit.refs, remotes: remotes)
-        let badges = NSStackView(views: refs.prefix(4).map { Badge($0, lane: commit.lane) } + [NSView()])
+        let badges = NSStackView(views: refs.prefix(4).map { Badge($0, ink: commit.ink) } + [NSView()])
         badges.spacing = Metrics.gapWide
         if !refs.isEmpty { rows.append(badges) }
         if let body = commitDetails?.body, !body.isEmpty {
