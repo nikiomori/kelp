@@ -34,7 +34,7 @@ import Testing
 /// Lays `host` out, then again a turn later, when a representable's size has settled.
 @MainActor private func settle(_ host: NSView) {
     host.layoutSubtreeIfNeeded()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     host.layoutSubtreeIfNeeded()
 }
 
@@ -221,8 +221,7 @@ private final class ProbeView: NSView {
 }
 
 /// Settings › Profiles' Name, Commit name and Commit email go to settings.json once editing ends, not on every key.
-@MainActor @Test(arguments: [0, 1, 2])
-func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
+@MainActor @Test func aProfilesFieldIsSavedWhenEditingEnds() async throws {
     let rig = try await AppRig(files: [:])
     defer { rig.done() }
     var home = Profile.personal
@@ -235,14 +234,15 @@ func aProfilesFieldIsSavedWhenEditingEnds(field index: Int) async throws {
         return views(NSTextField.self, in: host).filter(\.isEditable)
     }
     try await waitFor { fields().first?.stringValue == "Home" }   // the profiles were read
-    let field = try #require(fields().dropFirst(index).first)
     func saved() -> JSONValue? { rig.app.settings.value(SettingKeys.kelpProfiles.key) }
-    let before = saved()
-    try type("x", into: field)
-    settle(host)
-    #expect(field.stringValue.hasSuffix("x") && saved() == before)
-    window.makeFirstResponder(nil)
-    try await waitFor { saved() != before }
+    for index in 0..<3 {
+        let field = try #require(fields().dropFirst(index).first), before = saved()
+        try type("x", into: field)
+        settle(host)
+        #expect(field.stringValue.hasSuffix("x") && saved() == before, "field \(index)")
+        window.makeFirstResponder(nil)
+        try await waitFor { saved() != before }
+    }
 }
 
 /// Settings › Phone keeps a pairing code once it lapses, to say it expired; one gone early was used, and goes.

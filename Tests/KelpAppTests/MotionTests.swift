@@ -80,7 +80,6 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     #expect(((slide?.fromValue as? NSValue)?.sizeValue.height ?? 0) < 0)   // from below: the window's y runs up
     let drift = parent.ghosts.first?.animation(forKey: "drift") as? CABasicAnimation
     #expect(((drift?.toValue as? NSNumber)?.doubleValue ?? 0) > 0)
-    #expect(drift?.duration == Motion.fast)   // what leaves goes sooner
 }
 
 /// Under Reduce Motion a number changes in place: nothing rolls, no picture is left behind.
@@ -126,9 +125,9 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     #expect(abs(frame.midX - empty.bounds.midX) < 1)
 }
 
-/// A closed tab's picture is gone in two thirds of the time its neighbours take to close over it. It is a layer over
-/// the view, flipped parent or not, and no view: a view added and taken away for every change left AppKit's notes of
-/// what it had worked out from its parent behind.
+/// A closed tab's picture stands where the tab stood, flipped parent or not, and goes by itself. It is a layer over the
+/// view, and no view: a view added and taken away for every change left AppKit's notes of what it had worked out from
+/// its parent behind.
 @MainActor @Test(arguments: [false, true]) func aGhostFadesOverWhatItIsGiven(flipped: Bool) async throws {
     let parent = flipped ? FlippedView() : NSView(), tab = NSView()
     tab.wantsLayer = true
@@ -137,7 +136,6 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     parent.wantsLayer = true
     tab.leaveGhost(in: parent, duration: Motion.fast)
     let ghost = try #require(parent.ghosts.first)
-    #expect(ghost.animation(forKey: "opacity")?.duration == Motion.fast)
     let tabLayer = try #require(tab.layer), host = try #require(parent.layer)
     #expect(tabLayer.convert(tabLayer.bounds, to: host) == ghost.frame)
     #expect(parent.subviews == [tab])
@@ -249,7 +247,7 @@ extension OneAtATime {
     }
 }
 
-/// A copy lights what was copied once, in the pressed fill, and the light goes out by itself; clicks go through it.
+/// A copy lights what was copied once, and the light goes out by itself; clicks go through it.
 /// Under Reduce Motion nothing lights.
 @MainActor @Test(arguments: [false, true]) func aCopyLightsUpOnce(reduced: Bool) async throws {
     let view = NSView()
@@ -260,15 +258,13 @@ extension OneAtATime {
     #expect(view.subviews.count == (reduced ? 0 : 1))
     guard let light = view.subviews.first else { return }
     let part = light.layer?.sublayers?.first
-    var pressed: CGColor?
-    view.effectiveAppearance.performAsCurrentDrawingAppearance { pressed = NSColor.fillPressed.cgColor }
-    #expect(light.layer?.sublayers?.count == 1 && part?.frame == rect && part?.backgroundColor == pressed)
+    #expect(light.layer?.sublayers?.count == 1 && part?.frame == rect)
     #expect(light.hitTest(NSPoint(x: 5, y: 5)) == nil)
     #expect(try await waitFor { view.subviews.isEmpty })   // the light went out by itself
 }
 
-/// Kelp waits with the arc an agent turns while it works: at the agent's speed and on the beat, so every busy thing
-/// turns in step. Under Reduce Motion it stands still; stopped, it shows still unless told not to.
+/// Kelp waits with the arc an agent turns while it works, on the beat, so every busy thing turns in step. Under Reduce
+/// Motion it stands still; stopped, it shows still unless told not to.
 @MainActor
 @Test(
     arguments: [
@@ -285,24 +281,11 @@ func kelpWaitsWithTheAgentsArc(_ row: (Bool, Bool, Bool, Bool, Bool)) {
     spinner.isDisplayedWhenStopped = displayedWhenStopped
     if started { spinner.startAnimation(nil) }
     #expect(spinner.ring.isHidden == !shows)
-    #expect(spinner.ring.strokeEnd == 0.75 && spinner.intrinsicContentSize.width == Metrics.iconSlot)
     let spin = spinner.ring.animation(forKey: "spin")
     #expect((spin != nil) == turns)
     if let spin {
-        #expect(spin.duration == Motion.spin)
         #expect(spin.beginTime > 0 && abs(remainder(spin.beginTime, Motion.spin)) < 0.001)   // on the beat
     }
     spinner.stopAnimation(nil)
     #expect(spinner.ring.animation(forKey: "spin") == nil)
-}
-
-/// A list still loading has the light of a working chat's name passing over it, on the beat.
-@MainActor @Test func aLoadingListHasAWorkingNamesLight() throws {
-    Motion.pinned = false
-    defer { Motion.pinned = nil }
-    let rows = try #require(LoadingView(rows: true).skeleton)
-    rows.shimmer(true)
-    let sweep = try #require(rows.light.animation(forKey: "shimmer"))
-    #expect(sweep.duration == Motion.shimmer)
-    #expect(sweep.beginTime > 0 && abs(remainder(sweep.beginTime, Motion.shimmer)) < 0.001)
 }

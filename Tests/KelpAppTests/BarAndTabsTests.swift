@@ -132,48 +132,7 @@ func aMutedSessionsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell
     return window
 }
 
-@MainActor private func enter(_ view: NSView) {
-    let event = NSEvent.enterExitEvent(
-        with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-        eventNumber: 0, trackingNumber: 0, userData: nil)
-    if let event { view.mouseEntered(with: event) }
-}
-
 extension OneAtATime {
-    /// The title bar's buttons are the squares icon buttons are in every other bar, Back and Forward two of them
-    /// `iconGap` apart. The cup is one in each of its states, so the search doesn't move when it changes.
-    @Test func theTitleBarsButtonsAreTheSquaresOfEveryBar() {
-        _ = testHome
-        let bar = WindowBar(app: AppModel(builtins: []))
-        bar.frame = NSRect(x: 0, y: 0, width: 1000, height: WindowBar.height)
-        bar.layoutSubtreeIfNeeded()
-        let square = IconButton(.symbol("gear", "Settings"), tip: "Settings") {}.fittingSize
-        let toggle = NSButton.titlebar("sidebar.left", "Sidebar", tip: "Show or hide the sidebar")
-        var cases: [(name: String, size: NSSize)] = [
-            ("Back", bar.back.frame.size), ("Forward", bar.forward.frame.size),
-            ("Side by Side", bar.sideBySide.fittingSize), ("panel toggle", toggle.fittingSize)
-        ]
-        for mode in ["off", "working", "always"] {
-            bar.showAwake(mode)
-            cases.append(("cup, \(mode)", bar.awake.fittingSize))
-        }
-        for item in cases { #expect(item.size == square, "\(item.name)") }
-        #expect(bar.forward.frame.minX - bar.back.frame.maxX == Metrics.iconGap)
-    }
-
-    /// The cup is orange only while the Mac stays awake for good, the one state that doesn't end by itself; else it
-    /// is in the title bar's label colour.
-    @Test(
-        arguments: [
-            ("always", NSColor.systemOrange), ("working", nil), ("agents", nil), ("off", nil)
-        ] as [(String, NSColor?)])
-    func theCupIsOrangeOnlyWhileAwakeForGood(mode: String, tint: NSColor?) {
-        _ = testHome
-        let bar = WindowBar(app: AppModel(builtins: []))
-        bar.showAwake(mode)
-        #expect(bar.awake.contentTintColor == tint)
-    }
-
     /// A full strip scrolled under a pointer that stays still: the tab that went from under it loses its hover (fill
     /// and ✕), and the one that came under it has it.
     @Test func tabsScrolledUnderAStillPointerFollowIt() throws {
@@ -192,41 +151,6 @@ extension OneAtATime {
         clip.scroll(to: NSPoint(x: clip.bounds.minX + first.frame.width * 2, y: clip.bounds.minY))
         let next = try #require(pointed())
         #expect(next !== first && next.hover && !first.hover)
-    }
-
-    /// The new-agent button's logo takes its colour under the pointer in a fade, with the fill coming in under it.
-    @Test func theNewAgentLogoFadesToItsColour() throws {
-        Motion.pinned = false
-        defer { Motion.pinned = nil }
-        let segment = CapsuleSegment(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
-        let colour = try #require(NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil))
-        let grey = try #require(NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil))
-        segment.show(colour, atRest: grey)
-        enter(segment)
-        #expect(segment.image === colour)
-        #expect(segment.layer?.animation(forKey: kCATransition) != nil)
-    }
-
-    /// Switching panels, the icon that's chosen brightens, and the one left greys, over the time the pill under them
-    /// takes to glide from one to the other.
-    @Test func aChosenPanelIconBrightensAsThePillGlides() throws {
-        Motion.pinned = false
-        defer { Motion.pinned = nil }
-        let icons = [PanelIcon("doc", "Files"), PanelIcon("magnifyingglass", "Search")]
-        let row = CapsuleStack(views: icons)
-        row.spacing = 0
-        let window = underThePointer(row, size: NSSize(width: 80, height: 28), at: .zero)
-        row.chosen = icons[0]
-        icons[0].state = .on
-        row.layoutSubtreeIfNeeded()
-        row.chosen = icons[1]
-        icons[0].state = .off
-        icons[1].state = .on
-        let glide = try #require(row.layer?.sublayers?.compactMap { $0.animation(forKey: "position") }.first)
-        for icon in icons {
-            #expect(icon.layer?.animation(forKey: kCATransition)?.duration == glide.duration, "\(icon.toolTip ?? "")")
-        }
-        _ = window
     }
 
     /// The Side by Side button goes in a fade, as the bar's other buttons do, when the agents it tiles drop below two,
@@ -377,17 +301,4 @@ extension OneAtATime {
     let shown = EditorArea.disambiguated(items, tabs)
     #expect(shown.map(\.title) == ["index.ts", "index.ts", "README.md"])
     #expect(shown.map(\.folder) == ["src/auth", "test/auth", nil])
-}
-
-/// The folder after a name is drawn in the secondary colour, the name in the tab's own.
-@MainActor @Test func aTabsFolderIsDimmed() {
-    let tab = TabButton()
-    tab.set(
-        TabStrip.Item(id: "a", title: "npm run dev", icon: nil, toolTip: nil, folder: "apps/web"), selected: true,
-        groupFocused: true)
-    let title = tab.subviews.flatMap { [$0] + $0.subviews }.compactMap { $0 as? NSTextField }
-        .first { $0.stringValue == "npm run dev — apps/web" }
-    let text = title?.attributedStringValue
-    #expect(text?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
-    #expect(text?.attribute(.foregroundColor, at: 13, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
 }

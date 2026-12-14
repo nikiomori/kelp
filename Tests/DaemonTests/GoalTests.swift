@@ -8,11 +8,9 @@ import Testing
 /// Claude Code stops after each turn of a /goal and goes on until its check says met: the row says working (and the
 /// goal) until the transcript has that answer, then done.
 @Test func aStopWithAGoalOpenIsDoneOnlyOnceTheGoalIsMet() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     let transcript = p.root.appendingPathComponent("\(UUID().uuidString).jsonl")
     func line(_ id: String, met: Bool) -> String {
         #"{"type":"attachment","uuid":"\#(id)","attachment":{"type":"goal_status","met":\#(met),"condition":"tests pass"}}"#
@@ -37,11 +35,9 @@ import Testing
 /// The first Stop of a /goal comes before its first check is written, and an older goal's answer may be the last one there:
 /// the row goes by the prompt until the check says, and doesn't flash Done, with its notification, on the way.
 @Test func aGoalsFirstStopIsntDone() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     let transcript = p.root.appendingPathComponent("\(UUID().uuidString).jsonl")
     func line(_ id: String, met: Bool) -> String {
         #"{"type":"attachment","uuid":"\#(id)","attachment":{"type":"goal_status","met":\#(met),"condition":"docs built"}}"#
@@ -75,11 +71,9 @@ import Testing
 
 /// A Stop while a command it started in the background runs: working, the command on the record, until it's woken.
 @Test func aStopWhileItsCommandRunsIsNotDone() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -102,11 +96,9 @@ import Testing
 /// A server left from an earlier turn is listed but never waited for; tests it sends to the background mid-turn are on
 /// the record at once, while it asks too. It waits for them only once a Stop says so, and they go when told they ended.
 @Test func aServerIsNotAwaitedAndTestsAreOnceItsTurnStops() async throws {
-    let p = try await world()
+    let p = try daemon()
     defer { p.d.stop() }
-    let w = try await firstWorkspace(p)
-    let s: Session = try await p.c.call(
-        "session.create", .obj(["worktreeId": .string(w.id), "command": "sleep 30"]), as: Session.self)
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }

@@ -7,32 +7,22 @@ import Testing
 // The agent rules' table (`whoMayDoWhat`) for every method agents may call that the other tables don't name: taking
 // one off `AgentRules.methods`, moving a read to what acts, or dropping a method's own rule fails its row.
 
-/// An agent's session and the records the rows name: its own workspace, the user's terminal and a session the user
-/// started from it, another workspace of the project.
+/// `RuleRecords`, with an agent's session and one the user started from their terminal.
 private struct Rows {
-    let w: World, wt: Worktree, mine: Session, theirs: Session, elsewhere: Worktree
+    let d: Daemon, repo: Repo, wt: Worktree, elsewhere: Worktree, mine: Session, theirs: Session
 }
 
-private func rows() async throws -> Rows {
-    let w = try await world()
-    let wt = try await workspace(w, "feat/x")
-    let term: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "cat"]), as: Session.self)
-    var mine = Session(worktreeId: wt.id, cwd: "/tmp", command: "claude", argv: ["claude"])
-    mine.agent = "claude"
-    var theirs = Session(worktreeId: wt.id, cwd: "/tmp", command: "cat", argv: ["cat"])
-    theirs.origin = term.id
-    let elsewhere = Worktree(repoId: w.repo.id, branch: "o", path: "/tmp/o")
-    try w.d.sessions.store.save(mine)
-    try w.d.sessions.store.save(theirs)
-    try w.d.sessions.store.save(elsewhere)
-    return Rows(w: w, wt: wt, mine: mine, theirs: theirs, elsewhere: elsewhere)
+private func rows() throws -> Rows {
+    let r = try RuleRecords()
+    return Rows(
+        d: r.d, repo: r.repo, wt: r.wt, elsewhere: r.elsewhere, mine: try r.session { $0.agent = "claude" },
+        theirs: try r.session { $0.origin = r.term.id })
 }
 
 /// What names a session: an agent's own, never one the user started.
-@Test func whoMayDoWhatWithASession() async throws {
-    let r = try await rows()
-    defer { r.w.d.stop() }
+@Test func whoMayDoWhatWithASession() throws {
+    let r = try rows()
+    defer { r.d.stop() }
     let calls: [(String) -> any Answered] = [
         { SessionAttach(id: $0) }, { SessionStream(id: $0) }, { SessionDetach(id: $0) }, { SessionBusy(id: $0) },
         { SessionCommands(id: $0) },
@@ -45,16 +35,16 @@ private func rows() async throws -> Rows {
     ]
     let agent = Caller.session(r.mine.id)
     try expectRows(
-        r.w.d,
+        r.d,
         calls.flatMap { call in
             [(agent, call(r.mine.id), true, "its own session"), (agent, call(r.theirs.id), false, "not the user's")]
         })
 }
 
 /// What only reads looks at any workspace (a review of another branch); a session it names is still held to its own.
-@Test func whoMayReadAWorkspace() async throws {
-    let r = try await rows()
-    defer { r.w.d.stop() }
+@Test func whoMayReadAWorkspace() throws {
+    let r = try rows()
+    defer { r.d.stop() }
     let calls: [(String) -> any Answered] = [
         { GitBranches(id: $0) }, { GitCommitDetails(id: $0, commit: "HEAD") },
         { GitCommitFiles(id: $0, commit: "HEAD") },
@@ -74,20 +64,20 @@ private func rows() async throws -> Rows {
     ]
     let agent = Caller.session(r.mine.id)
     try expectRows(
-        r.w.d,
+        r.d,
         calls.map { (agent, $0(r.elsewhere.id), true, "a read looks at another's workspace") } + [
-            (agent, WorktreeList(repoId: r.w.repo.id), true, "the project's workspaces"),
-            (agent, RepoWorktreeSizes(id: r.w.repo.id), true, "and their sizes"),
-            (agent, GitHubPRView(repoId: r.w.repo.id, pr: 1), true, "a pull request of the project"),
-            (agent, GitHubIssueView(repoId: r.w.repo.id, issue: 1), true, "an issue of the project"),
+            (agent, WorktreeList(repoId: r.repo.id), true, "the project's workspaces"),
+            (agent, RepoWorktreeSizes(id: r.repo.id), true, "and their sizes"),
+            (agent, GitHubPRView(repoId: r.repo.id, pr: 1), true, "a pull request of the project"),
+            (agent, GitHubIssueView(repoId: r.repo.id, issue: 1), true, "an issue of the project"),
             (agent, GitDiff(id: r.wt.id, session: r.theirs.id), false, "not a turn of a session the user started")
         ])
 }
 
 /// What reads nothing of a session or workspace (the IDE's state, accounts' status, a file, the usage): open to agents.
-@Test func whoMayReadTheRest() async throws {
-    let r = try await rows()
-    defer { r.w.d.stop() }
+@Test func whoMayReadTheRest() throws {
+    let r = try rows()
+    defer { r.d.stop() }
     let calls: [any Answered] = [
         AgentsVersions(), BitbucketStatus(), ClientEvents(events: true), DaemonInfo(), ExtensionLibrary(),
         FilesFetch(path: r.wt.path + "/a"), FilesRead(path: r.wt.path + "/a"),
@@ -104,7 +94,7 @@ private func rows() async throws -> Rows {
         LinearTeams()
     ]
     try expectRows(
-        r.w.d,
+        r.d,
         calls.map { (agent, $0, true, "open to agents") }
             + trackers.map { (agent, $0, false, "not a tracker's issues, teams or transitions") })
 }
@@ -118,15 +108,15 @@ private func export(_ root: String, to: String) -> UICommand {
 }
 
 /// What acts in the IDE or a machine: in its own workspace, and only what an agent's skills do.
-@Test func whoMayActInTheIDEAndMachines() async throws {
-    let r = try await rows()
-    defer { r.w.d.stop() }
+@Test func whoMayActInTheIDEAndMachines() throws {
+    let r = try rows()
+    defer { r.d.stop() }
     let agent = Caller.session(r.mine.id)
     func routine(id: String = "", repo: String? = nil) -> Routine {
-        Routine(id: id, name: "Nightly", repoId: repo ?? r.w.repo.id, agent: "claude", prompt: "x")
+        Routine(id: id, name: "Nightly", repoId: repo ?? r.repo.id, agent: "claude", prompt: "x")
     }
     try expectRows(
-        r.w.d,
+        r.d,
         [
             (agent, PortsStop(worktreeId: r.wt.id, pid: nil), true, "a port's process in its own workspace"),
             (agent, PortsStop(worktreeId: r.elsewhere.id, pid: nil), false, "not in another's"),
@@ -166,12 +156,12 @@ private func export(_ root: String, to: String) -> UICommand {
 /// Settings an agent may set, but the user's own (`SettingsSet.usersOnly`): how an agent calls the user, every
 /// project's language servers, where code suggestions send the code, where agents use the user's login, and which
 /// links to other apps open without asking.
-@Test func whoMaySetASetting() async throws {
-    let r = try await rows()
-    defer { r.w.d.stop() }
+@Test func whoMaySetASetting() throws {
+    let r = try rows()
+    defer { r.d.stop() }
     let agent = Caller.session(r.mine.id)
     try expectRows(
-        r.w.d,
+        r.d,
         [
             (agent, SettingsSet(key: SettingKeys.editorFontSize.key, value: .double(13)), true, "how the editor looks"),
             (agent, SettingsSet(key: SettingKeys.onWaiting.key, value: .string("none")), false, "not how it calls"),

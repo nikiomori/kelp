@@ -88,6 +88,12 @@ __attribute__((constructor)) static void kelp_isolate(void) {
     set("GIT_AUTHOR_NAME", "t"); set("GIT_AUTHOR_EMAIL", "t@t");
     set("GIT_COMMITTER_NAME", "t"); set("GIT_COMMITTER_EMAIL", "t@t");
     mask_defaults();
+    // Every test at once, each with its daemon, terminals and git, starves the Mac until waits run out: a plain
+    // `swift test` of DaemonTests failed 138 checks that all hold. CI's own number, when given, stays.
+    char width[16];
+    long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    snprintf(width, sizeof width, "%ld", cores > 12 ? cores / 2 : 6);
+    need(setenv("SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH", width, 0) == 0, "the width");
     set("KELP_TEST_ISOLATED", "1");
     // A kelpd a test starts ends with this process (kelpd/main.swift): a test killed midway skips the atexit that
     // removes the folder, and the daemon in it stayed for good.

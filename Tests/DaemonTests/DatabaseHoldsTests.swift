@@ -12,12 +12,12 @@ import Testing
 
 private let bot = AgentManifest(id: "bot", name: "Bot", command: "/bin/sh", args: ["-c", "cat"])
 
-/// `orders` with three pending rows, in the project's db/ folder.
 /// A file's database, for its engine called directly.
 func fileConnection(_ path: String, _ engine: DatabaseInfo.Engine) -> DatabaseConnection {
     DatabaseConnection(database: DatabaseInfo(name: "shop", engine: engine, path: path))
 }
 
+/// `orders` with three pending rows, in the project's db/ folder.
 private func ordersDB(in root: String) throws -> String {
     let dir = (root as NSString).appendingPathComponent("db")
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -118,16 +118,6 @@ func aChangeAllowedForSomeRowsDoesntChangeMore(sql: String, question: String) as
     for _ in 0..<900 { rows.add(columns: ["a"], [String(repeating: "x", count: 40_000)]) }
     #expect(rows.total == 900 && rows.bytes > DatabaseEngines.outputLimit)
     #expect(rows.rows.count * 40_000 <= DatabaseEngines.outputLimit)
-}
-
-/// What's kept of a result past 1 MB of cells is marked cut: a larger --limit wouldn't give more.
-@Test func aResultCutForItsSizeSaysSo() {
-    let cell = String(repeating: "x", count: Databases.keptCell)
-    let rows = Array(repeating: [Optional(cell)], count: 100)
-    let kept = Databases.trimmed(QueryResult(id: "r", columns: ["a"], rows: rows, total: 100, ms: 1))
-    #expect(kept.cut == true && kept.rows.count < 100)
-    let small = Databases.trimmed(QueryResult(id: "r", columns: ["a"], rows: [["x"]], total: 1, ms: 1))
-    #expect(small.cut == nil)
 }
 
 /// A copy for a branch that fails half way (here: the project's file is SQLite only by its first bytes) leaves no

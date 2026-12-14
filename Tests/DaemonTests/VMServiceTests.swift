@@ -556,10 +556,9 @@ import os
 /// machine's isn't asked about.
 @Test func anAgentsMachineIsMadeOnlyOnceTheUserAllowsIt() async throws {
     let bot = AgentManifest(id: "bot", name: "Bot", command: "/bin/sh", args: ["-c", "cat"])
-    let w = try await world(agents: [bot])
+    let w = try daemon(agents: [bot])
     defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
-    let agent = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "bot"))
+    let agent = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "bot"))
     let asking = VMAsking.of(w.d)
     func ask(_ name: String, image: String? = nil) -> Task<VMInfo, Error> {
         Task {

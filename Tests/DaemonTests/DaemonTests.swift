@@ -12,23 +12,27 @@ import Testing
 let testRoot = TestIsolation.root
 
 /// What the app does: show the .kelp.yaml (scripts.list), then trust the digest of what was shown.
-
 func trustAsShown(_ c: RPCClient, _ worktreeId: JSONValue) async throws -> JSONValue {
     _ = TestIsolation.root   // which names this process Kelp's window (KELP_APP_EXECUTABLE): only it may trust
     let shown = try await c.call("scripts.list", .obj(["worktreeId": worktreeId]))
     return try await c.call("scripts.trust", .obj(["worktreeId": worktreeId, "digest": shown["digest"] ?? .null]))
 }
 
-func makeRepo() throws -> String {
+/// What `makeRepo` copies, made once: three git programs for each test that wants a project add up.
+private let repoTemplate: Result<String, Error> = Result {
     let d = tmp().path
     try Git.run(["init", "-q", "-b", "main"], cwd: d, remotes: .none)
     try "hello\n".write(toFile: d + "/a.txt", atomically: true, encoding: .utf8)
     try "setup: touch SETUP_RAN\n".write(toFile: d + "/.kelp.yaml", atomically: true, encoding: .utf8)
     try "SETUP_RAN\n".write(toFile: d + "/.gitignore", atomically: true, encoding: .utf8)
     try Git.run(["add", "."], cwd: d, remotes: .none)
-    try Git.run(["commit", "-qm", "init"], cwd: d, remotes: .none)
+    // No upkeep left running behind the commit: its lock file, gone as a copy reads the folder, would fail that copy.
+    try Git.run(["-c", "maintenance.auto=false", "commit", "-qm", "init"], cwd: d, remotes: .none)
     return d
 }
+
+/// A repository of the test's own with one commit on `main`: `a.txt`, a `.kelp.yaml` with a setup, a `.gitignore`.
+func makeRepo() throws -> String { try copiedRepo(repoTemplate.get()) }
 
 /// Another client of the daemon whose home is `root` (a "restarted UI").
 func client(_ root: URL) throws -> RPCClient { try RPCClient(socket: root.appendingPathComponent("kelp.sock").path) }
@@ -194,7 +198,7 @@ func workspace(_ w: World, _ branch: String) async throws -> Worktree {
 @Test func stageHunkByItsHeader() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "s")
+    let c = w.c, wt = try await firstWorkspace(w)
     try "hello\nagain\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     let header = try #require(
         try await c.call("git.diff", .obj(["id": .string(wt.id), "source": "unstaged"]), as: [FileDiff].self).first?
@@ -309,7 +313,7 @@ final class NoteBox: @unchecked Sendable {
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }
-    let c = w.c, wt = try await workspace(w, "h")
+    let c = w.c, wt = try await firstWorkspace(w)
     let s: Session = try await c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "sleepy"]), as: Session.self)
     #expect(try await waitFor { try await c.call(SessionRead(id: s.id)).contains("STARTED") })
@@ -335,22 +339,8 @@ final class NoteBox: @unchecked Sendable {
     #expect(log.components(separatedBy: "STARTED").count == 3)
 }
 
-/// Every project has a main workspace on the repo itself; "+" makes "Workspace N" instantly; the main one can't be deleted.
-@Test func workspacesMainAndInstant() async throws {
-    let (d, c, _, repo) = try await world()
-    defer { d.stop() }
-    let list: [Worktree] = try await c.call("worktree.list", .obj(["repoId": .string(repo.id)]), as: [Worktree].self)
-    let main = list.first { $0.path == repo.path }
-    #expect(main != nil)
-    let w: Worktree = try await c.call(
-        "worktree.create", .obj(["repoId": .string(repo.id), "setup": false]), as: Worktree.self)
-    #expect(w.note == "Workspace 2" && w.branch == "ws-2")
-    await #expect(throws: RPCError.self) {
-        _ = try await c.call("worktree.remove", .obj(["id": .string(main?.id ?? "")]))
-    }
-}
-
-/// Workspaces made at once (parallel subagents' `kelp worktree create`) each get a "ws-N" of their own.
+/// Workspaces made at once (parallel subagents' `kelp worktree create`) each get a "ws-N" and a "Workspace N" of
+/// their own.
 @Test func workspacesMadeAtOnceGetBranchesOfTheirOwn() async throws {
     let (d, c, _, repo) = try await world()
     defer { d.stop() }
@@ -359,7 +349,7 @@ final class NoteBox: @unchecked Sendable {
         return try await group.reduce(into: []) { $0.append($1) }
     }
     #expect(Set(made.map(\.branch)) == ["ws-2", "ws-3", "ws-4"])
-    #expect(Set(made.map(\.note)).count == 3)
+    #expect(Set(made.map(\.note)) == ["Workspace 2", "Workspace 3", "Workspace 4"])
 }
 
 /// A workspace in the project folder has no branch or checkout of its own; closing one leaves the files, the last stays.

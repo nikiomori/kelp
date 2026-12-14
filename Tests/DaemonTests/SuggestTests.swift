@@ -78,6 +78,8 @@ import os
         let answer = try await c.call(
             EditorSuggest(prefix: "a", suffix: "", path: "/x.swift", model: "no-such-model"))
         #expect(answer.text == nil && answer.problem != nil)   // no server, or none with that model
+        _ = try await c.call(EditorSuggestPullCancel())   // no download going on: nothing to stop
+        _ = try await c.call(EditorNextEditStop())   // no server running: nothing to stop
     }
 
     @Test func aWarmUpAsksForOneTokenAndAMemoryWarningPutsTheModelAway() throws {
@@ -175,9 +177,6 @@ import os
         #expect(try LocalModels.step(Data(#"{"error":"pull model manifest: file does not exist"}"#.utf8)).error != nil)
         let models = LocalModels(known: [], ollama: URL(string: "http://127.0.0.1:9"), waits: 1)   // nothing listens
         await #expect(throws: RPCError.self) { try await models.pull(EditorSuggestPull(model: "m").model, conn: 0) }
-        let (d, c, _) = try daemon()
-        defer { d.stop() }
-        _ = try await c.call(EditorSuggestPullCancel())   // none going on: nothing to stop
     }
 
     @Test(arguments: [
@@ -271,9 +270,5 @@ import os
         let ask = EditorNextEdit(path: "a.swift", changes: [], original: "", current: "")
         #expect(try await server.ask(ask, Slots(1)) == SuggestAnswer())   // not running yet: nothing, and it starts
         #expect(await server.start(Slots(1)).problem == .noServer)
-        #expect((Unix.freePort() ?? 0) > 0)
-        let (d, c, _) = try daemon()
-        defer { d.stop() }
-        _ = try await c.call(EditorNextEditStop())   // none running: nothing to stop
     }
 }

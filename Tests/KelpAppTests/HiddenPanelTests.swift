@@ -79,19 +79,17 @@ extension AppOfItsOwn {
     }
 
     @Test func artifactsOutOfTheWindowRebuildWhenBack() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        let wid = rig.workspace.id
-        defer { rig.app.latest(ArtifactsEvent.self).byKey[wid] = nil }
+        let bare = BareApp(), wid = bare.workspace.id
+        bare.app.workbench.workspaceId = wid
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 500), styleMask: [.titled], backing: .buffered,
             defer: true)
-        let panel = ArtifactsPanel(app: rig.app)
+        let panel = ArtifactsPanel(app: bare.app)
         window.contentView?.addSubview(panel.view)
         panel.view.removeFromSuperview()   // another panel took its place
         let page = ArtifactItem(
             slug: "p", type: "page", title: "Plan", created: Date().timeIntervalSince1970, target: "/tmp/p.html")
-        rig.app.land(ArtifactsEvent(worktree: wid, items: [page]))
+        bare.app.land(ArtifactsEvent(worktree: wid, items: [page]))
         try await settle()
         #expect(panel.rows.isEmpty)
         window.contentView?.addSubview(panel.view)
@@ -158,26 +156,28 @@ extension AppOfItsOwn {
     }
 
     @Test func activityRedrawsOnlyFiguresThatShowAChange() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        defer { rig.app.latest(ActivityEvent.self).byKey[""] = nil }
+        let bare = BareApp()
         var session = Session(cwd: "/", command: "x", agent: "shell", status: .working)
-        session.worktreeId = rig.workspace.id
-        rig.app.sessions = [session]
-        let vc = ActivityController(app: rig.app)
-        rig.show(vc, 300, 400)
+        session.worktreeId = bare.workspace.id
+        bare.app.sessions = [session]
+        let vc = ActivityController(app: bare.app)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentViewController = vc
+        defer { window.contentViewController = nil }   // the window kept until then
         let table = try #require(tables(in: vc.view).first)
         func measured(_ cpu: Double) -> ActivityEvent {
             ActivityEvent(usage: [.init(session: session.id, cpu: cpu, memory: 1000, processes: 2)])
         }
-        rig.app.land(measured(1.21))
+        bare.app.land(measured(1.21))
         #expect(try await waitFor { table.numberOfRows == 1 })
         try await steady(table)
         let row = cell(table, 0)
-        rig.app.land(measured(1.23))   // still "1.2%"
+        bare.app.land(measured(1.23))   // still "1.2%"
         try await settle()
         #expect(cell(table, 0) === row)
-        rig.app.land(measured(5))
+        bare.app.land(measured(5))
         #expect(try await waitFor { cell(table, 0) !== row })
     }
 }

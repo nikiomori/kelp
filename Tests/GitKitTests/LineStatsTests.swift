@@ -8,7 +8,7 @@ import Testing
 /// A new file's lines are read again only once its size or date moved: an agent writing another file doesn't have every
 /// new one read on each change.
 @Test func aNewFilesLinesAreReadAgainOnlyWhenItChanges() throws {
-    let path = try tempRepo() + "/new.txt", then = Date(timeIntervalSince1970: 1_700_000_000)
+    let path = tmp().path + "/new.txt", then = Date(timeIntervalSince1970: 1_700_000_000)
     func count(_ text: String, at date: Date) throws -> Int? {
         try text.write(toFile: path, atomically: false, encoding: .utf8)
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)

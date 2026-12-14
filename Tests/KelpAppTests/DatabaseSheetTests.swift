@@ -30,10 +30,9 @@ extension AppOfItsOwn {
     }
 
     /// The form's Agents control has five levels since See Structure: each is shown whole, none cut short.
-    @Test func theFormShowsEveryAgentsLevelWhole() async throws {
-        let rig = try await AppRig(files: [:])
-        defer { rig.done() }
-        let sheet = DatabaseSheet(app: rig.app, worktreeId: rig.workspace.id)
+    @Test func theFormShowsEveryAgentsLevelWhole() throws {
+        let bare = BareApp()
+        let sheet = DatabaseSheet(app: bare.app, worktreeId: bare.workspace.id)
         sheet.openForm(DatabaseAddress(database: DatabaseInfo(name: "x", engine: .sqlite, path: "/tmp/x.sqlite")))
         sheet.window.contentView?.layoutSubtreeIfNeeded()
         func all(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + all($0) } }

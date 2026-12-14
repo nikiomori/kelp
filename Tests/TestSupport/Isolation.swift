@@ -33,6 +33,24 @@ public func tmp() -> URL {
     return u
 }
 
+/// A test's own copy of the git repository at `template`, made once a run: `git init`, `add` and `commit` for each test
+/// add up. Its reflogs say it was made now, as a repository made for the test would: whether a branch is a workspace's
+/// own is read from there, within a minute (`Git.made`), and a test late in the run would otherwise get another answer.
+/// Every copy has the same first commit, so to Kelp they are copies of one project (`SessionMoveAcross`).
+public func copiedRepo(_ template: String) throws -> String {
+    let copy = TestIsolation.root + "/" + UUID().uuidString.prefix(8)
+    try FileManager.default.copyItem(atPath: template, toPath: copy)
+    let logs = copy + "/.git/logs", now = Int(Date().timeIntervalSince1970)
+    for log in FileManager.default.enumerator(atPath: logs)?.compactMap({ $0 as? String }) ?? [] {
+        guard let lines = try? String(contentsOfFile: logs + "/" + log, encoding: .utf8) else { continue }   // a folder
+        try lines.replacingOccurrences(
+            of: #"(?m)> \d+ (?=[+-]\d{4}\t)"#, with: "> \(now) ", options: .regularExpression
+        )
+        .write(toFile: logs + "/" + log, atomically: true, encoding: .utf8)
+    }
+    return copy
+}
+
 /// Whether a file in the Trash (KELP_TRASH, every test's) has a path ending in `name` and holds `text`. A test writes
 /// text of its own (`UUID()` in it), so another test's file of the same name doesn't pass for its own.
 public func inTheTrash(_ name: String, holding text: String) -> Bool {
