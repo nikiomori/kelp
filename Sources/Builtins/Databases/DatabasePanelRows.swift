@@ -120,7 +120,7 @@ struct DatabasePanelRows {
                 DatabaseMenu.agents(db, app: panel.app, worktreeId: panel.workspace).popUp(
                     positioning: nil, at: NSEvent.mouseLocation, in: nil)
             }
-            views.append(access)
+            views += agentsAt(db) + [access]
         }
         // Under the database it copies, a copy's badge sits where that database's name starts.
         let inset = Self.inCard + (under ? 19 + Metrics.gap : 0)
@@ -356,13 +356,13 @@ struct DatabasePanelRows {
         }
     }
 
-    private func stack(_ views: [NSView]) -> NSStackView {
+    func stack(_ views: [NSView]) -> NSStackView {
         let column = NSStackView.column(views, spacing: Metrics.lineGap)
         column.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return column
     }
 
-    private func line(_ views: [NSView], inset: CGFloat, trailing: CGFloat, actions: HoverActions? = nil) -> NSView {
+    func line(_ views: [NSView], inset: CGFloat, trailing: CGFloat, actions: HoverActions? = nil) -> NSView {
         let stack = HoverRow(views: views)
         stack.actions = actions
         stack.spacing = Metrics.gap

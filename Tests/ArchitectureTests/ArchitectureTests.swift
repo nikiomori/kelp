@@ -270,7 +270,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // (`View.keptFromAgents`): saved passwords.
     // +12: a server's page shows its files as the Files panel and a file's tab do: the tree's keys and row (`FilesOutline`,
     // `FileRowCell`), and a file shown inside another built-in's page (`FileView`, `fileView`).
-    #expect(declared == 492, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +5: an agent's work with a database: its colour made bright enough for a mark (`AgentCatalog.vivid`, which Browser
+    // had of its own), Allow All in This Chat on the asking card and the database's tab (`Notifications.allowAll`), and
+    // a mark with a check (`RowMark.checked`).
+    #expect(declared == 497, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -540,6 +543,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Issues/CIRunRow.swift": (1, "a running job's time goes on, counted from when it began"),
         "Builtins/Files/FileTab+Saving.swift": (1, "typing settles before the language server hears it"),
         "Builtins/Files/MarkdownTab+Render.swift": (1, "typing settles before the preview renders again"),
+        "Builtins/Databases/DatabaseMarks.swift": (
+            1, "a database an agent worked with stays lit for ten seconds after its last statement"
+        ),
         "Builtins/Databases/DatabaseForm.swift": (1, "typing settles before Add Database connects to check it"),
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"

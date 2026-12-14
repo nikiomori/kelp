@@ -25,6 +25,10 @@ extension TabStrip {
         /// A muted agent's or terminal's tab: a grey crossed-out bell after the title, as a muted row has, so a finish
         /// that makes no sound isn't taken for a missed banner.
         var muted = false
+        /// A built-in's mark after an agent's name (`RowMark`, `.tab`), such as the database it works with.
+        var mark: RowMark?
+        /// The agent's colour, on the tab of something an agent works with (`TabProvider.glow`): the tab glows in it.
+        var glow: NSColor?
         /// The speaker after a web page's title, which a click mutes and unmutes.
         var sound: TabSound?
     }

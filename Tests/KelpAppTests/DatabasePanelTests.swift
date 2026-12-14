@@ -119,8 +119,8 @@ private func db(
     #expect(counted < worded * 10, "\(counted) against \(worded)")
 }
 
-/// The panel's rows in order: a copy under the database it's of, a stopped one's problem and the migrations it hasn't
-/// applied under it, All My Databases
+/// The panel's rows in order: a copy under the database it's of, a stopped one's problem, a chat that changes it
+/// without asking and the migrations it hasn't applied under it, All My Databases
 /// by group (a folded group shows only its card), and what was found leaves out the rest.
 @MainActor @Test func thePanelsRowsAreInTheirOrder() {
     var copy = db("shop_fix", host: "localhost", database: "shop_fix")
@@ -130,7 +130,7 @@ private func db(
     var list = DatabasePanelList(
         databases: [copy, db("shop", host: "localhost", database: "shop")], library: [dev, loose],
         folded: ["Work"], health: ["shop": DatabaseHealth(name: "shop", state: .stopped)],
-        migrations: ["shop": 2, "shop_fix": 0])
+        migrations: ["shop": 2, "shop_fix": 0], allowed: ["shop": ["chat"]])
     func names(_ rows: [DatabasesPanel.Row]) -> [String] {
         rows.map {
             switch $0 {
@@ -138,6 +138,7 @@ private func db(
             case .database(let db, let library): (library ? "lib " : "") + db.name
             case .problem(let db, _): "problem \(db.name)"
             case .migrations(let db, let count): "migrations \(db.name) \(count)"
+            case .allowsAll(let db, let session): "allows \(db.name) \(session)"
             case .group(let name, let count): "group \(name) \(count)"
             case .project(let count): "project \(count)"
             case .use(let empty): "use \(empty)"
@@ -147,7 +148,8 @@ private func db(
     }
     #expect(
         names(list.rows) == [
-            "project 2", "shop", "problem shop", "migrations shop 2", "shop_fix", "use false", "heading library(2)",
+            "project 2", "shop", "problem shop", "allows shop chat", "migrations shop 2", "shop_fix", "use false",
+            "heading library(2)",
             "group Work 1",
             "lib loose"
         ])

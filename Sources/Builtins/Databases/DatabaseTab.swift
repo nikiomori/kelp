@@ -82,6 +82,7 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     let changes = NSTextField(labelWithString: "")
     let askBar = FillStack()
     let askText = NSTextField(labelWithString: "")
+    lazy var allowAll = NSButton(title: Notifications.allowAll, target: self, action: #selector(allowAllAsked))
     var asking: DatabaseRun?
     /// The server's version once it has been asked, for the capsule.
     var version: String?
@@ -299,14 +300,14 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         let show = NSButton(title: String(localized: "Show Rows"), target: self, action: #selector(showAsked))
         let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denyAsked))
         let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowAsked))
-        for button in [show, deny, allow] {
+        for button in [show, deny, allowAll, allow] {
             button.bezelStyle = .push
             button.controlSize = .small
         }
         let mark = NSImageView(image: .symbol("exclamationmark.bubble"))
         mark.symbolConfiguration = .chrome()
         mark.contentTintColor = .textOrange
-        for v in [mark, askText, NSView(), show, deny, allow] { askBar.addArrangedSubview(v) }
+        for v in [mark, askText, NSView(), show, deny, allowAll, allow] { askBar.addArrangedSubview(v) }
         askBar.spacing = Metrics.gapWide
         askBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         askBar.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.contentBar)).isActive = true

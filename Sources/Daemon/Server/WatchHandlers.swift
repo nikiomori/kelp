@@ -120,10 +120,8 @@ extension Daemon {
                     return (line(CIEvent(worktree: key, error: error.rpcMessage)), 120)
                 }
             }
-        case .pr:
-            return Watches.Topic(backsOffFrom: 10) { [self] _ in (await prRead(key), 60) }
-        case .prs:
-            return Watches.Topic(backsOffFrom: 120) { [self] _ in (await prsRead(key), 120) }
+        case .pr: return Watches.Topic(backsOffFrom: 10) { [self] _ in (await prRead(key), 60) }
+        case .prs: return Watches.Topic(backsOffFrom: 120) { [self] _ in (await prsRead(key), 120) }
         case .context:
             // Reading a 1 MB tail, the topic polls only while the agent works, and on a status change (`touched`).
             return Watches.Topic { [self] _ in
@@ -175,6 +173,7 @@ extension Daemon {
                     return (line(DatabasesEvent(worktree: key, databases: [], runs: [], error: error.rpcMessage)), nil)
                 }
             }
+        case .agentDatabases: return Watches.Topic { [self] _ in (line(workspaces.databases.agents.event), nil) }
         case .machines:
             // Each machine's kelp-vm answers from memory. A machine with a command running is asked over its own
             // connection who runs it.

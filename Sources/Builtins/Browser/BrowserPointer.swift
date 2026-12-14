@@ -14,7 +14,7 @@ extension BrowserTab {
         let who = agent == nil ? String(localized: "Agent") : app.catalog.name(agent)
         let what = (drive?.names[ref]?.name).flatMap(Self.shownName).map { " “\($0)”" } ?? ""
         return [
-            "accent": Self.vivid(app.catalog.color(agent)).hexString, "label": "\(who) · \(Self.verb(action))\(what)",
+            "accent": app.catalog.vivid(agent).hexString, "label": "\(who) · \(Self.verb(action))\(what)",
             "font": TextSize.of(TextSize.row), "padX": Metrics.gap, "padY": Metrics.lineGap
         ]
     }
@@ -36,13 +36,5 @@ extension BrowserTab {
             return nil
         }
         return named[named.index(after: open)..<close].replacingOccurrences(of: "\\\"", with: "\"")
-    }
-
-    /// Returns a colour that stands out on any page: the agent's own, unless it's grey, nearly black or nearly white.
-    static func vivid(_ hex: String?) -> NSColor {
-        guard let color = hex.flatMap(NSColor.init(hex:))?.usingColorSpace(.sRGB), color.saturationComponent > 0.3,
-            (0.35...0.95).contains(color.brightnessComponent)
-        else { return .systemPurple }
-        return color
     }
 }
