@@ -81,12 +81,22 @@ extension BrowserTab {
         }
     }
 
+    /// Closes the page to agents before WebKit is asked for anything: an agent request must not race the fill, even
+    /// after restore. The page around a frame is marked as the frame is (`signInShownJS`).
+    private func reserve(_ target: PasswordFillTarget) async throws {
+        usedSavedPassword = true
+        filledFrame = target.frame
+        guard target.frame != nil else { return }
+        _ = try await web.callAsyncJavaScript(
+            "window.__kelpFilled ||= []; return 0", arguments: [:], in: nil, contentWorld: Self.world)
+    }
+
     func fillPassword(_ password: String, for login: BrowserPasswords.Login, at target: PasswordFillTarget) async throws
         -> Bool
     {
         guard holds(target), login.origin == target.origin else { return false }
-        // Reserve the web view before yielding to WebKit: an agent request must not race the fill, even after restore.
-        usedSavedPassword = true
+        try await reserve(target)
+        guard holds(target) else { return false }
         return try await web.callAsyncJavaScript(
             Self.passwordFillScript,
             arguments: ["origin": target.origin, "username": login.username, "password": password],
@@ -97,13 +107,15 @@ extension BrowserTab {
     /// there ("" when there is none yet), or nil when the form took nothing.
     func fillStrong(_ password: String, at target: PasswordFillTarget) async throws -> String? {
         guard holds(target) else { return nil }
-        usedSavedPassword = true   // before yielding, as above
+        try await reserve(target)
+        guard holds(target) else { return nil }
         return try await web.callAsyncJavaScript(
             """
             \(LoginFormsJS.forms)
             const at = window.__kelpLogins?.at;
             const form = at && location.origin === origin && self.origin === origin && allSecure() && freshForm(at);
             if (!form) return null;
+            (window.__kelpFilled ||= []).push(...form.fresh);
             put(form.fresh, password);
             return form.user?.value || '';
             """, arguments: ["origin": target.origin, "password": password], in: target.frame, contentWorld: Self.world)
@@ -122,6 +134,7 @@ extension BrowserTab {
         const forms = clicked ? [clicked] : allForms().map(signIn).filter(f => f);
         if (forms.length !== 1) return false; // two sign-in forms: don't guess which one the person meant
         const {user, pw} = forms[0];
+        (window.__kelpFilled ||= []).push(...[user, pw].filter(f => f));
         if (user) user.value = username;
         if (pw) pw.value = password;
         tell([user, pw].filter(f => f));

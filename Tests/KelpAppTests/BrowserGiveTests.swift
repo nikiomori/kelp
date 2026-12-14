@@ -33,6 +33,17 @@ final class GiveRig {
         BrowserTab.navigationStarts = .zero   // a test whose command starts a navigation sets it back
     }
 
+    /// A project on the server `box`, which the test removes.
+    static func projectOnServer() throws -> URL {
+        _ = testHome
+        let project = URL(fileURLWithPath: Paths.root.path)
+            .appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+            .write(to: project.appendingPathComponent(RemoteHost.marker))
+        return project
+    }
+
     func done() {
         BrowserTab.handBackWait = UIBrowser.wait - 10
         BrowserTab.navigationStarts = .milliseconds(150)
@@ -244,20 +255,14 @@ extension OneAtATime {
         }
     }
 
-    /// The grant ends with the chat. A page with a saved password stays closed: the chat gets its address in a new tab.
-    @Test(.timeLimit(minutes: 1)) func aGrantEndsWithTheChatAndSparesSavedPasswords() async throws {
+    /// The grant ends with the chat.
+    @Test(.timeLimit(minutes: 1)) func aGrantEndsWithTheChat() async throws {
         let rig = GiveRig()
         defer { rig.done() }
         let tab = try await rig.page()
         tab.hand(to: "c1")
         rig.app.sessions[0].status = .exited
         #expect(try await waitFor { tab.giving.grant == nil && tab.drive == nil })
-
-        tab.usedSavedPassword = true
-        tab.hand(to: "c2")
-        #expect(tab.giving.grant == nil && tab.drive == nil)
-        let given = try #require(rig.pages.given(to: "c2", in: "w") { _, page in page !== tab })
-        #expect(rig.app.workbench.loadedTabs("w")?.first { $0.id == given }?.uri == "https://shop.example/checkout")
     }
 
     /// The menu lists the screen's chats, marks the one that has the page, and lets none on a server have it.
@@ -276,15 +281,11 @@ extension OneAtATime {
     }
 
     @Test func aChatOnAServerCantHaveThePage() async throws {
-        _ = testHome
-        let project = URL(fileURLWithPath: Paths.root.path)
-            .appendingPathComponent("remote/box/app-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: project) }
-        try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
-            .write(to: project.appendingPathComponent(RemoteHost.marker))
-        let rig = GiveRig(project: project.path)
-        defer { rig.done() }
+        let project = try GiveRig.projectOnServer(), rig = GiveRig(project: project.path)
+        defer {
+            rig.done()
+            try? FileManager.default.removeItem(at: project)
+        }
         let items = try await rig.page().giveMenu().items
         #expect(items.map(\.title) == ["Give this page to", "c1", "c2", "On a server: your login stays here"])
         #expect(items.allSatisfy { !$0.isEnabled || $0.action == nil })

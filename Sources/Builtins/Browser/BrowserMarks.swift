@@ -65,6 +65,21 @@ enum BrowserMarks {
             })
     }
 
+    /// The lines over a chat for the pages the user gave it, one for each, once it has them.
+    static func given(to session: String, _ app: AppModel) -> [ChatLine] {
+        let pages = AgentPages.of(app)
+        // By id, so a line stays where it is whichever page acted last.
+        return pages.of(session: session).sorted { $0.id < $1.id }.compactMap { id, _ in
+            guard let tab = pages.handle(id), let grant = tab.giving.grant, !tab.giving.signingIn else { return nil }
+            let sites = grant.sites.formatted(.list(type: .and))
+            return ChatLine(
+                id: id, symbol: "safari", words: String(localized: "Has \(sites)"), name: sites,
+                tip: String(localized: "Show the page"),
+                end: (String(localized: "Take Back"), String(localized: "The page is only yours again")),
+                onOpen: { pages.show(id) }, onEnd: { [weak tab] in tab?.takeBack() })
+        }
+    }
+
     /// Describes in words what a subagent's last `kelp browser` command did on its page.
     static func step(_ session: String, _ subagent: String, _ command: String, _ app: AppModel) -> String? {
         let pages = AgentPages.of(app).of(session: session)

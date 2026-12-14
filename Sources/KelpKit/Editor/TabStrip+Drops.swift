@@ -44,6 +44,33 @@ extension TabStrip {
     }
 }
 
+/// A page's tab held over a chat's brings the chat forward, as a file does (below), to be dropped on its pane.
+extension TabStrip: NSSpringLoadingDestination {
+    private func springTab(_ drag: NSDraggingInfo) -> String? {
+        let point = stack.convert(drag.draggingLocation, from: nil)
+        guard let button = buttons.first(where: { $0.frame.contains(point) }), !button.selected,
+            let id = button.item?.id, springs?(id, drag.draggingPasteboard) == true
+        else { return nil }
+        return id
+    }
+    func springLoadingEntered(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+        springLoadingUpdated(draggingInfo)
+    }
+    func springLoadingUpdated(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+        let tab = springTab(draggingInfo)
+        if tab != springing {   // each tab waits its own moment
+            springing = tab
+            draggingInfo.resetSpringLoading()
+        }
+        return tab == nil ? .disabled : .enabled
+    }
+    func springLoadingActivated(_ activated: Bool, draggingInfo: NSDraggingInfo) {
+        if activated, let tab = springTab(draggingInfo) { onSelect?(tab) }
+    }
+    func springLoadingHighlightChanged(_ draggingInfo: NSDraggingInfo) {}   // the insertion mark shows; no blink
+    func springLoadingExited(_ draggingInfo: NSDraggingInfo) { springing = nil }
+}
+
 /// A file held over a tab brings it forward, as Finder's folders spring open: macOS's own spring-loading, its delay as
 /// the Mac is set, a Force Touch at once. Dropped on the tab in front, the file lands as on its pane (an agent types
 /// the path); on another tab, as on the group, where it opens (`GroupView.drop`).
