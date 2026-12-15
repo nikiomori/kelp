@@ -107,13 +107,15 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: ui-smoke, path: ui-smoke, if-no-files-found: ignore }
       # Saved even when a test failed: on main for every pull request to build on, and on a pull request for its next push,
-      # when this build took long enough that the next one would gain. Not when this very key was restored (a rerun).
+      # when this build compiled enough that the next one would gain: one with nothing to compile takes 66-76 s (starting
+      # Swift Build, checking 20,000 files), one that compiles the app's tests 170-200 s, and a save 45-60 s. Not when this
+      # very key was restored (a rerun).
       # The store holds 10 GB (a pull request's saves pushed main's out, and every pull request after built from nothing).
       # repositories is 3.5 GB of clones nothing reads again.
       - id: save
         if: >-
           always() && !matrix.saveless && steps.build.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
-          && (github.event_name == 'push' || fromJSON(steps.build.outputs.seconds) > 60)
+          && (github.event_name == 'push' || fromJSON(steps.build.outputs.seconds) > 120)
         run: rm -rf .build/repositories
       - if: always() && steps.save.outcome == 'success'
         uses: actions/cache/save@v6
