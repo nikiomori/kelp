@@ -142,6 +142,8 @@ extension CIRunsController {
         for part in [meta, text] { part.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
         meta.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true
         let cell = CIRow.row([CIRunLook.mark(run.status, run.conclusion), text])
+        // To the row's end, or a short title would leave the times short of the others' column.
+        text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Metrics.inset).isActive = true
         cell.toolTip = [run.title, [run.workflow, run.shortSHA].compactMap { $0 }.joined(separator: " · ")].joined(
             separator: "\n")
         return cell
