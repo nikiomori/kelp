@@ -71,7 +71,16 @@ extension UIOpen: Handled {
         if let split, split != "right", split != "down" {
             throw RPCError.invalidParams("split must be \"right\" or \"down\"")
         }
-        return try clients.relay(UIEvent(self))
+        var event = UIEvent(self)
+        event.by = Self.asker(Sessions.asker)
+        return try clients.relay(event)
+    }
+
+    /// The session a tab is opened for: the caller's own session, and none when the caller has none (a mark, or a
+    /// command an agent typed into a terminal, whose terminal isn't a chat).
+    static func asker(_ origin: String?) -> String? {
+        guard let origin, !Caller.marks.contains(origin), !origin.hasPrefix(Caller.typed) else { return nil }
+        return origin
     }
 }
 

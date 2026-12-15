@@ -116,6 +116,9 @@ public struct UIEvent: RPCEvent {
     public static let name = "event.ui"
     public var action: String
     public var uri: String?, split: String?, focus: Bool?, worktreeId: String?   // For `open`.
+    /// For `open`: the session that asked, as the daemon knows its caller (never the caller's own word). The tab it
+    /// opens is that session's too, and lights with its chat.
+    public var by: String?
     public var id: String?, args: JSONValue?   // For `command`.
     public init(_ method: UIOpen) {
         action = "open"

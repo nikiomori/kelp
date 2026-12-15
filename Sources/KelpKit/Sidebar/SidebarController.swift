@@ -313,6 +313,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.syncSelection()
         }
         followPanes()
+        followLight()
         track(owner: self) { [app] in
             Values(
                 app.gitState.stats, app.gitFolders.sorted().map { app.gitState.branch($0) },

@@ -46,6 +46,8 @@ final class EditorArea: NSViewController {
     var startDraft = ""
     /// The group shown alone (⇧⌘↩), not saved: a relaunch shows every pane.
     var zoomed: String?
+    /// The tabs of the chat in the light (`followLight`), for strips made after it changed.
+    var litTabs: Set<String> = []
 
     var worktree: Worktree? { app.worktree(workspaceId) }
 
@@ -94,6 +96,7 @@ final class EditorArea: NSViewController {
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
+        followLight()
         // A tab an agent drives (a page) glows while the agent acts there (`drivenLook`).
         track(owner: self, now: false) { [weak self, app] in
             app.extensions.all.tabs.compactMap(\.driven).flatMap { driven in
@@ -301,6 +304,7 @@ final class EditorArea: NSViewController {
         }
         let group = GroupView(groupId: gid, themes: app.themes)
         group.strip.onSelect = { [weak self] id in self?.select(id) }
+        group.strip.onPoint = { [weak self] id in self?.pointed(tab: id) }
         group.strip.onClose = { [weak self] id in self?.closeTab(id) }
         group.strip.onCloseOthers = { [weak self] id in if let self { closeTabs(tabs(beside: id)) } }
         group.strip.onSound = { [weak self] id in self?.toggleSound(id) }
@@ -396,14 +400,17 @@ final class EditorArea: NSViewController {
                         // all of this.
                         var item = placeholder(tab)
                         item.badge = app.extensions.tabProvider(for: tab.uri)?.badge?(tab.uri)
-                        return runLook(item, tab)
+                        return openedBy(runLook(item, tab), tab)
                     }
-                    return runLook(
-                        .init(
-                            id: tab.id, title: content.title, icon: content.icon, toolTip: content.toolTip,
-                            edited: content.isEdited, badge: content.badge, sound: (content as? SoundingTab)?.sound),
-                        tab)
+                    return openedBy(
+                        runLook(
+                            .init(
+                                id: tab.id, title: content.title, icon: content.icon, toolTip: content.toolTip,
+                                edited: content.isEdited, badge: content.badge,
+                                sound: (content as? SoundingTab)?.sound),
+                            tab), tab)
                 }, model.tabs), selected: model.selectedTab?.id)
+        group.strip.lit = litTabs
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
         // With panes side by side, the panes without focus fade, tabs included, so the one you're in is lit whatever it

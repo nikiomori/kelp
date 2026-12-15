@@ -61,6 +61,12 @@ final class TabStrip: NSView {
     private let unzoom = IconButton(
         .symbol("arrow.down.right.and.arrow.up.left", String(localized: "Show All Panes")),
         tip: String(localized: "Show All Panes"), target: nil, action: nil)
+    /// The tabs of the chat in the light (`ChatTabs`): they are in full ink, and stay bright in a dimmed pane.
+    var lit: Set<String> = [] {
+        didSet { if lit != oldValue { buttons.forEach { $0.lit = $0.item.map { lit.contains($0.id) } ?? false } } }
+    }
+    /// Called with the tab the pointer is on, and nil when it leaves the tabs.
+    var onPoint: ((String?) -> Void)?
     var focused = false { didSet { if focused != oldValue { buttons.forEach { $0.groupFocused = focused } } } }
     /// Whether this is a pane without focus among several. Its tabs then fade with its content, except those with news
     /// (`TabButton.news`).
@@ -249,6 +255,7 @@ final class TabStrip: NSView {
         var resized = moved
         for (button, item) in zip(buttons, items) {
             button.stripDimmed = dimmed
+            button.lit = lit.contains(item.id)
             let chosen = item.id == selected
             guard button.item != item || button.selected != chosen else { continue }
             if button.set(item, selected: chosen, groupFocused: focused) { resized = true }

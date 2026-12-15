@@ -105,6 +105,13 @@ package final class Workbench {
         if let last = lastSession.flatMap(app.session), last.worktreeId == workspaceId, last.isAgent { return last }
         return app.sessions.last { $0.worktreeId == workspaceId && $0.isChat && $0.isAgent && $0.status != .exited }
     }
+    /// The chat the pointer rests on: its tab, its row, or a tab it opened (`point(at:)`). Its tabs are lit in place of
+    /// the chat in front's while the pointer stays.
+    package internal(set) var pointed: String?
+    /// Waits for the pointer to rest before the light moves (`point(at:)`).
+    @ObservationIgnored let pointing = Debounce()
+    /// When the pointer last left a chat, so the next one lights sooner, as the next hover card opens.
+    @ObservationIgnored var pointedLeft: Date?
     /// The agent the user last prompted, in any workspace: its turn began while its tab had the focus, or Send to
     /// Agent typed into it. ⇧⌘U goes back to it when no agent needs you.
     var lastPrompted: String?

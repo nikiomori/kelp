@@ -15,6 +15,8 @@ final class SidebarCell: NSTableCellView {
     let ink: SidebarInk
     /// The colour the name says its state in (`paint`), before the row you're on lights a grey one.
     var nameInk: NSColor?
+    /// While the pointer rests on another chat, this row is grey (`showLight`).
+    var outOfLight = false
     /// True for a chat on screen in another pane, which gets a dotted line under its name (`showUnderline`).
     var onScreen = false { didSet { if onScreen != oldValue { showUnderline() } } }
     /// The line under the name (`showUnderline`).
@@ -291,6 +293,7 @@ final class SidebarCell: NSTableCellView {
 
     func update() {
         defer { trailing.isHidden = trailing.stringValue.isEmpty }   // an empty label would still take its spacing
+        outOfLight = outsideLight
         let mutedUntil = app.arrangement.mutedUntil(node.muteIds)
         muted.isHidden = mutedUntil == nil
         muted.toolTip = mutedUntil.map(Mutes.line)

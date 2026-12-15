@@ -43,6 +43,18 @@ extension SidebarController {
         }
     }
 
+    /// While the pointer rests on a chat, its row, files and pages keep their ink and the rest go grey
+    /// (`SidebarCell.showLight`).
+    func followLight() {
+        track(owner: self, now: false) { [app] in
+            app.workbench.pointed
+        } changed: { [weak self] _ in
+            self?.outline.enumerateAvailableRowViews { view, _ in
+                for case let cell as SidebarCell in view.subviews { cell.showLight() }
+            }
+        }
+    }
+
     /// The row a guide from `row` runs down to: an open parent's last row.
     private func guideEnd(_ node: Node, _ row: Int) -> Int? {
         guard outline.isItemExpanded(node) else { return nil }

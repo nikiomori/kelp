@@ -9,7 +9,7 @@ extension TabStrip {
         let id: String
         var title: String
         var icon: NSImage?
-        let toolTip: String?
+        var toolTip: String?
         var edited = false
         /// A session's marks (its state, context ring, commands beside it), as its tab says them.
         var badge: TabBadge?
