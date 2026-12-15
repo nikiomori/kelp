@@ -254,8 +254,9 @@ final class TabButton: NSControl, NSDraggingSource {
         // pointer, as a grey name in the sidebar is.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
-        let grey = !selected || status == .paused
         let working = status == .working && call == nil
+        // A working agent's tab is in full ink, chosen or not, as its name is in the sidebar: its light is the state.
+        let grey = (!selected && !working) || status == .paused
         let ink = call ?? quiet(grey && !hover ? .secondaryLabelColor : .labelColor)
         let color = working ? title.lit(ink) : ink   // a step brighter, for the light that crosses it
         title.textColor = color

@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 import Testing
 
@@ -103,5 +104,28 @@ extension OneAtATime {
         field.refitShimmer()
         let span = words(field)
         #expect(abs(lights.bounds.width - 2 * (span.upperBound - span.lowerBound)) < 0.01)
+    }
+
+    /// A working tab is lit as its sidebar name is, whether it's the chosen tab or one behind it; an idle tab behind
+    /// stays grey.
+    @Test(arguments: [(AgentStatus.working, true), (.working, false), (.idle, false)])
+    func aWorkingTabIsLitChosenOrNot(_ row: (AgentStatus, Bool)) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 40), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        let tab = TabButton()
+        window.contentView?.addSubview(tab)
+        tab.set(
+            TabStrip.Item(id: "a", title: "One", toolTip: nil, badge: TabBadge(status: row.0)), selected: row.1,
+            groupFocused: true)
+        let words = tab.title
+        let full = words.lit(.labelColor)
+        if row.0 == .working {
+            #expect(words.textColor == full && words.layer?.mask != nil)
+        } else {
+            #expect(words.textColor == .secondaryLabelColor)
+        }
     }
 }
