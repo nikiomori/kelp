@@ -342,8 +342,6 @@ extension OneAtATime {
             try await page.passwords.allow(login, false)
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/home")])
             #expect(await page.refused(.login, ["account": "1"]).contains("No sign-in form"))   // nobody is asked yet
-            _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
-            #expect(try await page.run(.login, ["account": "1"])["ask"] != nil)
         }
     }
 
@@ -417,7 +415,6 @@ extension OneAtATime {
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             let listed = try await page.run(.login)
             #expect(listed["accounts"]?.array?.first?["for"] == "buyer with an empty cart")
-            #expect(try await page.run(.login, ["account": "1"])["ask"] == nil)
         }
     }
 

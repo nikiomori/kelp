@@ -136,6 +136,7 @@ extension OneAtATime {
             rig.done()
             site.stop()
         }
+        BrowserTab.handBackWait = 0   // the refused command would wait that long for the sign-in to end
         let tab = try await rig.filled(site, "/bare", password: "wrong")
         tab.hand(to: "c1")
         try #require(try await waitFor { tab.agentLabel.stringValue == waiting })
@@ -237,6 +238,7 @@ extension OneAtATime {
     {
         let rig = GiveRig()
         defer { rig.done() }
+        BrowserTab.handBackWait = 0   // the refused command would wait that long for the sign-in to end
         let tab = try await rig.filled()
         tab.hand(to: "c1")
         try await rig.press(tab)
