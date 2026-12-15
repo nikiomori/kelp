@@ -29,4 +29,4 @@ $SIG{ALRM} = sub {
 };
 alarm $secs;
 waitpid($pid, 0);
-exit($? >> 8);
+exit($? & 127 ? 128 + ($? & 127) : $? >> 8);   # ended by a signal (a crash): failed, as the shell says it

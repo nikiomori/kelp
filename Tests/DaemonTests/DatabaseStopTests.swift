@@ -80,16 +80,24 @@ private func slowDB(in root: String) throws {
     stop.stop()
     await #expect(throws: DatabaseFailure.failed("closed")) { try await call.value }
 
-    let program = DatabaseStop(), started = Date()
-    let sleeping = Task.detached {
-        try DatabaseStop.$current.withValue(program) {
-            try DatabaseStop.program(["/bin/sleep", "30"], env: [:], stdin: Data(), timeLimit: 60)
-        }
+    // On a thread of its own, as Kelp runs a statement (`Slots`): one of the shared pool's may not come for a while when
+    // other tests hold them all, and then the program started after the wait for it.
+    let program = DatabaseStop(), (ended, end) = AsyncStream<Result<Subprocess.Output, Error>>.makeStream()
+    Thread.detachNewThread {
+        end.yield(
+            Result {
+                try DatabaseStop.$current.withValue(program) {
+                    try DatabaseStop.program(["/bin/sleep", "30"], env: [:], stdin: Data(), timeLimit: 60)
+                }
+            })
     }
     let mine = getpid()
     #expect(try await waitFor { Subprocess.tree(mine).contains { Subprocess.arguments($0) == ["/bin/sleep", "30"] } })
+    let stopped = Date()
     program.stop()
-    #expect(try await sleeping.value.status != 0 && Date().timeIntervalSince(started) < 10)
+    var results = ended.makeAsyncIterator()
+    let result = try #require(await results.next())
+    #expect(try result.get().status != 0 && Date().timeIntervalSince(stopped) < 10)
 }
 
 /// Ending docker's client leaves psql running in the container, so a Stop also ends psql's session on the server, from

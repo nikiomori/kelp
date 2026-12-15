@@ -3,7 +3,7 @@ import Testing
 
 /// `scripts/within.pl` stops a command that runs past its time and every process under it, also one that left the
 /// command's process group as `swift test`'s helper does (killing the group alone left helpers running for days). A
-/// command that ends in time keeps its exit status.
+/// command that ends in time keeps its exit status, and one that crashed failed (it passed for a success).
 @Test func withinStopsARunAndEverythingUnderIt() throws {
     let script = root.appendingPathComponent("scripts/within.pl").path
     func run(_ seconds: String, _ shell: String) throws -> Int32 {
@@ -26,6 +26,7 @@ import Testing
     left.waitUntilExit()
     #expect(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).isEmpty)
     #expect(try run("10", "exit 3") == 3)
+    #expect(try run("10", "kill -TRAP $$") == 128 + SIGTRAP)
 }
 
 /// A test process or the app (the UI smoke's) that `scripts/within.pl` stops (CI's runs go through it) has its stacks
@@ -59,6 +60,7 @@ func withinPrintsWhereAHungProcessStood(name: String, sampled: Bool) throws {
         ),
         (["◇ Test run started.", "✘ Test run with 1 test in 0 suites failed after 0.1 seconds."], 1, 1),
         (["◇ Test run started."], 3, 3),
+        ([], 0, 1),   // nothing ran
         (
             [   // a test's own argument quotes the line
                 "◇ Test run started.", "◇ Test case passing 1 argument line → \"◇ Test run started.\" started.",
@@ -78,4 +80,47 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
     try process.run()
     process.waitUntilExit()
     #expect(process.terminationStatus == exits)
+}
+
+/// `scripts/test-bundles.sh` runs its bundles at the same time, hands each its own arguments, prints what every one of
+/// them said, and fails when any failed or quit before its summary, whichever ended first.
+@Test(
+    arguments: [
+        (["One", "Two --filter a(b|c)"], 0),
+        (["Fails", "One"], 1),
+        (["One", "Quits"], 1)
+    ] as [([String], Int32)])
+func testBundlesRunSideBySideAndAnyFailureFails(runs: [String], exits: Int32) throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bundles-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    // Each stand-in run waits until every other has started: one after another, none would end.
+    let helper = folder.appendingPathComponent("helper")
+    try """
+    #!/bin/sh
+    name=$(basename "$2")
+    echo "◇ Test run started."
+    : > "\(folder.path)/$name.up"
+    while [ "$(ls "\(folder.path)" | grep -c up)" -lt \(runs.count) ]; do sleep 0.05; done
+    shift 7
+    echo "$name got: $*"
+    [ "$name" = Quits ] && exit 0
+    echo "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
+    [ "$name" != Fails ]
+    """.write(to: helper, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path] + runs
+    process.environment = ProcessInfo.processInfo.environment
+        .merging(["KELP_TEST_HELPER": helper.path, "LIMIT": "20"]) { $1 }
+    process.standardOutput = out
+    try process.run()
+    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == exits, "\(printed)")
+    for run in runs {
+        let words = run.split(separator: " ", maxSplits: 1)
+        #expect(printed.contains("\(words[0]) got: \(words.count > 1 ? words[1] : "")\n"), "\(printed)")
+    }
 }

@@ -8,6 +8,12 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
+/// A process's first main window takes its size only a moment after it's made: on CI's 1024-pt screen it stood 1 pt
+/// wide, then 892, and that resize steps a narrow window's inspector aside (`windowDidResize`) halfway through a test.
+@MainActor private func settled(_ main: MainWindowController) async throws {
+    try #require(try await waitFor(5) { (main.window?.frame.width ?? 0) > 1 })
+}
+
 /// With the strip's tests: a sidebar put away to the window's edge kept another test's strip from showing.
 extension StripPlaceTests {
     /// The sidebar button (⌘0) puts the sidebar away into its floater, which comes in at the window's left edge, as
@@ -16,6 +22,7 @@ extension StripPlaceTests {
     @Test func theSidebarButtonHidesTheSidebarToItsEdge() async throws {
         _ = testHome
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
+        try await settled(main)
         let split = try #require(main.window?.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.sidebarAutoHide]
         defer { app.settings.set(SettingKeys.sidebarAutoHide, was) }
@@ -68,6 +75,7 @@ extension StripPlaceTests {
     @Test func theInspectorButtonPutsTheInspectorAwayToo() async throws {
         _ = testHome
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
+        try await settled(main)
         let split = try #require(main.window?.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.inspectorAutoHide]
         defer { app.settings.set(SettingKeys.inspectorAutoHide, was) }

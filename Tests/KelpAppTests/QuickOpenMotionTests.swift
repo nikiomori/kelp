@@ -46,7 +46,9 @@ extension OneAtATime {
     @Test func openingQuickOpenWhileItsUpLeavesItAsItIs() async throws {
         let rig = Palette(reduced: false)
         defer { rig.done() }
-        #expect(try await waitFor(5) { rig.animation(NSWindow.comingIn) == nil })   // it has come in
+        #expect(rig.animation(NSWindow.comingIn) != nil)
+        // It has come in. The window server says when, and late on a busy runner: what follows doesn't hang on it.
+        rig.layer?.removeAnimation(forKey: NSWindow.comingIn)
         rig.open.present()
         #expect(rig.open.panel.isVisible && rig.animation(NSWindow.comingIn) == nil)
         #expect(rig.open.panel.firstResponder === rig.open.field.currentEditor())

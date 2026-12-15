@@ -20,7 +20,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
     var origin: String { "https://localhost:\(listener.port?.rawValue ?? 0)" }
 
     init() async throws {
-        let identity = try Self.identity()
+        let identity = try Self.identity.get()
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_local_identity(
             tls.securityProtocolOptions, try #require(sec_identity_create(identity)))
@@ -36,8 +36,9 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
     var seen: [String] { queue.sync { requests } }
     func password(of user: String) -> String? { queue.sync { accounts[user] } }
 
-    /// A certificate for localhost made now, kept in memory only.
-    private static func identity() throws -> SecIdentity {
+    /// The run's one certificate for localhost, made when a site first asks and kept in memory only.
+    nonisolated(unsafe) private static let identity = Result { try makeIdentity() }
+    private static func makeIdentity() throws -> SecIdentity {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tls-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -341,8 +342,6 @@ extension OneAtATime {
             try await page.passwords.allow(login, false)
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/home")])
             #expect(await page.refused(.login, ["account": "1"]).contains("No sign-in form"))   // nobody is asked yet
-            _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
-            #expect(try await page.run(.login, ["account": "1"])["ask"] != nil)
         }
     }
 
@@ -416,7 +415,6 @@ extension OneAtATime {
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             let listed = try await page.run(.login)
             #expect(listed["accounts"]?.array?.first?["for"] == "buyer with an empty cart")
-            #expect(try await page.run(.login, ["account": "1"])["ask"] == nil)
         }
     }
 

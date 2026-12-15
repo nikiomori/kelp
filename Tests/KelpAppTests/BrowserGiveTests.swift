@@ -60,7 +60,13 @@ final class GiveRig {
 
     func show(_ html: String, at url: String, in tab: BrowserTab) async throws {
         tab.web.loadHTMLString(html, baseURL: URL(string: url))
-        #expect(try await waitFor { tab.page.url?.absoluteString == url && !tab.web.isLoading })
+        #expect(
+            try await waitFor {
+                guard tab.page.url?.absoluteString == url, !tab.web.isLoading else { return false }
+                // The address is the new page's as soon as it is asked for, also while the tab's blank one still ends.
+                let here = try? await tab.web.callAsyncJavaScript("return location.href", contentWorld: .page)
+                return here as? String == url
+            })
     }
 
     @discardableResult

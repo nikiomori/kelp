@@ -124,3 +124,24 @@ let package = Package(
         .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework"),
     ]
 )
+
+// KELP_BUILD="KelpAppTests KelpApp": only these targets and what they need, the rest of the package left out. For CI,
+// where a job that runs one bundle's tests spent a third of its build on the others'.
+if let named = Context.environment["KELP_BUILD"], !named.isEmpty {
+    var kept: Set<String> = [], next = named.split(separator: " ").map(String.init)
+    while let name = next.popLast() {
+        guard let target = package.targets.first(where: { $0.name == name }) else {
+            fatalError("KELP_BUILD: no target \(name)")
+        }
+        guard kept.insert(name).inserted else { continue }
+        for dependency in target.dependencies {
+            switch dependency {
+            case .targetItem(let name, _): next.append(name)
+            case .byNameItem(let name, _): next.append(name)
+            default: break   // another package's product
+            }
+        }
+    }
+    package.targets.removeAll { !kept.contains($0.name) }
+    package.products.removeAll { !kept.isSuperset(of: ($0 as? Product.Executable)?.targets ?? []) }
+}

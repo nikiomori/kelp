@@ -35,11 +35,14 @@ extension GiveRig {
         return tab
     }
 
-    fileprivate func fill(_ tab: BrowserTab, _ password: String = adas) async throws {
+    /// Fills in the form of the page, or of `frame` in it.
+    fileprivate func fill(_ tab: BrowserTab, _ password: String = adas, in frame: WKFrameInfo? = nil) async throws {
         let page = try #require(tab.passwordFillTarget)
         let login = try #require(BrowserPasswords.Login(site: page.origin, username: "ada"))
-        let target = BrowserTab.PasswordFillTarget(origin: page.origin, store: page.store, frame: frames.last)
-        try #require(try await tab.fillPassword(password, for: login, at: target))
+        let target = BrowserTab.PasswordFillTarget(origin: page.origin, store: page.store, frame: frame)
+        // Kelp fills only fields a person could click, and a page that has loaded may not be laid out yet.
+        try #require(
+            try await waitFor { try await tab.fillPassword(password, for: login, at: target) })
     }
 
     /// The user presses the page's first button, in the frame when the form is there. Kelp hears only a person's
@@ -77,7 +80,7 @@ extension OneAtATime {
             site.stop()
             frames = []
         }
-        BrowserTab.handBackWait = 0.3
+        BrowserTab.handBackWait = 0   // each refused command would wait that long for the sign-in to end
         let tab = try await rig.page(""), content = tab.web.configuration.userContentController
         let world = WKContentWorld.world(name: "test"), ear = FrameEar()
         content.add(ear, contentWorld: world, name: "frames")
@@ -90,7 +93,7 @@ extension OneAtATime {
             try await waitFor {
                 tab.web.url?.path == path && !tab.web.isLoading && (path != "/around" || !frames.isEmpty)
             })
-        try await rig.fill(tab)
+        try await rig.fill(tab, in: frames.last)
         let tabs = rig.app.workbench.loadedTabs("w")?.count
 
         tab.hand(to: "c1")
@@ -133,6 +136,7 @@ extension OneAtATime {
             rig.done()
             site.stop()
         }
+        BrowserTab.handBackWait = 0   // the refused command would wait that long for the sign-in to end
         let tab = try await rig.filled(site, "/bare", password: "wrong")
         tab.hand(to: "c1")
         try #require(try await waitFor { tab.agentLabel.stringValue == waiting })
@@ -185,10 +189,13 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func aPageThatLoadsIsNotTheEndOfTheSignIn() async throws {
         let rig = GiveRig(), silent = try NWListener(using: .tcp, on: .any), pause = BrowserTab.signInPause
         BrowserTab.signInPause = .milliseconds(10)
-        var held: [NWConnection] = []
-        silent.newConnectionHandler = { connection in   // taken, and never answered
-            connection.start(queue: .main)
-            MainActor.assumeIsolated { held.append(connection) }   // the listener's queue is the main one
+        var held: [NWConnection] = [], holds = true
+        silent.newConnectionHandler = { connection in   // taken, and never answered while it holds
+            MainActor.assumeIsolated {   // the listener's queue is the main one
+                guard holds else { return connection.cancel() }   // one on its way as the test let go
+                connection.start(queue: .main)
+                held.append(connection)
+            }
         }
         silent.start(queue: .main)
         defer {
@@ -206,6 +213,7 @@ extension OneAtATime {
         tab.hand(to: "c1")
         for _ in 0..<30 { _ = try await tab.web.callAsyncJavaScript(came, contentWorld: .page) }
         #expect(tab.web.isLoading && tab.giving.signingIn && tab.drive == nil)
+        holds = false
         held.forEach { $0.cancel() }
         silent.cancel()
         #expect(try await waitFor { tab.drive?.driver == "c1" })
@@ -234,6 +242,7 @@ extension OneAtATime {
     {
         let rig = GiveRig()
         defer { rig.done() }
+        BrowserTab.handBackWait = 0   // the refused command would wait that long for the sign-in to end
         let tab = try await rig.filled()
         tab.hand(to: "c1")
         try await rig.press(tab)

@@ -303,15 +303,19 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
     #expect(marked.contains("data-line=\"5\""))
 }
 
-/// A page of prices renders about as fast as one without the signs: each `$` tried three regexes parsed again for it.
-/// The best of five each: one try on a busy runner took twice as long with nothing wrong.
+/// A page of prices renders about as fast as one without the signs (1.1 times as long): each `$` tried three regexes
+/// parsed again for it (2.7 times). The best of five each, in turns: a busy runner stops one try for longer than it
+/// takes, and five in a row of one kind fell in a slow spell (1.65).
 @Test func manyDollarSignsRenderWithoutParsingThePatternsEach() {
     let money = String(repeating: "It costs $5 and $10.\n\n", count: 400)
     let plain = money.replacingOccurrences(of: "$", with: "USD ")
     let clock = ContinuousClock()
-    func best(_ text: String) -> Duration { (0..<5).map { _ in clock.measure { _ = r(text) } }.min()! }
-    let priced = best(money), worded = best(plain)
-    #expect(priced < worded * 3 / 2, "\(priced) against \(worded)")
+    var priced = Duration.seconds(60), worded = priced
+    for _ in 0..<5 {
+        priced = min(priced, clock.measure { _ = r(money) })
+        worded = min(worded, clock.measure { _ = r(plain) })
+    }
+    #expect(priced < worded * 2, "\(priced) against \(worded)")
 }
 
 @Test func mathOnlyWhenThereIsAFormula() {
