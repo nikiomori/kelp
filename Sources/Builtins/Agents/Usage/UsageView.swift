@@ -127,16 +127,16 @@ struct UsageView: View {
                         .font(.ui(TextSize.caption))
                         .opacity(row.stale ? Metrics.unavailable : 1)
                         .padding(.vertical, Metrics.lineGap)
+                        .frame(minHeight: Metrics.iconButton)
                 }
-                // The grey fill under the pointer and the dip when pressed, as a machine's row has them. The grey
-                // reaches past the row's edges, so nothing moves.
-                .buttonStyle(PointerButtonStyle(flush: true))
+                // No plate under the pointer, as the sidebar's rows have none: the card answers it. A press dips.
+                .buttonStyle(PointerCardStyle())
                 .padding(.vertical, -2)
                 .onHover { card.hover(row.id, $0) }
-                .popover(
+                // Kelp's own card, as every card under a row: above the row, so the prompt beside it stays clear.
+                .kelpCard(
                     isPresented: Binding(
-                        get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } }),
-                    arrowEdge: .top
+                        get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } })
                 ) {
                     // With a row per agent, the card is about the agent under the pointer. With one row, the card
                     // shows every agent, because it's the only way to see the others.
