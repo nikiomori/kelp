@@ -27,8 +27,9 @@ jobs:
           # `swift build` makes everything at once: one call for each product is 5-10 s more for each.
           # The app's tests on three runners, three processes on each: KelpAppTests run one at a time in a process (they
           # share its main thread), and mostly wait, so three on three cores took as long as one. They are split by name
-          # into nine parts of about 62 s each (by the times of three CI runs); the last part takes every name the others
-          # don't, so a new test runs somewhere. LIMIT is about five times the slowest part seen.
+          # into nine parts (by the times of three CI runs): about 30 s each beside the UI smoke (about 60 s), 80 s on the
+          # second runner, 73 s beside ArchitectureTests and MarkdownTests, so the three end together. The last part takes
+          # every name the others don't, so a new test runs somewhere. LIMIT is about four times the slowest part seen.
           - name: App tests (1 of 3) and UI smoke
             cache: app
             saveless: true   # one job saves the cache: a second save of a key is refused after packing the whole .build
@@ -38,9 +39,9 @@ jobs:
             build: &build swift build --manifest-cache local --disable-index-store --build-tests -Xswiftc -driver-batch-size-limit -Xswiftc 1000
             test: |
               LIMIT=300 scripts/test-bundles.sh \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aFu|aPag|anAr|bu|fo|gr|is|it|ke|lo|mi|oc|op|pu|se|theH|theU|theV|us)' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCu|aDa|aFr|aPD|aRu|aSc|aSu|aTa|ag|anE|anH|ch|ha|li|ne|ru|sl|sn|theC|theL|theM|un|va|wh)' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBa|aFe|aGr|aPai|aPi|aSh|aSig|bro|cl|ed|es|gi|hu|ic|js|mo|nu|pr|ri|sa|ta|theG|theW|vo|wi)'
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBl|aBo|aBu|aCI|aCo|aFo|aN|aPai|aPar|aPop|aSh|aSu|ano|bu|hu|ig|le|mi|ta|te|theH|theU|ti)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBa|aCR|aFu|aGa|aM|aPe|aQ|aTi|aU|anE|anI|anU|ch|hi|la|na|ne|nu|qu|theD|theE|wo)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCu|aFa|aGI|aGr|aGu|aK|aPi|aPu|aRi|aStr|aV|aW|ic|it|li|me|mo|on|pu|st|theN|theW|tr)'
             smoke: true
           - name: App tests (2 of 3)
             cache: app
@@ -48,9 +49,9 @@ jobs:
             build: *build
             test: |
               LIMIT=300 scripts/test-bundles.sh \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBi|aBl|aBu|aDe|aGu|aM|aN|aPat|aPu|aRe|aSn|aTh|aTo|aTu|ad|anAg|ca|cu|di|do|ho|on|re|theA|thi)' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBr|aCI|aCha|aDu|aGI|aGe|aGl|aL|aPan|aQ|aSp|anU|ano|ar|co|ea|en|la|si|st|theB|theE|theF|theI|theN|theO)' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aFo|aPl|aPow|aPr|aRi|aSl|aTi|ac|al|anAc|anO|ba|cm|ev|me|ot|ov|pa|qu|ro|sc|sy|theD|theK|theP|wr)'
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCe|aChe|aDa|aDi|aFe|aFr|aGl|aPag|aPow|aSc|aSp|ap|cu|do|my|op|pa|re|sc|sl|theO|theZ|ty|wr)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBi|aDo|aH|aPD|aPan|aPas|aRe|aTe|aTh|aTr|ac|ad|anAc|anH|fo|in|is|js|ri|sh|sn|theK|theM|theT|tm|vo)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCS|aCa|aPat|aPl|aRu|aSe|aSid|aSit|aSta|anAn|anAr|bra|bro|ca|ds|ed|fi|ov|ow|sw|sy|theA|theF|theG|theS|tw)'
           - name: App tests (3 of 3)
             cache: app
             saveless: true
@@ -61,9 +62,9 @@ jobs:
               scripts/test-bundles.sh ArchitectureTests || failed=1
               scripts/test-bundles.sh MarkdownTests || failed=1
               LIMIT=300 scripts/test-bundles.sh \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCR|aChe|aCo|aFa|aGa|aPoi|aSe|aSit|aSte|aStr|aU|anAn|anI|de|ds|fi|hi|ma|na|sk|so|sp|sw|theS|theT|tw)' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBo|aCS|aCe|aDi|aDo|aDr|aFi|aGi|aH|aPe|aPop|aSta|aTr|aV|aW|ap|ex|he|ig|in|no|pl|su|sv|theR|ty)' \
-                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?(aBa|aBi|aBl|aBo|aBr|aBu|aCI|aCR|aCS|aCe|aCha|aChe|aCo|aCu|aDa|aDe|aDi|aDo|aDr|aDu|aFa|aFe|aFi|aFo|aFr|aFu|aGI|aGa|aGe|aGi|aGl|aGr|aGu|aH|aL|aM|aN|aPD|aPag|aPai|aPan|aPat|aPe|aPi|aPl|aPoi|aPop|aPow|aPr|aPu|aQ|aRe|aRi|aRu|aSc|aSe|aSh|aSig|aSit|aSl|aSn|aSp|aSta|aSte|aStr|aSu|aTa|aTh|aTi|aTo|aTr|aTu|aU|aV|aW|ac|ad|ag|al|anAc|anAg|anAn|anAr|anE|anH|anI|anO|anU|ano|ap|ar|ba|bro|bu|ca|ch|cl|cm|co|cu|de|di|do|ds|ea|ed|en|es|ev|ex|fi|fo|gi|gr|ha|he|hi|ho|hu|ic|ig|in|is|it|js|ke|la|li|lo|ma|me|mi|mo|na|ne|no|nu|oc|on|op|ot|ov|pa|pl|pr|pu|qu|re|ri|ro|ru|sa|sc|se|si|sk|sl|sn|so|sp|st|su|sv|sw|sy|ta|theA|theB|theC|theD|theE|theF|theG|theH|theI|theK|theL|theM|theN|theO|theP|theR|theS|theT|theU|theV|theW|thi|tw|ty|un|us|va|vo|wh|wi|wr)' || failed=1
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aDe|aDu|aFi|aGe|aSig|aSo|aSte|aSw|anAg|ar|cl|es|ex|gr|ha|he|pr|ru|si|so|sv|theC|theI|theL|theV|us)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCha|aCho|aCl|aDr|aL|aPoi|aRo|aSn|aTo|aTu|ag|ba|co|ev|gi|ho|lo|mu|no|ro|sa|sk|sp|theB|va|vi)' \
+                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?(aBa|aBi|aBl|aBo|aBu|aCI|aCR|aCS|aCa|aCe|aCha|aChe|aCho|aCl|aCo|aCu|aDa|aDe|aDi|aDo|aDr|aDu|aFa|aFe|aFi|aFo|aFr|aFu|aGI|aGa|aGe|aGl|aGr|aGu|aH|aK|aL|aM|aN|aPD|aPag|aPai|aPan|aPar|aPas|aPat|aPe|aPi|aPl|aPoi|aPop|aPow|aPu|aQ|aRe|aRi|aRo|aRu|aSc|aSe|aSh|aSid|aSig|aSit|aSn|aSo|aSp|aSta|aSte|aStr|aSu|aSw|aTe|aTh|aTi|aTo|aTr|aTu|aU|aV|aW|ac|ad|ag|anAc|anAg|anAn|anAr|anE|anH|anI|anU|ano|ap|ar|ba|bra|bro|bu|ca|ch|cl|co|cu|do|ds|ed|es|ev|ex|fi|fo|gi|gr|ha|he|hi|ho|hu|ic|ig|in|is|it|js|la|le|li|lo|me|mi|mo|mu|my|na|ne|no|nu|on|op|ov|ow|pa|pr|pu|qu|re|ri|ro|ru|sa|sc|sh|si|sk|sl|sn|so|sp|st|sv|sw|sy|ta|te|theA|theB|theC|theD|theE|theF|theG|theH|theI|theK|theL|theM|theN|theO|theS|theT|theU|theV|theW|theZ|ti|tm|tr|tw|ty|us|va|vi|vo|wo|wr)' || failed=1
               exit ${failed:-0}
     runs-on: xcode-27
     permissions: { contents: read }
