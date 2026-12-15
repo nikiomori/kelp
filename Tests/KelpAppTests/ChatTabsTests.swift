@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import TestSupport
 import Testing
 
 @testable import KelpApp
@@ -167,5 +168,36 @@ extension OneAtATime {
             cells().values.forEach { $0.showLight() }
             #expect(cells()["cart"]?.title.textColor == cells()["cart"]?.ink(.full))
         }
+    }
+}
+
+extension OneAtATime {
+    /// An editor area lights the tabs of the chat in front in its strips, and moves the light when the pointer rests
+    /// on another chat.
+    @MainActor @Test func anAreaLightsTheTabsOfTheChatInFront() async throws {
+        _ = NSApplication.shared
+        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n"])
+        defer { rig.done() }
+        let wid = rig.workspace.id
+        for (id, agent) in [("chat", "claude"), ("other", "codex")] {
+            rig.app.upsert(
+                Session(id: id, worktreeId: wid, cwd: "/", command: agent, agent: agent, status: .idle, title: id))
+        }
+        rig.app.workbench.workspaceId = wid
+        rig.app.workbench.lastSession = "chat"
+        let area = EditorArea(app: rig.app, workspaceId: wid)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentView = area.view
+        area.open(TabURI.file(rig.repo + "/a.txt"))
+        area.open(TabURI.file(rig.repo + "/b.txt"))
+        let a = try #require(area.layout.tab(uri: TabURI.file(rig.repo + "/a.txt")))
+        rig.app.workbench.note(tab: a.id, openedBy: "chat", in: wid)
+        func lit() -> Set<String> { area.groupViews.values.reduce(into: []) { $0.formUnion($1.strip.lit) } }
+        #expect(try await waitFor(2) { lit() == [a.id] })
+        rig.app.workbench.pointed = "other"
+        #expect(try await waitFor(2) { lit().isEmpty })
+        withExtendedLifetime(window) {}
     }
 }
