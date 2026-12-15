@@ -41,26 +41,8 @@ extension GiveRig {
         let login = try #require(BrowserPasswords.Login(site: page.origin, username: "ada"))
         let target = BrowserTab.PasswordFillTarget(origin: page.origin, store: page.store, frame: frame)
         // Kelp fills only fields a person could click, and a page that has loaded may not be laid out yet.
-        var told = false   // TEMPORARY: what the page was like when it took nothing
         try #require(
-            try await waitFor {
-                let filled = try await tab.fillPassword(password, for: login, at: target)
-                if !filled && !told {
-                    told = true
-                    let js = """
-                        const p = document.querySelector('[type=password]'), b = p?.getBoundingClientRect();
-                        return JSON.stringify({href: location.href, rs: document.readyState, w: innerWidth,
-                          h: innerHeight, b: b && [b.left, b.top, b.width, b.height],
-                          at: b && document.elementFromPoint(b.left + 2, b.top + 2)?.outerHTML.slice(0, 60),
-                          vis: document.visibilityState})
-                        """
-                    let seen = try? await tab.web.callAsyncJavaScript(js, contentWorld: .page)
-                    print(
-                        "DIAG frame \(frame != nil) \(seen ?? "nil") view \(tab.web.frame.size) window \(tab.web.window?.frame.size ?? .zero) holds \(tab.holds(target))"
-                    )
-                }
-                return filled
-            })
+            try await waitFor { try await tab.fillPassword(password, for: login, at: target) })
     }
 
     /// The user presses the page's first button, in the frame when the form is there. Kelp hears only a person's
