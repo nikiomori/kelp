@@ -86,7 +86,8 @@ extension Workbench {
     func noteOpened(_ uri: String, by session: String?, in workspace: String?) {
         guard let session, let wid = workspace ?? workspaceId else { return }
         let layout = layouts[wid]
-        let tab = layout.pageTab(for: uri) ?? layout.tab(uri: uri)
+        let tab =
+            layout.pageTab(for: uri) ?? layout.tab(uri: uri)
             ?? layout.fileTab(sameFileAs: uri, real: EditorArea.realPath)
         if let tab { note(tab: tab.id, openedBy: session, in: wid) }
     }

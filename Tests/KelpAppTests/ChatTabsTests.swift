@@ -2,10 +2,10 @@ import AppKit
 import Core
 import Foundation
 import Testing
-@testable import WorkbenchKit
 
 @testable import KelpApp
 @testable import KelpKit
+@testable import WorkbenchKit
 
 /// Two chats in one workspace: Claude's "cart" with a helper it started and a command tab it ran, Codex's "pricing",
 /// and a terminal.
@@ -35,18 +35,20 @@ private func file(_ name: String, by: [String]? = nil) -> TabRef {
 
 /// Which chat a tab stands for under the pointer, and whose tabs it is among. A helper counts with the chat that
 /// started it, a terminal is no chat, and the latest opener is the one pointed at.
-@MainActor @Test(arguments: [
-    (TabURI.file("/tmp/shop/cart.ts"), ["cart"], "cart", ["cart"]),
-    (TabURI.file("/tmp/shop/shared.ts"), ["cart", "pricing"], "pricing", ["cart", "pricing"]),
-    (TabURI.file("/tmp/shop/refunds.ts"), ["helper"], "cart", ["cart"]),
-    (TabURI.file("/tmp/shop/notes.md"), ["shell"], nil, []),
-    (TabURI.file("/tmp/shop/README.md"), nil, nil, []),
-    (TabURI.agentPage("http://localhost:3000", session: "pricing"), nil, "pricing", ["pricing"]),
-    (TabURI.session("cart"), nil, "cart", ["cart"]),
-    (TabURI.session("helper"), nil, "cart", ["cart"]),
-    (TabURI.session("build"), nil, "cart", ["cart"]),   // a command the chat ran
-    (TabURI.session("shell"), nil, nil, [])
-] as [(String, [String]?, String?, [String])])
+@MainActor
+@Test(
+    arguments: [
+        (TabURI.file("/tmp/shop/cart.ts"), ["cart"], "cart", ["cart"]),
+        (TabURI.file("/tmp/shop/shared.ts"), ["cart", "pricing"], "pricing", ["cart", "pricing"]),
+        (TabURI.file("/tmp/shop/refunds.ts"), ["helper"], "cart", ["cart"]),
+        (TabURI.file("/tmp/shop/notes.md"), ["shell"], nil, []),
+        (TabURI.file("/tmp/shop/README.md"), nil, nil, []),
+        (TabURI.agentPage("http://localhost:3000", session: "pricing"), nil, "pricing", ["pricing"]),
+        (TabURI.session("cart"), nil, "cart", ["cart"]),
+        (TabURI.session("helper"), nil, "cart", ["cart"]),
+        (TabURI.session("build"), nil, "cart", ["cart"]),   // a command the chat ran
+        (TabURI.session("shell"), nil, nil, [])
+    ] as [(String, [String]?, String?, [String])])
 func aTabBelongsToTheChatsThatOpenedIt(uri: String, by: [String]?, pointed: String?, of: [String]) {
     let tabs = ChatTabs(app: chats())
     var tab = TabRef(uri: uri)
@@ -128,7 +130,9 @@ func aTabBelongsToTheChatsThatOpenedIt(uri: String, by: [String]?, pointed: Stri
 @MainActor @Test func aTabsTooltipNamesTheChatThatOpenedIt() {
     let area = EditorArea(app: chats(), workspaceId: "w")
     let item = TabStrip.Item(id: "t", title: "cart.ts", toolTip: "/tmp/shop/cart.ts")
-    #expect(area.openedBy(item, file("cart.ts", by: ["cart"])).toolTip == "/tmp/shop/cart.ts\nOpened by Cart total is wrong")
+    #expect(
+        area.openedBy(item, file("cart.ts", by: ["cart"])).toolTip == "/tmp/shop/cart.ts\nOpened by Cart total is wrong"
+    )
     #expect(area.openedBy(item, file("README.md")).toolTip == "/tmp/shop/cart.ts")
 }
 

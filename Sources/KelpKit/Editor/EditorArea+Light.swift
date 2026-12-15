@@ -29,7 +29,9 @@ extension EditorArea {
 
     /// The tooltip of a tab a chat opened says which, after what it said already. VoiceOver reads it as the tab's help.
     func openedBy(_ item: TabStrip.Item, _ tab: TabRef) -> TabStrip.Item {
-        guard item.card == nil, let chat = ChatTabs(app: app).openers(tab).last.flatMap(app.session) else { return item }
+        guard item.card == nil, let chat = ChatTabs(app: app).openers(tab).last.flatMap(app.session) else {
+            return item
+        }
         var item = item
         let line = String(localized: "Opened by \(chat.displayTitle)")
         item.toolTip = [item.toolTip, line].compactMap { $0 }.joined(separator: "\n")
