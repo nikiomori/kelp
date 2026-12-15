@@ -124,26 +124,18 @@ enum DatabaseLook {
         return db.isRemote ? nil : .local
     }
 
-    /// "Local", "Dev", "Staging" or "Production" on a capsule, wherever a database is listed; nil when it shows none.
-    /// Only Production's is red, and the others are grey (`color`).
+    /// "Local", "Dev", "Staging" or "Production" as a word, with nothing behind it, wherever a database is listed; nil
+    /// when it shows none. Only Production's is red, and the others are grey.
     @MainActor static func stageChip(_ db: DatabaseInfo) -> NSView? {
         guard let stage = shownStage(db) else { return nil }
-        let production = stage == .production
-        // "Dev" is the chip's short word; the other three are the names the menu shows.
-        let label = NSTextField(labelWithString: stage == .development ? String(localized: "Dev") : title(stage))
-        label.font = .ui(TextSize.micro, weight: production ? .semibold : .medium)
-        label.textColor = production ? .textRed : .secondaryLabelColor
-        // A `FillStack`, because the grey fill is black on light and white on dark: it reads the fill in the chip's own
-        // appearance, where a layer's colour set once keeps the one the chip was built in.
-        let chip = FillStack(views: [label])
-        let (side, top) = (Metrics.gapTight, Metrics.lineGap)
-        chip.edgeInsets = NSEdgeInsets(top: top, left: side, bottom: top, right: side)
-        chip.fill = production ? .fillTint(.systemRed) : .fillRest
-        chip.layer?.cornerRadius = Metrics.radiusXS
-        chip.toolTip = title(stage) + ": " + meaning(stage)
-        chip.setHuggingPriority(.required, for: .horizontal)   // as big as its word, wherever it sits
-        chip.setHuggingPriority(.required, for: .vertical)
-        return chip
+        // "Dev" is the short word; the other three are the names the menu shows.
+        let word = NSTextField.label(
+            stage == .development ? String(localized: "Dev") : title(stage), font: .ui(TextSize.caption),
+            color: stage == .production ? .textRed : .secondaryLabelColor)
+        word.toolTip = title(stage) + ": " + meaning(stage)
+        word.setContentCompressionResistancePriority(.required, for: .horizontal)   // never cut: it says where it is
+        word.setContentHuggingPriority(.required, for: .horizontal)   // as big as its word, wherever it sits
+        return word
     }
 
     /// The symbol for what agents may do, as the panel's icon shows it: not see the database, read it, ask to change

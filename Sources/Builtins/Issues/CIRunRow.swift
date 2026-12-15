@@ -66,7 +66,7 @@ final class CIRunMeta: NSView {
     /// "When" keeps its width, so the lengths beside it stand in a column. Under `narrow`, the attempt shrinks to
     /// "↻ 2".
     private static let whenColumn: CGFloat = 26, narrow: CGFloat = 216
-    private let attempt: AttemptChip?
+    private let attempt: AttemptWord?
     private let who: NSTextField, line: NSStackView
     /// The words with the commit, and without it. A narrow panel keeps the run's number whole, and the tooltip has the
     /// commit.
@@ -76,7 +76,7 @@ final class CIRunMeta: NSView {
 
     /// `extras` is what tells this run from its neighbours, after the number and commit (its workflow, its event).
     init(_ run: CIRuns.Run, extras: [String], usual: Double?, clock: CIClock) {
-        attempt = run.attempt.flatMap { $0 > 1 ? AttemptChip($0) : nil }
+        attempt = run.attempt.flatMap { $0 > 1 ? AttemptWord($0) : nil }
         whole = Self.who(run, extras, commit: true)
         short = Self.who(run, extras, commit: run.number == nil)
         who = NSTextField(labelWithAttributedString: whole)
@@ -186,9 +186,9 @@ enum CIRow {
     }
 }
 
-/// "attempt 2", shown only from the second try on.
+/// "attempt 2" in grey, with nothing behind it, shown only from the second try on.
 @MainActor
-private final class AttemptChip: PointerControl {
+final class AttemptWord: PointerControl {
     private let label = NSTextField(labelWithString: "")
     private let attempt: Int
     var compact = false { didSet { if compact != oldValue { show() } } }
@@ -196,13 +196,11 @@ private final class AttemptChip: PointerControl {
     init(_ attempt: Int) {
         self.attempt = attempt
         super.init(frame: .zero)
-        restFill = .fillRest
-        layer?.cornerRadius = Metrics.radiusXS
         isEnabled = false
         toolTip = String(localized: "Attempt \(attempt) of this run")
-        label.font = .ui(TextSize.micro, weight: .medium)   // a chip's words
+        label.font = .ui(TextSize.micro, weight: .medium)
         label.textColor = .secondaryLabelColor
-        pin(label, inset: NSEdgeInsets(top: 0, left: Metrics.gapTight, bottom: 0, right: Metrics.gapTight))
+        pin(label)
         setContentCompressionResistancePriority(.required, for: .horizontal)
         show()
     }

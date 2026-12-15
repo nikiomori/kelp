@@ -64,7 +64,8 @@ final class WorkFileList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             if !shown.isEmpty {
                 extras.append(
                     NSTextField.label(
-                        shown, font: .ui(TextSize.caption), color: .tertiaryLabelColor, truncation: .byTruncatingMiddle)
+                        shown, font: .ui(TextSize.caption), color: .secondaryLabelColor, truncation: .byTruncatingMiddle
+                    )
                 )
             }
         }
@@ -123,16 +124,12 @@ final class WorkFileList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         onOpen(rows[row], NSEvent.modifierFlags.contains(.option))
     }
 
-    /// The worktree a file was touched in, as a grey chip.
+    /// The worktree a file was touched in, as a grey word.
     static func badge(_ worktree: String) -> NSView {
         let label = NSTextField.label(
             "⎇ " + WorkWords.worktree(worktree), font: .ui(TextSize.micro), color: .secondaryLabelColor)
-        let chip = FillStack(views: [label])   // its fill follows light and dark
-        chip.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gapTight, bottom: 0, right: Metrics.gapTight)
-        chip.fill = .fillRest
-        chip.layer?.cornerRadius = Metrics.radiusXS
-        chip.toolTip = String(localized: "Touched in the worktree \(worktree)")
-        return chip
+        label.toolTip = String(localized: "Touched in the worktree \(worktree)")
+        return label
     }
 
     /// "+18 −5" in the diff's colours.

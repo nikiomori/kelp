@@ -19,7 +19,7 @@ public enum Metrics {
     public static let rowMenu: CGFloat = 32   // Quick Open, the switcher
     public static let rowCard: CGFloat = 36   // a choice in a grouped card (the empty workspace's)
     public static let countCapsule: CGFloat = 16   // a section's count on its capsule
-    public static let countBadge: CGFloat = 14   // a count on an icon's corner (`CountCapsule.badge`)
+    public static let countBadge: CGFloat = 14   // a count on an icon or a segment (`CountCapsule.badge`)
     public static let rowPlateInset: CGFloat = 6   // a row's hover and selection plate, in from the list's sides
 
     // Spacing
