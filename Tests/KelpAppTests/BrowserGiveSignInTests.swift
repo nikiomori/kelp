@@ -189,10 +189,13 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func aPageThatLoadsIsNotTheEndOfTheSignIn() async throws {
         let rig = GiveRig(), silent = try NWListener(using: .tcp, on: .any), pause = BrowserTab.signInPause
         BrowserTab.signInPause = .milliseconds(10)
-        var held: [NWConnection] = []
-        silent.newConnectionHandler = { connection in   // taken, and never answered
-            connection.start(queue: .main)
-            MainActor.assumeIsolated { held.append(connection) }   // the listener's queue is the main one
+        var held: [NWConnection] = [], holds = true
+        silent.newConnectionHandler = { connection in   // taken, and never answered while it holds
+            MainActor.assumeIsolated {   // the listener's queue is the main one
+                guard holds else { return connection.cancel() }   // one on its way as the test let go
+                connection.start(queue: .main)
+                held.append(connection)
+            }
         }
         silent.start(queue: .main)
         defer {
@@ -210,6 +213,7 @@ extension OneAtATime {
         tab.hand(to: "c1")
         for _ in 0..<30 { _ = try await tab.web.callAsyncJavaScript(came, contentWorld: .page) }
         #expect(tab.web.isLoading && tab.giving.signingIn && tab.drive == nil)
+        holds = false
         held.forEach { $0.cancel() }
         silent.cancel()
         #expect(try await waitFor { tab.drive?.driver == "c1" })
