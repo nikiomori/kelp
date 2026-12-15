@@ -107,7 +107,7 @@ package final class Workbench {
     }
     /// The chat the pointer rests on: its tab, its row, or a tab it opened (`point(at:)`). Its tabs are lit in place of
     /// the chat in front's while the pointer stays.
-    package internal(set) var pointed: String?
+    internal(set) var pointed: String?
     /// Waits for the pointer to rest before the light moves (`point(at:)`).
     @ObservationIgnored let pointing = Debounce()
     /// When the pointer last left a chat, so the next one lights sooner, as the next hover card opens.

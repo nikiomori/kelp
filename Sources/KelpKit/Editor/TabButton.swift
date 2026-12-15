@@ -12,14 +12,6 @@ final class TabButton: NSControl, NSDraggingSource {
     private(set) var selected = false
     var groupFocused = false { didSet { if groupFocused != oldValue { updateLook() } } }
     var stripDimmed = false { didSet { if stripDimmed != oldValue { updateLook() } } }
-    /// One of the tabs of the chat in the light (`TabStrip.lit`): its title comes to full ink in a fade.
-    var lit = false {
-        didSet {
-            guard lit != oldValue else { return }
-            if window != nil { content?.crossfade() }
-            updateLook()
-        }
-    }
     /// The row of the tab's parts, which fades in a dimmed strip, the line under the title with it.
     weak var content: NSView?
     /// The tab's icon, with the state that wants you in its corner, as the agent's row in the sidebar has it.
@@ -54,7 +46,7 @@ final class TabButton: NSControl, NSDraggingSource {
         didSet {
             if hover != oldValue {
                 slot.crossfade()   // the close button takes the icon's place in a fade, as a row's "+" comes in
-                strip?.onPoint?(hover ? item?.id : nil)
+                strip?.onPoint?(hover ? item?.id : nil)   // the light may move to its chat
             }
             updateLook()
         }
