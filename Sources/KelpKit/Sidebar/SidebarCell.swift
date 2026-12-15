@@ -283,7 +283,7 @@ final class SidebarCell: NSTableCellView {
     override func layout() {
         super.layout()
         CATransaction.still {
-            title.layer?.mask?.frame = title.layer?.bounds ?? .zero
+            title.refitShimmer()
             if pen.layer.superlayer != nil { pen.layer.frame = title.convert(title.bounds, to: self) }
         }
         showUnderline()

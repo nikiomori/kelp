@@ -12,6 +12,6 @@ extension SidebarCell {
 
     /// Writes the name's new ink over `old`, which is at the working name's rest.
     func writeIn(over old: InkPen.Old) {
-        pen.write(title, over: old, in: self, ink: ink(.full), fade: InkShade.shimmer.rawValue)
+        pen.write(title, over: old, in: self, ink: ink(.full), fade: NSTextField.shimmerRest)
     }
 }

@@ -92,10 +92,11 @@ extension OneAtATime {
         quiet.quietSince = Date(timeIntervalSinceNow: -7 * 60 - 5)
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [quiet]) { vc, o in
             let name = try cell(vc, o, 1)
-            let band = { (name.title.layer?.mask as? CAGradientLayer)?.animation(forKey: "shimmer")?.duration }
+            let lights = { name.title.layer?.mask?.sublayers?.first as? CAGradientLayer }
+            let band = { lights()?.animation(forKey: "shimmer")?.duration }
             #expect(name.trailing.stringValue == shortSpan(7 * 60) && !name.trailing.isHidden)
             #expect(band() == Motion.quietShimmer)
-            let start = (name.title.layer?.mask as? CAGradientLayer)?.animation(forKey: "shimmer")?.beginTime ?? 1
+            let start = lights()?.animation(forKey: "shimmer")?.beginTime ?? 1
             // On the beat, with every other light.
             #expect(start > 0 && abs(remainder(start, Motion.quietShimmer)) < 0.001)
             vc.app.sessions[0].quietSince = nil

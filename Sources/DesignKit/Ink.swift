@@ -6,7 +6,7 @@ import AppKit
 public enum InkShade: Double, Sendable, CaseIterable {
     case full = 1
     case line = 0.72   // a second line under a name
-    case shimmer = 0.62   // a working name between the bright passes that cross it
+    case shimmer = 0.62   // the Disk Usage clean word between the passes of its light
     case dim = 0.56   // a quiet name, an icon
     case other = 0.45   // the dotted line under what another pane shows
     case faint = 0.32   // a branch, a time, the marks of a window behind
