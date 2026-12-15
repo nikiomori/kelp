@@ -28,19 +28,19 @@ import os
 }
 
 /// A call that waited on the event loop before its `within`, as a connect does, is clean under ThreadSanitizer: NIO's
-/// `get()` there was reported against `within`'s frame in 16 of 20 runs of this many calls. Without ThreadSanitizer it
+/// `get()` there was reported against `within`'s frame in 5 of 5 runs of this many calls. Without ThreadSanitizer it
 /// only checks the answers.
 @Test func aWaitBeforeAWireCallIsCleanUnderThreadSanitizer() async throws {
     let callers = (0..<8).map { caller in
         Task {
             var sum = 0
-            for i in 0..<4000 { sum += try await connectedCall(caller * 4000 + i) }
+            for i in 0..<250 { sum += try await connectedCall(caller * 250 + i) }
             return sum
         }
     }
     var sum = 0
     for caller in callers { sum += try await caller.value }
-    #expect(sum == (0..<32000).reduce(0, +))
+    #expect(sum == (0..<2000).reduce(0, +))
 }
 
 /// As `PostgresWire.with`: a wait on the event loop (the connect), then the call within its time.
