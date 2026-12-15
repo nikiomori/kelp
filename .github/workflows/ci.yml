@@ -24,25 +24,36 @@ jobs:
           # Each macOS job builds only the targets it names in `targets` (KELP_BUILD, Package.swift) and keeps a cache of
           # its own kind. With everything built in each, a third of a job's build was for tests it didn't run.
           # `swift build` makes everything at once: one call for each product is 5-10 s more for each.
-          - name: App tests and UI smoke
+          # The app's tests on two runners, three processes on each: KelpAppTests run one at a time in a process (they
+          # share its main thread), and mostly wait, so three on three cores took as long as one. They are split by name
+          # into six parts of about 93 s each (by the times of three CI runs); the last part takes every name the others
+          # don't, so a new test runs somewhere. LIMIT is about four times the slowest part seen.
+          - name: App tests (1 of 2) and UI smoke
             cache: app
-            targets: KelpAppTests ArchitectureTests MarkdownTests KelpApp kelp kelpd
+            saveless: true   # the other saves the cache, and ends first: a second save of a key is refused after packing
+            targets: &app-targets KelpAppTests ArchitectureTests MarkdownTests KelpApp kelp kelpd
             # The driver compiles a module 25 files at a time, a process each, and every process expands all the module's
             # test macros again: KelpAppTests took 10 of them and 135 s on three cores, 85 s in three.
             build: &build swift build --manifest-cache local --disable-index-store --build-tests -Xswiftc -driver-batch-size-limit -Xswiftc 1000
-            # KelpAppTests run one at a time in a process (they share its main thread), in three processes at once, split
-            # by name into parts that take about as long: they mostly wait, and one process used half a core. Four took as
-            # long as two pairs. The last takes every name the others don't. The other two bundles first, by themselves:
-            # some of their tests time what they run. LIMIT is about three times the slowest run seen.
+            test: |
+              LIMIT=400 scripts/test-bundles.sh \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aB|aCa|aCh|aG|aPr|aPu|aQ|aSl|aSt|anH|ano|bu|ca|cu|ds|ea|he|hu|me|na|sa|si|theA|theH|theN|theO|theW|tr|tw|wh)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCo|aM|aPD|aSc|aSe|aW|ag|anA|anE|en|es|fi|ho|li|lo|mi|mu|pu|ri|ro|sc|se|sh|sl|theE|theS|ti|va|vi|wo)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aPa|aPo|aSh|aSn|aSo|aSw|aU|anI|ba|cm|ex|gi|ha|hi|ic|ke|ma|no|on|qu|sn|su|sv|theT|theV|wi)'
+            smoke: true
+          - name: App tests (2 of 2)
+            cache: app
+            targets: *app-targets
+            build: *build
+            # The other two bundles first, by themselves: some of their tests time what they run.
             test: |
               scripts/test-bundles.sh ArchitectureTests || failed=1
               scripts/test-bundles.sh MarkdownTests || failed=1
-              LIMIT=720 scripts/test-bundles.sh \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(a[A-O]|[b-f])' \
-                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(a[P-Z]|[os])' \
-                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?(a[A-Z]|[b-fos])' || failed=1
+              LIMIT=400 scripts/test-bundles.sh \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCR|aCS|aCl|aH|aN|aPi|aSi|aSp|ac|ad|al|di|fo|gr|la|ow|pr|re|sk|so|sp|theB|theI|theL|theM|theU|thi|vo|wr)' \
+                'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aCu|aL|aPe|aR|aSu|aT|anU|ap|ar|br|co|ed|ev|in|is|js|le|ne|nu|ov|pl|st|sw|sy|te|theD|theK|theP|theR|theZ)' \
+                'KelpAppTests --no-parallel --skip KelpAppTests\.(\w+/)?(aB|aCa|aCh|aG|aPr|aPu|aQ|aSl|aSt|anH|ano|bu|ca|cu|ds|ea|he|hu|me|na|sa|si|theA|theH|theN|theO|theW|tr|tw|wh|aCo|aM|aPD|aSc|aSe|aW|ag|anA|anE|en|es|fi|ho|li|lo|mi|mu|pu|ri|ro|sc|se|sh|sl|theE|theS|ti|va|vi|wo|aPa|aPo|aSh|aSn|aSo|aSw|aU|anI|ba|cm|ex|gi|ha|hi|ic|ke|ma|no|on|qu|sn|su|sv|theT|theV|wi|aCR|aCS|aCl|aH|aN|aPi|aSi|aSp|ac|ad|al|di|fo|gr|la|ow|pr|re|sk|so|sp|theB|theI|theL|theM|theU|thi|vo|wr|aCu|aL|aPe|aR|aSu|aT|anU|ap|ar|br|co|ed|ev|in|is|js|le|ne|nu|ov|pl|st|sw|sy|te|theD|theK|theP|theR|theZ)' || failed=1
               exit ${failed:-0}
-            smoke: true
     runs-on: xcode-27
     permissions: { contents: read }
     steps: &steps
