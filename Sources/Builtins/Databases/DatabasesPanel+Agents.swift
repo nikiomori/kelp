@@ -57,6 +57,6 @@ extension DatabasePanelRows {
         }
         ask.controlSize = .small
         ask.bezelStyle = .push
-        return line([icon, words, NSView(), ask], inset: Self.inCard + 19 + Metrics.gap, trailing: Self.inCard)
+        return line([icon, words, NSView(), ask], inset: Metrics.inset + 19 + Metrics.gap, trailing: Metrics.inset)
     }
 }

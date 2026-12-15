@@ -4,9 +4,10 @@ import DesignKit
 import KelpKit
 
 /// The Databases panel, which lists connections like TablePlus' left column, most urgent first. At the top is an
-/// agent's change that waits for the user, with Allow in the row. Then comes the project's card, where each database
-/// shows its name, environment, "host : database", a dot that says whether it answers, and an icon for what agents
-/// may do, with Use a Database… last. Then come All My Databases with a card per group, and what agents ran lately.
+/// agent's change that waits for the user, with Allow in the row. Then come the project's databases, where each shows
+/// its name over where it is and its environment, a dot that says whether it answers, and what agents may do (a Read |
+/// Ask | Free switch), with Use a Database… last. Then come what agents ran lately, and last All My Databases, folded,
+/// which agents don't see.
 /// Over the list are a field that finds a database and the one +. A database opens its tab, where its tables are.
 @MainActor
 final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate,
@@ -21,7 +22,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         case problem(DatabaseInfo, DatabaseHealth), migrations(DatabaseInfo, notApplied: Int)
         /// A chat whose changes go through without asking, under the database it worked with last, with Ask Again.
         case allowsAll(DatabaseInfo, session: String)
-        /// The project's card: its own row, then its databases, then Use a Database… (`empty` when it uses none yet).
+        /// The project's own row, then its databases, then Use a Database… (`empty` when it uses none yet).
         case project(count: Int)
         case use(empty: Bool)
         case run(DatabaseRun)
@@ -31,7 +32,7 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
     }
 
     let app: AppModel
-    let table = DropTable()
+    let table = NSTableView()
     private let search = NSSearchField.filter(placeholder: String(localized: "Filter"))
     private let empty = EmptyStateView()
     private let loading = LoadingView(rows: true)
@@ -47,25 +48,14 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         let latest = app.latest(DatabasesEvent.self, workspace)
         return latest?.error == nil ? latest : read?.worktree == workspace ? read : nil
     }
-    var rows: [Row] = [] {
-        didSet { cards = Self.cards(rows) }
-    }
-    /// Which part of a card each row is (the project's card or a group's card); nil for a row on its own.
-    private var cards: [ListRowView.Card?] = []
-    /// True while a drag of All My Databases is over the project's card, which lights up as the place they'd go.
-    var dropOnProject = false {
-        didSet {
-            guard dropOnProject != oldValue else { return }
-            if !dropOnProject { table.draggingDestinationFeedbackStyle = .regular }
-            table.enumerateAvailableRowViews { view, row in (view as? ListRowView)?.card = card(row) }
-        }
-    }
+    var rows: [Row] = []
     private lazy var watched = Watched(.databases, in: app)
     private var shown = false
     var workspace: String { app.workbench.workspaceId ?? "" }
 
     /// Which sections the user unfolded, and the row (`Row.key`) whose fold a click just turned.
-    var libraryOpen = true, activityOpen = true
+    /// All My Databases starts folded: agents don't see them until the project uses one.
+    var libraryOpen = false, activityOpen = true
     var turning: String?
     /// The groups of All My Databases that are folded, by name, kept on this Mac.
     var folded = Set(UserDefaults.standard.stringArray(forKey: "databases.foldedGroups") ?? []) {
@@ -105,7 +95,6 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         // A .sqlite or .duckdb file dropped in opens Add Database with it. One of All My Databases dropped in goes
         // into a group, or is used here.
         table.registerForDraggedTypes([.fileURL, .kelpDatabase, .kelpDatabaseGroup])
-        table.dragLeft = { [weak self] in self?.dropOnProject = false }
         search.delegate = self
         // The + is the one way to add a database (or import some), shown whether the project has any or not.
         let add = IconButton(.symbol("plus"), tip: String(localized: "Add Database…")) { [weak self] in
@@ -271,15 +260,10 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
     // MARK: Table view
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-    /// A database of All My Databases in no group lines up with the cards' rows, so its selection sits where theirs
-    /// does. The Asks heading does nothing on a click, so it doesn't light up under the pointer; the other two fold.
+    /// The Asks heading does nothing on a click, so it doesn't light up under the pointer; the other two fold.
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let loose = if case .database(_, library: true) = rows[row], cards[row] == nil { true } else { false }
         let inert = if case .heading(.asks) = rows[row] { true } else { false }
-        // A card's selection sits 4 pt inside the card (`ListRowView.Card`).
-        let view = ListRowView(inset: Metrics.rowPlateInset + (loose ? Metrics.gapTight : 0), lights: { _ in !inert })
-        view.card = card(row)
-        return view
+        return ListRowView(inset: Metrics.rowPlateInset, lights: { _ in !inert })
     }
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         switch rows[row] {
@@ -288,47 +272,11 @@ final class DatabasesPanel: NSViewController, NSTableViewDataSource, NSTableView
         }
     }
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        let base =
-            switch rows[row] {
-            case .heading: TextSize.of(Metrics.rowSection)
-            case .database, .asks, .problem, .use(empty: true): TextSize.of(Metrics.rowTwoLine)
-            case .allowsAll: TextSize.of(Metrics.rowTwoLine + TextSize.caption + Metrics.lineGap)   // its words wrap
-            case .migrations, .run, .group, .project, .use: TextSize.of(Metrics.row)
-            }
-        let part = cards[row]
-        return base + (part?.first == true ? ListRowView.cardPad : 0) + (part?.last == true ? ListRowView.cardPad : 0)
-    }
-
-    /// The part of a card a row draws, in the card's colour: a group's own colour, or the project's card lit while a
-    /// drag is over it.
-    private func card(_ row: Int) -> ListRowView.Card? {
-        guard var part = cards.indices.contains(row) ? cards[row] : nil else { return nil }
-        switch Self.owner(rows, row) {
-        case "project"?: if dropOnProject { part.fill = .fillTint(.controlAccentColor) }
-        case let id?:
-            if let color = color(of: String(id.dropFirst(2)), group: true) { part.fill = .fillTint(color.color) }
-        case nil: break
-        }
-        return part
-    }
-
-    /// Which card a row is on: the project's card ("project"), a group's card ("g:" and its name), or none.
-    static func owner(_ rows: [Row], _ row: Int) -> String? {
         switch rows[row] {
-        case .project, .use, .database(_, library: false): "project"
-        case .group(let name, _): "g:" + name
-        case .database(let db, library: true): db.groupName.map { "g:" + $0 }
-        case .problem, .migrations, .allowsAll: row > 0 ? owner(rows, row - 1) : nil
-        default: nil
-        }
-    }
-
-    static func cards(_ rows: [Row]) -> [ListRowView.Card?] {
-        let owners = rows.indices.map { owner(rows, $0) }
-        return owners.indices.map { i in
-            guard let id = owners[i] else { return nil }
-            return ListRowView.Card(
-                first: i == 0 || owners[i - 1] != id, last: i == owners.count - 1 || owners[i + 1] != id)
+        case .heading: TextSize.of(Metrics.rowSection)
+        case .database, .asks, .problem, .use(empty: true): TextSize.of(Metrics.rowTwoLine)
+        case .allowsAll: TextSize.of(Metrics.rowTwoLine + TextSize.caption + Metrics.lineGap)   // its words wrap
+        case .migrations, .run, .group, .project, .use: TextSize.of(Metrics.row)
         }
     }
 

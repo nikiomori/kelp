@@ -82,6 +82,7 @@ public final class CapsuleSegments: NSControl {
         invalidateIntrinsicContentSize()
         needsLayout = true
     }
+    public func isEnabled(forSegment index: Int) -> Bool { segmentOn.indices.contains(index) && segmentOn[index] }
     public func setEnabled(_ on: Bool, forSegment index: Int) {
         guard segmentOn.indices.contains(index) else { return }
         segmentOn[index] = on
