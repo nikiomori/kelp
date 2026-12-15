@@ -35,11 +35,12 @@ extension LiveSession {
     }
 
     /// Takes input from a client, with `work` writing it. Returns nil (nothing done) once the session was let go and
-    /// its program is stopping, so the caller wakes it again instead. An idle pause doesn't let go of a session with
-    /// input on its way (`letGoIdle`).
+    /// its program is stopping, so the caller wakes it again instead, or once its program ended: it stays in `live`
+    /// until its exited record is saved, and the caller then says it has ended. An idle pause doesn't let go of a
+    /// session with input on its way (`letGoIdle`).
     func input<T>(_ work: () throws -> T) rethrows -> T? {
         let open = state.withLock { st -> Bool in
-            guard !st.letGo else { return false }
+            guard !st.letGo, !st.ended else { return false }
             st.inputs += 1
             st.inputsInFlight += 1
             return true

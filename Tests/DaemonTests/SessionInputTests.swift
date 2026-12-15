@@ -27,6 +27,28 @@ import os
     await #expect(throws: RPCError.self) { _ = try await w.c.call(SessionSend(id: s.id, text: "hello")) }
 }
 
+/// A write to a session whose program has ended says so, also before its exited record is saved and the session leaves
+/// `live`: it used to go through then, so a client that saw the session listed as exited could still write to it.
+@Test func aWriteAfterTheProgramEndedSaysSoBeforeItsRecordIsSaved() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "echo ready; exec head -n 1"))
+    #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
+    let ls = try #require(w.d.sessions.existing(s.id))
+    let held = DispatchSemaphore(value: 0)
+    ls.inOrder { held.wait() }   // the exited record waits behind this, so the session stays in `live`
+    defer { held.signal() }
+    _ = try await w.c.call(SessionWrite(id: s.id, text: "x\r"))   // head reads its line and exits
+    #expect(try await waitFor(10) { ls.snapshot.status == .exited })
+    #expect(w.d.sessions.existing(s.id) === ls)
+    do {
+        _ = try await w.c.call(SessionWrite(id: s.id, text: "y"))
+        Issue.record("the write went through")
+    } catch let error as RPCError {
+        #expect(error.message.contains("has ended"), "\(error.message)")
+    }
+}
+
 /// A send with its Return never lands on a line the user is half-way through typing: it would send their line with it.
 /// It's refused until they send or clear it; text that isn't sent (a reference) still goes in beside theirs.
 @Test func aSendDoesntSendTheUsersHalfWrittenLine() async throws {
