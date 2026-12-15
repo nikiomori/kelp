@@ -255,14 +255,16 @@ final class TabButton: NSControl, NSDraggingSource {
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
         let grey = !selected || status == .paused
-        let color = call ?? quiet(grey && !hover ? .secondaryLabelColor : .labelColor)
+        let working = status == .working && call == nil
+        let ink = call ?? quiet(grey && !hover ? .secondaryLabelColor : .labelColor)
+        let color = working ? title.lit(ink) : ink   // a step brighter, for the light that crosses it
         title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : .regular)
         if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
-        title.shimmer(status == .working && call == nil)
+        title.shimmer(working)
         titleMin.constant = Self.minTitle(
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
@@ -332,9 +334,7 @@ final class TabButton: NSControl, NSDraggingSource {
         if #available(macOS 26, *) { layer?.cornerRadius = bounds.height / 2 }
         placeLine()
         placeGlow()
-        if let words = title.layer, let shimmer = words.mask {   // the shimmer was laid over the title's old size
-            CATransaction.still { shimmer.frame = words.bounds }
-        }
+        title.refitShimmer()   // the light was laid over the title's old size
     }
     override func mouseEntered(with event: NSEvent) {
         // A peeking sidebar or inspector lies over the tabs in the same window, and the tab's tracking area still

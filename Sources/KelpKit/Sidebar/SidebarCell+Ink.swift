@@ -60,21 +60,22 @@ extension SidebarCell {
         return !node.holds && !selected
     }
 
-    /// Sets the name's colour, and the band of full ink that crosses it while its chat works (slower while the chat
-    /// has said nothing for minutes). On the row you're on, a grey name is in full ink, as the line under it is.
+    /// Sets the name's colour, and the light that crosses it while its chat works (slower while the chat has said
+    /// nothing for minutes). On the row you're on, a grey name is in full ink, as the line under it is.
     func paint(_ color: NSColor, shimmer: Bool = false, quiet: Bool = false) {
         nameInk = color
-        showRaised()
         shimmering = shimmer
+        showRaised()
         title.shimmer(shimmer, every: quiet ? Motion.quietShimmer : Motion.shimmer)
         showUnderline()
     }
 
     /// A grey name in full ink on the row you're on, and under the pointer (`raised`); a name in a state's colour keeps
-    /// it.
+    /// it. A working name is drawn a step brighter than the ink, for its light (`NSTextField.lit`).
     func showRaised() {
         let color = nameInk ?? ink(.full)
-        title.textColor = (selected || raised) && color == ink(.dim) ? ink(.full) : color
+        let shown = (selected || raised) && color == ink(.dim) ? ink(.full) : color
+        title.textColor = shimmering ? title.lit(shown) : shown
     }
 
     /// Draws the line under the name: solid in the name's colour on the row you're on (faint while the window is

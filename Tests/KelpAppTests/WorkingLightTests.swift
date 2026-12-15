@@ -1,0 +1,107 @@
+import AppKit
+import DesignKit
+import Testing
+
+@testable import KelpKit
+
+// The light on a working chat's name: always somewhere on the words, as wide on a short name as on a long one, brighter
+// than the ink, and standing still on the left of the name under Reduce Motion.
+
+/// A field holding `name`, `width` points wide, with the light laid over it.
+@MainActor private func lit(_ name: String, width: CGFloat = 300, appearance: NSAppearance.Name = .darkAqua)
+    -> (NSTextField, CAGradientLayer)?
+{
+    let field = NSTextField(labelWithString: name)
+    field.font = .ui(TextSize.row)
+    field.appearance = NSAppearance(named: appearance)
+    field.frame = CGRect(x: 0, y: 0, width: width, height: 16)
+    field.shimmer(true)
+    guard let lights = field.layer?.mask?.sublayers?.first as? CAGradientLayer else { return nil }
+    return (field, lights)
+}
+
+/// Where the middle of each light stands, in the field's points, once the pass is `phase` (0…1) of the way through.
+@MainActor private func lightsAt(_ phase: Double, _ lights: CAGradientLayer) -> [CGFloat] {
+    let pass = lights.animation(forKey: "shimmer") as? CABasicAnimation
+    let moved = (pass?.toValue as? CGFloat ?? 0) * phase + lights.transform.m41
+    let peaks = (lights.locations ?? []).enumerated().filter { $0.offset % 3 == 0 }.map {
+        CGFloat($0.element.doubleValue)
+    }
+    let start = lights.position.x - lights.bounds.width * lights.anchorPoint.x   // untransformed
+    return peaks.map { start + $0 * lights.bounds.width + moved }
+}
+
+/// The words' span in the field: past the cell's inset, cut short at the field's end.
+@MainActor private func words(_ field: NSTextField) -> ClosedRange<CGFloat> {
+    2...(2 + min(field.attributedStringValue.size().width, field.bounds.width - 4))
+}
+
+extension OneAtATime {
+    /// At any moment of a pass a light stands on the words, on a short name, a long one and one cut short. Today's
+    /// pass left the name dark for about a third of it.
+    @Test(arguments: [("Fix", 300), ("Fix login redirect", 300), ("Sidebar status column for every chat", 120)])
+    func aGlanceAlwaysFindsALightOnAWorkingName(_ row: (String, CGFloat)) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let (field, lights) = try #require(lit(row.0, width: row.1))
+        let span = words(field)
+        for step in 0...20 {
+            let phase = Double(step) / 20
+            #expect(lightsAt(phase, lights).contains { span.contains($0) }, "no light on \(row.0) at \(phase)")
+        }
+        // The pass ends where it began, one name further on, so it repeats without a jump.
+        #expect(Set(lightsAt(0, lights).filter(span.contains)) == Set(lightsAt(1, lights).filter(span.contains)))
+    }
+
+    /// The light is as wide on a long name as on another long one, and never wider than the name.
+    @Test func theLightIsTheSameWidthOnAnyName() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let width = { (name: String) throws -> CGFloat in
+            let (_, lights) = try #require(lit(name))
+            let stops = (lights.locations ?? []).map { CGFloat($0.doubleValue) }
+            return (stops[1] - stops[0]) * lights.frame.width * 2
+        }
+        let short = try width("Fix"), long = try width("Fix login redirect"),
+            longer = try width("Sidebar status column")
+        #expect(abs(long - longer) < 0.01)
+        #expect(short < long && short <= "Fix".size(withAttributes: [.font: NSFont.ui(TextSize.row)]).width)
+    }
+
+    /// Under Reduce Motion nothing moves, and the light stands on the left part of the name.
+    @Test func underReduceMotionTheLightStandsOnTheLeftOfTheName() throws {
+        Motion.pinned = true
+        defer { Motion.pinned = nil }
+        let (field, lights) = try #require(lit("Fix login redirect"))
+        #expect(lights.animation(forKey: "shimmer") == nil)
+        let span = words(field), left = span.lowerBound...(span.lowerBound + (span.upperBound - span.lowerBound) / 2)
+        #expect(lightsAt(0, lights).contains { left.contains($0) })
+    }
+
+    /// A working name is drawn a step brighter than the ink, white on a dark ground and black on a light one, so its
+    /// light outshines the names around it. The ink's own alpha stays.
+    @Test(
+        arguments: [
+            (NSAppearance.Name.darkAqua, NSColor.white), (.aqua, .black)
+        ] as [(NSAppearance.Name, NSColor)])
+    func aWorkingNameIsDrawnBrighterThanTheInk(_ row: (NSAppearance.Name, NSColor)) throws {
+        let (field, _) = try #require(lit("Fix login redirect", appearance: row.0))
+        for ink in [NSColor.labelColor, .secondaryLabelColor] {
+            var alpha: CGFloat = 0
+            field.effectiveAppearance.performAsCurrentDrawingAppearance { alpha = ink.cgColor.alpha }
+            let shown = field.lit(ink).usingColorSpace(.sRGB), want = row.1.usingColorSpace(.sRGB)
+            #expect(shown?.redComponent == want?.redComponent && shown?.alphaComponent == alpha)
+        }
+    }
+
+    /// When the name is cut shorter (a narrower sidebar), the light fits the words that show.
+    @Test func theLightFollowsTheNameWhenItIsCutShorter() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let (field, lights) = try #require(lit("Sidebar status column for every chat"))
+        field.setFrameSize(NSSize(width: 90, height: 16))
+        field.refitShimmer()
+        let span = words(field)
+        #expect(abs(lights.bounds.width - 2 * (span.upperBound - span.lowerBound)) < 0.01)
+    }
+}
