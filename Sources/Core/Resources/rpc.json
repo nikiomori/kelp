@@ -1229,6 +1229,47 @@
         ],
         "type" : "object"
       },
+      "BranchRow" : {
+        "description" : "A local branch as the Git page lists it.",
+        "properties" : {
+          "ahead" : {
+            "description" : "Its commits the base branch doesn't have, and the base's commits it doesn't have.",
+            "type" : "integer"
+          },
+          "behind" : {
+            "type" : "integer"
+          },
+          "date" : {
+            "description" : "When its newest commit was made (seconds since 1970), and that commit's subject.",
+            "type" : "number"
+          },
+          "gone" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : "string"
+          },
+          "upstream" : {
+            "description" : "The remote branch it follows (\"origin/x\"), and whether that remote deleted it.",
+            "type" : "string"
+          },
+          "worktree" : {
+            "description" : "The folder it is checked out in.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "ahead",
+          "behind",
+          "date",
+          "name",
+          "subject"
+        ],
+        "type" : "object"
+      },
       "BrowserAction" : {
         "description" : "The actions `kelp browser` performs on a page (`UIBrowser.action`), named in words that the CLI, the shell and the page tab share.",
         "enum" : [
@@ -2876,6 +2917,25 @@
         },
         "required" : [
 
+        ],
+        "type" : "object"
+      },
+      "GitBranchList.Result" : {
+        "properties" : {
+          "base" : {
+            "description" : "The base branch's name, as the page says it (\"main\").",
+            "type" : "string"
+          },
+          "branches" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BranchRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "base",
+          "branches"
         ],
         "type" : "object"
       },
@@ -10887,6 +10947,63 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Returns the commits of `branch` that the base branch doesn't have, newest first, at most `limit` (50 by default).",
+      "name" : "git.branchCommits",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "branch",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/GraphCommit"
+          },
+          "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Returns the project's local branches, newest first, counted against its base branch: on the remote when it has one there (\"origin/main\"), since a local main is often behind.",
+      "name" : "git.branchList",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/GitBranchList.Result"
+        }
+      }
     },
     {
       "description" : "Returns the project's branches, and which one is checked out in workspace `id`.",

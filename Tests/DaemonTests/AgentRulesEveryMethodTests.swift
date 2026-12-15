@@ -46,7 +46,8 @@ private func rows() throws -> Rows {
     let r = try rows()
     defer { r.d.stop() }
     let calls: [(String) -> any Answered] = [
-        { GitBranches(id: $0) }, { GitCommitDetails(id: $0, commit: "HEAD") },
+        { GitBranches(id: $0) }, { GitBranchList(id: $0) }, { GitBranchCommits(id: $0, branch: "main") },
+        { GitCommitDetails(id: $0, commit: "HEAD") },
         { GitCommitFiles(id: $0, commit: "HEAD") },
         { GitDiff(id: $0) }, { GitGraph(id: $0) }, { GitLineStats(id: $0) }, { GitLog(id: $0) },
         { GitUnsynced(id: $0) }, { GitAuthorAvatar(id: $0, email: "a@example.com") }, { FilesIgnored(id: $0) },

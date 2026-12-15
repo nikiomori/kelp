@@ -51,7 +51,7 @@ extension Git {
     }
 
     /// The commits `git log` gives for `arguments`, in its order, with no graph lanes yet.
-    private static func log(_ arguments: [String], in path: String, remotes: Remotes) throws -> [GraphCommit] {
+    static func log(_ arguments: [String], in path: String, remotes: Remotes) throws -> [GraphCommit] {
         let format = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%b%x1e"
         let raw = try run(["log", "--format=\(format)"] + arguments + ["--"], cwd: path, remotes: remotes)
         return raw.split(separator: "\u{1e}").compactMap { record in

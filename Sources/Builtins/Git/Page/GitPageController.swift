@@ -4,8 +4,9 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The Git page of one project: its bar (the branch, what is to pull and push, when it was fetched), what the history
-/// shows (every branch or the one checked out, and the search), the commits, and the one chosen.
+/// The Git page of one project: its bar (the branch, what is to pull and push, when it was fetched), its places down
+/// the left, and the place chosen. History shows every branch or the one checked out, the search, the commits and the
+/// one chosen; Branches is `BranchesPlace`.
 @MainActor
 final class GitPageController: NSViewController, NSSearchFieldDelegate {
     /// How many commits are read at first, and how many more at the list's end.
@@ -26,6 +27,13 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
     let search = NSSearchField.filter(placeholder: String(localized: "Message, author, hash"))
     let bar = Bar.content([])
     let split = NSSplitView()
+    private(set) var place = GitPlace.history
+    private(set) lazy var places = GitPlaceList(
+        chosen: { [weak self] in self?.place ?? .history }, choose: { [weak self] in self?.go($0) })
+    private(set) lazy var branches = BranchesPlace(app: app, folder: { [weak self] in self?.folder })
+    /// Where the chosen place puts its filters and its content.
+    private let placeBars = NSView(), placeContent = NSView()
+    private var historyBars = NSView()
 
     private(set) var commits: [GraphCommit] = []
     private(set) var asked = Asked()
@@ -56,7 +64,7 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
         search.delegate = self
         search.widthAnchor.constraint(equalToConstant: Metrics.searchField).isActive = true
         scope.selectedSegment = 0
-        let filters = Bar.content([scope], [search])
+        historyBars = Bar.content([scope], [search])
         let list = NSView()
         let scroll = table.enclosingScrollView ?? NSScrollView()
         list.pin(scroll)
@@ -69,7 +77,25 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
         split.setHoldingPriority(.defaultLow + 1, forSubviewAt: 1)   // a taller page gives the room to the history
         details.actions = { [weak self] in self?.actions }
         details.project = project
-        view = stacked(bar, filters, split)
+        view = sourceLayout(
+            bar: bar, sources: places.table.plainList("place"), bars: placeBars, content: placeContent)
+        places.show(branches: nil)
+        show(place: .history)
+    }
+
+    /// Shows `next`. Branches are read each time they are shown, and not before.
+    func go(_ next: GitPlace) {
+        guard next != place else { return }
+        place = next
+        show(place: next)
+        places.show(branches: info?.local.count)   // chosen elsewhere (a test, a command): its row follows
+        if next == .branches { branches.read() }
+        view.window?.makeFirstResponder(next == .history ? table : branches.table)
+    }
+    private func show(place: GitPlace) {
+        for holder in [placeBars, placeContent] { holder.subviews.forEach { $0.removeFromSuperview() } }
+        placeBars.pin(place == .history ? historyBars : branches.bars)
+        placeContent.pin(place == .history ? split : branches.content)
     }
 
     override func viewDidLoad() {
@@ -101,12 +127,14 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
     override func viewWillAppear() {
         super.viewWillAppear()
         if info != nil { read() }
+        if place == .branches { branches.read() }
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
         fitLanes()
         placeDivider()
+        if place == .branches { branches.placeDivider() }
     }
 
     /// The history takes two thirds at first. Placed once, with both parts on screen: a split takes no place for its
@@ -118,7 +146,7 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
         split.setPosition(split.bounds.height * 0.66, ofDividerAt: 0)
     }
 
-    func focus() { view.window?.makeFirstResponder(table) }
+    func focus() { view.window?.makeFirstResponder(place == .history ? table : branches.table) }
 
     // MARK: Reading
 
@@ -133,8 +161,10 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
         let stale = info != branches
         info = branches
         scope.setLabel(branches.current ?? "HEAD", forSegment: 1)
+        places.show(branches: branches.local.count)
         showBar()
         if stale || commits.isEmpty { read() }
+        if stale, place == .branches { self.branches.read() }
     }
 
     /// Reads the history as it is asked for now. The rows on show stay until the answer comes.

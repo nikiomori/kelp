@@ -10,7 +10,8 @@ import Testing
         AddonsList.self, AgentsVersions.self, ArtifactCheck.self, BitbucketStatus.self, CIFailures.self,
         CIFullLog.self, CIJobs.self, CILog.self, CIRunsList.self, ClientEvents.self, CommentList.self,
         DaemonInfo.self, ExtensionLibrary.self, FilesFetch.self, FilesIgnored.self, FilesList.self,
-        FilesRead.self, FilesSearch.self, GitAuthorAvatar.self, GitBranches.self, GitCommitDetails.self,
+        FilesRead.self, FilesSearch.self, GitAuthorAvatar.self, GitBranchCommits.self, GitBranchList.self,
+        GitBranches.self, GitCommitDetails.self,
         GitCommitFiles.self, GitDiff.self, GitGraph.self, GitHubBranchPR.self, GitHubChecks.self,
         GitHubFailedLog.self, GitHubForge.self, GitHubIssueView.self, GitHubIssues.self, GitHubPRView.self,
         GitHubPRs.self, GitHubProjectItems.self, GitHubProjects.self, GitHubReviewComments.self,
@@ -22,7 +23,8 @@ import Testing
         SessionContextParts.self, SessionContextWindow.self, SessionLastReply.self, SessionList.self,
         SessionRead.self, SessionSubagentJournal.self, SessionSubagentSteps.self, SessionTrail.self,
         SessionTurns.self, SessionUsage.self, SessionWhy.self, SessionWork.self, SettingsGet.self, SkillsBrowser.self,
-        StateGet.self, TaskList.self, TmuxList.self, UIStateGet.self, UsageAgents.self, UsageGet.self, VMDetailRead.self,
+        StateGet.self, TaskList.self, TmuxList.self, UIStateGet.self, UsageAgents.self, UsageGet.self,
+        VMDetailRead.self,
         VMList.self, WatchStart.self, WatchStop.self, WorktreeDirty.self, WorktreeList.self,
         WorktreeUnmerged.self
     ]
