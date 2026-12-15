@@ -56,13 +56,16 @@ public enum LimitScreens {
     }
 
     /// Claude Code's `/usage` as `claude -p /usage` prints it: "Current session: 2% used · resets 7:40am (Europe/Helsinki)",
-    /// "Current week (all models): 82% used · resets Oct 20 at 5am (…)", "Current week (Fable): 0% used · …".
+    /// "Current week (all models): 82% used · day 1 of 7 · resets Oct 20 at 5am (…)", "Current week (Fable): 0% used · …".
+    /// Notes between "used" and "resets" (the "day 1 of 7") are skipped.
     public static func parseUsage(_ text: String) -> [Reading] {
         text.split(whereSeparator: \.isNewline).compactMap { line in
             guard
                 let match = line.trimmingCharacters(in: .whitespaces)
                     .wholeMatch(
-                        of: /Current (.+?): (\d{1,3}(?:\.\d+)?)% used(?: · resets (.+?))?(?: \(.*\))?/.ignoresCase()),
+                        of:
+                            /Current (.+?): (\d{1,3}(?:\.\d+)?)% used(?: · (?!resets )[^·]+)*(?: · resets (.+?))?(?: \(.*\))?/
+                            .ignoresCase()),
                 let percent = Double(match.2)
             else { return nil }
             let label = String(match.1)
