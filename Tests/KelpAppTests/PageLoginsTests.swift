@@ -108,6 +108,8 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func aClickInALoginFieldListsItsSitesAccounts() async throws {
         try await withPage(signIn) { page in
             #expect(try await page.click("who"))   // nothing saved here: no list
+            // Once the Keychain answered: a list asked for before the save could find what it saved.
+            #expect(try await waitFor { page.tab.logins.answered == 1 })
             try await page.save("ada", "one")
             try await page.save("ben", "two")
             #expect(page.tab.logins.list == nil)

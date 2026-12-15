@@ -19,6 +19,7 @@ jobs:
     name: ${{ matrix.name }}
     timeout-minutes: 30
     strategy:
+      fail-fast: false   # one part's failure says nothing of the other's tests
       matrix:
         include:
           # Each macOS job builds only the targets it names in `targets` (KELP_BUILD, Package.swift) and keeps a cache of

@@ -26,6 +26,8 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     private(set) var card: NSView?
     /// Counts what was asked for, so a late answer of the Keychain's shows nothing.
     private(set) var asked = 0
+    /// Counts the lists asked for whose answer came, shown or not: what a test waits for.
+    private(set) var answered = 0
 
     init(_ tab: BrowserTab) { self.tab = tab }
 
@@ -149,6 +151,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         strong: Bool, named: Bool, under field: NSRect, at target: BrowserTab.PasswordFillTarget
     ) async {
         closeList()
+        defer { answered += 1 }
         guard let tab else { return }
         let turn = asked
         let entries: [BrowserPasswords.Entry]
