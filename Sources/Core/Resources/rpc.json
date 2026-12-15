@@ -7001,6 +7001,10 @@
           "args" : {
 
           },
+          "by" : {
+            "description" : "For `open`: the session that asked, as the daemon knows its caller (never the caller's own word). The tab it opens is that session's too, and lights with its chat.",
+            "type" : "string"
+          },
           "focus" : {
             "type" : "boolean"
           },
