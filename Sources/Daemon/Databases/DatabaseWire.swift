@@ -95,8 +95,7 @@ enum DatabaseWire {
     /// Runs `body` with a limit on the call's whole time, beyond the server's own time limit. A network lost mid-read
     /// (a VPN dropped, the Mac asleep) never answers, so once `seconds` pass the connection is closed and the call
     /// cancelled, which ends whatever waits on it, and the call fails with the time it was given.
-    /// The call and a timer are two plain tasks, not a task group: a group of the two had ThreadSanitizer report the
-    /// group's frame against NIO resuming the call on its event loop.
+    /// A task that calls it waits for NIO's futures with `answer()`, not `get()` (see there).
     static func within<T: Sendable>(
         _ seconds: TimeInterval, _ db: DatabaseInfo, close: @escaping @Sendable () async -> Void,
         _ body: @escaping @Sendable () async throws -> T
@@ -160,5 +159,17 @@ enum DatabaseWire {
     /// has nothing more to say.
     static func close(_ body: () async throws -> Void) async {
         do { try await body() } catch { logger.debug("db close: \(error)") }
+    }
+}
+
+extension EventLoopFuture where Value: Sendable {
+    /// What the future gives, as NIO's `get()`. That one resumes an unsafe continuation from the event loop, in code
+    /// compiled into Kelp, and ThreadSanitizer saw that resume read the waiting task's frame with nothing ordering it
+    /// before the task's next frames, `within`'s, which take the same memory: a race in 1 of 12 CI runs. A checked
+    /// continuation is resumed in the Swift runtime, and the report is gone (16 of 20 runs of a stand-in, then none).
+    func answer() async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            whenComplete { continuation.resume(with: $0) }
+        }
     }
 }
