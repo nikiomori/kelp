@@ -54,6 +54,9 @@ private struct Shop {
         try await w.c.call(DatabaseAllowAll(session: agent.id, on: true, run: run))
     }
     var known: AgentDatabases? { dbs.agents.event.agents.first { $0.session == agent.id } }
+    func status() async throws -> AgentStatus? {
+        try await w.c.call("session.list", as: [Session].self).first { $0.id == agent.id }?.status
+    }
 }
 
 /// The button allows the change it was shown with and the others that wait, and the chat's next changes run without a
@@ -138,6 +141,9 @@ private struct Shop {
 @Test func aChatsWorkIsCountedForItsTurn() async throws {
     let shop = try await Shop()
     defer { shop.w.d.stop() }
+    // In a turn, as an agent's work is: the record of a chat between turns, saved at any time, clears what it did.
+    _ = try await shop.w.c.call(SessionHook(id: shop.agent.id, event: "working"))
+    try #require(try await waitFor { try await shop.status() == .working })
     shop.dbs.agents.allow(shop.agent.id, true)
     _ = try await shop.run("SELECT * FROM orders").value
     _ = try await shop.run("SELECT * FROM users").value
