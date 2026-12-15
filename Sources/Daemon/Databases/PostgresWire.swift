@@ -137,7 +137,7 @@ struct PostgresWire: DatabaseRunner {
         do {
             conn = try await PostgresConnection.connect(
                 on: DatabaseWire.eventLoop, configuration: config, id: 1, logger: DatabaseWire.logger
-            ).get()
+            ).answer()
         } catch { throw failure(error, db) }
         // A Stop closes the connection (`within`), which leaves the statement running on the server: it is cancelled
         // there too, found by the connection's own name
@@ -172,7 +172,7 @@ struct PostgresWire: DatabaseRunner {
                 let conn = try await PostgresConnection.connect(
                     on: DatabaseWire.eventLoop, configuration: configuration(databaseConnection), id: 2,
                     logger: DatabaseWire.logger
-                ).get()
+                ).answer()
                 defer { Task { await DatabaseWire.close { try await conn.close() } } }
                 _ = try await DatabaseWire.within(
                     DatabaseTimes.kill, db, close: { await DatabaseWire.close { try await conn.close() } }
@@ -228,7 +228,7 @@ struct PostgresWire: DatabaseRunner {
         let kept = OSAllocatedUnfairLock(initialState: PostgresTexts())
         let metadata = try await conn.query(PostgresQuery(unsafeSQL: sql), logger: DatabaseWire.logger) { row in
             kept.withLock { $0.add(Array(row)) }
-        }.get()
+        }.answer()
         var texts = kept.withLock { $0 }
         var result = try await texts.finish(on: conn)
         result.changed = metadata.rows ?? (["SELECT", "SHOW"].contains(metadata.command) ? nil : 0)

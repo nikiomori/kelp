@@ -144,7 +144,7 @@ struct MySQLWire: DatabaseRunner {
             let result = try await DatabaseWire.within(
                 seconds, db,
                 close: {
-                    await DatabaseWire.close { try await conn.close().get() }
+                    await DatabaseWire.close { try await conn.close().answer() }
                     let killed = await kill(id.withLock { $0 }, databaseConnection)
                     stopped.withLock { $0 = killed }
                 }
@@ -153,13 +153,13 @@ struct MySQLWire: DatabaseRunner {
                 id.withLock { $0 = asked }
                 return try await body(conn)
             }
-            await DatabaseWire.close { try await conn.close().get() }
+            await DatabaseWire.close { try await conn.close().answer() }
             return result
         } catch DatabaseFailure.failed(let said) where said.hasPrefix("No answer from") {
-            await DatabaseWire.close { try await conn.close().get() }
+            await DatabaseWire.close { try await conn.close().answer() }
             throw DatabaseFailure.failed(late(said, stopped: stopped.withLock { $0 }))
         } catch {
-            await DatabaseWire.close { try await conn.close().get() }
+            await DatabaseWire.close { try await conn.close().answer() }
             throw failure(error, db)
         }
     }
@@ -221,8 +221,8 @@ struct MySQLWire: DatabaseRunner {
     /// out). Limit: by then the login has gone without TLS, the password as MySQL's scramble of it or encrypted to the
     /// key the server sent; no query has.
     private static func encrypted(_ conn: MySQLConnection, _ db: DatabaseInfo) async throws {
-        do { try await conn.channel.pipeline.containsHandler(type: NIOSSLClientHandler.self).get() } catch {
-            await DatabaseWire.close { try await conn.close().get() }
+        do { try await conn.channel.pipeline.containsHandler(type: NIOSSLClientHandler.self).answer() } catch {
+            await DatabaseWire.close { try await conn.close().answer() }
             throw DatabaseFailure.failed(
                 "\(db.name) didn't offer TLS, and its address requires it (sslmode=\(db.ssl ?? "require")): "
                     + "Kelp closed the connection before any query.")
@@ -239,10 +239,10 @@ struct MySQLWire: DatabaseRunner {
             do {
                 _ = try await DatabaseWire.within(
                     killTimeout, databaseConnection.database,
-                    close: { await DatabaseWire.close { try await conn.close().get() } }
+                    close: { await DatabaseWire.close { try await conn.close().answer() } }
                 ) { try await run(conn, "KILL QUERY \(id)") }
             } catch { said = error }
-            await DatabaseWire.close { try await conn.close().get() }
+            await DatabaseWire.close { try await conn.close().answer() }
             if let said { throw said }
             return true
         } catch {
@@ -266,7 +266,7 @@ struct MySQLWire: DatabaseRunner {
                 $0.add(columns: names, values)
                 if hex { $0.opaque = true }
             }
-        }.get()
+        }.answer()
         return kept.withLock { $0 }
     }
 

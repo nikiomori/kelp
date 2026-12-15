@@ -220,6 +220,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(try matches(#"await\s+Subprocess\.run\("#, in: ["Sources/Daemon"]) == [])
 }
 
+/// The database code waits for NIO's futures with `answer()`: `get()` before a `within` had ThreadSanitizer report a race.
+@Test func theDatabaseCodeWaitsWithAnswer() throws {
+    #expect(try matches(#"\.get\(\)"#, in: ["Sources/Daemon/Databases"]) == [])
+}
+
 @Test func theAppStartsNoPrograms() throws {
     let allowed = ["Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/DevAids/DevAids.swift"]
     let starter =
