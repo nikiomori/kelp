@@ -119,7 +119,10 @@ extension SessionRestart: Handled {
         if launch.profile == nil { launch.profile = old.profile }   // the same account unless told otherwise
         // When a remote agent is still running in its tmux session on the host, the new tab attaches to it (after a
         // dropped connection, that's all a restart is), so there's still one copy. Starting afresh ends it.
-        if resume != false { launch.tmux = old.tmux }
+        if resume != false {
+            launch.tmux = old.tmux
+            launch.pages = try sessions.pagesUsed(by: old)
+        }
         // The new session pins an id of its own, never the old one's.
         launch.argv = Self.withoutSessionId(
             resume != false ? sessions.setup.resumeArgv(old, manifest) : old.argv, flag: manifest.sessionIdFlag)
@@ -147,6 +150,7 @@ extension SessionFork: Handled {
         launch.title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
         launch.profile = old.profile   // the same account: its conversations are there
         launch.env = old.env   // the same server
+        launch.pages = try sessions.pagesUsed(by: old)
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
         return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)

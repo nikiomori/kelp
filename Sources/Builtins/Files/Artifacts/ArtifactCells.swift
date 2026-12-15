@@ -15,21 +15,25 @@ struct ArtifactCells {
         Artifacts.Kind(rawValue: kind).map { ArtifactBar.look($0).symbol } ?? "doc.richtext"
     }
 
-    func item(_ item: ArtifactItem, earlier: Int) -> NSView {
+    func item(_ item: ArtifactItem, earlier: Int) -> ArtifactCell {
         let icon = NSImageView(image: .symbol(Self.symbol(item.type)))
         icon.symbolConfiguration = .chrome(Metrics.iconSmall)
-        icon.contentTintColor = .secondaryLabelColor
         let project = panel.app.projectName(panel.app.worktree(panel.app.workbench.workspaceId)?.repoId)
         let name = NSTextField.label(
             panel.title(item, project),
             font: .ui(TextSize.row, weight: ArtifactSeen.isNew(item, panel.app) ? .semibold : .regular))
         var title: [NSView] = [name]
-        if item.url != nil, let logo = panel.app.catalog.icon(Session.claudeAgent, size: Metrics.iconSmall) {
+        let catalog = panel.app.catalog, claude = Session.claudeAgent, side = Metrics.iconSmall
+        var logo: (view: NSImageView, colour: NSImage, grey: NSImage)?
+        if item.url != nil, let colour = catalog.icon(claude, size: side),
+            let grey = catalog.icon(claude, size: side, grey: true)
+        {
             // The page is on claude.ai, not a file here, so the name gets the mark of where it lives.
-            let mark = NSImageView(image: logo)
+            let mark = NSImageView(image: colour)
             mark.toolTip = String(localized: "On claude.ai: opens in your browser")
             mark.setContentCompressionResistancePriority(.required, for: .horizontal)
             title.append(mark)
+            logo = (mark, colour, grey)
         }
         if earlier > 0 {
             let more = CountCapsule()
@@ -52,7 +56,8 @@ struct ArtifactCells {
         text.spacing = Metrics.lineGap
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let row = ArtifactCell(views: [icon, text, NSView()] + end(item))
+        let end = end(item), row = ArtifactCell(views: [icon, text, NSView()] + end)
+        (row.icon, row.name, row.logo, row.when) = (icon, name, logo, end.first as? NSTextField)
         row.spacing = Metrics.gap   // icon to its name
         row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         // In the slot other panels give a row's icon, so names line up across panels; each kind's symbol draws whole
@@ -96,18 +101,4 @@ struct ArtifactCells {
         return [when, out]
     }
 
-}
-
-/// The row for a page. Under the pointer, the row's time is swapped for ↗ (when the row has one), and the row tells
-/// the panel, which shows the page's card.
-final class ArtifactCell: NSStackView, Hoverable {
-    var onHover: (Bool) -> Void = { _ in }
-    func setHover(_ on: Bool) {
-        if let out = arrangedSubviews.last as? NSImageView, arrangedSubviews.count > 1 {
-            if out.isHidden == on, window != nil { crossfade() }   // the time and ↗ fade into each other, as Stop does
-            out.isHidden = !on
-            arrangedSubviews[arrangedSubviews.count - 2].isHidden = on
-        }
-        onHover(on)
-    }
 }

@@ -158,17 +158,13 @@ final class WorkPanel: NSViewController {
     /// The agent whose Map tab has focus, else the agent chat looked at last in the workspace on screen, else its
     /// newest agent chat (one that hasn't exited first).
     private var focused: Session? {
-        let workspace = app.workbench.workspaceId
         if let tab = app.workbench.focusedTab, TabURI.scheme(tab) == WorkTab.scheme,
             let shown = app.session(TabURI.body(tab))
         {
             return shown
         }
-        if let last = app.workbench.lastSession.flatMap(app.session), last.worktreeId == workspace, last.isAgent {
-            return last
-        }
-        let chats = app.sessions.filter { $0.worktreeId == workspace && $0.isChat && $0.isAgent }
-        return chats.last { $0.status != .exited } ?? chats.last
+        return app.workbench.agentInFront
+            ?? app.sessions.last { $0.worktreeId == app.workbench.workspaceId && $0.isChat && $0.isAgent }
     }
 
     private func follow(_ id: String?) {

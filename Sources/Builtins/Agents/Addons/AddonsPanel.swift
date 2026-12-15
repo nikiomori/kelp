@@ -107,7 +107,7 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
             // When a Tidy Up chat starts, works and stops, the panel reloads, so the Instructions row turns into Show
             // Chat and then into the result.
             [
-                self?.app.workbench.workspaceId, self?.chat?.id,
+                self?.app.workbench.workspaceId, self?.app.workbench.agentInFront?.id,
                 self.flatMap { TidyUp.chat($0.app, $0.app.workbench.workspaceId ?? "") }.map {
                     $0.id + $0.status.rawValue
                 }
@@ -142,23 +142,13 @@ final class AddonsPanel: NSViewController, NSTableViewDataSource, NSTableViewDel
         endBusy()
     }
 
-    /// The agent chat looked at last in the workspace on screen (the focused tab, when that is an agent chat). Else
-    /// the workspace's newest agent chat that hasn't exited.
-    private var chat: Session? {
-        let workspace = app.workbench.workspaceId
-        if let last = app.workbench.lastSession.flatMap(app.session), last.worktreeId == workspace, last.isAgent {
-            return last
-        }
-        return app.sessions.last { $0.worktreeId == workspace && $0.isChat && $0.isAgent && $0.status != .exited }
-    }
-
     // MARK: Loading
 
     func reload() {
         guard shown else { return }
         loading?.cancel()
         guard let workspace = app.workbench.workspaceId else { return show(nil, error: nil, chat: nil, key: nil) }
-        let chat = chat
+        let chat = app.workbench.agentInFront
         let key = workspace + "/" + (chat?.id ?? "")
         // The bar names the chat at once, and only the list waits for the daemon.
         if key != shownKey { name(chat, newChat: true) }

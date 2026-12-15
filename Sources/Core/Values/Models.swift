@@ -227,6 +227,10 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// The artifact page the agent works with in this turn (`SessionPage`), from its hooks: Artifacts Overview shows
     /// its face on that page. nil between turns, and while the turn touched no page.
     public var page: SessionPage?
+    /// The pages the chat and its subagents edited, read or answered on so far, by what opens them
+    /// (`ArtifactItem.target`), latest last. The Artifacts panel keeps them in full ink while the chat is in front. A
+    /// page the chat made names it itself (`ArtifactItem.session`).
+    public var pages: [String]?
     /// True when the status is a guess read off the screen (an agent without hooks, or one whose hooks went silent). A
     /// guessed status never turns to Done on its own and never sends a notification for Done. nil means the agent
     /// itself reported the status.

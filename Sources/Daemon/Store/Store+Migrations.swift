@@ -338,6 +338,9 @@ extension Store {
         migrator.registerMigration("session.passwordPrompt") { db in   // `Session.passwordPrompt`
             try db.alter(table: "session") { t in t.add(column: "passwordPrompt", .boolean) }
         }
+        migrator.registerMigration("session.pages") { db in   // the artifact pages it has used (`Session.pages`)
+            try db.alter(table: "session") { t in t.add(column: "pages", .text) }
+        }
         return migrator
     }
 }

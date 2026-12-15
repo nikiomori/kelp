@@ -5684,6 +5684,13 @@
             "$ref" : "#/components/schemas/SessionPage",
             "description" : "The artifact page the agent works with in this turn (`SessionPage`), from its hooks: Artifacts Overview shows its face on that page. nil between turns, and while the turn touched no page."
           },
+          "pages" : {
+            "description" : "The pages the chat and its subagents edited, read or answered on so far, by what opens them (`ArtifactItem.target`), latest last. The Artifacts panel keeps them in full ink while the chat is in front. A page the chat made names it itself (`ArtifactItem.session`).",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "parent" : {
             "description" : "The agent that started this one (`kelp session new --agent`). The parent hears how this agent is doing, and ends it when the parent ends.",
             "type" : "string"

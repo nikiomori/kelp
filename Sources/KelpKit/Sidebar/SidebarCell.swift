@@ -24,7 +24,7 @@ final class SidebarCell: NSTableCellView {
     /// True while a band crosses the name (`paint`): the chat works.
     var shimmering = false
     /// The old name and the pen while a new state is written into the name (`writeIn`).
-    let writing = CALayer()
+    let pen = InkPen()
     let icon = NSImageView()
     /// A layer behind the slot in the project's colour. It lights up while the pointer is over the project's group
     /// (in the Icon style, see `glowIcon`).
@@ -284,7 +284,7 @@ final class SidebarCell: NSTableCellView {
         super.layout()
         CATransaction.still {
             title.layer?.mask?.frame = title.layer?.bounds ?? .zero
-            if writing.superlayer != nil { writing.frame = title.convert(title.bounds, to: self) }
+            if pen.layer.superlayer != nil { pen.layer.frame = title.convert(title.bounds, to: self) }
         }
         showUnderline()
     }

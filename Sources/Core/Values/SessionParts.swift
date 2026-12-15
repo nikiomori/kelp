@@ -50,3 +50,11 @@ public struct SessionPage: Codable, Sendable, Equatable {
         self.at = at
     }
 }
+
+extension Session {
+    /// Keeps `page` among the pages the chat has used. Limit: the latest 200, as the record goes out on every change.
+    public mutating func use(page: String) {
+        guard pages?.contains(page) != true else { return }
+        pages = ((pages ?? []) + [page]).suffix(200)
+    }
+}

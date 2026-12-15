@@ -650,3 +650,40 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
         "session.hook", .obj(["id": .string(s.id), "event": "working", "hook_event_name": "UserPromptSubmit"]))
     #expect(try await waitFor(10) { heard.events(Session.self).last { $0.id == s.id }.map { $0.page == nil } == true })
 }
+
+/// A chat keeps the pages it edited, read or answered on, each once, past the prompt that starts its next turn. A
+/// subagent's count too, though its thread isn't the one on the row. A restart goes on with them, and with the pages
+/// the chat made, which name the old id; one that starts the conversation afresh has none.
+@Test(arguments: [true, false])
+func aChatKeepsThePagesItUsed(resumes: Bool) async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let s: Session = try await w.c.call(
+        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30", "cwd": .string(wt.path)]),
+        as: Session.self)
+    func page(_ title: String, by session: String?) throws -> String {
+        try Artifacts.create(.doc, title: title, root: wt.path, session: session).path
+    }
+    let made = try page("Made", by: s.id), read = try page("Read", by: nil), asked = try page("Asked", by: nil)
+    func touch(_ file: String, agent: String? = nil) async throws {
+        var hook = SessionHook(id: s.id, event: "command", hookName: "PreToolUse", agentId: agent)
+        hook.page = SessionHook.page(
+            of: .obj([
+                "hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": .obj(["file_path": .string(file)])
+            ]))
+        _ = try await w.c.call(hook)
+    }
+    func stored(_ id: String) async throws -> Session? {
+        try await w.c.call(SessionList()).first { $0.id == id }
+    }
+    try await touch(read)
+    try await touch(asked, agent: "sub-1")
+    try await touch(read)
+    _ = try await w.c.call(
+        "session.hook", .obj(["id": .string(s.id), "event": "working", "hook_event_name": "UserPromptSubmit"]))
+    #expect(try await waitFor(10) { try await stored(s.id)?.pages == [read, asked] })
+    #expect(try await stored(s.id)?.page == nil)
+    let again = try await w.c.call(SessionRestart(id: s.id, resume: resumes))
+    #expect(again.id != s.id && again.pages == (resumes ? [read, asked, made] : nil))
+}
