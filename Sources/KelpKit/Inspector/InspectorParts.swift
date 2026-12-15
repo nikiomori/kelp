@@ -243,15 +243,12 @@ final class PanelIcon: NSButton {
     }
 }
 
-/// A panel's mark on its icon (`PanelBadge`): its number on a count's badge (`CountCapsule.badge`), or a `Dot`, red for
-/// a failure. A new number rolls in while the capsule stays in place. On the chosen icon a ring in the capsule's colour
-/// sets the badge off the chosen pill, which it overlaps.
+/// A panel's mark on its icon (`PanelBadge`): its number in bare digits (`CountCapsule.icon`), or a `Dot`, red for a
+/// failure. A new number rolls in while the digits stay in place.
+/// Limit: at the Larger Text size a "99+" doesn't fit between its glyph and the next icon, and its "9" stands up to
+/// 3 pt over the glyph's edge, with nothing behind it. Two digits fit at every size.
 final class CountBadge: NSView {
-    private let capsule = CountCapsule(.badge), dot = Dot(.systemGray)
-    /// The capsule's ring, and a solid base under it: a wide count (or one at a larger Text size) sits on the glyph,
-    /// and through the see-through grey the glyph's strokes showed behind the digits.
-    let ring = CALayer()
-    private let ringFill = CALayer(), base = CALayer()
+    private let capsule = CountCapsule(.icon), dot = Dot(.systemGray)
     var badge: PanelBadge? {
         didSet {
             guard badge != oldValue else { return }
@@ -268,20 +265,15 @@ final class CountBadge: NSView {
             dot.isHidden = number != nil
             wide.isActive = number != nil
             narrow.isActive = number == nil
-            needsDisplay = true
         }
     }
     /// As wide as what shows: the capsule with its digits, or the dot.
     private lazy var wide = widthAnchor.constraint(equalTo: capsule.widthAnchor)
     private lazy var narrow = widthAnchor.constraint(equalTo: dot.widthAnchor)
-    /// True on the chosen icon, where the ring shows.
-    var chosen = false { didSet { if chosen != oldValue { needsDisplay = true } } }
     init() {
         super.init(frame: .zero)
         isHidden = true
         wantsLayer = true
-        ring.addSublayer(ringFill)
-        for layer in [ring, base] { self.layer?.addSublayer(layer) }
         for part in [capsule, dot] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
@@ -295,24 +287,4 @@ final class CountBadge: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }   // clicks go to the icon
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        let plate = capsule.isHidden ? .zero : capsule.frame
-        CATransaction.still {
-            base.frame = plate
-            base.cornerRadius = plate.height / 2
-            base.backgroundColor = NSColor.windowBackgroundColor.cgColor
-            // The ring is the icon row's capsule (its fill on the same solid base), as wide as a drawn ring's stroke.
-            ring.frame = plate.insetBy(dx: -Metrics.stroke, dy: -Metrics.stroke)
-            ringFill.frame = ring.bounds
-            for layer in [ring, ringFill] { layer.cornerRadius = ring.frame.height / 2 }
-            ring.backgroundColor = NSColor.windowBackgroundColor.cgColor
-            ringFill.backgroundColor = NSColor.fillRest.cgColor
-            ring.isHidden = !chosen || plate.isEmpty
-        }
-    }
-    override func layout() {
-        super.layout()
-        needsDisplay = true
-    }
 }

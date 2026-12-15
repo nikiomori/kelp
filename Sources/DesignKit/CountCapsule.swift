@@ -11,8 +11,10 @@ public final class CountCapsule: NSView {
     public enum Style: Sendable, CaseIterable {
         /// A section's count: 16 pt, secondary digits.
         case section
-        /// A count on an icon or a segment: 14 pt, the label's colour.
+        /// A count on a segment: 14 pt, the label's colour.
         case badge
+        /// A count on a panel's icon: a badge's digits with no room around them, as nothing is drawn behind them.
+        case icon
         var height: CGFloat { self == .section ? Metrics.countCapsule : Metrics.countBadge }
         var digits: NSColor { self == .section ? .tertiaryLabelColor : .secondaryLabelColor }
     }
@@ -43,15 +45,16 @@ public final class CountCapsule: NSView {
         field.textColor = style.digits
         field.translatesAutoresizingMaskIntoConstraints = false
         addSubview(field)
-        // The capsule and its edge grow with Text size, as the digits in it do. A single digit stays a circle.
-        let edge = TextSize.of(Metrics.gapTight)
+        // The capsule and its edge grow with Text size, as the digits in it do. A single digit stays a circle; on an
+        // icon the digits are all there is.
+        let edge = style == .icon ? 0 : TextSize.of(Metrics.gapTight)
         NSLayoutConstraint.activate([
             field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edge),
             field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -edge),
             field.centerYAnchor.constraint(equalTo: centerYAnchor),
-            heightAnchor.constraint(equalToConstant: TextSize.of(style.height)),
-            widthAnchor.constraint(greaterThanOrEqualTo: heightAnchor)
+            heightAnchor.constraint(equalToConstant: TextSize.of(style.height))
         ])
+        if style != .icon { widthAnchor.constraint(greaterThanOrEqualTo: heightAnchor).isActive = true }
         // VoiceOver reads the capsule with its label, not the digits inside it.
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)

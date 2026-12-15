@@ -439,3 +439,22 @@ extension OneAtATime {
         if slow { #expect(Date.now.timeIntervalSince(answered) >= LoadingView.held / 2) }   // held from when it showed
     }
 }
+
+/// A file's folder, which tells two files of one name apart, is read: it is in the grey words take, not the faintest.
+@MainActor @Test func aFilesFolderIsInTheReadableGrey() async throws {
+    let rig = BareApp()
+    let work = sampleWork()
+    let files = WorkFileList()
+    files.scroll.frame = NSRect(x: 0, y: 0, width: 420, height: 400)
+    let win = window(files.scroll, files.scroll.frame.size)
+    _ = win
+    files.show(
+        WorkTree.project(work, rootName: "Kelp"), names: work.agents.map(\.name), app: rig.app, agents: work.agents)
+    func all(_ v: NSView) -> [NSView] { v.subviews.flatMap { [$0] + all($0) } }
+    let words = (0..<files.table.numberOfRows).flatMap { row -> [NSTextField] in
+        guard let cell = files.table.view(atColumn: 0, row: row, makeIfNecessary: true) else { return [] }
+        return all(cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
+    }
+    #expect(words.contains { $0.stringValue == "Sources/Daemon/Sessions" })
+    #expect(words.allSatisfy { $0.textColor != .tertiaryLabelColor })
+}
