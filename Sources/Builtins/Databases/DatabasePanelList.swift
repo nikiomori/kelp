@@ -1,15 +1,15 @@
 import Core
 
 /// The Databases panel's rows in order, built from what the daemon listed and what the user folded or typed. First
-/// come an agent's questions, then the project's card with its databases (a branch's copy sits under the database it
-/// copies), then All My Databases by group, then what agents ran. The find field matches a database's name, address,
+/// come an agent's questions, then the project with its databases (a branch's copy sits under the database it copies),
+/// then what agents ran, then All My Databases by group. The find field matches a database's name, address,
 /// environment or group.
 @MainActor
 struct DatabasePanelList {
     var databases: [DatabaseInfo] = [], library: [DatabaseInfo] = [], runs: [DatabaseRun] = []
     /// What the find field holds, trimmed and lowercased.
     var find = ""
-    var libraryOpen = true, activityOpen = true
+    var libraryOpen = false, activityOpen = true
     /// Shows the activity of one agent's session only; nil shows everyone's.
     var only: String?
     var folded: Set<String> = []
@@ -23,7 +23,7 @@ struct DatabasePanelList {
         var list: [DatabasesPanel.Row] = []
         let asking = runs.filter { $0.state == .asks }
         if !asking.isEmpty { list += [.heading(.asks)] + asking.map(DatabasesPanel.Row.asks) }
-        // The project's card shows even when it is empty, because with All My Databases alone under it, those
+        // The project's row shows even when it uses none, because with All My Databases alone under it, those
         // databases would read as this project's.
         if !databases.isEmpty || !library.isEmpty {
             list.append(.project(count: databases.count))
@@ -34,16 +34,17 @@ struct DatabasePanelList {
             }
             if !library.isEmpty { list.append(.use(empty: databases.isEmpty)) }
         }
-        if !library.isEmpty {
-            list.append(.heading(.library(library.count)))
-            if libraryOpen || !find.isEmpty { list += libraryRows() }
-        }
         // The user's own reads (browsing tables in a tab) aren't news here; what agents ran, and any change, are.
         let ran = runs.filter { $0.state != .asks && ($0.session != nil || $0.changed != nil) }
             .filter { only == nil || $0.session == only }.prefix(30)
         if !ran.isEmpty, find.isEmpty {
             list.append(.heading(.activity(ran.count)))
             if activityOpen { list += ran.map(DatabasesPanel.Row.run) }
+        }
+        // Last, because agents don't see them.
+        if !library.isEmpty {
+            list.append(.heading(.library(library.count)))
+            if libraryOpen || !find.isEmpty { list += libraryRows() }
         }
         return list
     }

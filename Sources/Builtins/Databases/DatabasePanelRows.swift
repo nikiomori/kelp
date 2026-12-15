@@ -4,10 +4,10 @@ import DesignKit
 import KelpKit
 
 /// Draws the Databases panel's rows. These are a section's title (a folding section has a chevron and a count), an
-/// agent's question with Allow, the project's card (its icon and name, its databases, Use a Database…) and a group's
-/// card. A database's row has a dot, its name over where it is, its environment, and an icon for what agents may do.
-/// A row under a database says what is wrong with it (with Start for a stopped compose service), and a run has its
-/// own row. A database's badge sits under its card's icon, and its name under the card's name.
+/// agent's question with Allow, the project's row (its icon and name), its databases, Use a Database…, and a group's
+/// row. A database's row has a dot, its name over where it is and its environment, and what agents may do. A row under
+/// a database says what is wrong with it (with Start for a stopped compose service), and a run has its own row. A
+/// database's badge sits under the project's icon, and its name under the project's name.
 @MainActor
 struct DatabasePanelRows {
     private static let iconColumn: CGFloat = 19   // a row's icon column, as wide as the badges under it
@@ -21,7 +21,12 @@ struct DatabasePanelRows {
         switch heading {
         case .asks: return SectionHeading(String(localized: "Asks"))
         case .library(let count):
-            return turned(SectionHeading(String(localized: "All My Databases"), count: count, open: libraryOpen), key)
+            let note = DatabaseSheet.small(String(localized: "hidden from agents"))
+            note.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)   // the title stays whole
+            return turned(
+                SectionHeading(
+                    String(localized: "All My Databases"), count: count, open: libraryOpen, trailing: [note]),
+                key)
         case .activity(let count):
             let who = only.flatMap { app.session($0) }.map { app.catalog.name($0.agent) } ?? String(localized: "all")
             return turned(
@@ -75,7 +80,7 @@ struct DatabasePanelRows {
     ) -> NSView {
         let branch = app.worktree(panel.workspace)?.branch ?? ""
         let name = NSTextField.label(
-            under ? String(localized: "Copy for \(branch)") : Self.shownName(db),
+            under ? branch : Self.shownName(db),
             font: .ui(TextSize.row), color: color?.color ?? .labelColor)
         var first: [NSView] = [name, NSView()]
         if db.passwordIn != nil {   // the password is still in the app it came from; macOS asks once, when it's opened
@@ -86,13 +91,11 @@ struct DatabasePanelRows {
                 localized: "Its password is read from the app it came from when you open it: macOS asks once.")
             first.append(key)
         }
-        // Under the database it copies, a copy's environment is the one right above it.
-        if !under, let chip = DatabaseLook.stageChip(db) { first.append(chip) }
+        if !library { first += agentsAt(db) + [panel.agentsEnd(db)] }
         let top = NSStackView(views: first)
         top.spacing = Metrics.gap
-        let detail = NSTextField.label(
-            Self.copyWords(db, branch: branch, under: under) ?? Self.place(db) ?? db.engine.displayName,
-            font: .ui(TextSize.caption), color: .secondaryLabelColor)
+        // Under the database it copies, a copy's environment is the one right above it.
+        let detail = NSTextField(labelWithAttributedString: Self.detail(db, branch: branch, under: under))
         detail.lineBreakMode = .byTruncatingMiddle   // "psqldbread…agrohistory.local : webdb": both ends matter
         detail.toolTip = DatabaseLook.detail(db)
         let words = stack([top, detail])
@@ -111,22 +114,31 @@ struct DatabasePanelRows {
             let plus = HoverActions([use])
             actions = plus
             views.append(plus)
-        } else {
-            let access = IconButton(
-                .symbol(DatabaseLook.accessSymbol(db.agentAccess)),
-                tip: String(localized: "Agents: \(DatabaseLook.title(db.agentAccess))")
-            ) { [weak panel] in
-                guard let panel else { return }
-                DatabaseMenu.agents(db, app: panel.app, worktreeId: panel.workspace).popUp(
-                    positioning: nil, at: NSEvent.mouseLocation, in: nil)
-            }
-            views += agentsAt(db) + [access]
         }
         // Under the database it copies, a copy's badge sits where that database's name starts.
-        let inset = Self.inCard + (under ? 19 + Metrics.gap : 0)
-        let row = line(views, inset: inset, trailing: Self.inCardTrailing, actions: actions)
+        let inset = Metrics.inset + (under ? 19 + Metrics.gap : 0)
+        let row = line(views, inset: inset, trailing: Metrics.insetTrailing, actions: actions)
         row.toolTip = card(db, health: health)
         return row
+    }
+
+    /// The second line: where the database is and its environment, "billing.sqlite3 · Local", Production in red. A
+    /// branch's copy says whose it is instead (`copyWords`).
+    static func detail(_ db: DatabaseInfo, branch: String, under: Bool) -> NSAttributedString {
+        let grey: [NSAttributedString.Key: Any] = [
+            .font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor
+        ]
+        if let copy = copyWords(db, branch: branch, under: under) {
+            return NSAttributedString(string: copy, attributes: grey)
+        }
+        let said = NSMutableAttributedString(string: place(db) ?? db.engine.displayName, attributes: grey)
+        if let stage = DatabaseLook.shownStage(db) {
+            var colour = grey
+            colour[.foregroundColor] = stage == .production ? NSColor.textRed : NSColor.secondaryLabelColor
+            said.append(NSAttributedString(string: " · ", attributes: grey))
+            said.append(NSAttributedString(string: DatabaseLook.title(stage), attributes: colour))
+        }
+        return said
     }
 
     /// The words for a branch's copy. Under its database they say "agents here use it", or when the copy was made if
@@ -145,12 +157,6 @@ struct DatabasePanelRows {
             ? String(localized: "made just now") : String(localized: "made \(shortAgo(copy.at)) ago")
     }
 
-    /// Where a card's content starts. A card's icon sits 4 pt further in than a plain row's, as the selection does.
-    static let inCard = Metrics.inset + 4
-    /// Where a card's last icon button ends: 4 pt further in than a plain row's, as the content starts. Text on a card
-    /// ends at `inCard`, as it starts.
-    static let inCardTrailing = Metrics.insetTrailing + 4
-
     var projectTitle: String {
         app.projectName(app.worktree(panel.workspace)?.repoId) ?? String(localized: "This Project")
     }
@@ -166,7 +172,7 @@ struct DatabasePanelRows {
         return icon
     }
 
-    /// The project card's first row, laid out like the project's row in the sidebar: its icon and name, and how many
+    /// The project's row, laid out like the project's row in the sidebar: its icon and name, and how many
     /// databases it uses.
     func projectHead(count: Int) -> NSView {
         let icon = projectIcon(size: 16)
@@ -174,11 +180,11 @@ struct DatabasePanelRows {
         slot.widthAnchor.constraint(equalToConstant: Self.iconColumn).isActive = true
         let name = NSTextField.label(projectTitle, font: .ui(TextSize.row))
         let views = [slot, name, NSView()] + (count > 0 ? [capsule(count)] : [])   // with none, the last row says so
-        return line(views, inset: Self.inCard, trailing: Self.inCard)
+        return line(views, inset: Metrics.inset, trailing: Metrics.inset)
     }
 
-    /// The project card's last row, a menu of All My Databases to use here. When the project uses none yet, the row
-    /// says that agents in this project reach no database until it uses one.
+    /// The row under the project's databases, a menu of All My Databases to use here. When the project uses none
+    /// yet, the row says that agents in this project reach no database until it uses one.
     func use(empty: Bool) -> NSView {
         let icon = NSImageView(image: .symbol("plus"))
         icon.symbolConfiguration = .chrome(Metrics.iconPoint)
@@ -197,15 +203,14 @@ struct DatabasePanelRows {
                     color: .secondaryLabelColor)
             ])
         }
-        let row = line([slot, words, NSView()], inset: Self.inCard, trailing: Self.inCard)
-        row.toolTip = String(localized: "Pick one of All My Databases, or drag one onto this card.")
+        let row = line([slot, words, NSView()], inset: Metrics.inset, trailing: Metrics.inset)
+        row.toolTip = String(localized: "Pick one of All My Databases, or drag one onto the project.")
         return row
     }
 
-    /// The first row of a group's card in All My Databases: a folder, the group's name, and how many databases it has.
+    /// The row of a group in All My Databases: a folder, the group's name, and how many databases it has.
     /// Under the pointer the folder turns into the chevron that folds the group, as a project's icon does in the
-    /// sidebar. A coloured group's folder is filled with its colour, like Finder's tagged folders, and its card takes
-    /// the colour too.
+    /// sidebar. A coloured group's folder is filled with its colour, like Finder's tagged folders.
     func group(_ name: String, count: Int, open: Bool, color: ProjectColor? = nil) -> NSView {
         let folder = NSImageView(image: .symbol(color == nil ? "folder" : "folder.fill"))
         folder.symbolConfiguration = .chrome(Metrics.iconPoint)
@@ -216,7 +221,7 @@ struct DatabasePanelRows {
         let slot = NSStackView(views: [folder, fold])
         slot.widthAnchor.constraint(equalToConstant: Self.iconColumn).isActive = true
         let title = NSTextField.label(name, font: .ui(TextSize.row))
-        let row = line([slot, title, NSView(), capsule(count)], inset: Self.inCard, trailing: Self.inCard)
+        let row = line([slot, title, NSView(), capsule(count)], inset: Metrics.inset, trailing: Metrics.inset)
         (row as? HoverRow)?.hovered = [fold]
         (row as? HoverRow)?.resting = [folder]
         return row
@@ -285,15 +290,15 @@ struct DatabasePanelRows {
             start.bezelStyle = .push
             views.append(start)
         }
-        let under = Self.inCard + 19 + Metrics.gap   // starts under the database's name
-        return line(views, inset: under, trailing: Self.inCard)
+        let under = Metrics.inset + 19 + Metrics.gap   // starts under the database's name
+        return line(views, inset: under, trailing: Metrics.inset)
     }
 
     /// The row under a database whose migrations aren't all applied: "2 migrations not applied", in grey, because
     /// Kelp only shows it.
     func migrations(_ count: Int) -> NSView {
         let said = DatabaseSheet.small(String(localized: "\(DatabaseMigrations.count(count)) not applied"))
-        return line([said, NSView()], inset: Self.inCard + 19 + Metrics.gap, trailing: Self.inCard)
+        return line([said, NSView()], inset: Metrics.inset + 19 + Metrics.gap, trailing: Metrics.inset)
     }
 
     func ran(_ run: DatabaseRun) -> NSView {

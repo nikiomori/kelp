@@ -43118,6 +43118,142 @@
         }
       }
     },
+    "Read (agents)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読む"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取"
+          }
+        }
+      }
+    },
+    "Ask (agents)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询问"
+          }
+        }
+      }
+    },
+    "Free (agents)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободно"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自由"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自由"
+          }
+        }
+      }
+    },
+    "hidden from agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрыты от агентов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "für Agenten verborgen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ocultas a los agentes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントには非表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对智能体隐藏"
+          }
+        }
+      }
+    },
     "hidden": {
       "localizations": {
         "ru": {
@@ -104111,36 +104247,36 @@
         }
       }
     },
-    "Pick one of All My Databases, or drag one onto this card.": {
+    "Pick one of All My Databases, or drag one onto the project.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите одну из «Всех моих баз» или перетащите её на эту карточку."
+            "value": "Выберите одну из «Всех моих баз» или перетащите её на проект."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine aus „Alle meine Datenbanken“ wählen oder auf diese Karte ziehen."
+            "value": "Eine aus „Alle meine Datenbanken“ wählen oder auf das Projekt ziehen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige una de «Todas mis bases de datos», o arrastra una a esta tarjeta."
+            "value": "Elige una de «Todas mis bases de datos», o arrastra una al proyecto."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「すべてのデータベース」から1つ選ぶか、このカードにドラッグしてください。"
+            "value": "「すべてのデータベース」から1つ選ぶか、プロジェクトにドラッグしてください。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从“我的所有数据库”中选择一个，或将一个拖到此卡片上。"
+            "value": "从“我的所有数据库”中选择一个，或将一个拖到项目上。"
           }
         }
       }

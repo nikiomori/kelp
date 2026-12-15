@@ -10,29 +10,8 @@ public protocol Hoverable: AnyObject { func setHover(_ on: Bool) }
 /// selection pill is the sidebar's alone.
 /// A palette's row (Spotlight's) asks for its own inset and corner, a fixed selection colour that stays emphasised in a
 /// panel that isn't key, the pointer even while another window has the keyboard, and which rows light up at all.
-/// Rows that belong together sit on a `Card`, the sidebar's look for a project: one quiet shape under all of them.
 @MainActor
 public final class ListRowView: NSTableRowView {
-    /// The row's part of a card: the first row rounds its top and the last its bottom, and `fill` is the card's colour.
-    public struct Card: Equatable {
-        public var first: Bool, last: Bool, fill: NSColor
-        public init(first: Bool, last: Bool, fill: NSColor = .fillRest) {
-            self.first = first
-            self.last = last
-            self.fill = fill
-        }
-    }
-    /// The extra room a card's first row takes above its content, and its last row below. The card's edge sits 2 pt
-    /// from the row's edge, and the selection 4 pt inside the card (the sidebar's spacing). A list adds it to those
-    /// rows' heights and cells.
-    public static let cardPad: CGFloat = 6
-    public var card: Card? {
-        didSet {
-            guard card != oldValue else { return }
-            needsDisplay = true
-            needsLayout = true
-        }
-    }
     private let inset: CGFloat, radius: CGFloat, selection: NSColor?, tracking: NSTrackingArea.Options
     private let lights: (ListRowView) -> Bool
 
@@ -140,13 +119,6 @@ public final class ListRowView: NSTableRowView {
     override public func layout() {
         super.layout()
         CATransaction.still { hoverFill.frame = pill }   // the fill follows the row's size rather than sliding there
-        // On a card's first or last row the cell keeps clear of the pad, so its text sits in the middle of its pill.
-        guard let card else { return }
-        let top = card.first ? Self.cardPad - 1 : 0, bottom = card.last ? Self.cardPad - 1 : 0
-        for cell in subviews {
-            cell.frame = NSRect(
-                x: cell.frame.minX, y: top, width: cell.frame.width, height: bounds.height - top - bottom)
-        }
     }
     override public func drawSelection(in rect: NSRect) {
         (selection
@@ -158,25 +130,8 @@ public final class ListRowView: NSTableRowView {
         context.fillPath()
     }
 
-    /// The shape of the selection and of the pointer's highlight; on a card, it sits 4 pt inside the card.
-    private var pill: NSRect {
-        guard let card else { return bounds.insetBy(dx: inset, dy: 1) }
-        let top = card.first ? Self.cardPad : 1, bottom = card.last ? Self.cardPad : 1
-        return NSRect(
-            x: inset + 4, y: top, width: bounds.width - 2 * (inset + 4), height: bounds.height - top - bottom)
-    }
-
-    /// Draws the row's slice of the card: a rounded rect running past the row's edge where the card goes on.
-    override public func drawBackground(in dirtyRect: NSRect) {
-        super.drawBackground(in: dirtyRect)
-        guard let card else { return }
-        let radius = Metrics.radiusLG
-        var shape = bounds.insetBy(dx: inset, dy: 0)
-        shape.origin.y = card.first ? Self.cardPad - 4 : -2 * radius
-        shape.size.height = (card.last ? bounds.height - Self.cardPad + 4 : bounds.height + 2 * radius) - shape.minY
-        card.fill.setFill()
-        NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius).fill()
-    }
+    /// The shape of the selection and of the pointer's highlight.
+    private var pill: NSRect { bounds.insetBy(dx: inset, dy: 1) }
 }
 
 extension NSTableView {

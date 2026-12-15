@@ -58,7 +58,6 @@ extension DatabasesPanel {
         guard !dbs.isEmpty, let (target, lit) = dropTarget(row: row, op: op), target == .project || !isGroup(info)
         else {
             springGroup = nil
-            dropOnProject = false
             return []
         }
         springOpen(target)
@@ -69,18 +68,13 @@ extension DatabasesPanel {
             case .group(let name): dbs.contains { $0.groupName != name }
             case .noGroup: dbs.contains { $0.groupName != nil }
             }
-        dropOnProject = target == .project && changes
         guard changes else { return [] }
-        // The project's card lights up as a whole (dropOnProject), because the table's own outline round one row
-        // would say less.
-        table.draggingDestinationFeedbackStyle = target == .project ? .none : .regular
         table.setDropRow(lit, dropOperation: .on)
         return target == .project ? .copy : .move
     }
 
     func acceptDatabases(_ info: any NSDraggingInfo, row: Int, op: NSTableView.DropOperation) -> Bool {
         springGroup = nil
-        dropOnProject = false
         let dbs = dragged(info)
         guard !dbs.isEmpty, let (target, _) = dropTarget(row: row, op: op), target == .project || !isGroup(info)
         else { return false }
@@ -109,7 +103,7 @@ extension DatabasesPanel {
 
     /// What the row under the pointer stands for, and which row lights up. Any database in a group lights the
     /// group's own row, a database in no group lights the section's title, and the project's part lights the
-    /// project's card. Between two rows, the row above decides.
+    /// project's own row. Between two rows, the row above decides.
     private func dropTarget(row: Int, op: NSTableView.DropOperation) -> (DropTarget, Int)? {
         var index = op == .on ? row : row - 1
         while rows.indices.contains(index), case .problem = rows[index] { index -= 1 }   // up past problem lines
@@ -123,7 +117,8 @@ extension DatabasesPanel {
                 return (.group(name), at)
             }
             return libraryTitle.map { (.noGroup, $0) }
-        case .project, .use, .database(_, library: false): return (.project, index)
+        case .project, .use, .database(_, library: false):
+            return (.project, rows.firstIndex { if case .project = $0 { true } else { false } } ?? index)
         default: return nil
         }
     }
@@ -168,7 +163,7 @@ extension DatabasesPanel {
         if !groups.isEmpty, !loose.isEmpty { menu.addItem(.separator()) }
         for db in loose { addUseItem(menu, db, used: here.contains(db.name), indent: 0) }
         let cell = table.rect(ofRow: row)
-        menu.popUp(positioning: nil, at: NSPoint(x: cell.minX + DatabasePanelRows.inCard, y: cell.maxY), in: table)
+        menu.popUp(positioning: nil, at: NSPoint(x: cell.minX + Metrics.inset, y: cell.maxY), in: table)
     }
 
     private func addUseItem(_ menu: NSMenu, _ db: DatabaseInfo, used: Bool, indent: Int) {
@@ -326,17 +321,4 @@ extension DatabasesPanel {
 
 extension DatabasesPanel.Row {
     func isGroup(_ name: String) -> Bool { if case .group(name, _) = self { true } else { false } }
-}
-
-/// The Databases panel's list. It says when a drag leaves it, so the project's card stops lighting up.
-final class DropTable: NSTableView {
-    var dragLeft: () -> Void = {}
-    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-        super.draggingExited(sender)
-        dragLeft()
-    }
-    override func draggingEnded(_ sender: any NSDraggingInfo) {
-        super.draggingEnded(sender)
-        dragLeft()
-    }
 }

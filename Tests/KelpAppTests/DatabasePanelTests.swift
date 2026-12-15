@@ -117,7 +117,8 @@ private func db(
     dev.group = "Work"
     var list = DatabasePanelList(
         databases: [copy, db("shop", host: "localhost", database: "shop")], library: [dev, loose],
-        folded: ["Work"], health: ["shop": DatabaseHealth(name: "shop", state: .stopped)],
+        runs: [DatabaseRun(id: "r1", database: "shop", sql: "SELECT 1", session: "chat", at: Date(), state: .done)],
+        libraryOpen: true, folded: ["Work"], health: ["shop": DatabaseHealth(name: "shop", state: .stopped)],
         migrations: ["shop": 2, "shop_fix": 0], allowed: ["shop": ["chat"]])
     func names(_ rows: [DatabasesPanel.Row]) -> [String] {
         rows.map {
@@ -137,10 +138,14 @@ private func db(
     #expect(
         names(list.rows) == [
             "project 2", "shop", "problem shop", "allows shop chat", "migrations shop 2", "shop_fix", "use false",
+            "heading activity(1)", "run r1",
             "heading library(2)",
             "group Work 1",
             "lib loose"
         ])
+    // Agents don't see All My Databases, so they come folded, and last; finding opens them.
+    list.libraryOpen = DatabasePanelList().libraryOpen
+    #expect(names(list.rows).suffix(2) == ["run r1", "heading library(2)"])
     list.find = "dev"
     #expect(names(list.rows) == ["project 2", "use false", "heading library(2)", "group Work 1", "lib dev"])
 }

@@ -172,9 +172,9 @@ extension AppOfItsOwn {
         #expect(words.map { edges($0, in: cell).right }.min() == Metrics.inset)
     }
 
-    /// A card moves its rows' content in by as much on the right as on the left: a group's count ends as far in as its
-    /// folder starts, and a database's last button ends that much further in than a plain row's.
-    @Test func aDatabaseCardsRowsStandAsFarInOnBothSides() throws {
+    /// The Databases panel's rows stand on the inspector's grid: a group's folder starts and its count ends at the
+    /// inset, as a row's text does, and a database's Read | Ask | Free switch ends where a row's last button does.
+    @Test func theDatabasesRowsStandOnTheGrid() throws {
         let rows = DatabasePanelRows(panel: DatabasesPanel(app: AppModel(builtins: [])))
         @MainActor func laidOut(_ row: NSView) -> [NSView] {
             row.frame = NSRect(x: 0, y: 0, width: 300, height: 40)
@@ -182,11 +182,12 @@ extension AppOfItsOwn {
             return (row as? NSStackView)?.arrangedSubviews.filter { !$0.isHidden } ?? []
         }
         let group = laidOut(rows.group("Work", count: 3, open: true)), groupRow = try #require(group.first?.superview)
-        let start = edges(try #require(group.first), in: groupRow).left
-        #expect(edges(try #require(group.last), in: groupRow).right == start)
+        #expect(edges(try #require(group.first), in: groupRow).left == Metrics.inset)
+        #expect(edges(try #require(group.last), in: groupRow).right == Metrics.inset)
         let database = rows.database(DatabaseInfo(name: "app_dev", engine: .postgres), library: false, health: nil)
-        let button = try #require(laidOut(database).last as? IconButton)
-        #expect(edges(button, in: database).right - Metrics.insetTrailing == start - Metrics.inset)
+        _ = laidOut(database)
+        let end = try #require(all(database).first { $0 is CapsuleSegments })
+        #expect(edges(end, in: database).right == Metrics.insetTrailing)
     }
 
     /// A task's ⋯ ends where a bar's last button does, and keeps that room while the pointer is away.
