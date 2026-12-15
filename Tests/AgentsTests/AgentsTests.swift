@@ -237,6 +237,10 @@ func hooklessCodex() throws -> AgentManifest {
     #expect(r.map(\.kind) == ["session", "week", "week · Fable"])
     #expect(r[1].percent == 82.5 && r[1].resets == "Oct 20 at 5am")
     #expect(r[0].resets == "7:40am" && r[2].resets == nil)
+    // Since Dec 2026 the week line says which day of the week it is.
+    let week = LimitScreens.parseUsage(
+        "Current week (all models): 21% used · day 1 of 7 · resets Dec 22 at 5am (Europe/Istanbul)")
+    #expect(week == [.init(kind: "week", percent: 21, resets: "Dec 22 at 5am")])
 }
 
 @Test func resumeFindsThisConversationNotTheLatest() throws {
