@@ -125,6 +125,7 @@ struct BrowserRequests {
             return try await browse(page, in: wid, .open, args, login: site)
         }
         guard let page = app.workbench.openBeside(url, in: wid, reuse: false) else { throw Self.noPage }
+        app.workbench.note(tab: page.id, openedBy: scope.owner, in: wid)   // its address doesn't name the chat
         pages.browsed[chat] = AgentPages.Visit(tab: page.id, sharedSite: site)
         pages.browsed[scope] = pages.browsed[chat]
         app.uiState[key] = .string(page.id)

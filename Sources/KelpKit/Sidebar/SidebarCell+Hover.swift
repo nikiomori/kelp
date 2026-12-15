@@ -10,6 +10,10 @@ extension SidebarCell {
     /// happens at once. The badges keep their dots, and each spells out its words only under the pointer itself
     /// (`spell`), so the row doesn't grow as the pointer passes over it.
     func showHoverControls(_ on: Bool) {
+        // A chat's row under the pointer lights the tabs it opened (`Workbench.point`).
+        if case .agent(let id) = node.kind, on != hovering {
+            app.workbench.point(at: on ? ChatTabs(app: app).chat(of: id) : nil)
+        }
         hovering = on
         if on {
             reveal.after(Motion.settle) { [weak self] in self?.showAction() }

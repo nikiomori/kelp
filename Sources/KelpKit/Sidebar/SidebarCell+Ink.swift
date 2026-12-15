@@ -71,10 +71,12 @@ extension SidebarCell {
     }
 
     /// A grey name in full ink on the row you're on, and under the pointer (`raised`); a name in a state's colour keeps
-    /// it. A working name is drawn a step brighter than the ink, for its light (`NSTextField.lit`).
+    /// it. A working name is drawn a step brighter than the ink, for its light (`NSTextField.lit`). While the pointer
+    /// rests on another chat, a name in plain ink is grey, the row you're on too (`outOfLight`).
     func showRaised() {
-        let color = nameInk ?? ink(.full)
-        let shown = (selected || raised) && color == ink(.dim) ? ink(.full) : color
+        let base = nameInk ?? ink(.full)
+        let color = outOfLight && base == ink(.full) && !shimmering ? ink(.dim) : base
+        let shown = (selected && !outOfLight || raised) && color == ink(.dim) ? ink(.full) : color
         title.textColor = shimmering ? title.lit(shown) : shown
     }
 

@@ -1,5 +1,5 @@
-// What says on a tab that an agent works with something: the mark after the agent's name, and the glow of the thing's
-// own tab.
+// What says on a tab that an agent works with something: the mark after the agent's name, the glow of the thing's
+// own tab, and the full ink of the tabs of the chat in the light.
 import AppKit
 import DesignKit
 
@@ -69,5 +69,16 @@ extension TabButton {
         layer?.shadowRadius = Metrics.iconGlow
         if let glow { layer?.shadowColor = glow.cgColor }
         layer?.animate("shadowOpacity", to: glow == nil ? 0 : 0.6, duration: Motion.fast, timing: .easeOut)
+    }
+}
+
+extension TabButton {
+    /// One of the tabs of the chat in the light (`TabStrip.lit`): its title is in full ink.
+    var lit: Bool { item.map { strip?.lit.contains($0.id) == true } ?? false }
+
+    /// The tab came into the light or left it: its title changes ink in a fade.
+    func showLit() {
+        content?.crossfade()
+        updateLook()
     }
 }

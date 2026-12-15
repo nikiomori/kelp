@@ -53,6 +53,7 @@ final class AgentFollow {
         else { return }
         let uri = TabURI.file(path)
         area.showBeside(uri, of: TabURI.session(sid), replacing: shown[sid])
+        app.workbench.noteOpened(uri, by: sid, in: area.workspaceId)
         shown[sid] = uri
     }
 }

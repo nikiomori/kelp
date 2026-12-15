@@ -3,6 +3,15 @@ import Foundation
 public struct TabRef: Codable, Hashable {
     public var id = UUID().uuidString
     public var uri: String
+    /// The sessions that asked Kelp to open this tab or bring it forward (`kelp open`, a page with the user's login,
+    /// Follow Edits), latest last. It is kept with the layout, so it outlasts a restart; nil for a tab only the user
+    /// opened.
+    public var by: [String]?
+
+    /// Records that `session` opened the tab, as the latest of its openers.
+    public mutating func opened(by session: String) {
+        by = (by ?? []).filter { $0 != session } + [session]
+    }
 }
 
 public struct GroupModel: Codable, Equatable {

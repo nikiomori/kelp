@@ -103,6 +103,7 @@ struct UIRequests {
             let focus = event.focus == true
             if let wid = event.worktreeId, wid != app.workbench.workspaceId, !focus, app.workbench.workspaceId != nil {
                 app.workbench.openInBackground(uri, workspace: wid)
+                app.workbench.noteOpened(uri, by: event.by, in: wid)
                 return
             }
             // `kelp open`, run by the user or by one of their agents
@@ -113,6 +114,7 @@ struct UIRequests {
             } else {
                 app.workbench.showAside(uri, split: split, workspace: event.worktreeId)
             }
+            app.workbench.noteOpened(uri, by: event.by, in: event.worktreeId)
             if focus { NSApp.activate() }
         case "command":
             guard let id = event.id else { return }

@@ -44,7 +44,10 @@ final class TabButton: NSControl, NSDraggingSource {
     lazy var dropHint = DropHint()
     private(set) var hover = false {
         didSet {
-            if hover != oldValue { slot.crossfade() }   // the close button takes the icon's place in a fade, as a row's "+" comes in
+            if hover != oldValue {
+                slot.crossfade()   // the close button takes the icon's place in a fade, as a row's "+" comes in
+                strip?.onPoint?(hover ? item?.id : nil)   // the light may move to its chat
+            }
             updateLook()
         }
     }
@@ -256,7 +259,8 @@ final class TabButton: NSControl, NSDraggingSource {
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
         let working = status == .working && call == nil
         // A working agent's tab is in full ink, chosen or not, as its name is in the sidebar: its light is the state.
-        let grey = (!selected && !working) || status == .paused
+        // So is a tab of the chat in the light.
+        let grey = (!selected && !working && !lit) || status == .paused
         let ink = call ?? quiet(grey && !hover ? .secondaryLabelColor : .labelColor)
         let color = working ? title.lit(ink) : ink   // a step brighter, for the light that crosses it
         title.textColor = color
@@ -269,11 +273,11 @@ final class TabButton: NSControl, NSDraggingSource {
         titleMin.constant = Self.minTitle(
             title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
-        face.logo.contentTintColor = item?.run ?? quiet(selected ? .labelColor : .secondaryLabelColor)
+        face.logo.contentTintColor = item?.run ?? quiet(selected || lit ? .labelColor : .secondaryLabelColor)
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
         showGlow()   // else no plate, under the pointer either: the title brightens
-        fadeContent(to: stripDimmed && !hover && !news && item?.glow == nil ? Metrics.tabDim : 1)
+        fadeContent(to: stripDimmed && !hover && !news && !lit && item?.glow == nil ? Metrics.tabDim : 1)
         showLine(selected ? (groupFocused ? .solid : .dotted) : .none)
     }
 
