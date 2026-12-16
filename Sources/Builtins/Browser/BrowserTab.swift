@@ -121,13 +121,16 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// download (5 s at most, in case it never starts), since on a busy Mac it can begin after the answer's first look.
     @ObservationIgnored var downloadDecided: Date?
     var downloadComing: Bool { downloadDecided.map { Date().timeIntervalSince($0) < 5 } ?? false }
-    /// The bar under the toolbar once an agent drives the page. It says that an agent drives the page, with Take Over
-    /// or Hand Back. It has no height until then.
+    /// The bar under the toolbar once an agent drives the page (BrowserHold.swift). It says in two lines who has the
+    /// page, and what the agent does there, with Take Over or Hand Back. It has no height until then.
     @ObservationIgnored let agentSlot = NSView()
     @ObservationIgnored private(set) lazy var agentSlotHeight = agentSlot.heightAnchor.constraint(equalToConstant: 0)
     @ObservationIgnored let agentLabel = NSTextField(labelWithString: "")
-    @ObservationIgnored let agentIcon = NSImageView(image: .symbol(BrowserTab.agentSymbol))
+    @ObservationIgnored let agentStep = LitLabel(labelWithString: "")
+    @ObservationIgnored let agentDetail = NSTextField(labelWithString: "")
+    @ObservationIgnored let agentIcon = NSImageView()
     @ObservationIgnored let agentButton = PointerButton()
+    @ObservationIgnored var followsSteps = false
     /// The chat the user gave this page to (BrowserGive.swift).
     @ObservationIgnored let giving = PageGiving()
     /// The recording of the page in progress (BrowserRecording.swift), and the file the last recording went to.

@@ -22,6 +22,12 @@ public final class Bar: NSView {
         bar.set(leading, trailing, stretching: stretching)
         return bar
     }
+    /// A bar of two lines under a tab's toolbar, which says who has a page and what is happening on it.
+    public static func tall(_ leading: [NSView], _ trailing: [NSView] = []) -> Bar {
+        let bar = Bar(height: Metrics.barTwoLine, gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset))
+        bar.set(leading, trailing)
+        return bar
+    }
     /// Whether the bar gives its system controls one size, as a tab's toolbar does, because a pop-up stayed 13 pt at
     /// small size beside 11 pt buttons.
     private var sizesControls = false

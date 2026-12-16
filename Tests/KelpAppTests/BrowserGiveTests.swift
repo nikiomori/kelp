@@ -109,6 +109,7 @@ extension OneAtATime {
 
         tab.hand(to: "c1")
         #expect(tab.stripLook().button == "Take Back")
+        #expect(tab.agentButton.image != nil && tab.agentButton.imagePosition == .imageLeading)   // a hand: takes it
         #expect(tab.agentLabel.stringValue == "Claude Code has this page")
         #expect(rig.pages.mark(for: "c1")?.holder == .agent && rig.pages.mark(for: "c2") == nil)
         #expect(try await rig.run(.snapshot).string?.contains("Keizersgracht 12") == true)
@@ -116,6 +117,9 @@ extension OneAtATime {
             _ = try await rig.run(.open, ["url": .string(address)])
         }
         #expect(try await rig.run(.eval, ["js": "s.value"]) == "Keizersgracht 12")
+        // While it acts, the bar's second line says its last step under the light, and what a click in the page does.
+        #expect(try await waitFor { tab.agentStep.stringValue == "Runs a script" && !tab.agentStep.isHidden })
+        #expect(tab.agentStep.working && tab.agentDetail.stringValue == " · click in the page to take it back")
         await #expect(throws: RPCError.self) { try await rig.run(.snapshot, as: "c2") }
 
         tab.toggleTakeOver()   // Take Back
@@ -187,8 +191,10 @@ extension OneAtATime {
         tab.hand(to: "c1")
         _ = try await rig.run(.snapshot)
         tab.userTakes()   // a click or a key in the page
-        #expect(tab.agentLabel.stringValue == "You have this page · Claude Code waits")
+        #expect(tab.agentLabel.stringValue == "You have this page")
+        #expect(tab.agentDetail.stringValue == "Claude Code waits until you hand it back")
         #expect(tab.stripLook().second?.title == "Keep It" && tab.agentButton.title == "Hand Back")
+        #expect(tab.agentButton.image == nil && tab.giving.second.image == nil)   // words alone: nothing is taken
         BrowserTab.handBackWait = 20
         let click = Task { try await rig.run(.click, ["ref": "e1"]) }
         let look = Task { try await rig.run(.snapshot) }
@@ -214,7 +220,8 @@ extension OneAtATime {
         let secret = "https://pay.example/41?token=s3cret"
         try await rig.show(
             "<title>Card s3cret</title><p>s3cret</p><script>console.log('s3cret')</script>", at: secret, in: tab)
-        #expect(tab.agentLabel.stringValue == "Claude Code went on to pay.example. Give it this site too?")
+        #expect(tab.agentLabel.stringValue == "Claude Code went on to pay.example")
+        #expect(tab.agentDetail.stringValue == "Give it this site too, or go back to the page you gave?")
         #expect(tab.stripLook().second?.title == "Go Back" && tab.agentButton.title == "Give This Too")
         #expect(rig.pages.mark(for: "c1")?.holder == .away(site: "pay.example") && !tab.agentAnswers)
         BrowserTab.handBackWait = 0   // each command would wait that long for the page to come back

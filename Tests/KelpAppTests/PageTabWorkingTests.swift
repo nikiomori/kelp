@@ -10,10 +10,12 @@ import Testing
 // A page an agent drives shows on its tab that the agent is at work there, as the agent's own tab does.
 
 /// While the agent acts on its page the page's tab is working (the light across its title); once the page is no
-/// longer lit it is not.
+/// longer lit it is not. The tab says who has the page, for its outline.
 @MainActor
-@Test(arguments: [(true, AgentStatus.working), (false, nil)] as [(Bool, AgentStatus?)])
-func aPageTabWorksWhileItsAgentActsThere(acting: Bool, shows: AgentStatus?) {
+@Test(
+    arguments: [(PageHold.acting, AgentStatus.working), (.waiting, nil), (.asks, nil), (nil, nil)]
+        as [(PageHold?, AgentStatus?)])
+func aPageTabWorksWhileItsAgentActsThere(hold: PageHold?, shows: AgentStatus?) {
     _ = testHome
     let app = AppModel()
     app.upsert(
@@ -22,8 +24,8 @@ func aPageTabWorksWhileItsAgentActsThere(acting: Bool, shows: AgentStatus?) {
     let area = EditorArea(app: app, workspaceId: "w")
     let tab = TabRef(uri: TabURI.agentPage("http://localhost:3000", session: "cart"))
     let item = TabStrip.Item(id: tab.id, title: "Shop", toolTip: nil)
-    let look = area.drivenLook(item, tab) { _ in [tab.id: ("cart", acting ? .systemPurple : nil, false)] }
-    #expect(look.badge?.status == shows)
+    let look = area.drivenLook(item, tab) { _ in [tab.id: ("cart", hold, false)] }
+    #expect(look.badge?.status == shows && look.hold == hold)
     #expect(look.run == nil)   // the old tint on the logo, which never showed
 }
 

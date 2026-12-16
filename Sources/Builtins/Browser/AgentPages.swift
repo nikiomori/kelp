@@ -116,11 +116,6 @@ final class AgentPages {
         }
     }
 
-    /// The pages in tab `tab`.
-    func of(tab: String) -> [(id: String, page: Page)] {
-        pages.filter { $0.value.tab == tab }.map { (id: $0.key, page: $0.value) }
-    }
-
     /// What the browser mark on a session's row shows. `mark(for:)` returns nil when the session has no page. `color`
     /// is set while one of the session's pages acted lately, and `holder` says who has the page when that is the user.
     struct Mark: Equatable {
@@ -136,11 +131,6 @@ final class AgentPages {
     /// The subagents of `session` that acted on a page lately.
     func litSubagents(of session: String) -> Set<String> {
         Set(of(session: session).filter { lit.contains($0.id) }.compactMap(\.page.subagent))
-    }
-
-    /// Returns the colour of the glow on a tab. It is the agent's colour while a page in the tab acted lately.
-    func glow(tab: String) -> NSColor? {
-        of(tab: tab).first { lit.contains($0.id) }?.page.color
     }
 
     /// The page in tab `tab`, or one that `fits`, which the user gave to `session` in `workspace`.

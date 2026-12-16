@@ -16,6 +16,8 @@ final class GroupView: NSView {
     var attention: NSColor? {
         didSet { if attention != oldValue { ring.show(attention, breathing: breathing) } }
     }
+    /// The outline of the tabs whose page an agent has, the chosen one's going on round the content.
+    private let outline = HoldOutline()
     /// The glow breathes while the agent waits for an answer (it stays still with Reduce Motion).
     var breathing = false {
         didSet { if breathing != oldValue { ring.show(attention, breathing: breathing) } }
@@ -67,6 +69,10 @@ final class GroupView: NSView {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
+        outline.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(outline)
+        outline.shapes = { [weak self] in self?.holdShapes() ?? [] }
+        strip.onArranged = { [weak self] in self?.outline.needsDisplay = true }
         addSubview(hint)
         // A pane smaller than what its tab needs cuts the tab at its far edges, under the window's own size: held at
         // required, each pane split off beside or under the others widened or heightened the window past the screen.
@@ -86,7 +92,10 @@ final class GroupView: NSView {
             ring.topAnchor.constraint(equalTo: container.topAnchor, constant: 1),
             ring.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -1),
             ring.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 1),
-            ring.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -1)
+            ring.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -1),
+            outline.topAnchor.constraint(equalTo: topAnchor), outline.bottomAnchor.constraint(equalTo: bottomAnchor),
+            outline.leadingAnchor.constraint(equalTo: leadingAnchor),
+            outline.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
         registerForDraggedTypes([.kelpTab, .fileURL])
         strip.onDropFile = { [weak self] drag, inFront in self?.drop(drag, inFront: inFront) ?? false }
@@ -97,6 +106,24 @@ final class GroupView: NSView {
         }
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        outline.needsDisplay = true
+    }
+
+    /// The outlines of the tabs whose page an agent has: the chosen tab's goes round the content too, a tab behind
+    /// another's round that tab alone.
+    func holdShapes() -> [HoldOutline.Shape] {
+        let content = container.convert(container.bounds, to: outline)
+        return strip.holds(in: outline).map { tab in
+            let frame = tab.frame.insetBy(dx: 0, dy: Self.tabInset)
+            return HoldOutline.Shape(
+                path: HoldOutline.outline(tab: frame, content: tab.chosen ? content : nil), hold: tab.hold)
+        }
+    }
+    /// How far the outline keeps from the strip's top and bottom round a tab.
+    private static let tabInset: CGFloat = 3
 
     func show(_ content: NSView?) {
         guard content !== shown || content?.superview !== container else { return }
@@ -114,7 +141,7 @@ final class GroupView: NSView {
     /// After a switch: the tab strip settles at once and the content, with what lies over it, `delay` later.
     func settle(after delay: TimeInterval) {
         strip.settleIn(after: 0)
-        for part in [container, veil, ring] as [NSView] { part.settleIn(after: delay) }
+        for part in [container, veil, ring, outline] as [NSView] { part.settleIn(after: delay) }
     }
 
     // MARK: tab dropped on the content: an edge splits, the middle moves the tab here or gives its page to the chat

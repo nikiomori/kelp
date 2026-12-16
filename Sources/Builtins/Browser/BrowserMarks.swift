@@ -40,14 +40,27 @@ enum BrowserMarks {
         ]
     }
 
-    /// Returns the page tabs in `workspace` that an agent drives, each with the agent's session, and with a glow in the
-    /// agent's colour while it acts there.
-    static func driven(_ workspace: String, _ app: AppModel) -> [String: (session: String, glow: NSColor?, login: Bool)]
-    {
+    /// Returns the page tabs in `workspace` that an agent drives, each with the agent's session and who has the page.
+    /// Of two pages in one tab (an agent's and its subagent's), the tab shows the one that calls more: a question, then
+    /// an agent at work.
+    static func driven(_ workspace: String, _ app: AppModel) -> [String: (
+        session: String, hold: PageHold?, login: Bool
+    )] {
         let pages = AgentPages.of(app)
-        let here = pages.pages.values.filter { $0.workspace == workspace && !$0.coming }
-        return Dictionary(here.map { ($0.tab, ($0.session, pages.glow(tab: $0.tab), $0.login != nil)) }) { first, _ in
-            first
+        let here = pages.pages.filter { $0.value.workspace == workspace && !$0.value.coming }
+        return Dictionary(
+            here.map { id, page in
+                (page.tab, (page.session, hold(page.holder, acting: pages.lit.contains(id)), page.login != nil))
+            }
+        ) { a, b in (b.hold.map { [$0] } ?? []).lexicographicallyPrecedes(a.hold.map { [$0] } ?? []) ? a : b }
+    }
+
+    /// Who has a page as its tab shows it: nil while the user has it, `.asks` while it waits for the user's answer.
+    nonisolated static func hold(_ holder: AgentPages.Holder, acting: Bool) -> PageHold? {
+        switch holder {
+        case .user: nil
+        case .asked, .away: .asks
+        case .agent: acting ? .acting : .waiting
         }
     }
 
