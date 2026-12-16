@@ -157,9 +157,11 @@ private func words(_ pairs: [String: String], reset: Bool = false) -> JSONValue 
     tab.watch()
     tab.showAgentBar()
     #expect(tab.changed.words.isEmpty)
-    #expect(tab.agentLabel.stringValue.hasSuffix("is using this page · " + next.words.joined(separator: " · ")))
-    tab.test(under: PageConditions())
     #expect(tab.agentLabel.stringValue.hasSuffix("is using this page"))
+    let detail = "Your click or key in the page takes it over"
+    #expect(tab.agentDetail.stringValue == ([detail] + next.words).joined(separator: " · "))
+    tab.test(under: PageConditions())
+    #expect(tab.agentDetail.stringValue == detail)
 }
 
 /// The line goes away also when the change is taken back while the line still opens.

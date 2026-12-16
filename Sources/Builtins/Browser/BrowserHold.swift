@@ -88,36 +88,42 @@ extension BrowserTab {
         return run.flatMap { $0.task ?? ($0.kind.isEmpty ? nil : $0.kind) } ?? String(localized: "A subagent")
     }
 
-    /// What the strip says, and its button. `second` is a button before it, `name` stands out in the text, and a strip
-    /// that `asks` waits for the user, so it is orange, as a question on the agent's row and in its card.
+    /// What the bar says, and its button. `text` is its first line, who has the page; `detail` its second while the
+    /// agent doesn't act. While it acts, the second line is its step and then `takes`, what a click in the page does
+    /// (nil where a click doesn't take the page). `second` is a button before the other, and a bar that `asks` waits
+    /// for the user, so it is orange, as a question on the agent's row and in its card.
     struct StripLook {
         let text: String, button: String, tip: String
+        var detail = "", takes: String?
         var second: (title: String, tip: String)?
-        var name: String?, asks = false
+        var asks = false
         init(_ text: String, _ button: String, _ tip: String) {
             (self.text, self.button, self.tip) = (text, button, tip)
         }
     }
 
-    /// What the strip says and offers now: who has the page, and the one thing to do about it.
+    /// What the bar says and offers now: who has the page, what that means, and the one thing to do about it.
     func stripLook() -> StripLook {
         if giving.signingIn, let grant = giving.grant { return givenLook(grant, driverName("")) }
         guard let drive else { return StripLook("", "", "") }
         let who = driverName(drive.subagent ?? "")
         if let asked = drive.asked {
             var look = StripLook(
-                String(localized: "\(who) asks: \(asked.text)"), String(localized: "Done"),
+                String(localized: "\(who) asks you"), String(localized: "Done"),
                 String(localized: "Give the page back to \(who): it goes on from here"))
+            look.detail = asked.text
             look.asks = true
             return look
         }
         if drive.takenOver {
             let idle = Date().timeIntervalSince(drive.userAt) >= Self.remindAfter
             var look = StripLook(
+                String(localized: "You have this page"), String(localized: "Hand Back"),
+                String(localized: "Let \(who) click and type here again"))
+            look.detail =
                 idle
-                    ? String(localized: "You have this page · hand it back to \(who)?")
-                    : String(localized: "You have this page · \(who) waits"),
-                String(localized: "Hand Back"), String(localized: "Let \(who) click and type here again"))
+                ? String(localized: "\(who) still waits: hand it back?")
+                : String(localized: "\(who) waits until you hand it back")
             if giving.grant != nil {
                 look.second = (String(localized: "Keep It"), String(localized: "The page is only yours again"))
             }
@@ -126,33 +132,44 @@ extension BrowserTab {
         if let grant = giving.grant { return givenLook(grant, who) }
         if let site = loginSite {
             guard Self.allowsLogin(site, in: app) else {
-                return StripLook(
+                var look = StripLook(
                     String(localized: "Agents no longer use your login on \(site)"),
                     loginStopped != nil ? String(localized: "Undo") : String(localized: "Take Over"),
                     String(localized: "Let agents use your login on \(site) again"))
+                look.detail = look.tip
+                return look
             }
-            return StripLook(
+            var look = StripLook(
                 String(localized: "\(who) uses your login on \(site)"), String(localized: "Stop"),
                 String(localized: "Agents stop using your login on \(site); the page stays yours"))
+            look.detail = look.tip
+            look.takes = String(localized: "click in the page to take over")
+            return look
         }
-        return StripLook(
+        var look = StripLook(
             String(localized: "\(who) is using this page"), String(localized: "Take Over"),
             String(localized: "Your first click or key in the page takes it too; scrolling doesn’t"))
+        look.detail = String(localized: "Your click or key in the page takes it over")
+        look.takes = String(localized: "click in the page to take over")
+        return look
     }
 
     private func givenLook(_ grant: PageGrant, _ who: String) -> StripLook {
         if let site = strayed {
             var look = StripLook(
-                String(localized: "\(who) went on to \(site). Give it this site too?"),
+                String(localized: "\(who) went on to \(site)"),
                 String(localized: "Give This Too"), String(localized: "\(who) goes on with your login on \(site)"))
+            look.detail = String(localized: "Give it this site too, or go back to the page you gave?")
             look.second = (String(localized: "Go Back"), String(localized: "Back to the last page you gave"))
             look.asks = true
             return look
         }
         guard !giving.signingIn else {
-            return StripLook(
+            var look = StripLook(
                 Self.signingInWords(who), String(localized: "Cancel"), String(localized: "The page is only yours again")
             )
+            look.detail = String(localized: "Sign in on the page as you always do")
+            return look
         }
         let has =
             givenLogin.map { login in
@@ -161,11 +178,12 @@ extension BrowserTab {
             } ?? String(localized: "\(who) has this page")
         var look = StripLook(
             has, String(localized: "Take Back"), String(localized: "The page is only yours again"))
-        look.name = who
+        look.detail = String(localized: "Your click or key in the page takes it back")
+        look.takes = String(localized: "click in the page to take it back")
         return look
     }
 
-    /// Shows the strip of a page an agent drives in its current state, and puts it away once none does.
+    /// Shows the bar of a page an agent drives in its current state, and puts it away once none does.
     func showAgentBar() {
         guard drive != nil || giving.signingIn else { return agentSlot.reveal(agentSlotHeight, open: false) }
         if agentSlot.subviews.isEmpty { makeAgentBar() }
@@ -173,7 +191,8 @@ extension BrowserTab {
         agentSlot.reveal(agentSlotHeight, open: true)   // the page under it moves down, as the pages' row does
         if drive != nil { watchUser() }
         let away = strayed, held = drive?.takenOver == true
-        AgentPages.of(app).change(pageId) {
+        let pages = AgentPages.of(app)
+        pages.change(pageId) {
             $0.holder =
                 drive?.asked.map { .asked($0.text) }
                 ?? (held ? .user : away.map { .away(site: $0) } ?? .agent)
@@ -181,40 +200,81 @@ extension BrowserTab {
         }
         checkLogin()
         showLoginChip()
+        followSteps()
         let look = stripLook()
-        let text = NSMutableAttributedString(
-            attributedString: PageLine.text(
-                look.text, conditions.words,
-                color: look.asks ? .textOrange : held ? .labelColor : .secondaryLabelColor))
-        if let name = look.name {
-            text.addAttributes(
-                [.font: NSFont.ui(TextSize.row, weight: .medium), .foregroundColor: NSColor.labelColor],
-                range: (look.text as NSString).range(of: name))
-        }
-        agentLabel.attributedStringValue = text
-        agentIcon.image = .symbol(away != nil && look.asks && drive?.asked == nil ? "hand.raised" : Self.agentSymbol)
-        agentIcon.contentTintColor = look.asks ? .textOrange : .secondaryLabelColor
+        // While the agent acts, the second line says its last step, under the light a working name has.
+        let step = look.takes == nil || !pages.lit.contains(pageId) ? nil : drive?.lastStep.map(Self.sentence)
+        agentLabel.stringValue = look.text
+        agentLabel.textColor = look.asks ? .textOrange : .labelColor
+        agentStep.isHidden = step == nil
+        agentStep.stringValue = step ?? ""
+        agentStep.working = step != nil
+        agentDetail.attributedStringValue = PageLine.text(
+            step == nil ? look.detail : " · " + (look.takes ?? ""), conditions.words,
+            color: look.asks ? .labelColor : .secondaryLabelColor)
+        let session = (drive?.driver ?? giving.grant?.session).flatMap { app.session($0) }
+        agentIcon.image = app.catalog.icon(session?.agent, size: Metrics.iconMenu, grey: held)
         agentButton.title = look.button
         agentButton.toolTip = look.tip
         giving.second.isHidden = look.second == nil
         giving.second.title = look.second?.title ?? ""
         giving.second.toolTip = look.second?.tip
+        for button in [giving.second, agentButton] { tint(button, asks: look.asks) }
     }
 
-    static let agentSymbol = "cursorarrow.motionlines"
+    /// Starts a step's words with a capital, as the second line of the bar does: "clicks “Pay”" says "Clicks “Pay”".
+    nonisolated static func sentence(_ step: String) -> String { step.prefix(1).uppercased() + step.dropFirst() }
+
+    /// Shows the bar again when the agent takes a step here, or 10 s after its last one, when the light goes out.
+    private func followSteps() {
+        guard !followsSteps else { return }
+        followsSteps = true
+        let pages = AgentPages.of(app), id = pageId
+        track(owner: self, now: false) {
+            Values(pages.lit.contains(id), pages.pages[id]?.steps.last?.text)
+        } changed: { [weak self] _ in
+            self?.showAgentBar()
+        }
+    }
+
+    /// The bar's buttons in orange while it asks, as a question's are on the agent's row.
+    private func tint(_ button: PointerButton, asks: Bool) {
+        button.restFill = asks ? .fillTint(.systemOrange) : .fillRest
+        button.contentTintColor = asks ? .textOrange : nil
+        button.attributedTitle = NSAttributedString(
+            string: button.title,
+            attributes: [.font: NSFont.ui(TextSize.body), .foregroundColor: asks ? NSColor.textOrange : .labelColor])
+    }
 
     private func makeAgentBar() {
-        agentIcon.symbolConfiguration = .chrome()
-        agentLabel.font = .ui(TextSize.row)
-        agentLabel.lineBreakMode = .byTruncatingTail
-        agentLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        agentIcon.imageScaling = .scaleProportionallyUpOrDown
+        NSLayoutConstraint.activate([
+            agentIcon.widthAnchor.constraint(equalToConstant: Metrics.iconMenu),
+            agentIcon.heightAnchor.constraint(equalToConstant: Metrics.iconMenu)
+        ])
+        agentLabel.font = .ui(TextSize.body, weight: .semibold)
+        for label in [agentStep, agentDetail] { label.font = .ui(TextSize.row) }
+        agentDetail.textColor = .secondaryLabelColor
+        for label in [agentLabel, agentDetail] {
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        let second = NSStackView(views: [agentStep, agentDetail])
+        second.spacing = 0
+        second.detachesHiddenViews = true
+        let lines = NSStackView(views: [agentLabel, second])
+        lines.orientation = .vertical
+        lines.alignment = .leading
+        lines.spacing = Metrics.lineGap
+        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for button in [giving.second, agentButton] {
-            button.padding = Metrics.gap
+            button.padding = Metrics.inset
             button.restFill = .fillRest
+            button.heightAnchor.constraint(equalToConstant: Metrics.control).isActive = true
         }
         agentButton.onClick = { [weak self] in self?.toggleTakeOver() }
         giving.second.onClick = { [weak self] in self?.secondChoice() }
-        agentSlot.pinBottom(Bar.content([agentIcon, agentLabel], [giving.second, agentButton]))
+        agentSlot.pinBottom(Bar.tall([agentIcon, lines], [giving.second, agentButton]))
     }
 }
 

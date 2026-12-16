@@ -19,7 +19,7 @@ import WorkbenchKit
     #expect(pages.mark(for: "s1") == .init(color: nil, holder: .agent))   // open, not acting: grey
     pages.acted("p1", "clicks “Pay now”")
     #expect(pages.mark(for: "s1") == .init(color: .systemOrange, holder: .agent))
-    #expect(pages.glow(tab: "t1") == .systemOrange)
+    #expect(pages.lit.contains("p1"))
     #expect(pages.litSubagents(of: "s1").isEmpty)
 
     var mobile = AgentPages.Page(session: "s1", subagent: "a1", workspace: "w", tab: "t1")
@@ -37,7 +37,17 @@ import WorkbenchKit
     pages.closed("p1")
     pages.closed("p2")
     #expect(pages.mark(for: "s1") == nil)
-    #expect(pages.glow(tab: "t1") == nil)
+    #expect(!pages.lit.contains("p1"))
+}
+
+/// Who has a page, as its tab and pane outline show it: the agent acting or waiting, nobody while the user has it, and
+/// a question whether the agent asked or went on to another site.
+@Test(arguments: [
+    (AgentPages.Holder.agent, true, PageHold?.some(.acting)), (.agent, false, .waiting), (.user, true, nil),
+    (.user, false, nil), (.asked("Sign in"), false, .asks), (.away(site: "pay.example"), true, .asks)
+])
+func aPagesTabSaysWhoHasIt(holder: AgentPages.Holder, acting: Bool, hold: PageHold?) {
+    #expect(BrowserMarks.hold(holder, acting: acting) == hold)
 }
 
 @MainActor @Test func aSubagentOnAPageHasALitDot() {
@@ -63,7 +73,7 @@ import WorkbenchKit
     pages.acted("p2", "clicks")
     mark = BrowserMarks.row(.agent("s1"), app).first
     #expect(mark?.glow == .systemOrange && mark?.lights == ["a1"] && mark?.tip == "Working in its page: Checkout")
-    #expect(BrowserMarks.driven("w", app)["t1"]?.glow == .systemOrange)
+    #expect(BrowserMarks.driven("w", app)["t1"]?.hold == .acting)   // the subagent's page, not its own waiting one
     pages.change("p1") { $0.holder = .user }
     mark = BrowserMarks.row(.agent("s1"), app).first
     // Holding the page is grey (nothing waits); a question on it is the one orange: it waits for you.

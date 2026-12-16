@@ -31,8 +31,15 @@ extension TabStrip {
         var glow: NSColor?
         /// The speaker after a web page's title, which a click mutes and unmutes.
         var sound: TabSound?
+        /// Who has the page an agent drives in this tab, nil for any other tab and while the user has it: the tab and
+        /// its pane are drawn in one outline (`HoldOutline`).
+        var hold: PageHold?
     }
 }
+
+/// A page an agent has, as its tab and pane show it, in the order they call for the user: the agent has done nothing
+/// there lately, it acts there now, or it waits for the user to answer.
+package enum PageHold: Comparable, Sendable { case waiting, acting, asks }
 
 extension TabStrip.Item {
     /// The title as the tab shows it: the name in `color`, then its folder in `dim`.

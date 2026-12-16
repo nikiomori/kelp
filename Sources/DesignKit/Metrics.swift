@@ -6,6 +6,7 @@ public enum Metrics {
     // Bars
     public static let panelHeader: CGFloat = 36   // an inspector panel's bar
     public static let contentBar: CGFloat = 32   // a tab's toolbar (diff, Markdown, notebook, browser)
+    public static let barTwoLine: CGFloat = 48   // a bar of two lines under it: who has a web page, what happens there
     public static let statusBar: CGFloat = 24   // under an editor tab, breadcrumbs, a chat's commands (`Bar.status`)
     public static let toggleRoom: CGFloat = 48   // what a bar keeps clear at its right for the inspector's toggle
     public static let inspectorNarrowest: CGFloat = 240   // the least the inspector narrows to

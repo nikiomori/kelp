@@ -88,3 +88,20 @@ extension NSTextField {
         return mask
     }
 }
+
+/// Words a working light runs over while `working` (an agent's step in a page's bar), refitted to the words each time
+/// they are laid out.
+@MainActor
+package final class LitLabel: NSTextField {
+    package var working = false {
+        didSet {
+            guard working != oldValue else { return }
+            textColor = working ? lit(.labelColor) : .secondaryLabelColor
+            shimmer(working)
+        }
+    }
+    override package func layout() {
+        super.layout()
+        refitShimmer()
+    }
+}

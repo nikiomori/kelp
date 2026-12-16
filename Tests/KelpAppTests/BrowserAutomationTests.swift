@@ -873,7 +873,7 @@ extension OneAtATime {
     tab.watch()
     _ = try await tab.browse(.ask, .object(["text": .string("Sign in"), "session": .string("s1")]))
     #expect(tab.drive?.takenOver == true && tab.stripLook().button == "Done")
-    #expect(tab.stripLook().text.hasSuffix("asks: Sign in"))
+    #expect(tab.stripLook().text.hasSuffix("asks you") && tab.stripLook().detail == "Sign in")
     _ = try await tab.browse(.ask, .object(["ended": .string("deny")]))
     #expect(tab.drive?.takenOver == true && tab.drive?.asked == nil && tab.stripLook().button == "Hand Back")
     _ = try await tab.browse(.ask, .object(["text": .string("Sign in"), "session": .string("s1")]))

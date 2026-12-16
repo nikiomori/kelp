@@ -19,7 +19,7 @@ package struct TabProvider {
                 _ menu: NSMenu, _ uri: String, _ workspace: String, _ openBeside: @escaping @MainActor (String) -> Void
             ) -> Void
         )? = nil,
-        driven: (@MainActor (_ workspace: String) -> [String: (session: String, glow: NSColor?, login: Bool)])? = nil,
+        driven: (@MainActor (_ workspace: String) -> [String: (session: String, hold: PageHold?, login: Bool)])? = nil,
         makeIn: (@MainActor (_ uri: String, _ workspace: String) -> TabContent?)? = nil,
         glow: (@MainActor (_ uri: String) -> NSColor?)? = nil
     ) {
@@ -63,10 +63,11 @@ package struct TabProvider {
             ) -> Void
         )?
     /// The built-in's tabs in `workspace` that an agent drives (a page that `kelp browser` acts in), keyed by tab id.
-    /// Each entry names the agent's session, the glow while it acts, and whether it acts there with the user's login.
-    /// Such a tab wears the agent's logo and card, and a person after its title for the login.
+    /// Each entry names the agent's session, who has the page (nil while the user has it), and whether it acts there
+    /// with the user's login. Such a tab wears the agent's logo and card, an outline with its pane while the agent has
+    /// the page, and a person after its title for the login.
     /// This is read under observation, so it must not do work.
-    var driven: (@MainActor (_ workspace: String) -> [String: (session: String, glow: NSColor?, login: Bool)])?
+    var driven: (@MainActor (_ workspace: String) -> [String: (session: String, hold: PageHold?, login: Bool)])?
     /// The colour a tab glows in while an agent works with what it shows (a database), the tab otherwise as it is. Read
     /// under observation, so it must not do work.
     var glow: (@MainActor (_ uri: String) -> NSColor?)?
