@@ -193,7 +193,7 @@ private func db(
 
 /// A batch's risk shows on the card too: the daemon reads one for several statements as for one.
 @MainActor @Test func theAskCardSaysABatchsRisk() {
-    let card = DatabaseAskCard(app: AppModel(), session: "s", worktree: "w")
+    let card = DatabaseAskCard(app: AppModel(), worktree: "w")
     let run = DatabaseRun(
         id: "r", database: "shop", sql: "DELETE FROM orders; DELETE FROM items", session: "s",
         at: Date(), state: .asks)

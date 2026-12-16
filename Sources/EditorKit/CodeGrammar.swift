@@ -37,3 +37,19 @@ extension CodeEditor {
     /// The theme's colour for each capture name, as the editor colours it. A name missing here goes by its first part.
     public static var syntaxColors: [String: NSColor] { captureColors(colors) }
 }
+
+extension CodeGrammar {
+    /// `text` in `font`, coloured as the editor colours it, for a short piece of code shown whole on a card outside the
+    /// editor (the statement an agent asks to run): what the grammar doesn't name is the card's text colour. It parses
+    /// on the main thread: keep it short.
+    @MainActor public func colored(_ text: String, font: NSFont) -> NSAttributedString {
+        let colors = CodeEditor.syntaxColors
+        let result = NSMutableAttributedString(
+            string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+        for (range, name) in highlights(text) where NSMaxRange(range) <= result.length {
+            guard let color = colors[name] ?? colors[String(name.prefix { $0 != "." })] else { continue }
+            result.addAttribute(.foregroundColor, value: color, range: range)
+        }
+        return result
+    }
+}

@@ -1,45 +1,55 @@
 import AppKit
 import Core
 import DesignKit
-import KelpKit
+import EditorKit
 
-/// A card over the bottom of an agent's terminal, shown while the agent waits for the user to allow a change to a
-/// database (`kelp db query`). It shows the database, the statement, and the first rows of the change as the trial run
-/// left them (`ChangePreview` shows each changed value as it was and as it becomes). It says how many rows changed,
-/// and offers Show Rows (which opens the database's tab), Deny, Allow All in This Chat and Allow. When the agent's row
-/// starts asking, the card reads the question from the workspace's database runs (`db.activity`) and the rows from
-/// `db.result`. The answer is sent the same way as an answer to a permission prompt. The card is made the first time
-/// this agent asks anything, but it shows only for a database's question.
+/// The question an agent asks before it changes a database (`kelp db query`), as a card over the bottom of the agent's
+/// terminal and over the rows of the database's tab: one look in both places. Its title asks ("Allow Claude Code to
+/// change 43 rows of orders?"), a grey line says the change was tried and rolled back so nothing has changed yet, then
+/// come the whole statement in the editor's SQL colours and the first rows of the change as plain text, each value as
+/// it was and as it becomes (`ChangePreview`). Show All 43 Rows is a link (`onShow`: the chat's opens the database's
+/// tab, the tab's shows the run); Deny, Allow All in This Chat and Allow answer as an answer to a permission prompt is
+/// sent, and Allow is the accent. `show` reads the change's rows from `db.result`.
 @MainActor
-final class DatabaseAskCard: NSView {
-    private let app: AppModel, session: String, worktree: String
-    private let title = NSTextField(wrappingLabelWithString: "")
-    private let sql = NSTextField(wrappingLabelWithString: "")
+package final class DatabaseAskCard: NSView {
+    private let app: AppModel, worktree: String
+    let title = NSTextField(wrappingLabelWithString: "")
+    /// "shop · tried first and rolled back: nothing has changed yet", in grey under the title.
+    let place = NSTextField(wrappingLabelWithString: "")
+    let sql = NSTextField(wrappingLabelWithString: "")
+    /// Only for several statements asked for as one: they apply together or not at all.
     private let detail = NSTextField(wrappingLabelWithString: "")
     /// What makes the change worth a second look (`ChangeRisk`), on an orange line under the title. Hidden for a plain
     /// change.
     let risk = NSTextField(wrappingLabelWithString: "")
     lazy var riskLine = FillStack(views: [risk])
     private let preview = ChangePreview()
-    private lazy var showButton = NSButton(title: "", target: self, action: #selector(showRows))
-    /// Hidden for a change that always asks (`DatabaseRun.alwaysAsks`).
+    lazy var showButton = PointerButton.link("", font: .ui(TextSize.row)) { [weak self] in self?.showRows() }
+    /// Hidden for a change that always asks (`DatabaseRun.alwaysAsks`); in a narrow place it gives way to Allow.
     lazy var allowAll = NSButton(title: Notifications.allowAll, target: self, action: #selector(allowedAll))
+    let buttons = NSStackView()
+    /// Show All Rows: opens the database's tab on the run, beside the chat, unless set otherwise.
+    package lazy var onShow: (DatabaseRun) -> Void = { [app, worktree] run in
+        app.workbench.open(DatabaseTabURI.uri(worktree: worktree, name: run.database, run: run.id), split: .right)
+    }
     private var asking: DatabaseRun?
 
-    init(app: AppModel, session: String, worktree: String) {
+    package init(app: AppModel, worktree: String) {
         self.app = app
-        self.session = session
         self.worktree = worktree
         super.init(frame: .zero)
         let mark = NSImageView(image: .symbol("cylinder.split.1x2", String(localized: "Database")))
         mark.symbolConfiguration = .chrome(Metrics.segmentPoint)   // as the limit strip's, beside the same title
         mark.contentTintColor = .textOrange
+        title.font = .ui(TextSize.body, weight: .semibold)
+        place.font = .ui(TextSize.caption)
+        place.textColor = .secondaryLabelColor
         sql.font = .uiMono(TextSize.caption)
-        sql.textColor = .secondaryLabelColor
-        sql.maximumNumberOfLines = 3
+        // The whole statement, so what runs can be read before Allow. Limit: one past 12 lines is cut, whole in the
+        // tooltip and on Show All Rows.
+        sql.maximumNumberOfLines = 12
         sql.lineBreakMode = .byTruncatingTail
         detail.font = .ui(TextSize.row)
-        title.font = .ui(TextSize.body, weight: .semibold)
         risk.font = .ui(TextSize.row, weight: .medium)
         risk.textColor = .textOrange
         risk.maximumNumberOfLines = 3
@@ -48,42 +58,39 @@ final class DatabaseAskCard: NSView {
         riskLine.edgeInsets = NSEdgeInsets(
             top: Metrics.lineGap, left: Metrics.gap, bottom: Metrics.lineGap, right: Metrics.gap)
         riskLine.isHidden = true
-        // Both are sentences: they aren't cut in the middle, they take another line.
+        // They are sentences: they aren't cut in the middle, they take another line.
         title.maximumNumberOfLines = 2
+        place.maximumNumberOfLines = 2
         detail.maximumNumberOfLines = 3
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denied))
         let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowed))
         // None takes Return, the terminal does.
-        for button in [showButton, deny, allowAll, allow] { button.bezelStyle = .push }
+        for button in [deny, allowAll] { button.bezelStyle = .push }
+        NSButton.primary(allow)
         let head = NSStackView(views: [mark, title])
         head.spacing = Metrics.gap
-        let buttons = NSStackView(views: [showButton, NSView(), deny, allowAll, allow])
+        head.alignment = .firstBaseline
+        buttons.setViews([showButton, NSView(), deny, allowAll, allow], in: .leading)
         buttons.spacing = Metrics.gapWide
-        let stack = NSStackView.column([head, riskLine, sql, preview, detail, buttons], spacing: Metrics.gap)
+        // In a narrow place Allow All goes before the card widens its pane, so Allow stays inside it.
+        buttons.setVisibilityPriority(.detachOnlyIfNecessary, for: allowAll)
+        buttons.setClippingResistancePriority(.init(2), for: .horizontal)
+        let stack = NSStackView.column([head, place, riskLine, sql, preview, detail, buttons], spacing: Metrics.gap)
+        stack.setCustomSpacing(Metrics.lineGap, after: head)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
-        for view in [head, riskLine, sql, detail, buttons] {
+        for view in [head, place, riskLine, sql, detail, buttons] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Metrics.inset).isActive = true
         }
         pin(FloatingCard(stack))
         isHidden = true
-        // While the agent's row asks for Allow or Deny, the card reads once the change the agent waits on, and shows
-        // it if the question is about a database.
-        track(owner: self) { [app] in
-            app.session(session).map { $0.asksPermission ? $0.summary : "" } ?? ""
-        } changed: { [weak self] question in
-            guard !question.isEmpty else { return self?.show(nil) ?? () }
-            Task { [weak self] in
-                let runs = await app.quiet(DatabaseActivity(worktreeId: worktree))?.runs ?? []
-                self?.show(runs.asked(by: session))
-            }
-        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Fills the card in before it comes in, so it doesn't grow when the rows arrive. It goes the way a row does.
-    private func show(_ run: DatabaseRun?) {
+    /// Shows the question `run` asks, or goes when it is nil. It is filled in before it comes in, so it doesn't grow
+    /// when the rows arrive, and goes the way a row does.
+    package func show(_ run: DatabaseRun?) {
         asking = run
         guard let run else {
             if !isHidden, let superview { leaveGhost(in: superview) }
@@ -93,7 +100,6 @@ final class DatabaseAskCard: NSView {
         Task { [weak self, app, worktree] in
             let rows = await app.quiet(DatabaseResultRead(worktreeId: worktree, id: run.id)) ?? nil
             guard let self, self.asking?.id == run.id else { return }
-            self.sql.stringValue = run.sql
             self.say(run, rows)
             guard self.isHidden else { return }
             self.isHidden = false
@@ -101,38 +107,43 @@ final class DatabaseAskCard: NSView {
         }
     }
 
-    /// Fills in the text and the rows. When the change's rows are known, the title says how many rows of which table
-    /// change, and the line under the rows says how many more there are.
+    /// Fills in the words and the rows. When the change's rows are known, the title asks about that many rows of that
+    /// table, and Show All says how many there are.
     func say(_ run: DatabaseRun, _ rows: QueryResult?) {
-        let who = app.session(session).map { app.catalog.name($0.agent) } ?? String(localized: "The agent")
-        allowAll.isHidden = run.alwaysAsks == true
+        let who =
+            run.session.flatMap(app.session).map { app.catalog.name($0.agent) } ?? String(localized: "the agent")
+        allowAll.isHidden = run.alwaysAsks == true || run.session == nil
+        sql.attributedStringValue =
+            CodeGrammar(fileName: "statement.sql")?.colored(run.sql, font: .uiMono(TextSize.caption))
+            ?? NSAttributedString(string: run.sql, attributes: [.font: NSFont.uiMono(TextSize.caption)])
+        sql.toolTip = run.sql
         sql.isHidden = rows?.statements != nil   // with several statements, each has its own line
+        place.stringValue =
+            rows == nil
+            ? String(localized: "\(run.database) · it couldn’t be tried first: nothing has changed yet")
+            : String(localized: "\(run.database) · tried first and rolled back: nothing has changed yet")
         let said = rows?.risk.map(Self.sentence)
         risk.stringValue = said ?? ""
         riskLine.isHidden = said == nil
+        detail.isHidden = true
         if let parts = rows?.statements { return say(run, parts, who) }
         let shown = rows.map(preview.show) ?? 0
         preview.isHidden = shown == 0
         showButton.title = String(localized: "Show Rows")
         guard shown > 0, let rows, let table = rows.change?.tableName else {
-            title.stringValue = String(localized: "\(who) wants to change \(run.database)")
-            // A change with no count of rows (DDL, a change inside a query) that was tried says only that
-            detail.stringValue =
-                run.changed.map { String(localized: "\($0) rows would change. Tried, then rolled back.") }
-                ?? (rows == nil
-                    ? String(localized: "It couldn’t be tried first.") : String(localized: "Tried, then rolled back."))
+            title.stringValue =
+                run.changed.map {
+                    $0 == 1
+                        ? String(localized: "Allow \(who) to change 1 row in \(run.database)?")
+                        : String(localized: "Allow \(who) to change \($0) rows in \(run.database)?")
+                } ?? String(localized: "Allow \(who) to change \(run.database)?")
             return
         }
         title.stringValue =
             rows.total == 1
-            ? String(localized: "\(who) wants to change 1 row of \(table) in \(run.database)")
-            : String(localized: "\(who) wants to change \(rows.total) rows of \(table) in \(run.database)")
-        let more = rows.total - shown
-        detail.stringValue =
-            more > 0
-            ? String(localized: "and \(more) more · tried, then rolled back")
-            : String(localized: "Tried, then rolled back.")
-        if more > 0 { showButton.title = String(localized: "Show All \(rows.total) Rows") }
+            ? String(localized: "Allow \(who) to change 1 row of \(table)?")
+            : String(localized: "Allow \(who) to change \(rows.total) rows of \(table)?")
+        if rows.total > shown { showButton.title = String(localized: "Show All \(rows.total) Rows") }
     }
 
     /// Fills in the card for several statements asked for as one. Each gets a line, and a note says that they all
@@ -140,11 +151,9 @@ final class DatabaseAskCard: NSView {
     private func say(_ run: DatabaseRun, _ parts: [StatementResult], _ who: String) {
         let shown = preview.show(statements: parts)
         preview.isHidden = false
-        title.stringValue = String(localized: "\(who) wants to change \(run.database)")
-        let together = String(localized: "\(parts.count) statements in one transaction: all of them or none.")
-        detail.stringValue =
-            together + " "
-            + (run.changed.map { String(localized: "\($0) rows would change. Tried, then rolled back.") } ?? "")
+        title.stringValue = String(localized: "Allow \(who) to change \(run.database)?")
+        detail.stringValue = String(localized: "\(parts.count) statements in one transaction: all of them or none.")
+        detail.isHidden = false
         showButton.title =
             parts.count > shown
             ? String(localized: "Show All \(parts.count) Statements") : String(localized: "Show Statements")
@@ -191,16 +200,16 @@ final class DatabaseAskCard: NSView {
         }
     }
 
-    @objc private func showRows() {
-        guard let run = asking else { return }
-        app.workbench.open(DatabaseTabURI.uri(worktree: worktree, name: run.database, run: run.id), split: .right)
+    private func showRows() {
+        if let asking { onShow(asking) }
     }
     @objc private func allowed() { answer("allow") }
     @objc private func allowedAll() {
-        if let run = asking { Notifications.allowAll(app, session, run: run.id) }
+        if let run = asking, let session = run.session { Notifications.allowAll(app, session, run: run.id) }
     }
     @objc private func denied() { answer("deny") }
     private func answer(_ action: String) {
-        Notifications.answer(app, session, action, question: app.session(session)?.summary, run: asking?.id)
+        guard let run = asking, let session = run.session else { return }
+        Notifications.answer(app, session, action, question: app.session(session)?.summary, run: run.id)
     }
 }

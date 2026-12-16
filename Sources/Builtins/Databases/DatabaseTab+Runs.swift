@@ -92,42 +92,18 @@ extension DatabaseTab {
         }
     }
 
-    /// Called when this database's runs changed. The bar follows the run that asks, a run on screen takes its new
-    /// state, and the list and the details show their latest.
+    /// Called when this database's runs changed. The question's card follows the run that asks, a run on screen
+    /// takes its new state, and the list and the details show their latest.
     func runsChanged() {
         let runs = app.latest(DatabasesEvent.self, address.worktree)?.runs.filter { $0.database == address.name } ?? []
         let was = asking
         asking = runs.first { $0.state == .asks }
-        askBar.isHidden = asking == nil
-        if let asking {
-            let who =
-                asking.session.flatMap(app.session).map { app.catalog.name($0.agent) } ?? String(localized: "An agent")
-            askText.stringValue =
-                asking.changed.map { String(localized: "\(who) wants to change \(Self.rows($0)) in \(address.name)") }
-                ?? String(localized: "\(who) wants to change \(address.name)")
-            askText.toolTip = asking.sql
-            allowAll.isHidden = asking.alwaysAsks == true || asking.session == nil
-        }
+        if asking?.id != was?.id { askCard.show(asking) }
         if case .run(let id) = mode, was?.id == id, asking?.id != id { Task { await showRun(id) } }
         // History lists an agent's runs and any change; the tab's own reads of a page aren't history.
         sidebar.runs = runs.filter { $0.session != nil || $0.changed != nil }
         detailsChanged()
         capsuleChanged()
-    }
-
-    @objc func showAsked() {
-        guard let asking else { return }
-        Task { await leave(to: .run(asking.id)) }
-    }
-    @objc func allowAsked() { answer("allow") }
-    @objc func denyAsked() { answer("deny") }
-    @objc func allowAllAsked() {
-        guard let asking, let session = asking.session else { return }
-        Notifications.allowAll(app, session, run: asking.id)
-    }
-    private func answer(_ action: String) {
-        guard let asking, let session = asking.session else { return }
-        Notifications.answer(app, session, action, question: app.session(session)?.summary, run: asking.id)
     }
 
     func openRun(_ run: DatabaseRun, toEditor: Bool) {
