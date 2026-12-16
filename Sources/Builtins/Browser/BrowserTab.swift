@@ -145,6 +145,11 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored let hostChip = PointerButton(title: "") {}
     @ObservationIgnored var webFill: [NSLayoutConstraint] = []
     @ObservationIgnored var webFixed: [NSLayoutConstraint] = []
+    /// The window that holds the page while an agent works in it out of view, the agent's actions under way, and
+    /// what lets the page rest once the agent stops (BrowserAwake.swift).
+    @ObservationIgnored var park: PagePark?
+    @ObservationIgnored var acting = 0
+    @ObservationIgnored let resting = Debounce()
     /// The page this tab shows now: its own, or a subagent's (`pageSet`).
     var shownPage: BrowserTab { agent ? pageSet.shownTab : self }
 
@@ -299,6 +304,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     isolated deinit {
+        park?.end()
         AgentPages.of(app).closed(pageId)
         stopWatchingUser()
     }

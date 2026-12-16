@@ -74,6 +74,7 @@ final class PageSet {
             if key == shown, page.view.superview == nil { host.pageArea.pin(page.view) }
         }
         host.ownContent.isHidden = shown != nil
+        for page in pages.map(\.tab) + [host] { page.backInView() }
         showRow()
     }
 

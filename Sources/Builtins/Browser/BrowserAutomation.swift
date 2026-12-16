@@ -41,6 +41,8 @@ extension BrowserTab {
         }
         let drive = watch()
         sized()
+        wakeForAgent()
+        defer { agentDone() }
         drive.drivenAt = Date()
         // While the user has the page taken over, they may be signing in, so what the page holds now (fields, pixels,
         // requests) is theirs. The command waits for the user to hand the page back, for as long as the daemon waits
@@ -199,8 +201,11 @@ extension BrowserTab {
             return
         }
         guard web.frame.width < 200 || web.frame.height < 200 else { return }
-        web.frame = CGRect(x: 0, y: 0, width: 1280, height: 800)
+        web.frame = CGRect(origin: .zero, size: Self.laptop)
     }
+
+    /// The size of a page that no pane shows and the agent gave none.
+    static let laptop = CGSize(width: 1280, height: 800)
 
     /// Handles `viewport 390x844`, which shows the page at that size (`reset` goes back to the pane's size). It answers
     /// with the size the page now reports.

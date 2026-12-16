@@ -146,6 +146,7 @@ extension BrowserTab: SleepingTab {
         box.moved = { [weak self] in
             guard let self else { return }
             onScreen = view.window != nil
+            backInView()
             slowDown()
             if !onScreen { logins.closeList() }
             if !agent { PageSleep.of(app).moved(self, shown: onScreen) }
