@@ -48,6 +48,8 @@ final class EditorArea: NSViewController {
     var zoomed: String?
     /// The tabs of the chat in the light (`followLight`), for strips made after it changed.
     var litTabs: Set<String> = []
+    /// The chats whose page asks the user in front of a pane here (`pagesAsking`), as the panes were last drawn.
+    var asking: Set<String> = []
 
     var worktree: Worktree? { app.worktree(workspaceId) }
 
@@ -362,7 +364,7 @@ final class EditorArea: NSViewController {
         return group
     }
 
-    private static func chat(in tab: TabRef) -> String? {
+    static func chat(in tab: TabRef) -> String? {
         TabURI.scheme(tab.uri) == "session" ? TabURI.body(tab.uri) : nil
     }
 
@@ -416,11 +418,12 @@ final class EditorArea: NSViewController {
         noteShown(model.selectedTab?.id)
         // With panes side by side, the panes without focus fade, tabs included, so the one you're in is lit whatever it
         // shows. A pane that calls for you never fades, because it's the pane to look at.
+        let attention = callsFor(model.selectedTab) ? visible?.badge?.attention : nil
         group.dimmed =
             !group.strip.focused && zoomed == nil && (layout.root?.sessions.count ?? 0) > 1 && visible != nil
-            && visible?.badge?.attention == nil
+            && attention == nil
         group.strip.dimmed = group.dimmed
-        group.attention = visible?.badge?.attention
+        group.attention = attention
         group.breathing = visible?.badge?.status == .waiting
         showEdited()
     }

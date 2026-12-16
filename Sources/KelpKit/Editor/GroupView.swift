@@ -16,7 +16,7 @@ final class GroupView: NSView {
     var attention: NSColor? {
         didSet { if attention != oldValue { ring.show(attention, breathing: breathing) } }
     }
-    /// The outline of the tabs whose page an agent has, the chosen one's going on round the content.
+    /// The edge of the page an agent has in the chosen tab, with a light running round it.
     private let outline = HoldOutline()
     /// The glow breathes while the agent waits for an answer (it stays still with Reduce Motion).
     var breathing = false {
@@ -71,7 +71,7 @@ final class GroupView: NSView {
         }
         outline.translatesAutoresizingMaskIntoConstraints = false
         addSubview(outline)
-        outline.shapes = { [weak self] in self?.holdShapes() ?? [] }
+        outline.shape = { [weak self] in self?.holdShape() }
         strip.onArranged = { [weak self] in self?.outline.needsDisplay = true }
         addSubview(hint)
         // A pane smaller than what its tab needs cuts the tab at its far edges, under the window's own size: held at
@@ -112,18 +112,10 @@ final class GroupView: NSView {
         outline.needsDisplay = true
     }
 
-    /// The outlines of the tabs whose page an agent has: the chosen tab's goes round the content too, a tab behind
-    /// another's round that tab alone.
-    func holdShapes() -> [HoldOutline.Shape] {
-        let content = container.convert(container.bounds, to: outline)
-        return strip.holds(in: outline).map { tab in
-            let frame = tab.frame.insetBy(dx: 0, dy: Self.tabInset)
-            return HoldOutline.Shape(
-                path: HoldOutline.outline(tab: frame, content: tab.chosen ? content : nil), hold: tab.hold)
-        }
+    /// The edge of the page an agent has in the chosen tab, nil when no agent has it.
+    func holdShape() -> HoldOutline.Shape? {
+        strip.chosenHold.map { HoldOutline.Shape(edge: container.convert(container.bounds, to: outline), hold: $0) }
     }
-    /// How far the outline keeps from the strip's top and bottom round a tab.
-    private static let tabInset: CGFloat = 3
 
     func show(_ content: NSView?) {
         guard content !== shown || content?.superview !== container else { return }

@@ -9,11 +9,12 @@ import Testing
 
 // A page an agent drives shows on its tab that the agent is at work there, as the agent's own tab does.
 
-/// While the agent acts on its page the page's tab is working (the light across its title); once the page is no
-/// longer lit it is not. The tab says who has the page, for its outline.
+/// While the agent acts on its page the page's tab is working (the light across its title), and while it asks, the tab
+/// waits for the user (its title in orange); once the page is no longer lit it is neither. The tab says who has the
+/// page, for its pane's edge.
 @MainActor
 @Test(
-    arguments: [(PageHold.acting, AgentStatus.working), (.waiting, nil), (.asks, nil), (nil, nil)]
+    arguments: [(PageHold.acting, AgentStatus.working), (.waiting, nil), (.asks, .waiting), (nil, nil)]
         as [(PageHold?, AgentStatus?)])
 func aPageTabWorksWhileItsAgentActsThere(hold: PageHold?, shows: AgentStatus?) {
     _ = testHome
@@ -43,4 +44,16 @@ func aTabAtWorkStaysBrightInAFadedPane(status: AgentStatus?, alpha: CGFloat) thr
     strip.dimmed = true
     let content = try #require(strip.buttons.first?.content)
     #expect(abs(content.alphaValue - alpha) < 0.001)
+}
+
+/// A chat whose page asks the user from the front of a pane doesn't glow too: the page lights up. Behind another tab,
+/// at work, or another chat's, the page leaves the chat its glow.
+@Test(
+    arguments: [
+        (front: ["page"], hold: PageHold.asks, hushed: ["cart"]), (["other"], .asks, []), (["page"], .acting, []),
+        (["page"], .waiting, []), (["page"], nil, [])
+    ] as [(Set<String>, PageHold?, Set<String>)])
+func aChatAskingThroughItsPageLeavesTheGlowToThePage(front: Set<String>, hold: PageHold?, hushed: Set<String>) {
+    let driven = ["page": (session: "cart", hold: hold, login: false), "shop": ("till", nil, false)]
+    #expect(EditorArea.asking(front: front, driven) == hushed)
 }

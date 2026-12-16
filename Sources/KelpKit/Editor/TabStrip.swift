@@ -108,7 +108,7 @@ final class TabStrip: NSView {
     private var items: [Item] = []
     private var selectedId: String?
     var buttons: [TabButton] = []
-    /// Called when the tabs moved: set, laid out or scrolled. The pane's outline (`HoldOutline`) follows them.
+    /// Called when the tabs are set. The pane's edge (`HoldOutline`) follows who has the chosen tab's page.
     var onArranged: (() -> Void)?
     let insertion = NSView()
     /// "+" follows the last tab (set in layout); with the strip full, it stays at the right end.
@@ -279,16 +279,8 @@ final class TabStrip: NSView {
         onArranged?()
     }
 
-    /// The frame in `view` of each tab whose page an agent has, cut to the part of the strip that shows, and whether it
-    /// is the chosen tab.
-    func holds(in view: NSView) -> [(frame: NSRect, hold: PageHold, chosen: Bool)] {
-        let shown = scroll.convert(scroll.bounds, to: view)
-        return zip(buttons, items).compactMap { button, item in
-            guard let hold = item.hold else { return nil }
-            let frame = button.convert(button.bounds, to: view).intersection(shown)
-            return frame.width > 1 ? (frame, hold, item.id == selectedId) : nil
-        }
-    }
+    /// Who has the page in the chosen tab, nil when no agent does: its pane's edge shows it (`HoldOutline`).
+    var chosenHold: PageHold? { items.first { $0.id == selectedId }?.hold }
 
     /// Called when the chrome's text changed: the tabs take the new font, and the strip the sizes that text asks for.
     func restyle() {
@@ -363,7 +355,6 @@ final class TabStrip: NSView {
             measured = nil
         }
         super.layout()
-        onArranged?()
         fadeEdges()
         locateChosen()
         // When the strip is squeezed (a narrower window, the inspector opening), the chosen tab is scrolled back into
@@ -457,7 +448,6 @@ final class TabStrip: NSView {
 
     @objc private func unzoomTapped() { onUnzoom?() }
     @objc private func stripScrolled() {
-        onArranged?()
         fadeEdges()
         locateChosen()
         // The tabs moved under a pointer that stayed still, and AppKit tells them only when it next moves.
