@@ -77,6 +77,7 @@ extension BrowserTab {
 
     /// Lays out the page at the size in `conditions`, at the top of the pane and centred across, or filling the pane.
     func placeWeb() {
+        if let park { return park.resize(viewport ?? Self.laptop) }
         NSLayoutConstraint.deactivate(webFill + webFixed)
         webFixed.removeSubrange(3...)
         if let viewport {

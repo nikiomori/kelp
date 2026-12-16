@@ -236,7 +236,7 @@ extension BrowserTab {
     /// Covers the page while the agent is shut out of it. The user's clicks stay off the page too.
     private func coverPage() {
         let cover = SignInCover()
-        web.superview?.pin(cover)
+        pageHolder?.pin(cover)
         cover.fadeIn(Motion.base)
         signInCover = cover
         showButtons()

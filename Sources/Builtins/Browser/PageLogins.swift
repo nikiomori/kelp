@@ -245,7 +245,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
 
     private func show(_ login: BrowserPasswords.Login, _ password: String, isNew: Bool, in store: UUID?) {
         closeCard()
-        guard let tab, let page = tab.web.superview else { return }
+        guard let tab, let page = tab.pageHolder else { return }
         let book = tab.app.part { PasswordBook() }
         let elsewhere = BrowserPasswords.origin(tab.web.url) != login.origin
         let site = elsewhere ? Self.name(login.origin) : nil

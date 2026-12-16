@@ -17,6 +17,8 @@ extension BrowserTab {
             clickWatch = nil
         }
         if recording != nil { saveRecording() }
+        resting.cancel()
+        leavePark()
         AgentPages.of(app).closed(pageId)
         stopWatchingUser()
         return true
