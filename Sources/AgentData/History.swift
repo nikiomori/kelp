@@ -102,7 +102,9 @@ public enum ClaudeHistory {
             default: break
             }
         }
-        guard count > 0 else { return nil }
+        // A big file read in part is a conversation even when no message fell in the part read: its first prompt can
+        // be one line longer than the head (a pasted image), cut off there.
+        guard count > 0 || covered < 1 else { return nil }
         let (started, updated) = span.orFileDate(url)
         return AgentSessionInfo(
             agent: .claude, id: id ?? url.deletingPathExtension().lastPathComponent, cwd: cwd ?? "",
