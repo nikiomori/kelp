@@ -367,8 +367,13 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     // MARK: hover cards
 
+    /// The window under the pointer. Moves come to the key window even under a popover; the row under it stays dark.
+    var windowUnderPointer: () -> Int = {
+        NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+    }
     override func mouseMoved(with event: NSEvent) {
-        let row = outline.row(at: outline.convert(event.locationInWindow, from: nil))
+        let mine = windowUnderPointer() == view.window?.windowNumber
+        let row = mine ? outline.row(at: outline.convert(event.locationInWindow, from: nil)) : -1
         glowing = row >= 0 && renaming == nil ? project(atRow: row) : nil
         let cell = row >= 0 ? outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell : nil
         guard row >= 0, renaming == nil, let node = outline.item(atRow: row) as? Node,
