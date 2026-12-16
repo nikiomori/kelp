@@ -250,7 +250,7 @@ extension BrowserTab {
     /// The bar's buttons in orange while it asks, as a question's are on the agent's row.
     private func tint(_ button: PointerButton, asks: Bool) {
         button.restFill = asks ? .fillTint(.systemOrange) : .fillRest
-        button.contentTintColor = asks ? .textOrange : nil
+        button.contentTintColor = asks ? .textOrange : .labelColor   // the hand in the words' ink
         button.attributedTitle = NSAttributedString(
             string: button.title,
             attributes: [.font: NSFont.ui(TextSize.body), .foregroundColor: asks ? NSColor.textOrange : .labelColor])
@@ -279,6 +279,7 @@ extension BrowserTab {
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for button in [giving.second, agentButton] {
             button.padding = Metrics.inset
+            button.imageHugsTitle = true
             button.restFill = .fillRest
             button.heightAnchor.constraint(equalToConstant: Metrics.control).isActive = true
         }
