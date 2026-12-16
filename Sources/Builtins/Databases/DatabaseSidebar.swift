@@ -81,8 +81,10 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         let add = IconButton(.symbol("square.and.pencil"), tip: String(localized: "New Query")) { [weak self] in
             Task { await self?.tab?.leave(to: .query) }
         }
-        let top = NSStackView(views: [part])
-        top.edgeInsets = NSEdgeInsets(top: Metrics.gap, left: 0, bottom: 0, right: 0)
+        // On the tab's top line: as tall as the bar beside it, with one hairline under both.
+        let middle = NSStackView()
+        middle.setViews([part], in: .center)
+        let top = Bar.content([middle], stretching: middle)
         let find = NSStackView(views: [search, add])   // New Query sits beside the search, as the list's own "+"
         find.spacing = Metrics.gap
         find.edgeInsets = NSEdgeInsets(
@@ -94,7 +96,9 @@ final class DatabaseSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegat
         let column = NSStackView(views: [top, find, scroll, foot])
         column.orientation = .vertical
         column.spacing = 0
-        for v in [find, scroll, foot] { v.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        for v in [top, find, scroll, foot] as [NSView] {
+            v.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
         view.pin(column)
         empty.place(in: view, under: find)
         // The column is as wide as the user drags it. The tab's split keeps that width per Mac, 280 until then.

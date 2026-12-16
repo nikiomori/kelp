@@ -14,6 +14,30 @@ public final class GridTable: NSTableView {
     public var opensInSheet: (_ row: Int, _ column: Int) -> Bool = { _, _ in false }
     /// The row and the result's column (the numbers' column isn't one) of the cell clicked last.
     public var lookedAt: (row: Int, column: Int)?
+    /// The row under the pointer, -1 when it is on none; `onHover` is called when it changes.
+    public private(set) var hoveredRow = -1 {
+        didSet { if hoveredRow != oldValue { onHover(oldValue) } }
+    }
+    public var onHover: (_ was: Int) -> Void = { _ in }
+    private var hoverArea: NSTrackingArea?
+
+    override public func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hoverArea.map(removeTrackingArea)
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+    override public func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        hoveredRow = row(at: convert(event.locationInWindow, from: nil))
+    }
+    override public func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hoveredRow = -1
+    }
 
     override public func keyDown(with event: NSEvent) {
         switch event.keyCode {

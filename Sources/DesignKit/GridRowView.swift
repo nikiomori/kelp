@@ -1,11 +1,14 @@
 import AppKit
 
-/// A row of the grid. The row draws its stripe and the columns' lines itself, so there are none under the last row.
+/// A row of the grid. The row draws its stripe and the columns' lines itself, so there are none under the last row. A
+/// grid of a database's rows has stripes only, as Finder's lists do (`columnLines` off).
 @MainActor
 public final class GridRowView: NSTableRowView {
+    public var columnLines = true
+
     override public func drawBackground(in dirtyRect: NSRect) {
         super.drawBackground(in: dirtyRect)
-        guard let table = superview as? NSTableView else { return }
+        guard columnLines, let table = superview as? NSTableView else { return }
         NSColor.separatorColor.setFill()
         for column in 0..<table.numberOfColumns {
             NSRect(x: table.rect(ofColumn: column).maxX - 1, y: 0, width: 1, height: bounds.height).fill()

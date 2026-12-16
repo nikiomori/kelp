@@ -7,11 +7,11 @@ import KelpKit
 /// The tab for "db:<workspace>/<name>[?run=<id>|?table=<name>]", laid out the way TablePlus and TablePro lay out a
 /// database:
 /// - on the left, the database's items, saved queries and history (`DatabaseSidebar`);
-/// - on top, the environment's tag (Production in red) and, more quietly, where you are, with the filter's rows under
-/// it (Filters: no key of its own, ⇧⌘F is Find in Project everywhere; one can be set in Settings › Keyboard);
-/// - in the middle, a table's rows, a run's rows, or a query of the user's own;
-/// - at the foot, everything about the table shown (Data / Structure, Add Row, the row count, the changes, Columns,
-/// pages);
+/// - on top, what is shown in full ink, the environment's word (Production in red) and where it is in grey, Data /
+/// Structure, Filter and Export…, with the filter's rows under it (Filter: no key of its own, ⇧⌘F is Find in Project
+/// everywhere; one can be set in Settings › Keyboard);
+/// - in the middle, a table's rows, a run's rows, or a query of the user's own over the run bar (`runBar`);
+/// - at a table's foot, its row count, the changes, Add Row, Columns and pages;
 /// - on the right, the details (`DatabaseDetails`).
 /// While an agent asks to change this database, a bar above everything says which agent and how much, with Deny and
 /// Allow.
@@ -63,6 +63,8 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     /// Spins in the foot while a page is read, once the read takes past a second.
     let busy = Spinner.small()
     let whole = NSSplitView()
+    /// What is shown, in full ink: the table, "Query", an agent's run.
+    let pageTitle = NSTextField(labelWithString: "")
     let capsule = NSTextField(labelWithString: "")
     let capsuleBox = NSStackView()
     let capsuleButton = PointerControl(frame: .zero)
@@ -77,6 +79,13 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     /// Keeps the query typed in the editor for the database once typing pauses (`keepDraft`).
     let draft = Debounce()
     let status = NSTextField(labelWithString: "")
+    /// What a query's statement gave, or why it couldn't run, on the run bar (`ranSays`).
+    let ran = NSTextField(labelWithString: "")
+    let ranMark = NSImageView(image: .symbol("exclamationmark.triangle", String(localized: "Error")))
+    let ranAsk = TextButton("")
+    let runBusy = Spinner.small()
+    lazy var foot = footBar()
+    lazy var runner = runBar()
     /// "1–200 of 1,240 rows" in the foot, apart from the rest of the status so it stays whole as the foot fills.
     let rowCount = NSTextField(labelWithString: "")
     let changes = NSTextField(labelWithString: "")
@@ -124,19 +133,22 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     lazy var reload = IconButton(.symbol("arrow.clockwise"), tip: String(localized: "Refresh")) { [weak self] in
         self?.refresh()
     }
-    lazy var filterToggle = IconButton(
-        .symbol("line.3.horizontal.decrease.circle"),
-        tip: app.extensions.hint(String(localized: "Filters"), "databases.filters")
-    ) { [weak self] in self?.toggleFilters() }
+    lazy var filterToggle: TextButton = {
+        let button = TextButton(String(localized: "Filter")) { [weak self] in self?.toggleFilters() }
+        button.toolTip = app.extensions.hint(String(localized: "Filters"), "databases.filters")
+        return button
+    }()
     lazy var detailsToggle = IconButton(.symbol("sidebar.right"), tip: String(localized: "Details")) { [weak self] in
         self?.toggleDetails()
     }
     /// True once the user closed the details, so picking a row no longer opens them.
     var detailsClosed = false
 
-    lazy var copyAs = IconButton(.symbol("square.and.arrow.up"), tip: String(localized: "Copy or Export Rows")) {
-        [weak self] in self?.copyMenu()
-    }
+    lazy var copyAs: TextButton = {
+        let button = TextButton(String(localized: "Export…")) { [weak self] in self?.copyMenu() }
+        button.toolTip = String(localized: "Copy or Export Rows")
+        return button
+    }()
 
     init(uri: String, app: AppModel) {
         self.uri = uri
@@ -198,8 +210,6 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         sqlBox.edgeInsets = NSEdgeInsets(top: 6, left: Metrics.inset, bottom: 6, right: Metrics.inset)
         let rows = buildEditor()   // the query's editor over the rows
         buildAskBar()
-        let foot = footBar()
-        NSButton.primary(run)   // the tab's one main action
         let center = bars(askBar, top, failureBar, filters.view, sqlBox, rows, indexesBox, foot)
         rows.setContentHuggingPriority(.defaultLow, for: .vertical)
         // A bar narrower than its controls cuts them at its end rather than widening the tab, so the details take
@@ -232,91 +242,6 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         empty.place(in: grid.area)   // over the scroll view, not in it, where the rows' background would cover it
         rowsWait.place(in: grid.area)
         arrange()
-    }
-
-    /// Where you are: the environment's tag, then "PostgreSQL 16.4 · AGR_GIS · public.orders". A click opens the
-    /// database's menu.
-    private func capsuleBar() -> Bar {
-        capsule.font = .ui(TextSize.caption, weight: .medium)
-        capsule.textColor = .secondaryLabelColor
-        capsule.lineBreakMode = .byTruncatingMiddle
-        capsule.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        capsuleBox.spacing = Metrics.gap
-        capsuleBox.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.iconButton)).isActive = true
-        capsuleButton.layer?.cornerRadius = Metrics.radiusSM
-        capsuleButton.onClick = { [weak self] in self?.capsuleClicked() }
-        capsuleButton.pin(capsuleBox)
-        capsuleButton.toolTip = String(localized: "Its menu: environment, what agents may do, address")
-        capsuleButton.setAccessibilityElement(true)   // one button to VoiceOver, named in `capsuleChanged`
-        capsuleButton.setAccessibilityRole(.button)
-        for button in [run, explain] { button.setContentHuggingPriority(.required, for: .horizontal) }
-        // The keys are the commands' (DatabasesBuiltin), as Settings › Keyboard has them.
-        run.toolTip = app.extensions.hint(String(localized: "Run"), "databases.run")
-        explain.toolTip = app.extensions.hint(String(localized: "Explain the Statement"), "databases.explain")
-        save.toolTip = app.extensions.hint(String(localized: "Save Changes"), "databases.save")
-        run.keyEquivalent = "\r"
-        run.keyEquivalentModifierMask = .command
-        stopButton.keyEquivalent = "."   // the button's own, as Save's ⌘S: Run's Stop has ⌘. everywhere else
-        stopButton.keyEquivalentModifierMask = .command
-        stopButton.toolTip = String(localized: "Stop the Statement") + " (⌘.)"
-        stopButton.setContentHuggingPriority(.required, for: .horizontal)
-        stopButton.isHidden = true
-        return Bar.content(
-            [capsuleButton], [run, stopButton, explain, reload, filterToggle, copyAs, detailsToggle],
-            stretching: capsuleButton)
-    }
-
-    private func footBar() -> Bar {
-        part.selectedSegment = 0
-        part.controlSize = .small
-        part.target = self
-        part.action = #selector(partChanged)
-        part.setContentHuggingPriority(.required, for: .horizontal)
-        save.keyEquivalent = "s"
-        save.keyEquivalentModifierMask = .command
-        for label in [rowCount, status] {
-            label.font = .uiDigits(TextSize.caption)
-            label.textColor = .secondaryLabelColor
-            label.lineBreakMode = .byTruncatingTail
-        }
-        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        rowCount.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        changes.font = .uiDigits(TextSize.caption, weight: .medium)
-        changes.textColor = .textOrange
-        busy.isDisplayedWhenStopped = false
-        let bar = Bar.foot(
-            [part, addRow, busy, rowCount, status],
-            [changes, showSQL, discardButton, save, ask, undoChange, saveQuery, columnsButton, previous, next])
-        bar.stack.setCustomSpacing(0, after: rowCount)   // the status goes on from the count after a " · "
-        // Where the edits' buttons leave too little room, Columns and Show SQL (both in the menus too) go before the
-        // count is cut.
-        for button in [columnsButton, showSQL] { bar.stack.setVisibilityPriority(.detachOnlyIfNecessary, for: button) }
-        return bar
-    }
-
-    private func buildAskBar() {
-        askText.font = .ui(TextSize.row, weight: .medium)
-        askText.textColor = .textOrange
-        askText.lineBreakMode = .byTruncatingTail
-        askText.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let show = NSButton(title: String(localized: "Show Rows"), target: self, action: #selector(showAsked))
-        let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denyAsked))
-        let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowAsked))
-        for button in [show, deny, allowAll, allow] {
-            button.bezelStyle = .push
-            button.controlSize = .small
-        }
-        let mark = NSImageView(image: .symbol("exclamationmark.bubble"))
-        mark.symbolConfiguration = .chrome()
-        mark.contentTintColor = .textOrange
-        for v in [mark, askText, NSView(), show, deny, allowAll, allow] { askBar.addArrangedSubview(v) }
-        // In a narrow tab Allow All gives way, or Deny and Allow would go past the edge: the chat's card has it too.
-        askBar.setVisibilityPriority(.detachOnlyIfNecessary, for: allowAll)
-        askBar.spacing = Metrics.gapWide
-        askBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        askBar.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.contentBar)).isActive = true
-        askBar.fill = .fillTint(.systemOrange)   // read again on a light / dark change
-        askBar.isHidden = true
     }
 
     /// Wires up the parts that talk to each other.
@@ -357,6 +282,8 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         sqlText.superview?.isHidden = !mode.isRun
         indexesBox.isHidden = !table || data || current?.indexes.isEmpty != false
         editor.view.isHidden = mode != .query
+        runner.isHidden = mode != .query
+        foot.isHidden = mode == .query   // what a query gave is on its run bar
         // Until something is picked, the tab is named by its address, because a query isn't what the tab opens on.
         name.title = mode == .query && !chosen ? Self.title(address) : Self.title(address.name, showing: mode)
         capsuleChanged()

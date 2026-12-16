@@ -4,10 +4,11 @@ import DesignKit
 import KelpKit
 
 /// Rows as a grid. Each result column is a column, with a key's mark in its header and its type in the header's
-/// tooltip when the table is known. NULL shows in grey, numbers in digits that line up, and stripes only where there
-/// are rows. A table's rows can be edited, with a primary key or without one (a view's can't): cells typed over, rows
-/// added at the end (green) or marked to be deleted (red), all kept in `edits` until saved. Rows that an agent's last
-/// change touched carry the agent's mark in the numbers' column. A header click asks for that order (`onSort`).
+/// tooltip when the table is known, and a foreign key's header says the table it leads to. NULL shows in grey, numbers
+/// in digits that line up, and stripes only where there are rows, with no lines between the cells. A table's rows can
+/// be edited, with a primary key or without one (a view's can't): cells typed over, rows added at the end (green) or
+/// marked to be deleted (red), all kept in `edits` until saved. Rows that an agent's last change touched carry the
+/// agent's mark in the numbers' column. A header click asks for that order (`onSort`).
 @MainActor
 final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     let scroll = NSScrollView()
@@ -69,6 +70,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         table.onCopy = { [weak self] in self?.copySelection() }
         table.onPaste = { [weak self] in self?.pasteFromClipboard() }
         table.onOpen = { [weak self] in self?.openSelected() }
+        table.onHover = { [weak self] was in self?.showArrows(rows: [was, self?.table.hoveredRow ?? -1]) }
         table.opensInSheet = { [weak self] row, column in self?.opensInSheet(row: row, column: column) ?? false }
         table.target = self
         table.doubleAction = #selector(openClicked)
@@ -114,7 +116,8 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
             column.headerToolTip = describe(name)
             let longest = rows.prefix(60).map { ($0.indices.contains(i) ? $0[i] : nil)?.count ?? 4 }.max() ?? 0
             let fk = self.info[name]?.references == nil ? 0 : 3
-            column.width = min(320, max(48, CGFloat(max(longest + fk, name.count + 2)) * charWidth + 18))
+            let named = name.count + 2 + (self.info[name]?.target.map { $0.table.count + 3 } ?? 0)
+            column.width = min(320, max(48, CGFloat(max(longest + fk, named)) * charWidth + 18))
             column.minWidth = 40
             table.addTableColumn(column)
         }
@@ -133,6 +136,15 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
                 .font: NSFont.ui(TextSize.caption, weight: .semibold), .foregroundColor: NSColor.labelColor,
                 .paragraphStyle: Self.aligned(right ? .right : .left)
             ])
+        if let target = info[name]?.target {   // where the key leads, quieter than the name
+            text.append(
+                NSAttributedString(
+                    string: " → " + target.table,
+                    attributes: [
+                        .font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor,
+                        .paragraphStyle: Self.aligned(right ? .right : .left)
+                    ]))
+        }
         if info[name]?.primary == true {
             let mark = NSTextAttachment()
             mark.image = NSImage.symbol("key.fill", String(localized: "primary key")).withSymbolConfiguration(
@@ -192,7 +204,11 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
 
     func numberOfRows(in tableView: NSTableView) -> Int { count }
 
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { GridRowView() }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = GridRowView()
+        view.columnLines = false
+        return view
+    }
 
     /// Draws stripes only where there are rows, none past the last one.
     func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
@@ -234,6 +250,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         else { return cell }
         show(value, in: reused(field), row: row, column: column)
         follow.onClick = { [weak self] in self?.onFollow(name, value) }
+        follow.isHidden = !arrowShown(row)
         return cell
     }
 
@@ -271,6 +288,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         follow.size = .row
         let cell = NSStackView(views: [field, follow])
         cell.identifier = Self.keyCellId
+        cell.detachesHiddenViews = false   // the values line up whether the arrow shows or not
         cell.spacing = 2
         cell.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 2)
         return cell
@@ -325,7 +343,10 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         ].contains(String(word))
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { onChange() }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        showArrows()
+        onChange()
+    }
 
     func changed(rows: IndexSet? = nil) {
         if let rows {

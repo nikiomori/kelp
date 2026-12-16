@@ -73,18 +73,25 @@ extension DatabaseTab {
             empty.show(nil)
             rowsWait.show(words)
         }
+        if table == nil { ranSays("") }   // the last statement's answer goes as the next one runs
         reading = Task { [weak self] in
-            guard await patienceRanOut() else { return }
-            self?.status.stringValue = words
-            self?.busy.startAnimation(nil)
-            self?.showStop(true)
+            guard await patienceRanOut(), let self else { return }
+            // A statement says so on its run bar, a table's read in the foot.
+            (table == nil ? ran : status).stringValue = words
+            let wheel = table == nil ? runBusy : busy
+            wheel.isHidden = false   // it takes no room while nothing is read, so the words start at the edge
+            wheel.startAnimation(nil)
+            showStop(true)
         }
     }
 
     func readingEnded() {
         reading?.cancel()
         takesEdits(true)
-        busy.stopAnimation(nil)
+        for wheel in [busy, runBusy] {
+            wheel.stopAnimation(nil)
+            wheel.isHidden = true
+        }
         showStop(false)
         rowsWait.show(nil)
     }

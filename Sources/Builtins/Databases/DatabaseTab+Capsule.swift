@@ -3,8 +3,8 @@ import Core
 import DesignKit
 import KelpKit
 
-/// Where you are, over the rows: the environment's tag, then the server, the database and what's shown. A click opens
-/// the database's menu.
+/// Where you are, over the rows: what is shown in full ink, then the environment's word, the server and the database in
+/// grey. A click opens the database's menu.
 extension DatabaseTab {
     // MARK: The capsule
 
@@ -17,25 +17,28 @@ extension DatabaseTab {
 
     func capsuleChanged() {
         let db = database
-        let place: String? =
+        pageTitle.stringValue =
             switch mode {
             case .table(let table): table
-            case .run: String(localized: "an agent’s run")
+            case .run: String(localized: "An Agent’s Run")
             case .query: String(localized: "Query")
             }
+        let chip = db.flatMap(DatabaseLook.stageChip)
         let parts = [
             version ?? db.map { $0.engine.displayName },
             db?.database ?? db?.path.map { ($0 as NSString).lastPathComponent } ?? address.name,
-            db?.ssh.map { String(localized: "via \($0)") }, place
+            db?.ssh.map { String(localized: "via \($0)") }
         ]
-        capsule.stringValue = parts.compactMap { $0 }.joined(separator: " · ")
-        // VoiceOver hears the environment too: its tag is a view of its own inside the button.
+        // The environment's word leads the grey facts, "Local · SQLite · shop.sqlite", and only Production's is red.
+        capsule.stringValue = (chip == nil ? "" : "· ") + parts.compactMap { $0 }.joined(separator: " · ")
+        // VoiceOver hears the environment too: its word is a view of its own inside the button.
         let stage = db.flatMap(DatabaseLook.shownStage).map { DatabaseLook.title($0) }
-        let shown = [stage, capsule.stringValue].compactMap { $0 }.joined(separator: " · ")
+        let shown = [pageTitle.stringValue, stage, parts.compactMap { $0 }.joined(separator: " · ")].compactMap { $0 }
+            .joined(separator: " · ")
         capsuleButton.setAccessibilityLabel(String(localized: "Connection: \(shown)"))
-        // The environment shows as a tag, as in the databases list, and the rest stays quiet, because a whole red line
-        // read as an error.
-        capsuleBox.setViews([db.flatMap(DatabaseLook.stageChip), capsule, NSView()].compactMap { $0 }, in: .leading)
+        capsuleBox.setViews([pageTitle, chip, capsule, NSView()].compactMap { $0 }, in: .leading)
+        capsuleBox.setCustomSpacing(Metrics.gapWide, after: pageTitle)
+        if let chip { capsuleBox.setCustomSpacing(Metrics.gapTight, after: chip) }
     }
 
     func askVersion() async {
