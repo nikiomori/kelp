@@ -127,8 +127,8 @@ extension BrowserTab {
     /// script's arguments or JS prototypes. Its own input listeners are notified only after both values have been set.
     /// The form the user clicked in is the one meant; without a click there may be only one.
     private static let passwordFillScript = """
-        if (location.protocol !== 'https:' || location.origin !== origin || self.origin !== origin) return false;
         \(LoginFormsJS.forms)
+        if (!secure(location) || location.origin !== origin || self.origin !== origin) return false;
         if (!allSecure()) return false;
         const at = window.__kelpLogins?.at, around = at?.isConnected && formOf(at), clicked = around && signIn(around);
         const forms = clicked ? [clicked] : allForms().map(signIn).filter(f => f);

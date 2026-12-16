@@ -10,7 +10,8 @@ package struct PasswordFile: Sendable {
     }
     package enum Unreadable: Error { case encrypted, unknown }
 
-    /// A login for each https site an item names, the first of two with one site and username.
+    /// A login for each site an item names that Kelp keeps passwords for (`BrowserPasswords.origin`), the first of two
+    /// with one site and username.
     package private(set) var rows: [Row] = []
     /// What the file has and Kelp doesn't take, so nobody deletes the file thinking it's all here.
     package private(set) var withoutHTTPS = 0, withoutName = 0, repeated = 0, codes = 0, notes = 0, others = 0
@@ -116,9 +117,9 @@ extension BrowserPasswords {
         try DataRows.write(
             [PasswordFile.columns]
                 + saved().map { login, password, tags in
-                    let site = login.origin.dropFirst("https://".count)
+                    let site = BrowserPasswords.site(login.origin)
                     return [
-                        tags.joined(separator: ","), "", "login", String(site), "", "", "0", login.origin,
+                        tags.joined(separator: ","), "", "login", site, "", "", "0", login.origin,
                         login.username, password, ""
                     ]
                 })

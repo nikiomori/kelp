@@ -5,6 +5,7 @@ import Testing
 
 @testable import Core
 
+/// A password is for one exact origin: an https one, or a dev server on this Mac over http, each port its own.
 @Test func browserPasswordsMatchOnlyTheExactHTTPSOrigin() throws {
     typealias Login = BrowserPasswords.Login
     let login = try #require(Login(site: " Example.COM:443/sign-in?next=/a#b ", username: " ada "))
@@ -13,8 +14,18 @@ import Testing
     #expect(Login(site: "https://sub.example.com", username: "ada") != login)
     #expect(Login(site: "example.com:8443", username: "ada")?.origin == "https://example.com:8443")
     #expect(Login(site: "https://[::1]:8443/page", username: "ada")?.origin == "https://[::1]:8443")
+    for (site, origin) in [
+        ("localhost:3000", "http://localhost:3000"), ("http://127.0.0.1:8080/login", "http://127.0.0.1:8080"),
+        ("http://Shop.localhost/", "http://shop.localhost"), ("http://[::1]:5173", "http://[::1]:5173"),
+        ("http://localhost:80", "http://localhost"), ("https://localhost:3000", "https://localhost:3000")
+    ] {
+        #expect(Login(site: site, username: "ada")?.origin == origin, "Dev server: \(site)")
+    }
+    #expect(BrowserPasswords.site("http://localhost:3000") == "localhost:3000")
+    #expect(BrowserPasswords.site("https://example.com") == "example.com")
     for site in [
-        "", "http://example.com", "file:///tmp/login", "https://", "https://user@example.com",
+        "", "http://example.com", "http://localhost.example.com", "http://127.0.0.2", "file:///tmp/login", "https://",
+        "https://user@example.com",
         "https://a:b@example.com", "example.com:65536", "a b", "example.com\\elsewhere"
     ] {
         #expect(Login(site: site, username: "ada") == nil, "Rejected address: \(site)")

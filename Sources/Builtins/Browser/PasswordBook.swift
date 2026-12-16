@@ -84,5 +84,5 @@ final class PasswordBook {
 
 extension BrowserPasswords.Login {
     /// The site without the scheme, which is always https.
-    var host: String { String(origin.dropFirst("https://".count)) }
+    var host: String { BrowserPasswords.site(origin) }
 }

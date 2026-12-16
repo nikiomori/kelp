@@ -197,8 +197,8 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     // MARK: scripts
 
     private static let start = """
-        if (window !== window.top || location.protocol !== 'https:' || location.origin !== origin) return null;
         \(LoginFormsJS.forms)
+        if (window !== window.top || !secure(location) || location.origin !== origin) return null;
         """
     private static let signInJS = """
         const found = allForms().map(form => [form, signIn(form)]).filter(([, f]) => f);

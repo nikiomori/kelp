@@ -9,7 +9,7 @@ extension BrowserTab {
     /// Where an agent's page may be signed in: its address, its site, and the passwords of the project's profile.
     private struct SignInPlace {
         let url: URL, origin: String, passwords: BrowserPasswords, store: UUID?, chat: BrowserPasswords.Chat
-        var site: String { String(origin.dropFirst("https://".count)) }
+        var site: String { BrowserPasswords.site(origin) }
     }
 
     /// A page of the agent's own alone: in a tab with the user's login, signing in would take theirs away.
@@ -22,7 +22,8 @@ extension BrowserTab {
         }
         guard let origin = BrowserPasswords.origin(url) else {
             throw RPCError.refused(
-                "Kelp keeps passwords for https sites only. On a page like this one, use a test password of your own.")
+                "Kelp keeps passwords for https sites and dev servers on this Mac only. On a page like this one, "
+                    + "use a test password of your own.")
         }
         let store = PasswordBook.store(of: args["workspace"]?.string, app)
         return SignInPlace(
@@ -142,6 +143,30 @@ extension BrowserTab {
         return try await settled(["site": .string(place.site), "change": .string("new page")], within: 10)
     }
 
+    /// An answer that brought a new page of the agent's own, with the sign-in or sign-up form that page shows, so the
+    /// agent knows `login` and `signup` are there. A sign-in form comes with the number of accounts the agent may use
+    /// there: a hidden one isn't counted, as `login` doesn't list it. Pages with the user's login get nothing.
+    /// Limit: a page that shows its form without loading anew (a route of a single-page app) isn't noted.
+    func formNoted(_ action: BrowserAction, _ answer: JSONValue, _ args: JSONValue) async -> JSONValue {
+        guard case .object(var fields) = answer, fields["page"] != nil, action != .info,
+            agent, !requiresHostNetwork, loginSite == nil, signInCover == nil,
+            let origin = BrowserPasswords.origin(web.url)
+        else { return answer }
+        do {
+            guard let kind = try await run(Self.formJS) as? String else { return answer }
+            var form: [String: JSONValue] = ["kind": .string(kind)]
+            if kind == "signIn" {
+                let passwords = BrowserPasswords(store: PasswordBook.store(of: args["workspace"]?.string, app))
+                let usable = try await passwords.entries().filter { $0.login.origin == origin && $0.ruling != .hidden }
+                form["accounts"] = .int(usable.count)
+            }
+            fields["form"] = .object(form)
+            return .object(fields)
+        } catch {
+            return answer   // the page went on to another one, or the Keychain can't be read: the answer holds as it is
+        }
+    }
+
     static let shutOut = RPCError.internalError("Kelp is signing in on this page: wait until that command is done.")
 
     /// One line of the agent's words, as the Passwords tab shows it.
@@ -154,6 +179,12 @@ extension BrowserTab {
         window.__kelpAnywhere = true;
         \(LoginFormsJS.forms)
         return allForms().filter(signIn).length === 1;
+        """
+    /// Which form the page shows: the one `login` signs in with, else the one `signup` fills.
+    private static let formJS = """
+        window.__kelpAnywhere = true;
+        \(LoginFormsJS.forms)
+        return allForms().filter(signIn).length === 1 ? 'signIn' : signUpForm() ? 'signUp' : null;
         """
     /// What the agent typed in the sign-up form, and the fields still missing. Passwords aren't read.
     private static let typedJS = """

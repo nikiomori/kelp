@@ -176,8 +176,8 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         list.show(under: field, of: tab.web)
     }
 
-    /// A site as the user knows it, without "https://".
-    private static func name(_ origin: String) -> String { String(origin.dropFirst("https://".count)) }
+    /// A site as the user knows it, without its scheme.
+    private static func name(_ origin: String) -> String { BrowserPasswords.site(origin) }
 
     func closeList() {
         asked += 1
