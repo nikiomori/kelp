@@ -9,7 +9,9 @@ final class TabTitle: NSTextField {
     static var widest: NSFont { .ui(TextSize.row, weight: .semibold) }
     /// The whole title while the field shows it by words; nil while it shows `stringValue`, cut with "…".
     private(set) var whole: String?
-    /// Called once the words shown changed, for what lies over them (the line under them, the working light).
+    /// Called once the words shown changed, and each time the field is laid out, for what lies over them (the line
+    /// under them, the working light): the tab's own layout comes first, while the title has its old width (none,
+    /// the first time).
     var onWords: (() -> Void)?
     /// The pictures of the words while they move (`play`).
     private var moving: CALayer?
@@ -50,6 +52,11 @@ final class TabTitle: NSTextField {
         stringValue = shown
         onWords?()
         if animated { play(from: was, to: shown) }
+    }
+
+    override func layout() {
+        super.layout()
+        onWords?()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
