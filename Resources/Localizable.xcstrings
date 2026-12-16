@@ -71354,6 +71354,40 @@
         }
       }
     },
+    "Written again %lld× today after breaks · %@ tokens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записан заново %lld× сегодня после перерывов · %@ токенов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute %lld× nach Pausen neu geschrieben · %@ Tokens"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reescrito %lld× hoy tras pausas · %@ tokens"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日、休憩後に%lld×書き直し · %@トークン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天休息后重写 %lld× · %@ 令牌"
+          }
+        }
+      }
+    },
     "You have %lld files with unsaved changes. Save them before closing?": {
       "localizations": {
         "ru": {
@@ -149642,6 +149676,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "一个问题：智能体会回答，不做任何更改"
+          }
+        }
+      }
+    },
+    "A reply after a break longer than the cache keeps the conversation (five minutes, or an hour) writes all of it to the cache again, at the price of new input.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ после перерыва дольше, чем кэш хранит разговор (пять минут или час), записывает его в кэш целиком заново — по цене нового ввода."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Antwort nach einer Pause, die länger ist, als der Cache das Gespräch hält (fünf Minuten oder eine Stunde), schreibt es ganz neu in den Cache, zum Preis neuer Eingabe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una respuesta tras una pausa más larga de lo que la caché guarda la conversación (cinco minutos o una hora) la vuelve a escribir entera en la caché, al precio de una entrada nueva."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャッシュが会話を保持する時間（5分または1時間）より長い休憩の後の返信は、会話全体を新しい入力の価格でキャッシュに書き直します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "休息时间超过缓存保留对话的时长（五分钟或一小时）后，回复会以新输入的价格把整个对话重新写入缓存。"
           }
         }
       }

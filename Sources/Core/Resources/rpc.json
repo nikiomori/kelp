@@ -5910,6 +5910,10 @@
             },
             "type" : "array"
           },
+          "rewrites" : {
+            "$ref" : "#/components/schemas/SessionContextParts.Rewrites",
+            "description" : "The replies today that wrote the whole context to the cache again after a break. nil when there were none."
+          },
           "setup" : {
             "$ref" : "#/components/schemas/SessionContextParts.Setup",
             "description" : "The base as the agent itself splits it, when it says (Claude Code's /context)."
@@ -5918,6 +5922,25 @@
         "required" : [
           "base",
           "parts"
+        ],
+        "type" : "object"
+      },
+      "SessionContextParts.Rewrites" : {
+        "description" : "The replies that came after a break longer than the cache kept the conversation (five minutes, or an hour), so they wrote it all to the cache again at the write price: when each came (seconds since 1970), and the tokens they wrote.",
+        "properties" : {
+          "times" : {
+            "items" : {
+              "type" : "number"
+            },
+            "type" : "array"
+          },
+          "tokens" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "times",
+          "tokens"
         ],
         "type" : "object"
       },

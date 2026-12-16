@@ -15,6 +15,8 @@ struct ContextParts: View {
     /// card's memory, they stand at once.
     var grow = false
     @State private var filled = false
+    /// The end of the day's strip under the rewrites' line.
+    var now = Date()
     /// How many of what every request starts with are named; the rest are one "N more" row.
     static let named = 3
 
@@ -72,6 +74,11 @@ struct ContextParts: View {
             }
             Text(Self.room(buffer: buffer, free: max(0, window - used - buffer)))
                 .help(later)
+            if let rewrites = parts.rewrites, let line = Self.rewritten(rewrites) {
+                Divider()
+                Text(line).help(Self.rewrittenHelp)
+                RewriteStrip(times: rewrites.times, now: now)
+            }
             if let compact { Button(String(localized: "Compact Now"), action: compact).controlSize(.small) }
         }
         .font(.ui(TextSize.row).monospacedDigit())
@@ -105,6 +112,22 @@ struct ContextParts: View {
         let free = String(localized: "\(shortTokens(free)) free")
         return buffer > 0 ? String(localized: "\(shortTokens(buffer)) kept for compacting") + " · " + free : free
     }
+
+    /// "Written again 5× today after breaks · 900k tokens", or nil when no reply wrote the context again today.
+    static func rewritten(_ rewrites: SessionContextParts.Rewrites) -> String? {
+        rewrites.times.isEmpty
+            ? nil
+            : String(
+                localized:
+                    "Written again \(rewrites.times.count)× today after breaks · \(shortTokens(rewrites.tokens)) tokens"
+            )
+    }
+
+    static let rewrittenHelp = String(
+        localized: """
+            A reply after a break longer than the cache keeps the conversation (five minutes, or an hour) writes \
+            all of it to the cache again, at the price of new input.
+            """)
 
     private static func color(of id: String) -> Color {
         SessionContextParts.Kind(rawValue: id).map(color) ?? .gray
@@ -185,6 +208,46 @@ struct ContextParts: View {
         (items + (more > 0 ? [String(localized: "+\(more) more \(shortTokens(rest))")] : [])).joined(separator: " · ")
     }
 
+}
+
+/// Today from the hour of the first rewrite to now, with a tick where each reply wrote the context again.
+struct RewriteStrip: View {
+    let times: [Double]
+    let now: Date
+
+    /// The hour the strip starts at, and where each time stands on it, from 0 to 1.
+    nonisolated static func layout(_ times: [Double], now: Date, calendar: Calendar = .current) -> (
+        from: Date, at: [Double]
+    ) {
+        let first = Date(timeIntervalSince1970: times.min() ?? now.timeIntervalSince1970)
+        let from = calendar.dateInterval(of: .hour, for: first)?.start ?? first
+        let span = max(1, now.timeIntervalSince(from))
+        return (from, times.map { min(1, max(0, ($0 - from.timeIntervalSince1970) / span)) })
+    }
+
+    var body: some View {
+        let layout = Self.layout(times, now: now)
+        VStack(spacing: Metrics.lineGap) {
+            GeometryReader { geometry in
+                let room = geometry.size.width - Metrics.strokeBold
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: Metrics.markRadius).fill(Color(nsColor: .fillRest))
+                    ForEach(layout.at.indices, id: \.self) { index in
+                        Rectangle().fill(.secondary).frame(width: Metrics.strokeBold, height: PartsBar.height)
+                            .offset(x: room * layout.at[index])
+                    }
+                }
+            }
+            .frame(height: Metrics.mark)
+            HStack {
+                Text(layout.from.formatted(date: .omitted, time: .shortened))
+                Spacer()
+                Text("now")
+            }
+            .font(.ui(TextSize.caption))
+        }
+        .accessibilityHidden(true)   // the line over it says it in words
+    }
 }
 
 /// What the parts will look like while they're read: the bar's track and four legend rows' outlines, a name and its

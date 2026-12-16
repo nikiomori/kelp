@@ -89,3 +89,33 @@ func theFooterSaysWhenAWorkingAgentWentQuiet(status: AgentStatus, quiet: Bool, s
     #expect(ContextParts.room(buffer: 33_000, free: 846_000) == "33k kept for compacting · 846k free")
     #expect(ContextParts.room(buffer: 0, free: 846_000) == "846k free")
 }
+
+/// Replies that wrote the context again after a break add a line and the day's strip under the parts; with none the
+/// parts end at the room line as before.
+@MainActor @Test(arguments: [(times: [Double](), shown: false), (times: [1, 2, 3, 4, 5], shown: true)])
+func rewritesAfterBreaksShowUnderTheParts(times: [Double], shown: Bool) throws {
+    _ = NSApplication.shared   // a hosting view lays out only in an app
+    let now = Date()
+    let stamps = times.map { now.timeIntervalSince1970 - $0 * 1800 }
+    let rewrites = SessionContextParts.Rewrites(times: stamps, tokens: 912_000)
+    #expect((ContextParts.rewritten(rewrites) != nil) == shown)
+    if shown { #expect(ContextParts.rewritten(rewrites) == "Written again 5× today after breaks · 912k tokens") }
+    let files = SessionContextParts.Part(kind: .files, tokens: 21_400, top: [], more: 0)
+    func height(_ rewrites: SessionContextParts.Rewrites?) -> CGFloat {
+        let parts = SessionContextParts.Parts(base: 12_000, parts: [files], rewrites: rewrites)
+        return NSHostingView(rootView: ContextParts(parts: parts, window: 200_000, compact: nil, now: now))
+            .fittingSize.height
+    }
+    #expect((height(rewrites) > height(nil) + PartsBar.height) == shown)
+}
+
+/// The strip starts on the hour of the first rewrite and ends now; each rewrite stands where its time falls.
+@Test func theRewritesStripRunsFromTheFirstHourToNow() throws {
+    let calendar = Calendar.current
+    let now = try #require(calendar.date(bySettingHour: 15, minute: 0, second: 0, of: Date()))
+    let nine = try #require(calendar.date(bySettingHour: 9, minute: 0, second: 0, of: now))
+    let times = [nine.addingTimeInterval(1800), nine.addingTimeInterval(3 * 3600)].map(\.timeIntervalSince1970)
+    let layout = RewriteStrip.layout(times, now: now, calendar: calendar)
+    #expect(layout.from == nine)
+    #expect(layout.at == [0.5 / 6, 3.0 / 6])
+}
