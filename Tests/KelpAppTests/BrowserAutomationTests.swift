@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import TestSupport
 import Testing
@@ -874,8 +875,12 @@ extension OneAtATime {
     _ = try await tab.browse(.ask, .object(["text": .string("Sign in"), "session": .string("s1")]))
     #expect(tab.drive?.takenOver == true && tab.stripLook().button == "Done")
     #expect(tab.stripLook().text.hasSuffix("asks you") && tab.stripLook().detail == "Sign in")
+    // The agent's logo leads the bar in its colour while it asks, and grey once the page is only the user's.
+    let grey = { tab.agentIcon.image === tab.app.catalog.icon(nil, size: Metrics.iconMenu, grey: true) }
+    #expect(tab.agentIcon.image != nil && !grey())
     _ = try await tab.browse(.ask, .object(["ended": .string("deny")]))
     #expect(tab.drive?.takenOver == true && tab.drive?.asked == nil && tab.stripLook().button == "Hand Back")
+    #expect(grey())
     _ = try await tab.browse(.ask, .object(["text": .string("Sign in"), "session": .string("s1")]))
     let answer = try await tab.browse(.ask, .object(["ended": .string("allow")]))
     #expect(tab.drive?.takenOver == false && answer["url"]?.string == "https://example.com/")

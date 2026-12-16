@@ -213,7 +213,8 @@ extension BrowserTab {
             step == nil ? look.detail : " · " + (look.takes ?? ""), conditions.words,
             color: look.asks ? .labelColor : .secondaryLabelColor)
         let session = (drive?.driver ?? giving.grant?.session).flatMap { app.session($0) }
-        agentIcon.image = app.catalog.icon(session?.agent, size: Metrics.iconMenu, grey: held)
+        // Grey while the user holds the page; a question is the agent's, in its colour.
+        agentIcon.image = app.catalog.icon(session?.agent, size: Metrics.iconMenu, grey: held && drive?.asked == nil)
         agentButton.title = look.button
         agentButton.toolTip = look.tip
         giving.second.isHidden = look.second == nil
