@@ -1,6 +1,7 @@
 import Agents
 import Core
 import Foundation
+import GRDB
 import GitKit
 import Testing
 import os
@@ -240,6 +241,48 @@ import os
     #expect(s.kept.typing == "ab ")
     _ = keys("\u{1B}[13u")
     #expect(s.kept.typing.isEmpty)
+}
+
+/// A paste is followed across the pieces its keys come in, its start in one and its end in a later one with what was
+/// typed next, so neither mark gets into the line, nor into the name the first prompt gives the session.
+@Test(
+    arguments: [
+        (
+            ["\u{1B}[200~", "/Users/me/shot.png \u{1B}[201~We need to do something\r"],
+            "/Users/me/shot.png We need to do something"
+        ),
+        (["Y", "\u{1B}[200~", "посмотри записи Reprise\u{1B}[201~", "\r"], "Yпосмотри записи Reprise"),
+        (["fix \u{1B}[200~the login\u{1B}[201~ bug\r"], "fix the login bug"),
+        (["\u{1B}[200~two\rli", "nes\u{1B}[201~", "\r"], "two\nlines"),
+        (["\u{1B}[201~an end without its start\r"], "an end without its start")
+    ])
+func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat"),
+        manifest: AgentManifest(id: "custom", name: "Custom", command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    let sent = pieces.compactMap { s.noteTyping(Data($0.utf8)) }
+    #expect(sent == [prompt] && s.kept.typing.isEmpty && !s.kept.pasting)
+}
+
+/// Names made with a paste's end mark in them, before it was followed, lose the mark.
+@Test func namesWithAPastesMarkLoseIt() throws {
+    let path = tmp().appendingPathComponent("kelp.db").path
+    do {
+        let old = try DatabaseQueue(path: path)
+        try Store.migrator.migrate(old, upTo: "session.pages")
+        try old.write { db in
+            try Repo(id: "r", name: "p", path: "/p").insert(db)
+            try Worktree(id: "w", repoId: "r", branch: "b", path: "/p", note: "[201~We need to do").insert(db)
+            for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
+                try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
+            }
+        }
+    }
+    let store = try Store(path: path)
+    #expect(try store.session("a")?.title == "We need to do something…")
+    #expect(try store.session("b")?.title == "Fix the login bug")
+    #expect(try store.worktree("w")?.note == "We need to do")
 }
 
 /// Sessions that ended over a week ago go, records and logs, and logs nobody's record names; paused and newer ones stay.

@@ -341,6 +341,17 @@ extension Store {
         migrator.registerMigration("session.pages") { db in   // the artifact pages it has used (`Session.pages`)
             try db.alter(table: "session") { t in t.add(column: "pages", .text) }
         }
+        // A paste's end mark that got into a name made from the first prompt, before the typing followed a paste
+        // across its pieces (`LiveSession.State.notePaste`).
+        migrator.registerMigration("session.title.pasteMarks") { db in
+            for (table, column) in [("session", "title"), ("worktree", "note")] {
+                try db.execute(
+                    sql: """
+                        UPDATE \(table) SET \(column) = trim(replace(replace(\(column), '[200~', ''), '[201~', ''))
+                        WHERE \(column) LIKE '%[200~%' OR \(column) LIKE '%[201~%'
+                        """)
+            }
+        }
         return migrator
     }
 }
