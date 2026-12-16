@@ -73,7 +73,7 @@ final class TabStrip: NSView {
     var onPoint: ((String?) -> Void)?
     var focused = false { didSet { if focused != oldValue { buttons.forEach { $0.groupFocused = focused } } } }
     /// Whether this is a pane without focus among several. Its tabs then fade with its content, except those with news
-    /// (`TabButton.news`).
+    /// (`TabButton.news`), those lit and those at work.
     var dimmed = false {
         didSet {
             guard dimmed != oldValue else { return }

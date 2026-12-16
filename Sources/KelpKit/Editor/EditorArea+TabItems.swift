@@ -85,8 +85,8 @@ extension EditorArea {
     }
 
     /// Gives a tab an agent drives (a page, `TabProvider.driven`) the agent's logo as its icon, the agent's card under
-    /// the pointer, a glow in the agent's colour while it acts there, and a person after the title while it acts with
-    /// the user's login.
+    /// the pointer, the working light across its title while the agent acts there, as the agent's own tab has, and a
+    /// person after the title while it acts with the user's login.
     func drivenLook(
         _ item: TabStrip.Item, _ tab: TabRef,
         _ driven: @MainActor (String) -> [String: (session: String, glow: NSColor?, login: Bool)]
@@ -95,7 +95,7 @@ extension EditorArea {
         var item = item
         item.icon = app.catalog.icon(session.agent, size: 14) ?? item.icon
         item.card = .agent(session.id)
-        item.run = by.glow
+        if by.glow != nil { item.badge = TabBadge(status: .working) }
         item.trailing = by.login ? .symbol("person.crop.circle", String(localized: "With your login")) : nil
         return item
     }
