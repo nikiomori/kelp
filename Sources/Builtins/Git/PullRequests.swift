@@ -31,7 +31,7 @@ enum PullRequests {
 
     @MainActor static func badge(_ pr: GitHub.PullRequest) -> (NSAttributedString, String) {
         let number = pr.number, state = pr.isDraft ? "DRAFT" : pr.state
-        let color = NSColor.pullRequest(state: pr.state, draft: pr.isDraft)
+        let color = NSColor.secondaryLabelColor   // a pull request is grey in every state; its symbol tells which
         let failed = pr.checks.failed, pending = pr.checks.pending, passed = pr.checks.passed
         let label = NSAttributedString(
             string: "#\(number)",
@@ -68,7 +68,7 @@ enum PullRequests {
         let asked = prs.contains { $0.pr.reviewDecision == "CHANGES_REQUESTED" }
         let failing = prs.contains { $0.pr.checks.failed > 0 }
         let color: NSColor =
-            asked ? .textOrange : failing ? .textRed : .pullRequest(state: first.pr.state, draft: first.pr.isDraft)
+            asked ? .textOrange : failing ? .textRed : .secondaryLabelColor
         let title = NSAttributedString(
             string: String(localized: "\(prs.count) PR"),
             attributes: [.font: NSFont.uiDigits(TextSize.micro, weight: .medium), .foregroundColor: color])
@@ -102,13 +102,12 @@ enum PullRequests {
     }
 }
 
-/// "#123 Fix login · Open · checks passed": a PR in `NSColor.pullRequest`'s colours (open green, merged purple, draft
-/// and closed grey), with Issues & PRs' symbols (`GitHub.PullRequest.symbol`), so a closed PR's shape tells it from
-/// a draft.
+/// "#123 Fix login · Open · checks passed": a PR's state in grey, as everywhere, with Issues & PRs' symbols
+/// (`GitHub.PullRequest.symbol`), so its shape tells open, merged and closed apart; only a failure has a colour.
 struct PRLine: View {
     let pr: GitHub.PullRequest
     var body: some View {
-        let color = Color(nsColor: .pullRequest(state: pr.state, draft: pr.isDraft))
+        let color = Color.secondary
         let failed = pr.checks.failed, pending = pr.checks.pending
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: 6) {

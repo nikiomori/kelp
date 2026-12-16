@@ -62,6 +62,7 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
         empty.place(in: view, under: barSlot)
         loading.place(in: view, under: barSlot)
         reload()
+        if kind == .pr { followChats() }
     }
 
     func focus() { view.window?.makeFirstResponder(web) }
@@ -124,6 +125,18 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
         let again = ClosureButton(title: String(localized: "Try Again")) { [weak self] in self?.reload() }
         empty.showError(String(localized: "Couldn’t Read #\(number)"), text: error ?? "", buttons: [again, open])
         showBar()
+    }
+
+    /// The agents on the PR: the bar's first button follows what they do, as their rows in the sidebar do.
+    private func followChats() {
+        track(owner: self, now: false) { [weak self] () -> [String] in
+            guard let self else { return [] }
+            _ = app.sessions   // followed before the PR is read too
+            guard let pr = prView?.pr else { return [] }
+            return PRChats.look(PRChats.on(PRWork(app: app, repoId: repoId, pr: pr).worktree, app), app)
+        } changed: { [weak self] _ in
+            self?.showBar()
+        }
     }
 
     private func showBar() {

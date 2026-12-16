@@ -389,10 +389,11 @@ extension NSView {
 extension NSColor {
     /// The fills a control on `rest` shows under the pointer and held: a step past it, so a pill already grey darkens
     /// under the pointer instead of staying as it was, and one on the chosen grey (an option that's on) goes to
-    /// `fillPressed`.
+    /// `fillPressed`. A main button on the accent darkens it.
     static func pointerFills(past rest: NSColor?) -> (hover: NSColor, press: NSColor) {
         if rest == nil || rest === NSColor.fillRest { return (.fillHover, .fillSelected) }
         if rest === NSColor.fillSelected { return (.fillPressed, .fillPressed) }
+        if rest === NSColor.themeAccent { return (.accentHover, .accentPressed) }
         return (.fillSelected, .fillSelected)
     }
 }

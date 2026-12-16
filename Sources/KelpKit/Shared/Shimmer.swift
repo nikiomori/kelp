@@ -89,16 +89,26 @@ extension NSTextField {
     }
 }
 
-/// Words a working light runs over while `working` (an agent's step in a page's bar), refitted to the words each time
-/// they are laid out.
+/// Words a working light runs over while `working` (an agent's step in a page's bar, a chat on a pull request),
+/// refitted to the words each time they are laid out. Resting, they are in `ink`.
 @MainActor
 package final class LitLabel: NSTextField {
     package var working = false {
         didSet {
             guard working != oldValue else { return }
-            textColor = working ? lit(.labelColor) : .secondaryLabelColor
+            paint()
             shimmer(working)
         }
+    }
+    package var ink: NSColor = .secondaryLabelColor {
+        didSet { paint() }
+    }
+    private func paint() { textColor = working ? lit(.labelColor) : ink }
+    /// The light's ink is white on a dark ground and black on a light one: taken again in the window's look, since
+    /// a label is often made before it has one.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
     }
     override package func layout() {
         super.layout()

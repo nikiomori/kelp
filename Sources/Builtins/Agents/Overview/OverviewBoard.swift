@@ -239,13 +239,11 @@ struct OverviewCardView: View {
         .controlSize(.small)
     }
 
-    /// The number's colour, as everywhere a pull request shows: a draft is grey even while open.
-    static func prColor(_ pr: GitHub.PullRequest) -> NSColor { .pullRequest(state: pr.state, draft: pr.isDraft) }
-
     private func prMark(_ pr: GitHub.PullRequest) -> some View {
         HStack(spacing: 4) {
             Text("#\(pr.number)").font(.ui(TextSize.caption, weight: .semibold))
-                .foregroundStyle(Color(nsColor: Self.prColor(pr)))
+                // Grey in every state, as everywhere: only its checks' failure has a colour.
+                .foregroundStyle(.secondary)
             if pr.state == "OPEN", let check = CheckMark.State(pr.checks) { CheckIcon(check) }
         }
     }

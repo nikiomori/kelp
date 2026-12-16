@@ -94,6 +94,13 @@ extension NSColor {
     public static let fillSelected = grey(0.12)
     /// A step past the chosen grey: an option that's on (`fillSelected`) under the pointer and held.
     public static let fillPressed = grey(0.16)
+    /// The accent a bar's main button rests on (`TextButton.isMain`), a step darker under the pointer and held, as the
+    /// greys go a step past theirs.
+    public static let accentHover = NSColor(name: nil) { _ in darker(themeAccent, 0.12) }
+    public static let accentPressed = NSColor(name: nil) { _ in darker(themeAccent, 0.24) }
+    private static func darker(_ color: NSColor, _ fraction: CGFloat) -> NSColor {
+        color.usingColorSpace(.sRGB)?.blended(withFraction: fraction, of: .black) ?? color
+    }
     /// What lies outside a chosen stretch (a timeline's work area): dimmed, more on dark.
     public static let outside = dynamic(
         light: NSColor.black.withAlphaComponent(0.08), dark: NSColor.black.withAlphaComponent(0.35))

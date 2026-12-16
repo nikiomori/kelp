@@ -3,8 +3,8 @@ import Core
 import DesignKit
 import KelpKit
 
-/// The list's lines for pull requests and issues: a state glyph, the title on up to two lines, and under it the
-/// number, who, how long ago, and what stands out (a conflict, a draft, the checks).
+/// The list's lines for pull requests and issues: a state glyph, the title on up to two lines, and under it, on one
+/// line, the number, what stands out (a conflict, a draft, ready), who, how long ago, and the checks.
 @MainActor
 enum ForgeRows {
     /// The PRs in the order you act on them: the branch on screen, what waits for your review, yours, and the rest.
@@ -27,31 +27,43 @@ enum ForgeRows {
 
     static func heading(_ text: String) -> NSView { SectionHeading(text) }
 
-    /// `task` is the title of the task whose chat worked on the PR's branch, said after its state.
-    static func pr(_ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, task: String? = nil) -> ForgeRowCell {
-        var said = [word("#\(pr.number)"), word(pr.author)]
+    /// `task` is the title of the task whose chat worked on the PR's branch, said at the line's end while no `chat`
+    /// (`PRChats.view`) shows on a line of its own under it. `merge` opens the ways to merge under the button it's
+    /// given; a PR GitHub would merge now shows that button under the pointer.
+    static func pr(
+        _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, task: String? = nil, chat: NSView? = nil,
+        merge: ((NSView) -> Void)? = nil
+    ) -> ForgeRowCell {
+        // What stands out comes right after the number, so a narrow panel cuts who and when before it.
+        var said = [word("#\(pr.number)")]
+        if let state = state(pr) { said.append(state) }
+        said.append(word(pr.author))
         if let updated = pr.updatedAt.map(CIRunLook.ago), !updated.isEmpty { said.append(word(updated)) }
-        if pr.isDraft {
-            said.append(word(String(localized: "draft")))
-        } else if pr.mergeState == "DIRTY" {
-            said.append(word(String(localized: "conflict"), .textOrange))
-        } else if pr.reviewDecision == "CHANGES_REQUESTED" {
-            said.append(word(String(localized: "changes requested"), .textOrange))
-        } else if pr.reviewDecision == "APPROVED" {
-            said.append(word(String(localized: "approved")))
-        }
         // The checks in one mark (`CheckMark`): passed and running are quiet grey; only a failure has a colour.
         let check = CheckMark.State(pr.checks).map { ($0, $0 == .failed ? pr.checks.failed : nil) }
         var tail: NSAttributedString?
-        if let task {
+        if let task, chat == nil {
             let mark = NSMutableAttributedString(
                 attributedString: .signed("checklist", nil, size: TextSize.caption, color: .secondaryLabelColor))
             mark.append(word(" " + task))
             tail = mark
         }
+        // The glyph is grey in every state, its shape telling open, merged and closed apart: colour is for what waits
+        // for you, a conflict or a failure.
         return ForgeRowCell(
-            symbol: pr.symbol, tint: .pullRequest(state: pr.state, draft: pr.isDraft), title: pr.title,
-            meta: joined(said), check: check, tail: tail, branch: worktree, unseen: unseen)
+            symbol: pr.symbol, tint: .secondaryLabelColor, title: pr.title, meta: joined(said), check: check,
+            tail: tail, chat: chat, branch: worktree, unseen: unseen, merge: PRWork.ready(pr) ? merge : nil)
+    }
+
+    /// The one word for what stands out: orange for what waits for you, full ink for "ready", grey for the rest.
+    private static func state(_ pr: GitHub.PullRequest) -> NSAttributedString? {
+        if pr.isDraft { return word(String(localized: "draft")) }
+        if pr.mergeState == "DIRTY" { return word(String(localized: "conflict"), .textOrange) }
+        if pr.reviewDecision == "CHANGES_REQUESTED" {
+            return word(String(localized: "changes requested"), .textOrange)
+        }
+        if PRWork.ready(pr) { return word(String(localized: "ready (to merge)", defaultValue: "ready"), .labelColor) }
+        return pr.reviewDecision == "APPROVED" ? word(String(localized: "approved")) : nil
     }
 
     /// `task` is the issue's task line, when it is one: its row says so, or what an agent does with it.
@@ -65,7 +77,7 @@ enum ForgeRows {
             parts.append(task.work == .none ? String(localized: "in Tasks") : task.word(nil))
         }
         return ForgeRowCell(
-            symbol: "smallcircle.filled.circle", tint: issue.state == "CLOSED" ? .textPurple : .textGreen,
+            symbol: "smallcircle.filled.circle", tint: .secondaryLabelColor,
             title: issue.title, meta: joined(parts.map { word($0) }), branch: working, unseen: false)
     }
 
@@ -84,8 +96,9 @@ enum ForgeRows {
         return words
     }
 
-    /// The row's height: a two-line row's 40, and a line more when the title takes two at `width`.
-    static func height(title: String, width: CGFloat) -> CGFloat {
+    /// The row's height: a two-line row's 40, a line more when the title takes two at `width`, and a caption's line
+    /// more for a `chat` on a line of its own.
+    static func height(title: String, width: CGFloat, chat: Bool = false) -> CGFloat {
         sizer.stringValue = title
         let line = TextSize.of(16)
         let lines = min(
@@ -95,7 +108,9 @@ enum ForgeRows {
                 (sizer.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000))
                     .height ?? line) / line
             ).rounded())
-        return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line
+        let chatLine =
+            chat ? (NSLayoutManager().defaultLineHeight(for: .ui(TextSize.caption)) + Metrics.lineGap).rounded(.up) : 0
+        return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line + chatLine
     }
     private static let sizer: NSTextField = {
         let field = NSTextField(wrappingLabelWithString: "")
@@ -108,10 +123,20 @@ enum ForgeRows {
 
 /// One pull request or issue in the list.
 @MainActor
-final class ForgeRowCell: NSView {
+final class ForgeRowCell: NSView, Hoverable {
     /// A pull request's checks: their mark, and how many failed.
     typealias Check = (state: CheckMark.State, count: Int?)
     private let name: NSTextField
+    /// Merge…, at the end of the line under the title while the pointer is on a PR that can go in.
+    private(set) var mergeButton: NSButton?
+
+    /// Keeps the line's words clear of Merge… while it shows.
+    private var roomForMerge: NSLayoutConstraint?
+
+    func setHover(_ on: Bool) {
+        mergeButton?.isHidden = !on
+        roomForMerge?.isActive = on
+    }
 
     /// A wrapping label wraps at the width it was last told, so it is told again once the row has its own width.
     override func layout() {
@@ -121,10 +146,12 @@ final class ForgeRowCell: NSView {
         super.layout()
     }
 
-    /// `meta` is the line under the title; a pull request's `check` follows it, then its `tail` (the task it is of).
+    /// `meta` is the line under the title; a pull request's `check` follows it, then its `tail` (the task it is of),
+    /// then Merge… when there is a `merge`. A `chat` on the pull request has a line of its own under that.
     init(
         symbol: String, tint: NSColor, title: String, meta: NSAttributedString, check: Check? = nil,
-        tail: NSAttributedString? = nil, branch: Bool, unseen: Bool
+        tail: NSAttributedString? = nil, chat: NSView? = nil, branch: Bool, unseen: Bool,
+        merge: ((NSView) -> Void)? = nil
     ) {
         let icon = NSImageView(image: .symbol(symbol))
         icon.symbolConfiguration = .chrome(Metrics.iconLarge)
@@ -156,7 +183,7 @@ final class ForgeRowCell: NSView {
         }
         let under = NSStackView(views: line)
         under.spacing = Metrics.gapTight
-        let text = NSStackView(views: [name, under])
+        let text = NSStackView(views: [name, under] + (chat.map { [$0] } ?? []))
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = Metrics.lineGap
@@ -178,6 +205,27 @@ final class ForgeRowCell: NSView {
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
+        if let merge { addMerge(merge, beside: under) }
+    }
+
+    /// Merge… at the end of the line under the title, over the row rather than in the line: it is taller than the
+    /// line, which grew and lifted the title under the pointer. The line's words give way to it while it shows.
+    private func addMerge(_ merge: @escaping (NSView) -> Void, beside line: NSView) {
+        weak var button: NSButton?   // the menu opens under it
+        let made = ClosureButton(title: String(localized: "Merge…")) { if let button { merge(button) } }
+        made.bezelStyle = .push
+        made.controlSize = .mini
+        made.font = .ui(TextSize.caption)
+        made.isHidden = true
+        button = made
+        mergeButton = made
+        made.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(made)
+        NSLayoutConstraint.activate([
+            made.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.inset),
+            made.centerYAnchor.constraint(equalTo: line.centerYAnchor)
+        ])
+        roomForMerge = line.trailingAnchor.constraint(lessThanOrEqualTo: made.leadingAnchor, constant: -Metrics.gap)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -185,7 +233,9 @@ final class ForgeRowCell: NSView {
     private static func caption(_ text: NSAttributedString) -> NSTextField {
         let words = NSMutableAttributedString(attributedString: text)
         let all = NSRange(location: 0, length: words.length)
-        words.addAttributes([.font: NSFont.ui(TextSize.caption)], range: all)
+        // Styled text wraps in a label unless its paragraph says to cut: the words stay on one line.
+        words.addAttributes(
+            [.font: NSFont.ui(TextSize.caption), .paragraphStyle: NSParagraphStyle.truncatingTail], range: all)
         words.enumerateAttribute(.foregroundColor, in: all) { value, range, _ in
             if value == nil { words.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range) }
         }

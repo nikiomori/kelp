@@ -21,6 +21,12 @@ extension Session {
     /// The status the mark on the session's row shows. A paused agent's row is dimmed, but a finished result you
     /// haven't read keeps its bright mark. An agent Kelp's going down cut short isn't a result: it stays paused.
     package var shownStatus: AgentStatus { status == .paused && unread && interruptedAt == nil ? .done : markStatus }
+    /// The state that earns a chat a mark on its logo: asking, failed, or done and not looked at. Its name says the
+    /// rest, and the mark gives the state a shape for eyes that don't tell orange from red.
+    package var cornerStatus: AgentStatus? {
+        let st = shownStatus
+        return st == .waiting || st == .error || (st == .done && unread) ? st : nil
+    }
     /// Whether the agent's turn was cut short when Kelp went down (`interruptedAt`), and it waits to go on.
     package var interrupted: Bool { status == .paused && interruptedAt != nil }
     /// Whether the row says the agent was cut short: its mark and a bold name, until it is looked at or goes on.
