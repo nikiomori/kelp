@@ -40,7 +40,8 @@ func theLineUnderAPullRequestsTitleStaysOneLine(draft: Bool) throws {
 
 /// What stands out comes right after the number, so who and when are cut first, in its colour: orange for what waits
 /// for you, full ink for "ready", grey for the rest.
-@MainActor @Test(arguments: [
+@MainActor
+@Test(arguments: [
     (pull(draft: true), "#7 · draft · ada", "grey"),
     (pull(merge: "DIRTY"), "#7 · conflict · ada", "orange"),
     (pull(merge: "BLOCKED", review: "CHANGES_REQUESTED"), "#7 · changes requested · ada", "orange"),
@@ -66,7 +67,8 @@ func aPullRequestsGlyphIsGreyInEveryState(state: String, draft: Bool) throws {
 }
 
 /// "Ready" is what GitHub would merge now; the tab's Merge is held, with the reason, only while GitHub won't merge.
-@MainActor @Test(arguments: [
+@MainActor
+@Test(arguments: [
     (pull(merge: "CLEAN"), true, false), (pull(merge: "HAS_HOOKS"), true, false),
     (pull(merge: "UNSTABLE", checks: .init(failed: 1)), false, false), (pull(merge: "DIRTY"), false, true),
     (pull(merge: "BLOCKED", review: "REVIEW_REQUIRED"), false, true), (pull(draft: true, merge: "CLEAN"), false, true),
@@ -105,9 +107,10 @@ func anOpenPullRequestsMenuMerges(state: String, merges: Bool) {
     #expect(merge.map { $0.submenu?.items.count == 3 } ?? true)
 }
 
-/// The tab's bar: the next step, Merge (main when nothing comes first, dimmed with its reason while GitHub won't merge),
-/// Files and ⋯, every one on a plate of one height.
-@MainActor @Test(arguments: [
+/// The tab's bar: the next step, Merge (main when nothing comes first, dimmed with its reason while GitHub won't
+/// merge), Files and ⋯, every one on a plate of one height.
+@MainActor
+@Test(arguments: [
     (pull(merge: "UNSTABLE", checks: .init(failed: 1)), ["Fix with Agent", "Merge", "Files"], "Fix with Agent", true),
     (pull(merge: "CLEAN"), ["Merge", "Files"], "Merge", true),
     (pull(merge: "DIRTY"), ["Merge", "Files"], nil, false)
@@ -119,10 +122,12 @@ func aPullRequestsTabBarAlwaysHasMerge(pr: GitHub.PullRequest, words: [String], 
     let bar = tab.prBar()
     let buttons = views(bar).compactMap { $0 as? PointerButton }
     let worded = buttons.compactMap { $0 as? TextButton }
-    #expect(worded.map { $0.attributedTitle.string.trimmingCharacters(in: .whitespaces.union(.init(["\u{FFFC}"]))) }
-        == words)
-    #expect(worded.filter(\.isMain).map { $0.attributedTitle.string.components(separatedBy: " ")[0] }
-        == [main?.components(separatedBy: " ")[0]].compactMap { $0 })
+    #expect(
+        worded.map { $0.attributedTitle.string.trimmingCharacters(in: .whitespaces.union(.init(["\u{FFFC}"]))) }
+            == words)
+    #expect(
+        worded.filter(\.isMain).map { $0.attributedTitle.string.components(separatedBy: " ")[0] }
+            == [main?.components(separatedBy: " ")[0]].compactMap { $0 })
     let merge = try #require(worded.first { $0.attributedTitle.string.hasPrefix("Merge") })
     #expect(merge.isEnabled == merges && (merge.toolTip == nil) == merges)
     #expect(worded.allSatisfy { $0.image != nil })

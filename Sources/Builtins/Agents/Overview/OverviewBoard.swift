@@ -242,7 +242,8 @@ struct OverviewCardView: View {
     private func prMark(_ pr: GitHub.PullRequest) -> some View {
         HStack(spacing: 4) {
             Text("#\(pr.number)").font(.ui(TextSize.caption, weight: .semibold))
-                .foregroundStyle(.secondary)   // grey in every state, as everywhere: only its checks' failure has a colour
+                // Grey in every state, as everywhere: only its checks' failure has a colour.
+                .foregroundStyle(.secondary)
             if pr.state == "OPEN", let check = CheckMark.State(pr.checks) { CheckIcon(check) }
         }
     }

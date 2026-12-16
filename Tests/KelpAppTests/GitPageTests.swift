@@ -110,7 +110,7 @@ func theBarOffersWhatThereIsToMove(ahead: Int, behind: Int, publishes: Bool, say
     let bar = GitPageBar(name: "Kelp", branch: "main", ahead: ahead, behind: behind, publishes: publishes)
     #expect(bar.standing == says)
     let shown = bar.buttons { _ in }.map { button in
-        button.isEnabled ? (button is TextButton ? "" : "*") + button.title : "(\(button.title))"
+        button.isEnabled ? ((button as? TextButton)?.isMain == true ? "*" : "") + button.title : "(\(button.title))"
     }
     #expect(shown.joined(separator: "|") == buttons)
     var busy = bar

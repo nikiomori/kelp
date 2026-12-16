@@ -217,7 +217,8 @@ final class ForgeRowCell: NSView, Hoverable {
         let words = NSMutableAttributedString(attributedString: text)
         let all = NSRange(location: 0, length: words.length)
         // Styled text wraps in a label unless its paragraph says to cut: the words stay on one line.
-        words.addAttributes([.font: NSFont.ui(TextSize.caption), .paragraphStyle: NSParagraphStyle.truncatingTail], range: all)
+        words.addAttributes(
+            [.font: NSFont.ui(TextSize.caption), .paragraphStyle: NSParagraphStyle.truncatingTail], range: all)
         words.enumerateAttribute(.foregroundColor, in: all) { value, range, _ in
             if value == nil { words.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range) }
         }
