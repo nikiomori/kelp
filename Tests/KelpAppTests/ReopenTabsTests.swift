@@ -50,7 +50,7 @@ extension OneAtATime {
         #expect(rig.app.workbench.closedTabs.all.isEmpty)
     }
 
-    /// Closing a session's tab asks nothing, even while it works: it leaves the lists and runs on out of sight, and Undo
+    /// Closing a terminal's tab asks nothing, even while it works: it leaves the lists and runs on out of sight, and Undo
     /// within the minute brings back the same session in its place.
     @Test func aClosedSessionComesBackTheSameWithinTheMinute() async throws {
         let rig = try await AppRig(files: [:])

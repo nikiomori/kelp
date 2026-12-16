@@ -79,12 +79,19 @@ extension EditorArea {
     func closeTabs(_ gone: [TabRef]) { Task { await closeTogether(gone) } }
 
     /// Closes the tabs and returns what one Undo brings back, the last closed first: files and pages, and sessions held
-    /// for the minute (`AgentActions.hold`), each still running.
+    /// for the minute (`AgentActions.hold`), each still running. Agents in the middle of a turn are asked about once
+    /// for all, and Cancel closes nothing.
     @discardableResult
     func closeTogether(_ gone: [TabRef]) async -> [ClosedTab] {
         let before = app.workbench.closedTabs.all
-        let sessions =
-            gone.count < 2 ? [] : Set(gone.map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body))
+        let ids = gone.count < 2 ? [] : gone.map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
+        let working = ids.compactMap(app.session).filter(\.isMidTurn).map(app.catalog.displayName)
+        if let ask = Self.stopQuestion(tabs: gone.count, working: working) {
+            guard await confirm(ask.question, detail: ask.detail, action: ask.action, destructive: true) else {
+                return []
+            }
+        }
+        let sessions = Set(ids)
         app.workbench.closingTogether.formUnion(sessions)
         for tab in gone { await closeTabAsking(tab.id) }
         app.workbench.closingTogether.subtract(sessions)
@@ -98,6 +105,29 @@ extension EditorArea {
             Self.closedWords(back.reversed().map(\.title)),
             action: (String(localized: "Undo"), { [app] in app.workbench.undoClose(back) }))
         return back
+    }
+
+    /// The question before tabs close together while agents among them are in the middle of a turn, or nil when none
+    /// is: “Close 3 tabs? 2 agents are working.”
+    static func stopQuestion(tabs: Int, working: [String]) -> (question: String, detail: String, action: String)? {
+        guard let first = working.first else { return nil }
+        let question =
+            working.count == 1
+            ? String(localized: "Close \(tabs) tabs? 1 agent is working.")
+            : String(localized: "Close \(tabs) tabs? \(working.count) agents are working.")
+        let detail =
+            switch working.count {
+            case 1: String(localized: "“\(first)” is in the middle of a turn. Closing stops its turn.")
+            case 2:
+                String(
+                    localized: "“\(first)” and “\(working[1])” are in the middle of a turn. Closing stops their turns.")
+            default:
+                String(
+                    localized:
+                        "“\(first)”, “\(working[1])” and \(working.count - 2) more are in the middle of a turn. Closing stops their turns."
+                )
+            }
+        return (question, detail, String(localized: "Close \(tabs) Tabs"))
     }
 
     /// The banner of tabs closed together: “Closed 4 tabs: npm run dev, zsh and 2 more.”

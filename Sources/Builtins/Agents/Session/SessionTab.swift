@@ -54,8 +54,9 @@ final class SessionTab: TabContent {
     func focus() { pane.focus() }
     func sendSelectionToAgent() -> Bool { pane.sendSelectionToAgent() }
 
-    /// Closing the tab never asks: the session goes on out of sight for a minute and a banner offers Undo
-    /// (`AgentActions.hold`). A working agent's turn stops then, and a terminal's program runs on.
+    /// The session goes on out of sight for a minute and a banner offers Undo (`AgentActions.hold`). Only an agent in
+    /// the middle of a turn asks first, because its turn stops and Undo doesn't bring it back; a terminal's program
+    /// runs on.
     func close() async -> Bool { await Self.close(app, session: sessionId) }
 
     /// Adds the session's items to the tab's context menu.
@@ -73,6 +74,16 @@ final class SessionTab: TabContent {
     /// Closes a session's tab, also one that was never built, because EditorArea closes those without making them.
     /// An ended session's tab just closes.
     static func close(_ app: AppModel, session sid: String) async -> Bool {
+        // Tabs closing together asked once for all of them (`EditorArea.closeTogether`).
+        if let asking = app.session(sid), asking.isMidTurn, !app.workbench.closingTogether.contains(sid) {
+            let question = String(localized: "Stop “\(app.catalog.displayName(asking))” and close it?")
+            let detail = String(
+                localized:
+                    "It’s in the middle of a turn. Closing stops the turn. Undo brings back the chat, not the turn.")
+            guard
+                await confirm(question, detail: detail, action: String(localized: "Stop and Close"), destructive: true)
+            else { return false }
+        }
         guard let session = app.session(sid), session.status != .exited else {
             Task { await app.call(SessionKill(id: sid)) }   // a remote one's tmux session may still be there
             return true
@@ -86,7 +97,7 @@ final class SessionTab: TabContent {
         guard !app.workbench.closingTogether.contains(sid) else { return true }   // one banner says it for all
         let name = app.catalog.displayName(session)
         let text =
-            session.isAgent && session.status == .working
+            session.isMidTurn
             ? String(localized: "Closed “\(name)”. Its turn stopped.")
             : program != nil || session.customCommand != nil
                 ? String(localized: "Closed “\(name)”. It runs on for a minute.")
