@@ -262,7 +262,7 @@ struct UsageReportView: View {
         .font(.ui(TextSize.caption))
         .frame(minWidth: Self.keyNarrowest)
         .padding(Metrics.gapWide)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous))
+        .floatingCard()
     }
 
     /// The last 12 months, a bar for each, for all agents or only the chosen one, with the total over the 12 months.

@@ -404,7 +404,7 @@ extension OneAtATime {
         }
     }
 
-    /// Laid out narrow first (as the window opens), then at its width: the capsule's words are whole, inside its glass.
+    /// Laid out narrow first (as the window opens), then at its width: the capsule's words are whole, inside it.
     @Test func theCapsuleTakesItsWordsBackWhenTheSidebarWidens() throws {
         let asks = (1...6).map { i in
             var s = Session(

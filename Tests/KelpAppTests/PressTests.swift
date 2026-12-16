@@ -228,7 +228,7 @@ extension OneAtATime {
     return (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5
 }
 
-/// The Needs You capsule's focus ring is its rounded glass, not a square around it.
+/// The Needs You words' focus ring is rounded like their hover grey, not a square around them.
 @MainActor @Test func theNeedsYouCapsulesFocusRingIsRound() throws {
     let summary = AgentSummary(app: AppModel(builtins: []))
     let capsule = try #require(

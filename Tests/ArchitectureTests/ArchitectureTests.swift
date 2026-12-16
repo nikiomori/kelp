@@ -738,6 +738,16 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(named.count >= 5, "fewer now (\(named.count)): lower the ceiling")
 }
 
+/// What Kelp draws that floats is a card (`FloatingCard`, `KelpCard`): none of its own is glass or a see-through
+/// material, and none opens SwiftUI's `.popover`, which macOS draws in glass with an arrow (`kelpCard` instead). Glass
+/// is what macOS draws: menus, tooltips, sheets, alerts.
+@Test func whatFloatsIsACard() throws {
+    let found = try matches(
+        #"NSGlassEffectView|\.popover\(isPresented|\.(ultraThin|thin|regular|thick)Material|material = \.popover"#,
+        in: appDirs + ["Sources/DesignKit", "Sources/EditorKit"])
+    #expect(found == [])
+}
+
 /// The design's values come from DesignKit, not typed in where they're used: a size, a radius, a duration (`Metrics`,
 /// `Motion`), a text size (`TextSize`), a fill's opacity (`fillRest` / `fillHover` / `fillSelected` or `fillTint(_:)`).
 /// What still types one is counted, and each count is a ceiling that only goes down. What's left: a tile's fixed glyph,

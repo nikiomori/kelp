@@ -218,25 +218,8 @@ final class SwitcherCard: NSView {
             column.addArrangedSubview(keys)
             column.edgeInsets.bottom = Metrics.gapWide
         }
-        // The ground Quick Open has, as both are a panel to go somewhere from: glass where there is glass, and the
-        // popover material before.
-        if #available(macOS 26, *) {
-            pin(FloatingCard.ground(column, radius: Metrics.radiusXL))
-            return
-        }
-        let material = NSVisualEffectView()
-        material.material = .popover
-        material.state = .active
-        material.wantsLayer = true
-        material.layer?.cornerRadius = Metrics.radiusXL
-        material.layer?.cornerCurve = .continuous
-        // An edge, as menus have, so it holds against a window of the same grey.
-        material.layer?.borderWidth = Metrics.hairline
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            material.layer?.borderColor = NSColor.separatorColor.cgColor
-        }
-        material.pin(column)
-        pin(material)
+        // The card's ground, as Quick Open has, as both are a panel to go somewhere from. Its window casts the shadow.
+        pin(FloatingCard.ground(column, radius: Metrics.radiusXL))
     }
     required init?(coder: NSCoder) { fatalError() }
 }

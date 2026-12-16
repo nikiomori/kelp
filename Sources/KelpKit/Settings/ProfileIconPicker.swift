@@ -17,7 +17,7 @@ struct ProfileIconRow: View {
                     .foregroundStyle(Color(nsColor: profile.hue.color))
             }
             .accessibilityLabel(Text("Icon and Color"))
-            .popover(isPresented: $picking, arrowEdge: .bottom) { ProfileIconPicker(profile: $profile) }
+            .kelpCard(isPresented: $picking, below: true) { ProfileIconPicker(profile: $profile) }
         } label: {
             Text("Icon")
             Text("Shown in the sidebar and the title bar.")
@@ -26,7 +26,7 @@ struct ProfileIconRow: View {
 }
 
 /// The colour dots (Automatic first, then a project's colours, as its Color menu has them) over the icons in their
-/// groups (`Profile.icons`), and Initials to go back to letters. A pick applies at once; the popover stays open until a
+/// groups (`Profile.icons`), and Initials to go back to letters. A pick applies at once; the card stays open until a
 /// click away, so a colour and an icon are picked in one go.
 struct ProfileIconPicker: View {
     @Binding var profile: Profile

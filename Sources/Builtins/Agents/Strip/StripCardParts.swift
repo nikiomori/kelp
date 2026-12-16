@@ -29,8 +29,7 @@ private final class CardLink: PointerButton {
     convenience init(_ title: String, _ run: @escaping () -> Void) {
         self.init(title: title, action: run)
         font = .ui(TextSize.row)
-        // It stays quiet through its size and lack of fill, because a button's secondary tint fades to nothing on
-        // Liquid Glass.
+        // It stays quiet through its size and lack of fill, in the label's colour like the card's text.
         contentTintColor = .labelColor
         padding = Metrics.gap / 2
     }

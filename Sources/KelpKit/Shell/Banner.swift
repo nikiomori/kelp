@@ -4,8 +4,8 @@ import DesignKit
 
 /// A short message in the top right corner of the editor area, under its tabs and the tab's own bar: errors,
 /// confirmations and (when macOS notifications are off) what an agent did. It blocks nothing: it never covers the
-/// sidebar, the inspector, a tab's buttons or the line being typed at the bottom of a terminal. It is drawn on Liquid
-/// Glass (macOS 26, and the popover material before). Up to three show at once, the newest on top. A banner under the
+/// sidebar, the inspector, a tab's buttons or the line being typed at the bottom of a terminal. It is a card, on the
+/// card's ground (`FloatingCard`). Up to three show at once, the newest on top. A banner under the
 /// pointer stays (and shows its ✕) until the pointer leaves.
 @MainActor
 package enum Banner {
@@ -242,7 +242,7 @@ private final class BannerCard: NSView {
         width.priority = .init(NSLayoutConstraint.Priority.required.rawValue - 1)
         NSLayoutConstraint.activate([width, padded.widthAnchor.constraint(lessThanOrEqualToConstant: Self.width)])
         buttons?.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true   // puts the button at the right edge
-        pin(FloatingCard.ground(padded, radius: Metrics.radiusLG))
+        pin(FloatingCard(padded, radius: Metrics.radiusLG))
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
