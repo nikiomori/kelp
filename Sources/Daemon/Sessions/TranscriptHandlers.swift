@@ -25,10 +25,11 @@ extension SessionContextParts: Handled {
     func handle(_ sessions: Sessions) throws -> Parts? {
         guard let ls = sessions.existing(id), let transcript = sessions.agentUsage.conversations.transcript(of: ls),
             let context = ClaudeContext.usage(transcript: transcript),
-            var parts = ClaudeContext.parts(
-                try Data(contentsOf: transcript, options: .mappedIfSafe), used: context.used)
+            case let data = try Data(contentsOf: transcript, options: .mappedIfSafe),
+            var parts = ClaudeContext.parts(data, used: context.used)
         else { return nil }
         parts.setup = sessions.setup.claudeSetup(ls.snapshot).map { ClaudeContext.fit($0, to: parts.base) }
+        parts.rewrites = ClaudeContext.rewrites(data)
         return parts
     }
 }

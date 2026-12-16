@@ -61,6 +61,39 @@ public enum ClaudeContext {
         return compacted.map { ($0.post, $0.pre, "", nil) }
     }
 
+    /// The least a reply writes to the cache to count as writing the whole context again: a short conversation's
+    /// rewrite costs little.
+    static let rewriteFloor = 20_000
+
+    /// Returns the replies on `now`'s day that came after a break longer than the cache kept the conversation and
+    /// wrote at least half their prompt to the cache again, with the tokens they wrote. Each reply counts once, though
+    /// its lines repeat its usage; subagents' replies have caches of their own and aren't counted.
+    /// Limit: Claude Code's transcripts only; other agents don't say what they wrote to a cache.
+    public static func rewrites(_ data: Data, now: Date = Date(), calendar: Calendar = .current)
+        -> SessionContextParts.Rewrites?
+    {
+        var seen = Set<String>(), last: Date?, keeps: TimeInterval = 300, times: [Double] = [], tokens = 0
+        for line in JSONL.lines(data) where line.range(of: Data("\"usage\"".utf8)) != nil {
+            guard let entry = JSONL.object(line), entry["type"] as? String == "assistant",
+                entry["isSidechain"] as? Bool != true, let message = entry["message"] as? [String: Any],
+                let usage = message["usage"] as? [String: Any], let at = JSONL.date(entry["timestamp"])
+            else { continue }
+            if let id = message["id"] as? String, !seen.insert(id).inserted { continue }
+            let wrote = JSONL.int(usage, "cache_creation_input_tokens")
+            let prompt = wrote + JSONL.int(usage, "input_tokens") + JSONL.int(usage, "cache_read_input_tokens")
+            guard prompt > 0 else { continue }   // API errors and other synthetic replies carry no usage
+            if let last, at.timeIntervalSince(last) > keeps, wrote >= rewriteFloor, wrote * 2 >= prompt,
+                calendar.isDate(at, inSameDayAs: now)
+            {
+                times.append(at.timeIntervalSince1970)
+                tokens += wrote
+            }
+            if let until = cacheUntil(entry, usage) { keeps = until.timeIntervalSince(at) }
+            last = at
+        }
+        return times.isEmpty ? nil : .init(times: times, tokens: tokens)
+    }
+
     public static func parts(_ data: Data, used: Int) -> Parts? {
         let lines = JSONL.lines(data)
         guard used > 0, let first = base(lines) else { return nil }
