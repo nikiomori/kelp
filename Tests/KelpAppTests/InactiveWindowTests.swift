@@ -103,3 +103,20 @@ func aTabQuietsBehindButItsCallStays(
     window.front(true)
     #expect(words.textColor == title && tab.layer?.backgroundColor == nil)
 }
+
+/// A working agent's tab behind another window: its title keeps the ink its light crosses, as its sidebar row does,
+/// since the light's rest already leaves under half of it.
+@MainActor
+@Test func aWorkingTabsTitleKeepsItsInkBehind() throws {
+    let window = SaidWindow()
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.front(true)
+    let tab = TabButton()
+    tab.set(
+        TabStrip.Item(id: "a", title: "One", toolTip: nil, badge: TabBadge(status: .working)),
+        selected: false, groupFocused: true)
+    window.contentView?.addSubview(tab)
+    let inFront = try #require(tab.title.textColor)
+    window.front(false)
+    #expect(tab.title.textColor == inFront)
+}

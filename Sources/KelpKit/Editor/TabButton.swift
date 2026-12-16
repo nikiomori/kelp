@@ -253,7 +253,7 @@ final class TabButton: NSControl, NSDraggingSource {
         face.isHidden = hover || edited
         let call = callText, status = item?.badge?.status
         // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
-        // colours (the call, the mark) stay.
+        // colours (the call, the mark, a working title, whose light's rest is under half its ink already) stay.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
         let working = status == .working && call == nil
@@ -261,7 +261,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // you are.
         let dim = Self.dimTitle(
             paused: status == .paused, working: working, selected: selected, outOfLight: outOfLight, hover: hover)
-        let ink = call ?? quiet(dim ? shade(.dim) : .labelColor)
+        let ink = call ?? (working ? .labelColor : quiet(dim ? shade(.dim) : .labelColor))
         let color = working ? title.lit(ink) : ink   // a step brighter, for the light that crosses it
         title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
