@@ -1,54 +1,39 @@
 import AppKit
+import SwiftUI
 
-/// Something small that floats over a tab's content (a find bar, the Markdown selection bar, the banner): the popover
-/// material on a continuous rounded rect, with a small shadow. What floats is rounded by its size: `radius` is 8 for
-/// a strip of controls and 10 for a card, and a panel of its own (Quick Open, the switcher) has 12.
+/// Something that floats over a tab's content or a list (a find bar, the Markdown selection bar, the banner, a
+/// capsule): the ground every card Kelp opens has (`KelpCard`), with the theme's card colour, a hairline and a small
+/// shadow, so nothing under it shows through. What floats is rounded by its size: `radius` is 8 for a strip of controls
+/// and 10 for a card, and a panel of its own (Quick Open, the switcher) has 12. Glass is only what macOS draws: menus,
+/// tooltips, sheets, alerts.
 @MainActor
 public final class FloatingCard: NSView {
-    private let material = NSVisualEffectView()
-
     public init(_ content: NSView, radius: CGFloat = Metrics.radiusLG) {
         super.init(frame: .zero)
-        material.material = .popover
-        material.blendingMode = .withinWindow
-        material.state = .active
-        material.wantsLayer = true
-        material.layer?.cornerRadius = radius
-        material.layer?.cornerCurve = .continuous
-        material.layer?.masksToBounds = true
         shadow = .floating
-        pin(material)
-        material.pin(content)
+        let ground = CardGround(radius: radius)
+        pin(ground)
+        ground.pin(content)
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Liquid Glass where there is glass (macOS 26), and this card before, with the same radius.
+    /// The card's ground without a shadow, for a window of its own, which casts the window's (Quick Open, the agent
+    /// strip, a new task).
     public static func ground(_ content: NSView, radius: CGFloat) -> NSView {
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = radius
-            glass.contentView = content
-            return glass
-        }
-        return FloatingCard(content, radius: radius)
+        let ground = CardGround(radius: radius)
+        ground.pin(content)
+        return ground
     }
+}
 
-    /// The glass of a capsule that floats over a list (the sidebar's Needs You, `EdgeLocator`): Liquid Glass where
-    /// there is glass (macOS 26), and the popover material before. Glass is only for what floats.
-    public static func capsuleGlass(radius: CGFloat) -> NSView {
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = radius
-            return glass
-        }
-        let effect = NSVisualEffectView()
-        effect.material = .popover
-        effect.blendingMode = .withinWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = radius
-        effect.layer?.masksToBounds = true
-        return effect
+extension View {
+    /// A `FloatingCard` round a SwiftUI view (a chart's tip): the card's ground, a hairline and the small shadow.
+    public func floatingCard(radius: CGFloat = Metrics.radiusLG) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Color(nsColor: .cardGround), in: shape)
+            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.hairline))
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.2), radius: 3, y: 2)   // NSShadow.floating: SwiftUI's radius is half a blur
     }
 }
 

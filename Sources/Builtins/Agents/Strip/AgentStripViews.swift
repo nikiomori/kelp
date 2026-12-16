@@ -204,7 +204,7 @@ final class StripButton: PointerControl {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Cuts a bite out of the tile's corner for the state mark, so the mark reads on the strip's glass in any theme
+    /// Cuts a bite out of the tile's corner for the state mark, so the mark reads on the strip's ground in any theme
     /// without a disc of its own. With CI, a second bite out of the corner above holds the CI mark.
     private func notch(ci: Bool) {
         icon.wantsLayer = true

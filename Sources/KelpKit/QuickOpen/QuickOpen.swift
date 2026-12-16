@@ -186,23 +186,12 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         NotificationCenter.default.addObserver(
             self, selector: #selector(panelResignedKey), name: NSWindow.didResignKeyNotification, object: panel)
         panel.isReleasedWhenClosed = false
-        // The background is Spotlight's: Liquid Glass on macOS 26, and the popover material before. The panel's views
-        // go in `effect`.
+        // The card's ground, as the switcher and every card have, round its own corners; the window casts the shadow.
+        // The panel's views go in `effect`.
         let effect = NSView()
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = Metrics.radiusXL
-            glass.contentView = effect
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.contentView = glass
-        } else {
-            let material = NSVisualEffectView()
-            material.material = .popover
-            material.state = .active
-            material.pin(effect)
-            panel.contentView = material
-        }
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.contentView = FloatingCard.ground(effect, radius: Metrics.radiusXL)
         field.font = .ui(TextSize.heading)
         field.focusRingType = .none
         field.delegate = self

@@ -3,21 +3,16 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// The title bar over the list, after the traffic lights. The count of agents that need you is a glass capsule, and a
-/// click on it goes to the next one, as ⇧⌘U does. Beside it, each other count is a button of its own
-/// (`SummarySegment`): working, at a limit, quiet, done. A click on a count goes to the next chat it counts. Resting
-/// the pointer on a count shows its chats (`SummaryCard`) and lights their rows in the list. A chat that just finished
-/// or hit its limit is named in its count for a few seconds. With nothing to count, it shows nothing.
+/// The title bar over the list, after the traffic lights. The count of agents that need you is in orange, the ink of
+/// "your move" in the rows and tabs, with no plate under it, and a click on it goes to the next one, as ⇧⌘U does.
+/// Beside it, each other count is a button of its own (`SummarySegment`): working, at a limit, quiet, done. A click on
+/// a count goes to the next chat it counts. Resting the pointer on a count shows its chats (`SummaryCard`) and lights
+/// their rows in the list. A chat that just finished or hit its limit is named in its count for a few seconds. With
+/// nothing to count, it shows nothing.
 @MainActor
 final class AgentSummary: NSView {
     private let capsule = Pressable()
     private static let height: CGFloat = 24, lead: CGFloat = 10, trail: CGFloat = 12   // the pill: height, sides
-    /// Liquid Glass where the system has it (macOS 26), floating over the list, as the capsule that finds the row
-    /// you're on does (`EdgeLocator`).
-    private let glass = FloatingCard.capsuleGlass(radius: Metrics.radiusXL)
-    /// The grey the pointer brings. It sits over the glass and under the words, because a fill behind the glass
-    /// wouldn't show.
-    private let sheen = NSView()
     private let mark = StatusMark(.row)
     private let title = NSTextField(labelWithString: "")
     private let segments = SummaryKind.allCases.map { SummarySegment($0) }
@@ -58,16 +53,12 @@ final class AgentSummary: NSView {
         title.setContentCompressionResistancePriority(.required, for: .horizontal)
         let content = NSStackView(views: [mark, title])
         content.spacing = Metrics.gap
-        sheen.wantsLayer = true
-        sheen.layer?.cornerCurve = .continuous
-        for plate in [sheen, capsule] { plate.layer?.cornerRadius = Metrics.radiusXL }   // the focus ring follows it
-        capsule.pin(glass)
-        capsule.pin(sheen)
+        title.textColor = SidebarInk.asks
+        capsule.wantsLayer = true
+        capsule.layer?.cornerCurve = .continuous
+        capsule.layer?.cornerRadius = Metrics.radiusXL   // the hover grey and the focus ring follow it
         content.translatesAutoresizingMaskIntoConstraints = false
         capsule.addSubview(content)
-        capsule.look = { [weak self] hovering, pressed in
-            self?.sheen.fadeBackground(to: pressed ? .fillSelected : hovering ? .fillHover : nil, held: pressed)
-        }
         capsule.contextMenu = { [weak self] in self.map { Self.viewMenu($0.app) } }
         capsule.press = { [weak self] in self?.app.workbench.showNextNeedingAttention() }
         capsule.setAccessibilityElement(true)
@@ -199,8 +190,7 @@ final class AgentSummary: NSView {
         let questions = Set(inbox.queue.map(\.id)), new = shown.map(\.id).filter { !(seen ?? questions).contains($0) }
         seen = (seen ?? questions).union(shown.map(\.id)).union(inbox.viewing).intersection(questions)
 
-        // The agent on screen still counts while it asks. When it is the only one asking, the capsule loses its glass
-        // but keeps its number.
+        // The agent on screen still counts while it asks.
         let counted = inbox.counted, wasShown = !capsule.isHidden
         asking = !counted.isEmpty
         let places = asking && !wasShown ? rowPlaces() : []   // the capsule comes: what's in the row moves over
@@ -209,7 +199,6 @@ final class AgentSummary: NSView {
         } else if !asking, wasShown {
             dismissCapsule()
         }
-        glass.isHidden = shown.isEmpty
         capsule.refreshPointer()   // after asking ends, no hover grey is left over
         mark.status = AgentStatus.mostUrgent(counted.map(\.shownStatus))
         mark.unread = true
@@ -385,14 +374,12 @@ extension Inbox {
     }
 }
 
-/// The capsule that a click or VoiceOver presses. Under the pointer its glass greys a step (`look`), and one more step
-/// while pressed, and a click makes it spring (`PointerControl`).
+/// The words that a click or VoiceOver presses. Under the pointer they get the grey the counts get, one more step while
+/// pressed, and a click makes them spring (`PointerControl`).
 @MainActor
 private final class Pressable: PointerControl {
     var press: () -> Void = {}
-    var look: (_ hovering: Bool, _ pressed: Bool) -> Void = { _, _ in }
     var contextMenu: (() -> NSMenu?)?
     override func clicked() { press() }
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }
-    override func showPointer(hovering: Bool, pressed: Bool) { look(hovering, pressed) }
 }

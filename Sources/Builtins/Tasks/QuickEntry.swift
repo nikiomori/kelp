@@ -58,12 +58,11 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
         panel.onEscape = { [weak self] in self?.panel?.floatAway() }   // what was typed stays for next time
-        let ground = NSVisualEffectView()
-        ground.material = .popover
-        ground.state = .active
-        ground.wantsLayer = true
-        ground.layer?.cornerRadius = Metrics.radiusXL
-        panel.contentView = ground
+        // The card's ground, as Quick Open has; the window casts the shadow.
+        let ground = NSView()
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.contentView = FloatingCard.ground(ground, radius: Metrics.radiusXL)
 
         let box = NSImageView(image: .symbol("square"))
         box.contentTintColor = .secondaryLabelColor

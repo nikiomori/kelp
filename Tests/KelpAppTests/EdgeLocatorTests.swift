@@ -32,7 +32,7 @@ private let chat = Session(
 }
 
 extension OneAtATime {
-    /// While the row you're on shows, nothing does, and the capsule's glass isn't made. Scrolled wholly out, a capsule
+    /// While the row you're on shows, nothing does, and the capsule's ground isn't made. Scrolled wholly out, a capsule
     /// comes a moment later at the edge it went past, 8 pt in and centred, with an arrow toward it; it goes as soon as
     /// any of the row shows again.
     @Test(arguments: [(picked: "first", scrolled: 1.0, edge: EdgeLocator.Edge.top), ("last", 0, .bottom)])
@@ -43,15 +43,15 @@ extension OneAtATime {
             scroll(vc.scroll.contentView, to: 1 - scrolled)
             locator.wait.flush()
             #expect(locator.isHidden && locator.edge == nil, "the row shows")
-            #expect(locator.glass == nil, "no glass made for a capsule that hasn't shown")
+            #expect(locator.ground == nil, "no ground made for a capsule that hasn't shown")
             scroll(vc.scroll.contentView, to: scrolled)
             #expect(locator.isHidden, "not before the delay")
             locator.wait.flush()
             #expect(!locator.isHidden && locator.edge == edge)
-            // Its glass came with it, at the back, under the sheen and the icons, and fills it.
+            // Its card ground came with it, at the back, under the sheen and the icons, and fills it.
             locator.layoutSubtreeIfNeeded()
-            #expect(locator.glass != nil && locator.subviews.first === locator.glass)
-            #expect(locator.glass?.frame == locator.bounds)
+            #expect(locator.ground is FloatingCard && locator.subviews.first === locator.ground)
+            #expect(locator.ground?.frame == locator.bounds)
             #expect(locator.arrowName == (edge == .top ? "arrow.up" : "arrow.down"))
             let list = vc.scroll.frame, at = locator.frame
             #expect(abs(at.midX - list.midX) < 1 && at.height == EdgeLocator.height)

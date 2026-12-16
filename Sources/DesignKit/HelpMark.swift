@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The ⓘ beside a row's title. It shows the row's whole help on hover, or in a popover on a click, so the row stays one
-/// line: a paragraph under a control is what this stands in for, in Settings' rows and in a built-in's own screen.
+/// The ⓘ beside a row's title. It shows the row's whole help on hover, or in a card under it on a click, so the row
+/// stays one line: a paragraph under a control is what this stands in for, in Settings' rows and in a built-in's own
+/// screen.
 public struct HelpMark: View {
     private let text: String
     @State private var shown = false
@@ -18,7 +19,7 @@ public struct HelpMark: View {
         // Named as the system's ⓘ is, with the help as its hint: as its name, the whole paragraph was read first.
         .accessibilityLabel(String(localized: "More Info"))
         .accessibilityHint(text)
-        .popover(isPresented: $shown, arrowEdge: .bottom) {
+        .kelpCard(isPresented: $shown, below: true) {
             Text(text).font(.ui(TextSize.row)).fixedSize(horizontal: false, vertical: true)
                 .frame(width: Metrics.popoverWidth, alignment: .leading).padding(Metrics.inset)
         }

@@ -1,9 +1,9 @@
 import AppKit
 
-/// Where you are, when it scrolled out of a list: a small glass capsule at the edge the current item went past, with
-/// the item's icon and an arrow toward it, as Arc's sidebar does. A click brings the item back (`onClick`). It comes a
-/// moment after the item left (`delay`), so scrolling past brings nothing, and goes as soon as the item shows again.
-/// It is about where you are only; it never pulses.
+/// Where you are, when it scrolled out of a list: a small capsule on the card's ground at the edge the current item
+/// went past, with the item's icon and an arrow toward it, as Arc's sidebar does. A click brings the item back
+/// (`onClick`). It comes a moment after the item left (`delay`), so scrolling past brings nothing, and goes as soon as
+/// the item shows again. It is about where you are only; it never pulses.
 @MainActor
 public final class EdgeLocator: PointerControl {
     public enum Edge: Sendable { case top, bottom, left, right }
@@ -18,10 +18,9 @@ public final class EdgeLocator: PointerControl {
     public private(set) var arrowName = ""
     private var pending: Edge?
     let wait = Debounce()
-    /// The glass, made the first time the capsule shows: every list has a locator that mostly never shows, and a glass
-    /// view takes about a millisecond and a SwiftUI graph of its own to make.
-    private(set) var glass: NSView?
-    /// The grey the pointer brings, over the glass and under the icons, because a fill behind the glass wouldn't show.
+    /// The capsule's ground, made the first time it shows: every list has a locator that mostly never shows.
+    private(set) var ground: NSView?
+    /// The grey the pointer brings, over the ground and under the icons.
     private let sheen = NSView()
     private let icon = NSImageView()
     private let arrow = NSImageView()
@@ -113,8 +112,8 @@ public final class EdgeLocator: PointerControl {
     private func show(at edge: Edge) {
         // The wait can end after the list was taken down: the capsule is then no longer beside it to stand on.
         guard let parent = superview, area?.superview === parent else { return }
-        if glass == nil {
-            let made = FloatingCard.capsuleGlass(radius: Self.height / 2)
+        if ground == nil {
+            let made = FloatingCard(NSView(), radius: Self.height / 2)
             made.translatesAutoresizingMaskIntoConstraints = false
             addSubview(made, positioned: .below, relativeTo: sheen)   // under the sheen and the icons, as it was
             NSLayoutConstraint.activate([
@@ -122,7 +121,7 @@ public final class EdgeLocator: PointerControl {
                 made.leadingAnchor.constraint(equalTo: leadingAnchor),
                 made.trailingAnchor.constraint(equalTo: trailingAnchor)
             ])
-            glass = made
+            ground = made
         }
         places.values.forEach(NSLayoutConstraint.deactivate)
         NSLayoutConstraint.activate(places[edge] ?? [])

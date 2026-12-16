@@ -267,15 +267,17 @@ final class CardPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onCancel() }
 }
 
-/// What a card's content stands on: the window's ground, a hairline round it, the cards' corners.
+/// What a card's content stands on: the window's ground, a hairline round it, the cards' corners (`radius`, by the
+/// card's size). Everything Kelp draws that floats stands on it: a card of its own (`KelpCard`) and one in a view
+/// (`FloatingCard`).
 @MainActor
 final class CardGround: NSView {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(radius: CGFloat = Metrics.radiusLG) {
+        super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
-        layer?.cornerRadius = Metrics.radiusLG
+        layer?.cornerRadius = radius
         layer?.borderWidth = Metrics.hairline
         updateLayer()
     }

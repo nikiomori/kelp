@@ -36,13 +36,9 @@ final class Floater: NSView {
     /// What holds the panel, with the theme's colour (`tint`) under it.
     let box = NSView()
     let tint = NSView()
-    /// The material under `box`. It is the material of the window's surface or, in a theme that uses macOS's own
-    /// material, Liquid Glass (macOS 26), which blurs the code and terminals the panel slides over instead of the
-    /// desktop behind the window. A theme with a colour of its own keeps that colour. Reduce Transparency makes both
-    /// opaque.
+    /// The material under `box`: the window's surface, as the panel has docked, so it is one panel docked or not. A
+    /// theme with a colour of its own covers it with that colour (`tint`).
     private let material = NSVisualEffectView()
-    private var glass: NSView?
-    private var glassy: Bool?
     private var widthC: NSLayoutConstraint?
     private var leading = true
     private var shown = false
@@ -77,6 +73,7 @@ final class Floater: NSView {
             layered.layer?.masksToBounds = true
         }
         pin(material)
+        pin(box)
         tint.wantsLayer = true
         box.pin(tint)
         show(WindowLook())
@@ -85,25 +82,6 @@ final class Floater: NSView {
 
     func show(_ look: WindowLook) {
         tint.layer?.backgroundColor = look.surface?.cgColor
-        let on = look.surface == nil
-        guard on != glassy else { return }   // moving `box` needlessly would take the focus from the panel in it
-        glassy = on
-        box.removeFromSuperview()
-        if on, #available(macOS 26, *) {
-            let glassView = glass as? NSGlassEffectView ?? NSGlassEffectView()
-            if glass == nil {
-                glassView.cornerRadius = Self.radius
-                pin(glassView)
-                glass = glassView
-            }
-            glassView.contentView = box
-        } else {
-            if #available(macOS 26, *) { (glass as? NSGlassEffectView)?.contentView = nil }
-            pin(box)
-        }
-        material.isHidden = glass != nil && on
-        glass?.isHidden = !material.isHidden
-        needsDisplay = true
     }
 
     /// Attaches the floater to the window's leading or trailing edge, at full height. It is out of sight until it
@@ -176,7 +154,7 @@ final class Floater: NSView {
     override func updateLayer() {
         material.layer?.borderColor = NSColor.separatorColor.cgColor
         layer?.shadowColor = NSColor.shadowColor.cgColor
-        layer?.shadowOpacity = material.isHidden ? 0 : 0.3   // glass draws its own shadow
+        layer?.shadowOpacity = 0.3
         layer?.shadowRadius = 14
         layer?.shadowOffset = .zero
     }
