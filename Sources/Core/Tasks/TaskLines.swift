@@ -86,7 +86,8 @@ public enum TaskLines {
     /// writes it back, so two at once (the person's tick and an agent's `kelp task add`) would lose one.
     public static let lock = NSLock()
 
-    /// Every task line of `text`, in order.
+    /// Every task line of `text`, in order. A lettered choice (`- [ ] B. Only the docs`) is an answer to a question,
+    /// as on a review page (`Review`), not a task.
     public static func parse(_ text: String) -> [TaskLine] {
         var out: [TaskLine] = [], section: String?
         for (i, raw) in text.components(separatedBy: "\n").enumerated() {
@@ -94,7 +95,7 @@ public enum TaskLines {
                 if heading.output.1.count >= 2 { section = String(heading.output.2) }
                 continue
             }
-            guard var task = line(raw) else { continue }
+            guard raw.wholeMatch(of: Review.optionLine) == nil, var task = line(raw) else { continue }
             task.line = i + 1
             task.section = section
             out.append(task)
