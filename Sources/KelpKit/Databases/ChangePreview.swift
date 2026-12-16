@@ -3,8 +3,9 @@ import Core
 import DesignKit
 
 /// A preview of the first rows a database change touches, shown in the card that asks the user to allow the change.
-/// For an update it shows the key and the changed columns, each value as it was and as it becomes. A delete's rows
-/// are struck out in red and an insert's rows are green, by their first columns. When several statements are asked
+/// For an update it shows the key and the changed columns, each value as it was (grey, struck out) and as it becomes
+/// (green), as plain text on the card with no plates under it. A delete's rows are struck out in red and an insert's
+/// rows are green, by their first columns. When several statements are asked
 /// for as one, each statement gets a line with the number of rows it would change.
 @MainActor
 final class ChangePreview: NSView {
@@ -15,22 +16,11 @@ final class ChangePreview: NSView {
 
     init() {
         super.init(frame: .zero)
-        wantsLayer = true
         grid.rowSpacing = Metrics.lineGap
         grid.columnSpacing = Metrics.inset
-        pin(
-            grid,
-            inset: NSEdgeInsets(
-                top: Metrics.gap, left: Metrics.gapWide, bottom: Metrics.gap, right: Metrics.gapWide))
+        pin(grid)   // in line with the card's words
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    // AppKit calls updateLayer again when the appearance changes, so the fill follows light and dark mode.
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        layer?.cornerRadius = Metrics.radiusSM
-        layer?.backgroundColor = NSColor.fillRest.cgColor
-    }
 
     /// Shows the first rows of `result` when the result says what the change does to them. Returns how many rows it
     /// shows, or 0 when there is nothing to show.
@@ -101,7 +91,7 @@ final class ChangePreview: NSView {
         let value = row.indices.contains(column) ? row[column] : nil
         let label = NSTextField.label(value ?? "NULL", font: font)
         if let was, was.indices.contains(column), was[column] != value {
-            label.attributedStringValue = .change(from: was[column], to: value, font: font)
+            label.attributedStringValue = Self.change(from: was[column], to: value, font: font)
         } else if kind == .delete {
             label.attributedStringValue = NSAttributedString(
                 string: label.stringValue,
@@ -116,5 +106,23 @@ final class ChangePreview: NSView {
         }
         label.toolTip = value
         return label
+    }
+
+    /// "pending → refunded": the old value grey and struck out, the new one green.
+    static func change(from old: String?, to new: String?, font: NSFont) -> NSAttributedString {
+        func part(_ value: String?, _ attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+            NSAttributedString(
+                string: value?.replacingOccurrences(of: "\n", with: "⏎") ?? "NULL",
+                attributes: attributes.merging([.font: font]) { a, _ in a })
+        }
+        let text = NSMutableAttributedString(
+            attributedString: part(
+                old,
+                [.foregroundColor: NSColor.secondaryLabelColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue]))
+        text.append(part(" → ", [.foregroundColor: NSColor.tertiaryLabelColor]))
+        text.append(part(new, [.foregroundColor: NSColor.textGreen]))
+        text.addAttribute(
+            .paragraphStyle, value: NSParagraphStyle.truncatingTail, range: NSRange(location: 0, length: text.length))
+        return text
     }
 }

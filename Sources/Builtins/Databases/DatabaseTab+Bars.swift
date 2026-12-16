@@ -96,29 +96,4 @@ extension DatabaseTab {
         for button in [columnsButton, showSQL] { bar.stack.setVisibilityPriority(.detachOnlyIfNecessary, for: button) }
         return bar
     }
-
-    func buildAskBar() {
-        askText.font = .ui(TextSize.row, weight: .medium)
-        askText.textColor = .textOrange
-        askText.lineBreakMode = .byTruncatingTail
-        askText.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let show = NSButton(title: String(localized: "Show Rows"), target: self, action: #selector(showAsked))
-        let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denyAsked))
-        let allow = NSButton(title: String(localized: "Allow"), target: self, action: #selector(allowAsked))
-        for button in [show, deny, allowAll, allow] {
-            button.bezelStyle = .push
-            button.controlSize = .small
-        }
-        let mark = NSImageView(image: .symbol("exclamationmark.bubble"))
-        mark.symbolConfiguration = .chrome()
-        mark.contentTintColor = .textOrange
-        for v in [mark, askText, NSView(), show, deny, allowAll, allow] { askBar.addArrangedSubview(v) }
-        // In a narrow tab Allow All gives way, or Deny and Allow would go past the edge: the chat's card has it too.
-        askBar.setVisibilityPriority(.detachOnlyIfNecessary, for: allowAll)
-        askBar.spacing = Metrics.gapWide
-        askBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        askBar.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.contentBar)).isActive = true
-        askBar.fill = .fillTint(.systemOrange)   // read again on a light / dark change
-        askBar.isHidden = true
-    }
 }

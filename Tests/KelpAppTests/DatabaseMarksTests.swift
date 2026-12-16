@@ -76,9 +76,9 @@ private func place(_ database: String = "app_dev", running: Int = 0, ago: TimeIn
     #expect(AgentDatabaseCard.counts(some) == "1 read")
 }
 
-/// The question's card and the bar over a database's tab offer Allow All, but not for a change that always asks.
+/// The question's card, in the chat and over a database's tab, offers Allow All, but not for a change that always asks.
 @MainActor @Test func theAskCardOffersAllowAllUnlessItAlwaysAsks() {
-    let card = DatabaseAskCard(app: AppModel(), session: "s", worktree: "w")
+    let card = DatabaseAskCard(app: AppModel(), worktree: "w")
     for always in [nil, true] as [Bool?] {
         let run = DatabaseRun(
             id: "r", database: "shop", sql: "DROP TABLE orders", session: "s", at: now, state: .asks,
@@ -88,9 +88,9 @@ private func place(_ database: String = "app_dev", running: Int = 0, ago: TimeIn
     }
 }
 
-/// In a narrow tab the bar drops Allow All, so Allow stays inside the tab.
+/// The question over a narrow tab drops Allow All, so Allow stays inside the tab; the tab's card is the chat's card.
 @MainActor @Test(arguments: [(1100.0, true), (480, false)])
-func aNarrowAskBarKeepsAllow(width: Double, offersAll: Bool) throws {
+func aNarrowAskCardKeepsAllow(width: Double, offersAll: Bool) throws {
     let tab = DatabaseTab(uri: "db:w1/shop?run=r1", app: AppModel(builtins: []))
     let box = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 600))
     box.addSubview(tab.view)
@@ -103,11 +103,15 @@ func aNarrowAskBarKeepsAllow(width: Double, offersAll: Bool) throws {
         tab.view.topAnchor.constraint(equalTo: box.topAnchor),
         tab.view.bottomAnchor.constraint(equalTo: box.bottomAnchor)
     ])
-    tab.askText.stringValue = "Claude Code wants to change 3 rows in shop"
-    tab.askBar.isHidden = false
+    let run = DatabaseRun(
+        id: "r1", database: "shop", sql: "UPDATE orders SET status = 'refunded'", session: "s", at: now,
+        state: .asks, changed: 3)
+    tab.askCard.say(run, nil)
+    tab.askCard.isHidden = false
     box.layoutSubtreeIfNeeded()
-    #expect(tab.askBar.detachedViews.contains(tab.allowAll) != offersAll)
-    let allow = try #require(tab.askBar.arrangedSubviews.last)
+    #expect(tab.askCard.superview != nil && tab.askCard.isDescendant(of: tab.view))
+    #expect(tab.askCard.buttons.detachedViews.contains(tab.askCard.allowAll) != offersAll)
+    let allow = try #require(tab.askCard.buttons.arrangedSubviews.last)
     #expect(allow.convert(allow.bounds, to: box).maxX <= width)
 }
 

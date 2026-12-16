@@ -89,9 +89,12 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     /// "1–200 of 1,240 rows" in the foot, apart from the rest of the status so it stays whole as the foot fills.
     let rowCount = NSTextField(labelWithString: "")
     let changes = NSTextField(labelWithString: "")
-    let askBar = FillStack()
-    let askText = NSTextField(labelWithString: "")
-    lazy var allowAll = NSButton(title: Notifications.allowAll, target: self, action: #selector(allowAllAsked))
+    /// An agent's question about this database, the same card as in its chat, over the bottom of the rows.
+    lazy var askCard: DatabaseAskCard = {
+        let card = DatabaseAskCard(app: app, worktree: address.worktree)
+        card.onShow = { [weak self] run in Task { await self?.leave(to: .run(run.id)) } }
+        return card
+    }()
     var asking: DatabaseRun?
     /// The server's version once it has been asked, for the capsule.
     var version: String?
@@ -209,17 +212,14 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         let sqlBox = NSStackView(views: [sqlText])
         sqlBox.edgeInsets = NSEdgeInsets(top: 6, left: Metrics.inset, bottom: 6, right: Metrics.inset)
         let rows = buildEditor()   // the query's editor over the rows
-        buildAskBar()
-        let center = bars(askBar, top, failureBar, filters.view, sqlBox, rows, indexesBox, foot)
+        let center = bars(top, failureBar, filters.view, sqlBox, rows, indexesBox, foot)
         rows.setContentHuggingPriority(.defaultLow, for: .vertical)
         // A bar narrower than its controls cuts them at its end rather than widening the tab, so the details take
         // their width from the rows and never push the window past its size. Its labels shorten first.
         let clips = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue - 1)
-        for bar in [askBar, top.stack, filters.view, sqlBox, indexesBox, foot.stack] {
+        for bar in [top.stack, filters.view, sqlBox, indexesBox, foot.stack] {
             bar.setClippingResistancePriority(clips, for: .horizontal)
         }
-        // The question's words shorten first, then Allow All goes, before its bar widens the pane.
-        askBar.setClippingResistancePriority(.init(2), for: .horizontal)
         // The list and the details keep their width as the window changes, and the rows take the rest. The user can
         // drag the list's width, which is kept per Mac. The details stay closed until a row is picked.
         whole.isVertical = true
@@ -228,6 +228,14 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         whole.setHoldingPriority(.init(260), forSubviewAt: 0)
         whole.setHoldingPriority(.init(200), forSubviewAt: 1)
         whole.setHoldingPriority(.init(260), forSubviewAt: 2)
+        askCard.translatesAutoresizingMaskIntoConstraints = false
+        center.addSubview(askCard)   // over the bottom of the rows, inset as the chat's is over its terminal
+        let inset = Metrics.gapWide * 1.5
+        NSLayoutConstraint.activate([
+            askCard.leadingAnchor.constraint(equalTo: center.leadingAnchor, constant: inset),
+            askCard.trailingAnchor.constraint(equalTo: center.trailingAnchor, constant: -inset),
+            askCard.bottomAnchor.constraint(equalTo: center.bottomAnchor, constant: -inset)
+        ])
         // The split starts from its panes' frames. The list is 280 wide until the user drags it, and then its width
         // is kept per Mac.
         sidebar.view.setFrameSize(NSSize(width: 280, height: 400))

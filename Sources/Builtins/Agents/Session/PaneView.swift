@@ -97,9 +97,20 @@ final class PaneView: NSView {
 
     private func showAskCard(worktree: String) {
         guard askCard == nil else { return }
-        let card = DatabaseAskCard(app: app, session: sessionId, worktree: worktree)   // it shows and hides itself
+        let card = DatabaseAskCard(app: app, worktree: worktree)
         askCard = card
         overlay(card)
+        // While the agent's row asks for Allow or Deny, the card reads once the change the agent waits on, and shows
+        // it if the question is about a database.
+        track(owner: card) { [app, sessionId] in
+            app.session(sessionId).map { $0.asksPermission ? $0.summary : "" } ?? ""
+        } changed: { [weak card, app, sessionId] question in
+            guard !question.isEmpty else { return card?.show(nil) ?? () }
+            Task { [weak card] in
+                let runs = await app.quiet(DatabaseActivity(worktreeId: worktree))?.runs ?? []
+                card?.show(runs.asked(by: sessionId))
+            }
+        }
         // The card in the same place for the user's login on a site: it too shows and hides itself.
         overlay(LoginAskCard(app: app, session: sessionId))
     }
