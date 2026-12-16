@@ -1,5 +1,5 @@
-// The Plans section of the Usage tab. It shows each agent's limits now, with a bar for each, and when each limit runs
-// out at the pace it is filling.
+// The Plans section of the Usage tab: every limit now, on one chart through its window, with when each runs out at the
+// pace it is filling.
 import Core
 import DesignKit
 import KelpKit
@@ -29,22 +29,6 @@ enum PlanOutlook: Equatable {
             ?? .unknown
     }
 
-    /// Returns the line under the bar, which says when the limit runs out or resets.
-    func text(_ line: UsageView.Line, now: Date = Date()) -> String {
-        let resets = line.resets.map { String(localized: " · resets \($0)") } ?? ""
-        switch self {
-        case .usedUp(let back?):
-            let at = ResetTime.shown(back, now: now), left = LimitForecast.duration(back.timeIntervalSince(now))
-            return String(localized: "Used up · back \(at), in \(left)")
-        case .usedUp: return String(localized: "Used up")
-        case .fullBefore(let at):
-            return String(localized: "Full around \(ResetTime.shown(at, now: now)) at this pace") + resets
-        case .atReset(let percent):
-            return String(localized: "About \(Int(percent.rounded()))% at reset") + resets
-        case .unknown: return line.resets.map { String(localized: "Resets \($0)") } ?? ""
-        }
-    }
-
     var color: Color {
         switch self {
         case .usedUp: .textRed
@@ -63,45 +47,36 @@ enum PlanOutlook: Equatable {
     }
 }
 
-/// A card for each agent that reports plan limits, with the one that needs attention first. Under the cards, a line
-/// names the agents that report none. With two profiles or more the cards are grouped under the profile that uses each
-/// login (`byProfile`).
-struct PlanCards: View {
+/// The plans now: every limit on one chart through its window (`PlansChart`), and under it their key, a row each,
+/// the one most in need first (`PlanKey`). Under them, a line names the agents that report no limits, and one each
+/// profile that runs an agent on an account of its own, whose limits aren't read.
+struct PlansSection: View {
     let app: AppModel
     /// The agents used in the span that report no limits.
     let unplanned: [String]
     /// Each limit's readings over its window, by `UsageLimitHistory.key`.
     @State private var history: [String: [UsageLimitHistory.Point]] = [:]
+    @State private var pointed: Date?
+    @State private var lit: String?
 
     var body: some View {
         // Redraws every minute, because the forecasts and "read … ago" age even while nothing else changes.
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let cards = Self.cards(app, now: context.date), pace = app.settings[SettingKeys.usagePace]
-            if !cards.isEmpty {
-                VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            let now = context.date, limits = Self.series(app, history: history, now: now)
+            if !limits.isEmpty {
+                let colors = Self.colors(limits.map(\.id))
+                VStack(alignment: .leading, spacing: Metrics.inset) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                         Text("Plans").font(.ui(TextSize.body, weight: .semibold))
-                        (pace ? Text("now · the tick is where an even pace would be") : Text("now"))
+                        Text(Self.note(app, charted: limits.contains { $0.start != nil }, now: now))
                             .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                     }
-                    if let groups = Self.byProfile(cards, Profile.list(stored: app.settings[SettingKeys.kelpProfiles]))
-                    {
-                        ForEach(groups.indices, id: \.self) { index in
-                            let group = groups[index]
-                            HStack(spacing: Metrics.gap) {
-                                Image(nsImage: group.profile.avatar).resizable().frame(
-                                    width: Metrics.appIcon, height: Metrics.appIcon)
-                                Text(group.profile.title).font(.ui(TextSize.row, weight: .semibold))
-                            }
-                            .padding(.top, Metrics.gap)
-                            grid(group.cards, pace: pace, now: context.date)
-                        }
-                    } else {
-                        grid(cards, pace: pace, now: context.date)
+                    if limits.contains(where: { $0.start != nil }) {
+                        PlansChart(series: limits, colors: colors, now: now, pointed: $pointed, lit: lit)
                     }
-                    if !unplanned.isEmpty {
-                        Text("\(unplanned.joined(separator: ", ")) report no plan limits.")
-                            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    PlanKey(app: app, limits: limits, colors: colors, now: now, pointed: pointed, lit: $lit)
+                    ForEach(Self.footnotes(app, unplanned: unplanned), id: \.self) { line in
+                        Text(line).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -112,18 +87,6 @@ struct PlanCards: View {
         }
     }
 
-    private func grid(_ cards: [Card], pace: Bool, now: Date) -> some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12
-        ) {
-            ForEach(cards, id: \.row.id) { card in
-                PlanCard(app: app, row: card.row, outlooks: card.outlooks, pace: pace, now: now, history: history)
-            }
-        }
-    }
-
-    typealias Card = (row: UsageView.Row, outlooks: [PlanOutlook])
-
     /// What the limits read now, in one string that changes when any of them does.
     static func readings(_ app: AppModel) -> String {
         (app.latest(LimitsEvent.self)?.usage.fresh() ?? []).map {
@@ -132,131 +95,130 @@ struct PlanCards: View {
         .joined(separator: ",")
     }
 
-    /// The cards under each of `profiles` that uses their login, in Settings order, or nil with one profile, when the
-    /// cards stand together as before. The limits read are of each agent's own login, so a profile has the cards of
-    /// the agents it runs on their own login, and a login several profiles use is under each. A profile that runs
-    /// every agent on another account has none, and isn't listed.
+    /// "read 1 min ago", from the newest reading, and on a chart what its lines are.
+    private static func note(_ app: AppModel, charted: Bool, now: Date) -> String {
+        let read = UsageView.rows(app).filter { !$0.stale }.compactMap(\.readAt).max().map { at in
+            at.timeIntervalSince(now) > -60
+                ? String(localized: "read just now") : String(localized: "read \(shortAgo(at, now: now)) ago")
+        }
+        let key =
+            charted ? String(localized: "solid = readings, dotted = this pace, a line drops to 0 at its reset") : nil
+        return [read, key].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The lines under the key: the agents that report no limits, and the profiles that run an agent on an account of
+    /// their own.
+    private static func footnotes(_ app: AppModel, unplanned: [String]) -> [String] {
+        let profiles = Profile.list(stored: app.settings[SettingKeys.kelpProfiles])
+        return
+            (unplanned.isEmpty
+            ? [] : [String(localized: "\(unplanned.formatted(.list(type: .and))) report no plan limits.")])
+            + ownAccounts(profiles, name: app.catalog.name)
+    }
+
+    /// A line for each profile that runs an agent on an account of its own: the limits read are each agent's own
+    /// login's, so that account's aren't among them.
     /// Limit: an account profile's limits aren't read (the probes run each agent on its own login).
-    nonisolated static func byProfile(_ cards: [Card], _ profiles: [Profile]) -> [(profile: Profile, cards: [Card])]? {
-        guard profiles.count > 1 else { return nil }
-        return profiles.compactMap { profile -> (profile: Profile, cards: [Card])? in
-            let own = cards.filter { card in profile.accounts?[card.row.id] == nil }
-            return own.isEmpty ? nil : (profile: profile, cards: own)
+    nonisolated static func ownAccounts(_ profiles: [Profile], name: (String) -> String) -> [String] {
+        profiles.compactMap { profile in
+            guard let accounts = profile.accounts, !accounts.isEmpty else { return nil }
+            let agents = accounts.keys.sorted().map(name).formatted(.list(type: .and))
+            return String(localized: "\(profile.name) runs \(agents) on an account of its own: its limits aren’t read.")
         }
     }
 
-    /// Returns each agent's limits, the fullest first, with their outlooks. The cards are in order of need, with old
-    /// readings last.
-    static func cards(_ app: AppModel, now: Date) -> [Card] {
+    /// Every limit, the cards' order kept (the agent most in need first, then its fullest limit first), each as its
+    /// line on the chart.
+    static func series(_ app: AppModel, history: [String: [UsageLimitHistory.Point]], now: Date) -> [LimitSeries] {
         let forecast = LimitWatch.of(app).forecast
-        let cards = UsageView.rows(app).map { row -> Card in
+        let rows = UsageView.rows(app).map { row -> (row: UsageView.Row, outlooks: [PlanOutlook]) in
             var row = row
             row.lines.sort { $0.used > $1.used }
             return (
                 row, row.lines.map { PlanOutlook.of($0, agent: row.id, stale: row.stale, forecast: forecast, now: now) }
             )
         }
-        return ordered(cards)
+        return ordered(rows).flatMap { row, outlooks in
+            zip(row.lines, outlooks).map { line, outlook in
+                LimitSeries.of(
+                    row, line: line, outlook: outlook, history: history[UsageLimitHistory.key(row.id, line.kind)] ?? [],
+                    now: now)
+            }
+        }
     }
 
-    nonisolated static func ordered(_ cards: [Card]) -> [Card] {
-        cards.sorted { left, right in
-            let rank = { (card: Card) in
+    /// The agents in order of need: fresh readings first, then the most urgent outlook, then the fullest.
+    nonisolated static func ordered(
+        _ rows: [(row: UsageView.Row, outlooks: [PlanOutlook])]
+    ) -> [(row: UsageView.Row, outlooks: [PlanOutlook])] {
+        rows.sorted { left, right in
+            let rank = { (card: (row: UsageView.Row, outlooks: [PlanOutlook])) in
                 (card.row.stale ? 0 : 1, card.outlooks.map(\.urgency).max() ?? 0, card.row.main?.used ?? 0)
             }
             return rank(left) > rank(right)
         }
     }
+
+    /// The limits' colours, in their order. None is orange, yellow or red: on this page those say a plan runs out.
+    static let palette: [Color] = [.blue, .cyan, .purple, .brown, .indigo, .teal, .mint, .pink, .green]
+    static func colors(_ ids: [String]) -> [String: Color] {
+        Dictionary(ids.enumerated().map { ($1, palette[$0 % palette.count]) }, uniquingKeysWith: { a, _ in a })
+    }
 }
 
-private struct PlanCard: View {
+/// The key under the Plans chart, as the system's table: a row a limit, with its colour, what it reads now, what it
+/// reads at the moment the pointer is on in the chart (a column there only then), where its pace ends, and when it
+/// resets. The row under the pointer lights its line. An old reading's row is dimmed and says how old it is.
+private struct PlanKey: View {
     let app: AppModel
-    let row: UsageView.Row
-    let outlooks: [PlanOutlook]
-    let pace: Bool
+    let limits: [LimitSeries]
+    let colors: [String: Color]
     let now: Date
-    var history: [String: [UsageLimitHistory.Point]] = [:]
-
-    private var usedUp: Bool { outlooks.contains { $0.urgency == 2 } }
+    let pointed: Date?
+    @Binding var lit: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: Metrics.gapWide) {
-                if let icon = app.catalog.icon(row.id) {
-                    Image(nsImage: icon).frame(width: Metrics.iconSlot, height: Metrics.iconSlot)
-                }
-                Text(row.fullName).font(.ui(TextSize.body, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: Metrics.gap)
-                if let at = row.readAt {
-                    Text(
-                        at.timeIntervalSince(now) > -60
-                            ? String(localized: "read just now")
-                            : String(localized: "read \(shortAgo(at, now: now)) ago")
-                    )
-                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)   // the card is dimmed and "~" already
-                    .lineLimit(1)
-                }
-            }
-            ForEach(Array(zip(row.lines, outlooks).enumerated()), id: \.offset) { _, pair in
-                limit(pair.0, pair.1)
-            }
-            if row.id == Session.claudeAgent, let spent = Self.claudeSpent(app) {
-                Divider()
-                Text(spent).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .font(.ui(TextSize.row))
-        .padding(Metrics.inset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // A limit used up tints its card red, so the agent that can't go on stands out among them. The card is a fill
-        // with no stroke, so the state colours the fill itself.
-        .background(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous).fill(
-                Color(nsColor: usedUp ? .fillTint(.systemRed) : .fillRest))
-        )
-        .opacity(row.stale ? 0.55 : 1)
-        .accessibilityElement(children: .combine)
+        let cells = Dictionary(limits.map { ($0.id, cells($0)) }, uniquingKeysWith: { a, _ in a })
+        let stamp = limits.map { "\($0.id):\($0.line.used):\($0.outlook)" }.joined(separator: ",")
+        UsageGroupTable(
+            ids: limits.map(\.id), cells: cells,
+            stamp: "\(stamp) \(pointed.map { PlansChart.moment($0) } ?? "") \(Int(now.timeIntervalSince1970 / 60))",
+            nameTitle: String(localized: "Limit"), autosave: "UsagePlans",
+            order: .constant(.init(by: .cost, ascending: false)),
+            columns: [.name, .now, .pointed, .outlook, .resets],
+            titles: [.pointed: pointed.map { PlansChart.moment($0) } ?? ""],
+            hidden: pointed == nil ? [.pointed] : [], hovered: $lit, sorts: false)
     }
 
-    /// A limit's name and percent, then its line through the window (`LimitChart`) when its readings make one, or
-    /// else its bar and when it runs out.
-    private func limit(_ line: UsageView.Line, _ outlook: PlanOutlook) -> some View {
-        let plot = LimitPlot.of(
-            line, history: history[UsageLimitHistory.key(row.id, line.kind)] ?? [], outlook: outlook,
-            readAt: row.readAt, now: now)
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 0) {
-                Text(line.label)
-                Spacer()
-                Text(UsageView.percent(line.used)).monospacedDigit().foregroundStyle(
-                    line.used >= 0.9 ? Color.textRed : line.used >= 0.7 ? .textOrange : .primary)
-                if let plot, let points = LimitPlot.pace(line, now: now) {
-                    Text(" · " + LimitPlot.paceText(points)).monospacedDigit()
-                        .foregroundStyle(plot.fullBefore ? Color.textOrange : .secondary)
-                }
-            }
-            if let plot {
-                LimitChart(plot: plot, words: outlook.chartText(line, now: now))
-            } else {
-                UsageView.Bar(used: line.used, pace: pace ? line.pace(now: now) : nil, height: 4)
-                let text = outlook.text(line, now: now)
-                if !text.isEmpty {
-                    Text(text).font(.ui(TextSize.caption)).foregroundStyle(outlook.color)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private func cells(_ limit: LimitSeries) -> [AnyView] {
+        let row = UsageView.rows(app).first { $0.id == limit.agent }
+        let stale = row?.stale == true, dim = stale ? Metrics.unavailable : 1
+        let name = HStack(spacing: Metrics.gap) {
+            Circle().fill(colors[limit.id] ?? .secondary).frame(width: Metrics.legendDot, height: Metrics.legendDot)
+            Text(app.catalog.name(limit.agent)).lineLimit(1)
+            Text(limit.line.label).foregroundStyle(.secondary).lineLimit(1)
+            if stale, let at = row?.readAt {
+                Text("read \(shortAgo(at, now: now)) ago").foregroundStyle(.secondary).lineLimit(1)
             }
         }
+        let pointedWords = pointed.map { limit.words(at: $0) }
+        let resets = limit.line.resetAt.map {
+            $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        }
+        return [
+            cell(name, dim), cell(Text(UsageView.percent(limit.line.used)).monospacedDigit(), dim, trailing: true),
+            cell(
+                Text(pointedWords?.text ?? "").monospacedDigit().foregroundStyle(pointedWords?.color ?? .secondary),
+                dim,
+                trailing: true),
+            cell(Text(limit.outlook.pace(now: now)).foregroundStyle(limit.outlook.color).lineLimit(1), dim),
+            cell(Text(resets ?? limit.line.resets ?? "—").foregroundStyle(.secondary).lineLimit(1), dim)
+        ]
     }
 
-    /// What Claude Code's recent work cost at list prices, which ties the percentages to the work that used them.
-    static func claudeSpent(_ app: AppModel) -> String? {
-        guard let claude = app.latest(LimitsEvent.self)?.usage.claude.first else { return nil }
-        let week = UsageReportView.dollars(claude.week.cost), today = UsageReportView.dollars(claude.today.cost)
-        guard let block = claude.block else {
-            return String(localized: "Last 7 days \(week) · today \(today), at API prices")
-        }
-        let inBlock = UsageReportView.dollars(block.cost)
-        return String(localized: "Last 7 days \(week) · today \(today) · this 5-hour block \(inBlock), at API prices")
+    private func cell(_ view: some View, _ opacity: Double, trailing: Bool = false) -> AnyView {
+        AnyView(
+            view.font(.ui(TextSize.row)).opacity(opacity)
+                .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading))
     }
 }

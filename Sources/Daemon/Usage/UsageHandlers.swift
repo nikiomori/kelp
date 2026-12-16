@@ -54,6 +54,8 @@ extension UsageAgents: Handled {
         let compared = 2 * span <= 371
         var all = usage.agentRows(since: compared ? AgentUsage.since(days: 2 * span) : since)
         if let only = self.project { all = all.filter { project($0.row.cwd) == only } }
+        if let only = model { all = all.filter { $0.row.model == only } }
+        if let only = agent { all = all.filter { $0.agent == only } }
         let first = UsageIndex.day(since)
         let rows = all.filter { $0.row.day >= first }
         func group(_ key: (AgentUsage.AgentRow) -> String) -> [UsageAgents.Group] { AgentUsage.groups(rows, by: key) }
@@ -76,13 +78,20 @@ extension UsageAgents: Handled {
         }
         .sorted { ($0.cost, $0.tokens) > ($1.cost, $1.tokens) }
         let chats = usage.chats(span: rows, all: all, weeks: weeks ?? [:], project: project)
+        let listed = Set(chats.chats.map(\.id))
         return Result(
             days: days, agents: agents, models: group { $0.row.model }, projects: group { project($0.row.cwd) },
             since: since.timeIntervalSince1970,
             counted: UsageFormat.allCases.map(\.rawValue) + AgentDatabases.agents,
             ownPrice: UsageFormat.allCases.filter(\.ownPrice).map(\.rawValue) + AgentDatabases.ownPrice,
             previous: compared ? AgentUsage.groups(all.filter { $0.row.day < first }) { $0.agent } : nil,
-            chats: chats.chats, weekCosts: weeks == nil ? nil : chats.weekCosts)
+            chats: chats.chats, weekCosts: weeks == nil ? nil : chats.weekCosts,
+            parts: Parts(
+                models: AgentUsage.parts(rows) { $0.row.model },
+                projects: AgentUsage.parts(rows) { project($0.row.cwd) },
+                chats: AgentUsage.parts(rows.filter { listed.contains(AgentUsage.chatId($0.row.file)) }) {
+                    AgentUsage.chatId($0.row.file)
+                }))
     }
 }
 
@@ -124,6 +133,16 @@ extension AgentUsage {
         return UsageAgents.Costs(
             input: parts[0] * share, output: parts[1] * share, cacheWrite: parts[2] * share, cacheRead: parts[3] * share
         )
+    }
+
+    /// Sums `rows` by day and a key, in order of day and then key.
+    static func parts(_ rows: [AgentRow], by key: (AgentRow) -> String) -> [UsageAgents.Part] {
+        Dictionary(grouping: rows) { [$0.row.day, key($0)] }.map { pair, rs in
+            UsageAgents.Part(
+                day: pair[0], name: pair[1], cost: rs.reduce(0) { $0 + $1.row.tally.cost },
+                tokens: rs.reduce(0) { $0 + $1.row.tally.tokens.total })
+        }
+        .sorted { ($0.day, $0.name) < ($1.day, $1.name) }
     }
 
     /// Sums `rows` by a key, most expensive first (then most tokens: a model with no list price costs 0).

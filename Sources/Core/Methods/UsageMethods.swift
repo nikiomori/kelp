@@ -188,6 +188,25 @@ public struct UsageAgents: InternalMethod {
             self.weekCost = weekCost
         }
     }
+    /// What one model, project or chat (`name`; a chat by its `Chat.id`) used on one day ("yyyy-MM-dd").
+    public struct Part: Codable, Sendable, Hashable {
+        public var day: String, name: String, cost: Double, tokens: Int
+        public init(day: String, name: String, cost: Double, tokens: Int) {
+            self.day = day
+            self.name = name
+            self.cost = cost
+            self.tokens = tokens
+        }
+    }
+    /// The span's days split by model, by project and by the listed chats, as `days` splits them by agent.
+    public struct Parts: Codable, Sendable, Equatable {
+        public var models: [Part], projects: [Part], chats: [Part]
+        public init(models: [Part], projects: [Part], chats: [Part]) {
+            self.models = models
+            self.projects = projects
+            self.chats = chats
+        }
+    }
     public struct Result: Codable, Sendable, Equatable {
         /// `days` is by day ("yyyy-MM-dd") and agent id. Agents and groups are sorted most expensive first. `since`
         /// is the start of the first day.
@@ -203,10 +222,12 @@ public struct UsageAgents: InternalMethod {
         /// The span's conversations, most expensive first (the first 100), and what each agent asked about in `weeks`
         /// used in all since its week began (`name` is the agent id). Nil from a kelpd older than these fields.
         public var chats: [Chat]?, weekCosts: [Group]?
+        /// The days by model, project and chat. Nil from a kelpd older than this field.
+        public var parts: Parts?
         public init(
             days: [Day], agents: [Agent], models: [Group], projects: [Group], since: Double,
             counted: [String]? = nil, ownPrice: [String]? = nil, previous: [Group]? = nil, chats: [Chat]? = nil,
-            weekCosts: [Group]? = nil
+            weekCosts: [Group]? = nil, parts: Parts? = nil
         ) {
             self.days = days
             self.agents = agents
@@ -218,17 +239,25 @@ public struct UsageAgents: InternalMethod {
             self.previous = previous
             self.chats = chats
             self.weekCosts = weekCosts
+            self.parts = parts
         }
     }
     public var days: Int?
     /// Limits the answer to what was used in this project (a name from `projects`).
     public var project: String?
+    /// Limits the answer to what this model used (a name from `models`), or this agent (an id from `agents`).
+    public var model: String?, agent: String?
     /// When each agent's plan week began (seconds since 1970), by agent id: each chat's `weekCost` counts from there.
     public var weeks: [String: Double]?
-    public init(days: Int? = nil, project: String? = nil, weeks: [String: Double]? = nil) {
+    public init(
+        days: Int? = nil, project: String? = nil, weeks: [String: Double]? = nil, model: String? = nil,
+        agent: String? = nil
+    ) {
         self.days = days
         self.project = project
         self.weeks = weeks
+        self.model = model
+        self.agent = agent
     }
 }
 

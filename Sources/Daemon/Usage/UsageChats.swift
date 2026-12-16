@@ -32,7 +32,7 @@ extension AgentUsage {
         // Only the listed logs are opened for their titles: an agent's history is thousands of them.
         let chats = byFile.sorted { ($0.cost, $0.tokens) > ($1.cost, $1.tokens) }.prefix(Self.chatsListed).map {
             chat -> UsageAgents.Chat in
-            let url = URL(fileURLWithPath: chat.file), id = url.deletingPathExtension().lastPathComponent
+            let url = URL(fileURLWithPath: chat.file), id = Self.chatId(chat.file)
             let agent = chat.rows[0].agent   // a group is never empty
             return UsageAgents.Chat(
                 id: id, agent: agent, title: Self.title(url, agent: agent), project: project(chat.rows[0].row.cwd),
@@ -40,6 +40,11 @@ extension AgentUsage {
                 weekCost: starts[agent] == nil ? nil : weekCost[chat.file] ?? 0)
         }
         return (chats, AgentUsage.groups(weekRows) { $0.agent })
+    }
+
+    /// A chat's id: the name of the log it was read from, without its extension.
+    static func chatId(_ file: String) -> String {
+        URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
     }
 
     /// The title an agent keeps for the conversation in `url`: Claude Code's and Codex's, nil for the others'.
