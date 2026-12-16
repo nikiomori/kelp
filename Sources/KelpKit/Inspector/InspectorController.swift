@@ -4,8 +4,8 @@ import DesignKit
 import SwiftUI
 
 /// The right side of the window: a row of panel icons (from extensions) above the selected panel. The row is a scope
-/// bar like Mail's and Finder's: plain icons, with the selected icon on the same grey as a chosen row, in a glass
-/// capsule on macOS 26. The row sits in the window's second row (level with the tabs, under the panel's name), or in a
+/// bar like Mail's and Finder's: plain icons, with the selected icon on the same grey as a chosen row, in a capsule.
+/// The row sits in the window's second row (level with the tabs, under the panel's name), or in a
 /// bar under the panel. Icons can be dragged into order, and a right-click on the row hides icons and moves the row.
 /// Icons that don't fit go into a » menu, as a toolbar's do.
 @MainActor
