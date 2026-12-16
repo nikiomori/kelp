@@ -128,6 +128,7 @@ extension VMAsking: DaemonService {
 }
 extension PhoneBridge: DaemonService { static func of(_ daemon: Daemon) -> PhoneBridge { daemon.sessions.phone } }
 extension Clients: DaemonService { static func of(_ daemon: Daemon) -> Clients { daemon.clients } }
+extension ClientGrants: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.callers, d.store, d.clients) } }
 extension Holding: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions.live, d.store, d.clients) } }
 extension LSPHost: DaemonService { static func of(_ daemon: Daemon) -> LSPHost { daemon.lsp } }
 extension SettingsEvents: DaemonService { static func of(_ daemon: Daemon) -> SettingsEvents { daemon.settingsEvents } }
@@ -288,8 +289,7 @@ extension Daemon {
         let all: [any Answered.Type] =
             [DaemonInfo.self] + Methods.addonMethods + Methods.commentMethods + Methods.commitPlanMethods
             + Methods.daemonMethods + Methods.taskMethods + Methods.profileMethods + Methods.hostPasteMethods
-            + Methods.hostFolderMethods
-            + Methods.databaseApplyMethods
+            + Methods.hostFolderMethods + Methods.databaseApplyMethods + Methods.clientMethods
             + Methods.databaseMethods + Methods.databaseHealthMethods + Methods.databaseImportMethods
             + Methods.databaseLibraryMethods + Methods.extensionMethods + Methods.fileMethods + Methods.gitMethods
             + Methods.hostStatsMethods + Methods.integrationMethods + Methods.lspMethods + Methods.launchMethods

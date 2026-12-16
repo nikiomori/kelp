@@ -42,6 +42,34 @@ most tools need:
 | `session.read` | the last bytes it printed, as text without escape codes (not a rendered screen) |
 | `session.choose` | answers its question: `allow` or `deny` |
 | `session.kill` | stops it; one already gone counts as stopped |
+| `client.create`, `client.list`, `client.revoke` | user-only management of scoped local client grants |
+| `client.auth` | authenticates the current socket connection with a local client token |
+
+## Scoped local clients
+
+Background services (such as a `launchd` job or a local bot bridge) run outside every terminal and app, so Kelp holds
+them to an agent's rules by default (`Caller.detached`). Rather than running them with full user authority, you can
+issue a scoped grant from a terminal of yours:
+
+```sh
+kelp client create my-bot --repo my-project --cap read,launch,send,ui-open
+```
+
+The token is printed once; Kelp stores only its SHA-256 hash in `~/.kelp/clients.json` (`0600`). A background client
+authenticates its Unix-socket connection by sending `client.auth` first (or by setting `KELP_CLIENT_TOKEN` when calling
+the `kelp` CLI). Capabilities are least-privilege and restricted to the grant's allowlisted projects:
+
+- `read`: `repo.list`, `worktree.list`, `session.list`, `session.context`, `session.read`, `git.status`, `git.diff`,
+  `usage.agents`, `ui.state` (scoped to allowlisted projects when naming a workspace or session).
+- `launch`: `worktree.create`, `workspace.create`, `session.create` in allowlisted projects (recording
+  `origin: "client:<id>"`).
+- `send`: `session.send`, `session.write`, `session.kill`, `session.restart`, `session.rename` only on sessions whose
+  lineage originated from that client.
+- `ui-open`: `ui.open` only for `session:<id>` tabs in allowlisted projects.
+
+Scoped clients can never answer permission questions (`session.choose`), push or merge (`git.remote`, `git.merge`,
+`github.pr-merge`), pair phones (`phone.*`), change settings/trust, or manage client grants (`client.*`). Calling
+`client.auth` from inside an active Kelp session or agent process tree is always refused.
 
 ## The promise
 

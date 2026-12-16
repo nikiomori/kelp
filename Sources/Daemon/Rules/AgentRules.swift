@@ -48,6 +48,10 @@ private struct FenceCheck {
         "A session speaks only for itself: name your own session (`$KELP_SESSION`), not another's."
 
     func allow(_ method: any Answered, _ caller: Caller) throws {
+        if method is ClientAuth {
+            try ClientRules.allowAuth(caller: caller)
+            return
+        }
         switch caller {
         case .user: return
         case .session(let own):
@@ -79,6 +83,8 @@ private struct FenceCheck {
                 or: "Kelp can't tell this program is yours (it runs outside every terminal and app: in the background, "
                     + "a launchd job, a tmux pane out of sight), so it's held to an agent's rules: run it from a terminal of yours."
             )
+        case .client(let grant):
+            try ClientRules.allow(method, grant: grant, store: store, live: live)
         }
     }
 

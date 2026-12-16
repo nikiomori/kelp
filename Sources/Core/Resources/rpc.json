@@ -1631,6 +1631,92 @@
         ],
         "type" : "string"
       },
+      "ClientCapability" : {
+        "description" : "What a scoped local client may do on an authenticated socket connection.",
+        "enum" : [
+          "read",
+          "launch",
+          "send",
+          "ui-open"
+        ],
+        "type" : "string"
+      },
+      "ClientCreated" : {
+        "description" : "Returned once by `client.create`: the stored grant metadata and its secret token, which is not stored in plain text.",
+        "properties" : {
+          "grant" : {
+            "$ref" : "#/components/schemas/ClientGrant",
+            "description" : "The newly created grant record."
+          },
+          "token" : {
+            "description" : "Secret bearer token to present to `client.auth` on future connections; shown only once.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "grant",
+          "token"
+        ],
+        "type" : "object"
+      },
+      "ClientGrant" : {
+        "description" : "A granted local client, without its secret token (only the token's SHA-256 hash is kept on disk).",
+        "properties" : {
+          "capabilities" : {
+            "description" : "Capabilities granted to this client.",
+            "items" : {
+              "$ref" : "#/components/schemas/ClientCapability"
+            },
+            "type" : "array"
+          },
+          "createdAt" : {
+            "description" : "When the grant was created.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "id" : {
+            "description" : "Unique identifier for this grant.",
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "description" : "When a connection last authenticated with this grant, if ever.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "name" : {
+            "description" : "Human-readable label chosen by the user.",
+            "type" : "string"
+          },
+          "repos" : {
+            "description" : "Project ids (`Repo.id`) this client may act on.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "capabilities",
+          "createdAt",
+          "id",
+          "name",
+          "repos"
+        ],
+        "type" : "object"
+      },
+      "ClientRevoked" : {
+        "description" : "Result of `client.revoke`.",
+        "properties" : {
+          "revoked" : {
+            "description" : "True when a grant with that id existed and was removed.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "revoked"
+        ],
+        "type" : "object"
+      },
       "CloneEvent" : {
         "description" : "A line of `git clone` progress, sent to the connection that started the clone.",
         "properties" : {
@@ -9318,6 +9404,70 @@
       }
     },
     {
+      "description" : "Authenticates the current Unix-socket connection as a scoped local client. Refused from inside any Kelp session or agent process tree.",
+      "name" : "client.auth",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "Secret token returned by `client.create`.",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ClientGrant"
+        }
+      }
+    },
+    {
+      "description" : "Creates a scoped local client grant and returns its one-time token. Only the user may call this.",
+      "name" : "client.create",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "Capabilities granted to this client.",
+          "name" : "capabilities",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ClientCapability"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "description" : "Human-readable name for the client.",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Project ids (`Repo.id`) this client may access.",
+          "name" : "repos",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ClientCreated"
+        }
+      }
+    },
+    {
       "description" : "Sets whether this connection wants the daemon's broadcast events. The control connection of `kelp attach` only sends sizes, and without this every open terminal would be one more reader of every event.",
       "name" : "client.events",
       "paramStructure" : "by-name",
@@ -9337,6 +9487,44 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Lists all active scoped local client grants (without tokens). Only the user may call this.",
+      "name" : "client.list",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ClientGrant"
+          },
+          "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Revokes a scoped local client grant and disconnects its live connections. Only the user may call this.",
+      "name" : "client.revoke",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "Grant id to revoke.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ClientRevoked"
+        }
+      }
     },
     {
       "description" : "Adds a review comment on lines `start`…`end` of `file` in workspace `id`.",

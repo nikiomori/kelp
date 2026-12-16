@@ -474,6 +474,18 @@ so one with a shell can write what Kelp keeps as the user can (its database, set
 agent's manifest in ~/.kelp/agents), make a bundle of its own to look like an app, add a cron line, put a window of its
 own in front of the user in their tmux, or start an app for the user to watch run something (`open -a Terminal`). Holding that takes a sandbox around the agent itself, which Kelp doesn't add.
 
+**Scoped local clients (`client.*`, `Caller.client`)** let a user-authorized background tool (such as a `launchd`
+assistant or bot bridge, which otherwise connects as `Caller.detached`) authenticate a Unix-socket connection once via
+`client.auth` with a token issued by the user (`kelp client create` / `client.create`; only SHA-256 hashes are stored in
+`~/.kelp/clients.json` with `0600` permissions). Authentication binds to the connection (`Connection.owner`), never to
+per-call params, and is refused from inside any active Kelp session or typed-agent process tree so a leaked token cannot
+escalate an agent. Every call from `.client(grant)` is checked by `ClientRules.allow` against its capability allowlist
+(`read`, `launch`, `send`, `ui-open`), its allowlisted `repos`, and `client:<id>` session lineage (sessions started by a
+client still count as agent sessions under `Store.forAnAgent`). Permission answers (`session.choose`, or typing while a
+session asks a question), git pushes/merges, PR merges, phone pairing, settings/trust changes, and `client.*` management
+remain permanently closed to local clients, and `client.revoke` immediately disconnects active connections for that
+grant.
+
 **A site the user allowed is the user's login for every agent.** Allow on a login question keeps the site in
 `browser.agentSites` (Settings › Browser): from then on every agent, in every project and every later chat, opens it
 with the user's login, without asking again, until the user removes it there or with a page's Stop. On that site an

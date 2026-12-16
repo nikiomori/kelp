@@ -21,6 +21,8 @@ final class Callers: Sendable {
     /// The same marks for `Caller.unknown` and for `Caller.detached`.
     static let unknown = "unknown", detached = "detached"
     private let live: SessionTable, clients: Clients, store: Store
+    /// Scoped local client grants persisted under `<KELP_HOME>/clients.json`.
+    let grants: ClientStore
     /// Whether a caller must be known before it counts as the user: kelpd turns this on as it starts (`Daemon.strict`).
     /// A test's in-process daemon doesn't, so its test process calls as the user.
     let strict = OSAllocatedUnfairLock(initialState: false)
@@ -28,10 +30,11 @@ final class Callers: Sendable {
     private let tmuxAnswers = OSAllocatedUnfairLock<[String: (pane: TmuxPane?, at: Date)]>(initialState: [:])
     struct TmuxPane: Sendable { let attached: [Caller], shown: Bool }
 
-    init(live: SessionTable, clients: Clients, store: Store) {
+    init(live: SessionTable, clients: Clients, store: Store, root: URL) {
         self.live = live
         self.clients = clients
         self.store = store
+        self.grants = ClientStore(root: root)
     }
 
     /// Returns the caller for `pid`. That is the live session whose program `pid` is or runs under (its own child, a

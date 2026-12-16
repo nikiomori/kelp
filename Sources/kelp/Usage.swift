@@ -225,6 +225,9 @@ let usage = """
                                            missed while the Mac slept runs once when it wakes (--skip-missed: doesn't);
                                            an agent's asks the user on its row first
       routine list | run <id> | rm <id>    routines and their runs of the last two weeks; run now; delete
+      client create <name> [--repo <id|name>]… [--cap <list>]   grant a local background client scoped access (caps:
+                                           read,launch,send,ui-open; defaults to read); set KELP_CLIENT_TOKEN to use it
+      client list | revoke <id>            list active local client grants; revoke one and disconnect it
       task list [--all] [--json] | show <id>   the project's tasks (- [ ] lines on its pages); a line with no id
                                            yet is named page:line
       task add "<words>" [--page <name>] [--under <heading>] [--issue <url>]   a task (from an agent: a proposal the
