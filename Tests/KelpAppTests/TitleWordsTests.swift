@@ -32,7 +32,7 @@ import Testing
         ("サイドバーの ちらつきを 修正する 作業", 8, "サイドバーの ちらつきを 修正する 作業")
     ])
 func aSqueezedTitleKeepsWholeWords(title: String, room: Int, shown: String) {
-    #expect(TabTitleWords.short(title) { $0.count <= room } == shown)
+    #expect(TitleWords.short(title) { $0.count <= room } == shown)
 }
 
 /// A chat's tab squeezed to `room` points: what its title shows, the width it asks for, and what VoiceOver hears.
@@ -56,8 +56,8 @@ func aSqueezedTitleKeepsWholeWords(title: String, room: Int, shown: String) {
 }
 private let wholeTitle = "Fix the sidebar resize flicker on Sonoma"
 
-/// Squeezed, a chat's tab shows whole words of its title that fit, still asks for its whole title's width (so the
-/// strip doesn't shrink it further) and is heard whole; any other tab keeps its title for the field to cut with "…".
+/// Squeezed, a chat's tab shows whole words of its title that fit, asks for its whole title's width until the strip
+/// gives it less, and is heard whole; any other tab keeps its title for the field to cut with "…".
 @MainActor
 @Test(arguments: [(true, 110.0), (true, 60.0), (false, 110.0)])
 func aSqueezedChatsTabShowsWords(chat: Bool, room: Double) {
@@ -102,4 +102,56 @@ func aSqueezedChatsTabShowsWords(chat: Bool, room: Double) {
         #expect(tab.title.layer?.opacity == 1)
     }
     #expect(words() == wide)
+}
+
+/// A squeezed strip gives every title the same share, never less than its least width; a chat's title takes only its
+/// longest form that fits, and what it leaves goes to the others. Titles that fit whole stay whole.
+@MainActor
+@Test(
+    arguments: [
+        // room, titles (least, whole, forms; nil = cut with "…"), what each gets
+        (1000.0, [(30.0, 200.0, nil), (30.0, 100.0, nil)], [200.0, 100.0]),
+        (200.0, [(30.0, 200.0, nil), (30.0, 200.0, nil)], [100.0, 100.0]),
+        (200.0, [(30.0, 200.0, [200.0, 120.0, 60.0]), (30.0, 200.0, nil)], [60.0, 140.0]),
+        (100.0, [(30.0, 200.0, [200.0, 40.0]), (30.0, 200.0, [200.0, 60.0])], [40.0, 60.0]),
+        (40.0, [(30.0, 200.0, nil), (30.0, 200.0, nil)], [30.0, 30.0])
+    ] as [(Double, [(Double, Double, [CGFloat]?)], [Double])])
+func aSqueezedStripSharesItsRoom(room: Double, titles: [(Double, Double, [CGFloat]?)], gets: [Double]) {
+    let needs = titles.map { TabStrip.Need(parts: 0, least: $0.0, whole: $0.1, span: 0...1000, forms: $0.2) }
+    let given = TabStrip.share(needs, room: room)
+    #expect(zip(given, gets).allSatisfy { abs($0 - $1) < 0.5 }, "\(given)")
+}
+
+/// A squeezed strip of chats has no empty room after a title: each chat's title is as wide as the words it shows, and
+/// some show fewer words than their whole title.
+@MainActor @Test func aSqueezedStripOfChatsLeavesNoGaps() {
+    let names = [
+        "Database query window views", "Analytics improvement ideas", "Agent activity animation in tab titles",
+        "Side panel keyboard shortcuts", "View redesign with merge support", "MP4 animation effect"
+    ]
+    let strip = TabStrip()
+    strip.set(names.map { TabStrip.Item(id: $0, title: $0, card: .agent($0)) }, selected: names[0])
+    strip.frame = NSRect(x: 0, y: 0, width: 760, height: 40)
+    strip.layoutSubtreeIfNeeded()
+    let titles = strip.buttons.map(\.title)
+    #expect(titles.contains { $0.stringValue != $0.whole })
+    for title in titles {
+        let words = title.width(of: title.stringValue, in: TabTitle.widest)
+        #expect(title.frame.width <= words + 1, "\(title.stringValue): \(title.frame.width) for \(words)")
+        #expect(title.whole?.hasPrefix(title.stringValue.split(separator: " ").first.map(String.init) ?? "-") == true)
+    }
+}
+
+/// A sidebar row shows a chat's name by whole words, like its tab, and a reused row that then shows anything else
+/// shows its name as set, for the field to cut with "…".
+@MainActor @Test func aSidebarRowShowsAChatsNameByWords() {
+    let label = RowLabel(labelWithString: "")
+    label.showWords(wholeTitle)
+    label.setFrameSize(NSSize(width: label.width(of: "Fix the sidebar resize") + 2, height: 20))
+    #expect(label.stringValue == "sidebar resize flicker" || label.stringValue == "sidebar resize")
+    #expect(label.width(of: label.stringValue) <= label.frame.width)
+    label.showWords(nil)
+    label.stringValue = wholeTitle
+    label.setFrameSize(NSSize(width: 60, height: 20))
+    #expect(label.stringValue == wholeTitle)
 }

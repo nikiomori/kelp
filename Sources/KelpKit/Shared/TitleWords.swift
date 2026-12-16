@@ -1,11 +1,11 @@
 import Foundation
 import NaturalLanguage
 
-/// A chat's title made short by whole words when its tab is squeezed, instead of cut where the room ends. It stops as
-/// soon as the title fits: "the", "a", "an" go; then a first word that names the task (Fix, Почини) when three or more
-/// words are left; then what follows ":", "—" or "("; then words from the end, never leaving one like "on" or "при"
-/// last. A word still too wide is cut with "…" by the field, as before.
-enum TabTitleWords {
+/// A chat's name made short by whole words when its tab or sidebar row is squeezed, instead of cut where the room ends.
+/// It stops as soon as the title fits: "the", "a", "an" go; then a first word that names the task (Fix, Почини) when
+/// three or more words are left; then what follows ":", "—" or "("; then words from the end, never leaving one like
+/// "on" or "при" last. A word still too wide is cut with "…" by the field, as before.
+enum TitleWords {
     /// The words of a language the rule knows. Each is lower case.
     struct Words {
         var articles: Set<String> = []
