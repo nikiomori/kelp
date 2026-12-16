@@ -2,7 +2,8 @@ import Foundation
 
 /// Returns how a remote project's host is doing, read in one call over its shared connection: what htop shows, plus
 /// which of its processes are Kelp's agents. With `connect` false (the sidebar's check every few seconds), it never
-/// dials. Without an open connection, the answer is then only `connected` false and why the last try failed.
+/// dials. Without an open connection, the answer is then only `connected` false and why the last try failed. An empty
+/// `host` is this Mac, read here.
 public struct HostStatsRead: InternalMethod {
     public static let name = "host.stats"
     public typealias Result = HostStats
@@ -90,10 +91,10 @@ public struct HostStats: Codable, Sendable, Equatable {
         public var memory: Int, seconds: Int
         /// The program's name, and its whole command line.
         public var command: String, args: String
-        /// The Kelp session the process runs under (through its tmux pane), if any.
+        /// The Kelp session the process runs under (through its tmux pane, or on this Mac its PTY), if any.
         public var session: String?
         /// The systemd unit the process runs in ("nginx.service", "session-4.scope"), and the Docker container, by
-        /// name. Linux only.
+        /// name, on Linux. On this Mac, `kelpUnit` for Kelp's own processes.
         public var unit: String?, container: String?
         public init(
             pid: Int, user: String, cpu: Double, memory: Int, seconds: Int, command: String, args: String,

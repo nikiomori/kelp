@@ -173,9 +173,10 @@ extension SidebarController {
         return row >= 0 ? row : nil
     }
 
-    /// Closes a server's page when its last project goes, and goes back to the workspace behind it.
+    /// Closes a server's page when its last project goes, and goes back to the workspace behind it. This Mac's stays.
     private func leavePage(unless hosts: Set<String>) {
-        guard let page = app.workbench.page, TabURI.scheme(page) == "host", !hosts.contains(TabURI.body(page)),
+        guard let page = app.workbench.page, TabURI.scheme(page) == "host", !TabURI.body(page).isEmpty,
+            !hosts.contains(TabURI.body(page)),
             let id = app.workbench.workspaceId ?? app.openWorkspaces.first?.id
         else { return }
         app.workbench.show(workspace: id)

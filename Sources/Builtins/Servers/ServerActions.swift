@@ -9,8 +9,15 @@ import WorkbenchKit
 /// server's tab ("host:<name>").
 @MainActor
 enum ServerActions {
-    /// The screen the server's terminal and htop open on: the screen of the server's first project.
+    /// What a machine is called: this Mac's ("") or the server's host.
+    static func name(_ host: String) -> String { host.isEmpty ? String(localized: "This Mac") : host }
+    /// Its symbol: a laptop or a desktop for this Mac, a rack for a server.
+    static func symbol(_ host: String) -> String { host.isEmpty ? ThisMacLoad.symbol : "server.rack" }
+
+    /// The screen the server's terminal and htop open on: the screen of the server's first project. This Mac's open on
+    /// the screen in front.
     static func serverWorkspace(_ app: AppModel, _ host: String) -> String? {
+        if host.isEmpty { return app.workbench.workspaceId ?? app.openWorkspaces.first?.id }
         guard let project = app.repos.first(where: { RemoteHost.of($0.path)?.host == host }) else { return nil }
         return mainWorkspace(of: project, among: app.openWorkspaces)?.id
     }
@@ -22,6 +29,14 @@ enum ServerActions {
         // Not `starter`, because when asked from the server's own window, that window has the keys and no editor area
         // does.
         app.workbench.starterForNewTab?.run(command: command, title: title)
+    }
+
+    /// Opens this Mac's Activity Monitor, which shows every process.
+    static func openActivityMonitor() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") else {
+            return NSSound.beep()
+        }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 
     /// Opens htop where the host has it, else top.

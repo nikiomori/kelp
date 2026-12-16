@@ -295,6 +295,12 @@ final class CommandCell: NSTableCellView {
 /// What a process is part of: its Kelp agent with its status, its container or its systemd unit.
 final class PartCell: NSTableCellView {
     private static let markSide: CGFloat = 12   // a chat's mark in a row
+    /// Kelp's own icon, at the slot's size (the app's icon is far larger).
+    private static let kelpIcon: NSImage? = {
+        let icon = NSApp.applicationIconImage.copy() as? NSImage
+        icon?.size = NSSize(width: Metrics.appIcon, height: Metrics.appIcon)
+        return icon
+    }()
     private let label = NSTextField.label("", font: .ui(TextSize.row))
     private let symbol = NSImageView()
     /// The agent's mark and whose it is. It is kept from reading to reading, so its arc turns on without a start.
@@ -335,6 +341,9 @@ final class PartCell: NSTableCellView {
             label.stringValue = app.catalog.displayName(session)
             label.textColor = .labelColor
         } else if process.session != nil {
+            label.stringValue = String(localized: "Kelp")
+        } else if process.unit == HostStats.Process.kelpUnit {   // this Mac's: the app, its daemon and helpers
+            symbol.image = Self.kelpIcon
             label.stringValue = String(localized: "Kelp")
         } else if let place = ServerReading.place(process) {
             symbol.image = .symbol(place.symbol, size: Metrics.iconSmall)

@@ -7,12 +7,14 @@ import WorkbenchKit
 
 /// "host:<name>": a server at a glance. It shows four meters with the last hour, the busiest processes with whose agent
 /// each is, and beside them Kelp's agents there, what still runs in tmux, the ports and the projects. It is read every
-/// 2 s while it's on screen (`WatchTopic.hostDetail`); htop is a button away for the rest.
+/// 2 s while it's on screen (`WatchTopic.hostDetail`); htop is a button away for the rest. "host:" is this Mac: the
+/// same page, read here, with Activity Monitor for the rest and no files, connection or tmux.
 @MainActor
 func serverTab(uri: String, app: AppModel) -> KelpKit.TabContent {   // not SwiftUI's
     let host = TabURI.body(uri)
     return HostedTabContent(
-        uri: uri, title: host, icon: "server.rack", app: app, watching: [(.hostDetail, host)],
+        uri: uri, title: ServerActions.name(host), icon: ServerActions.symbol(host), app: app,
+        watching: [(.hostDetail, host)],
         ServerView(app: app, host: host))
 }
 
@@ -24,7 +26,7 @@ struct ServerView: View {
     /// The files' view, from when they first show: the tree and its file stay while the overview shows.
     @State private var files: ServerFiles?
 
-    private var showsFiles: Bool { app.part { ServerPages() }.files.contains(host) }
+    private var showsFiles: Bool { !host.isEmpty && app.part { ServerPages() }.files.contains(host) }
     private var stats: HostStats? { app.latest(HostEvent.self, host)?.stats }
 
     var body: some View {
@@ -37,8 +39,9 @@ struct ServerView: View {
             } else if let stats, stats.connected {
                 ServerDetail(app: app, host: host, stats: stats, history: history)
             } else if stats == nil || dialing {
-                LoadingLine(String(localized: "Connecting…")).offset(y: -Metrics.emptyLift).frame(
-                    maxWidth: .infinity, maxHeight: .infinity)
+                LoadingLine(host.isEmpty ? String(localized: "Reading This Mac…") : String(localized: "Connecting…"))
+                    .offset(y: -Metrics.emptyLift).frame(
+                        maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 offline
             }
@@ -56,27 +59,43 @@ struct ServerView: View {
 
     private var header: some View {
         ContentBar {
-            Text(host).font(.ui(TextSize.body, weight: .semibold)).layoutPriority(1)
-            HStack(spacing: Metrics.inset) {
-                page(String(localized: "Overview"), files: false)
-                page(String(localized: "Files"), files: true)
+            Text(ServerActions.name(host)).font(.ui(TextSize.body, weight: .semibold)).layoutPriority(1)
+            if !host.isEmpty {
+                HStack(spacing: Metrics.inset) {
+                    page(String(localized: "Overview"), files: false)
+                    page(String(localized: "Files"), files: true)
+                }
+                .padding(.horizontal, Metrics.gapTight).layoutPriority(1)
             }
-            .padding(.horizontal, Metrics.gapTight).layoutPriority(1)
             // A sentence is cut at its end, never in its middle.
-            Text(serverLine(stats)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+            Text(facts).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             if let stats, stats.connected { notices(stats).font(.ui(TextSize.caption)).layoutPriority(1) }
             Spacer(minLength: 8)
             Button(String(localized: "Terminal")) { ServerActions.runOnServer(app, host) }
-            Button("htop") { ServerActions.openHtop(app, host) }
-            MoreMenu {
-                Button(String(localized: "Add Project on \(host)…")) { app.workbench.addProject(onServer: host) }
-                if stats?.connected == true {
-                    Button(String(localized: "Disconnect…")) { ServerActions.disconnectServer(app, host) }
+            if host.isEmpty {
+                Button(String(localized: "Activity Monitor")) { ServerActions.openActivityMonitor() }
+                MoreMenu {
+                    Button(String(localized: "Add Project…")) { app.extensions.run("workspace.addProject") }
                 }
-                Divider()
-                Button(String(localized: "Copy Host")) {
-                    copyText(host)
-                }
+            } else {
+                Button("htop") { ServerActions.openHtop(app, host) }
+                serverMenu
+            }
+        }
+    }
+
+    /// The machine's system, cores and time up; this Mac says nothing before its first reading (the page says it).
+    private var facts: String { stats == nil && host.isEmpty ? "" : serverLine(stats) }
+
+    private var serverMenu: some View {
+        MoreMenu {
+            Button(String(localized: "Add Project on \(host)…")) { app.workbench.addProject(onServer: host) }
+            if stats?.connected == true {
+                Button(String(localized: "Disconnect…")) { ServerActions.disconnectServer(app, host) }
+            }
+            Divider()
+            Button(String(localized: "Copy Host")) {
+                copyText(host)
             }
         }
     }

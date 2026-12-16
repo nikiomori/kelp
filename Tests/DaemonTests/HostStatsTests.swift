@@ -185,8 +185,9 @@ import Testing
     }
 }
 
-/// A host's stats and its disconnect go to ssh only for a host: what isn't one (empty, an option, words) is refused first.
-/// The ssh is the stand-in (`localSSH`), which reaches any host: this Mac.
+/// A host's stats and its disconnect go to ssh only for a host: what isn't one (an option, words) is refused first, and
+/// so is an empty one's disconnect. Stats with no host are this Mac's, read here, and kept for the hour. The ssh is the
+/// stand-in (`localSSH`), which reaches any host: this Mac.
 @Test func onlyAHostIsAskedForItsStats() async throws {
     _ = localSSH
     let (d, c, _) = try daemon()
@@ -195,8 +196,12 @@ import Testing
     // Its history holds that one reading at most (none when it read as not connected).
     #expect(try await c.call(HostHistoryRead(host: "nowhere.invalid")).count <= 1)
     _ = try await c.call(HostDisconnect(host: "nowhere.invalid"))
-    for bad in ["", "-oProxyCommand=x", "a b"] {
+    for bad in ["-oProxyCommand=x", "a b"] {
         await expectRefusal(says: "Enter the host") { _ = try await c.call(HostStatsRead(host: bad)) }
         await expectRefusal(says: "Enter the host") { _ = try await c.call(HostDisconnect(host: bad)) }
     }
+    await expectRefusal(says: "Enter the host") { _ = try await c.call(HostDisconnect(host: "")) }
+    let mac = try await c.call(HostStatsRead(host: ""))
+    #expect(mac.host == "" && mac.connected && (mac.processCount ?? 0) > 0)
+    #expect(try await c.call(HostHistoryRead(host: "")).count == 1)
 }

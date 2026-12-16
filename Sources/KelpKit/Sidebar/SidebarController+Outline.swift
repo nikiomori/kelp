@@ -22,7 +22,7 @@ extension SidebarController {
     }
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         switch (item as? Node)?.kind {
-        case .parked?, .files?, .pages?, .older?, .host("")?:
+        case .parked?, .files?, .pages?, .older?:
             return false   // a click on a row that folds folds or opens it (`clicked`)
         default: break
         }

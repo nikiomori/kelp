@@ -38,12 +38,13 @@ struct ServerSide: View {
 
     /// The column's lists, each under its title: a list with nothing in it is left out, but for the agents (whose
     /// absence is worth saying) and the projects.
-    private var sections: [SectionList.Section] {
+    var sections: [SectionList.Section] {
         let agents = ServerProjects.agents(in: screens[host] ?? [], among: app.sessions)
         var all = [
             SectionList.Section(
                 id: "agents", title: String(localized: "Agents"), rows: agents.map(agentRow),
-                note: String(localized: "No agents on \(host) now."))
+                note: host.isEmpty
+                    ? String(localized: "No agents on this Mac now.") : String(localized: "No agents on \(host) now."))
         ]
         if !leftRunning.isEmpty {
             all.append(
@@ -127,11 +128,20 @@ struct ServerSide: View {
     /// A port something listens on: what listens (its container, or its program when ss says), and where it's
     /// reached. Forward stays shown on a port the server keeps to itself, because that is the only way to reach it
     /// from here. On a port open to all, Forward shows under the pointer, and it never shows on ssh's own port. Once
-    /// the port is forwarded, the row shows the port here, which opens in a click.
+    /// the port is forwarded, the row shows the port here, which opens in a click. This Mac's ports need no forwarding:
+    /// each shows its address from the start, and says under it who reaches it.
     private func portRow(_ port: HostStats.Port) -> SectionList.Row {
         var row = SectionList.Row(id: "port \(port.port)", title: port.container ?? port.process ?? "")
         row.key = "\(port.port)"
         if port.container != nil { row.icon = SectionList.symbol("shippingbox") }
+        if host.isEmpty {
+            row.detail = port.local ? String(localized: "Only this Mac") : String(localized: "All addresses")
+            row.link = .init("localhost:\(port.port)", tip: String(localized: "Open in the browser beside you")) {
+                open(port: port.port)
+            }
+            row.open = row.link?.run
+            return row
+        }
         row.tip =
             port.local ? String(localized: "Only this server reaches it") : String(localized: "Open on all addresses")
         if let here = forwarded[port.port] {
@@ -196,11 +206,14 @@ struct ServerProjects: Sendable {
     private(set) var on: [String: [Project]] = [:]
     private var hostByRepo: [String: String] = [:]
 
+    /// Each repo under its server's host, or this Mac's ("") when it has none.
     init(_ repos: [Repo] = [], resolve: (String) -> RemoteHost? = RemoteHost.of) {
         for repo in repos {
-            guard let remote = resolve(repo.path) else { continue }
-            on[remote.host, default: []].append(Project(repo: repo, path: remote.path))
-            hostByRepo[repo.id] = remote.host
+            let remote = resolve(repo.path)
+            let host = remote?.host ?? ""
+            on[host, default: []].append(
+                Project(repo: repo, path: remote?.path ?? (repo.path as NSString).abbreviatingWithTildeInPath))
+            hostByRepo[repo.id] = host
         }
     }
 
