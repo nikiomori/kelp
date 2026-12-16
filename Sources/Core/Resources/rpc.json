@@ -7130,6 +7130,47 @@
         ],
         "type" : "object"
       },
+      "UsageAgents.Chat" : {
+        "description" : "One conversation over the span: what it used, and what it used since its agent's plan week began.",
+        "properties" : {
+          "agent" : {
+            "type" : "string"
+          },
+          "cost" : {
+            "type" : "number"
+          },
+          "id" : {
+            "description" : "The conversation's id (its log's name) and the agent that had it.",
+            "type" : "string"
+          },
+          "project" : {
+            "type" : "string"
+          },
+          "session" : {
+            "description" : "The Kelp chat that is this conversation, when one is.",
+            "type" : "string"
+          },
+          "title" : {
+            "description" : "Its title as the agent keeps it, or nil when the agent keeps none.",
+            "type" : "string"
+          },
+          "tokens" : {
+            "type" : "integer"
+          },
+          "weekCost" : {
+            "description" : "What it cost since its agent's week began (`UsageAgents.weeks`), or nil when no week was asked for.",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "agent",
+          "cost",
+          "id",
+          "project",
+          "tokens"
+        ],
+        "type" : "object"
+      },
       "UsageAgents.Costs" : {
         "description" : "What each kind of token cost, priced as the API would.",
         "properties" : {
@@ -7205,6 +7246,13 @@
             },
             "type" : "array"
           },
+          "chats" : {
+            "description" : "The span's conversations, most expensive first (the first 100), and what each agent asked about in `weeks` used in all since its week began (`name` is the agent id). Nil from a kelpd older than these fields.",
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Chat"
+            },
+            "type" : "array"
+          },
           "counted" : {
             "description" : "The agents whose logs are read, in a fixed order (an agent not listed keeps no counts on this Mac), and the agents whose own figure is used as the cost (the rest are priced from list prices). Nil from a kelpd older than these fields.",
             "items" : {
@@ -7246,6 +7294,12 @@
           },
           "since" : {
             "type" : "number"
+          },
+          "weekCosts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Group"
+            },
+            "type" : "array"
           }
         },
         "required" : [
@@ -17283,6 +17337,17 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "When each agent's plan week began (seconds since 1970), by agent id: each chat's `weekCost` counts from there.",
+          "name" : "weeks",
+          "required" : false,
+          "schema" : {
+            "additionalProperties" : {
+              "type" : "number"
+            },
+            "type" : "object"
           }
         }
       ],

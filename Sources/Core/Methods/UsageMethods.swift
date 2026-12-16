@@ -162,6 +162,32 @@ public struct UsageAgents: InternalMethod {
                 cacheRead: lhs.cacheRead + rhs.cacheRead)
         }
     }
+    /// One conversation over the span: what it used, and what it used since its agent's plan week began.
+    public struct Chat: Codable, Sendable, Equatable {
+        /// The conversation's id (its log's name) and the agent that had it.
+        public var id: String, agent: String
+        /// Its title as the agent keeps it, or nil when the agent keeps none.
+        public var title: String?
+        public var project: String
+        /// The Kelp chat that is this conversation, when one is.
+        public var session: String?
+        public var cost: Double, tokens: Int
+        /// What it cost since its agent's week began (`UsageAgents.weeks`), or nil when no week was asked for.
+        public var weekCost: Double?
+        public init(
+            id: String, agent: String, title: String?, project: String, session: String?, cost: Double, tokens: Int,
+            weekCost: Double?
+        ) {
+            self.id = id
+            self.agent = agent
+            self.title = title
+            self.project = project
+            self.session = session
+            self.cost = cost
+            self.tokens = tokens
+            self.weekCost = weekCost
+        }
+    }
     public struct Result: Codable, Sendable, Equatable {
         /// `days` is by day ("yyyy-MM-dd") and agent id. Agents and groups are sorted most expensive first. `since`
         /// is the start of the first day.
@@ -174,9 +200,13 @@ public struct UsageAgents: InternalMethod {
         /// The same number of days before `since`, by agent (`name` is the agent id). nil beyond the year the logs are
         /// read for.
         public var previous: [Group]?
+        /// The span's conversations, most expensive first (the first 100), and what each agent asked about in `weeks`
+        /// used in all since its week began (`name` is the agent id). Nil from a kelpd older than these fields.
+        public var chats: [Chat]?, weekCosts: [Group]?
         public init(
             days: [Day], agents: [Agent], models: [Group], projects: [Group], since: Double,
-            counted: [String]? = nil, ownPrice: [String]? = nil, previous: [Group]? = nil
+            counted: [String]? = nil, ownPrice: [String]? = nil, previous: [Group]? = nil, chats: [Chat]? = nil,
+            weekCosts: [Group]? = nil
         ) {
             self.days = days
             self.agents = agents
@@ -186,14 +216,19 @@ public struct UsageAgents: InternalMethod {
             self.counted = counted
             self.ownPrice = ownPrice
             self.previous = previous
+            self.chats = chats
+            self.weekCosts = weekCosts
         }
     }
     public var days: Int?
     /// Limits the answer to what was used in this project (a name from `projects`).
     public var project: String?
-    public init(days: Int? = nil, project: String? = nil) {
+    /// When each agent's plan week began (seconds since 1970), by agent id: each chat's `weekCost` counts from there.
+    public var weeks: [String: Double]?
+    public init(days: Int? = nil, project: String? = nil, weeks: [String: Double]? = nil) {
         self.days = days
         self.project = project
+        self.weeks = weeks
     }
 }
 

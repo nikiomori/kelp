@@ -73,6 +73,9 @@ public enum ClaudeHistory {
         return String(bytes: head, encoding: .utf8)?.contains(#""entrypoint":"sdk-"#) == true
     }
 
+    /// Returns what the conversation in `url` is (its id, folder and title), or nil when it has no messages.
+    public static func info(_ url: URL) -> AgentSessionInfo? { parse(url) }
+
     static func parse(_ url: URL) -> AgentSessionInfo? {
         guard let (lines, covered) = JSONL.headAndTail(url) else { return nil }
         var id: String?, cwd: String?, prompt: String?, summary: String?, aiTitle: String?, custom: String?,
@@ -175,6 +178,9 @@ public enum CodexHistory {
             .allObjects as? [URL] ?? []
         return all.filter { $0.lastPathComponent.hasPrefix("rollout-") && $0.pathExtension == "jsonl" }
     }
+
+    /// Returns what the conversation in `url` is (its id, folder and title), or nil when it has no messages.
+    public static func info(_ url: URL) -> AgentSessionInfo? { parse(url) }
 
     static func parse(_ url: URL) -> AgentSessionInfo? {
         guard let (lines, covered) = JSONL.headAndTail(url) else { return nil }

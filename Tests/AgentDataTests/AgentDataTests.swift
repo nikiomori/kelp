@@ -138,6 +138,20 @@ private func assistant(
     #expect(idx.currentBlock(roots: [root])?.tokens.output == 40)
 }
 
+/// Each row names the log it was read from, one conversation each, so usage can be told by chat.
+@Test func usageRowsNameTheirLog() throws {
+    let root = tmp(), p = root.appendingPathComponent("-work-demo")
+    let now = ISO8601DateFormatter().string(from: Date())
+    let first = try write(p, "s1.jsonl", [assistant("m1", "r1", now)])
+    let second = try write(p, "s2.jsonl", [assistant("m2", "r2", now), assistant("m3", "r3", now)])
+    let rows = UsageIndex(cache: root.appendingPathComponent("cache.json")).rows(
+        roots: [root], since: Date().addingTimeInterval(-86400))
+    let byFile = Dictionary(grouping: rows) { URL(fileURLWithPath: $0.file).lastPathComponent }.mapValues {
+        $0.reduce(0) { $0 + $1.tally.tokens.output }
+    }
+    #expect(byFile == [first.lastPathComponent: 20, second.lastPathComponent: 40])
+}
+
 @Test func fiveHourBlocks() throws {
     let t = UsageIndex.Tally(tokens: TokenCounts(input: 1_000_000), cost: 4)
     func h(_ s: String, _ m: String = "claude-opus-5-5") -> UsageIndex.Hour {

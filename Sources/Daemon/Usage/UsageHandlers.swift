@@ -75,12 +75,14 @@ extension UsageAgents: Handled {
                 costs: costs.first.map { costs.dropFirst().reduce($0, +) })
         }
         .sorted { ($0.cost, $0.tokens) > ($1.cost, $1.tokens) }
+        let chats = usage.chats(span: rows, all: all, weeks: weeks ?? [:], project: project)
         return Result(
             days: days, agents: agents, models: group { $0.row.model }, projects: group { project($0.row.cwd) },
             since: since.timeIntervalSince1970,
             counted: UsageFormat.allCases.map(\.rawValue) + AgentDatabases.agents,
             ownPrice: UsageFormat.allCases.filter(\.ownPrice).map(\.rawValue) + AgentDatabases.ownPrice,
-            previous: compared ? AgentUsage.groups(all.filter { $0.row.day < first }) { $0.agent } : nil)
+            previous: compared ? AgentUsage.groups(all.filter { $0.row.day < first }) { $0.agent } : nil,
+            chats: chats.chats, weekCosts: weeks == nil ? nil : chats.weekCosts)
     }
 }
 
