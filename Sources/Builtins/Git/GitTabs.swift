@@ -115,7 +115,7 @@ final class CommitMessageTab: TabContent {
     private let worktreeId: String, push: Bool, amend: Bool
     private let text = CommitTextView()
     private let root = NSView()
-    private let commitButton = NSButton()
+    private let commitButton = TextButton("")
     var view: NSView { root }
     var title: String { Self.title(amend: amend) }
     static func title(amend: Bool) -> String {
@@ -162,7 +162,7 @@ final class CommitMessageTab: TabContent {
         cancel.toolTip = String(localized: "Close without committing")
         commitButton.title =
             amend ? String(localized: "Amend") : push ? String(localized: "Commit & Push") : String(localized: "Commit")
-        NSButton.primary(commitButton)   // the bar's one main action
+        commitButton.isMain = true   // the bar's one main action
         commitButton.toolTip = String(localized: "Commit (⌘↩)")
         commitButton.target = self
         commitButton.action = #selector(commitPressed)

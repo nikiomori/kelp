@@ -42,6 +42,17 @@ public enum Glyph {
         M10.5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM4 5v6M12 11V6.5C12 5.4 11.1 4.5 10 4.5H7.5
         M9 3 7.5 4.5 9 6
         """,
+        // A merge: the branch's line meeting the trunk.
+        "arrow.triangle.merge": """
+        M2.5 3.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM2.5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z
+        M10.5 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM4 5v6M4 5c0 3 3 5.5 6.5 5.5
+        """,
+        // Fixing: a wrench.
+        "wrench.adjustable": """
+        M13 4.2a3.2 3.2 0 0 1-4.3 4L4.3 12.6a1.3 1.3 0 0 1-1.9-1.9L6.8 6.3a3.2 3.2 0 0 1 4-4.3L8.9 3.9l.4 1.8 1.8.4z
+        """,
+        // A change's files: a page with plus over minus.
+        "doc.plusminus": "M4.5 2.5h4.5l3 3v8h-7.5zM6.5 7.5h3.5M8.25 5.75v3.5M6.5 11h3.5",
         // Tasks: a list.
         "checklist": """
         M2 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM2 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM7 4.5h7

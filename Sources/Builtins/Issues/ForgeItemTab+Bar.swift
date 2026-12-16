@@ -3,45 +3,72 @@ import Core
 import DesignKit
 import KelpKit
 
-/// The tab's bar: where it goes, the one thing to do next as the accent's push button, Files, and the rest under ⋯.
+/// The tab's bar: where it goes, the one thing to do next as the accent's plate, Merge on an open PR, Files, and the
+/// rest under ⋯. Every button is a glyph and its words on the bar's plate, 22 pt tall, so they line up.
 extension ForgeItemTab {
     func prBar() -> NSView {
         guard let view = prView else { return Bar.content([], [moreButton(issueMenu: false)]) }
         let pr = view.pr, work = PRWork(app: app, repoId: repoId, pr: pr)
-        let route = NSTextField.label(
-            "\(pr.headRefName) → \(view.baseRefName)", font: .ui(TextSize.row), color: .secondaryLabelColor,
-            truncation: .byTruncatingMiddle)
+        let route = Self.route("\(pr.headRefName) → \(view.baseRefName)")
         var trailing: [NSView] = []
-        let refresh: () -> Void = { [weak self] in self?.reload() }
-        switch PRWork.next(pr, mine: pr.author == viewer) {
+        let next = PRWork.next(pr, mine: pr.author == viewer)
+        switch next {
         case .fix:
             trailing.append(
-                NSButton.primary(ClosureButton(title: String(localized: "Fix with Agent")) { work.fixChecks() }))
+                Self.main(TextButton(String(localized: "Fix with Agent"), symbol: "wrench.adjustable") {
+                    work.fixChecks()
+                }))
         case .answer:
             trailing.append(
-                NSButton.primary(
-                    ClosureButton(title: String(localized: "Send Review Comments to Agent")) { work.answerReviews() }))
+                Self.main(
+                    TextButton(String(localized: "Send Review Comments to Agent"), symbol: "text.bubble") {
+                        work.answerReviews()
+                    }))
         case .review:
             trailing.append(
-                NSButton.primary(
-                    ClosureButton(title: String(localized: "Review with Agent")) { work.review(base: view.baseRefName) }
-                ))
-        case .merge:
-            weak var button: NSButton?   // the menu opens under the button
-            let merge = NSButton.primary(
-                ClosureButton(title: String(localized: "Merge…")) {
-                    guard let button else { return }
-                    work.mergeMenu(done: refresh).popUp(
-                        positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
-                })
-            button = merge
-            trailing.append(merge)
-        case .wait: break
+                Self.main(TextButton(String(localized: "Review with Agent"), symbol: "eye") {
+                    work.review(base: view.baseRefName)
+                }))
+        case .merge, .wait: break
         }
-        let files = TextButton(String(localized: "Files")) { work.showFiles() }
+        if pr.state == "OPEN" { trailing.append(mergeButton(work, main: next == .merge)) }
+        let files = TextButton(String(localized: "Files"), symbol: "doc.plusminus") { work.showFiles() }
         files.toolTip = String(localized: "Its changes against \(view.baseRefName), in its own folder")
         trailing += [files, moreButton(issueMenu: false)]
         return Bar.content([route], trailing, stretching: route)
+    }
+
+    /// Merge, a pull-down of GitHub's three ways. While GitHub won't merge the PR it stays, dimmed, its tooltip saying
+    /// why, so the bar doesn't change shape as checks finish. It is the main button when nothing else comes first.
+    private func mergeButton(_ work: PRWork, main: Bool) -> TextButton {
+        let held = PRWork.mergeHeld(work.pr)
+        weak var button: TextButton?   // the menu opens under it
+        let merge = TextButton(String(localized: "Merge"), symbol: "arrow.triangle.merge") { [weak self] in
+            button?.popUpMenuBelow(work.mergeMenu { self?.reload() })
+        }
+        button = merge
+        merge.pullsDown = true
+        merge.isMain = main && held == nil
+        merge.isEnabled = held == nil
+        merge.toolTip = held
+        return merge
+    }
+
+    /// The bar's left end: the branch's glyph and its route, in grey, cut in the middle when the bar is narrow.
+    private static func route(_ text: String) -> NSView {
+        let label = NSTextField.label(
+            text, font: .ui(TextSize.row), color: .secondaryLabelColor, truncation: .byTruncatingMiddle)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let glyph = NSImageView(image: .symbol("arrow.triangle.branch", size: Metrics.iconSmall))
+        glyph.contentTintColor = .secondaryLabelColor
+        let stack = NSStackView(views: [glyph, label])
+        stack.spacing = Metrics.gap
+        return stack
+    }
+
+    private static func main(_ button: TextButton) -> TextButton {
+        button.isMain = true
+        return button
     }
 
     func issueBar() -> NSView {
@@ -55,29 +82,28 @@ extension ForgeItemTab {
         var trailing: [NSView] = []
         if let folder = issueFolder {
             trailing.append(
-                NSButton.primary(
-                    ClosureButton(title: String(localized: "Open Its Group")) { [app] in
-                        app.workbench.show(workspace: folder.id)
-                    }))
+                Self.main(TextButton(String(localized: "Open Its Group"), symbol: "rectangle.stack") { [app] in
+                    app.workbench.show(workspace: folder.id)
+                }))
         } else if issue.state == "OPEN" {
             trailing.append(
-                NSButton.primary(
-                    ClosureButton(title: String(localized: "Start on Own Branch")) { [weak self] in
-                        self?.startOnBranch()
-                    }
-                ))
+                Self.main(
+                    TextButton(String(localized: "Start on Own Branch"), symbol: "arrow.triangle.branch") {
+                        [weak self] in self?.startOnBranch()
+                    }))
         }
         // Beside Start: the issue as a task, or the task it is already.
         let rows = TaskViews.rows([(repoId, app.latest(TasksEvent.self, repoId)?.pages ?? [])], session: app.session)
         let add = TasksViewController.taskAction(
             app, known: rows.first { $0.task.issue == issue.url }, repo: repoId, title: issue.title, url: issue.url)
-        trailing.insert(TextButton(add.title) { add.action() }, at: 0)
+        trailing.insert(TextButton(add.title, symbol: "checklist") { add.action() }, at: 0)
         trailing.append(moreButton(issueMenu: true))
         return Bar.content([route], trailing, stretching: route)
     }
 
     private func moreButton(issueMenu: Bool) -> NSView {
         let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
+        more.restFill = .fillRest   // on the plate the buttons beside it stand on
         more.onClick = { [weak self, weak more] in
             guard let self, let more else { return }
             let menu = issueMenu ? self.issueMoreMenu() : self.prMoreMenu()

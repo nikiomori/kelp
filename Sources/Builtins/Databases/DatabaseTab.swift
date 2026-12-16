@@ -110,12 +110,12 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
     /// The read in progress. It is shown only past a second, so a quick read doesn't flicker.
     var reading: Task<Void, Never>?
     lazy var watched = Watched(.databases, in: app)
-    lazy var run = NSButton(title: String(localized: "Run"), target: self, action: #selector(runQuery))
+    lazy var run = TextButton(String(localized: "Run"), target: self, action: #selector(runQuery))
     /// Where Run is while a statement or a read runs past a second; it and ⌘. stop it in the database (`running`).
     lazy var stopButton = NSButton(title: String(localized: "Stop"), target: self, action: #selector(stopRunning))
     /// The name of the statement or read in progress, by which `db.cancel` stops it.
     var running: String?
-    /// Explain is a bar's worded button, the grey plate, beside Run, the one main action in the system's accent.
+    /// Explain is a bar's worded button, the grey plate, beside Run, the one main action on the accent's plate.
     lazy var explain = TextButton(String(localized: "Explain"), target: self, action: #selector(explainQuery))
     lazy var saveQuery = TextButton(String(localized: "Save Query…"), target: self, action: #selector(keepQuery))
     lazy var save = TextButton(String(localized: "Save"), target: self, action: #selector(saveEdits))

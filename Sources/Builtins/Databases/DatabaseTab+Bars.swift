@@ -37,7 +37,7 @@ extension DatabaseTab {
     /// Under the statement: what came back on the left, Save Query…, Explain and Run (Stop while it runs) on the right.
     func runBar() -> Bar {
         for button in [run, explain, stopButton] { button.setContentHuggingPriority(.required, for: .horizontal) }
-        NSButton.primary(run)   // the tab's one main action
+        run.isMain = true   // the tab's one main action
         // The keys are the commands' (DatabasesBuiltin), as Settings › Keyboard has them.
         run.toolTip = app.extensions.hint(String(localized: "Run"), "databases.run")
         explain.toolTip = app.extensions.hint(String(localized: "Explain the Statement"), "databases.explain")

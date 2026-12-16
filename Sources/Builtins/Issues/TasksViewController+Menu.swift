@@ -26,20 +26,7 @@ extension TasksViewController {
         guard let row = row(at: table.clickedRow), let repoId else { return }
         switch row {
         case .task(let task): return fillTaskMenu(menu, task)
-        case .pr(let pr):
-            let work = PRWork(app: app, repoId: repoId, pr: pr)
-            menu.add(String(localized: "Open in New Tab")) { [app] in
-                app.workbench.open(ForgeItemTab.uri(.pr, repoId: repoId, number: pr.number))
-            }
-            menu.add(
-                work.worktree == nil
-                    ? String(localized: "Open in Its Own Folder") : String(localized: "Open Its Folder")
-            ) {
-                work.openFolder()
-            }
-            menu.add(String(localized: "Review with Agent")) {
-                work.review(base: self.app.repo(repoId)?.baseBranch ?? "main")
-            }
+        case .pr(let pr): fillPRMenu(menu, pr, repoId: repoId)
         case .issue(let issue):
             menu.add(String(localized: "Open in New Tab")) { [app] in
                 app.workbench.open(ForgeItemTab.uri(.issue, repoId: repoId, number: issue.number))
@@ -59,6 +46,22 @@ extension TasksViewController {
         menu.addItem(.separator())
         menu.add(String(localized: "Open in Browser")) { Forge.open(url) }
         menu.add(String(localized: "Copy Link")) { copyText(url) }
+    }
+    /// A pull request's: its tab, its folder, a review, and GitHub's ways to merge while it's open.
+    func fillPRMenu(_ menu: NSMenu, _ pr: GitHub.PullRequest, repoId: String) {
+        let work = PRWork(app: app, repoId: repoId, pr: pr)
+        menu.add(String(localized: "Open in New Tab")) { [app] in
+            app.workbench.open(ForgeItemTab.uri(.pr, repoId: repoId, number: pr.number))
+        }
+        menu.add(
+            work.worktree == nil ? String(localized: "Open in Its Own Folder") : String(localized: "Open Its Folder")
+        ) {
+            work.openFolder()
+        }
+        menu.add(String(localized: "Review with Agent")) {
+            work.review(base: self.app.repo(repoId)?.baseBranch ?? "main")
+        }
+        if pr.state == "OPEN" { menu.add(String(localized: "Merge"), submenu: work.mergeMenu {}) }
     }
     /// What an agent starts from, for a tracker's task: the `issue` recipe's words.
     static func brief(_ row: Row) -> [String: String]? {

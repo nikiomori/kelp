@@ -297,9 +297,8 @@ struct GitPageBar: Equatable {
 
     @MainActor func buttons(_ press: @escaping @MainActor (GitRemoteOp.Step) -> Void) -> [NSButton] {
         func button(_ title: String, _ op: GitRemoteOp.Step, on: Bool) -> NSButton {
-            let button: NSButton =
-                primary == op && running == nil
-                ? NSButton.primary(ClosureButton(title: title) { press(op) }) : TextButton(title) { press(op) }
+            let button = TextButton(title) { press(op) }
+            button.isMain = primary == op && running == nil   // the accent's plate, as every tab bar's main button
             button.isEnabled = on && running == nil
             return button
         }

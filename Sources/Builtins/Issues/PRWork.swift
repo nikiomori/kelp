@@ -162,6 +162,19 @@ struct PRWork {
         }
     }
 
+    /// Whether GitHub says the PR can go in now: open, not a draft, its checks and reviews done, no conflict. Its row
+    /// says "ready" and offers Merge… under the pointer.
+    static func ready(_ pull: GitHub.PullRequest) -> Bool {
+        pull.state == "OPEN" && !pull.isDraft && (pull.mergeState == "CLEAN" || pull.mergeState == "HAS_HOOKS")
+    }
+
+    /// Why the tab's Merge is dimmed, said in its tooltip; nil while GitHub lets it merge, a failed check it allows
+    /// included.
+    static func mergeHeld(_ pull: GitHub.PullRequest) -> String? {
+        if pull.isDraft { return String(localized: "It’s a draft: mark it ready for review first.") }
+        return pull.mergeState == "UNSTABLE" ? nil : mergeBlock(pull)
+    }
+
     /// GitHub says only BLOCKED, so this names the review or the checks when they are what it waits for.
     private static func blocked(_ pull: GitHub.PullRequest) -> String {
         if pull.reviewDecision == "CHANGES_REQUESTED" { return String(localized: "A reviewer asked for changes.") }

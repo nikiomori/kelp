@@ -54,10 +54,12 @@ extension TasksViewController {
     private func cell(_ row: Row) -> NSView {
         switch row {
         case .pr(let pr):
-            let folder = repoId.map { PRWork(app: app, repoId: $0, pr: pr).worktree != nil } ?? false
+            let work = repoId.map { PRWork(app: app, repoId: $0, pr: pr) }
+            // Merge… opens GitHub's ways to merge under itself, as the PR's tab's Merge does.
+            let merge: ((NSView) -> Void)? = work.map { work in { $0.popUpMenuBelow(work.mergeMenu {}) } }
             return ForgeRows.pr(
-                pr, worktree: folder, unseen: unseen.contains(pr.number), task: task(branch: pr.headRefName)?.task.title
-            )
+                pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number),
+                task: task(branch: pr.headRefName)?.task.title, merge: merge)
         case .issue(let issue):
             let working = app.worktrees.contains {
                 $0.repoId == repoId && $0.issue == "#\(issue.number)" && !$0.archived
