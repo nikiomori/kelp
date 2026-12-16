@@ -208,6 +208,11 @@ public enum Motion {
         return spring
     }
 
+    /// A squeezed chat's tab dropping words from its title (`TabTitleWords`): the words that go fade where they stood
+    /// and blur by `wordBlur` points, while the rest slide into their place.
+    public static let words: TimeInterval = 0.2
+    public static let wordBlur: CGFloat = 3
+
     // What goes on while a state lasts, one way (a breath takes this long there and this long back).
     public static let spin: TimeInterval = 1   // the ring's turn while the agent works
     public static let wait: TimeInterval = 3   // the turn of the ring of dots while it waits for its command
