@@ -28,6 +28,8 @@ public final class UsageIndex: Sendable {
     public struct Row: Sendable {
         public var day: String, model: String, cwd: String
         public var tally: Tally
+        /// The log the calls were read from (one conversation), or "" for calls read some other way.
+        public var file = ""
     }
 
     /// Turns calls read some other way (such as from Copilot's database) into rows by local day, model and folder.
@@ -70,13 +72,14 @@ public final class UsageIndex: Sendable {
     /// Reads what's new in transcripts under `roots` changed since `since`, then everything known from `since` on.
     public func rows(roots: [URL], since: Date) -> [Row] {
         let first = Self.day(since)
-        return files.withLock { update(&$0, roots: roots, since: since) }.flatMap { $0.tallies }.compactMap {
-            key, tally in
-            // Keys ("yyyy-MM-dd|model|cwd") sort by their day, so a key before `first` is skipped without a split.
-            guard key >= first else { return nil }
-            let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            return parts.count == 3 && parts[0] >= first
-                ? Row(day: parts[0], model: parts[1], cwd: parts[2], tally: tally) : nil
+        return files.withLock { update(&$0, roots: roots, since: since) }.flatMap { path, state in
+            state.tallies.compactMap { key, tally in
+                // Keys ("yyyy-MM-dd|model|cwd") sort by their day, so a key before `first` is skipped without a split.
+                guard key >= first else { return nil }
+                let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+                return parts.count == 3 && parts[0] >= first
+                    ? Row(day: parts[0], model: parts[1], cwd: parts[2], tally: tally, file: path) : nil
+            }
         }
     }
 
@@ -88,7 +91,7 @@ public final class UsageIndex: Sendable {
         let hours = files.withLock {
             fresh ? Self.under(roots, $0) : update(&$0, roots: roots, since: Date(timeIntervalSince1970: since))
         }
-        .flatMap { $0.hours ?? [:] }.compactMap { key, tally -> Hour? in
+        .flatMap { $0.value.hours ?? [:] }.compactMap { key, tally -> Hour? in
             let parts = key.split(separator: "|", maxSplits: 1)
             guard parts.count == 2, let hour = Double(parts[0]), hour > since - 3600 else { return nil }
             return Hour(start: Date(timeIntervalSince1970: hour), model: String(parts[1]), tally: tally)
@@ -117,7 +120,7 @@ public final class UsageIndex: Sendable {
 
     /// Reads what's new in transcripts under `roots` changed since `since` into `known`, and returns the states of the
     /// files under `roots`.
-    private func update(_ known: inout [String: FileState], roots: [URL], since: Date) -> [FileState] {
+    private func update(_ known: inout [String: FileState], roots: [URL], since: Date) -> [String: FileState] {
         var changed = false
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .creationDateKey, .fileSizeKey]
         for root in roots {
@@ -165,14 +168,14 @@ public final class UsageIndex: Sendable {
         known = known.filter { path, _ in Artifacts.fileStat(path).map { $0.mtime.tv_sec >= limit } ?? false }
     }
 
-    /// Returns the states of the files under `roots` only (one account's). The enumerator may report /private/var/…
-    /// for /var/…, and the other way round.
-    private static func under(_ roots: [URL], _ known: [String: FileState]) -> [FileState] {
+    /// Returns the states of the files under `roots` only (one account's), by path. The enumerator may report
+    /// /private/var/… for /var/…, and the other way round.
+    private static func under(_ roots: [URL], _ known: [String: FileState]) -> [String: FileState] {
         func plain(_ path: String) -> String {
             path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
         }
         let prefixes = roots.map { plain($0.path) + "/" }
-        return known.filter { path, _ in prefixes.contains { plain(path).hasPrefix($0) } }.map(\.value)
+        return known.filter { path, _ in prefixes.contains { plain(path).hasPrefix($0) } }
     }
 
     /// Sums the days `from`…`to` (local, inclusive) into one block, which is what Usage's "today" and "this week" show.

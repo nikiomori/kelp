@@ -23,11 +23,13 @@ struct UsageReportView: View {
     @State var range = 30
     /// What the agents' table is sorted by: the most expensive first until its header is clicked.
     @State var agentOrder = AgentOrder(by: .cost, ascending: false)
-    enum AgentSort: String { case agent, tokens, cost }
+    enum AgentSort: String { case agent, tokens, cost, week }
     struct AgentOrder: Equatable { var by: AgentSort, ascending: Bool }
     /// What the models' and the projects' tables are sorted by, as the agents'.
     @State var modelOrder = AgentOrder(by: .cost, ascending: false)
     @State var projectOrder = AgentOrder(by: .cost, ascending: false)
+    @State var chatOrder = AgentOrder(by: .week, ascending: false)
+    @State var allChats = false
     @State var byCost = true
     @State var selected: String?
     /// The project the page is narrowed to (a name from the span's projects).
@@ -68,7 +70,7 @@ struct UsageReportView: View {
             }
         }
         .watchingPlans(app)
-        .task(id: "\(range)|\(project ?? "")") { await load() }
+        .task(id: "\(range)|\(project ?? "")|\(weeks.values.map { Int($0 / 3600) }.sorted())") { await load() }
     }
 
     private func page(_ lines: [Line]) -> some View {
@@ -94,6 +96,9 @@ struct UsageReportView: View {
                     groups(
                         String(localized: "By Project"), sel.flatMap(agent)?.projects ?? usage.projects,
                         all: $allProjects, model: false)
+                }
+                if let chats = usage.chats, !shownChats(chats).isEmpty {
+                    self.chats(usage, limits: UsageView.rows(app))
                 }
             } else if let failed, usage == nil {
                 // With no figures yet, the failure is the page's state: the block every tab shows, with a way on.
@@ -299,7 +304,7 @@ struct UsageReportView: View {
         let read = await whileSlow {
             withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { slow = true }
         } during: {
-            await app.tryCall(UsageAgents(days: range, project: project))
+            await app.tryCall(UsageAgents(days: range, project: project, weeks: weeks))
         }
         slow = false
         failed = read.error

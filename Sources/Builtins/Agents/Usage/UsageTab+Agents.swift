@@ -119,7 +119,7 @@ extension UsageReportView {
             case .agent:
                 { (names[$0.id] ?? $0.id).localizedStandardCompare(names[$1.id] ?? $1.id) == .orderedAscending }
             case .tokens: { ($0.usage?.tokens ?? -1) < ($1.usage?.tokens ?? -1) }
-            case .cost: { ($0.usage?.cost ?? -1) < ($1.usage?.cost ?? -1) }
+            case .cost, .week: { ($0.usage?.cost ?? -1) < ($1.usage?.cost ?? -1) }
             }
         return lines.sorted { order.ascending ? before($0, $1) : before($1, $0) }
     }

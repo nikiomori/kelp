@@ -58,7 +58,7 @@ extension UsageReportView {
             switch order.by {
             case .agent: first.name.localizedStandardCompare(second.name) == .orderedAscending
             case .tokens: first.tokens < second.tokens
-            case .cost: first.cost < second.cost
+            case .cost, .week: first.cost < second.cost
             }
         }
         return rows.sorted { order.ascending ? before($0, $1) : before($1, $0) }

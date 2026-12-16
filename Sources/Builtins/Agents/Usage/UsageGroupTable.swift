@@ -5,9 +5,11 @@ import SwiftUI
 /// The usage report's models or projects as the system's table, built as the agents' table above them
 /// (`UsageAgentTable`): its header sorts by a click and the other way by a second, its columns keep the widths they are
 /// dragged to, and it is as tall as its rows and leaves the wheel to the page. With `selected`, a row can be chosen,
-/// which narrows the page to that project, and a click on the chosen row goes back to all; without it no row is.
+/// which narrows the page to that project, and a click on the chosen row goes back to all; without it no row is. The
+/// chats' table shows other columns (`columns`).
 struct UsageGroupTable: NSViewRepresentable {
-    enum Column: String, CaseIterable { case name, share, tokens, cost }
+    enum Column: String, CaseIterable { case name, project, share, week, tokens, cost }
+    static let groupColumns: [Column] = [.name, .share, .tokens, .cost]
 
     /// The rows' names, in the order shown.
     let ids: [String]
@@ -20,6 +22,8 @@ struct UsageGroupTable: NSViewRepresentable {
     let autosave: String
     var selected: Binding<String?>?
     @Binding var order: UsageReportView.AgentOrder
+    /// The columns, in the order the cells come in.
+    var columns = Self.groupColumns
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -36,15 +40,20 @@ struct UsageGroupTable: NSViewRepresentable {
         column.title =
             switch kind {
             case .name: nameTitle
+            case .project: String(localized: "Project")
             case .share: String(localized: "Share")
+            case .week: String(localized: "Of the Week")
             case .tokens: String(localized: "Tokens")
             case .cost: String(localized: "At API prices")
             }
-        let numeric = kind == .tokens || kind == .cost
-        column.width = kind == .name ? 140 : kind == .share ? 90 : kind == .tokens ? 64 : 84
+        let numeric = [.tokens, .cost, .week].contains(kind)
+        column.width =
+            kind == .name
+            ? 140 : kind == .share || kind == .project ? 90 : kind == .tokens ? 64 : kind == .week ? 100 : 84
         column.minWidth = kind == .name ? 60 : 44
         if numeric { column.headerCell.alignment = .right }
         // A name sorts from A first, a figure from the biggest, as in the agents' table (whose name column is `agent`).
+        // A project isn't sorted by: its name says nothing about a chat's size.
         if let sort = kind == .name ? UsageReportView.AgentSort.agent : .init(rawValue: kind.rawValue) {
             column.sortDescriptorPrototype = NSSortDescriptor(key: sort.rawValue, ascending: !numeric)
         }
@@ -65,7 +74,7 @@ struct UsageGroupTable: NSViewRepresentable {
             scroll.drawsBackground = false
             list.backgroundColor = .clear
             list.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-            for column in Column.allCases { list.addTableColumn(table.made(column)) }
+            for column in table.columns { list.addTableColumn(table.made(column)) }
             list.dataTable(autosave: table.autosave)
             list.dataSource = self
             list.delegate = self
@@ -115,7 +124,7 @@ struct UsageGroupTable: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             guard let column, ids.indices.contains(row),
-                let index = Column.allCases.firstIndex(where: { $0.rawValue == column.identifier.rawValue }),
+                let index = table?.columns.firstIndex(where: { $0.rawValue == column.identifier.rawValue }),
                 let views = table?.cells[ids[row]], views.indices.contains(index)
             else { return nil }
             if let cell = list.makeView(withIdentifier: column.identifier, owner: nil) as? UsageAgentTable.HostCell {

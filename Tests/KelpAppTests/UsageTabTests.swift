@@ -115,3 +115,40 @@ import Testing
     #expect(ids(.cost, up: false) == ["c", "b", "a", "idle"] && ids(.cost, up: true) == ["idle", "b", "a", "c"])
     #expect(ids(.agent, up: true) == ["b", "c", "idle", "a"] && ids(.tokens, up: false).first == "c")
 }
+
+/// A chat's share of its agent's week: its cost since the week began over the agent's, times the week used. An agent
+/// without a week limit has none (its column shows money), and a chat idle this week shows a dash.
+@Test(arguments: [
+    // weekCost, agent's total, week used, share, text
+    (3.0, 12.0, 0.4, 0.1, "≈ 10%"),
+    (0.01, 100.0, 0.5, 0.00005, "<1%"),
+    (0.0, 12.0, 0.4, 0.0, "—")
+])
+func aChatsShareOfTheWeek(row: (Double, Double, Double, Double, String)) {
+    let chat = UsageAgents.Chat(
+        id: "c", agent: "claude", title: "t", project: "p", session: nil, cost: 9, tokens: 1, weekCost: row.0)
+    let share = UsageReportView.weekShare(
+        chat, weekCosts: [.init(name: "claude", cost: row.1, tokens: 1)], used: ["claude": row.2])
+    #expect(share.map { abs($0 - row.3) < 1e-9 } == true)
+    #expect(UsageReportView.weekText(chat, share: share) == row.4)
+}
+
+@Test func aChatWithoutAWeekLimitHasNoShare() {
+    let chat = UsageAgents.Chat(
+        id: "c", agent: "grok", title: nil, project: "p", session: nil, cost: 9, tokens: 1, weekCost: nil)
+    #expect(UsageReportView.weekShare(chat, weekCosts: nil, used: ["claude": 0.4]) == nil)
+    #expect(UsageReportView.weekText(chat, share: nil) == nil)
+}
+
+/// Chats sort by their week share, a chat with none after those with one, then by cost; or by tokens.
+@Test func chatsSortByTheirWeek() {
+    func chat(_ id: String, cost: Double, tokens: Int) -> UsageAgents.Chat {
+        .init(id: id, agent: "claude", title: id, project: "p", session: nil, cost: cost, tokens: tokens, weekCost: 1)
+    }
+    let chats = [chat("a", cost: 5, tokens: 1), chat("b", cost: 1, tokens: 9), chat("c", cost: 9, tokens: 5)]
+    let shares: [String: Double?] = ["a": 0.02, "b": 0.09, "c": nil]
+    let byWeek = UsageReportView.sorted(chats, by: .init(by: .week, ascending: false), shares: shares)
+    #expect(byWeek.map(\.id) == ["b", "a", "c"])
+    let byTokens = UsageReportView.sorted(chats, by: .init(by: .tokens, ascending: false), shares: shares)
+    #expect(byTokens.map(\.id) == ["b", "c", "a"])
+}
