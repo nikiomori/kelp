@@ -126,7 +126,13 @@ final class ForgeRowCell: NSView, Hoverable {
     /// Merge…, at the end of the line under the title while the pointer is on a PR that can go in.
     private(set) var mergeButton: NSButton?
 
-    func setHover(_ on: Bool) { mergeButton?.isHidden = !on }
+    /// Keeps the line's words clear of Merge… while it shows.
+    private var roomForMerge: NSLayoutConstraint?
+
+    func setHover(_ on: Bool) {
+        mergeButton?.isHidden = !on
+        roomForMerge?.isActive = on
+    }
 
     /// A wrapping label wraps at the width it was last told, so it is told again once the row has its own width.
     override func layout() {
@@ -170,27 +176,12 @@ final class ForgeRowCell: NSView, Hoverable {
             mark.toolTip = String(localized: "Has a folder in Kelp")
             line.insert(mark, at: 0)
         }
-        if let merge {
-            weak var button: NSButton?   // the menu opens under it
-            let made = ClosureButton(title: String(localized: "Merge…")) { if let button { merge(button) } }
-            made.bezelStyle = .push
-            made.controlSize = .mini
-            made.font = .ui(TextSize.caption)
-            made.isHidden = true
-            made.setContentCompressionResistancePriority(.required, for: .horizontal)
-            button = made
-            mergeButton = made
-            let room = NSView()   // the button stands at the line's end
-            room.setContentHuggingPriority(.init(1), for: .horizontal)
-            line += [room, made]
-        }
         let under = NSStackView(views: line)
         under.spacing = Metrics.gapTight
         let text = NSStackView(views: [name, under])
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = Metrics.lineGap
-        if merge != nil { under.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true }
         let row = NSStackView(views: [icon, text])
         row.alignment = .top
         row.spacing = Metrics.gapWide
@@ -209,6 +200,27 @@ final class ForgeRowCell: NSView, Hoverable {
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
+        if let merge { addMerge(merge, beside: under) }
+    }
+
+    /// Merge… at the end of the line under the title, over the row rather than in the line: it is taller than the
+    /// line, which grew and lifted the title under the pointer. The line's words give way to it while it shows.
+    private func addMerge(_ merge: @escaping (NSView) -> Void, beside line: NSView) {
+        weak var button: NSButton?   // the menu opens under it
+        let made = ClosureButton(title: String(localized: "Merge…")) { if let button { merge(button) } }
+        made.bezelStyle = .push
+        made.controlSize = .mini
+        made.font = .ui(TextSize.caption)
+        made.isHidden = true
+        button = made
+        mergeButton = made
+        made.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(made)
+        NSLayoutConstraint.activate([
+            made.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.inset),
+            made.centerYAnchor.constraint(equalTo: line.centerYAnchor)
+        ])
+        roomForMerge = line.trailingAnchor.constraint(lessThanOrEqualTo: made.leadingAnchor, constant: -Metrics.gap)
     }
     required init?(coder: NSCoder) { fatalError() }
 
