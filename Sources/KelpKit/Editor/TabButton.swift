@@ -394,17 +394,4 @@ final class TabButton: NSControl, NSDraggingSource {
         guard flags.contains(.option), let id = item?.id else { return closeTapped() }
         strip?.onCloseOthers?(id)
     }
-
-    override func mouseDragged(with event: NSEvent) {
-        pressUp()   // the session that follows takes the mouse-up
-        guard let id = item?.id else { return }
-        let pasteboardItem = NSPasteboardItem()
-        pasteboardItem.setString(id, forType: .kelpTab)
-        let dragItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
-        dragItem.setDraggingFrame(bounds, contents: snapshot())
-        beginDraggingSession(with: [dragItem], event: event, source: self)
-    }
-    nonisolated func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
-        -> NSDragOperation
-    { .move }
 }

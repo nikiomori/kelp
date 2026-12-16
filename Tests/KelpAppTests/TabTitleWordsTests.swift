@@ -1,5 +1,6 @@
 import AppKit
 import DesignKit
+import TestSupport
 import Testing
 
 @testable import KelpKit
@@ -86,9 +87,8 @@ func aSqueezedChatsTabShowsWords(chat: Bool, room: Double) {
     tab.set(TabStrip.Item(id: "a", title: wholeTitle, card: .agent("a")), selected: false, groupFocused: false)
     let moving = { tab.title.superview?.layer?.sublayers?.first { $0.name == TabTitle.wordsMoving } }
     let words = { tab.title.stringValue.split(separator: " ").count }
-    let settle = { try await Task.sleep(for: .seconds(Motion.words + 0.4)) }
     window.contentView?.layoutSubtreeIfNeeded()
-    try await settle()
+    try await waitFor { moving() == nil }
     let wide = words()
     for room in [130.0, 300.0] {
         let shown = words()
@@ -98,8 +98,8 @@ func aSqueezedChatsTabShowsWords(chat: Bool, room: Double) {
         // Every word shown before or after has its picture: those that stay, go or come.
         #expect(tab.title.layer?.opacity == 0 && pictures.sublayers?.count == max(shown, words()))
         #expect(pictures.sublayers?.allSatisfy { $0.animation(forKey: "words") != nil } == true)
-        try await settle()
-        #expect(moving() == nil && tab.title.layer?.opacity == 1)
+        try await waitFor { moving() == nil }
+        #expect(tab.title.layer?.opacity == 1)
     }
     #expect(words() == wide)
 }
