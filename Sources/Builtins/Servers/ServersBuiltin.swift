@@ -6,8 +6,9 @@ import WorkbenchKit
 
 extension Builtins {
 
-    /// A remote project's machine as a tab ("host:<name>"): how it is doing, what runs there, Kelp's agents on it, and
-    /// its ports. It opens from the server's heading in the sidebar, from its menu, and from Quick Open.
+    /// A remote project's machine as a tab ("host:<name>"), or this Mac ("host:"): how it is doing, what runs there,
+    /// Kelp's agents on it, and its ports. It opens from the machine's heading in the sidebar, from its menu, and a
+    /// server's from Quick Open.
     package static let servers = Builtin(
         "kelp.servers", "Servers", "How each SSH server is doing: CPU, memory, disk, processes and agents.",
         icon: "server.rack"
@@ -31,7 +32,10 @@ extension Builtins {
             tabs: [
                 TabProvider(
                     schemes: ["host"], make: { serverTab(uri: $0, app: app) },
-                    placeholder: { (TabURI.body($0), .symbol("server.rack"), nil) })
+                    placeholder: {
+                        let host = TabURI.body($0)
+                        return (ServerActions.name(host), .symbol(ServerActions.symbol(host)), nil)
+                    })
             ],
             // The menu of a server's header, and the same items in a remote project's menu.
             rowMenu: [

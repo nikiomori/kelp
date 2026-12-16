@@ -93,8 +93,9 @@ enum HostStatsReader {
 
     // MARK: reading the answer
 
-    /// Parses the script's output. `owner` maps a tmux session's name to the Kelp session in it.
-    static func parse(_ text: String, host: String, owner: [String: String]) -> HostStats {
+    /// Parses the script's output. `owner` maps a tmux session's name to the Kelp session in it, and `pids` a process
+    /// to the Kelp session it runs under, where that is known without tmux (this Mac's).
+    static func parse(_ text: String, host: String, owner: [String: String], pids: [Int: String] = [:]) -> HostStats {
         var sections: [String: [String]] = [:]
         for chunk in text.components(separatedBy: "\u{1E}").dropFirst() {
             let lines = chunk.split(whereSeparator: \.isNewline).map(String.init)
@@ -148,7 +149,7 @@ enum HostStatsReader {
                 return (entry, ppid: ppid)
             }
         stats.processCount = all.count
-        stats.processes = busiest(all, panes: panes, owner: owner)
+        stats.processes = busiest(all, panes: panes, owner: owner, pids: pids)
         if sections["docker"] != nil {
             stats.containers = docker.map { c in
                 let mine = all.map { $0.0 }.filter { $0.container == c.name }
@@ -302,17 +303,18 @@ enum HostStatsReader {
         return (parsed, ppid, place.docker)
     }
 
-    /// Returns every process of a Kelp session (under the session's tmux pane) and the 30 busiest others, busiest
-    /// first.
-    static func busiest(_ all: [(HostStats.Process, ppid: Int)], panes: [(String, Int)], owner: [String: String])
-        -> [HostStats.Process]
-    {
+    /// Returns every process of a Kelp session (under the session's tmux pane, or one of `pids`) and the 30 busiest
+    /// others, busiest first.
+    static func busiest(
+        _ all: [(HostStats.Process, ppid: Int)], panes: [(String, Int)], owner: [String: String],
+        pids: [Int: String] = [:]
+    ) -> [HostStats.Process] {
         var kids: [Int: [Int]] = [:]
         for (entry, ppid) in all { kids[ppid, default: []].append(entry.pid) }
         var whose: [Int: String] = [:]
-        for (name, pane) in panes {
-            guard let sid = owner[name] else { continue }
-            var stack = [pane]
+        let roots = pids.sorted { $0.key < $1.key } + panes.compactMap { name, pane in owner[name].map { (pane, $0) } }
+        for (root, sid) in roots {
+            var stack = [root]
             while let pid = stack.popLast() {
                 guard whose[pid] == nil else { continue }
                 whose[pid] = sid
@@ -334,6 +336,7 @@ extension HostStatsRead: Handled {
     static let agents = AgentAccess.reads
     func handle(_ processes: SessionProcesses) throws -> HostStats {
         let host = host.trimmingCharacters(in: .whitespaces)
+        if host.isEmpty { return ThisMacStats.read(owner: processes.owners(), history: processes.hostHistory) }
         guard RemoteHost.isHost(host) else {
             throw RPCError.invalidParams("Enter the host, as you'd type it after ssh.")
         }

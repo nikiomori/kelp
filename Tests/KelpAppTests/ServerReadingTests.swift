@@ -187,14 +187,17 @@ func aServerSaysWhatItsDiskHasLeft(used: Int?, total: Int?, said: String?) {
     }
     #expect(projects.on["blue"]?.map(\.repo.id) == ["z", "a"])
     #expect(projects.on["blue"]?.map(\.path) == ["/srv/z", "/srv/a"])
-    #expect(Set(projects.on.keys) == ["blue", "green"])
+    #expect(Set(projects.on.keys) == ["blue", "green", ""])
+    // a project with no server, or one whose marker names none, is this Mac's
+    #expect(projects.on[""]?.map(\.repo.id) == ["local", "bad"])
+    #expect(projects.on[""]?.first?.path == (repos[3].path as NSString).abbreviatingWithTildeInPath)
     var trees = repos.map { Worktree(id: "w-" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
     func chat(_ id: String, _ workspace: String?, agent: String = "codex", status: AgentStatus = .idle) -> Session {
         Session(id: id, worktreeId: workspace, cwd: "/", command: agent, agent: agent, status: status)
     }
     let sessions = [
         chat("first", "w-a"), chat("terminal", "w-z", agent: "shell"), chat("second", "w-z"),
-        chat("finished", "w-a", status: .exited), chat("third", "w-b"), chat("orphan", nil)
+        chat("finished", "w-a", status: .exited), chat("third", "w-b"), chat("orphan", nil), chat("here", "w-local")
     ]
     func agents(_ host: String) -> [String] {
         let screens = projects.screens(in: trees)
@@ -202,6 +205,7 @@ func aServerSaysWhatItsDiskHasLeft(used: Int?, total: Int?, said: String?) {
     }
     #expect(agents("blue") == ["first", "second"])
     #expect(agents("green") == ["third"])
+    #expect(agents("") == ["here"])
     trees[0].repoId = "b"
     #expect(agents("green") == ["second", "third"])
     #expect(reads == repos.map(\.path))   // switching host and reassigning a workspace never checked the disk
@@ -219,8 +223,8 @@ func aHostWithoutTmuxSaysSoOnItsCard(found: [String]?, line: String?) {
     #expect(tmuxLine(app, "box") == line)
 }
 
-/// This Mac reads itself: memory and the startup disk at once, each within its total, and the CPU share from the second
-/// read on (it needs two).
+/// This Mac reads itself: its system, how long it has been up, memory, swap and the startup disk at once, each within its
+/// total, and the CPU share from the second read on (it needs two).
 @Test func thisMacReadsItsOwnLoad() {
     var here = ThisMacLoad()
     let first = here.read(), second = here.read()
@@ -228,6 +232,26 @@ func aHostWithoutTmuxSaysSoOnItsCard(found: [String]?, line: String?) {
     for stats in [first, second] {
         #expect((stats.memory ?? 0) > 0 && (stats.memory ?? 0) <= (stats.memoryTotal ?? 0))
         #expect((stats.disk ?? 0) > 0 && (stats.disk ?? 0) <= (stats.diskTotal ?? 0))
+        #expect((stats.swap ?? 0) <= (stats.swapTotal ?? 0) && stats.swapTotal != nil)
+        #expect(stats.os?.hasPrefix("macOS ") == true && (stats.uptime ?? 0) > 0)
     }
     #expect(second.cpu.map { (0...100).contains($0) } ?? true)   // nil when no tick passed between the reads
+}
+
+/// This Mac's tab: a port shows its address from the start, which opens beside you, and says under it who reaches it;
+/// a server's waits for Forward. With no agents, the column says where there are none.
+@MainActor
+@Test(
+    arguments: [
+        ("", "localhost:5173", "Only this Mac", nil, "No agents on this Mac now."),
+        ("kale", nil, nil, "Forward", "No agents on kale now.")
+    ] as [(String, String?, String?, String?, String)])
+func aPortOnThisMacOpensWhereItIs(host: String, link: String?, detail: String?, button: String?, none: String) {
+    let app = AppModel(builtins: [])
+    var stats = HostStats(host: host, connected: true)
+    stats.ports = [.init(port: 5173, local: true, process: "node")]
+    let sections = ServerSide(app: app, host: host, stats: stats).sections
+    let port = sections.first { $0.id == "ports" }?.rows.first
+    #expect(port?.link?.title == link && port?.detail == detail && port?.button?.title == button)
+    #expect(sections.first { $0.id == "agents" }?.note == none)
 }

@@ -24,7 +24,7 @@ final class SessionProcesses: Sendable {
     }
 
     /// Every process under a live session's PTY, by pid → session id; `only` limits it to one workspace.
-    private func owners(worktree only: String? = nil) -> [Int32: String] {
+    func owners(worktree only: String? = nil) -> [Int32: String] {
         var owner: [Int32: String] = [:]
         for ls in live.all where only == nil || ls.snapshot.worktreeId == only {
             for pid in ls.pty.tree() { owner[pid] = ls.snapshot.id }

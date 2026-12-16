@@ -33,6 +33,14 @@ struct ServerProcesses: View {
         }
     }
 
+    /// How many rows of all, and where the rest are: htop on a server, Activity Monitor on this Mac.
+    private var busiest: LocalizedStringKey {
+        let (shown, all) = (stats.processes?.count ?? 0, stats.processCount ?? 0)
+        return stats.host.isEmpty
+            ? "\(shown) busiest of \(all) · Activity Monitor shows the rest"
+            : "\(shown) busiest of \(all) · htop shows the rest"
+    }
+
     private var hasKelp: Bool { stats.processes?.contains { $0.session != nil } == true }
 
     /// The lines of `processes` in `order`. Lines that are equal by what they're sorted by keep one order from
@@ -64,7 +72,7 @@ struct ServerProcesses: View {
         VStack(alignment: .leading, spacing: Metrics.gapTight) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Text("Processes").font(.ui(TextSize.body, weight: .semibold))
-                Text("\(stats.processes?.count ?? 0) busiest of \(stats.processCount ?? 0) · htop shows the rest")
+                Text(busiest)
                     .font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if hasKelp {

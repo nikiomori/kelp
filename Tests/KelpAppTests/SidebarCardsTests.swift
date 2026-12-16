@@ -161,7 +161,6 @@ extension OneAtATime {
     }
 
     /// A folded machine's heading shows the logos of its chats that have something going on; open, it shows none.
-    /// A click on this Mac's heading folds it, as it has no page.
     @Test func aFoldedMachineShowsItsChatsLogos() throws {
         try withCards("icon", coloured: false) { vc, _ in
             @MainActor func mac() throws -> ServerHeader {
@@ -171,10 +170,22 @@ extension OneAtATime {
                 return try #require(view)
             }
             #expect(try mac().faces.isHidden)
-            vc.pressed(try #require(vc.node("h:")))
+            vc.foldHost("")
             #expect(vc.collapsed.contains("h:") && vc.node("p:r1") == nil)
             let faces = try mac().faces
             #expect(!faces.isHidden && faces.arrangedSubviews.filter { $0 is AgentFace }.count == 1)
+        }
+    }
+
+    /// A click on a machine's heading picks it, which opens its tab (`openServer`), this Mac's as a server's, and leaves
+    /// its projects where they are: its chevron folds them.
+    @Test(arguments: ["", "kale"])
+    func aClickOnAMachineOpensItsTab(host: String) throws {
+        try withCards("icon", coloured: false) { vc, _ in
+            let node = try #require(vc.node("h:" + host))
+            #expect(vc.outlineView(vc.outline, shouldSelectItem: node))
+            vc.pressed(node)
+            #expect(!vc.collapsed.contains("h:" + host))
         }
     }
 

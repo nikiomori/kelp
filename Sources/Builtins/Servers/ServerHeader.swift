@@ -8,7 +8,7 @@ import KelpKit
 /// a server's while it is connected, this Mac's read here every 10 s while the heading shows. The numbers are in the
 /// tooltip. Under the pointer the name comes up to full ink, the icon turns into the chevron that folds the machine's
 /// projects away, as a project's icon does, and a "+" adds a project on it. Folded, it shows the logos of the chats it
-/// holds that have something going on. A click opens the server's tab, or folds this Mac's.
+/// holds that have something going on. A click opens the machine's tab ("host:<name>", this Mac's "host:").
 @MainActor
 final class ServerHeader: NSTableCellView, SidebarRow {
     let host: String
@@ -47,8 +47,7 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         self.host = host
         self.app = app
         self.row = row
-        glyph = NSImageView(
-            image: .symbol(host.isEmpty ? ThisMacLoad.isLaptop ? "laptopcomputer" : "desktopcomputer" : "server.rack"))
+        glyph = NSImageView(image: .symbol(ServerActions.symbol(host)))
         super.init(frame: .zero)
         if host.isEmpty { hereStats = here.read() }
         glyph.symbolConfiguration = .chrome()
@@ -237,6 +236,7 @@ enum ServerHeaders {
     /// The header's menu; the sidebar adds how the card looks under it. This Mac's adds a project.
     static func serverMenu(_ menu: NSMenu, _ host: String, _ app: AppModel) {
         guard !host.isEmpty else {
+            menu.add(String(localized: "Open This Mac")) { app.workbench.openServer("") }
             menu.add(String(localized: "Add Project…")) { app.extensions.run("workspace.addProject") }
             return
         }
