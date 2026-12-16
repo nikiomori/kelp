@@ -70,6 +70,8 @@ struct PlanCards: View {
     let app: AppModel
     /// The agents used in the span that report no limits.
     let unplanned: [String]
+    /// Each limit's readings over its window, by `UsageLimitHistory.key`.
+    @State private var history: [String: [UsageLimitHistory.Point]] = [:]
 
     var body: some View {
         // Redraws every minute, because the forecasts and "read … ago" age even while nothing else changes.
@@ -104,6 +106,10 @@ struct PlanCards: View {
                 }
             }
         }
+        // Read again when a limit reads differently, because the daemon keeps a reading as it lands.
+        .task(id: Self.readings(app)) {
+            if let read = await app.quiet(UsageLimitHistory()) { history = read.limits }
+        }
     }
 
     private func grid(_ cards: [Card], pace: Bool, now: Date) -> some View {
@@ -111,12 +117,20 @@ struct PlanCards: View {
             columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12
         ) {
             ForEach(cards, id: \.row.id) { card in
-                PlanCard(app: app, row: card.row, outlooks: card.outlooks, pace: pace, now: now)
+                PlanCard(app: app, row: card.row, outlooks: card.outlooks, pace: pace, now: now, history: history)
             }
         }
     }
 
     typealias Card = (row: UsageView.Row, outlooks: [PlanOutlook])
+
+    /// What the limits read now, in one string that changes when any of them does.
+    static func readings(_ app: AppModel) -> String {
+        (app.latest(LimitsEvent.self)?.usage.fresh() ?? []).map {
+            "\($0.agent)|\($0.limit.kind)|\($0.limit.percent)|\($0.readAt?.timeIntervalSince1970 ?? 0)"
+        }
+        .joined(separator: ",")
+    }
 
     /// The cards under each of `profiles` that uses their login, in Settings order, or nil with one profile, when the
     /// cards stand together as before. The limits read are of each agent's own login, so a profile has the cards of
@@ -161,6 +175,7 @@ private struct PlanCard: View {
     let outlooks: [PlanOutlook]
     let pace: Bool
     let now: Date
+    var history: [String: [UsageLimitHistory.Point]] = [:]
 
     private var usedUp: Bool { outlooks.contains { $0.urgency == 2 } }
 
@@ -204,19 +219,32 @@ private struct PlanCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A limit's name and percent, then its line through the window (`LimitChart`) when its readings make one, or
+    /// else its bar and when it runs out.
     private func limit(_ line: UsageView.Line, _ outlook: PlanOutlook) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
+        let plot = LimitPlot.of(
+            line, history: history[UsageLimitHistory.key(row.id, line.kind)] ?? [], outlook: outlook,
+            readAt: row.readAt, now: now)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 0) {
                 Text(line.label)
                 Spacer()
                 Text(UsageView.percent(line.used)).monospacedDigit().foregroundStyle(
                     line.used >= 0.9 ? Color.textRed : line.used >= 0.7 ? .textOrange : .primary)
+                if let plot, let points = LimitPlot.pace(line, now: now) {
+                    Text(" · " + LimitPlot.paceText(points)).monospacedDigit()
+                        .foregroundStyle(plot.fullBefore ? Color.textOrange : .secondary)
+                }
             }
-            UsageView.Bar(used: line.used, pace: pace ? line.pace(now: now) : nil, height: 4)
-            let text = outlook.text(line, now: now)
-            if !text.isEmpty {
-                Text(text).font(.ui(TextSize.caption)).foregroundStyle(outlook.color)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let plot {
+                LimitChart(plot: plot, words: outlook.chartText(line, now: now))
+            } else {
+                UsageView.Bar(used: line.used, pace: pace ? line.pace(now: now) : nil, height: 4)
+                let text = outlook.text(line, now: now)
+                if !text.isEmpty {
+                    Text(text).font(.ui(TextSize.caption)).foregroundStyle(outlook.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
