@@ -147,6 +147,7 @@ final class TabButton: NSControl, NSDraggingSource {
         comfortable.isActive = true
         titleMin.priority = .init(999)   // over `fit`, so a tab at its minimum widens the strip, which scrolls
         titleMin.isActive = true
+        title.laidOut = { [weak self] in self?.placeLine() }   // the tab is laid out before its title has its width
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
@@ -340,7 +341,6 @@ final class TabButton: NSControl, NSDraggingSource {
         if #available(macOS 26, *) { layer?.cornerRadius = bounds.height / 2 }
         placeLine()
         placeGlow()
-        title.refitShimmer()   // the light was laid over the title's old size
     }
     override func mouseEntered(with event: NSEvent) {
         // A peeking sidebar or inspector lies over the tabs in the same window, and the tab's tracking area still

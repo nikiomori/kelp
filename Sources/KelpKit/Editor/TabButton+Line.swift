@@ -83,4 +83,13 @@ final class TabTitle: NSTextField {
         size.width = max(size.width, ceil(heavy.cellSize.width))
         return size
     }
+    /// Called each time the words are laid out, for what lies under them (the tab's line).
+    var laidOut: (@MainActor () -> Void)?
+    /// The working light, and the line under the words, fit them again each time they're laid out: the tab's own
+    /// layout comes first, while the title still has its old width (none, the first time).
+    override func layout() {
+        super.layout()
+        refitShimmer()
+        laidOut?()
+    }
 }

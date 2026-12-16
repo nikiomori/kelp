@@ -128,4 +128,28 @@ extension OneAtATime {
             #expect(words.textColor == .labelColor)
         }
     }
+
+    /// A working tab's light and the line under its title are laid when the tab first shows, before the title has a
+    /// width. Once the strip lays the title out, both fit the words: they used to stay a point wide (in a window
+    /// behind, where nothing laid them again), and the name was gone.
+    @Test func aWorkingTabsLightFitsTheTitleOnceItIsLaidOut() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 400, height: 40), styleMask: [], backing: .buffered, defer: true)
+        let tab = TabButton()
+        tab.set(
+            TabStrip.Item(id: "a", title: "Analytics improvements", toolTip: nil, badge: TabBadge(status: .working)),
+            selected: true, groupFocused: false)
+        window.contentView?.addSubview(tab)
+        tab.frame = CGRect(x: 0, y: 0, width: 300, height: 32)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let lights = try #require(tab.title.layer?.mask?.sublayers?.first as? CAGradientLayer)
+        let span = words(tab.title)
+        #expect(span.upperBound - span.lowerBound > 50)
+        #expect(abs(lights.bounds.width - 2 * (span.upperBound - span.lowerBound)) < 0.01)
+        #expect(tab.title.layer?.mask?.frame == tab.title.layer?.bounds)
+        let under = try #require(tab.line.path?.boundingBoxOfPath)
+        #expect(tab.lineShown == .dotted && abs(under.width - (span.upperBound - span.lowerBound - 4)) < 0.01)
+    }
 }
