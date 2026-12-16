@@ -10,14 +10,21 @@ final class WorkMapController: NSViewController {
     let app: AppModel
     let model: WorkModel
     let tree = WorkMapView()
-    private let scroll = NSScrollView()
+    let scroll = NSScrollView()
+    /// The turn's steps in time, built the first time it is chosen.
+    var timeline: TimelineView?
+    lazy var views = CapsuleSegments(
+        labels: [String(localized: "Tree"), String(localized: "Timeline")], name: String(localized: "View"),
+        target: self, action: #selector(switchView))
+    /// Whether the Timeline is shown instead of the tree.
+    var inTime = false
     private let turnPop = PointerPopUpButton()
-    private let agents = AgentPicker()
-    private let now = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    private let empty = EmptyStateView()
+    let agents = AgentPicker()
+    let now = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
+    let empty = EmptyStateView()
     /// The tree isn't a list: its first read waits with a spinner and a line, not rows' shapes.
     let loading = LoadingView()
-    private let card = HoverPopover()
+    let card = HoverPopover()
     private var watched: Watched?
     private var opened: Set<String> = []
     /// What the view was last fitted to (turn, scope, agents): a new choice fits the tree again.
@@ -53,15 +60,10 @@ final class WorkMapController: NSViewController {
         let zoomIn = IconButton(.symbol("plus.magnifyingglass"), tip: String(localized: "Zoom In")) { [weak self] in
             self?.zoom(by: Metrics.zoomStep)
         }
-        let header = Bar.content([turnPop, agents, now], [zoomOut, fit, zoomIn])
-        scroll.documentView = tree
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
-        scroll.allowsMagnification = true
-        scroll.minMagnification = Metrics.zoom.lowerBound
-        scroll.maxMagnification = Metrics.zoom.upperBound
-        scroll.drawsBackground = true
-        scroll.backgroundColor = .textBackgroundColor
+        views.selectedSegment = 0
+        views.controlSize = .small
+        let header = Bar.content([turnPop, agents, now], [views, zoomOut, fit, zoomIn])
+        Self.zooming(tree, in: scroll)
         tree.onActivate = { [weak self] in self?.activate($0) }
         tree.onHover = { [weak self] node, rect in self?.hover(node, rect) }
         let column = bars(header, scroll)
@@ -112,11 +114,14 @@ final class WorkMapController: NSViewController {
         model.load()
     }
 
-    private func render() {
+    func render() {
         let work = model.work
+        views.setEnabled(!model.whole, forSegment: 1)
         // A wait on screen stays its moment, then gives way to the answer.
         if model.loaded || work != nil, loading.answered(then: { [weak self] in self?.render() }) { return }
         fillTurns(work)
+        if inTime, let work, !model.whole { return showTimeline(work) }
+        timeline?.enclosingScrollView?.isHidden = true
         if let error = model.error, work == nil {
             empty.showError(String(localized: "Couldn’t read where the agent worked"), text: error)
             scroll.isHidden = true
@@ -223,13 +228,17 @@ final class WorkMapController: NSViewController {
     }
 
     private func zoom(by factor: CGFloat) {
-        scroll.animator().magnification = min(
-            scroll.maxMagnification, max(scroll.minMagnification, scroll.magnification * factor))
+        let shown = inTime ? timeline?.enclosingScrollView ?? scroll : scroll
+        shown.animator().magnification = min(
+            shown.maxMagnification, max(shown.minMagnification, shown.magnification * factor))
     }
 
     /// Shrinks the tree to the room, down to where its words still read, and shows the agent at the left: a turn
     /// too big to fit opens where it starts, not at its first folder's corner.
     private func fit(animated: Bool) {
+        if inTime, let shown = timeline?.enclosingScrollView {
+            return (animated ? shown.animator() : shown).magnification = 1
+        }
         let size = tree.frame.size, room = scroll.contentSize
         guard size.width > 0, size.height > 0 else { return }
         let scale = min(1, max(Metrics.zoomReadable, min(room.width / size.width, room.height / size.height)))

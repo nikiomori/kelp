@@ -568,6 +568,10 @@
             "description" : "The path, command, host or question, one line.",
             "type" : "string"
           },
+          "exit" : {
+            "description" : "A failed command's exit code, when its result says one.",
+            "type" : "integer"
+          },
           "kind" : {
             "$ref" : "#/components/schemas/AgentWork.Step.Kind"
           },
@@ -578,9 +582,21 @@
           "removed" : {
             "type" : "integer"
           },
+          "tokensIn" : {
+            "description" : "The tokens of the request that made the call: what it read (the cache included) and what it wrote.",
+            "type" : "integer"
+          },
+          "tokensOut" : {
+            "type" : "integer"
+          },
           "tool" : {
             "description" : "The tool's name (\"Read\", \"Bash\", \"WebFetch\").",
             "type" : "string"
+          },
+          "until" : {
+            "description" : "When its result came back. nil while it runs, or when the log never said.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
           }
         },
         "required" : [
