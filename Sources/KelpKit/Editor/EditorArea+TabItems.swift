@@ -97,9 +97,39 @@ extension EditorArea {
         item.icon = app.catalog.icon(session.agent, size: 14) ?? item.icon
         item.card = .agent(session.id)
         if by.hold == .acting { item.badge = TabBadge(status: .working) }
+        if by.hold == .asks { item.badge = TabBadge(status: .waiting) }   // the title and its line in orange
         item.hold = by.hold
         item.trailing = by.login ? .symbol("person.crop.circle", String(localized: "With your login")) : nil
         return item
+    }
+
+    /// The chats whose page asks the user from the front of a pane here: the page lights up for them (`HoldOutline`).
+    func pagesAsking() -> Set<String> {
+        let shown = zoomed.map { [$0] } ?? layout.root?.sessions ?? []
+        let driven = app.extensions.all.tabs.compactMap(\.driven).reduce(into: [:]) { all, driven in
+            all.merge(driven(workspaceId)) { first, _ in first }
+        }
+        return Self.asking(front: Set(shown.compactMap { layout.groups[$0]?.selectedTab?.id }), driven)
+    }
+
+    /// The chats of the pages in `front` (tab ids) that ask the user, of the pages agents drive (`driven`, by tab id).
+    nonisolated static func asking(
+        front: Set<String>, _ driven: [String: (session: String, hold: PageHold?, login: Bool)]
+    ) -> Set<String> {
+        Set(driven.filter { front.contains($0.key) && $0.value.hold == .asks }.map(\.value.session))
+    }
+
+    /// Whether the pane showing `tab` may glow when its tab calls for the user. A chat that asks through its page
+    /// doesn't while that page is in front of a pane: the user answers in the page, which lights up, and two frames
+    /// side by side read as one thick line. A change of that, from a tab chosen in another pane, redraws the others.
+    func callsFor(_ tab: TabRef?) -> Bool {
+        let now = pagesAsking()
+        if now != asking {
+            asking = now
+            groupViews.keys.forEach { refreshGroup($0) }
+        }
+        guard let chat = tab.flatMap(Self.chat(in:)) else { return true }
+        return !now.contains(chat)
     }
 
     /// Tells apart the tabs of two files with one name (README.md twice): each such tab adds its folder, from its last

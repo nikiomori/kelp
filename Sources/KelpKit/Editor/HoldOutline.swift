@@ -1,75 +1,77 @@
-// The outline around a page an agent has: its tab and the pane under it as one shape, so the tab, the page's bar and
-// the page read as the agent's. A light runs along it while the agent acts; it is orange while the agent waits for an
-// answer.
+// The edge of a page an agent has: a thin line round the pane's content, with a light running along it while the agent
+// acts, in ink, and while it asks the user, in orange over a faint orange edge.
 import AppKit
 import DesignKit
 
-/// Draws over a pane the outline of the tabs whose page an agent has (`TabStrip.Item.hold`). The chosen tab's outline
-/// goes on around the pane's content; a tab behind another has its own. It takes no clicks.
+/// Draws over a pane the edge of the page an agent has in its chosen tab (`TabStrip.Item.hold`). It takes no clicks.
 @MainActor
 final class HoldOutline: NSView {
-    /// One lap of the light around the outline: three passes of the light over a working name, so it moves calmly.
+    /// One lap of the light around the edge: three passes of the light over a working name, so it moves calmly.
     static let lap: TimeInterval = Motion.shimmer * 3
-    /// How long the light is along the outline: as wide as the light over a working name.
+    /// How long the light is along the edge: as wide as the light over a working name.
     static let light: CGFloat = NSTextField.shimmerBand
+    /// How far in from the content's edge the line runs: inside the pane, as a pane's glow does.
+    nonisolated static let inset: CGFloat = 1
+    /// How strong the orange edge is under the light while the agent asks.
+    static let asksEdge: CGFloat = 0.45
 
-    /// The shapes to draw, worked out from the strip and the content when the outline is next drawn.
+    /// The shape to draw, worked out from the strip and the content when the edge is next drawn.
     struct Shape: Equatable {
         let path: CGPath, hold: PageHold
         static func == (a: Shape, b: Shape) -> Bool { a.hold == b.hold && a.path == b.path }
-    }
-    var shapes: () -> [Shape] = { [] }
 
-    private let quiet = CAShapeLayer(), asks = CAShapeLayer(), lights = CAShapeLayer()
-    private var drawn: [Shape] = []
+        init(edge: NSRect, hold: PageHold) {
+            path = HoldOutline.edge(edge)
+            self.hold = hold
+        }
+    }
+    var shape: () -> Shape? = { nil }
+
+    private let line = CAShapeLayer(), lights = CAShapeLayer()
+    private var drawn: Shape?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        for part in [quiet, asks, lights] {
+        for part in [line, lights] {
             part.fillColor = nil
             part.lineJoin = .round
             layer?.addSublayer(part)
         }
-        quiet.lineWidth = Metrics.underline
-        asks.lineWidth = Metrics.strokeBold
-        asks.shadowOpacity = 0.9
-        asks.shadowRadius = 4
-        asks.shadowOffset = .zero
+        line.lineWidth = Metrics.underline
         lights.lineWidth = Metrics.strokeBold
         lights.lineCap = .round
-        lights.shadowOpacity = 0.75
-        lights.shadowRadius = 1.5
         lights.shadowOffset = .zero
-        lights.shadowColor = NSColor.black.cgColor
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override var wantsUpdateLayer: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Draws the outline again once layout is done: the tabs and the content have their frames by then.
+    /// Draws the edge again once layout is done: the content has its frame by then.
     override func updateLayer() {
-        let shapes = shapes()
+        let shape = shape(), asks = shape?.hold == .asks
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            quiet.strokeColor = NSColor.systemGray.cgColor
-            asks.strokeColor = NSColor.systemOrange.cgColor
-            asks.shadowColor = NSColor.systemOrange.cgColor
-            lights.strokeColor = NSColor.labelColor.cgColor
+            line.strokeColor = (asks ? NSColor.systemOrange.withAlphaComponent(Self.asksEdge) : .systemGray).cgColor
+            lights.strokeColor = (asks ? NSColor.systemOrange : .labelColor).cgColor
+            // An ink light has a dark rim so it shows on a light page; an orange one glows a little.
+            lights.shadowColor = (asks ? NSColor.systemOrange : .black).cgColor
         }
-        guard shapes != drawn else { return }
-        drawn = shapes
+        lights.shadowOpacity = asks ? 0.9 : 0.75
+        lights.shadowRadius = asks ? 3 : 1.5
+        guard shape != drawn else { return }
+        drawn = shape
         CATransaction.still {
-            for part in [quiet, asks, lights] { part.frame = bounds }
-            quiet.path = Self.joined(shapes.filter { $0.hold != .asks })
-            asks.path = Self.joined(shapes.filter { $0.hold == .asks })
-            let acting = shapes.first { $0.hold == .acting }
-            lights.path = acting?.path
-            run(acting.map { Self.length($0.path) })
+            for part in [line, lights] { part.frame = bounds }
+            line.path = shape?.path
+            let running = shape.flatMap { $0.hold == .waiting ? nil : $0.path }
+            lights.path = running
+            run(running.map(Self.length))
         }
     }
 
-    /// Sends the light round an outline `length` long, or takes it away. Under Reduce Motion it stands still.
+    /// Sends the light round an edge `length` long, or takes it away. Under Reduce Motion it stands still at the top
+    /// left, where the edge starts.
     private func run(_ length: CGFloat?) {
         guard let length, length > Self.light else {
             lights.removeAnimation(forKey: "lap")
@@ -84,13 +86,6 @@ final class HoldOutline: NSView {
         lap.duration = Self.lap
         lap.repeatCount = .infinity
         lights.add(lap, forKey: "lap")
-    }
-
-    private static func joined(_ shapes: [Shape]) -> CGPath? {
-        guard !shapes.isEmpty else { return nil }
-        let path = CGMutablePath()
-        for shape in shapes { path.addPath(shape.path) }
-        return path
     }
 
     /// The length of `path`, its curves taken as straight: near enough for the corners of an outline.
@@ -114,35 +109,19 @@ final class HoldOutline: NSView {
         return total
     }
 
-    /// The outline of a tab `tab` over content `content`, in a view whose y goes up: up round the tab, then round the
-    /// content, so the light goes from one into the other. Without content it is the tab's alone.
-    static func outline(tab: NSRect, content: NSRect?, radius: CGFloat = Metrics.radiusSM) -> CGPath {
-        let path = CGMutablePath(), w = Metrics.strokeBold / 2   // half the widest line: it stays inside
-        let tab = tab.insetBy(dx: w, dy: w)
-        guard let content = content?.insetBy(dx: w, dy: w) else {
-            path.addRoundedRect(in: tab, cornerWidth: radius, cornerHeight: radius)
-            return path
-        }
-        let top = content.maxY
-        path.move(to: CGPoint(x: tab.minX, y: top))
+    /// The edge of `content`, in a view whose y goes up: a rounded rectangle `inset` inside it, starting at the top
+    /// left and running right, so a light standing still sits at the top left.
+    nonisolated static func edge(_ content: NSRect, radius: CGFloat = Metrics.radiusSM) -> CGPath {
+        let r = content.insetBy(dx: inset, dy: inset), path = CGMutablePath()
+        path.move(to: CGPoint(x: r.minX + radius, y: r.maxY))
         path.addArc(
-            tangent1End: CGPoint(x: tab.minX, y: tab.maxY), tangent2End: CGPoint(x: tab.maxX, y: tab.maxY),
-            radius: radius)
+            tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX, y: r.minY), radius: radius)
         path.addArc(
-            tangent1End: CGPoint(x: tab.maxX, y: tab.maxY), tangent2End: CGPoint(x: tab.maxX, y: top), radius: radius)
-        path.addLine(to: CGPoint(x: tab.maxX, y: top))
+            tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.minX, y: r.minY), radius: radius)
         path.addArc(
-            tangent1End: CGPoint(x: content.maxX, y: top), tangent2End: CGPoint(x: content.maxX, y: content.minY),
-            radius: radius)
+            tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX, y: r.maxY), radius: radius)
         path.addArc(
-            tangent1End: CGPoint(x: content.maxX, y: content.minY),
-            tangent2End: CGPoint(x: content.minX, y: content.minY),
-            radius: radius)
-        path.addArc(
-            tangent1End: CGPoint(x: content.minX, y: content.minY), tangent2End: CGPoint(x: content.minX, y: top),
-            radius: radius)
-        path.addArc(
-            tangent1End: CGPoint(x: content.minX, y: top), tangent2End: CGPoint(x: tab.minX, y: top), radius: radius)
+            tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.maxX, y: r.maxY), radius: radius)
         path.closeSubpath()
         return path
     }
