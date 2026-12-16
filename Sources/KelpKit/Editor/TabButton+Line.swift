@@ -71,25 +71,3 @@ extension TabButton {
         }
     }
 }
-
-/// A tab's title, as wide as its words in the heaviest weight a title takes (a finished agent's, unread), so the tab
-/// keeps its width, and the tabs after it their places, when its title turns medium or semibold.
-final class TabTitle: NSTextField {
-    static var widest: NSFont { .ui(TextSize.row, weight: .semibold) }
-    override var intrinsicContentSize: NSSize {
-        var size = super.intrinsicContentSize
-        guard let heavy = cell?.copy() as? NSCell else { return size }
-        heavy.font = Self.widest
-        size.width = max(size.width, ceil(heavy.cellSize.width))
-        return size
-    }
-    /// Called each time the words are laid out, for what lies under them (the tab's line).
-    var laidOut: (@MainActor () -> Void)?
-    /// The working light, and the line under the words, fit them again each time they're laid out: the tab's own
-    /// layout comes first, while the title still has its old width (none, the first time).
-    override func layout() {
-        super.layout()
-        refitShimmer()
-        laidOut?()
-    }
-}

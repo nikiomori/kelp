@@ -86,6 +86,10 @@ final class TabButton: NSControl, NSDraggingSource {
         face.logo.imageScaling = .scaleProportionallyDown
         title.font = .ui(TextSize.row)
         title.lineBreakMode = .byTruncatingTail
+        title.onWords = { [weak self] in
+            self?.placeLine()
+            self?.title.refitShimmer()
+        }
         close.image = .symbol("xmark", String(localized: "Close Tab"))
         close.toolTip = String(localized: "Close Tab")
         close.isBordered = false
@@ -147,7 +151,6 @@ final class TabButton: NSControl, NSDraggingSource {
         comfortable.isActive = true
         titleMin.priority = .init(999)   // over `fit`, so a tab at its minimum widens the strip, which scrolls
         titleMin.isActive = true
-        title.laidOut = { [weak self] in self?.placeLine() }   // the tab is laid out before its title has its width
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
@@ -170,8 +173,13 @@ final class TabButton: NSControl, NSDraggingSource {
         item = it
         self.selected = selected
         self.groupFocused = groupFocused
-        title.stringValue = it.title + (it.folder.map { " — " + $0 } ?? "")
         title.lineBreakMode = it.folder != nil ? .byTruncatingMiddle : .byTruncatingTail
+        if it.card != nil, it.folder == nil {   // a chat's title, a sentence: squeezed, it keeps whole words
+            title.showWords(it.title)
+        } else {
+            title.showWords(nil)
+            title.stringValue = it.title + (it.folder.map { " — " + $0 } ?? "")
+        }
         face.image = it.icon
         mark.status = corner
         mark.unread = true
@@ -202,7 +210,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // VoiceOver hears the agent's state too ("Claude Code, Needs your input"), because on screen the state replaces
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
-            title.stringValue, it.mark?.tip, after?.accessibilityDescription, it.sound?.icon?.accessibilityDescription,
+            it.title, it.mark?.tip, after?.accessibilityDescription, it.sound?.icon?.accessibilityDescription,
             it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
@@ -215,7 +223,8 @@ final class TabButton: NSControl, NSDraggingSource {
     /// What the tab's width comes from: its title and weight, and which of chip, meter and percentage show.
     private var sizeKey: SizeKey {
         SizeKey(
-            title: title.stringValue, font: title.font, chip: chip.isHidden ? 0 : item?.badge?.background ?? 0,
+            title: title.whole ?? title.stringValue, font: title.font,
+            chip: chip.isHidden ? 0 : item?.badge?.background ?? 0,
             meter: meter.isHidden, full: full.isHidden ? "" : full.stringValue, trailing: !trailing.isHidden,
             speaker: !speaker.isHidden, work: workMark.isHidden ? 0 : workMark.fittingSize.width)
     }
@@ -267,12 +276,13 @@ final class TabButton: NSControl, NSDraggingSource {
         title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : .regular)
+        title.fitWords(animated: false)
         if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
         title.shimmer(working)
         titleMin.constant = Self.minTitle(
-            title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
+            title.whole ?? title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
         face.logo.contentTintColor = item?.run ?? quiet(selected || lit ? .labelColor : .secondaryLabelColor)
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
@@ -307,7 +317,7 @@ final class TabButton: NSControl, NSDraggingSource {
         let others = [workMark, speaker, chip, meter, full].filter { !$0.isHidden }.reduce(0) {
             $0 + $1.fittingSize.width + 6
         }
-        let text = Self.minTitle(title.stringValue, font: TabTitle.widest, letters: 12)
+        let text = Self.minTitle(title.whole ?? title.stringValue, font: TabTitle.widest, letters: 12)
         return max(76, 8 + 16 + 6 + text + others + 10)
     }
 
@@ -383,17 +393,4 @@ final class TabButton: NSControl, NSDraggingSource {
         guard flags.contains(.option), let id = item?.id else { return closeTapped() }
         strip?.onCloseOthers?(id)
     }
-
-    override func mouseDragged(with event: NSEvent) {
-        pressUp()   // the session that follows takes the mouse-up
-        guard let id = item?.id else { return }
-        let pasteboardItem = NSPasteboardItem()
-        pasteboardItem.setString(id, forType: .kelpTab)
-        let dragItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
-        dragItem.setDraggingFrame(bounds, contents: snapshot())
-        beginDraggingSession(with: [dragItem], event: event, source: self)
-    }
-    nonisolated func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
-        -> NSDragOperation
-    { .move }
 }
