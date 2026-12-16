@@ -62,7 +62,7 @@ extension BrowserTab {
         told(action, args)
         let element = args["ref"]?.string.flatMap { drive.names[$0]?.name }
         let answer = try await looked(action, element: element, try await perform(action, args, drive, need))
-        return await formNoted(action, answer, args)
+        return await formNoted(action, handedNoted(answer), args)
     }
 
     private func perform(

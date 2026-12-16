@@ -167,6 +167,37 @@ extension BrowserTab {
         }
     }
 
+    /// The user signs the agent's page in from the key's card with an account its agent may know, as `login` does:
+    /// the agent never sees the password. The click is the user's yes, and the agent's next answer says who it is now.
+    func signInForAgent(_ entry: BrowserPasswords.Entry, session: Session, store: UUID?) async {
+        guard agent, let url = web.url, let origin = BrowserPasswords.origin(url), entry.login.origin == origin,
+            entry.ruling != .hidden
+        else { return }
+        let place = SignInPlace(
+            url: url, origin: origin, passwords: BrowserPasswords(store: store), store: store,
+            chat: .init(title: session.displayTitle, agent: session.agent))
+        do {
+            if entry.ruling == .ask { try await place.passwords.allow(entry.login, true) }
+            let password = try await place.passwords.password(for: entry.login)
+            _ = try await shut(at: place, password) {
+                try await $0.signIn(as: entry.login.username)
+            } then: {
+                try await place.passwords.used(entry.login, by: place.chat)
+            }
+            key.handed = entry.login.username
+        } catch {
+            Banner.show(String(localized: "Couldn’t sign the page in: \(AppModel.message(error))"), style: .error)
+        }
+    }
+
+    /// The answer of the agent's first command after the user signed its page in, with the account.
+    func handedNoted(_ answer: JSONValue) -> JSONValue {
+        guard let user = key.handed, case .object(var fields) = answer else { return answer }
+        key.handed = nil
+        fields["userSignedIn"] = .string(user)
+        return .object(fields)
+    }
+
     static let shutOut = RPCError.internalError("Kelp is signing in on this page: wait until that command is done.")
 
     /// One line of the agent's words, as the Passwords tab shows it.
@@ -181,7 +212,7 @@ extension BrowserTab {
         return allForms().filter(signIn).length === 1;
         """
     /// Which form the page shows: the one `login` signs in with, else the one `signup` fills.
-    private static let formJS = """
+    static let formJS = """
         window.__kelpAnywhere = true;
         \(LoginFormsJS.forms)
         return allForms().filter(signIn).length === 1 ? 'signIn' : signUpForm() ? 'signUp' : null;
