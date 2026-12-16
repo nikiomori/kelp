@@ -52,7 +52,8 @@ private typealias Login = BrowserPasswords.Login
     }
     func saved(_ name: String) async throws -> String? {
         let login = try #require(Login(site: site, username: name))
-        return try await passwords.logins().contains(login) ? try await passwords.password(for: login) : nil
+        // One read: Kelp may remove the login between a look at the list and a read of its password.
+        return try await passwords.saved().first { $0.login == login }?.password
     }
     @discardableResult func js(_ script: String, in world: WKContentWorld = .page) async throws -> Any? {
         try await tab.web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: world)
