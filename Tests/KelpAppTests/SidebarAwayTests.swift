@@ -16,7 +16,7 @@ import WorkbenchKit
 
 /// With the strip's tests: a sidebar put away to the window's edge kept another test's strip from showing.
 extension StripPlaceTests {
-    /// The sidebar button (⌘0) puts the sidebar away into its floater, which comes in at the window's left edge, as
+    /// The sidebar button (⌘S) puts the sidebar away into its floater, which comes in at the window's left edge, as
     /// Dia's does, and brings it back to its column: hidden and auto-hide are one state (decision 109). The traffic
     /// lights go and come with it; its toggle stays, and nothing in the bar moves while it slides in.
     @Test func theSidebarButtonHidesTheSidebarToItsEdge() async throws {
@@ -70,7 +70,7 @@ extension StripPlaceTests {
             })
     }
 
-    /// The inspector's button (⌥⌘0) does as the sidebar's: the inspector is in its column or away at the window's right
+    /// The inspector's button (⌘E) does as the sidebar's: the inspector is in its column or away at the window's right
     /// edge, never just closed. Neither panel closes by its divider dragged shut.
     @Test func theInspectorButtonPutsTheInspectorAwayToo() async throws {
         _ = testHome

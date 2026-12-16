@@ -20,8 +20,8 @@ extension Builtins {
             },
             cmd("workbench.openExtensions", "Extensions…") { SettingsWindow.show(app, section: "extensions") },
             cmd("workbench.restartService", "Restart Background Service…") { restartService(app) },
-            cmd("workbench.toggleSidebar", "Show Sidebar", "cmd+0") { app.workbench.window?.toggleSidebarPanel() },
-            cmd("workbench.toggleInspector", "Show Inspector", "opt+cmd+0") {
+            cmd("workbench.toggleSidebar", "Show Sidebar", "cmd+s") { app.workbench.window?.toggleSidebarPanel() },
+            cmd("workbench.toggleInspector", "Show Inspector", "cmd+e") {
                 app.workbench.window?.toggleInspectorPanel()
             },
             cmd("workbench.toggleFocusMode", "Focus Mode", "ctrl+cmd+z") { app.workbench.window?.toggleFocusMode() },

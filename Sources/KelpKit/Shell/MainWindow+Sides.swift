@@ -268,7 +268,7 @@ final class Side {
     let edge = EdgeTrigger()
     /// The panel's edge next to the editor area, which lets go while its column slides.
     let inner: NSLayoutConstraint.Attribute
-    /// Switched by the panel's button (⌘0 / ⌥⌘0). When on, the panel stays away at its edge as in focus mode.
+    /// Switched by the panel's button (⌘S / ⌘E). When on, the panel stays away at its edge as in focus mode.
     var autoHide = false
     /// True when the column was closed (or the panel hid) before focus mode, so leaving focus mode puts that back.
     var closedBefore = false

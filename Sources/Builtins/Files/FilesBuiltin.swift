@@ -107,7 +107,8 @@ extension Builtins {
                 cmd("markdown.heading3", "Heading 3") { markdown(app)?.heading(3) },
                 cmd("editor.save", "Save", "cmd+s") {
                     guard let tab = app.workbench.focusedContent as? SavableTab else {
-                        NSSound.beep()
+                        // ⌘S is Show Sidebar too: where nothing saves, the key goes on to it.
+                        if NSApp.mainMenu?.passOn(NSApp.currentEvent, from: "editor.save") != true { NSSound.beep() }
                         return
                     }
                     Task { await tab.save() }
