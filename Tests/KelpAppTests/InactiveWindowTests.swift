@@ -76,7 +76,7 @@ func anIconButtonsGlyphQuietsBehind(tint: NSColor?, behind: NSColor?) {
 @Test(
     arguments: [
         (true, AgentStatus?.none, NSColor.labelColor, NSColor.secondaryLabelColor, TabButton.Line.solid),
-        (false, nil, .secondaryLabelColor, .tertiaryLabelColor, .none),
+        (false, nil, .labelColor, .secondaryLabelColor, .none),
         (false, .waiting, .textOrange, .textOrange, .none)
     ] as [(Bool, AgentStatus?, NSColor, NSColor, TabButton.Line)])
 func aTabQuietsBehindButItsCallStays(

@@ -61,7 +61,8 @@ final class TabStrip: NSView {
     private let unzoom = IconButton(
         .symbol("arrow.down.right.and.arrow.up.left", String(localized: "Show All Panes")),
         tip: String(localized: "Show All Panes"), target: nil, action: nil)
-    /// The tabs of the chat in the light (`ChatTabs`): they are in full ink, and stay bright in a dimmed pane.
+    /// The tabs of the chat in the light (`ChatTabs`): they stay bright in a dimmed pane, and keep their ink while the
+    /// pointer rests on that chat (`pointing`).
     var lit: Set<String> = [] {
         didSet {
             for button in buttons where button.item.map({ lit.contains($0.id) != oldValue.contains($0.id) }) == true {
@@ -69,6 +70,8 @@ final class TabStrip: NSView {
             }
         }
     }
+    /// Whether the light is where the pointer rests: the tabs out of it are then a step down from the ink.
+    var pointing = false { didSet { if pointing != oldValue { buttons.filter { !$0.lit }.forEach { $0.showLit() } } } }
     /// Called with the tab the pointer is on, and nil when it leaves the tabs.
     var onPoint: ((String?) -> Void)?
     var focused = false { didSet { if focused != oldValue { buttons.forEach { $0.groupFocused = focused } } } }

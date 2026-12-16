@@ -115,16 +115,19 @@ func aTabBelongsToTheChatsThatOpenedIt(uri: String, by: [String]?, pointed: Stri
     #expect(bench.pointed == nil)
 }
 
-/// A lit tab's title is in full ink, as the chosen tab's is; the others stay grey.
-@MainActor @Test func aLitTabIsInFullInk() throws {
+/// At rest every tab is in ink. While the pointer rests on a chat, its tabs keep their ink and the others, the chosen
+/// one too, are a step down, as the sidebar's rows are.
+@MainActor @Test func outOfTheLightATabIsDim() {
     let strip = TabStrip()
     strip.set(
         ["a", "b", "c"].map { TabStrip.Item(id: $0, title: $0, toolTip: nil) }, selected: "a")
     strip.lit = ["b"]
-    let colors = strip.buttons.map { $0.title.textColor }
-    #expect(colors == [.labelColor, .labelColor, .secondaryLabelColor])
-    strip.lit = []
-    #expect(strip.buttons[1].title.textColor == .secondaryLabelColor)
+    #expect(strip.buttons.map { $0.title.textColor } == [.labelColor, .labelColor, .labelColor])
+    strip.pointing = true
+    let dim = strip.buttons[0].shade(.dim)
+    #expect(strip.buttons.map { $0.title.textColor } == [dim, .labelColor, dim])
+    strip.pointing = false
+    #expect(strip.buttons[2].title.textColor == .labelColor)
 }
 
 /// A tab a chat opened says so in its tooltip, after what the tooltip said before.

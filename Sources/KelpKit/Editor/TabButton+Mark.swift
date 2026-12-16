@@ -73,8 +73,28 @@ extension TabButton {
 }
 
 extension TabButton {
-    /// One of the tabs of the chat in the light (`TabStrip.lit`): its title is in full ink.
+    /// One of the tabs of the chat in the light (`TabStrip.lit`): it stays bright in a dimmed pane.
     var lit: Bool { item.map { strip?.lit.contains($0.id) == true } ?? false }
+    /// While the pointer rests on a chat, a tab that isn't one of that chat's, as the sidebar greys the rows that
+    /// aren't (`SidebarCell.outsideLight`).
+    var outOfLight: Bool { strip?.pointing == true && !lit }
+
+    /// Whether a tab's title is a step down from the ink, as its chat's name is in the sidebar
+    /// (`SidebarCell.showRaised`): a paused agent's, but on the tab you're on, and a tab out of the light. Under the
+    /// pointer, and at work, the title is in ink.
+    static func dimTitle(paused: Bool, working: Bool, selected: Bool, outOfLight: Bool, hover: Bool) -> Bool {
+        !hover && !working && (paused ? !selected || outOfLight : outOfLight)
+    }
+
+    /// The label's colour at `shade`, made in the tab's own look: the label's colour with an alpha keeps the look it
+    /// was made in.
+    func shade(_ shade: InkShade) -> NSColor {
+        var color = NSColor.labelColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            color = NSColor(cgColor: NSColor.labelColor.ink(shade).cgColor) ?? color
+        }
+        return color
+    }
 
     /// The tab came into the light or left it: its title changes ink in a fade.
     func showLit() {

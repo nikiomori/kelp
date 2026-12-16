@@ -13,6 +13,11 @@ extension EditorArea {
             self?.litTabs = lit
             self?.groupViews.values.forEach { $0.strip.lit = lit }
         }
+        track(owner: self) { [weak self] in
+            self?.app.workbench.pointed != nil
+        } changed: { [weak self] pointing in
+            self?.groupViews.values.forEach { $0.strip.pointing = pointing }
+        }
     }
 
     /// The ids of the tabs here of the chat in the light (`Workbench.litChat`).

@@ -107,7 +107,7 @@ extension OneAtATime {
     }
 
     /// A working tab is lit as its sidebar name is, whether it's the chosen tab or one behind it; an idle tab behind
-    /// stays grey.
+    /// is in ink, as its name is.
     @Test(arguments: [(AgentStatus.working, true), (.working, false), (.idle, false)])
     func aWorkingTabIsLitChosenOrNot(_ row: (AgentStatus, Bool)) throws {
         Motion.pinned = false
@@ -125,7 +125,7 @@ extension OneAtATime {
         if row.0 == .working {
             #expect(words.textColor == full && words.layer?.mask != nil)
         } else {
-            #expect(words.textColor == .secondaryLabelColor)
+            #expect(words.textColor == .labelColor)
         }
     }
 }

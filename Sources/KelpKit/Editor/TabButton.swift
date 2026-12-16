@@ -253,15 +253,15 @@ final class TabButton: NSControl, NSDraggingSource {
         face.isHidden = hover || edited
         let call = callText, status = item?.badge?.status
         // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
-        // colours (the call, the mark) stay. A back tab's grey title, or a paused agent's, is in full ink under the
-        // pointer, as a grey name in the sidebar is.
+        // colours (the call, the mark) stay.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
         let working = status == .working && call == nil
-        // A working agent's tab is in full ink, chosen or not, as its name is in the sidebar: its light is the state.
-        // So is a tab of the chat in the light.
-        let grey = (!selected && !working && !lit) || status == .paused
-        let ink = call ?? quiet(grey && !hover ? .secondaryLabelColor : .labelColor)
+        // The title is in the ink its chat's name has in the sidebar, chosen or not: the line under it says where
+        // you are.
+        let dim = Self.dimTitle(
+            paused: status == .paused, working: working, selected: selected, outOfLight: outOfLight, hover: hover)
+        let ink = call ?? quiet(dim ? shade(.dim) : .labelColor)
         let color = working ? title.lit(ink) : ink   // a step brighter, for the light that crosses it
         title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
