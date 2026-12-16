@@ -207,6 +207,9 @@ public enum BrowserWords {
             lines.insert("page is " + conditions, at: action == .set ? 0 : 1)
         }
         if let form = fields["form"].flatMap(formLine) { lines.insert(form, at: min(1, lines.count)) }
+        if let user = fields["userSignedIn"]?.string {
+            lines.insert("the user signed your page in as \(user) (its refs are new)", at: 0)
+        }
         if let runs = fields["runs"]?.string { lines.append(runs) }
         if fields["loading"]?.bool == true { lines.append("(still loading)") }
         if let error = fields["error"]?.string { lines.append("failed: " + error) }

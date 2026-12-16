@@ -63,6 +63,7 @@ extension BrowserTab {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         showPage()
         logins.arrived()
+        key.read()
         if !agent, let url = webView.url { BrowserHistory.visited(url) }
         if designOn { webView.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
         if drive != nil { webView.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now

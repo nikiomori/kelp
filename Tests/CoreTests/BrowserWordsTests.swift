@@ -71,6 +71,14 @@ func aPageWithALoginFormSaysSo(_ form: [String: JSONValue], _ line: String?) {
     #expect(after?.split(separator: "\n").dropFirst().first.map(String.init) == line ?? body)
 }
 
+/// After the user signed the agent's page in, the agent's next answer starts with it.
+@Test func theUsersSignInIsTheFirstLine() {
+    let info: JSONValue = .object(["url": "https://shop.example/home", "title": "Home", "userSignedIn": "ada"])
+    #expect(
+        BrowserWords.text(.info, "", info)
+            == "the user signed your page in as ada (its refs are new)\npage \"Home\" https://shop.example/home")
+}
+
 /// `kelp browser <action> …`: the words after the action become its parameters, flags wherever they stand. A path is
 /// read where the agent is (its own `Files`), which on a host is the host's folder.
 @Test func aBrowserActionsWordsBecomeItsParameters() throws {

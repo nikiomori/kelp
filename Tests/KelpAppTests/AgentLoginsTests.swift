@@ -452,6 +452,36 @@ extension OneAtATime {
         }
     }
 
+    /// The key in an agent's address field counts the accounts its agent may know, greys where a form has none, and
+    /// goes where there is neither. Signing the agent in from its card is the user's yes to a password that asks, and
+    /// the agent's next answer says with which account.
+    @Test(.timeLimit(minutes: 1)) func theUserSignsTheAgentInFromTheKey() async throws {
+        try await withSite("/login") { page in
+            let key = page.tab.key
+            #expect(try await waitFor { key.look == .empty })
+            try await page.save("ada", adas, [])   // no tag: agents ask first
+            try await page.save("hidden", "x", [BrowserPasswords.Tag.hidden])
+            key.read()   // saved here past the Passwords tab, which would have said so
+            #expect(try await waitFor { key.look == .accounts(1) && !key.button.isHidden && key.button.title == "1" })
+
+            let entry = try #require(try await page.entry("ada"))
+            let session = try #require(page.app.session("c1"))
+            await page.tab.signInForAgent(entry, session: session, store: nil)
+            #expect(try await page.entry("ada")?.ruling == .use)
+            let next = try await page.run(.info)
+            #expect(next["userSignedIn"] == "ada" && next["url"]?.string == page.site.origin + "/home", "\(next)")
+            #expect(try await page.run(.info)["userSignedIn"] == nil)
+            #expect(try await !page.finds(adas))
+            #expect(try await waitFor { key.look == .accounts(1) })   // the site's accounts, on each of its pages
+
+            for login in try await page.passwords.logins(for: page.site.origin) where login.username == "ada" {
+                try await page.passwords.remove(login)
+            }
+            key.read()
+            #expect(try await waitFor { key.look == .none && key.button.isHidden })   // no form, nothing it may use
+        }
+    }
+
     /// Passwords are for an agent's own page at an https site or a dev server on this Mac; nothing else says it has a
     /// sign-in form either.
     @Test func onlyAnAgentsOwnHTTPSPageIsSignedIn() async throws {

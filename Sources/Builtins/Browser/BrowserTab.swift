@@ -12,7 +12,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     private static let progressHeight: CGFloat = 2   // the loading line
     let view: NSView
     let web: WKWebView
-    let address = NSTextField()
+    let address = AddressField()
+    /// The key at the end of the address field (`PasswordKey`).
+    @ObservationIgnored private(set) lazy var key = PasswordKey(self)
     let designButton = IconButton(
         .symbol("cursorarrow.rays", String(localized: "Design Mode")), tip: "", target: nil, action: nil)
     /// The workspace's servers, shown instead of a blank page.
@@ -252,6 +254,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         more.target = self
         more.action = #selector(showMore(_:))
         showHostChip()
+        address.hold(key.button)
         if agent { watch() }
         track(owner: self) { [weak self] in
             self?.failedServed ?? false
@@ -322,7 +325,12 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             web.observe(\.estimatedProgress) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.showProgress() }
             },
-            web.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.showPage() } },
+            web.observe(\.url) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    self?.showPage()
+                    self?.key.read()
+                }
+            },
             web.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.showPage() } }
         ]
     }
