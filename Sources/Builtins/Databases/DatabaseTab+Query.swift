@@ -23,7 +23,10 @@ extension DatabaseTab {
         let rows = NSSplitView()
         rows.isVertical = false
         rows.dividerStyle = .thin
-        for pane in [editor.view, grid.area] { rows.addArrangedSubview(pane) }
+        // The run bar sits on the rows' side of the divider, so it stays right under the statement as that is dragged.
+        let results = NSStackView.column([runner, grid.area], spacing: 0)
+        for v in [runner, grid.area] { v.widthAnchor.constraint(equalTo: results.widthAnchor).isActive = true }
+        for pane in [editor.view, results] { rows.addArrangedSubview(pane) }
         rows.setHoldingPriority(.init(260), forSubviewAt: 0)
         rows.setHoldingPriority(.init(200), forSubviewAt: 1)
         editor.view.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.editorShortest).isActive = true
@@ -31,7 +34,7 @@ extension DatabaseTab {
         // The split starts from its panes' frames, as the tab's own split does, so the editor is 160 tall until it's
         // dragged.
         editor.view.setFrameSize(NSSize(width: 800, height: 160))
-        grid.area.setFrameSize(NSSize(width: 800, height: 400))
+        results.setFrameSize(NSSize(width: 800, height: 400))
         rows.autosaveName = "DatabaseQuery"
         return rows
     }
@@ -83,7 +86,7 @@ extension DatabaseTab {
             String(localized: "Run a Statement"), symbol: "play.fill",
             text: String(
                 localized: "\(key) runs the statement the cursor is in. Words from the tables come as you type."))
-        status.stringValue = ""
+        ranSays("")
         editor.focus()
     }
 
@@ -207,9 +210,9 @@ extension DatabaseTab {
             empty.show(
                 result.columns.isEmpty
                     ? String(localized: "Done") : result.rows.isEmpty ? String(localized: "No Rows") : nil)
-            status.stringValue =
+            ranSays(
                 (result.changed.map { String(localized: "\($0) rows changed") }
-                    ?? Self.shown(result.rows.count, of: result.total)) + " · " + Self.took(result.ms)
+                    ?? Self.shown(result.rows.count, of: result.total)) + " · " + Self.took(result.ms))
             await loadTables()   // a CREATE or a DROP changes the list of tables
         }
     }

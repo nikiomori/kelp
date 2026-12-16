@@ -155,13 +155,14 @@ extension DatabaseTab {
             grid.show(columns: [], rows: [])
             if error == DatabaseCancel.stopped {
                 empty.show(String(localized: "Stopped"), symbol: "stop.circle")
-            } else if table == nil {
-                empty.showError(
-                    String(localized: "\(address.name) Said No"), text: error, buttons: askAbout(sql, said: error))
+            } else if table == nil {   // a statement's reason goes on the run bar, right under it
+                empty.show(nil)
+                ranSays(error, failed: true, ask: askAbout(sql, said: error).first)
+                return result
             } else {
                 empty.showError(
                     String(localized: "Can’t Read \(address.name)"), text: error,
-                    buttons: [tryAgain()] + askAbout(sql, said: error))
+                    buttons: [tryAgain()] + askButtons(sql, said: error))
             }
             status.stringValue = ""
         }
@@ -187,15 +188,23 @@ extension DatabaseTab {
         return again
     }
 
-    /// The buttons under a statement the database refused: Ask <agent>, which puts the statement and what the
-    /// database said in the agent's prompt. There are none when there is no agent to ask.
-    private func askAbout(_ sql: String, said error: String) -> [NSButton] {
+    /// Ask <agent> under a statement the database refused, which puts the statement and what the database said in
+    /// the agent's prompt. None when there is no agent to ask.
+    private func askAbout(_ sql: String, said error: String) -> [(title: String, send: () -> Void)] {
         guard let agent = agentToAsk else { return [] }
-        let ask = ClosureButton(title: String(localized: "Ask \(app.catalog.name(agent.agent))")) { [weak self] in
-            guard let self else { return }
-            send("This statement fails on \(address.name):\n\(sql)\n\nThe database says: \(error)\n", to: agent)
-        }
-        return [ask]
+        return [
+            (
+                String(localized: "Ask \(app.catalog.name(agent.agent))"),
+                { [weak self] in
+                    guard let self else { return }
+                    send("This statement fails on \(address.name):\n\(sql)\n\nThe database says: \(error)\n", to: agent)
+                }
+            )
+        ]
+    }
+
+    private func askButtons(_ sql: String, said error: String) -> [NSButton] {
+        askAbout(sql, said: error).map { ask in ClosureButton(title: ask.title) { ask.send() } }
     }
 
     /// Leaves edit mode for `next`, but only once the edits are saved or dropped; false when the user kept them.
