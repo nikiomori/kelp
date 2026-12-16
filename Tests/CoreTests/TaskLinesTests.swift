@@ -84,6 +84,20 @@ private let page = """
     #expect(tasks.map(\.depth) == [0, 0, 1, 0])
 }
 
+/// A lettered choice under a question is an answer, as on a review page, not a task; words that only start like one
+/// are still a task.
+@Test(arguments: [
+    ("- [ ] B. Only the docs", false),
+    ("- [x] A. Write defaults into each init(from:) *recommended*", false),
+    ("- [ ] B.Only 1, 2, 4", false),
+    ("- [ ] A plan for the docs", true),
+    ("- [ ] B2. Second build", true),
+    ("  - [ ] B. a step under a task", true)
+])
+func aLetteredChoiceIsNotATask(line: String, isTask: Bool) {
+    #expect(TaskLines.parse("## 1. Which way\n\(line)").count == (isTask ? 1 : 0))
+}
+
 /// A new line goes last under its heading, before the blank line that ends the section; under the first heading when
 /// none is named; under a new heading at the end when the named one isn't there.
 @Test(arguments: [
