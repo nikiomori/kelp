@@ -277,7 +277,8 @@ final class TabButton: NSControl, NSDraggingSource {
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
         showGlow()   // else no plate, under the pointer either: the title brightens
-        fadeContent(to: stripDimmed && !hover && !news && !lit && item?.glow == nil ? Metrics.tabDim : 1)
+        // What calls for you, is lit or works stays bright when its pane fades.
+        fadeContent(to: stripDimmed && !hover && !news && !lit && !working && item?.glow == nil ? Metrics.tabDim : 1)
         showLine(selected ? (groupFocused ? .solid : .dotted) : .none)
     }
 
