@@ -17,10 +17,16 @@ package actor BrowserPasswords {
             let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !site.isEmpty, !site.contains(where: \.isWhitespace), !site.contains("\\"),
                 !name.isEmpty, name.rangeOfCharacter(from: .controlCharacters) == nil,
-                let origin = BrowserPasswords.origin(URL(string: site.contains("://") ? site : "https://" + site))
+                let origin = BrowserPasswords.origin(
+                    URL(string: site.contains("://") ? site : Self.scheme(site) + site))
             else { return nil }
             self.origin = origin
             self.username = name
+        }
+
+        /// The scheme a site typed without one gets: http for this Mac's own dev servers, https for the rest.
+        private static func scheme(_ site: String) -> String {
+            BrowserWords.isLoopback(host: URL(string: "https://" + site)?.host) ? "http://" : "https://"
         }
 
         // The account (not the label) is part of the Keychain item's primary key. Neither part can contain a newline.
@@ -38,17 +44,24 @@ package actor BrowserPasswords {
             "\(Keychain.service).browser-passwords.\(Paths.root.standardizedFileURL.path).\(store?.uuidString ?? "shared")"
     }
 
-    /// A password is for the exact HTTPS origin, not for the wider site of an agent's cookie grant (`PageOrigin`).
+    /// A password is for the exact origin, not for the wider site of an agent's cookie grant (`PageOrigin`): an HTTPS
+    /// one, or a dev server on this Mac over http (localhost, 127.0.0.1, *.localhost), which browsers trust the same.
     package static func origin(_ url: URL?) -> String? {
         guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            parts.scheme?.lowercased() == "https", parts.user == nil, parts.password == nil,
-            let host = parts.encodedHost?.lowercased(), !host.isEmpty, !host.contains("%")
+            let scheme = parts.scheme?.lowercased(), parts.user == nil, parts.password == nil,
+            let host = parts.encodedHost?.lowercased(), !host.isEmpty, !host.contains("%"),
+            scheme == "https" || scheme == "http" && BrowserWords.isLoopback(host: host)
         else { return nil }
-        if let port = parts.port, port != 443 {
+        if let port = parts.port, port != (scheme == "https" ? 443 : 80) {
             guard (1...65535).contains(port) else { return nil }
-            return "https://\(host):\(port)"
+            return "\(scheme)://\(host):\(port)"
         }
-        return "https://\(host)"
+        return "\(scheme)://\(host)"
+    }
+
+    /// An origin as the user knows it, without its scheme: `shop.example`, `localhost:3000`.
+    package static func site(_ origin: String) -> String {
+        origin.range(of: "://").map { String(origin[$0.upperBound...]) } ?? origin
     }
 
     /// What agents may do with a password, the laxest first.

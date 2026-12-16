@@ -9,7 +9,8 @@ extension Builtins {
         description:
             "Use when you need to see or try a web page — the app you're building on its dev server, a form, a page's "
             + "text — in Kelp, the IDE this session runs in: open it in a tab beside you that the user watches, read it, click, "
-            + "type, run JavaScript, take a screenshot, read its console and requests. Done with kelp browser, not a headless browser.",
+            + "type, run JavaScript, take a screenshot, read its console and requests, sign in with the accounts Kelp "
+            + "keeps or make a test account. Done with kelp browser, not a headless browser.",
         body: """
             # Using a web page in Kelp
 
@@ -26,11 +27,6 @@ extension Builtins {
               `open` too. There you stay on that site; if it asks to sign in, `kelp browser ask "Sign in to x.com"`:
               never type their password, and after a Deny don't ask again in this task. Every other command drives a
               page you opened: the user's own tabs aren't yours.
-            - A prompt that starts with `On my page shop.example/checkout (kelp browser)`: the user gave you that tab of
-              theirs, as it is, with their login and what they typed. It is already your page: start with `kelp browser
-              snapshot`, not `open` or `reload` (what they typed would be lost). It is yours on that site only: when it
-              goes on to another one, Kelp asks them, and `kelp browser wait` waits for it. You act as them there, so
-              ask before you pay, send or delete something they didn't name.
             - `kelp browser login` — on a site's sign-in page: the accounts Kelp keeps for it, numbered. `login 1`, or
               its username, signs your page in: Kelp types the password itself, you never see it, and prints where you
               are. The first time with one of the user's, Kelp asks them on your row and waits for the answer (up to 10
@@ -39,9 +35,15 @@ extension Builtins {
               account of your own. Fill in what else the form asks for first (a name, a checkbox), not the password:
               Kelp makes that, keeps it and sends the form. Later chats see the account, with your words, in `login`:
               look there before you make one more.
-            - Both open the page afresh, so a cart or a draft there is gone, and both are for https sites: on your dev
-              server over http, sign up with a test password of your own. When the site refuses, the error has its
+            - Both open the page afresh, so a cart or a draft there is gone. They work on https sites and on your dev
+              server on this Mac (localhost, 127.0.0.1, *.localhost). A page that opens with a sign-in or sign-up form
+              says so under its address, with the accounts Kelp keeps there. When the site refuses, the error has its
               words; a code it sends or a captcha is the user's: `kelp browser ask`.
+            - A prompt that starts with `On my page shop.example/checkout (kelp browser)`: the user gave you that tab of
+              theirs, as it is, with their login and what they typed. It is already your page: start with `kelp browser
+              snapshot`, not `open` or `reload` (what they typed would be lost). It is yours on that site only: when it
+              goes on to another one, Kelp asks them, and `kelp browser wait` waits for it. You act as them there, so
+              ask before you pay, send or delete something they didn't name.
             - `kelp browser reload` — after you change the code: loads it all again, nothing from the cache (opening the
               address it shows does the same).
             - `kelp browser snapshot` — what's on the page, a line an element: `- button "Save" [ref=e12]`, `- textbox

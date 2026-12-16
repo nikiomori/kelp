@@ -47,6 +47,30 @@ import Testing
     #expect(ShellQuote.words("  drag e1   '#col'  ") == ["drag", "e1", "#col"])
 }
 
+/// A new page with a sign-in or sign-up form gets a line under its address that says what the agent signs in with.
+@Test(
+    arguments: [
+        (["kind": "signIn", "accounts": 2], "sign-in form · Kelp keeps 2 accounts here: kelp browser login"),
+        (["kind": "signIn", "accounts": 1], "sign-in form · Kelp keeps 1 account here: kelp browser login"),
+        (
+            ["kind": "signIn", "accounts": 0],
+            "sign-in form · no accounts here: kelp browser signup on its sign-up page, or kelp browser ask"
+        ),
+        (["kind": "signUp"], "sign-up form · kelp browser signup --user … --for … makes an account Kelp keeps"),
+        (["kind": "other"], nil)
+    ] as [([String: JSONValue], String?)])
+func aPageWithALoginFormSaysSo(_ form: [String: JSONValue], _ line: String?) {
+    let page =
+        ["url": "http://localhost:3000/login", "title": "Sign in", "page": "- textbox \"Email\" [ref=e3]"]
+        as [String: JSONValue]
+    let opened = BrowserWords.text(.open, "", .object(page.merging(["form": .object(form)]) { $1 }))
+    let head = #"page "Sign in" http://localhost:3000/login"#, body = #"- textbox "Email" [ref=e3]"#
+    #expect(opened == ([head] + (line.map { [$0] } ?? []) + [body]).joined(separator: "\n"))
+    let clicked = ["change": "new page", "form": .object(form)] as [String: JSONValue]
+    let after = BrowserWords.text(.click, "e2", .object(page.merging(clicked) { $1 }))
+    #expect(after?.split(separator: "\n").dropFirst().first.map(String.init) == line ?? body)
+}
+
 /// `kelp browser <action> …`: the words after the action become its parameters, flags wherever they stand. A path is
 /// read where the agent is (its own `Files`), which on a host is the host's folder.
 @Test func aBrowserActionsWordsBecomeItsParameters() throws {

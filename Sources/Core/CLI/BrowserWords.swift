@@ -206,6 +206,7 @@ public enum BrowserWords {
         if let conditions = fields["conditions"]?.string {
             lines.insert("page is " + conditions, at: action == .set ? 0 : 1)
         }
+        if let form = fields["form"].flatMap(formLine) { lines.insert(form, at: min(1, lines.count)) }
         if let runs = fields["runs"]?.string { lines.append(runs) }
         if fields["loading"]?.bool == true { lines.append("(still loading)") }
         if let error = fields["error"]?.string { lines.append("failed: " + error) }
@@ -213,6 +214,20 @@ public enum BrowserWords {
         lines += (fields["downloads"]?.array ?? []).compactMap(\.string).map { "download: " + $0 }
         if let shown = fields["page"]?.string ?? fields["new"]?.string, !shown.isEmpty { lines.append(shown) }
         return lines.joined(separator: "\n")
+    }
+
+    /// The line under a new page that shows a sign-in or sign-up form: what the agent signs in with there.
+    static func formLine(_ form: JSONValue) -> String? {
+        switch form["kind"]?.string {
+        case "signIn":
+            let count = form["accounts"]?.int ?? 0
+            guard count > 0 else {
+                return "sign-in form · no accounts here: kelp browser signup on its sign-up page, or kelp browser ask"
+            }
+            return "sign-in form · Kelp keeps \(count) account\(count == 1 ? "" : "s") here: kelp browser login"
+        case "signUp": return "sign-up form · kelp browser signup --user … --for … makes an account Kelp keeps"
+        default: return nil
+        }
     }
 
     /// What an answer is about, for its line: the key pressed and the element (`press Enter e3`).

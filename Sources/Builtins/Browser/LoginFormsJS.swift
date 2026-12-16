@@ -10,14 +10,18 @@ enum LoginFormsJS {
     /// What a form is for: `signIn(form)` gives its username and password fields, `freshForm(field)` the fields of a
     /// new password. Both are strict, because what they give is filled in.
     static let forms = #"""
+        // Where Kelp keeps passwords (`BrowserPasswords.origin`): https, or a dev server on this Mac over http.
+        const loopback = host => ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(host) ||
+          host.endsWith('.localhost');
+        const secure = url => url.protocol === 'https:' || url.protocol === 'http:' && loopback(url.hostname);
         const sameSite = raw => {
           try {
             const url = new URL(raw || location.href, document.baseURI);
-            return url.protocol === 'https:' && url.origin === location.origin;
+            return secure(url) && url.origin === location.origin;
           } catch { return false; }
         };
         // A frame's password is no safer than the pages around it.
-        const allSecure = () => [...location.ancestorOrigins].every(o => o.startsWith('https://'));
+        const allSecure = () => [...location.ancestorOrigins].every(o => secure(new URL(o)));
         const overrides = form => [...document.querySelectorAll('[formaction]')].filter(s => s.form === form);
         const sendsHere = form => sameSite(form.getAttribute('action')) &&
           overrides(form).every(s => sameSite(s.getAttribute('formaction')));
@@ -172,7 +176,7 @@ enum LoginFormsJS {
         (() => { if (window.__kelpLogins) return;
         \(forms)
         const framed = window !== window.top;
-        if (framed && (location.protocol !== 'https:' || !allSecure())) return;
+        if (framed && (!secure(location) || !allSecure())) return;
         const post = d => window.webkit.messageHandlers.\(handler).postMessage(d);
         const secrets = window.__kelpSecrets = new WeakSet();   // password fields, also while the page shows their text
         let listed = null, watching = 0, pointer = null;

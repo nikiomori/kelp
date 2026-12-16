@@ -13,18 +13,23 @@ import WorkbenchKit
 private typealias Login = BrowserPasswords.Login
 private typealias Chat = BrowserPasswords.Chat
 
-/// A site over HTTPS on this Mac, with accounts of its own: what it was sent shows what an agent's sign-in really does.
+/// A site on this Mac, over HTTPS or as a dev server over http, with accounts of its own: what it was sent shows
+/// what an agent's sign-in really does.
 final class LoginSite: @unchecked Sendable {   // its state is only touched on `queue`
-    private let listener: NWListener, queue = DispatchQueue(label: "login-site")
+    private let listener: NWListener, queue = DispatchQueue(label: "login-site"), secure: Bool
     private var accounts = ["ada": "pa+ss wörd&1"], requests: [String] = []
-    var origin: String { "https://localhost:\(listener.port?.rawValue ?? 0)" }
+    var origin: String { "\(secure ? "https" : "http")://localhost:\(listener.port?.rawValue ?? 0)" }
 
-    init() async throws {
-        let identity = try Self.identity.get()
-        let tls = NWProtocolTLS.Options()
-        sec_protocol_options_set_local_identity(
-            tls.securityProtocolOptions, try #require(sec_identity_create(identity)))
-        listener = try NWListener(using: NWParameters(tls: tls), on: .any)
+    init(secure: Bool = true) async throws {
+        self.secure = secure
+        var parameters = NWParameters.tcp
+        if secure {
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(
+                tls.securityProtocolOptions, try #require(sec_identity_create(try Self.identity.get())))
+            parameters = NWParameters(tls: tls)
+        }
+        listener = try NWListener(using: parameters, on: .any)
         listener.newConnectionHandler = { [self] connection in
             connection.start(queue: queue)
             read(connection, Data())
@@ -192,10 +197,12 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
 }()
 
 /// An agent's page at a site, whose passwords are gone once `body` is done.
-@MainActor private func withSite(_ path: String, _ body: (AgentPage) async throws -> Void) async throws {
+@MainActor private func withSite(
+    _ path: String, secure: Bool = true, _ body: (AgentPage) async throws -> Void
+) async throws {
     _ = TestIsolation.root
     _ = NSApplication.shared
-    let site = try await LoginSite()
+    let site = try await LoginSite(secure: secure)
     defer { site.stop() }
     _ = trustsLocalhost
     let page = AgentPage(site)
@@ -418,18 +425,48 @@ extension OneAtATime {
         }
     }
 
-    /// Passwords are for an agent's own page at an https site.
+    /// A dev server on this Mac over http is a site like an https one: the agent makes an account there and signs in
+    /// with it again. Each new page with a form says so, with the accounts the agent may use there; a hidden one isn't
+    /// counted, and a page without a form says nothing.
+    @Test(.timeLimit(minutes: 1)) func anAgentSignsInOnItsDevServerOverHTTP() async throws {
+        try await withSite("/login", secure: false) { page in
+            #expect(page.site.origin.hasPrefix("http://localhost:"))
+            #expect(try await page.run(.reload)["form"] == .object(["kind": "signIn", "accounts": 0]))
+            let join = try await page.run(.open, ["url": .string(page.site.origin + "/join")])
+            #expect(join["form"] == .object(["kind": "signUp"]))
+            _ = try await page.js(
+                """
+                (({elements: f}) => { f.name.value = 'Test Buyer'; f.plan.value = 'team'; f.terms.checked = true;
+                  return 1 })(document.forms[0])
+                """)
+            let made = try await page.run(.signup, ["user": "buyer1", "for": "buyer with an empty cart"])
+            #expect(made["page"]?.string?.contains("Hi, buyer1") == true && made["form"] == nil, "\(made)")
+            let entry = try #require(try await page.entry("buyer1"))
+            #expect(try await page.passwords.password(for: entry.login) == page.site.password(of: "buyer1"))
+
+            try await page.save("hidden", "x", [BrowserPasswords.Tag.hidden])
+            let login = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
+            #expect(login["form"] == .object(["kind": "signIn", "accounts": 1]), "\(login)")
+            let signedIn = try await page.run(.login, ["account": "buyer1"])
+            #expect(signedIn["page"]?.string?.contains("Hi, buyer1") == true, "\(signedIn)")
+        }
+    }
+
+    /// Passwords are for an agent's own page at an https site or a dev server on this Mac; nothing else says it has a
+    /// sign-in form either.
     @Test func onlyAnAgentsOwnHTTPSPageIsSignedIn() async throws {
         _ = TestIsolation.root
         let app = AppModel()
         app.sessions = [Session(id: "c1", worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")]
         for (uri, address, words) in [
-            (TabURI.agentPage("about:blank", session: "c1"), "http://localhost/login", "https sites only"),
+            (TabURI.agentPage("about:blank", session: "c1"), "http://shop.example/login", "dev servers on this Mac"),
             ("about:blank", "https://shop.example/login", "a page of your own")
         ] {
             let tab = BrowserTab(uri: uri, app: app)
             tab.web.loadHTMLString("<form><input type=password></form>", baseURL: URL(string: address))
             #expect(try await waitFor { tab.web.url?.absoluteString == address && !tab.web.isLoading })
+            let went = JSONValue.object(["page": "- textbox"])
+            #expect(await tab.formNoted(.open, went, .object(["workspace": "w"])) == went)
             for action in [BrowserAction.login, .signup] {
                 do {
                     _ = try await tab.browse(action, .object(["session": "c1", "user": "a", "for": "b"]))
