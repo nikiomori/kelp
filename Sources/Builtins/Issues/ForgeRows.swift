@@ -25,6 +25,14 @@ enum ForgeRows {
         return parts.count == 1 ? [(nil, parts[0].1)] : parts.map { ($0.0, $0.1) }
     }
 
+    /// Open issues in two parts: those assigned to `viewer` first, then the others. One part alone has no heading.
+    static func issueSections(_ issues: [GitHub.Issue], viewer: String?) -> [(String?, [GitHub.Issue])] {
+        let mine = issues.filter { issue in viewer.map(issue.assignees.contains) ?? false }
+        let others = issues.filter { issue in !(viewer.map(issue.assignees.contains) ?? false) }
+        guard !mine.isEmpty, !others.isEmpty else { return issues.isEmpty ? [] : [(nil, issues)] }
+        return [(String(localized: "Assigned to You"), mine), (String(localized: "Others"), others)]
+    }
+
     static func heading(_ text: String) -> NSView { SectionHeading(text) }
 
     /// `task` is the title of the task whose chat worked on the PR's branch, said at the line's end while no `chat`

@@ -45,16 +45,23 @@ import Testing
     #expect(Date().timeIntervalSince(entered) >= Motion.hoverOpen)   // not a slide's time
 }
 
-/// The source the Issues panel lists is chosen as an item the menu enables, so its title draws as the bar's title does
-/// and not dimmed, as a disabled control's.
-@MainActor @Test func theIssuesSourceIsAnEnabledChoice() {
+/// The Issues panel switches between pull requests and issues, pull requests first, with no filter menu; a tracker
+/// joins them only once connected.
+@MainActor @Test func theIssuesPanelSwitchesBetweenPullRequestsAndIssues() {
     let app = AppModel(builtins: [])
     let panel = TasksViewController(app: app, watch: PRWatch(app: app))
     _ = panel.view
-    let chosen = panel.source.selectedItem
-    #expect(chosen?.title == "Pull Requests")
-    #expect(chosen?.isEnabled == true && chosen?.isSeparatorItem == false)
-    #expect(panel.shown == .pulls)
+    #expect((0..<panel.source.segmentCount).map { panel.source.label(forSegment: $0) } == ["Pull Requests", "Issues"])
+    #expect(panel.shown == .pulls && panel.filter.isHidden)
+    // ⋯ opens the list's own page on the site, and says where to connect a tracker while one isn't.
+    #expect(
+        panel.moreMenu().items.map(\.title) == ["Refresh", "", "Open Pull Requests on GitHub", "Connect Linear or Jira…"])
+    panel.source.selectedSegment = 1
+    #expect(panel.shown == .issues)
+    panel.trackerMissing = false
+    #expect(panel.moreMenu().items.map(\.title) == ["Refresh", "", "Open Issues on GitHub"])
+    panel.setSources([.pulls, .issues, .linear])
+    #expect(panel.shown == .issues && panel.source.segmentCount == 3)
 }
 
 /// The new-agent button's logo rests grey at a secondary mark's strength: at least 3:1 on the strip, not faded twice

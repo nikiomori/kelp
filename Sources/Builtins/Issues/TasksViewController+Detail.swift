@@ -1,4 +1,4 @@
-// The task list's detail pane: a Linear or Jira task, or a project's item, below the list, with its state.
+// The task list's detail pane: a Linear or Jira task below the list, with its state.
 import AppKit
 import Core
 import DesignKit
@@ -36,7 +36,7 @@ extension TasksViewController {
             return
         }
         switch row {
-        case .pr, .issue, .task: return   // these open in a tab of their own, a task on its page
+        case .pr, .issue: return   // these open in a tab of their own
         case .jira, .linear:
             guard let brief = Self.brief(row) else { return }
             let title = "\(brief["ref"] ?? "")  \(brief["title"] ?? "")"
@@ -54,10 +54,6 @@ extension TasksViewController {
                 detail.addArrangedSubview(button(add.title, add.action))
             }
             body(brief["body"] ?? "")
-        case .item(let item):
-            detail.addArrangedSubview(label(item.title, size: TextSize.heading, weight: .semibold))
-            detail.addArrangedSubview(
-                label(String(localized: "Status: \(item.status ?? "—")"), color: .secondaryLabelColor))
         }
         if let url = row.url {
             detail.addArrangedSubview(button(String(localized: "Open on the Web")) { Forge.open(url) })
