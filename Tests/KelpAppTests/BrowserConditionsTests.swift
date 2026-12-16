@@ -157,7 +157,7 @@ private func words(_ pairs: [String: String], reset: Bool = false) -> JSONValue 
     tab.watch()
     tab.showAgentBar()
     #expect(tab.changed.words.isEmpty)
-    #expect(tab.agentLabel.stringValue.hasSuffix("is using this page"))
+    #expect(tab.agentLabel.stringValue.hasSuffix("is using this page") && tab.stripLook().hand)   // Take Over
     let detail = "Your click or key in the page takes it over"
     #expect(tab.agentDetail.stringValue == ([detail] + next.words).joined(separator: " · "))
     tab.test(under: PageConditions())

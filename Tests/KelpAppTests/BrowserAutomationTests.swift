@@ -877,7 +877,7 @@ extension OneAtATime {
     #expect(tab.stripLook().text.hasSuffix("asks you") && tab.stripLook().detail == "Sign in")
     // The agent's logo leads the bar in its colour while it asks, and grey once the page is only the user's.
     let grey = { tab.agentIcon.image === tab.app.catalog.icon(nil, size: Metrics.iconMenu, grey: true) }
-    #expect(tab.agentIcon.image != nil && !grey())
+    #expect(tab.agentIcon.image != nil && !grey() && !tab.stripLook().hand)   // Done gives it back: no hand
     _ = try await tab.browse(.ask, .object(["ended": .string("deny")]))
     #expect(tab.drive?.takenOver == true && tab.drive?.asked == nil && tab.stripLook().button == "Hand Back")
     #expect(grey())

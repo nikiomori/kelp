@@ -109,6 +109,7 @@ extension OneAtATime {
 
         tab.hand(to: "c1")
         #expect(tab.stripLook().button == "Take Back")
+        #expect(tab.agentButton.image != nil && tab.agentButton.imagePosition == .imageLeading)   // a hand: takes it
         #expect(tab.agentLabel.stringValue == "Claude Code has this page")
         #expect(rig.pages.mark(for: "c1")?.holder == .agent && rig.pages.mark(for: "c2") == nil)
         #expect(try await rig.run(.snapshot).string?.contains("Keizersgracht 12") == true)
@@ -193,6 +194,7 @@ extension OneAtATime {
         #expect(tab.agentLabel.stringValue == "You have this page")
         #expect(tab.agentDetail.stringValue == "Claude Code waits until you hand it back")
         #expect(tab.stripLook().second?.title == "Keep It" && tab.agentButton.title == "Hand Back")
+        #expect(tab.agentButton.image == nil && tab.giving.second.image == nil)   // words alone: nothing is taken
         BrowserTab.handBackWait = 20
         let click = Task { try await rig.run(.click, ["ref": "e1"]) }
         let look = Task { try await rig.run(.snapshot) }

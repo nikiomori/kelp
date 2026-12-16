@@ -95,6 +95,8 @@ extension BrowserTab {
     struct StripLook {
         let text: String, button: String, tip: String
         var detail = "", takes: String?
+        /// Whether the button takes the page from the agent (Take Over, Take Back): it shows a hand on the page.
+        var hand = false
         var second: (title: String, tip: String)?
         var asks = false
         init(_ text: String, _ button: String, _ tip: String) {
@@ -151,6 +153,7 @@ extension BrowserTab {
             String(localized: "Your first click or key in the page takes it too; scrolling doesn’t"))
         look.detail = String(localized: "Your click or key in the page takes it over")
         look.takes = String(localized: "click in the page to take over")
+        look.hand = true
         return look
     }
 
@@ -180,6 +183,7 @@ extension BrowserTab {
             has, String(localized: "Take Back"), String(localized: "The page is only yours again"))
         look.detail = String(localized: "Your click or key in the page takes it back")
         look.takes = String(localized: "click in the page to take it back")
+        look.hand = true
         return look
     }
 
@@ -216,12 +220,17 @@ extension BrowserTab {
         // Grey while the user holds the page; a question is the agent's, in its colour.
         agentIcon.image = app.catalog.icon(session?.agent, size: Metrics.iconMenu, grey: held && drive?.asked == nil)
         agentButton.title = look.button
+        agentButton.image = look.hand ? .symbol(Self.takeSymbol) : nil
+        agentButton.imagePosition = look.hand ? .imageLeading : .noImage
         agentButton.toolTip = look.tip
         giving.second.isHidden = look.second == nil
         giving.second.title = look.second?.title ?? ""
         giving.second.toolTip = look.second?.tip
         for button in [giving.second, agentButton] { tint(button, asks: look.asks) }
     }
+
+    /// The hand on Take Over and Take Back: the user's own, reaching into the page.
+    static let takeSymbol = "hand.point.up.left"
 
     /// Starts a step's words with a capital, as the second line of the bar does: "clicks “Pay”" says "Clicks “Pay”".
     nonisolated static func sentence(_ step: String) -> String { step.prefix(1).uppercased() + step.dropFirst() }
