@@ -66,7 +66,7 @@ extension SessionHold: Handled {
     func handle(_ holding: Holding) throws -> Done {
         guard let record = try holding.running(id) else { return Done() }   // nothing runs that could come back
         holding.live.holds.start(id)
-        if record.isAgent, record.status == .working {
+        if record.isMidTurn {
             holding.live[id]?.write(Data("\u{1B}".utf8))   // Esc, as typed: the turn stops, the conversation stays
         }
         return Done()

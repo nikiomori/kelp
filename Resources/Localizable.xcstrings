@@ -5020,6 +5020,278 @@
         }
       }
     },
+    "Stop “%@” and close it?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить «%@» и закрыть?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ stoppen und schließen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Detener «%@» y cerrarlo?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”を停止して閉じますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止“%@”并关闭？"
+          }
+        }
+      }
+    },
+    "It’s in the middle of a turn. Closing stops the turn. Undo brings back the chat, not the turn.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент посреди хода. Закрытие остановит ход. «Отменить» вернёт чат, но не ход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ist mitten in einer Runde. Schließen hält die Runde an. Widerrufen bringt den Chat zurück, nicht die Runde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está en mitad de un turno. Al cerrar se detiene el turno. Deshacer recupera el chat, no el turno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンの途中です。閉じるとターンが停止します。取り消すとチャットは戻りますが、ターンは戻りません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它正处于一轮之中。关闭会停止这一轮。撤销可恢复聊天，但不能恢复这一轮。"
+          }
+        }
+      }
+    },
+    "Close %lld tabs? 1 agent is working.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть вкладки (%lld)? Работает 1 агент."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Tabs schließen? 1 Agent arbeitet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar %lld pestañas? 1 agente está trabajando."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld個のタブを閉じますか？1つのエージェントが作業中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %lld 个标签页？1 个智能体正在工作。"
+          }
+        }
+      }
+    },
+    "Close %lld tabs? %lld agents are working.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть вкладки (%1$lld)? Работают агенты: %2$lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Tabs schließen? %2$lld Agenten arbeiten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar %1$lld pestañas? %2$lld agentes están trabajando."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld個のタブを閉じますか？%2$lld個のエージェントが作業中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %1$lld 个标签页？%2$lld 个智能体正在工作。"
+          }
+        }
+      }
+    },
+    "“%@” is in the middle of a turn. Closing stops its turn.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» посреди хода. Закрытие остановит его ход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist mitten in einer Runde. Schließen hält seine Runde an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» está en mitad de un turno. Al cerrar se detiene su turno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”はターンの途中です。閉じるとターンが停止します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”正处于一轮之中。关闭会停止这一轮。"
+          }
+        }
+      }
+    },
+    "“%@” and “%@” are in the middle of a turn. Closing stops their turns.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» и «%2$@» посреди хода. Закрытие остановит их ходы."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ und „%2$@“ sind mitten in einer Runde. Schließen hält ihre Runden an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» y «%2$@» están en mitad de un turno. Al cerrar se detienen sus turnos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”と“%2$@”はターンの途中です。閉じるとターンが停止します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”和“%2$@”正处于一轮之中。关闭会停止它们的这一轮。"
+          }
+        }
+      }
+    },
+    "“%@”, “%@” and %lld more are in the middle of a turn. Closing stops their turns.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@», «%2$@» и ещё %3$lld посреди хода. Закрытие остановит их ходы."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“, „%2$@“ und %3$lld weitere sind mitten in einer Runde. Schließen hält ihre Runden an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@», «%2$@» y %3$lld más están en mitad de un turno. Al cerrar se detienen sus turnos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”、“%2$@”ほか%3$lld個はターンの途中です。閉じるとターンが停止します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”、“%2$@”及另外 %3$lld 个正处于一轮之中。关闭会停止它们的这一轮。"
+          }
+        }
+      }
+    },
+    "Close %lld Tabs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть вкладки (%lld)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Tabs schließen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar %lld pestañas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld個のタブを閉じる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %lld 个标签页"
+          }
+        }
+      }
+    },
     "Closed %lld tabs: %@ and %@.": {
       "localizations": {
         "de": {

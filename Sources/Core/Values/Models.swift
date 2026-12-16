@@ -284,6 +284,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public static func customCommand(agent: String?, _ argv: [String]) -> String? {
         agent == customAgent && argv.count == 3 && argv[1] == "-lc" ? argv[2] : nil
     }
+    /// True while an agent works on a turn: closing its tab stops the turn (`session.hold` types Esc), and Undo brings
+    /// back the chat but not the turn, so Kelp asks first.
+    public var isMidTurn: Bool { isAgent && status == .working }
     /// True when the agent's turn is over and the session stays working only until the awaited command ends. This is
     /// never the case while the agent asks, nor for a server, because `awaiting` comes from a Stop hook.
     public var waitsForCommand: Bool { status == .working && awaiting != nil }
