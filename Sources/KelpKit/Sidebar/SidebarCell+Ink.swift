@@ -16,12 +16,8 @@ extension SidebarCell {
         }
     }
 
-    /// The state that earns a chat a mark on its logo: asking, failed, or done and not looked at. The name says the
-    /// rest, and the mark gives the state a shape for eyes that don't tell orange from red.
-    static func corner(_ session: Session) -> AgentStatus? {
-        let st = session.shownStatus
-        return st == .waiting || st == .error || (st == .done && session.unread) ? st : nil
-    }
+    /// The state that earns a chat a mark on its logo (`Session.cornerStatus`).
+    static func corner(_ session: Session) -> AgentStatus? { session.cornerStatus }
 
     /// The chats that have something going on (a corner mark, or work), most pressing first: a question or a
     /// failure, then news, then work.

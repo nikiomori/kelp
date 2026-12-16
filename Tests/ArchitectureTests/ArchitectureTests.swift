@@ -110,7 +110,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let wholesale = try matches(#"\bpackage\s+extension\b"#, in: ["Sources/KelpKit"])
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
     // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
-    #expect(declared == 522, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 524, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

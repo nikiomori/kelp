@@ -111,6 +111,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
             if let prs = $0 { self?.pushed(prs) }
         }
         followTasks()
+        followChats()
         // A task started from an item makes its project a workspace, so the list reads again, quietly, to mark it.
         track(owner: self, now: false) { [weak self] in
             self.map { vc in vc.app.worktrees.filter { $0.repoId == vc.repoId }.map(\.id) } ?? []

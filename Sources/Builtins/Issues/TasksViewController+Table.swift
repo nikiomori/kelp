@@ -10,7 +10,7 @@ extension TasksViewController {
         guard let row = row(at: index) else { return TextSize.of(Metrics.rowSection) }
         let width = max(80, table.bounds.width - ForgeRows.titleMargin)
         switch row {
-        case .pr(let pr): return ForgeRows.height(title: pr.title, width: width)
+        case .pr(let pr): return ForgeRows.height(title: pr.title, width: width, chat: !chats(on: pr).isEmpty)
         case .issue(let issue): return ForgeRows.height(title: issue.title, width: width)
         case .linear, .jira, .item, .task: return TextSize.of(Metrics.rowTwoLine)
         }
@@ -51,6 +51,26 @@ extension TasksViewController {
         return view
     }
 
+    /// The agents on the PRs: their lines follow what they do, as their rows in the sidebar do.
+    func followChats() {
+        track(owner: self, now: false) { [weak self] in
+            self.map { vc in
+                vc.lines.indices.flatMap { index -> [String] in
+                    guard case .pr(let pr) = vc.row(at: index) else { return [] }
+                    return PRChats.look(vc.chats(on: pr), vc.app)
+                }
+            } ?? []
+        } changed: { [weak self] _ in
+            self?.table.reloadData()
+        }
+    }
+
+    /// The agents on `pr`: the chats in its folder (`PRChats`).
+    func chats(on pr: GitHub.PullRequest) -> [Session] {
+        guard let repoId else { return [] }
+        return PRChats.on(PRWork(app: app, repoId: repoId, pr: pr).worktree, app)
+    }
+
     private func cell(_ row: Row) -> NSView {
         switch row {
         case .pr(let pr):
@@ -59,7 +79,8 @@ extension TasksViewController {
             let merge: ((NSView) -> Void)? = work.map { work in { $0.popUpMenuBelow(work.mergeMenu {}) } }
             return ForgeRows.pr(
                 pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number),
-                task: task(branch: pr.headRefName)?.task.title, merge: merge)
+                task: task(branch: pr.headRefName)?.task.title,
+                chat: PRChats.view(chats(on: pr), app, size: TextSize.caption), merge: merge)
         case .issue(let issue):
             let working = app.worktrees.contains {
                 $0.repoId == repoId && $0.issue == "#\(issue.number)" && !$0.archived

@@ -3,8 +3,9 @@ import Core
 import DesignKit
 import KelpKit
 
-/// The tab's bar: where it goes, the one thing to do next as the accent's plate, Merge on an open PR, Files, and the
-/// rest under ⋯. Every button is a glyph and its words on the bar's plate, 22 pt tall, so they line up.
+/// The tab's bar: where it goes, the one thing to do next as the accent's plate (or, while agents are on the PR, the
+/// chat that needs you most), Merge on an open PR, Files, and the rest under ⋯. Every button is a glyph and its words
+/// on the bar's plate, 22 pt tall, so they line up.
 extension ForgeItemTab {
     func prBar() -> NSView {
         guard let view = prView else { return Bar.content([], [moreButton(issueMenu: false)]) }
@@ -12,24 +13,31 @@ extension ForgeItemTab {
         let route = Self.route("\(pr.headRefName) → \(view.baseRefName)")
         var trailing: [NSView] = []
         let next = PRWork.next(pr, mine: pr.author == viewer)
-        switch next {
-        case .fix:
-            trailing.append(
-                Self.main(TextButton(String(localized: "Fix with Agent"), symbol: "wrench.adjustable") {
-                    work.fixChecks()
-                }))
-        case .answer:
-            trailing.append(
-                Self.main(
-                    TextButton(String(localized: "Send Review Comments to Agent"), symbol: "text.bubble") {
-                        work.answerReviews()
-                    }))
-        case .review:
-            trailing.append(
-                Self.main(TextButton(String(localized: "Review with Agent"), symbol: "eye") {
-                    work.review(base: view.baseRefName)
-                }))
-        case .merge, .wait: break
+        // While an agent is on the PR, its next step would only go to that chat: the chat takes the step's place.
+        if let chat = chatButton(PRChats.on(work.worktree, app)) {
+            trailing.append(chat)
+        } else {
+            switch next {
+            case .fix:
+                trailing.append(
+                    Self.main(
+                        TextButton(String(localized: "Fix with Agent"), symbol: "wrench.adjustable") {
+                            work.fixChecks()
+                        }))
+            case .answer:
+                trailing.append(
+                    Self.main(
+                        TextButton(String(localized: "Send Review Comments to Agent"), symbol: "text.bubble") {
+                            work.answerReviews()
+                        }))
+            case .review:
+                trailing.append(
+                    Self.main(
+                        TextButton(String(localized: "Review with Agent"), symbol: "eye") {
+                            work.review(base: view.baseRefName)
+                        }))
+            case .merge, .wait: break
+            }
         }
         if pr.state == "OPEN" { trailing.append(mergeButton(work, main: next == .merge)) }
         let files = TextButton(String(localized: "Files"), symbol: "doc.plusminus") { work.showFiles() }
@@ -52,6 +60,24 @@ extension ForgeItemTab {
         merge.isEnabled = held == nil
         merge.toolTip = held
         return merge
+    }
+
+    /// The chat that needs you most, as the sidebar draws it (`PRChats.view`), on the bar's plate. A click goes to it.
+    private func chatButton(_ chats: [Session]) -> TextButton? {
+        guard let id = chats.first?.id, let words = PRChats.view(chats, app, size: TextSize.row) else { return nil }
+        let app = self.app
+        let button = TextButton("") { app.workbench.focus(session: id) }
+        button.toolTip = String(localized: "Go to Chat")
+        button.setAccessibilityLabel(words.accessibilityLabel())
+        button.setAccessibilityHelp(button.toolTip)
+        words.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(words)
+        NSLayoutConstraint.activate([
+            words.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: Metrics.gap),
+            words.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -Metrics.gap),
+            words.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+        ])
+        return button
     }
 
     /// The bar's left end: the branch's glyph and its route, in grey, cut in the middle when the bar is narrow.
@@ -82,9 +108,10 @@ extension ForgeItemTab {
         var trailing: [NSView] = []
         if let folder = issueFolder {
             trailing.append(
-                Self.main(TextButton(String(localized: "Open Its Group"), symbol: "rectangle.stack") { [app] in
-                    app.workbench.show(workspace: folder.id)
-                }))
+                Self.main(
+                    TextButton(String(localized: "Open Its Group"), symbol: "rectangle.stack") { [app] in
+                        app.workbench.show(workspace: folder.id)
+                    }))
         } else if issue.state == "OPEN" {
             trailing.append(
                 Self.main(
@@ -122,6 +149,7 @@ extension ForgeItemTab {
             ) {
                 work.openFolder()
             }
+            PRChats.addGoTo(menu, PRChats.on(work.worktree, app), app)
             menu.add(String(localized: "Review with Agent")) { work.review(base: view.baseRefName) }
             if pr.checks.failed > 0 { menu.add(String(localized: "Fix Checks with Agent")) { work.fixChecks() } }
             menu.add(String(localized: "Send Review Comments to Agent")) { work.answerReviews() }

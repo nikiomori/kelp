@@ -58,6 +58,7 @@ extension TasksViewController {
         ) {
             work.openFolder()
         }
+        PRChats.addGoTo(menu, PRChats.on(work.worktree, app), app)
         menu.add(String(localized: "Review with Agent")) {
             work.review(base: self.app.repo(repoId)?.baseBranch ?? "main")
         }

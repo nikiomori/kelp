@@ -27,10 +27,11 @@ enum ForgeRows {
 
     static func heading(_ text: String) -> NSView { SectionHeading(text) }
 
-    /// `task` is the title of the task whose chat worked on the PR's branch, said after its state. `merge` opens the
-    /// ways to merge under the button it's given; a PR GitHub would merge now shows that button under the pointer.
+    /// `task` is the title of the task whose chat worked on the PR's branch, said at the line's end while no `chat`
+    /// (`PRChats.view`) shows on a line of its own under it. `merge` opens the ways to merge under the button it's
+    /// given; a PR GitHub would merge now shows that button under the pointer.
     static func pr(
-        _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, task: String? = nil,
+        _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, task: String? = nil, chat: NSView? = nil,
         merge: ((NSView) -> Void)? = nil
     ) -> ForgeRowCell {
         // What stands out comes right after the number, so a narrow panel cuts who and when before it.
@@ -41,7 +42,7 @@ enum ForgeRows {
         // The checks in one mark (`CheckMark`): passed and running are quiet grey; only a failure has a colour.
         let check = CheckMark.State(pr.checks).map { ($0, $0 == .failed ? pr.checks.failed : nil) }
         var tail: NSAttributedString?
-        if let task {
+        if let task, chat == nil {
             let mark = NSMutableAttributedString(
                 attributedString: .signed("checklist", nil, size: TextSize.caption, color: .secondaryLabelColor))
             mark.append(word(" " + task))
@@ -51,7 +52,7 @@ enum ForgeRows {
         // for you, a conflict or a failure.
         return ForgeRowCell(
             symbol: pr.symbol, tint: .secondaryLabelColor, title: pr.title, meta: joined(said), check: check,
-            tail: tail, branch: worktree, unseen: unseen, merge: PRWork.ready(pr) ? merge : nil)
+            tail: tail, chat: chat, branch: worktree, unseen: unseen, merge: PRWork.ready(pr) ? merge : nil)
     }
 
     /// The one word for what stands out: orange for what waits for you, full ink for "ready", grey for the rest.
@@ -95,8 +96,9 @@ enum ForgeRows {
         return words
     }
 
-    /// The row's height: a two-line row's 40, and a line more when the title takes two at `width`.
-    static func height(title: String, width: CGFloat) -> CGFloat {
+    /// The row's height: a two-line row's 40, a line more when the title takes two at `width`, and a caption's line
+    /// more for a `chat` on a line of its own.
+    static func height(title: String, width: CGFloat, chat: Bool = false) -> CGFloat {
         sizer.stringValue = title
         let line = TextSize.of(16)
         let lines = min(
@@ -106,7 +108,9 @@ enum ForgeRows {
                 (sizer.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000))
                     .height ?? line) / line
             ).rounded())
-        return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line
+        let chatLine =
+            chat ? (NSLayoutManager().defaultLineHeight(for: .ui(TextSize.caption)) + Metrics.lineGap).rounded(.up) : 0
+        return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line + chatLine
     }
     private static let sizer: NSTextField = {
         let field = NSTextField(wrappingLabelWithString: "")
@@ -143,10 +147,11 @@ final class ForgeRowCell: NSView, Hoverable {
     }
 
     /// `meta` is the line under the title; a pull request's `check` follows it, then its `tail` (the task it is of),
-    /// then Merge… when there is a `merge`.
+    /// then Merge… when there is a `merge`. A `chat` on the pull request has a line of its own under that.
     init(
         symbol: String, tint: NSColor, title: String, meta: NSAttributedString, check: Check? = nil,
-        tail: NSAttributedString? = nil, branch: Bool, unseen: Bool, merge: ((NSView) -> Void)? = nil
+        tail: NSAttributedString? = nil, chat: NSView? = nil, branch: Bool, unseen: Bool,
+        merge: ((NSView) -> Void)? = nil
     ) {
         let icon = NSImageView(image: .symbol(symbol))
         icon.symbolConfiguration = .chrome(Metrics.iconLarge)
@@ -178,7 +183,7 @@ final class ForgeRowCell: NSView, Hoverable {
         }
         let under = NSStackView(views: line)
         under.spacing = Metrics.gapTight
-        let text = NSStackView(views: [name, under])
+        let text = NSStackView(views: [name, under] + (chat.map { [$0] } ?? []))
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = Metrics.lineGap
