@@ -89,6 +89,12 @@ public struct AgentWork: Codable, Sendable, Equatable {
         public var added = 0, removed = 0
         /// For `spawn` and `report`, the agent started or reporting back: an index into `agents`.
         public var other: Int?
+        /// When its result came back. nil while it runs, or when the log never said.
+        public var until: Date?
+        /// A failed command's exit code, when its result says one.
+        public var exit: Int?
+        /// The tokens of the request that made the call: what it read (the cache included) and what it wrote.
+        public var tokensIn: Int?, tokensOut: Int?
         public init(agent: Int, kind: Kind, tool: String, detail: String, at: Date) {
             self.agent = agent
             self.kind = kind

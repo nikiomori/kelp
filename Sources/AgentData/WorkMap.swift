@@ -231,6 +231,9 @@ public enum WorkMap {
                 var step = AgentWork.Step(agent: agent, kind: kind, tool: tool, detail: detail, at: call.at)
                 step.added = call.added
                 step.removed = call.removed
+                step.until = call.done
+                step.exit = call.exit
+                (step.tokensIn, step.tokensOut) = (call.tokensIn, call.tokensOut)
                 if kind == .spawn { spawnCalls[steps.count] = call.id }
                 steps.append(step)
             }

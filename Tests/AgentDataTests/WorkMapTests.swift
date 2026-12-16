@@ -364,3 +364,30 @@ private func sources() -> [WorkMap.Source] {
     side["isSidechain"] = true
     #expect(log([prompt("go", at(1)), side]).prompts.map(\.text) == ["go"])
 }
+
+/// A step keeps when its result came back, a failed command's exit code, and the tokens of the request that made it.
+@Test func aStepSaysHowLongItTookAndHowItEnded() {
+    let usage = [
+        "input_tokens": 10, "cache_read_input_tokens": 12_000, "cache_creation_input_tokens": 390, "output_tokens": 600
+    ]
+    var bash = use("b1", "Bash", ["command": "swift test"], at(1, 1))
+    var message = bash["message"] as? [String: Any] ?? [:]
+    message["usage"] = usage
+    bash["message"] = message
+    let failed: [String: Any] = [
+        "type": "user", "timestamp": at(2, 11),
+        "message": [
+            "content": [["type": "tool_result", "tool_use_id": "b1", "is_error": true, "content": "Exit code 2\nx"]]
+        ]
+    ]
+    let ran = log([prompt("go", at(1)), bash, failed, use("r1", "Read", ["file_path": "/p/a.swift"], at(2, 12))])
+    let steps = WorkMap.build(
+        [WorkMap.Source(agent: .init(role: .main, agent: "claude", name: "claude"), log: ran)], places: layout,
+        turn: nil, whole: false, working: false
+    ).steps
+    #expect(steps.map(\.kind) == [.failed, .read])
+    #expect(steps[0].until.map { $0.timeIntervalSince(steps[0].at) } == 70)
+    #expect(steps[0].exit == 2)
+    #expect(steps[0].tokensIn == 12_400 && steps[0].tokensOut == 600)
+    #expect(steps[1].until == nil && steps[1].exit == nil && steps[1].tokensIn == nil)
+}

@@ -22,6 +22,10 @@ public struct WorkLog: Sendable {
         public var failed = false, added = 0, removed = 0
         /// When its result came back.
         public var done: Date?
+        /// A failed command's exit code, when its result says one.
+        public var exit: Int?
+        /// The tokens of the request that made the call (Claude Code's; Codex's rollout doesn't say per call).
+        public var tokensIn: Int?, tokensOut: Int?
     }
 
     public private(set) var prompts: [Prompt] = []
@@ -82,13 +86,20 @@ public struct WorkLog: Sendable {
             calls[index].done = at
             if result["is_error"] as? Bool == true || detail?["interrupted"] as? Bool == true {
                 calls[index].failed = true
+                calls[index].exit = Self.exitCode(result["content"])
             }
             if results.count == 1, let detail { Self.count(detail, into: &calls[index]) }
         }
     }
 
     private mutating func claudeAssistant(_ entry: [String: Any], at: Date) {
-        guard let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]] else { return }
+        let message = entry["message"] as? [String: Any]
+        guard let content = message?["content"] as? [[String: Any]] else { return }
+        // Every line of one request repeats its usage, so each call names its request's tokens once.
+        let usage = message?["usage"] as? [String: Any]
+        let read = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].compactMap {
+            usage?[$0] as? Int
+        }
         for block in content where block["type"] as? String == "tool_use" {
             guard let id = block["id"] as? String, let tool = block["name"] as? String, byId[id] == nil else {
                 continue
@@ -105,8 +116,18 @@ public struct WorkLog: Sendable {
             if tool == "AskUserQuestion", let first = (input["questions"] as? [[String: Any]])?.first {
                 call.query = first["question"] as? String
             }
+            if !read.isEmpty { call.tokensIn = read.reduce(0, +) }
+            call.tokensOut = usage?["output_tokens"] as? Int
             add(call)
         }
+    }
+
+    /// A failed command's exit code from its result's text, which starts "Exit code 1".
+    static func exitCode(_ content: Any?) -> Int? {
+        let text =
+            content as? String
+            ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        return text?.firstMatch(of: /^Exit code (-?\d+)/).flatMap { Int($0.1) }
     }
 
     /// An edit's lines from its result: a patch's + and − lines, or a new file's lines.
@@ -156,7 +177,10 @@ public struct WorkLog: Sendable {
             let text = output as? String
             let exited = text?.firstMatch(of: /Process exited with code (-?\d+)/)
             let plain = (exited ?? text?.firstMatch(of: /^Exit code: (-?\d+)/)).flatMap { Int($0.1) }
-            if let code = meta?["exit_code"] as? Int ?? plain, code != 0 { calls[index].failed = true }
+            if let code = meta?["exit_code"] as? Int ?? plain, code != 0 {
+                calls[index].failed = true
+                calls[index].exit = code
+            }
             if let patch = calls[index].patch { Self.count(patch: patch, into: &calls[index]) }
         case "web_search_call":
             var call = Call(id: payload["id"] as? String ?? UUID().uuidString, tool: "WebSearch", at: at, cwd: cwd)
