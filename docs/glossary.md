@@ -13,7 +13,7 @@ Keys are written as macOS writes them: ⌃ ⌥ ⇧ ⌘, never "Ctrl+G". A field'
 | Agents without a project | Chats | Чаты | Its own sidebar row |
 | What's on screen for one project | Workspace | Рабочая область | One row in the sidebar, one folder |
 | Screen that holds several | Group | Группа | New Group, ⇧⌘N |
-| Right column | Inspector | Инспектор | Holds the panels below; Show Inspector, ⌥⌘0 |
+| Right column | Inspector | Инспектор | Holds the panels below; Show Inspector, ⌘E |
 | A pane's tabs | Tab | Вкладка | Session, file, diff, page |
 | Short message in the corner | Banner | Баннер | Errors and confirmations, never an alert |
 | ⌘P | Open Quickly | Быстрое открытие | Files, commands with `>` |

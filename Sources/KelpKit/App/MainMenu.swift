@@ -170,7 +170,7 @@ extension AppDelegate {
         for (title, key, mods, action) in [
             ("Find…", "f", NSEvent.ModifierFlags.command, NSFindPanelAction.showFindPanel),
             ("Find Next", "g", [.command], .next), ("Find Previous", "G", [.command, .shift], .previous),
-            ("Use Selection for Find", "e", [.command], .setFindString)
+            ("Use Selection for Find", "", [], .setFindString)   // ⌘E shows the inspector
         ] {
             let menuItem = find.addItem(
                 withTitle: title, action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: key)

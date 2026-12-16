@@ -591,7 +591,7 @@ extension OneAtATime {
         #expect(main.inspector.view.isDescendant(of: split))
         main.toggleFocusMode()
         #expect(!main.inspector.view.isDescendant(of: split))
-        main.toggleInspectorPanel()   // ⌥⌘0 brings it in
+        main.toggleInspectorPanel()   // ⌘E brings it in
         #expect(main.inspectorShown && !main.inspector.view.isDescendant(of: split))
         main.toggleFocusMode()
         #expect(main.inspector.view.isDescendant(of: split))

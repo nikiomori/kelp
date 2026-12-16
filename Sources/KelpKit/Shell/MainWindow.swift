@@ -280,12 +280,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// In focus mode and with auto-hide, the pointer at an edge brings that side's panel in over the editor area. The
     /// editor area keeps its size, so terminals aren't resized and nothing reflows. Once the pointer leaves the panel
-    /// for the rest of the window, the panel goes again. In focus mode ⌘0 / ⌥⌘0 bring the panel in the same way, and
+    /// for the rest of the window, the panel goes again. In focus mode ⌘S / ⌘E bring the panel in the same way, and
     /// with auto-hide they pin it.
     var peeking: Side?
     var peekMoves: Any?, peekedAt = Date.distantPast
     /// True once the pointer has been over the panel since the panel came in (at once when it came from the edge, and
-    /// after ⌘0 once the pointer gets there).
+    /// after ⌘S once the pointer gets there).
     var peekReached = false
     func windowDidResize(_ notification: Notification) {
         guard !inFocusMode, !right.autoHide, let width = window?.frame.width else { return }
@@ -301,7 +301,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// The inspector's button and ⌥⌘0 do as the sidebar's do (`toggleSidebarPanel`): a panel is either in its column or
+    /// The inspector's button and ⌘E do as the sidebar's do (`toggleSidebarPanel`): a panel is either in its column or
     /// away at the window's edge, where it comes in under the pointer. One closed by an older Kelp, or by a narrow
     /// window, opens first.
     @objc func toggleInspectorPanel() {
@@ -319,7 +319,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         inspector.show(panel: panel, keys: keys)
     }
-    /// The sidebar button and ⌘0 put the sidebar away so that it still comes in at the window's left edge, as Dia's
+    /// The sidebar button and ⌘S put the sidebar away so that it still comes in at the window's left edge, as Dia's
     /// does (decision 109): hidden and auto-hide are one state, the setting, not two ways to the same thing. A sidebar
     /// left collapsed by an older Kelp opens first. The inspector does the same at the right edge.
     @objc func toggleSidebarPanel() {
