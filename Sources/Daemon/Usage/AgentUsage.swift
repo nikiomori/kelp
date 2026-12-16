@@ -36,6 +36,8 @@ final class AgentUsage: Sendable {
     let openProbes: OpenProbes
     /// Which file each session's agent keeps its conversation in, and the Codex thread a transcript becomes.
     let conversations: Conversations
+    /// The plan limits' readings over their windows (`usage.limitHistory`).
+    let limitHistory: LimitHistory
     /// The transcripts history.list read last, keyed by the folders it read. Its search field asks on every keystroke,
     /// and each read parses the head and tail of every conversation on disk, so a search reuses the list read when the
     /// window opened (or a minute ago).
@@ -48,6 +50,7 @@ final class AgentUsage: Sendable {
         self.settings = settings
         self.store = store
         self.remotes = remotes
+        self.limitHistory = LimitHistory(store: store)
         let probes = OpenProbes()
         self.openProbes = probes
         self.conversations = Conversations(
@@ -199,6 +202,7 @@ final class AgentUsage: Sendable {
         let now = Date().timeIntervalSince1970
         result.claudeLimits = claudeLimits.withLock { $0 }.values.filter { now - ($0.observedAt ?? 0) < 12 * 3600 }
             .sorted { $0.kind < $1.kind }
+        limitHistory.record(result.fresh())
         return result
     }
 }

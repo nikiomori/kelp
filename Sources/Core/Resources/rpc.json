@@ -7420,6 +7420,39 @@
         ],
         "type" : "object"
       },
+      "UsageLimitHistory.Point" : {
+        "description" : "One reading: when it was read (seconds since 1970) and the percent used then.",
+        "properties" : {
+          "at" : {
+            "type" : "number"
+          },
+          "percent" : {
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "at",
+          "percent"
+        ],
+        "type" : "object"
+      },
+      "UsageLimitHistory.Result" : {
+        "properties" : {
+          "limits" : {
+            "additionalProperties" : {
+              "items" : {
+                "$ref" : "#/components/schemas/UsageLimitHistory.Point"
+              },
+              "type" : "array"
+            },
+            "type" : "object"
+          }
+        },
+        "required" : [
+          "limits"
+        ],
+        "type" : "object"
+      },
       "VMConnection" : {
         "description" : "How to run something in a machine: `ssh` and its arguments up to the host, then the command line for the machine's shell, which mounts the project folder at the same path inside and changes to it.",
         "properties" : {
@@ -17286,6 +17319,21 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/UsageGet.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns the plan limits' readings over their windows, as the daemon kept them while `usage.get` read them, so a limit's line through its window outlasts a restart. Keyed by `key(agent, kind)`, oldest reading first.",
+      "name" : "usage.limitHistory",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/UsageLimitHistory.Result"
         }
       },
       "x-internal" : true

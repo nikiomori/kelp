@@ -162,5 +162,7 @@ extension HistoryList: Handled {
 }
 
 extension Methods {
-    static let usageMethods: [any Answered.Type] = [UsageGet.self, UsageAgents.self, HistoryList.self]
+    static let usageMethods: [any Answered.Type] = [
+        UsageGet.self, UsageAgents.self, UsageLimitHistory.self, HistoryList.self
+    ]
 }

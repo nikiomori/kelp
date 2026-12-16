@@ -196,3 +196,25 @@ public struct UsageAgents: InternalMethod {
         self.project = project
     }
 }
+
+/// Returns the plan limits' readings over their windows, as the daemon kept them while `usage.get` read them, so a
+/// limit's line through its window outlasts a restart. Keyed by `key(agent, kind)`, oldest reading first.
+public struct UsageLimitHistory: InternalMethod {
+    public static let name = "usage.limitHistory"
+    /// One reading: when it was read (seconds since 1970) and the percent used then.
+    public struct Point: Codable, Sendable, Equatable {
+        public var at: Double, percent: Double
+        public init(at: Double, percent: Double) {
+            self.at = at
+            self.percent = percent
+        }
+    }
+    public struct Result: Codable, Sendable, Equatable {
+        public var limits: [String: [Point]]
+        public init(limits: [String: [Point]]) { self.limits = limits }
+    }
+    public init() {}
+
+    /// The key of an agent's limit of one kind ("session", "week · Fable"…).
+    public static func key(_ agent: String, _ kind: String) -> String { agent + "|" + kind }
+}
