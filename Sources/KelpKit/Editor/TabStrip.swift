@@ -345,6 +345,7 @@ final class TabStrip: NSView {
             sizes = measure()
             room = bounds.width - 6 - sizes.others - 2
         }
+        if giveRoom(room) { sizes = measure() }
         measured = sizes
         let natural = sizes.tabs
         let offset = max(0, min(natural, room))
@@ -363,6 +364,21 @@ final class TabStrip: NSView {
             laidOutWidth = bounds.width
             revealSoon()
         }
+    }
+
+    /// Gives each tab's title its share of `room` (`share`), and returns whether any title's width changed.
+    private func giveRoom(_ room: CGFloat) -> Bool {
+        let gaps = CGFloat(max(buttons.count - 1, 0)) * stack.spacing + stack.edgeInsets.left + stack.edgeInsets.right
+        let needs = buttons.map(\.need)
+        var changed = false
+        for (button, (need, title)) in zip(buttons, zip(needs, Self.share(needs, room: room - gaps))) {
+            let given = title < need.whole ? title : nil
+            if button.title.given != given {
+                button.title.given = given
+                changed = true
+            }
+        }
+        return changed
     }
 
     private func measure() -> (tabs: CGFloat, others: CGFloat, regular: CGFloat) {

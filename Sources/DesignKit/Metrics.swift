@@ -212,8 +212,8 @@ public enum Motion {
         return spring
     }
 
-    /// A squeezed chat's tab dropping words from its title (`TabTitleWords`): the words that go fade where they stood
-    /// and blur by `wordBlur` points, while the rest slide into their place.
+    /// A squeezed chat's tab or sidebar row dropping words from its name (`TitleWords`): the words that go fade where
+    /// they stood and blur by `wordBlur` points, while the rest slide into their place.
     public static let words: TimeInterval = 0.2
     public static let wordBlur: CGFloat = 3
 

@@ -172,6 +172,7 @@ final class SidebarCell: NSTableCellView {
         ciMark = CIMarkSlot(owner.app)
         super.init(frame: .zero)
         title.lineBreakMode = .byTruncatingTail
+        title.onWords = { [weak self] in self?.needsLayout = true }   // the shimmer and the underline follow
         title.font = ink.font
         trailing.font = ink.font
         trailing.textColor = ink(.faint)
@@ -298,6 +299,7 @@ final class SidebarCell: NSTableCellView {
         muted.isHidden = mutedUntil == nil
         muted.toolTip = mutedUntil.map(Mutes.line)
         updateBadges()
+        if case .agent = node.kind {} else { title.showWords(nil) }   // a reused row that showed a chat
         switch node.kind {
         case .project(let id):
             let repo = app.repo(id)
@@ -359,7 +361,7 @@ final class SidebarCell: NSTableCellView {
             let before = nameBeforeWriting(session)
             showIcon(session)
             onScreen = owner?.onScreen.contains(sid) == true
-            title.stringValue = app.catalog.displayName(session)
+            title.showWords(app.catalog.displayName(session))
             title.font = session.isNews ? ink.bold : ink.font
             face.mark.status = Self.corner(session)
             face.mark.unread = true
@@ -522,7 +524,8 @@ extension SidebarCell {
 
 /// A row's label that does nothing when it is set to the text it already shows. A field that is set again measures
 /// itself and lays out its row anew, and rows are set again on every agent's news.
-final class RowLabel: NSTextField {
+/// A row's name. A chat's is shown by whole words (`showWords`), as on its tab.
+final class RowLabel: WordsLabel {
     override var stringValue: String {
         get { super.stringValue }
         set { if newValue != super.stringValue { super.stringValue = newValue } }

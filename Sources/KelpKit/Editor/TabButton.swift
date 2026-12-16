@@ -276,13 +276,14 @@ final class TabButton: NSControl, NSDraggingSource {
         title.textColor = color
         // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
         title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : .regular)
-        title.fitWords(animated: false)
         if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
         title.shimmer(working)
-        titleMin.constant = Self.minTitle(
-            title.whole ?? title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12)
+        // A chat's title may be as short as its last word, which the strip gives it whole when it can.
+        titleMin.constant = min(
+            Self.minTitle(title.whole ?? title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12),
+            title.forms?.last ?? .infinity)
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
         face.logo.contentTintColor = item?.run ?? quiet(selected || lit ? .labelColor : .secondaryLabelColor)
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
@@ -309,6 +310,19 @@ final class TabButton: NSControl, NSDraggingSource {
         comfortable.constant = compact ? 60 : 110
         row.spacing = compact ? 4 : 6
         row.edgeInsets = NSEdgeInsets(top: 0, left: compact ? 6 : 8, bottom: 0, right: compact ? 8 : 10)
+    }
+
+    /// What the tab asks of a squeezed strip (`TabStrip.share`).
+    var need: TabStrip.Need {
+        let marks = [workMark, speaker, chip, meter, full, trailing].filter { !$0.isHidden }
+        // The row spaces the title by its alignment rect, which its insets make narrower than the frame `given` is.
+        let insets = title.alignmentRectInsets.left + title.alignmentRectInsets.right
+        let parts = marks.reduce(row.edgeInsets.left + Metrics.iconSlot + row.spacing + row.edgeInsets.right - insets) {
+            $0 + $1.fittingSize.width + row.spacing
+        }
+        return TabStrip.Need(
+            parts: parts, least: titleMin.constant, whole: title.wholeWidth, span: narrowest.constant...widest.constant,
+            forms: title.forms)
     }
 
     /// How narrow the tab gets at the regular width. Automatic turns the strip compact once tabs this narrow no longer
@@ -369,22 +383,6 @@ final class TabButton: NSControl, NSDraggingSource {
     func followPointer() {
         guard window != nil else { return }
         hover = pointerInside
-    }
-    // Held, a tab dips as every control does; let go, it springs back. A drag lifts it first (`mouseDragged`).
-    override func mouseDown(with event: NSEvent) {
-        strip?.hoverCard?.close()
-        pressDown()
-        if let id = item?.id { strip?.onSelect?(id) }
-    }
-    override func mouseUp(with event: NSEvent) { pressUp() }
-    override func accessibilityPerformPress() -> Bool {
-        if let id = item?.id { strip?.onSelect?(id) }
-        return true
-    }
-    override func otherMouseUp(with event: NSEvent) { closeTapped() }
-    override func menu(for event: NSEvent) -> NSMenu? {
-        strip?.hoverCard?.close()
-        return item.flatMap { strip?.onMenu?($0.id) }
     }
     @objc func closeTapped() { if let id = item?.id { strip?.onClose?(id) } }
     /// A click on ✕ closes the tab; with ⌥ held it closes the pane's other tabs instead, as in Safari.
