@@ -124,3 +124,28 @@ func aPullRequestsMenuGoesToItsChat(chatting: Bool) {
     panel.fillPRMenu(menu, pull(), repoId: "r")
     #expect(menu.items.contains { $0.title == String(localized: "Go to Chat") } == chatting)
 }
+
+/// A working name's light ink is taken in the look of the window it ends up in: made in a dark one and shown in a
+/// light one, it was white on white.
+@MainActor @Test func aWorkingNameIsLitInTheLookItIsShownIn() {
+    let label = LitLabel(labelWithString: "Fix the failed check")
+    label.appearance = NSAppearance(named: .darkAqua)
+    label.working = true
+    label.appearance = NSAppearance(named: .aqua)
+    #expect(label.textColor == label.lit(.labelColor))
+    #expect(label.textColor?.usingColorSpace(.sRGB)?.brightnessComponent == 0)
+}
+
+/// On the tab's bar the chat's name keeps its room; the route on the left gives way first.
+@MainActor @Test func aChatOnTheBarKeepsItsName() throws {
+    let app = app([chat("c", .working)])
+    app.sessions[0].title = "Fix the failed check"
+    app.sessions[0].titleManual = true
+    let tab = try #require(ForgeItemTab(uri: "pr:r/7", app: app))
+    tab.prView = GitHub.PRView(pr: pull(failed: 1), body: "", baseRefName: "main", files: [], comments: [])
+    let bar = tab.prBar()
+    bar.frame = NSRect(x: 0, y: 0, width: 520, height: 32)
+    bar.layoutSubtreeIfNeeded()
+    let name = try #require(views(bar).compactMap { $0 as? LitLabel }.first)
+    #expect(name.frame.width >= name.intrinsicContentSize.width - 1)
+}

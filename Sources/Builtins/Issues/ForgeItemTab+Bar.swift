@@ -67,6 +67,12 @@ extension ForgeItemTab {
         guard let id = chats.first?.id, let words = PRChats.view(chats, app, size: TextSize.row) else { return nil }
         let app = self.app
         let button = TextButton("") { app.workbench.focus(session: id) }
+        // Its size is the words', not an empty title's: it hugs them loosely, and the route on the left (which takes
+        // the bar's spare room) gives way before the chat's name does.
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        for label in words.subviews where label is NSTextField {
+            label.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
+        }
         button.toolTip = String(localized: "Go to Chat")
         button.setAccessibilityLabel(words.accessibilityLabel())
         button.setAccessibilityHelp(button.toolTip)

@@ -104,6 +104,12 @@ package final class LitLabel: NSTextField {
         didSet { paint() }
     }
     private func paint() { textColor = working ? lit(.labelColor) : ink }
+    /// The light's ink is white on a dark ground and black on a light one: taken again in the window's look, since
+    /// a label is often made before it has one.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
     override package func layout() {
         super.layout()
         refitShimmer()
