@@ -286,13 +286,7 @@ extension LiveSession {
             // Esc puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an empty
             // box would wait for the next Return.
             if text != "\u{1B}", LiveSession.kittyKey(text)?.key != 27 { kept.boxEmpty = false }
-            if text.hasPrefix("\u{1B}[200~") {   // a paste: its newlines are text, not Return
-                kept.typing += text.replacingOccurrences(of: "\u{1B}[200~", with: "").replacingOccurrences(
-                    of: "\u{1B}[201~", with: ""
-                )
-                .replacingOccurrences(of: "\r", with: "\n")
-                return nil
-            }
+            if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
             if let kitty = LiveSession.kittyKey(text) {
                 switch (kitty.key, kitty.mods) {
                 case (13, 0): return sendLine()   // Return (⇧Return is a new line in the box)
@@ -321,6 +315,36 @@ extension LiveSession {
                 }
             }
             return sent
+        }
+
+        /// Keys with a paste in them, or in the middle of one: the paste's newlines are text, not Return, and keys
+        /// before and after it are typed as usual. A long paste comes in pieces, its end in a later one than its start
+        /// (and with what was typed next), so the paste is followed across them; an end without its start is dropped.
+        private mutating func notePaste(_ text: String) -> String? {
+            let start = "\u{1B}[200~", end = "\u{1B}[201~"
+            var rest = Substring(text), sent: String?
+            while !rest.isEmpty {
+                if kept.pasting {
+                    let stop = rest.range(of: end)
+                    kept.typing += rest[..<(stop?.lowerBound ?? rest.endIndex)].replacingOccurrences(
+                        of: "\r", with: "\n")
+                    guard let stop else { break }
+                    kept.pasting = false
+                    rest = rest[stop.upperBound...]
+                } else if let from = rest.range(of: start) {
+                    sent = typed(rest[..<from.lowerBound]) ?? sent
+                    kept.pasting = true
+                    rest = rest[from.upperBound...]
+                } else {
+                    return typed(rest) ?? sent
+                }
+            }
+            return sent
+        }
+
+        private mutating func typed(_ keys: Substring) -> String? {
+            let keys = keys.replacingOccurrences(of: "\u{1B}[201~", with: "")
+            return keys.isEmpty ? nil : noteTyping(Data(keys.utf8))
         }
 
         /// Return sends the line. Returns the first line of 8 characters or more, once.

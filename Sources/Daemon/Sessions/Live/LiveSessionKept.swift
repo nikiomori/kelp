@@ -29,6 +29,8 @@ extension LiveSession {
         var boxEmpty = false
         /// Whether the program turned on bracketed paste (ESC[?2004h), so it tells a paste from typing.
         var pasteMode = false
+        /// A paste began (ESC[200~) and its end (ESC[201~) hasn't come yet: what comes until then is pasted text.
+        var pasting = false
         /// A draft is typed but not sent (an issue's brief, a hand-off's): the user reads it and presses Return. Until
         /// the user types anything, text sent meanwhile waits behind the draft, because its Enter would submit the
         /// draft unread.
@@ -52,6 +54,7 @@ extension LiveSession {
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
             boxEmpty = try container.decodeIfPresent(Bool.self, forKey: .boxEmpty) ?? kept.boxEmpty
             pasteMode = try container.decodeIfPresent(Bool.self, forKey: .pasteMode) ?? kept.pasteMode
+            pasting = try container.decodeIfPresent(Bool.self, forKey: .pasting) ?? kept.pasting
             draftWaiting = try container.decodeIfPresent(Bool.self, forKey: .draftWaiting) ?? kept.draftWaiting
             typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing
             hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
