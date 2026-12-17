@@ -78,6 +78,35 @@ extension AppOfItsOwn {
         #expect(outside == [.copy, .copy])
     }
 
+    /// Staged Changes and Changes each say their own lines; alone, a section says everything not committed yet. With
+    /// both and no counts of each (an older daemon), neither says a sum that isn't its own.
+    @Test func eachSectionSaysItsOwnLines() async throws {
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 320, 700)
+        let outline = try #require(outlines(in: vc.view).first)
+        vc.followWatches()
+        #expect(try await waitFor { !vc.commits.isEmpty })   // the daemon's read is in, and the graph with it
+        let read = try #require(rig.app.latest(GitEvent.self, vc.gitKey ?? ""))
+        let staged = FileChange(path: "s.txt", index: "M", worktree: "."),
+            edited = FileChange(path: "kept.txt", index: ".", worktree: "M")
+        @MainActor func said(_ changes: [FileChange], _ parts: (LineStats, LineStats)?) -> [String] {
+            var event = read
+            (event.changes, event.stats) = (changes, LineStats(added: [.code: 8], removed: [.code: 2]))
+            (event.staged, event.unstaged) = (parts?.0, parts?.1)
+            vc.apply(event)
+            vc.view.layoutSubtreeIfNeeded()
+            return (0..<outline.numberOfRows).compactMap {
+                outline.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SectionCell
+            }.map { texts($0).filter { $0.contains("+") }.joined() }
+        }
+        let parts = (LineStats(added: [.code: 1]), LineStats(added: [.code: 7], removed: [.code: 2]))
+        #expect(said([staged, edited], parts) == ["+1", "+7 −2"])
+        #expect(said([staged, edited], nil) == ["", ""])
+        #expect(said([edited], nil) == ["+8 −2"])
+    }
+
     /// Each workspace has its own commit message and its own running action: a switch leaves them where they were, and what
     /// ends in another workspace doesn't land on the one on screen.
     @Test func sourceControlKeepsEachWorkspacesWork() async throws {

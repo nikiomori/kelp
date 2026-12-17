@@ -47,6 +47,26 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     #expect(heard.events(GitEvent.self).count == seen)   // nothing changes: nothing is pushed
 }
 
+/// With staged and other changes side by side the event counts each section's lines; with one section `stats` says it.
+@Test func aGitEventCountsTheLinesOfEachSection() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.git, wt.id))
+    try "1\n2\n".write(toFile: wt.path + "/staged.txt", atomically: true, encoding: .utf8)
+    #expect(try await waitFor(10) { heard.events(GitEvent.self).last?.stats?.totalAdded == 2 })
+    #expect(heard.events(GitEvent.self).last?.unstaged == nil)
+    try Git.run(["add", "staged.txt"], cwd: wt.path, remotes: .none)
+    try "1\n".write(toFile: wt.path + "/new.txt", atomically: true, encoding: .utf8)
+    #expect(
+        try await waitFor(10) {
+            let event = heard.events(GitEvent.self).last
+            return event?.staged?.totalAdded == 2 && event?.unstaged?.totalAdded == 1 && event?.stats?.totalAdded == 3
+        })
+}
+
 /// A project made of repositories side by side is added without a git init, each repository answers git by its key,
 /// and the folder's own status sums them up under their names. Before, the folder was "not a git repository".
 @Test func aFolderOfRepositoriesIsAProjectOfThem() async throws {

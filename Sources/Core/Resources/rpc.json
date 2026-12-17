@@ -2960,7 +2960,14 @@
             },
             "type" : "array"
           },
+          "staged" : {
+            "$ref" : "#/components/schemas/LineStats",
+            "description" : "`stats` by section, when some changes are staged and others aren't: the staged ones, and the rest with the new files. nil when there is one section, whose lines are all of `stats`."
+          },
           "stats" : {
+            "$ref" : "#/components/schemas/LineStats"
+          },
+          "unstaged" : {
             "$ref" : "#/components/schemas/LineStats"
           },
           "worktree" : {

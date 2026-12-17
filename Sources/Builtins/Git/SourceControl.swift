@@ -173,7 +173,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
     lazy var ciWatch = Watched(.ci, in: app)
     /// Holds what git said while the panel was hidden, and applies it when the panel shows (`apply`).
     lazy var whenShown = WhenShown(view)
-    let stats = NSTextField(labelWithString: "")
+    /// The lines each section added and removed. Conflicts have no count beside other sections.
+    var stats: [Section: LineStats] = [:]
     let ciRow = CIStatusRow()
     var ciRuns: [CIRuns.Run] = []
     /// Where each failed run broke ("job › step"), read once, because a finished run doesn't change.
@@ -194,7 +195,6 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         branchButton.toolTip = String(localized: "Switch or create a branch")
         branchButton.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.branchNarrowest).isActive = true
         moreButton = bar.more
-        stats.font = .uiDigits(TextSize.micro, weight: .medium)
         let header = failureBar.under(bar.header(branchButton))
         headerBar = header
 
