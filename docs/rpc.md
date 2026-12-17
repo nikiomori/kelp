@@ -42,6 +42,29 @@ most tools need:
 | `session.read` | the last bytes it printed, as text without escape codes (not a rendered screen) |
 | `session.choose` | answers its question: `allow` or `deny` |
 | `session.kill` | stops it; one already gone counts as stopped |
+| `client.auth` | signs the connection in as a background client (below) |
+
+## Programs in the background
+
+A program you run in a terminal calls Kelp as you. One in the background (a launchd job, a chat bot's bridge) can't be
+told from an agent's, so it can start nothing in your projects until you let it in, from a terminal of yours:
+
+```sh
+kelp client create telegram-bot --repo my-project
+```
+
+That prints a token, this once. The program sends it as the first call on each connection
+(`{"method":"client.auth","params":{"token":"…"}}`), or sets `KELP_CLIENT_TOKEN` for the `kelp` commands it runs. Then it
+has what an agent has (point 4 below), with no session of its own:
+
+- In the projects you named, it starts sessions and workspaces, and reads and shows any session.
+- It types into, restarts and stops only the sessions it started.
+- Like any agent, it can see the lists of all your projects, workspaces and sessions, and a workspace's diff.
+- Like any agent, it can't answer an agent's question, push, merge, or change your settings.
+
+`kelp client list` shows who is let in, and `kelp client revoke <id>` takes a token back and hangs up on its program.
+Keep the token where agents don't look: a program in a session can't sign in with it, but one that leaves its session
+behind can.
 
 ## The promise
 

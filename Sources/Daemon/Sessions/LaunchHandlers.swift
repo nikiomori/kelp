@@ -34,8 +34,10 @@ extension SessionCreate: Handled {
         guard let dir else { throw RPCError.invalidParams("cwd or worktreeId required") }
         var launch = Sessions.Launch(self)
         launch.env = env.flatMap { $0.isEmpty ? nil : $0 }
-        // Asked from inside a session, the parent asked for is that one, whatever id was sent (`Callers.caller`).
-        let asked = parent.map { Sessions.asker ?? $0 }
+        // Asked from inside a session, the parent asked for is that one, whatever id was sent (`Callers.caller`). A
+        // background client has no session, so it names one it started (`AgentRules`).
+        let asker = Sessions.asker.flatMap { $0.hasPrefix(Caller.client) ? nil : $0 }
+        let asked = parent.map { asker ?? $0 }
         launch.parent = try sessions.parent(asked, of: self)
         launch.startedBy = try sessions.starter(asked, of: self)
         // A chat outside every project that an agent starts is in that agent's profile, as its own chats are.

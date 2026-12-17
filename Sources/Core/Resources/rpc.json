@@ -1631,6 +1631,58 @@
         ],
         "type" : "string"
       },
+      "ClientCreated" : {
+        "description" : "A client just let in, with its token, which is said this once.",
+        "properties" : {
+          "grant" : {
+            "$ref" : "#/components/schemas/ClientGrant"
+          },
+          "token" : {
+            "description" : "What the client sends to `client.auth`.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "grant",
+          "token"
+        ],
+        "type" : "object"
+      },
+      "ClientGrant" : {
+        "description" : "A background client the user let in. Its token isn't here: Kelp keeps only the token's SHA-256.",
+        "properties" : {
+          "createdAt" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "description" : "When it last signed in; nil if it never did.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "name" : {
+            "description" : "The name the user gave it.",
+            "type" : "string"
+          },
+          "repos" : {
+            "description" : "The projects (`Repo.id`) it may start sessions and workspaces in, and whose sessions it may read.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "createdAt",
+          "id",
+          "name",
+          "repos"
+        ],
+        "type" : "object"
+      },
       "CloneEvent" : {
         "description" : "A line of `git clone` progress, sent to the connection that started the clone.",
         "properties" : {
@@ -9520,6 +9572,57 @@
       }
     },
     {
+      "description" : "Signs this connection in as the background client `token` was made for: every later call on it is that client's. Refused to a program in a session of Kelp's.",
+      "name" : "client.auth",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ClientGrant"
+        }
+      }
+    },
+    {
+      "description" : "Lets a background client into projects and returns its token. The user's alone to call.",
+      "name" : "client.create",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The projects (`Repo.id`) it is let into: one at least.",
+          "name" : "repos",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ClientCreated"
+        }
+      }
+    },
+    {
       "description" : "Sets whether this connection wants the daemon's broadcast events. The control connection of `kelp attach` only sends sizes, and without this every open terminal would be one more reader of every event.",
       "name" : "client.events",
       "paramStructure" : "by-name",
@@ -9539,6 +9642,43 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Lists the background clients the user let in, oldest first. The user's alone to call.",
+      "name" : "client.list",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/ClientGrant"
+          },
+          "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Takes a client's token back and hangs up on it. The sessions it started go on. The user's alone to call.",
+      "name" : "client.revoke",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      }
     },
     {
       "description" : "Adds a review comment on lines `start`…`end` of `file` in workspace `id`.",

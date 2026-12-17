@@ -48,6 +48,7 @@ private struct FenceCheck {
         "A session speaks only for itself: name your own session (`$KELP_SESSION`), not another's."
 
     func allow(_ method: any Answered, _ caller: Caller) throws {
+        if method is ClientAuth { return try allowSignIn(caller) }
         switch caller {
         case .user: return
         case .session(let own):
@@ -79,33 +80,59 @@ private struct FenceCheck {
                 or: "Kelp can't tell this program is yours (it runs outside every terminal and app: in the background, "
                     + "a launchd job, a tmux pane out of sight), so it's held to an agent's rules: run it from a terminal of yours."
             )
+        case .client(let grant):
+            try allowAgent(
+                method, own: Caller.client + grant.id, grant: grant,
+                or: "“\(grant.name)” is a background client, held to an agent's rules in the projects the user let "
+                    + "it into."
+            )
+        }
+    }
+
+    /// Only a program outside every session signs in as a background client, so a token left in a session's reach lets
+    /// nothing there act as the client.
+    /// Limit (docs/architecture.md): a program that leaves its session behind (a double fork with `setsid`) is such a
+    /// program too (`Caller.detached`).
+    private func allowSignIn(_ caller: Caller) throws {
+        switch caller {
+        case .user, .detached: return
+        case .client: throw RPCError.refused("This connection is signed in as a background client already.")
+        case .session, .typedAgent, .kelpd, .unknown:
+            throw RPCError.refused("Only a program outside Kelp's sessions signs in as a background client.")
         }
     }
 
     /// Checks a caller with no session of its own (`Caller.kelpd` and the like). It may send no report and is held to
     /// an agent's rules. A refusal says `why` first, then the rule's own words (`SessionCreate`'s tmux…). Any other
     /// error (from the store) is thrown as it is.
-    func allowAgent(_ method: any Answered, own: String, or why: String) throws {
+    func allowAgent(_ method: any Answered, own: String, grant: ClientGrant? = nil, or why: String) throws {
         if method.fence.reportsFor != nil { throw RPCError.refused(why) }
-        do { try allowAgent(method, own: own) } catch let error as RPCError where error.isRefusal {
+        do { try allowAgent(method, own: own, grant: grant) } catch let error as RPCError where error.isRefusal {
             throw RPCError.refused(why + " " + error.message)
         }
+    }
+
+    /// Whether `workspace` is in a project the user let a background client into.
+    private func lets(_ grant: ClientGrant?, into workspace: String?) throws -> Bool {
+        guard let grant, let workspace, let record = try store.worktree(RepoKey.parts(workspace)?.id ?? workspace)
+        else { return false }
+        return grant.repos.contains(record.repoId)
     }
 
     /// Refuses what a program run by an agent (or by the daemon, when `own` is `Callers.ownProgram`) may not do.
     /// `typed` means an agent the user typed into `own`, one of the user's terminals. Such an agent reaches only what
     /// it started there (its lineage carries `typed:`), not everything the user started from that terminal.
-    func allowAgent(_ method: any Answered, own: String, typed: Bool = false) throws {
+    /// `grant` is a background client's: it reaches what it started (`client:`), and in the projects the user let it
+    /// into it also starts sessions and workspaces, and reads and shows any session.
+    func allowAgent(_ method: any Answered, own: String, typed: Bool = false, grant: ClientGrant? = nil) throws {
+        // What these two started carries their mark, as it isn't in a session of their own.
+        let mark = typed ? Caller.typed + own : grant == nil ? nil : own
         if method.fence.signs, method.fence.reportsFor == nil {
             throw RPCError.refused(
                 "What an agent writes for others says it's an agent's: run it from the agent's terminal, which names its session."
             )
         }
-        func reaches(_ id: String) throws -> Bool {
-            try store.lineage(id).contains {
-                typed ? Caller.started($0.origin, byAgentTypedInto: own) : $0.id == own
-            }
-        }
+        func reaches(_ id: String) throws -> Bool { try store.started(id, by: own, mark: mark) }
         if let refusal = method.fence.notForAgents { throw RPCError.refused(refusal) }
         if method.fence.answersQuestion {
             throw RPCError.refused(
@@ -159,7 +186,8 @@ private struct FenceCheck {
         }
         for id in Set([method.fence.actsOn, method.fence.shows].compactMap { $0 } + (try store.named(by: method)))
         where !itsOwn(id) {
-            guard try reaches(id) else {
+            let onlySees = AgentRules.reads.contains(name) || id == method.fence.shows
+            guard try reaches(id) || onlySees && lets(grant, into: store.session(id)?.worktreeId) else {
                 throw RPCError.refused(
                     "An agent acts only on its own session and the sessions it started: start one with `kelp session "
                         + "new`, or ask the user to do this one.")
@@ -176,7 +204,9 @@ private struct FenceCheck {
         let workspaces = Set(
             [method.fence.inWorkspace, held].compactMap { $0 }
                 + (AgentRules.reads.contains(name) ? [] : try store.workspaces(namedBy: method)))
-        for workspace in workspaces where try !store.works(own, in: workspace, typed: typed) {
+        let startsOrShows = method is SessionCreate || method.fence.shows != nil
+        for workspace in workspaces where try !store.works(own, in: workspace, mark: mark) {
+            if try startsOrShows && lets(grant, into: workspace) { continue }
             throw RPCError.refused(
                 "An agent works only in its own workspace: make one with `kelp worktree create <branch>`, or ask the "
                     + "user to do this there.")
@@ -199,9 +229,9 @@ private struct FenceCheck {
                 throw RPCError.refused("An agent opens a tab only of a database it may use: `kelp db list` says which.")
             }
         }
-        if let repo = method.fence.makesInProject,
+        if let repo = method.fence.makesInProject, grant?.repos.contains(repo) != true,
             try !store.worktrees(repo: repo).contains(where: {
-                try store.works(own, in: $0.id, typed: typed)
+                try store.works(own, in: $0.id, mark: mark)
             })
         {
             throw RPCError.refused(
@@ -258,24 +288,27 @@ extension Store {
 
     /// Whether an agent may work in `workspace`. It may in the workspace of `own` or of a session that started it, in a
     /// workspace they made, and in one where a session `own` started works (it could only start one there in those).
-    /// With `typed`, an agent typed into `own` (the user's terminal) may work in that terminal's workspace, where it
-    /// runs, and in the ones it made or started a session in. It may not work in those the user made or worked in from
-    /// that terminal.
-    func works(_ own: String, in place: String, typed: Bool = false) throws -> Bool {
+    /// With a `mark` (`typed:<own>`), an agent typed into `own` (the user's terminal) may work in that terminal's
+    /// workspace, where it runs, and in the ones it made or started a session in. It may not work in those the user
+    /// made or worked in from that terminal. A background client (`client:<id>`) has only the ones it made or started
+    /// a session in.
+    func works(_ own: String, in place: String, mark: String? = nil) throws -> Bool {
         let workspace = RepoKey.parts(place)?.id ?? place   // a repository in its folder (`RepoKey`) is the workspace
         let line = try lineage(own)
         if line.contains(where: { $0.worktreeId == workspace }) { return true }
         let maker = try worktree(workspace)?.madeBy
-        if typed {
-            if Caller.started(maker, byAgentTypedInto: own) { return true }
+        if let mark {
+            if maker == mark { return true }
         } else if let makerSession = Caller.session(of: maker), line.contains(where: { $0.id == makerSession }) {
             return true
         }
-        return try sessions(in: [workspace]).contains { session in
-            try lineage(session.id).contains {
-                typed ? Caller.started($0.origin, byAgentTypedInto: own) : $0.id == own
-            }
-        }
+        return try sessions(in: [workspace]).contains { try started($0.id, by: own, mark: mark) }
+    }
+
+    /// Whether `own` started the session `id`, or it is `own`. A caller with a `mark` is known by what its sessions
+    /// carry instead (`Session.origin`).
+    func started(_ id: String, by own: String, mark: String?) throws -> Bool {
+        try lineage(id).contains { mark == nil ? $0.id == own : $0.origin == mark }
     }
 
     /// The sessions that removing `target` ends: those of the workspace, or of every workspace in the project.

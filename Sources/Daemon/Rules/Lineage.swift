@@ -9,7 +9,7 @@ extension Store {
     /// program or by one Kelp couldn't place) or at a session that's gone.
     func lineage(_ id: String) throws -> [Session] {
         var line: [Session] = [], next: String? = id
-        while let current = next, !Caller.marks.contains(current), line.count < 32,
+        while let current = next, !Caller.isMark(current), line.count < 32,
             !line.contains(where: { $0.id == current }), let session = try self.session(current)
         {
             line.append(session)

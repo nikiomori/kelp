@@ -21,6 +21,8 @@ final class Callers: Sendable {
     /// The same marks for `Caller.unknown` and for `Caller.detached`.
     static let unknown = "unknown", detached = "detached"
     private let live: SessionTable, clients: Clients, store: Store
+    /// The background clients the user let in, which a caller may sign in as (`client.auth`).
+    let grants: ClientGrants
     /// Whether a caller must be known before it counts as the user: kelpd turns this on as it starts (`Daemon.strict`).
     /// A test's in-process daemon doesn't, so its test process calls as the user.
     let strict = OSAllocatedUnfairLock(initialState: false)
@@ -32,6 +34,7 @@ final class Callers: Sendable {
         self.live = live
         self.clients = clients
         self.store = store
+        self.grants = ClientGrants(store: store, clients: clients)
     }
 
     /// Returns the caller for `pid`. That is the live session whose program `pid` is or runs under (its own child, a

@@ -225,6 +225,10 @@ let usage = """
                                            missed while the Mac slept runs once when it wakes (--skip-missed: doesn't);
                                            an agent's asks the user on its row first
       routine list | run <id> | rm <id>    routines and their runs of the last two weeks; run now; delete
+      client create <name> [--repo <id|name>]…   let a program in the background (a bot, a launchd job) start agents
+                                           in these projects (default: this one); prints its token once, which its
+                                           own kelp calls take from KELP_CLIENT_TOKEN
+      client list | revoke <id>            the background clients let in; take one's token back and hang up on it
       task list [--all] [--json] | show <id>   the project's tasks (- [ ] lines on its pages); a line with no id
                                            yet is named page:line
       task add "<words>" [--page <name>] [--under <heading>] [--issue <url>]   a task (from an agent: a proposal the

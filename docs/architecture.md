@@ -481,6 +481,18 @@ so one with a shell can write what Kelp keeps as the user can (its database, set
 agent's manifest in ~/.kelp/agents), make a bundle of its own to look like an app, add a cron line, put a window of its
 own in front of the user in their tmux, or start an app for the user to watch run something (`open -a Terminal`). Holding that takes a sandbox around the agent itself, which Kelp doesn't add.
 
+**A background client is an agent the user let into projects (`client.*`, `Caller.client`).** A bot's bridge or a launchd
+job is `detached`, so it can start nothing in a project. The user lets one in with a token (`kelp client create`; kelpd
+keeps its SHA-256, `ClientGrants`), which the program sends once per connection (`client.auth`). From then on every call
+on that connection is held to the same rules as an agent's (`AgentRules`), with no session of its own: it acts on the
+sessions it started (`client:<id>` on their line), and works in the workspaces it made or started a session in. In the
+projects it was let into it also starts sessions and workspaces, and reads and shows any session. What it starts is an
+agent's, as ever (`Store.forAnAgent`). What any agent may read of other projects (their lists, a workspace's diff), it may
+too. `client.revoke` takes the token back and hangs up; what the client started goes on.
+A program in a session can't sign in (`AgentRules`), and kelpd drops `KELP_CLIENT_TOKEN` from its own environment as it
+starts, so sessions don't inherit the token. Limit: a program that leaves its session behind (a double fork with
+`setsid`) is `detached` like the client itself, so an agent set on it that finds the token signs in with it.
+
 **A site the user allowed is the user's login for every agent.** Allow on a login question keeps the site in
 `browser.agentSites` (Settings › Browser): from then on every agent, in every project and every later chat, opens it
 with the user's login, without asking again, until the user removes it there or with a page's Stop. On that site an

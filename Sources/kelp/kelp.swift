@@ -226,6 +226,9 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                 }
             default:
                 let client = try connect()
+                if let token = ProcessInfo.processInfo.environment[ClientAuth.variable], !token.isEmpty {
+                    _ = try await client.call(ClientAuth(token: token))
+                }
                 try await run(cmd, client)
             }
         } catch let rpcError as RPCError { fail("error: \(rpcError.message)") } catch { fail("error: \(error)") }
@@ -250,6 +253,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
         case "shot": try await shot(sub, client)
         case "browser": try await browser(sub, client)
         case "routine": try await routines(sub, client)
+        case "client": try await clients(sub, client)
         case "artifact": try await artifacts(sub, client)
         case "task": try await tasks(sub, client)
         case "vm": try await vm(sub, client)
