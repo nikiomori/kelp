@@ -173,7 +173,7 @@ final class PipsView: NSView {
 
     private func paint(_ dot: CALayer, _ pip: ChildrenBadge.Pip) {
         let color: NSColor =
-            pip == .asks ? .systemOrange : pip == .failed ? .systemRed : pip == .browses ? lit : .secondaryLabelColor
+            pip == .asks ? .needsYou : pip == .failed ? .systemRed : pip == .browses ? lit : .secondaryLabelColor
         dot.backgroundColor = pip == .finished ? NSColor.clear.cgColor : color.cgColor
         dot.borderColor = color.cgColor
         dot.borderWidth = pip == .finished ? 1 : 0

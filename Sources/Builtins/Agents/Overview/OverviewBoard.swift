@@ -129,7 +129,7 @@ struct OverviewCardView: View {
             if asks {
                 RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
                     .fill(Color(nsColor: .textBackgroundColor)).shadow(
-                        color: Color(nsColor: .systemOrange), radius: Metrics.gap)
+                        color: .needsYou, radius: Metrics.gap)
             }
         }
         // The actions stand over the figures' place, outside the card's button, so a click on one is its own.

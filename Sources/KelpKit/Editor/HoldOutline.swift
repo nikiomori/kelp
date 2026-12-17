@@ -52,10 +52,10 @@ final class HoldOutline: NSView {
     override func updateLayer() {
         let shape = shape(), asks = shape?.hold == .asks
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            line.strokeColor = (asks ? NSColor.systemOrange.withAlphaComponent(Self.asksEdge) : .systemGray).cgColor
-            lights.strokeColor = (asks ? NSColor.systemOrange : .labelColor).cgColor
+            line.strokeColor = (asks ? NSColor.needsYou.withAlphaComponent(Self.asksEdge) : .systemGray).cgColor
+            lights.strokeColor = (asks ? NSColor.needsYou : .labelColor).cgColor
             // An ink light has a dark rim so it shows on a light page; an orange one glows a little.
-            lights.shadowColor = (asks ? NSColor.systemOrange : .black).cgColor
+            lights.shadowColor = (asks ? NSColor.needsYou : .black).cgColor
         }
         lights.shadowOpacity = asks ? 0.9 : 0.75
         lights.shadowRadius = asks ? 3 : 1.5

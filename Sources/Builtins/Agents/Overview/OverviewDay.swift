@@ -6,7 +6,7 @@ import SwiftUI
 /// How the day's spans are painted: worked dark, waited for the user hatched, asking now orange.
 enum DayPaint {
     static let worked = Color.secondary
-    static let waitsNow = Color.orange
+    static let waitsNow = Color.needsYou
     /// Every other row's shade, as the system's tables draw it.
     static let zebra = Color(nsColor: NSColor.alternatingContentBackgroundColors.last ?? .clear)
 

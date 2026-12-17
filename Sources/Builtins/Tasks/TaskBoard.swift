@@ -196,7 +196,7 @@ private final class TaskCard: ChoiceCard {
     }
     private func showGlow() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            glow.shadowColor = NSColor.systemOrange.cgColor
+            glow.shadowColor = NSColor.needsYou.cgColor
         }
     }
 

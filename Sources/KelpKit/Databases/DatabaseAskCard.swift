@@ -53,7 +53,7 @@ package final class DatabaseAskCard: NSView {
         risk.font = .ui(TextSize.row, weight: .medium)
         risk.textColor = .textOrange
         risk.maximumNumberOfLines = 3
-        riskLine.fill = .fillTint(.systemOrange)
+        riskLine.fill = .fillTint(.needsYou)
         riskLine.layer?.cornerRadius = Metrics.radiusSM
         riskLine.edgeInsets = NSEdgeInsets(
             top: Metrics.lineGap, left: Metrics.gap, bottom: Metrics.lineGap, right: Metrics.gap)

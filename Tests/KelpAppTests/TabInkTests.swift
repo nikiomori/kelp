@@ -61,3 +61,22 @@ func aTabsTitleIsItsRowsName(status: AgentStatus?, unread: Bool, selected: Bool,
     #expect(
         TabButton.dimTitle(paused: row.0, working: row.1, selected: row.2, outOfLight: row.3, hover: row.4) == row.5)
 }
+
+/// What needs you is one orange in the dark: macOS draws its own lighter on the sidebar's material than on a page, so a
+/// chat's name had two. On light it is the system's.
+@Test func whatNeedsYouIsOneOrangeInTheDark() throws {
+    func drawn(_ color: NSColor, _ name: NSAppearance.Name) throws -> [Int] {
+        let appearance = try #require(NSAppearance(named: name))
+        var parts: [Int] = []
+        appearance.performAsCurrentDrawingAppearance {
+            if let c = color.usingColorSpace(.sRGB) {
+                parts = [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+            }
+        }
+        return parts
+    }
+    for name in [NSAppearance.Name.darkAqua, .vibrantDark] {
+        #expect(try drawn(.textOrange, name) == [255, 169, 20] && drawn(.needsYou, name) == [255, 169, 20])
+    }
+    #expect(try drawn(.needsYou, .aqua) == drawn(.systemOrange, .aqua))
+}

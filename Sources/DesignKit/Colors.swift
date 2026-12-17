@@ -40,12 +40,16 @@ extension NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
 
+    /// What needs you: an agent that asks, its mark, its glow. In dark appearances macOS draws systemOrange lighter on
+    /// the sidebar's material than on a page, so one chat had two oranges; this is the sidebar's, everywhere.
+    public static let needsYou = dynamic(light: .systemOrange, dark: NSColor(hex: 0xFFA914))
+
     /// Status colours for text ("+6 −2", "1 needs you", M/U letters, an error under a field). The system colours are
     /// made for glyphs: as 11 pt text on a light sidebar, systemOrange is 2.1:1 and systemGreen 2.0:1, where text needs
     /// 4.5:1. Light appearances get darker shades (≥ 4.7:1 on the diff list's #E9E9E9). Dark appearances keep the
-    /// system colours, except red and purple, which are lighter there. The orange is amber, so M and D don't both read
-    /// red.
-    public static let textOrange = dynamic(light: NSColor(hex: 0x9A5000), dark: .systemOrange)
+    /// system colours, except red and purple, which are lighter there, and orange (`needsYou`). The orange is amber, so
+    /// M and D don't both read red.
+    public static let textOrange = dynamic(light: NSColor(hex: 0x9A5000), dark: needsYou)
     public static let textGreen = dynamic(light: NSColor(hex: 0x1C7332), dark: .systemGreen)
     public static let textRed = dynamic(light: NSColor(hex: 0xCC0014), dark: NSColor(hex: 0xFF6961))
     public static let textPurple = dynamic(light: NSColor(hex: 0x9C27B0), dark: NSColor(hex: 0xE07BFF))
@@ -179,6 +183,7 @@ public func gitLetterWord(_ letter: String) -> String? {
 
 /// The text shades for SwiftUI.
 extension Color {
+    public static let needsYou = Color(nsColor: .needsYou)
     public static let textOrange = Color(nsColor: .textOrange)
     public static let textGreen = Color(nsColor: .textGreen)
     public static let textRed = Color(nsColor: .textRed)
