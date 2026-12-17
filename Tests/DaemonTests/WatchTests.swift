@@ -428,6 +428,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     #expect(slowed(.pr, 60, quiet: 1) == 120)
     #expect(slowed(.pr, 60, quiet: 50) == 480)
     #expect(slowed(.ci, 120, quiet: 3) == 960)
+    #expect(slowed(.issues, 120, quiet: 1) == 240)
     #expect(slowed(.ci, 10, quiet: 9) == 10)
     #expect(slowed(.git, 10, quiet: 9) == 60)
     #expect(slowed(.ports, 3, quiet: 9) == 3)

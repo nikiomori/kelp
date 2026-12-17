@@ -2,6 +2,7 @@ import Core
 import Foundation
 import GitKit
 import Testing
+import os
 
 @testable import Daemon
 
@@ -276,6 +277,24 @@ private let fakeGlab: String = {
     try Git.run(["remote", "add", "origin", "git@gitlab.example.com:g/r.git"], cwd: wt.path, remotes: .none)
     let pages = try await r.c.call("git.webPages", .obj(["worktreeId": .string(wt.id)]))
     #expect(pages["forge"]?.string == "gitlab" && pages["ci"]?.string == "https://gitlab.example.com/g/r/-/pipelines")
+}
+
+/// Whoever watches a project's issues hears the open ones as gh lists them, and why when they can't be read.
+@Test func aProjectsOpenIssuesArePushedToWhoWatches() async throws {
+    let r = try await rig()
+    defer { r.d.stop() }
+    let heard = OSAllocatedUnfairLock<[IssuesEvent]>(initialState: [])
+    r.c.onNotification = { name, params in
+        guard name == IssuesEvent.name, let event = try? params.decode(IssuesEvent.self) else { return }
+        heard.withLock { $0.append(event) }
+    }
+    for key in [r.repo.id, "gone"] { r.c.notify(WatchStart(.issues, key)) }
+    #expect(try await waitFor(10) { Set(heard.withLock { $0 }.map(\.repo)) == [r.repo.id, "gone"] })
+    let events = heard.withLock { $0 }
+    let read = try #require(events.first { $0.repo == r.repo.id })
+    #expect(read.issues?.map(\.number) == [3] && read.error == nil)
+    let failed = try #require(events.first { $0.repo == "gone" })
+    #expect(failed.issues == nil && failed.error?.isEmpty == false)
 }
 
 /// On GitLab the lists come from its API through glab: merge requests with their pipeline, issues, mine only when asked,

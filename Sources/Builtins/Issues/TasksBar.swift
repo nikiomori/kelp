@@ -110,6 +110,7 @@ extension TasksViewController {
             table.reloadData()
             if picked != nil { reselect(picked) } else { showDetail(nil) }
         }
+        look()
     }
 
     /// A line's name across a refresh: a pull request's or an issue's number, a heading's words. A tracker's task has
