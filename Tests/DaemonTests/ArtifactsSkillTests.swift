@@ -6,8 +6,8 @@ import Testing
 @testable import Daemon
 
 /// Kelp's pages go, by default, to agents without artifacts of their own: a Claude Code whose last chat loaded
-/// claude-artifacts goes without; Codex and the rest, and a Claude Code that loaded none, get them. All Agents and Off
-/// are for everyone.
+/// claude-artifacts goes without; Codex, Pi and the rest, and a Claude Code that loaded none, get them. All Agents and
+/// Off are for everyone.
 @Test func theArtifactsSkillSkipsAClaudeCodeWithItsOwn() throws {
     let d = try Daemon(root: tmp()), home = tmp(), setup = d.sessions.setup
     defer { d.stop() }
@@ -20,6 +20,11 @@ import Testing
         setup.chosenSkills(worktreeId: nil, cwd: "/work/app", claude: claude).on.contains {
             $0.lastPathComponent == "kelp-artifacts"
         }
+    }
+    func handed(_ agent: String) throws -> Bool {
+        var manifest = try setup.manifest(agent, command: nil)
+        var chat = Session(cwd: "/work/app", command: agent, agent: agent)
+        return try setup.equipped([agent], &manifest, &chat, fresh: true).contains { $0.hasSuffix("/kelp-artifacts") }
     }
     func chat(_ id: String, loaded server: String?, at: Date) throws {
         let dir = ClaudeHistory.folder(cwd: "/work/app", root: home.appendingPathComponent("projects"))
@@ -38,6 +43,7 @@ import Testing
     #expect(gets(claude: true) && gets(claude: false))   // nothing to go by yet
     try chat("a", loaded: "claude-artifacts", at: Date(timeIntervalSinceNow: -60))
     #expect(!gets(claude: true) && gets(claude: false))
+    #expect(try !handed("claude") && handed("pi"))
     try chat("b", loaded: nil, at: Date())   // just started: no note yet, the one before decides
     #expect(!gets(claude: true))
     try chat("c", loaded: "claude_ai_Gmail", at: Date(timeIntervalSinceNow: 60))
@@ -45,6 +51,7 @@ import Testing
 
     _ = try d.settings.set(SettingKeys.skillArtifacts.key, "off")
     #expect(!gets(claude: true) && !gets(claude: false))
+    #expect(try !handed("pi"))
     try chat("d", loaded: "claude-artifacts", at: Date(timeIntervalSinceNow: 120))
     _ = try d.settings.set(SettingKeys.skillArtifacts.key, "all")
     #expect(gets(claude: true) && gets(claude: false))

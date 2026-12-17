@@ -16,7 +16,9 @@ extension SessionSetup {
         argv: [String], browser: String?
     ) {
         let dir = Paths.agentSkills(in: root)
-        let (on, browser) = chosenSkills(worktreeId: worktreeId, cwd: cwd, claude: true, profile: profile)
+        // Pi takes skills by a flag too (`--skill`), but has no pages of its own.
+        let claude = flag == "--plugin-dir"
+        let (on, browser) = chosenSkills(worktreeId: worktreeId, cwd: cwd, claude: claude, profile: profile)
         var argv = on.flatMap { [flag, $0.path] }
         let guide = browser.flatMap {
             $0.on || !$0.hint ? nil : dir.appendingPathComponent("kelp-browser/skills/kelp-browser/SKILL.md").path
