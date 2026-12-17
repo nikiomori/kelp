@@ -55,13 +55,35 @@ import Testing
     #expect(panel.shown == .pulls && panel.filter.isHidden)
     // ⋯ opens the list's own page on the site, and says where to connect a tracker while one isn't.
     #expect(
-        panel.moreMenu().items.map(\.title) == ["Refresh", "", "Open Pull Requests on GitHub", "Connect Linear or Jira…"])
+        panel.moreMenu().items.map(\.title) == [
+            "Refresh", "", "Open Pull Requests on GitHub", "Connect Linear or Jira…"
+        ])
     panel.source.selectedSegment = 1
     #expect(panel.shown == .issues)
     panel.trackerMissing = false
     #expect(panel.moreMenu().items.map(\.title) == ["Refresh", "", "Open Issues on GitHub"])
     panel.setSources([.pulls, .issues, .linear])
     #expect(panel.shown == .issues && panel.source.segmentCount == 3)
+}
+
+/// The switch is as wide as its words at the panel's left, and with both trackers connected its four lists still fit
+/// the narrowest panel beside ⋯.
+@MainActor @Test(arguments: [(400, 2), (260, 4)] as [(CGFloat, Int)])
+func theIssuesSwitchHugsItsWordsAndFits(width: CGFloat, lists: Int) {
+    let app = AppModel(builtins: [])
+    let panel = TasksViewController(app: app, watch: PRWatch(app: app))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: width, height: 400), styleMask: [.titled], backing: .buffered,
+        defer: true)
+    window.contentView?.addSubview(panel.view)   // not shown
+    panel.view.frame = NSRect(x: 0, y: 0, width: width, height: 400)
+    panel.source.isHidden = false   // as with a project open
+    panel.setSources(Array([.pulls, .issues, .linear, .jira].prefix(lists)))
+    panel.view.layoutSubtreeIfNeeded()
+    let shown = panel.source.convert(panel.source.bounds, to: panel.view)
+    #expect(shown.minX == Metrics.inset || shown.minX == Metrics.insetTrailing, "\(shown)")
+    #expect(shown.maxX <= width - 2 * Metrics.inset, "\(shown)")
+    if lists == 2 { #expect(shown.width < width * 0.6, "\(shown)") }
 }
 
 /// The new-agent button's logo rests grey at a secondary mark's strength: at least 3:1 on the strip, not faded twice
