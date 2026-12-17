@@ -25,6 +25,9 @@ final class SessionTable: Sendable {
         var live: [String: LiveSession] = [:], closed = false
         /// What the store can't tell: `lettingGo`, and `paused(saved: false)`.
         var held: [String: Phase] = [:]
+        /// Each session's trail, also once it left the table: its last lines may still be on their way to the file, and
+        /// a hook that comes late goes after them.
+        var trails: [String: StatusTrail] = [:]
     }
     private let table = OSAllocatedUnfairLock(initialState: State())
     /// The sessions whose tab was closed, running out of sight until Undo or their minute is over (SessionHolds.swift).
@@ -40,7 +43,8 @@ final class SessionTable: Sendable {
     func add(_ ls: LiveSession) throws {
         let first = try table.withLock { state in
             guard !state.closed else { throw RPCError.internalError("Kelp's background service is stopping") }
-            defer { state.live[ls.snapshot.id] = ls }
+            let id = ls.snapshot.id
+            defer { (state.live[id], state.trails[id]) = (ls, ls.trail) }
             return state.live.isEmpty
         }
         if first { firstAdded.withLock { $0 }?() }
@@ -92,7 +96,10 @@ final class SessionTable: Sendable {
     }
 
     /// Forgets a deleted session, so nothing of it is kept here.
-    func forget(_ id: String) { table.withLock { _ = $0.held.removeValue(forKey: id) } }
+    func forget(_ id: String) { table.withLock { ($0.held[id], $0.trails[id]) = (nil, nil) } }
+
+    /// The trail of a session that runs or ran since the daemon started.
+    func trail(_ id: String) -> StatusTrail? { table.withLock { $0.trails[id] } }
 
     /// Where `id` is now. `record` reads its record, only when it isn't running (and not under this lock).
     func phase(_ id: String, record: () throws -> Session?) rethrows -> Phase {
