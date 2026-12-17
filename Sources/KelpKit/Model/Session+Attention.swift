@@ -101,6 +101,9 @@ struct AttentionQueue {
 }
 
 extension Session {
+    /// The chats the sidebar counts as needing you, and the results not looked at after them, each oldest first.
+    @MainActor package static func needingYou(_ app: AppModel) -> [Session] { AttentionQueue(app).sessions }
+
     /// Returns a row's second line. It is what the row's own agent asks, or else what one of its children asks, under
     /// that child's name. `children` holds the agents it started and the ones they started (`AppModel.children(of:)`).
     /// `back` is why a parked agent came back (`Arrangement.parkedBack`), shown when nothing more urgent is. `plans`

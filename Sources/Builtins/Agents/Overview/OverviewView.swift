@@ -7,8 +7,8 @@ import SwiftUI
 /// The "overview:" tab (Window › Agents Overview): every chat of the day at once. A summary plate says who asks now,
 /// how long the agents worked and how long they waited for the user, what changed and how much of the plan is used.
 /// Under it the board puts each chat in the stage of its work (`OverviewStage`), and the day draws each chat's work
-/// and waits over the hours. Beside them, Needs Attention lists what holds the work up (`Insight`). "7 Days" sums the
-/// week instead: by day, by project, and the longest waits.
+/// and waits over the hours. Beside them, or over them in a tab too narrow for both, Needs Attention lists what holds
+/// the work up (`Insight`). "7 Days" sums the week instead: by day, by project, and the longest waits.
 struct OverviewView: View {
     private static let insightsWidth: CGFloat = 260   // the insights' column
     let app: AppModel
@@ -37,15 +37,18 @@ struct OverviewView: View {
                 if chats(cards).isEmpty {
                     empty
                 } else {
-                    ScrollView {
-                        // Redrawn each minute, because the day's lines grow and the waits get longer while nothing
-                        // else changes.
-                        TimelineView(.periodic(from: .now, by: 60)) { _ in
-                            Group {
-                                if week { OverviewWeek(model: model) } else { today(cards) }
+                    GeometryReader { tab in
+                        let width = tab.size.width - Self.scroller - 2 * Metrics.pageInset
+                        ScrollView {
+                            // Redrawn each minute, because the day's lines grow and the waits get longer while nothing
+                            // else changes.
+                            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                                Group {
+                                    if week { OverviewWeek(model: model, width: width) } else { today(cards, width) }
+                                }
+                                .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
@@ -61,6 +64,12 @@ struct OverviewView: View {
             model.stop()
             quickLook.close()
         }
+    }
+
+    /// What a scroll bar that is always shown takes of the page's width.
+    private static var scroller: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
     }
 
     private var start: Date {
@@ -115,27 +124,32 @@ struct OverviewView: View {
         }
     }
 
-    private func today(_ cards: [OverviewCard]) -> some View {
-        let insights = model.insights(cards)
+    /// Today in a page `width` wide. Needs Attention stands beside the rest while the four stages keep their room.
+    private func today(_ cards: [OverviewCard], _ width: CGFloat) -> some View {
+        let insights = model.insights(cards), left = width - Metrics.blockGap - Self.insightsWidth
+        let beside = !insights.isEmpty && left >= OverviewBoard.narrowest, room = beside ? left : width
         return HStack(alignment: .top, spacing: Metrics.blockGap) {
             VStack(alignment: .leading, spacing: Metrics.blockGap) {
+                if !insights.isEmpty, !beside { InsightsColumn(insights: insights, app: app) }
                 if let failed = model.failed {
                     FailureLine(failed) { Task { await model.load(since: start) } }
                 }
-                OverviewPlate(stats: todayStats(cards))
+                OverviewPlate(stats: todayStats(cards), width: room)
                 let hours = model.hours(cards)
                 section(
                     String(localized: "Stages"),
                     String(localized: "the column is where the work is; the mark is what the agent does")
                 ) {
-                    OverviewBoard(cards: cards, hours: hours, app: app) { quickLook.show($0, app: app) }
+                    OverviewBoard(cards: cards, hours: hours, app: app, width: room) {
+                        quickLook.show($0, app: app)
+                    }
                 }
                 section(String(localized: "Day"), nil, legend: true) {
                     OverviewDay(cards: cards.filter { !$0.line.spans.isEmpty }, hours: hours, app: app)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !insights.isEmpty {
+            if beside {
                 InsightsColumn(insights: insights, app: app).frame(width: Self.insightsWidth)
             }
         }
@@ -148,7 +162,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Text(title).font(.ui(TextSize.body, weight: .semibold))
-                if let note { Text(note).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
+                if let note { Text(note).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1) }
                 if legend { DayLegend() }
             }
             content()

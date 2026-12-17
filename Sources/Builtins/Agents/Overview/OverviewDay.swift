@@ -83,6 +83,7 @@ struct DayLegend: View {
 /// work of the day to now; a click on a lane opens its chat.
 struct OverviewDay: View {
     private static let hoursHeight: CGFloat = 16   // the hours along the top
+    private static let hourWidth: CGFloat = 44   // the room an hour's words need
     let cards: [OverviewCard]
     let hours: (from: Date, to: Date)
     let app: AppModel
@@ -178,12 +179,15 @@ struct OverviewDay: View {
     private func hours(_ context: GraphicsContext, _ size: CGSize, from: Date, to: Date) {
         var hour = from
         let style = Date.FormatStyle(date: .omitted, time: .shortened)
+        // In a narrow tab every second or third hour is named, so the words don't run into each other.
+        let pitch = x(from.addingTimeInterval(3600), size.width, from: from, to: to)
+        let every = max(1, (Self.hourWidth / max(1, pitch)).rounded(.up))
         while hour <= to {
             let at = x(hour, size.width, from: from, to: to)
             context.draw(
                 Text(hour.formatted(style)).font(.ui(TextSize.micro)).foregroundStyle(.secondary),
                 at: CGPoint(x: min(max(at, 26), size.width - 26), y: size.height / 2))
-            hour = hour.addingTimeInterval(3600)
+            hour = hour.addingTimeInterval(3600 * every)
         }
     }
 }

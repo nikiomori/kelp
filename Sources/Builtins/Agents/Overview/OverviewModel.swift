@@ -102,7 +102,9 @@ final class OverviewModel {
     }
 
     /// The Needs Attention lines for `cards`.
-    func insights(_ cards: [OverviewCard]) -> [Insight] { Insight.of(insightChats(cards), limit: limit) }
+    func insights(_ cards: [OverviewCard]) -> [Insight] {
+        Insight.needing(Session.needingYou(app)) + Insight.of(insightChats(cards), limit: limit)
+    }
 
     /// What the attention rules read of each card.
     func insightChats(_ cards: [OverviewCard]) -> [Insight.Chat] {
