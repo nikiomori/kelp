@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import SwiftUI
 import TestSupport
@@ -78,7 +79,8 @@ func aCardsStageFollowsItsWork(facts: OverviewStage.Facts, stage: OverviewStage)
     #expect(DayLine.atOnce(Array(lines.values), from: at(0), to: at(120), step: 3600) == [1, 0])
 }
 
-/// Needs Attention: each rule names its most pressing chat, and quiet rules say nothing.
+/// Needs Attention under the chats that need the user: each rule names its most pressing chat, and quiet rules say
+/// nothing.
 @Test func insightsFollowTheirRules() {
     func chat(_ id: String, _ status: AgentStatus, _ stage: OverviewStage, since: Double = 0) -> Insight.Chat {
         .init(id: id, title: id, status: status, stage: stage, since: at(since), folder: "f")
@@ -94,10 +96,46 @@ func aCardsStageFollowsItsWork(facts: OverviewStage.Facts, stage: OverviewStage)
     broken.failedPR = 209
     let lines = Insight.of(
         [asking, older, review, full, broken], limit: .init(name: "5h", used: 0.85, resets: "3pm"), now: at(20))
-    #expect(lines.map(\.kind) == [.asks, .failed, .sameFile, .review, .context, .limit])
-    #expect(lines.first?.session == "old")
+    #expect(lines.map(\.kind) == [.checks, .sameFile, .review, .context, .limit])
+    #expect(lines.first?.session == "ci")
     #expect(lines.first { $0.kind == .sameFile }?.title.contains("A.swift") == true)
     #expect(Insight.of([chat("calm", .done, .done)], limit: .init(name: "5h", used: 0.5, resets: nil)).isEmpty)
+}
+
+/// Each chat that needs the user has a line of its own with the sidebar's words: what it asks, or why it failed. The
+/// ones that ask come first, each kind the oldest first, and a finished chat has none.
+@Test func everyChatThatNeedsYouHasALine() {
+    func chat(_ id: String, _ status: AgentStatus, _ says: String) -> Session {
+        var session = Session(
+            id: id, worktreeId: "w", cwd: "/", command: "claude", agent: "claude", status: status, createdAt: at(0),
+            title: id, summary: says)
+        session.statusAt = at(5)
+        return session
+    }
+    let lines = Insight.needing([
+        chat("build", .error, "npm run build failed"), chat("words", .waiting, "May I run npm install?"),
+        chat("silent", .waiting, ""), chat("over", .done, "Done")
+    ])
+    #expect(lines.map(\.title) == ["words", "silent", "build"])
+    #expect(lines.map(\.kind) == [.asks, .asks, .failed])
+    #expect(lines.map(\.detail) == ["May I run npm install?", AgentStatus.waiting.words, "npm run build failed"])
+    #expect(lines.allSatisfy { $0.since == at(5) } && Set(lines.map(\.id)).count == 3)
+}
+
+/// The figures stand in one row while the widest fits its cell, else three in a row, then two; a figure is never cut.
+@MainActor @Test func thePlatesFiguresWrapRatherThanBeCut() {
+    let stats = ["2 asking · 1 working", "6m", "12m", "+0 −0", "0 PR · 0 merged", "42 %"].map {
+        OverviewPlate.Stat(value: $0, note: "")
+    }
+    let widest = ("2 asking · 1 working" as NSString).size(
+        withAttributes: [.font: NSFont.uiDigits(TextSize.title, weight: .semibold)]
+    ).width
+    for (width, columns) in [(1500, 6), (845, 3), (565, 2), (300, 1)] as [(CGFloat, Int)] {
+        let found = OverviewPlate.columns(stats, width: width)
+        #expect(found == columns, "\(width)")
+        #expect(width / CGFloat(found) >= widest + 2 * Metrics.inset, "\(width)")
+    }
+    #expect(OverviewPlate.columns(Array(stats.prefix(2)), width: 1500) == 2)
 }
 
 // MARK: The tab, on a made-up day
@@ -243,7 +281,7 @@ private let dayChats = [
     #expect(stage("Pagination in the admin") == .done)
     #expect(stage("Typos in the docs") == .done)
     #expect(cards.first?.session.status == .waiting)
-    #expect(model.insights(cards).map(\.kind).prefix(2) == [.asks, .failed])
+    #expect(model.insights(cards).map(\.kind).prefix(3) == [.asks, .asks, .checks])
 
     guard let dir = ProcessInfo.processInfo.environment["KELP_SHOT"] else { return }
     for (name, week) in [("overview-today", false), ("overview-week", true)] {
@@ -276,6 +314,34 @@ private let dayChats = [
             using: .png, properties: [:])
         try png?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
     }
+}
+
+/// The stages keep inside the room they have: four side by side, or two columns in half a window. Four columns with a
+/// least width ran out of the tab, under Needs Attention.
+@MainActor @Test(arguments: [824, 845, 565] as [CGFloat])
+func theStagesKeepInsideTheTab(width: CGFloat) {
+    let (app, model) = madeUpDay()
+    let cards = model.cards, hours = model.hours(cards)
+    let board = NSHostingController(
+        rootView: OverviewBoard(cards: cards, hours: hours, app: app, width: width) { _ in })
+    let plate = NSHostingController(
+        rootView: OverviewPlate(
+            stats: (0..<6).map { .init(value: "1\($0) asking · 1 working", note: "") }, width: width))
+    let room = NSSize(width: width, height: 5000)
+    #expect(board.sizeThatFits(in: room).width <= width)
+    #expect(plate.sizeThatFits(in: room).width <= width)
+}
+
+/// Needs Attention shows five lines and folds the rest, so a busy day doesn't push the page away.
+@MainActor @Test func needsAttentionFoldsPastFiveLines() {
+    let app = AppModel(builtins: [])
+    func height(_ count: Int) -> CGFloat {
+        let lines = (0..<count).map { Insight(kind: .asks, title: "t", detail: "d", session: "\($0)", since: t0) }
+        return NSHostingView(rootView: InsightsColumn(insights: lines, app: app).frame(width: 260)).fittingSize.height
+    }
+    let line = height(5) - height(4)
+    #expect(height(6) > height(5) && height(6) - height(5) < line)
+    #expect(height(12) == height(6))
 }
 
 /// Under the pointer a card's actions take its figures' place: it is as tall as at rest, so nothing under it moves.

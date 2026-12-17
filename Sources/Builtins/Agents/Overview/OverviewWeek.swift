@@ -9,6 +9,8 @@ struct OverviewWeek: View {
     private static let barWidth: CGFloat = 34   // a day's bar
     private static let spanColumn: CGFloat = 70   // how long a wait lasted
     let model: OverviewModel
+    /// The room the page has.
+    let width: CGFloat
 
     var body: some View {
         let lines = model.lines.filter { model.project(of: $0.key) != nil }
@@ -16,7 +18,7 @@ struct OverviewWeek: View {
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
             if let failed = model.failed { FailureLine(failed) { Task { await model.load(since: model.since) } } }
             // A week with no chats doesn't get here: the page says so (`OverviewView`).
-            OverviewPlate(stats: stats(lines))
+            OverviewPlate(stats: stats(lines), width: width)
             tables(lines, days)
         }
     }
