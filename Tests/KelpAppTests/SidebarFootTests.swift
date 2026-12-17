@@ -236,9 +236,14 @@ extension OneAtATime {
     }
 
     /// In a row too narrow for all of it, a plan limit's time goes (when it resets, or how old an old reading is) and
-    /// the agent's name stays whole.
-    @Test(arguments: [(nil, 260, false), ("larger", 215, false), ("larger", 215, true)] as [(String?, CGFloat, Bool)])
-    func aPlanLimitsNameIsNeverCut(textSize: String?, width: CGFloat, old: Bool) throws {
+    /// the agent's name stays whole. With two percents and still no room, each limit takes a
+    /// line of its own.
+    @Test(
+        arguments: [
+            (nil, 260, false, 1), ("larger", 215, false, 1), ("larger", 215, true, 1), ("larger", 320, true, 2),
+            ("larger", 215, true, 2)
+        ] as [(String?, CGFloat, Bool, Int)])
+    func aPlanLimitsNameIsNeverCut(textSize: String?, width: CGFloat, old: Bool, limits: Int) throws {
         TextSize.apply(textSize)
         defer { TextSize.apply(nil) }
         _ = NSApplication.shared
@@ -247,11 +252,16 @@ extension OneAtATime {
         let row = UsageView.Row(
             id: "codex", name: "Codex", fullName: "Codex",
             lines: [
-                UsageView.Line(label: "5 hours", used: 0.42, resets: "11:40 PM", resetAt: reset, kind: "session"),
-                UsageView.Line(label: "Week", used: 0.31, kind: "week")
+                UsageView.Line(
+                    label: "5 hours", used: 0.42, resets: "11:40 PM", resetAt: reset,
+                    window: limits > 1 ? 5 * 3600 : nil,
+                    kind: "session"),
+                UsageView.Line(label: "Week", used: 0.31, window: limits > 1 ? 7 * 86_400 : nil, kind: "week")
             ], readAt: old ? Date().addingTimeInterval(-2 * 86_400) : nil)
-        let foot = NSHostingView(rootView: UsageView(app: app, rows: [row]))
-        foot.frame = NSRect(x: 0, y: 0, width: width, height: foot.fittingSize.height)
+        let view = UsageView(app: app, rows: [row]), foot = NSHostingView(rootView: view)
+        // As tall as it is at this width, where the limits may take more lines than with the room.
+        let tall = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: width, height: 1000)).height
+        foot.frame = NSRect(x: 0, y: 0, width: width, height: tall)
         let window = NSWindow(contentRect: foot.frame, styleMask: [.titled], backing: .buffered, defer: true)   // not shown
         window.contentView?.addSubview(foot)
         let ink = try Ink(foot).runs(8, 24).map(\.width)
@@ -259,5 +269,7 @@ extension OneAtATime {
             Text(verbatim: "Codex").font(.ui(TextSize.caption)).fontDesign(app.themes.chromeDesign)
         ).rect.width
         #expect(ink.contains { abs($0 - name) <= 1 }, "\(name) in \(ink)")
+        // In the narrow foot the second percent stands under the first, so the row is taller than with the room.
+        if limits > 1 { #expect((tall > 60) == (width < 300), "\(tall)") }
     }
 }

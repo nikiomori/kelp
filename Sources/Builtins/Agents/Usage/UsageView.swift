@@ -167,7 +167,7 @@ struct UsageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// An agent's row: its icon and name with each bar's percent, over its bars.
+    /// An agent's row: its icon and name with each limit's percent, over the limits' bars.
     private func agentRow(_ row: Row, age: Bool, resets: Bool, pace: Bool) -> some View {
         let bars = barred(row)
         return HStack(alignment: .top, spacing: Metrics.gap) {
@@ -175,27 +175,42 @@ struct UsageView: View {
             if let icon = app.catalog.icon(row.id) {
                 Image(nsImage: icon).frame(width: Metrics.appIcon, height: Metrics.appIcon)
             }
-            VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                HStack(spacing: Metrics.gap) {
-                    Text(row.name).lineLimit(1)
-                    Spacer(minLength: Metrics.gapWide)
-                    // An old reading shows its age in place of its reset time, which it can no longer vouch
-                    // for. The row is dimmed and its share marked "~", so the age doesn't read as a reset time.
-                    if age, row.stale, let read = row.readAt {
-                        Text(String(localized: "\(shortAgo(read)) ago")).fixedSize().monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    } else if resets, let at = bars.lazy.compactMap({ $0.soon() }).first {
-                        Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    ForEach(bars, id: \.kind) { line in
-                        share(line, stale: row.stale, first: line.kind == bars.first?.kind)
-                    }
+            // Where the name has no room beside every percent, each limit takes a line of its own.
+            ViewThatFits(in: .horizontal) {
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    heading(row, bars, age: age, resets: resets)
+                    // The shortest window's bar on top, as the percents run from the left.
+                    ForEach(bars, id: \.kind) { Bar(used: $0.used, pace: pace ? $0.pace() : nil) }
                 }
-                // The shortest window's bar on top, as the percents run from the left.
-                ForEach(bars, id: \.kind) { line in
-                    Bar(used: line.used, pace: pace ? line.pace() : nil)
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    ForEach(bars, id: \.kind) { line in
+                        if line.kind == bars.first?.kind {
+                            heading(row, [line], age: age, resets: resets)
+                        } else {
+                            share(line, stale: row.stale, first: true).frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.top, Metrics.lineGap)
+                        }
+                        Bar(used: line.used, pace: pace ? line.pace() : nil)
+                    }
                 }
             }
+        }
+    }
+
+    /// The agent's name, with the percents of `bars` at the end of its line.
+    private func heading(_ row: Row, _ bars: [Line], age: Bool, resets: Bool) -> some View {
+        HStack(spacing: Metrics.gap) {
+            Text(row.name).lineLimit(1)
+            Spacer(minLength: Metrics.gapWide)
+            // An old reading shows its age in place of its reset time, which it can no longer vouch for. The row is
+            // dimmed and its share marked "~", so the age doesn't read as a reset time.
+            if age, row.stale, let read = row.readAt {
+                Text(String(localized: "\(shortAgo(read)) ago")).fixedSize().monospacedDigit()
+                    .foregroundStyle(.secondary)
+            } else if resets, let at = bars.lazy.compactMap({ $0.soon() }).first {
+                Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
+            }
+            ForEach(bars, id: \.kind) { share($0, stale: row.stale, first: $0.kind == bars.first?.kind) }
         }
     }
 
