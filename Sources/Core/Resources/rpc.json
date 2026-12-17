@@ -7277,6 +7277,59 @@
         ],
         "type" : "object"
       },
+      "UsageAgents.Part" : {
+        "description" : "What one model, project or chat (`name`; a chat by its `Chat.id`) used on one day (\"yyyy-MM-dd\").",
+        "properties" : {
+          "cost" : {
+            "type" : "number"
+          },
+          "day" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "tokens" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "cost",
+          "day",
+          "name",
+          "tokens"
+        ],
+        "type" : "object"
+      },
+      "UsageAgents.Parts" : {
+        "description" : "The span's days split by model, by project and by the listed chats, as `days` splits them by agent.",
+        "properties" : {
+          "chats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Part"
+            },
+            "type" : "array"
+          },
+          "models" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Part"
+            },
+            "type" : "array"
+          },
+          "projects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "chats",
+          "models",
+          "projects"
+        ],
+        "type" : "object"
+      },
       "UsageAgents.Result" : {
         "properties" : {
           "agents" : {
@@ -7317,6 +7370,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "parts" : {
+            "$ref" : "#/components/schemas/UsageAgents.Parts",
+            "description" : "The days by model, project and chat. Nil from a kelpd older than this field."
           },
           "previous" : {
             "description" : "The same number of days before `since`, by agent (`name` is the agent id). nil beyond the year the logs are read for.",
@@ -17364,10 +17421,25 @@
       "paramStructure" : "by-name",
       "params" : [
         {
+          "name" : "agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "days",
           "required" : false,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "description" : "Limits the answer to what this model used (a name from `models`), or this agent (an id from `agents`).",
+          "name" : "model",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         },
         {

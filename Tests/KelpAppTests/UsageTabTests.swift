@@ -13,25 +13,69 @@ import Testing
     #expect(UsageReportView.model("deepseek/deepseek-v4.1-flash-1017") == "deepseek/deepseek-v4.1-flash-1017")
 }
 
-@Test func monthsSumTheirDaysAndEndWithThisOne() throws {
+/// The bars sum each part by day, or by month over the year, a coloured row under its own key and the rest as one
+/// grey part.
+@Test func barsSumThePartsByDayOrMonth() throws {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = try #require(TimeZone(identifier: "UTC"))
-    let day = { (y: Int, m: Int, d: Int) in try #require(cal.date(from: DateComponents(year: y, month: m, day: d))) }
-    let days = [
-        try day(2026, 10, 5): 10.0, try day(2026, 10, 20): 5, try day(2026, 11, 1): 3, try day(2025, 11, 10): 99
+    let format = DateFormatter()
+    format.calendar = cal
+    format.timeZone = cal.timeZone
+    format.dateFormat = "yyyy-MM-dd"
+    let date = { (day: String) in format.date(from: day) ?? Date() }
+    let parts: [(day: String, name: String, cost: Double, tokens: Int)] = [
+        ("2026-11-03", "opus", 5, 10), ("2026-11-03", "sonnet", 1, 2), ("2026-11-03", "haiku", 2, 4),
+        ("2026-11-20", "opus", 3, 6), ("2026-12-01", "opus", 4, 8)
     ]
-    let months = MonthBars.months(days, now: try day(2026, 11, 13), calendar: cal)
-    let december = try day(2025, 12, 1)
-    #expect(months.count == 12 && months.first?.start == december)
-    #expect(months.last?.value == 3 && months[10].value == 15 && !months.contains { $0.value == 99 })   // a year ago is out
+    let days = UsageSplit.bars(parts, coloured: ["opus"], byCost: true, months: false, date: date, calendar: cal)
+    #expect(
+        days.map { "\(format.string(from: $0.date)) \($0.key) \(Int($0.value))" } == [
+            "2026-11-03 \(UsageSplit.other) 3", "2026-11-03 opus 5", "2026-11-20 opus 3", "2026-12-01 opus 4"
+        ])
+    let months = UsageSplit.bars(parts, coloured: ["opus"], byCost: false, months: true, date: date, calendar: cal)
+    #expect(
+        months.map { "\(format.string(from: $0.date)) \($0.key) \(Int($0.value))" } == [
+            "2026-11-01 \(UsageSplit.other) 6", "2026-11-01 opus 16", "2026-12-01 opus 8"
+        ])
+}
+
+/// A row gets a colour of its own with at least 1 % of the span, the biggest first, as many as there are colours;
+/// the rest share the grey part. Its share in the table has one decimal.
+@Test func rowsWithAShareOfTheirOwnGetAColour() {
+    let rows = [
+        UsageSplit.Row(id: "fable", cost: 266, tokens: 1), UsageSplit.Row(id: "opus", cost: 730, tokens: 9),
+        UsageSplit.Row(id: "sonnet", cost: 3, tokens: 50), UsageSplit.Row(id: "free", cost: 0, tokens: 40)
+    ]
+    #expect(UsageSplit.coloured(rows, total: 999, byCost: true, slots: 9) == ["opus", "fable"])
+    #expect(UsageSplit.coloured(rows, total: 100, byCost: false, slots: 2) == ["sonnet", "free"])
+    #expect(UsageSplit.coloured(rows, total: 2000, byCost: true, slots: 9) == ["opus", "fable"])
+    #expect(UsageSplit.coloured(rows, total: 100_000, byCost: true, slots: 9) == [])   // the span's, not the rows' own
+    #expect(UsageSplit.coloured([], total: 0, byCost: true, slots: 9).isEmpty)
+    #expect(UsageSplit.share(730, of: 1000) == "73.0%" && UsageSplit.share(0.5, of: 1000) == "<0.1%")
+}
+
+/// A day's bars add up to all it used: what the listed chats don't hold stacks as the grey part.
+@Test func whatTheListedPartsLeaveIsTheRest() {
+    let parts: [(day: String, name: String, cost: Double, tokens: Int)] = [("d1", "a", 3, 30), ("d2", "b", 5, 50)]
+    let totals: [(day: String, cost: Double, tokens: Int)] = [("d1", 4, 40), ("d1", 6, 60), ("d2", 5, 50), ("d3", 1, 9)]
+    let all = UsageSplit.withRest(parts, totals: totals)
+    #expect(all.map { "\($0.day) \($0.name) \(Int($0.cost)) \($0.tokens)" } == [
+        "d1 a 3 30", "d2 b 5 50", "d1 \(UsageSplit.other) 7 70", "d3 \(UsageSplit.other) 1 9"
+    ])
+}
+
+/// The chart's week lines: every seven days from when the plan week began, before it and after, within the span.
+@Test func weekLinesRepeatFromThePlanWeeksStart() {
+    let day = 86400.0, start = Date(timeIntervalSince1970: 1_800_000_000)
+    let marks = UsageSplit.weekMarks(start, in: (start - 10 * day)...(start + 15 * day))
+    #expect(marks == [start - 7 * day, start, start + 7 * day, start + 14 * day])
 }
 
 @Test func usageComparesTheSpanWithTheOneBefore() {
-    #expect(
-        UsageReportView.change(12073, before: 5058, days: 30) == "at API prices · +139% on the 30 days before ($5,058)")
-    #expect(UsageReportView.change(50, before: 100, days: 7) == "at API prices · -50% on the 7 days before ($100)")
-    #expect(UsageReportView.change(5, before: 0, days: 7) == "at API prices · nothing the 7 days before")
-    #expect(UsageReportView.change(5, before: nil, days: 371) == "at API prices")
+    #expect(UsageReportView.change(12073, before: 5058, days: 30) == "+139% on the 30 days before")
+    #expect(UsageReportView.change(50, before: 100, days: 7) == "-50% on the 7 days before")
+    #expect(UsageReportView.change(5, before: 0, days: 7) == "nothing the 7 days before")
+    #expect(UsageReportView.change(5, before: nil, days: 365) == nil)
     #expect(CostSplit.share(0.5, of: 100) == "<1%" && CostSplit.share(57, of: 100) == "57%")
 }
 
@@ -70,50 +114,40 @@ import Testing
         PlanOutlook.of(usedUp, agent: "claude", stale: false, forecast: forecast, now: now)
             == .usedUp(back: claude.resetAt))
     #expect(PlanOutlook.of(claude, agent: "claude", stale: true, forecast: forecast, now: now) == .unknown)
-    #expect(PlanOutlook.usedUp(back: nil).text(usedUp, now: now) == "Used up")
 }
 
-/// The agents' table is the page's choice of agent: a row someone picks narrows the page to it, a filter cleared
-/// elsewhere leaves no row picked, a row that narrows nothing can't be picked, and a click on a header asks the page
-/// for that order. The lines sort by what the header names, and equal ones keep the order they came in.
-@MainActor @Test func theUsageTablesChosenRowIsThePagesAgent() {
+/// A table under the chart is the page's choice: a row someone picks narrows the page to it, a filter cleared
+/// elsewhere leaves no row picked, and a click on a header asks the page for that order. The plans' key keeps its own
+/// order, and its column for the pointed moment shows only while there is one, under that moment's name.
+@MainActor @Test func theUsageTablesChosenRowIsThePages() {
     final class Page {
         var chosen: String?
         var order = UsageReportView.AgentOrder(by: .cost, ascending: false)
     }
     let page = Page()
-    func table(_ stamp: String) -> UsageAgentTable {
-        UsageAgentTable(
-            items: [.init(id: "claude"), .init(id: "grok"), .init(id: "idle", picks: false)], cells: [:], stamp: stamp,
-            spanTitle: "Last 30 days", selected: Binding(get: { page.chosen }, set: { page.chosen = $0 }),
-            order: Binding(get: { page.order }, set: { page.order = $0 }))
+    func table(_ stamp: String, hidden: Set<UsageGroupTable.Column> = [], sorts: Bool = true) -> UsageGroupTable {
+        UsageGroupTable(
+            ids: ["claude", "grok", "codex"], cells: [:], stamp: stamp, nameTitle: "Agent", autosave: "UsageTest",
+            selected: Binding(get: { page.chosen }, set: { page.chosen = $0 }),
+            order: Binding(get: { page.order }, set: { page.order = $0 }),
+            columns: [.name, .pointed, .cost], titles: [.pointed: "Sun 20, 9 AM"], hidden: hidden, sorts: sorts)
     }
-    let rows = UsageAgentTable.Coordinator()
-    _ = rows.make(table("a"))
-    rows.outline.selectRowIndexes([1], byExtendingSelection: false)
+    let rows = UsageGroupTable.Coordinator()
+    _ = rows.make(table("a", hidden: [.pointed]))
+    rows.list.selectRowIndexes([1], byExtendingSelection: false)
     #expect(page.chosen == "grok")
     page.chosen = nil   // Show All
-    rows.show(table("a"))
-    #expect(rows.outline.selectedRow == -1)
-    #expect(!rows.outlineView(rows.outline, shouldSelectItem: rows.outline.item(atRow: 2) as Any))
-    rows.outline.sortDescriptors = [NSSortDescriptor(key: "agent", ascending: true)]
+    rows.show(table("a", hidden: [.pointed]))
+    #expect(rows.list.selectedRow == -1)
+    rows.list.sortDescriptors = [NSSortDescriptor(key: "agent", ascending: true)]
     #expect(page.order == .init(by: .agent, ascending: true))
-
-    func line(_ id: String, _ cost: Double?, _ tokens: Int = 1) -> UsageReportView.Line {
-        .init(
-            id: id,
-            usage: cost.map {
-                .init(
-                    id: id, cost: $0, tokens: tokens, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, models: [],
-                    projects: [])
-            })
-    }
-    let lines = [line("b", 5), line("a", 5), line("c", 9, 3), line("idle", nil)]
-    func ids(_ by: UsageReportView.AgentSort, up: Bool) -> [String] {
-        UsageReportView.sorted(lines, by: .init(by: by, ascending: up), names: ["a": "Zed", "b": "Amp"]).map(\.id)
-    }
-    #expect(ids(.cost, up: false) == ["c", "b", "a", "idle"] && ids(.cost, up: true) == ["idle", "b", "a", "c"])
-    #expect(ids(.agent, up: true) == ["b", "c", "idle", "a"] && ids(.tokens, up: false).first == "c")
+    let pointed = rows.list.tableColumns[1]
+    #expect(pointed.isHidden && pointed.title == "Sun 20, 9 AM")
+    rows.show(table("a"))
+    #expect(!pointed.isHidden)
+    let key = UsageGroupTable.Coordinator()
+    _ = key.make(table("a", sorts: false))
+    #expect(key.list.tableColumns.allSatisfy { $0.sortDescriptorPrototype == nil })
 }
 
 /// A chat's share of its agent's week: its cost since the week began over the agent's, times the week used. An agent
@@ -140,15 +174,19 @@ func aChatsShareOfTheWeek(row: (Double, Double, Double, Double, String)) {
     #expect(UsageReportView.weekText(chat, share: nil) == nil)
 }
 
-/// Chats sort by their week share, a chat with none after those with one, then by cost; or by tokens.
-@Test func chatsSortByTheirWeek() {
-    func chat(_ id: String, cost: Double, tokens: Int) -> UsageAgents.Chat {
-        .init(id: id, agent: "claude", title: id, project: "p", session: nil, cost: cost, tokens: tokens, weekCost: 1)
+/// The rows sort by what the header names, equal ones keeping the order they came in; the chats by their week share,
+/// a chat with none after those with one, then by cost.
+@Test func rowsSortByTheirColumn() {
+    let rows = [
+        UsageSplit.Row(id: "b", cost: 5, tokens: 1), UsageSplit.Row(id: "a", cost: 5, tokens: 1),
+        UsageSplit.Row(id: "c", cost: 9, tokens: 3)
+    ]
+    let names = ["a": "Zed", "b": "Amp", "c": "Kilo"]
+    func ids(_ by: UsageReportView.AgentSort, up: Bool, shares: [String: Double?] = [:]) -> [String] {
+        UsageReportView.sorted(rows, by: .init(by: by, ascending: up), names: { names[$0] ?? $0 }, shares: shares)
+            .map(\.id)
     }
-    let chats = [chat("a", cost: 5, tokens: 1), chat("b", cost: 1, tokens: 9), chat("c", cost: 9, tokens: 5)]
-    let shares: [String: Double?] = ["a": 0.02, "b": 0.09, "c": nil]
-    let byWeek = UsageReportView.sorted(chats, by: .init(by: .week, ascending: false), shares: shares)
-    #expect(byWeek.map(\.id) == ["b", "a", "c"])
-    let byTokens = UsageReportView.sorted(chats, by: .init(by: .tokens, ascending: false), shares: shares)
-    #expect(byTokens.map(\.id) == ["b", "c", "a"])
+    #expect(ids(.cost, up: false) == ["c", "b", "a"] && ids(.cost, up: true) == ["b", "a", "c"])
+    #expect(ids(.agent, up: true) == ["b", "c", "a"] && ids(.tokens, up: false).first == "c")
+    #expect(ids(.week, up: false, shares: ["a": 0.02, "b": 0.09, "c": nil]) == ["b", "a", "c"])
 }

@@ -2,14 +2,15 @@ import AppKit
 import DesignKit
 import SwiftUI
 
-/// The usage report's models or projects as the system's table, built as the agents' table above them
-/// (`UsageAgentTable`): its header sorts by a click and the other way by a second, its columns keep the widths they are
-/// dragged to, and it is as tall as its rows and leaves the wheel to the page. With `selected`, a row can be chosen,
-/// which narrows the page to that project, and a click on the chosen row goes back to all; without it no row is. The
-/// chats' table shows other columns (`columns`).
+/// One of the Usage tab's tables as the system's table: its header sorts by a click and the other way by a second, its
+/// columns keep the widths they are dragged to, and it is as tall as its rows and leaves the wheel to the page. With
+/// `selected`, a row can be chosen, which narrows the page to it, and a click on the chosen row goes back to all;
+/// without it no row is. With `hovered`, it says which row is under the pointer, which the chart over it lights. The
+/// plans' key (`PlanKey`) is one too, unsorted, with a column for the moment the pointer is on in the chart.
 struct UsageGroupTable: NSViewRepresentable {
-    enum Column: String, CaseIterable { case name, project, share, week, tokens, cost }
-    static let groupColumns: [Column] = [.name, .share, .tokens, .cost]
+    enum Column: String, CaseIterable {
+        case name, owner, project, share, week, tokens, cost, now, pointed, outlook, resets
+    }
 
     /// The rows' names, in the order shown.
     let ids: [String]
@@ -23,7 +24,14 @@ struct UsageGroupTable: NSViewRepresentable {
     var selected: Binding<String?>?
     @Binding var order: UsageReportView.AgentOrder
     /// The columns, in the order the cells come in.
-    var columns = Self.groupColumns
+    var columns: [Column] = [.name, .share, .tokens, .cost]
+    /// Titles that change while the table is shown (the pointed moment's), by column.
+    var titles: [Column: String] = [:]
+    /// Columns kept out of sight for now (the pointed moment's, while the pointer is off the chart).
+    var hidden: Set<Column> = []
+    var hovered: Binding<String?>?
+    /// False for a table whose order is its own (the plans' key, most in need first).
+    var sorts = true
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -37,27 +45,46 @@ struct UsageGroupTable: NSViewRepresentable {
 
     fileprivate func made(_ kind: Column) -> NSTableColumn {
         let column = NSTableColumn(identifier: .init(kind.rawValue))
-        column.title =
-            switch kind {
-            case .name: nameTitle
-            case .project: String(localized: "Project")
-            case .share: String(localized: "Share")
-            case .week: String(localized: "Of the Week")
-            case .tokens: String(localized: "Tokens")
-            case .cost: String(localized: "At API prices")
-            }
-        let numeric = [.tokens, .cost, .week].contains(kind)
-        column.width =
-            kind == .name
-            ? 140 : kind == .share || kind == .project ? 90 : kind == .tokens ? 64 : kind == .week ? 100 : 84
+        column.title = titles[kind] ?? Self.title(kind, name: nameTitle)
+        let numeric = [.tokens, .cost, .week, .now, .pointed].contains(kind)
+        column.width = Self.width(kind)
         column.minWidth = kind == .name ? 60 : 44
         if numeric { column.headerCell.alignment = .right }
-        // A name sorts from A first, a figure from the biggest, as in the agents' table (whose name column is `agent`).
-        // A project isn't sorted by: its name says nothing about a chat's size.
-        if let sort = kind == .name ? UsageReportView.AgentSort.agent : .init(rawValue: kind.rawValue) {
+        // A name sorts from A first, a figure from the biggest. A project or an agent isn't sorted by: its name says
+        // nothing about a row's size.
+        if sorts, let sort = kind == .name ? UsageReportView.AgentSort.agent : .init(rawValue: kind.rawValue) {
             column.sortDescriptorPrototype = NSSortDescriptor(key: sort.rawValue, ascending: !numeric)
         }
         return column
+    }
+
+    static func title(_ kind: Column, name: String) -> String {
+        switch kind {
+        case .name: name
+        case .owner: String(localized: "Agent")
+        case .project: String(localized: "Project")
+        case .share: String(localized: "Share of cost")
+        case .week: String(localized: "Of the Week")
+        case .tokens: String(localized: "Tokens")
+        case .cost: String(localized: "At API prices")
+        case .now: String(localized: "Now")
+        case .pointed: ""
+        case .outlook: String(localized: "At this pace")
+        case .resets: String(localized: "Resets")
+        }
+    }
+
+    private static func width(_ kind: Column) -> CGFloat {
+        switch kind {
+        case .name: 200
+        case .owner, .project: 110
+        case .share: 170
+        case .tokens, .now: 64
+        case .week, .pointed: 100
+        case .cost: 124
+        case .outlook: 150
+        case .resets: 170
+        }
     }
 
     @MainActor
@@ -67,7 +94,7 @@ struct UsageGroupTable: NSViewRepresentable {
         private var ids: [String] = [], stamp: String?
         private var filling = false
 
-        /// The table in its scroll view, set up as the agents' table and filled from `table`.
+        /// The table in its scroll view, set up as the system's and filled from `table`.
         func make(_ table: UsageGroupTable) -> NSScrollView {
             let scroll = StillScrollView()
             scroll.documentView = list
@@ -78,13 +105,28 @@ struct UsageGroupTable: NSViewRepresentable {
             list.dataTable(autosave: table.autosave)
             list.dataSource = self
             list.delegate = self
-            list.sortDescriptors = [NSSortDescriptor(key: table.order.by.rawValue, ascending: table.order.ascending)]
+            if table.sorts {
+                list.sortDescriptors = [
+                    NSSortDescriptor(key: table.order.by.rawValue, ascending: table.order.ascending)
+                ]
+            }
+            list.hovered = { [weak self] row in
+                guard let self, let hovered = self.table?.hovered else { return }
+                let id = self.ids.indices.contains(row) ? self.ids[row] : nil
+                if hovered.wrappedValue != id { hovered.wrappedValue = id }
+            }
             show(table)
             return scroll
         }
 
         func show(_ table: UsageGroupTable) {
             self.table = table
+            for column in list.tableColumns {
+                guard let kind = Column(rawValue: column.identifier.rawValue) else { continue }
+                if let title = table.titles[kind], column.title != title { column.title = title }
+                let hide = table.hidden.contains(kind)
+                if column.isHidden != hide { column.isHidden = hide }
+            }
             if stamp != table.stamp {
                 stamp = table.stamp
                 ids = table.ids
@@ -92,7 +134,7 @@ struct UsageGroupTable: NSViewRepresentable {
                 list.reloadRows()
                 filling = false
             }
-            // The page's choice and the table's are one: a project cleared elsewhere leaves no row chosen.
+            // The page's choice and the table's are one: a filter cleared elsewhere leaves no row chosen.
             let row = table.selected?.wrappedValue.flatMap { ids.firstIndex(of: $0) } ?? -1
             guard row != list.selectedRow else { return }
             filling = true
@@ -127,22 +169,55 @@ struct UsageGroupTable: NSViewRepresentable {
                 let index = table?.columns.firstIndex(where: { $0.rawValue == column.identifier.rawValue }),
                 let views = table?.cells[ids[row]], views.indices.contains(index)
             else { return nil }
-            if let cell = list.makeView(withIdentifier: column.identifier, owner: nil) as? UsageAgentTable.HostCell {
+            if let cell = list.makeView(withIdentifier: column.identifier, owner: nil) as? HostCell {
                 cell.host.rootView = views[index]
                 return cell
             }
-            let cell = UsageAgentTable.HostCell(views[index])
+            let cell = HostCell(views[index])
             cell.identifier = column.identifier
             return cell
         }
     }
 
-    /// A table whose chosen row is let go by a click on it, so a project clicked again gives back all of them.
+    /// A table whose chosen row is let go by a click on it, so a project clicked again gives back all of them. It says
+    /// which row the pointer is over (-1 for none).
     final class ToggleTable: NSTableView {
+        var hovered: (Int) -> Void = { _ in }
+        private var tracking: NSTrackingArea?
+
         override func mouseDown(with event: NSEvent) {
             let before = selectedRow
             super.mouseDown(with: event)   // tracks the click to the mouse's release
             if before >= 0, clickedRow == before { deselectAll(nil) }
         }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let area = NSTrackingArea(
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self)
+            addTrackingArea(area)
+            tracking = area
+        }
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            hovered(row(at: convert(event.locationInWindow, from: nil)))
+        }
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            hovered(-1)
+        }
+    }
+
+    /// A cell that holds one of the report's SwiftUI views.
+    final class HostCell: NSTableCellView {
+        let host: NSHostingView<AnyView>
+        init(_ view: AnyView) {
+            host = NSHostingView(rootView: view)
+            super.init(frame: .zero)
+            pin(host)
+        }
+        required init?(coder: NSCoder) { fatalError("not from a nib") }
     }
 }

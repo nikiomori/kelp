@@ -73,7 +73,7 @@ public enum Metrics {
     public static let meterThin: CGFloat = 3   // an upright meter's in a row's line: a machine's readings
     public static let letterColumn: CGFloat = 12   // a file's git letter (M, A, D) beside its name
     public static let legendDot: CGFloat = 6   // a series' dot by its name in a chart's key
-    public static let limitChart: CGFloat = 64   // a plan limit's line through its window, in its card
+    public static let plansChart: CGFloat = 200   // the Usage tab's chart of every plan limit through its window
     public static let chartPoint: CGFloat = 36   // a point on a chart's line (its area, as Charts sizes symbols)
     public static let chartDash: [CGFloat] = [4, 4]   // a chart's line of reference: an average, an even pace
     public static let chartDot: [CGFloat] = [1.5, 3]   // a chart's line ahead of now: where a pace ends
