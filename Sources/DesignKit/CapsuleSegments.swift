@@ -99,6 +99,8 @@ public final class CapsuleSegments: NSControl {
         counts[index] = count
         countPlates[index].text = count.map(CountCapsule.text) ?? ""
         countPlates[index].isHidden = count == nil
+        choices[index].setAccessibilityLabel(
+            [words[index], count.map { String(localized: "\($0) items") }].compactMap(\.self).joined(separator: ", "))
         invalidateIntrinsicContentSize()
         needsLayout = true
     }
@@ -162,7 +164,7 @@ public final class CapsuleSegments: NSControl {
             let word = { (self.words[index] as NSString).size(withAttributes: [.font: self.chosenFont]).width }
             return ceil(images[index].image?.size.width ?? word()) + 2 * Metrics.gapWide + 2
                 + (counts.indices.contains(index) && counts[index] != nil
-                    ? countSize(index).width + Metrics.gapTight : 0)
+                    ? countSize(index).width : 0)
         }
     }
     /// The size of segment `index`'s count capsule.
@@ -189,13 +191,16 @@ public final class CapsuleSegments: NSControl {
         for (index, field) in fields.enumerated() where rects.indices.contains(index) {
             let size = field.fittingSize
             let badge = counts[index] == nil ? NSSize.zero : countSize(index)
-            let room = badge.width > 0 ? badge.width + Metrics.gapTight : 0
+            // A count stands right after its word, the two centred as one: at the segment's edge it read as the next
+            // segment's.
+            let most = rects[index].width - Metrics.gapWide - badge.width
+            let width = badge.width > 0 ? min(size.width, most) : most
             field.frame = NSRect(
-                x: rects[index].minX + Metrics.gapWide / 2, y: rects[index].midY - size.height / 2,
-                width: rects[index].width - Metrics.gapWide - room, height: size.height)
+                x: rects[index].midX - (width + badge.width) / 2, y: rects[index].midY - size.height / 2,
+                width: width, height: size.height)
             if badge.width > 0 {
                 countPlates[index].frame = NSRect(
-                    x: field.frame.maxX + Metrics.gapTight, y: rects[index].midY - badge.height / 2, width: badge.width,
+                    x: field.frame.maxX, y: rects[index].midY - badge.height / 2, width: badge.width,
                     height: badge.height)
             }
             if let image = images[index].image {

@@ -137,7 +137,7 @@ final class TimelineView: NSView {
             ink = .textRed
         case .asks:
             hatch(rect, plate)
-            stroke(plate, NSColor.systemOrange)
+            stroke(plate, NSColor.needsYou)
             ink = .textOrange
         }
         let label = bar.look == .failed ? "✕ " + bar.label : bar.label
@@ -171,7 +171,7 @@ final class TimelineView: NSView {
     private func hatch(_ rect: NSRect, _ plate: NSBezierPath) {
         NSGraphicsContext.saveGraphicsState()
         plate.addClip()
-        NSColor.fillTint(.systemOrange).setStroke()
+        NSColor.fillTint(.needsYou).setStroke()
         let lines = NSBezierPath()
         lines.lineWidth = Metrics.hairline * 3
         var at = rect.minX - rect.height

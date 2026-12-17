@@ -40,12 +40,16 @@ extension NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
 
+    /// What needs you: an agent that asks, its mark, its glow. In dark appearances macOS draws systemOrange lighter on
+    /// the sidebar's material than on a page, so one chat had two oranges; this is the sidebar's, everywhere.
+    public static let needsYou = dynamic(light: .systemOrange, dark: NSColor(hex: 0xFFA914))
+
     /// Status colours for text ("+6 −2", "1 needs you", M/U letters, an error under a field). The system colours are
     /// made for glyphs: as 11 pt text on a light sidebar, systemOrange is 2.1:1 and systemGreen 2.0:1, where text needs
     /// 4.5:1. Light appearances get darker shades (≥ 4.7:1 on the diff list's #E9E9E9). Dark appearances keep the
-    /// system colours, except red and purple, which are lighter there. The orange is amber, so M and D don't both read
-    /// red.
-    public static let textOrange = dynamic(light: NSColor(hex: 0x9A5000), dark: .systemOrange)
+    /// system colours, except red and purple, which are lighter there, and orange (`needsYou`). The orange is amber, so
+    /// M and D don't both read red.
+    public static let textOrange = dynamic(light: NSColor(hex: 0x9A5000), dark: needsYou)
     public static let textGreen = dynamic(light: NSColor(hex: 0x1C7332), dark: .systemGreen)
     public static let textRed = dynamic(light: NSColor(hex: 0xCC0014), dark: NSColor(hex: 0xFF6961))
     public static let textPurple = dynamic(light: NSColor(hex: 0x9C27B0), dark: NSColor(hex: 0xE07BFF))
@@ -86,6 +90,12 @@ extension NSColor {
         chosenGround.withLock { $0 = opaque ? color : nil }
     }
 
+    /// A calendar's days, from one with nothing to the fullest (the year on the start page): greys of the ink, so no
+    /// day reads as a state. They are opaque, because a day's square is one mark among hundreds, not a fill.
+    public static let calendarShades: [NSColor] = zip(
+        [0xEFEFEF, 0xCFCFCF, 0xA2A2A2, 0x6C6C6C, 0x2C2C2C], [0x2A2A2A, 0x474747, 0x727272, 0xA6A6A6, 0xE4E4E4]
+    ).map { dynamic(light: NSColor(hex: $0), dark: NSColor(hex: $1)) }
+
     /// The grey fills behind a control or a row: at rest (a field, a chip), under the pointer, and chosen. They
     /// are black in light appearances and white in dark. `labelColor.withAlphaComponent` is fixed to the appearance it
     /// was first read in (white, on a dark Mac), which left every fill invisible on a light theme.
@@ -110,14 +120,13 @@ extension NSColor {
     public static func fillTint(_ color: NSColor) -> NSColor { color.withAlphaComponent(0.16) }
     /// Text offered and not yet put in (the editor's gray text): the text's own `color`, faded.
     public static func offered(_ color: NSColor) -> NSColor { color.withAlphaComponent(0.4) }
-    /// A diff's fills: a whole added or removed line, the words changed in it (stronger), a hunk's header band, and the
-    /// band of unchanged lines between hunks.
+    /// A diff's fills: a whole added or removed line, the words changed in it (stronger), and a hunk's
+    /// header band.
     public static let diffAdded = tint(.systemGreen, 0.14)
     public static let diffRemoved = tint(.systemRed, 0.14)
     public static let diffAddedWord = tint(.systemGreen, 0.32)
     public static let diffRemovedWord = tint(.systemRed, 0.32)
     public static let diffHunk = NSColor(name: nil) { _ in NSColor.themeAccent.withAlphaComponent(0.08) }
-    public static let diffGap = tint(.quaternaryLabelColor, 0.06)
     /// A merge conflict's sides in the editor, as VS Code shows them: the current side as `diffAdded`, the incoming one
     /// blue.
     public static let conflictIncoming = tint(.systemBlue, 0.14)
@@ -173,6 +182,7 @@ public func gitLetterWord(_ letter: String) -> String? {
 
 /// The text shades for SwiftUI.
 extension Color {
+    public static let needsYou = Color(nsColor: .needsYou)
     public static let textOrange = Color(nsColor: .textOrange)
     public static let textGreen = Color(nsColor: .textGreen)
     public static let textRed = Color(nsColor: .textRed)

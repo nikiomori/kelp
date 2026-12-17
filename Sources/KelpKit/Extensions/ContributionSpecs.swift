@@ -55,6 +55,8 @@ package struct PanelSpec: Identifiable {
 package struct PanelBadge: Equatable {
     var count = 0, alert = false
     var key = ""
+    /// What a count is of, in words, for the icon's tooltip and VoiceOver; nil says the number.
+    var words: String?
 
     /// Reads what an extension's badge command prints (or what a page passes to `kelp.badge`). A number gives a count,
     /// and any other text gives a dot whose key is that text; a leading "!" makes the badge red. Nothing or 0 gives no
@@ -71,10 +73,11 @@ package struct PanelBadge: Equatable {
             key = trimmed
         }
     }
-    package init(count: Int = 0, alert: Bool = false, key: String = "") {
+    package init(count: Int = 0, alert: Bool = false, key: String = "", words: String? = nil) {
         self.count = count
         self.alert = alert
         self.key = key
+        self.words = words
     }
 }
 
@@ -84,16 +87,20 @@ package struct EditorSpec: Identifiable {
         id: String,
         title: String,
         icon: String,
+        last: Bool = false,
         available: (@MainActor (IDEContext) -> Bool)? = nil,
         uri: @escaping @MainActor (IDEContext) -> String?
     ) {
         self.id = id
         self.title = title
         self.icon = icon
+        self.last = last
         self.available = available
         self.uri = uri
     }
     package let id: String, title: String, icon: String
+    /// Whether the entry stands after every other extension's: it is for looking, and the others start work.
+    let last: Bool
     /// The title as shown: `title` is English data, translated where it appears.
     var label: String { loc(title) }
     /// The URI of the tab the entry opens, or nil when there is none here (as for a workspace that has no changes to

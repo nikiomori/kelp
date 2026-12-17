@@ -56,18 +56,13 @@ import Testing
     func texts(_ v: NSView) -> [String] {
         ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
     }
-    func tiles() -> [String] {
-        func labels(_ v: NSView) -> [String] {
-            (v as? AgentTile).map { $0.subviews.flatMap(texts) } ?? v.subviews.flatMap(labels)
-        }
-        return labels(area.start ?? NSView()).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-    }
+    func rows() -> [String] { texts(area.start?.agentGroup ?? NSView()).filter { !$0.isEmpty } }
     await mainActorTurns()
-    #expect(tiles() == [])   // the host hasn't answered, and this Mac has none
-    #expect(texts(area.start ?? NSView()).contains { $0.hasPrefix("No agent found on box.") })   // not "on this Mac"
+    // The host hasn't answered, and this Mac has none: what to install there, not "on this Mac".
+    #expect(rows().dropFirst().first?.hasPrefix("No agent found on box.") == true)
     app.availability.heard("box", ["codex"])
     await mainActorTurns()
     // codex alone, where it starts, the default here, and the catalog
-    #expect(tiles() == ["Codex", "⌥⌘T", "Agent Catalog…"])
+    #expect(rows() == ["Agents", "Codex", "⌥⌘T", "Agent Catalog…"])
     #expect(app.catalog.defaultAgent(in: app.worktree("w")) == "codex")
 }

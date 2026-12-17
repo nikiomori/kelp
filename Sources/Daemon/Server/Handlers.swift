@@ -87,6 +87,7 @@ protocol DaemonService { static func of(_ daemon: Daemon) -> Self }
 struct NoService: DaemonService { static func of(_ daemon: Daemon) -> NoService { NoService() } }
 
 extension FileService: DaemonService { static func of(_ daemon: Daemon) -> FileService { daemon.files } }
+extension TypedAgents: DaemonService { static func of(_ daemon: Daemon) -> Self { daemon.sessions.typedAgents } }
 extension Watches: DaemonService { static func of(_ daemon: Daemon) -> Watches { daemon.watches } }
 extension AgentUsage: DaemonService { static func of(_ daemon: Daemon) -> AgentUsage { daemon.agentUsage } }
 extension SettingsStore: DaemonService { static func of(_ daemon: Daemon) -> SettingsStore { daemon.settings } }
@@ -277,8 +278,7 @@ extension Daemon {
     }
 
     /// Returns `allow` for the caller on `conn` as it is now, to be asked later as that same caller. Input queued for a
-    /// session that wakes is checked from the lane, when its connection may be gone, and a gone connection can't be
-    /// told apart (`Callers.caller`).
+    /// session that wakes is checked from the lane, when its connection may be gone, untold (`Callers.caller`).
     func allowing(_ conn: Int) -> @Sendable (any Answered) throws -> Void {
         let caller = callers.caller(conn)
         return { [self] in try allow($0, conn: conn, caller: caller) }

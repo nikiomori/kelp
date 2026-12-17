@@ -73,7 +73,7 @@ final class DockFaceView: NSView {
         let dot = NSBezierPath(ovalIn: box)
         switch cell {
         case .asks:
-            NSColor.systemOrange.setFill()
+            NSColor.needsYou.setFill()
             dot.fill()
         case .failed:
             NSColor.systemRed.setFill()

@@ -78,7 +78,7 @@ struct GeneralSettings: View {
                             localized: "After a restart, banners and the Dock say at once when an agent needs you."))
                     // On, but macOS waits for you: Open Login Items is on the next row. It goes once you approve.
                     if atLogin == .requiresApproval {
-                        Text("Waiting for your approval in Login Items.").foregroundStyle(Color.textOrange)
+                        Self.note(Text("Waiting for your approval in Login Items."))
                     }
                 }
                 .task { atLogin = await LoginItem.status }
@@ -93,8 +93,7 @@ struct GeneralSettings: View {
                         help: String(localized: "Kelp’s background service runs them; macOS allows it in Login Items."))
                     // Shown only when it's off, so the one state that needs action stays in view.
                     if blocked == true {
-                        Text("Off in Login Items: quitting or updating Kelp ends them.").foregroundStyle(
-                            Color.textOrange)
+                        Self.note(Text("Off in Login Items: quitting or updating Kelp ends them."))
                     }
                 }
                 .task { blocked = await BackgroundItem.blocked }
@@ -107,7 +106,7 @@ struct GeneralSettings: View {
                     Self.row(
                         "lock.fill", 0x007AFF, Text("Full Disk Access"),
                         help: String(localized: "If \(disk.app) isn’t in the list, add it with +."))
-                    Text(verbatim: line).foregroundStyle(Color.textOrange)
+                    Self.note(Text(verbatim: line))
                 }
             }
             LabeledContent {
@@ -168,11 +167,16 @@ struct GeneralSettings: View {
     }
 
     /// A row's title as the generated rows show it (`SettingRow`), with its tile and the rest of the help behind a ⓘ.
-    private static func row(_ symbol: String, _ tint: Int, _ title: Text, help: String? = nil) -> some View {
+    static func row(_ symbol: String, _ tint: Int, _ title: Text, help: String? = nil) -> some View {
         HStack(spacing: Metrics.gap) {
             SettingsIcon(symbol: symbol, tint: NSColor(hex: tint))
             title
             if let help { HelpMark(text: help) }
         }
+    }
+
+    /// What needs doing about a row, under its title: it starts where the title does, past the tile.
+    static func note(_ words: Text) -> some View {
+        words.foregroundStyle(Color.textOrange).padding(.leading, Metrics.iconMenu + Metrics.gap)
     }
 }

@@ -97,17 +97,17 @@ extension OneAtATime {
     }
 }
 
-/// Usage's plans with two profiles: under each profile, in Settings order, the agents it runs on their own login (the
-/// one whose limits are read), so a login two profiles use is under both, and a profile with none isn't listed. With
-/// one profile the cards stand together, as before.
-@MainActor @Test func usagePlansGroupByProfile() {
-    func card(_ id: String) -> PlanCards.Card { (UsageView.Row(id: id, name: id, fullName: id), []) }
-    let cards = [card("claude"), card("codex")]
+/// Usage's plans are each agent's own login's, so a profile that runs an agent on an account of its own gets a line
+/// saying that account's limits aren't read, and the rest none.
+@MainActor @Test func usagePlansNameTheProfilesOnAccountsOfTheirOwn() {
     var work = Profile(id: "work", name: "Work"), other = Profile(id: "other", name: "Other")
     work.accounts = ["claude": "Work account"]
-    other.accounts = ["claude": "a", "codex": "b"]
-    #expect(PlanCards.byProfile(cards, [.personal]) == nil)
-    let groups = PlanCards.byProfile(cards, [.personal, work, other]) ?? []
-    #expect(groups.map(\.profile.id) == [Profile.defaultId, "work"])
-    #expect(groups.map { $0.cards.map(\.row.id) } == [["claude", "codex"], ["codex"]])
+    other.accounts = ["codex": "b", "claude": "a"]
+    let names = ["claude": "Claude Code", "codex": "Codex"]
+    #expect(PlansSection.ownAccounts([.personal], name: { names[$0] ?? $0 }).isEmpty)
+    #expect(
+        PlansSection.ownAccounts([.personal, work, other], name: { names[$0] ?? $0 }) == [
+            "Work runs Claude Code on an account of its own: its limits aren’t read.",
+            "Other runs Claude Code and Codex on an account of its own: its limits aren’t read."
+        ])
 }

@@ -58,6 +58,21 @@ import Testing
     await #expect(throws: RPCError.self) { try await w.c.call(SessionTrail(id: s.id)) }
 }
 
+/// A session's last lines are still being written as it ends: who reads its trail then gets them all, and a hook that
+/// comes late goes after them.
+@Test func anEndedSessionsTrailHasItsLastLines() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "exec cat"))
+    let ls = try #require(w.d.sessions.existing(s.id))
+    _ = try await w.c.call(SessionKill(id: s.id))
+    #expect(try await waitFor(10) { w.d.sessions.existing(s.id) == nil })
+    for n in 0..<1000 { ls.trail.add("line \(n)") }
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
+    let lines = try await w.c.call(SessionTrail(id: s.id)).split(separator: "\n")
+    #expect(lines.suffix(2).first?.hasSuffix("line 999") == true && lines.last?.hasSuffix("nothing runs here") == true)
+}
+
 /// A program's own idle after work goes out as a finished turn, unread: a row that said Idle told nobody it had finished.
 /// The trail keeps what the program really said. After Esc it isn't one: a row that says done would tell them what they did.
 @Test func aProgramsIdleAfterWorkFinishesItsTurn() async throws {

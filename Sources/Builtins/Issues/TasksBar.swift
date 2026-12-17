@@ -2,28 +2,41 @@ import AppKit
 import DesignKit
 import KelpKit
 
-/// The panel's bar: what it lists (source and filter as title words) and ⋯ with Refresh.
+/// The panel's bar: the switch between its lists, a tracker's filter as title words, and ⋯.
 extension TasksViewController {
     func makeBar() -> NSView {
-        // Popups that read as the panel's title words, not as two buttons the width of the panel.
-        for c in [source, filter] {
-            c.controlSize = .small
-            c.isBordered = false
-            c.font = .ui(TextSize.row, weight: .medium)
-            c.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
+        // A popup that reads as a title word, not as a button the width of the panel.
+        filter.controlSize = .small
+        filter.isBordered = false
         filter.font = .ui(TextSize.row)
-        // An inspector panel: its bar (what it lists, ⋯) over the list and the details. The failure line keeps its own
+        filter.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        filter.isHidden = true   // until a tracker is the list
+        source.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        more.onClick = { [weak self] in
+            guard let self else { return }
+            more.popUpMenuBelow(moreMenu())
+        }
+        // An inspector panel: its bar (the switch, ⋯) over the list and the details. The failure line keeps its own
         // room under it, as under every panel's header.
         return failureBar.under(Bar.panel([source, filter], [more]))
     }
 
-    /// A separator's own tag is 0, Pull Requests' tag: one between the sources gets none of theirs, or picking Pull
-    /// Requests by its tag chose the separator, and the popup drew its title dimmed, as a disabled control's.
-    func addSourceSeparator() {
-        let line = NSMenuItem.separator()
-        line.tag = -1
-        source.menu?.addItem(line)
+    /// ⋯: Refresh, the list's page on the project's site, and where to connect Linear or Jira while one isn't.
+    func moreMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.add(String(localized: "Refresh")) { [weak self] in self?.reload() }
+        menu.addItem(.separator())
+        if shown == .issues {
+            menu.add(String(localized: "Open Issues on \(site)")) { [app] in Forge.open(app, \.issues) }
+        } else {
+            menu.add(String(localized: "Open Pull Requests on \(site)")) { [app] in Forge.open(app, \.pulls) }
+        }
+        if trackerMissing {
+            menu.add(String(localized: "Connect Linear or Jira…")) { [app] in
+                app.extensions.run("workbench.openSettings", ["section": .string("integrations")])
+            }
+        }
+        return menu
     }
 }
 
@@ -32,7 +45,7 @@ extension TasksViewController {
     /// Shows `text` instead of the list, with the buttons that aren't hidden; nil shows the list.
     func showEmpty(_ text: String?, symbol: String = "tray") {
         showList(text == nil)
-        emptyView.show(text, symbol: symbol, buttons: [showAll, setupButton].filter { !$0.isHidden })
+        emptyView.show(text, symbol: symbol, buttons: [setupButton].filter { !$0.isHidden })
     }
 
     /// Shows the list, or makes room for the empty state in its place.
@@ -48,18 +61,16 @@ extension TasksViewController {
     /// A read that failed with no rows to keep: the error takes the list's place, with what sets it right (a tool to
     /// set up, a remote to add, Try Again).
     func showFailure(_ message: String, of src: Source) {
-        showAll.isHidden = true
         rows = []
         lines = []
         listed = nil
         failureBar.show(nil)
-        // The source stays, because Linear and Jira need no remote.
-        filter.isHidden = src.needsRemote && Forge.noRemote(message)
+        filter.isHidden = src.filters.isEmpty
         showList(false)
         let failed = String(localized: "Couldn’t Load the List")
         if src.needsRemote {
             setup = emptyView.showForge(
-                message, failed: failed, hint: src.connectHint,
+                message, failed: failed, hint: nil,
                 noRemote: (
                     String(
                         localized:
@@ -90,19 +101,16 @@ extension TasksViewController {
         lines = lined(rows)
         listed = key
         failureBar.show(nil)
-        filter.isHidden = false
-        // A list empty because of the filter isn't the same as empty, so say which and offer the way back.
-        let narrowed = rows.isEmpty && filterIndex > 0 && src.none != nil
-        let chosen = filter.titleOfSelectedItem ?? ""
-        let why = narrowed ? String(localized: "Nothing in “\(chosen)”") : src.none ?? String(localized: "Nothing Here")
-        showAll.isHidden = !narrowed
+        filter.isHidden = src.filters.isEmpty
         setupButton.isHidden = true
-        showEmpty(rows.isEmpty ? why : nil)
+        // Closed pull requests alone still make a list: their folded heading.
+        showEmpty(lines.isEmpty ? src.none ?? String(localized: "Nothing Here") : nil)
         let now = Self.keys(rows)
         table.reloadSettling(from: places, came: now.subtracting(old), gone: old.subtracting(now), lineKey) {
             table.reloadData()
             if picked != nil { reselect(picked) } else { showDetail(nil) }
         }
+        look()
     }
 
     /// A line's name across a refresh: a pull request's or an issue's number, a heading's words. A tracker's task has
@@ -111,6 +119,7 @@ extension TasksViewController {
         guard lines.indices.contains(index) else { return nil }
         switch lines[index] {
         case .heading(let text): return "heading \(text)"
+        case .closed: return "closed"
         case .row(let row): return Self.number(row).map { "#\($0)" }
         }
     }

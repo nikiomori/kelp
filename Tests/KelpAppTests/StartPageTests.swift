@@ -33,104 +33,116 @@ func aPartThatHidesLeavesItsPicture(hides: Bool, reduced: Bool, ghosts: Int) {
     #expect(width("At") == width("At minute"))
 }
 
-/// The labels and lines of a card laid out at the start page's width, in the card's own coordinates.
-@MainActor private func laidOut(_ card: StartCard) -> (labels: [NSRect], lines: [NSRect], rows: [NSRect]) {
-    card.translatesAutoresizingMaskIntoConstraints = false
-    card.widthAnchor.constraint(equalToConstant: 460).isActive = true
-    card.layoutSubtreeIfNeeded()
-    func all(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(all) }
-    let views = all(card)
-    func frames(_ pick: (NSView) -> Bool) -> [NSRect] {
-        // A label's text, not its frame, which is wider.
-        views.filter(pick).map { $0.superview!.convert($0.alignmentRect(forFrame: $0.frame), to: card) }
-            .sorted { ($0.minY, $0.minX) > ($1.minY, $1.minX) }
-    }
-    return (
-        frames { $0 is NSTextField && $0.superview?.superview is StartRow && !$0.isHidden },
-        frames { ($0 as? NSBox)?.boxType == .separator }, frames { $0 is StartRow }
-    )
+private func pointer(_ type: NSEvent.EventType) -> NSEvent {
+    NSEvent.enterExitEvent(
+        with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+        trackingNumber: 0, userData: nil)!
 }
 
-/// A line between two rows of a card starts at the label of the row over it and ends at that row's trailing inset, and
-/// a column with no row under its last one has no line there.
-@MainActor @Test(arguments: [(1, 3), (2, 4), (2, 3)])
-func aCardsLinesStartAtTheirRowsLabel(columns: Int, count: Int) {
-    let rows = (0..<count).map { StartRow(image: nil, title: "Row \($0)", shortcut: "⌘\($0)") {} }
-    let card = laidOut(StartCard(rows: rows, columns: columns))
-    let under = card.rows.filter { row in card.rows.contains { $0.minX == row.minX && $0.maxY < row.minY } }
-    #expect(card.lines.count == under.count && card.lines.count == count - columns)
-    for (line, row) in zip(card.lines, under) {
-        let label = card.labels.filter { $0.minY >= row.minY && $0.maxY <= row.maxY && $0.minX > row.minX }
-            .min { $0.minX < $1.minX }
-        #expect(line.minX == label?.minX)
-        #expect(line.maxX == row.maxX - StartRow.inset)
-    }
+@MainActor private func labels(_ view: NSView) -> [NSTextField] {
+    view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? labels($0) }.filter { !$0.isHidden }
 }
 
-/// An agent's tile says where a click starts it only while the pointer is on it; the others stay blank, at one height.
-@MainActor @Test func onlyTheTileUnderThePointerSaysWhereItStarts() {
-    let tiles = ["Claude Code", "Codex"].map { name in
-        let tile = AgentTile(image: nil, title: name, key: nil) {}
-        tile.offerNewGroup()
-        return tile
-    }
-    let row = NSStackView(views: tiles)
+/// A name on the start page is grey and comes up to full ink under the pointer, with no plate behind it. The one Return
+/// starts is in full ink always.
+@MainActor @Test(arguments: [false, true]) func aNameTakesFullInkUnderThePointer(isDefault: Bool) throws {
+    let row = StartRow(image: nil, title: "Codex", isDefault: isDefault) {}
     let window = onScreen(row)
     defer { offScreen(window) }
-    func caption(_ tile: AgentTile) -> String? {
-        func texts(_ v: NSView) -> [String] {
-            ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(texts)
-        }
-        return texts(tile).last   // over the tile's bottom inset
-    }
-    let event = NSEvent.enterExitEvent(
-        with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-        eventNumber: 0, trackingNumber: 0, userData: nil)!
-    #expect(tiles.map(caption) == [" ", " "])
-    tiles[1].mouseEntered(with: event)
-    #expect(tiles.map(caption) == [" ", "In this folder"])
-    tiles[1].mouseExited(with: event)
-    #expect(tiles.map(caption) == [" ", " "])
+    let name = try #require(labels(row).first)
+    let rest: NSColor = isDefault ? .labelColor : .secondaryLabelColor
+    #expect(name.textColor == rest)
+    row.mouseEntered(with: pointer(.mouseEntered))
+    #expect(name.textColor == .labelColor && row.layer?.backgroundColor == nil)
+    row.mouseExited(with: pointer(.mouseExited))
+    #expect(name.textColor == rest)
 }
 
-/// A resting tile's icon and name stand in its middle: the caption comes over the bottom inset under the pointer and
-/// keeps no blank line of its own.
-@MainActor @Test(arguments: [false, true]) func aRestingTileCentresItsIconAndName(plan: Bool) throws {
-    let tile = AgentTile(image: NSImage(), title: "Codex", key: nil) {}
-    tile.offerNewGroup()
-    tile.roomForPlan = plan
-    let window = onScreen(tile)
+/// How full an agent's plan is stands after its name in the plan's colour, with the reset in the tooltip, and goes
+/// when there is none to say. VoiceOver hears both.
+@MainActor @Test func aPlansShareStandsAfterTheName() throws {
+    let row = StartRow(image: nil, title: "Grok") {}
+    row.offerNewGroup()
+    let window = onScreen(row)
     defer { offScreen(window) }
-    tile.frame.size = NSSize(width: 120, height: tile.fittingSize.height + 20)   // a row's taller neighbour stretches it
-    tile.layoutSubtreeIfNeeded()
-    let column = try #require(tile.subviews.compactMap { $0 as? NSStackView }.first)
-    let block = column.arrangedSubviews.filter { !$0.isHidden }.map { tile.convert($0.frame, from: column) }
-        .reduce(NSRect.null) { $0.union($1) }
-    #expect(abs(block.midY - tile.bounds.midY) <= 1)
+    row.show((0.76, "76%", "76% · 3:40pm", "Resets 3:40pm", .textOrange))
+    #expect(labels(row).map(\.stringValue) == ["Grok", "76%"] && labels(row)[1].textColor == .textOrange)
+    #expect(row.toolTip?.hasSuffix("Resets 3:40pm") == true && row.accessibilityLabel() == "Grok, 76% · 3:40pm")
+    row.show(nil)
+    #expect(labels(row).map(\.stringValue) == ["Grok"] && row.accessibilityLabel() == "Grok")
+    #expect(row.toolTip?.contains("⌘-click") == true)   // what a click does stays said
 }
 
-/// The caption on the tile under the pointer, and with ⌘ held, in one case.
-@MainActor @Test(arguments: [(false, false, " "), (true, false, "In this folder"), (true, true, "In a new group")])
-func aTilesCaptionSaysWhereAClickStarts(hovering: Bool, newGroup: Bool, says: String) {
-    #expect(AgentTile.place(hovering: hovering, newGroup: newGroup) == says)
-}
-
-/// Every group's heading on the start page has the one gap over it.
-@MainActor @Test func everyHeadingOnTheStartPageHasOneGapOverIt() throws {
+/// The empty screen of a group in a project, `width` wide, with what `statistics` gives for its foot.
+@MainActor private func startPage(
+    width: CGFloat, path: String = NSTemporaryDirectory(),
+    statistics: (@MainActor (Worktree) async -> NSView?)? = nil
+) -> StartView {
     _ = testHome
-    let app = AppModel(builtins: [])
-    let place = Worktree(id: "w", repoId: "r", branch: "main", path: NSTemporaryDirectory())
-    let view = StartView(app: app, worktree: place)
-    view.frame = NSRect(x: 0, y: 0, width: 800, height: 1600)
+    let counts = Builtin("test.counts", "Counts", "", icon: "doc") { _ in Contributions(statistics: statistics) }
+    let app = AppModel(builtins: [counts])
+    app.extensions.reload()
+    let view = StartView(app: app, worktree: Worktree(id: "w", repoId: "r", branch: "main", path: path))
+    view.frame = NSRect(x: 0, y: 0, width: width, height: 1600)
     view.layoutSubtreeIfNeeded()
-    func all(_ v: NSView) -> [NSView] { v.subviews + v.subviews.flatMap(all) }
-    let heads = all(view).compactMap { $0 as? NSTextField }.filter { ["Agents", "Open"].contains($0.stringValue) }
-    #expect(heads.count == 2)
-    for head in heads {
-        let page = try #require(head.superview as? NSStackView)
-        let index = try #require(page.arrangedSubviews.firstIndex(of: head))
-        let over = try #require(page.arrangedSubviews[..<index].last { !$0.isHidden })
-        let gap = page.isFlipped ? head.frame.minY - over.frame.maxY : over.frame.minY - head.frame.maxY
-        #expect(gap == Metrics.blockGap, "\(head.stringValue)")
+    return view
+}
+
+/// Agents and Open stand side by side on the page's one left edge, the headings a gap over their rows, and one under
+/// the other in a pane too narrow for both.
+@MainActor @Test(arguments: [(800, true), (400, false)] as [(CGFloat, Bool)])
+func theTwoListsStandSideBySideWhereTheyFit(width: CGFloat, beside: Bool) throws {
+    let view = startPage(width: width)
+    let heads = ["Agents", "Open"].map { title in labels(view).first { $0.stringValue == title } }
+    let agents = try #require(heads[0]), open = try #require(heads[1])
+    let groups = try [agents, open].map { try #require($0.superview as? StartGroup) }
+    let frames = groups.map { $0.convert($0.bounds, to: nil) }
+    #expect(beside == (frames[0].minX < frames[1].minX) && beside == (abs(frames[0].maxY - frames[1].maxY) < 0.5))
+    #expect(abs(frames[0].width - frames[1].width) < 0.5)
+    #expect(frames[0].minX >= 24 && frames[1].maxX <= width - 24)
+    for group in groups {
+        let first = group.arrangedSubviews[1].frame
+        let gap = group.isFlipped ? first.minY - group.head.frame.maxY : group.head.frame.minY - first.maxY
+        #expect(gap == Metrics.gap, "\(group.head.stringValue)")
+        let row = try #require(group.arrangedSubviews.last as? StartRow)
+        #expect(row.frame.minX == 0 && row.frame.width == group.bounds.width)
     }
+}
+
+/// What went on in the project comes in at the page's foot, and no row moves for it. With nothing to count there is no
+/// block, and a project on a server, whose agents keep their logs there, isn't asked about.
+@MainActor @Test(arguments: [(true, false, 1), (false, false, 1), (true, true, 0)])
+func theStatisticsComeInAtTheFoot(counted: Bool, remote: Bool, asks: Int) async throws {
+    _ = testHome
+    let folder = Paths.root.appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    if remote {
+        try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+            .write(to: folder.appendingPathComponent(RemoteHost.marker))
+    }
+    let block = NSTextField(labelWithString: "142 chats")
+    var asked = 0
+    let view = startPage(width: 800, path: folder.path) { _ in
+        asked += 1
+        return counted ? block : nil
+    }
+    let open = try #require(labels(view).first { $0.stringValue == "Open" })
+    let before = open.convert(open.bounds, to: nil)
+    await mainActorTurns()
+    view.layoutSubtreeIfNeeded()
+    #expect(asked == asks)
+    #expect((block.superview != nil && !block.isHidden) == (counted && !remote))
+    #expect(open.convert(open.bounds, to: nil) == before)
+    if let page = block.superview as? NSStackView { #expect(page.arrangedSubviews.last === block) }
+}
+
+/// Usage stands last in what the page and the "+" menu offer, after every other extension's entry, with its key.
+@MainActor @Test func usageIsTheLastThingToOpen() throws {
+    let bare = BareApp()
+    bare.app.extensions.reload()
+    let choices = NewTabChoices.open(bare.app, bare.workspace) {}
+    #expect(choices.count { $0.title == "Usage" } == 1 && choices.count > 4)
+    let last = try #require(choices.last)
+    #expect(last.title == "Usage" && last.key.map(KeyBindings.display) == "⌥⌘U")
 }

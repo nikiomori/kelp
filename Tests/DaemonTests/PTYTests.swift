@@ -52,8 +52,10 @@ final class Box: @unchecked Sendable {
 
 /// Programs print ⌘-clickable links (OSC 8) only when told the terminal shows them.
 @Test func aSessionIsToldLinksWork() {
-    #expect(PTY.environment([:], [:])["FORCE_HYPERLINK"] == "1")
-    #expect(PTY.environment(["FORCE_HYPERLINK": "0"], [:])["FORCE_HYPERLINK"] == "0")
+    for key in ["FORCE_HYPERLINK", "PI_HYPERLINKS"] {
+        #expect(PTY.environment([:], [:])[key] == "1")
+        #expect(PTY.environment([key: "0"], [:])[key] == "0")
+    }
 }
 
 /// Agents must own the PTY as controlling terminal, or resizes (SIGWINCH) never reach them.

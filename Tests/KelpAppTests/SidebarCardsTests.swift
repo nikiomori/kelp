@@ -56,13 +56,17 @@ private func outer(_ cards: [String: NSRect]) -> [(key: String, frame: NSRect)] 
 
 // The sidebar keeps its state in UserDefaults, the process's: one at a time.
 extension OneAtATime {
-    /// Every card starts 8 pt from the sidebar's edge and ends where the others end, on this Mac and on a server. A
+    /// Every card is 8 pt in from both of the sidebar's edges, on this Mac and on a server, and its rows end inside it. A
     /// one-line one (a project's here, on a server, Chats') is 36 pt tall at Large rows, and 8 pt stand between two
     /// cards of one machine; a machine's heading comes between machines.
     @Test func everyCardStandsOnTheSameEdgesAndStep() throws {
-        try withCards("card", coloured: true) { _, cards in
-            let atlas = try #require(cards["p:r1"])
-            for (key, frame) in cards { #expect(frame.minX == 8 && frame.maxX == atlas.maxX, "\(key): \(frame)") }
+        try withCards("card", coloured: true) { vc, cards in
+            let o = vc.outline
+            for (key, frame) in cards {
+                #expect(frame.minX == 8 && frame.maxX == o.bounds.width - 8, "\(key): \(frame)")
+                let row = o.row(forItem: try #require(vc.node(key)))
+                #expect(o.frameOfCell(atColumn: 0, row: row).maxX < frame.maxX, "\(key)")
+            }
             for key in ["p:r2", "p:r4", "p:np"] {
                 #expect(cards[key]?.height == 36, "\(key): \(String(describing: cards[key]))")
             }
@@ -70,6 +74,20 @@ extension OneAtATime {
             #expect(order.map(\.key) == ["p:r1", "p:r2", "p:np", "p:r4"])
             for (above, below) in zip(order, order.dropFirst()).dropLast() {
                 #expect(below.frame.minY - above.frame.maxY == 8, "\(above.key) → \(below.key)")
+            }
+        }
+    }
+
+    /// A look picked while the list shows moves the ends of the rows on screen with it: 8 pt further in on a card.
+    @Test func aRowsEndFollowsTheLook() throws {
+        try withCards("icon", coloured: false) { vc, _ in
+            let o = vc.outline, row = o.row(forItem: try #require(vc.node("p:r2")))
+            let cell = try #require(o.view(atColumn: 0, row: row, makeIfNecessary: true))
+            let plain = cell.frame.maxX
+            for (look, end) in [("card", plain - 8), ("icon", plain)] {
+                vc.app.settings.set(SettingKeys.projectColor, look)
+                vc.updateVisibleCells()
+                #expect(cell.frame.maxX == end, "\(look)")
             }
         }
     }

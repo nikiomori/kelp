@@ -5,7 +5,8 @@ import KelpKit
 import SwiftUI
 import WorkbenchKit
 
-/// The overview's figures on one plate, with a rule between neighbours, as the Usage tab's.
+/// The overview's figures on one plate, with a rule between neighbours, as the Usage tab's. Where they don't all fit
+/// side by side they stand three or two in a row, so a figure is never cut.
 struct OverviewPlate: View {
     private static let meterWidth: CGFloat = 110   // a figure's meter
     struct Stat: Identifiable {
@@ -24,24 +25,50 @@ struct OverviewPlate: View {
         }
     }
     let stats: [Stat]
+    /// The room the plate has.
+    let width: CGFloat
+
+    /// How many figures stand in a row of a plate `width` wide: all of them, or as many as fit whole.
+    static func columns(_ stats: [Stat], width: CGFloat) -> Int {
+        let font = NSFont.uiDigits(TextSize.title, weight: .semibold)
+        let widest =
+            stats.map { stat in
+                let words = stat.added.map { "+\($0) −\(stat.removed ?? 0)" } ?? stat.value
+                return max(
+                    (words as NSString).size(withAttributes: [.font: font]).width, stat.meter == nil ? 0 : meterWidth)
+            }.max() ?? 0
+        let cell = widest.rounded(.up) + 2 * Metrics.inset + Metrics.hairline
+        return [stats.count, 3, 2].first { $0 <= stats.count && cell * CGFloat($0) <= width } ?? 1
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(stats.enumerated()), id: \.offset) { i, stat in
-                if i > 0 { Divider() }
-                VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    figure(stat).font(.ui(TextSize.title, weight: .semibold).monospacedDigit()).lineLimit(1)
-                    Text(stat.note).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
-                    if let used = stat.meter {
-                        MeterBar(share: used, tint: MeterBar.tint(used)).frame(width: Self.meterWidth)
-                            .padding(.top, Metrics.gapTight)
+        let columns = Self.columns(stats, width: width)
+        VStack(spacing: 0) {
+            ForEach(Array(stride(from: 0, to: stats.count, by: columns)), id: \.self) { first in
+                if first > 0 { Divider() }
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(first..<first + columns, id: \.self) { i in
+                        if i > first, i < stats.count { Divider() }
+                        Group { if i < stats.count { cell(stats[i]) } else { Color.clear.frame(height: 0) } }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(Metrics.inset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)   // the rules are as tall as the row
             }
         }
         .groupCard()
+    }
+
+    private func cell(_ stat: Stat) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
+            figure(stat).font(.ui(TextSize.title, weight: .semibold).monospacedDigit()).lineLimit(1)
+            Text(stat.note).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
+            if let used = stat.meter {
+                MeterBar(share: used, tint: MeterBar.tint(used)).frame(width: Self.meterWidth)
+                    .padding(.top, Metrics.gapTight)
+            }
+        }
+        .padding(Metrics.inset)
     }
 
     @ViewBuilder private func figure(_ stat: Stat) -> some View {
@@ -55,39 +82,53 @@ struct OverviewPlate: View {
 }
 
 /// The board: one column per stage, each chat a card. A chat that asks stands first in its column and glows, rather
-/// than moving to a column of its own, so a card moves only as its work does.
+/// than moving to a column of its own, so a card moves only as its work does. Where four columns would be too narrow
+/// for their cards, In Progress keeps the left half and the other stages stand under each other in the right one.
 struct OverviewBoard: View {
     private static let cardNarrowest: CGFloat = 200   // the least a card narrows to
+    /// The least room in which the four stages stand side by side.
+    static let narrowest = 4 * cardNarrowest + 3 * Metrics.gapWide
     let cards: [OverviewCard]
     let hours: (from: Date, to: Date)
     let app: AppModel
+    /// The room the board has.
+    let width: CGFloat
     let answer: (Session) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.gapWide) {
-            ForEach(OverviewStage.allCases, id: \.self) { stage in
-                let mine = cards.filter { $0.stage == stage }
-                VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                    // As the Tasks board heads its columns (`SectionHeading`).
-                    HStack(spacing: Metrics.gap) {
-                        Text(stage.title).sectionTitle()
-                        CountCapsuleView(mine.count)
-                    }
-                    .padding(.horizontal, Metrics.gapTight)
-                    ForEach(mine) { OverviewCardView(card: $0, hours: hours, app: app, answer: answer) }
-                    // An empty column stays, so the others don't move.
-                    if mine.isEmpty {
-                        Text(verbatim: "—").font(.ui(TextSize.caption)).foregroundStyle(.tertiary)
-                            .padding(.horizontal, Metrics.gapTight)
-                    }
+            if width >= Self.narrowest {
+                ForEach(OverviewStage.allCases, id: \.self, content: column)
+            } else {
+                column(.working)
+                VStack(spacing: Metrics.gapWide) {
+                    ForEach(OverviewStage.allCases.filter { $0 != .working }, id: \.self, content: column)
                 }
-                .padding(Metrics.gapWide)
-                .frame(minWidth: Self.cardNarrowest, maxWidth: .infinity, alignment: .topLeading)
-                .groupCard()
             }
         }
         // A card moves to another column as its work does, once the board is up.
         .animation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: cards.map { "\($0.id)\($0.stage)" })
+    }
+
+    private func column(_ stage: OverviewStage) -> some View {
+        let mine = cards.filter { $0.stage == stage }
+        return VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            // As the Tasks board heads its columns (`SectionHeading`).
+            HStack(spacing: Metrics.gap) {
+                Text(stage.title).sectionTitle()
+                CountCapsuleView(mine.count)
+            }
+            .padding(.horizontal, Metrics.gapTight)
+            ForEach(mine) { OverviewCardView(card: $0, hours: hours, app: app, answer: answer) }
+            // An empty column stays, so the others don't move.
+            if mine.isEmpty {
+                Text(verbatim: "—").font(.ui(TextSize.caption)).foregroundStyle(.tertiary)
+                    .padding(.horizontal, Metrics.gapTight)
+            }
+        }
+        .padding(Metrics.gapWide)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .groupCard()
     }
 }
 
@@ -129,7 +170,7 @@ struct OverviewCardView: View {
             if asks {
                 RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
                     .fill(Color(nsColor: .textBackgroundColor)).shadow(
-                        color: Color(nsColor: .systemOrange), radius: Metrics.gap)
+                        color: .needsYou, radius: Metrics.gap)
             }
         }
         // The actions stand over the figures' place, outside the card's button, so a click on one is its own.
@@ -166,7 +207,11 @@ struct OverviewCardView: View {
             if !card.line.spans.isEmpty { time }
             // The row is as tall as the actions that take its place under the pointer.
             ZStack(alignment: .leading) {
-                figures.fixedSize().opacity(hovered ? 0 : 1)
+                ViewThatFits(in: .horizontal) {
+                    figures(all: true).fixedSize()
+                    figures(all: false).fixedSize()
+                }
+                .opacity(hovered ? 0 : 1)
                 actions.hidden()
             }
         }
@@ -194,25 +239,27 @@ struct OverviewCardView: View {
 
     private var time: some View {
         HStack(spacing: Metrics.gapWide) {
-            DayBar(line: card.line, from: hours.from, to: hours.to).frame(
-                width: Self.dayBar.width, height: Self.dayBar.height)
-            Text(shortSpan(card.line.worked, units: 2)).monospacedDigit()
+            // In a narrow column the line gives way, not the words after it.
+            DayBar(line: card.line, from: hours.from, to: hours.to)
+                .frame(maxWidth: Self.dayBar.width).frame(height: Self.dayBar.height)
+            Text(shortSpan(card.line.worked, units: 2)).monospacedDigit().fixedSize()
             if let waits = card.line.waitsNow {
-                Text("waits \(shortSpan(waits))").foregroundStyle(Color.textOrange).fontWeight(.semibold)
+                Text("waits \(shortSpan(waits))").foregroundStyle(Color.textOrange).fontWeight(.semibold).fixedSize()
             }
         }
         .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
     }
 
-    private var figures: some View {
+    /// The chat's figures; in a narrow card only its lines and how full its conversation is.
+    private func figures(all: Bool) -> some View {
         HStack(spacing: Metrics.gapWide + 2) {
             if card.added + card.removed > 0 {
                 Text("+\(card.added)").foregroundStyle(Color.textGreen)
                     + Text(verbatim: " −\(card.removed)").foregroundStyle(Color.textRed)
             }
-            if let files = card.turn?.files.count, files > 0 { Text("\(files) files") }
-            if card.line.turns > 0 { Text("\(card.line.turns) turns") }
-            if let subagents = s.subagentRuns?.count, subagents > 0 {
+            if all, let files = card.turn?.files.count, files > 0 { Text("\(files) files") }
+            if all || card.added + card.removed == 0, card.line.turns > 0 { Text("\(card.line.turns) turns") }
+            if all, let subagents = s.subagentRuns?.count, subagents > 0 {
                 Label("\(subagents)", systemImage: "person.2").labelStyle(.titleAndIcon)
             }
             if let context = card.context {
@@ -225,10 +272,18 @@ struct OverviewCardView: View {
         .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
     }
 
+    /// The buttons under the pointer. A narrow card leaves out Open Chat, which a click on the card does.
     private var actions: some View {
+        ViewThatFits(in: .horizontal) {
+            actions(all: true)
+            actions(all: card.turn?.files.isEmpty ?? true)
+        }
+    }
+
+    private func actions(all: Bool) -> some View {
         HStack(spacing: Metrics.gap) {
             if asks { Button(String(localized: "Answer…")) { answer(s) }.buttonStyle(.borderedProminent) }
-            Button(String(localized: "Open Chat")) { app.workbench.focus(session: s.id) }
+            if all { Button(String(localized: "Open Chat")) { app.workbench.focus(session: s.id) } }
             if !(card.turn?.files.isEmpty ?? true) {
                 Button(String(localized: "Changes")) {
                     app.workbench.open(
@@ -265,63 +320,6 @@ struct ContextPie: View {
                 center: c, radius: r - 0.5, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * min(1, share)),
                 clockwise: false)
             context.fill(wedge, with: .color(color))
-        }
-    }
-}
-
-/// Needs Attention, beside the board: what holds the work up now, each line taking the user to its chat.
-struct InsightsColumn: View {
-    let insights: [Insight]
-    let app: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Metrics.gap) {
-                Text("Needs Attention").font(.ui(TextSize.row, weight: .semibold))
-                CountCapsuleView(insights.count)
-            }
-            .padding(Metrics.inset)
-            Divider()
-            ForEach(insights) { line in
-                Button {
-                    if let id = line.session { app.workbench.focus(session: id) }
-                } label: {
-                    HStack(alignment: .top, spacing: Metrics.gapWide) {
-                        symbol(line.kind).frame(width: Metrics.mark, height: Metrics.mark).padding(.top, 2)
-                        VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                            Text(line.title).font(.ui(TextSize.row, weight: .medium)).foregroundStyle(color(line.kind))
-                            Text(line.detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(2)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PointerButtonStyle(flush: true))
-                Divider()
-            }
-        }
-        // On a fill, as the page's plate.
-        .groupCard()
-    }
-
-    @ViewBuilder private func symbol(_ kind: Insight.Kind) -> some View {
-        switch kind {
-        case .asks: StatusIcon(status: .waiting)
-        case .failed: StatusIcon(status: .error)
-        case .sameFile: Image(systemName: "doc.on.doc").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-        case .review: Image(systemName: "eye").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-        case .context:
-            Image(systemName: "circle.lefthalf.filled").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-        case .limit: Image(systemName: "clock").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-        }
-    }
-
-    private func color(_ kind: Insight.Kind) -> Color {
-        switch kind {
-        case .asks: .textOrange
-        case .failed: .textRed
-        default: .primary
         }
     }
 }

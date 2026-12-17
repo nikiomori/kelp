@@ -4,29 +4,44 @@ import Foundation
 import KelpKit
 import WorkbenchKit
 
-/// What the pull requests ask of you while you're elsewhere. It watches the open PRs of the project on screen (the
-/// daemon reads them every two minutes), counts how many wait for your review (the number on the panel's icon), and
-/// tracks which changed since you last opened them.
+/// What the pull requests and issues ask of you while you're elsewhere. It watches the open ones of the project on
+/// screen (the daemon reads them every two minutes), counts the new ones (`NewItems`) and those that wait for your
+/// review (the number on the panel's icon), and tracks which PRs changed since you last opened them.
 @MainActor @Observable
 final class PRWatch {
     private let app: AppModel
-    @ObservationIgnored private let watched: Watched
+    @ObservationIgnored private let watched: [Watched]
     /// Who gh is signed in as, which says whose review is asked for.
     private(set) var viewer: String?
 
     init(app: AppModel) {
         self.app = app
-        watched = Watched(.prs, in: app)
+        watched = [Watched(.prs, in: app), Watched(.issues, in: app)]
         track(owner: self) { [app] in
             app.worktree(app.workbench.workspaceId)?.repoId
         } changed: { [weak self] in
-            self?.watched.key = $0
+            for watch in self?.watched ?? [] { watch.key = $0 }
         }
+        follow(.pr) { app.latest(PRsEvent.self, $0)?.prs?.map(\.number) }
+        follow(.issue) { app.latest(IssuesEvent.self, $0)?.issues?.map(\.number) }
         Task { [weak self] in
             guard let self else { return }
             viewer = await Viewer.get(app)
         }
     }
+
+    /// Tells `NewItems` the numbers of the project's open items each time they're read.
+    private func follow(_ kind: ForgeItemTab.Kind, _ open: @escaping @MainActor (String) -> [Int]?) {
+        track(owner: self) { [app] () -> Reading? in
+            guard let repo = app.worktree(app.workbench.workspaceId)?.repoId, let numbers = open(repo) else {
+                return nil
+            }
+            return Reading(repo: repo, numbers: numbers)
+        } changed: { [app] read in
+            if let read { NewItems.of(app).read(read.numbers, of: .init(repo: read.repo, kind: kind)) }
+        }
+    }
+    private struct Reading: Equatable { let repo: String, numbers: [Int] }
 
     /// The project's open PRs as last read; nil until then, or when they couldn't be read.
     func prs(_ repo: String?) -> [GitHub.PullRequest]? { app.latest(PRsEvent.self, repo ?? "")?.prs }
@@ -50,9 +65,23 @@ final class PRWatch {
     }
 
     var badge: PanelBadge? {
-        guard let viewer, let prs = prs(app.worktree(app.workbench.workspaceId)?.repoId) else { return nil }
-        let waiting = prs.filter { $0.reviewRequests?.contains(viewer) == true }.count
-        return waiting > 0 ? PanelBadge("\(waiting)") : nil
+        guard let repo = app.worktree(app.workbench.workspaceId)?.repoId else { return nil }
+        let waiting = viewer.map { me in (prs(repo) ?? []).filter { $0.reviewRequests?.contains(me) == true } } ?? []
+        let new = NewItems.of(app)
+        return Self.badge(
+            prs: new.unseen(.init(repo: repo, kind: .pr)), issues: new.unseen(.init(repo: repo, kind: .issue)),
+            waiting: Set(waiting.map(\.number)))
+    }
+
+    /// One number for what is new and what waits for your review; a new PR that waits for you counts once, as waiting.
+    static func badge(prs: Set<Int>, issues: Set<Int>, waiting: Set<Int>) -> PanelBadge? {
+        let new = prs.subtracting(waiting).count
+        var words: [String] = []
+        if new > 0 { words.append(String(localized: "\(new) new pull requests")) }
+        if !issues.isEmpty { words.append(String(localized: "\(issues.count) new issues")) }
+        if !waiting.isEmpty { words.append(String(localized: "\(waiting.count) waiting for your review")) }
+        guard !words.isEmpty else { return nil }
+        return PanelBadge(count: new + issues.count + waiting.count, words: words.joined(separator: ", "))
     }
 
     // MARK: changed since you looked

@@ -14,6 +14,8 @@ final class CSVGrid: NSObject, NSMenuDelegate {
     let modes = CapsuleSegments(
         labels: [String(localized: "Table"), String(localized: "Text")], name: String(localized: "Show As"))
     let grid: RowsGrid
+    /// Called with whether the text is shown, for the tab's status bar: a table has no caret and no indentation.
+    var onEditing: ((Bool) -> Void)?
     private let editor: CodeEditor
     private var writing = false
 
@@ -69,6 +71,7 @@ final class CSVGrid: NSObject, NSMenuDelegate {
     }
 
     @objc func modeChosen() {
+        onEditing?(modes.selectedSegment == 1)
         if modes.selectedSegment == 1 {
             show(editor.view)
         } else {

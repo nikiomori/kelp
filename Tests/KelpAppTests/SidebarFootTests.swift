@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -233,5 +234,112 @@ extension OneAtATime {
             let bar = try #require(ink.runs(24.5, foot.bounds.height).first)
             near(left + bar.minX, column.name, "the bar")
         }
+    }
+
+    /// In a row too narrow for all of it, a plan limit's time goes (when it resets, or how old an old reading is) and
+    /// the agent's name stays whole. With two percents and still no
+    /// room, each limit takes a line of its own.
+    @Test(
+        arguments: [
+            (nil, 260, false, 1), ("larger", 215, false, 1), ("larger", 215, true, 1), ("larger", 320, true, 2),
+            ("larger", 215, true, 2)
+        ] as [(String?, CGFloat, Bool, Int)])
+    func aPlanLimitsNameIsNeverCut(textSize: String?, width: CGFloat, old: Bool, limits: Int) throws {
+        TextSize.apply(textSize)
+        defer { TextSize.apply(nil) }
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        let reset = Date().addingTimeInterval(3600)
+        let row = UsageView.Row(
+            id: "codex", name: "Codex", fullName: "Codex",
+            lines: [
+                UsageView.Line(
+                    label: "5 hours", used: 0.42, resets: "11:40 PM", resetAt: reset,
+                    window: limits > 1 ? 5 * 3600 : nil,
+                    kind: "session"),
+                UsageView.Line(label: "Week", used: 0.31, window: limits > 1 ? 7 * 86_400 : nil, kind: "week")
+            ], readAt: old ? Date().addingTimeInterval(-2 * 86_400) : nil)
+        let view = UsageView(app: app, rows: [row]), foot = NSHostingView(rootView: view)
+        // As tall as it is at this width, where the limits may take more lines than with the room.
+        let tall = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: width, height: 1000)).height
+        foot.frame = NSRect(x: 0, y: 0, width: width, height: tall)
+        let window = NSWindow(contentRect: foot.frame, styleMask: [.titled], backing: .buffered, defer: true)   // not shown
+        window.contentView?.addSubview(foot)
+        let ink = try Ink(foot).runs(8, 24).map(\.width)
+        let name = try inkAlone(
+            Text(verbatim: "Codex").font(.ui(TextSize.caption)).fontDesign(app.themes.chromeDesign)
+        ).rect.width
+        #expect(ink.contains { abs($0 - name) <= 1 }, "\(name) in \(ink)")
+        // In the narrow foot the second percent stands under the first, so the row is taller than with the room.
+        if limits > 1 { #expect((tall > 60) == (width < 300), "\(tall)") }
+    }
+    /// The foot is as tall as its rows at the sidebar's width: a limit that went to a line of its own was cut off under
+    /// the sidebar's edge. It is low again once the sidebar has the room.
+    @Test func theLimitsFootIsAsTallAsItsLines() async throws {
+        TextSize.apply("larger")
+        defer { TextSize.apply(nil) }
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        let row = UsageView.Row(
+            id: "codex", name: "Codex", fullName: "Codex",
+            lines: [
+                UsageView.Line(label: "5 hours", used: 0.42, window: 5 * 3600, kind: "session"),
+                UsageView.Line(label: "Week", used: 0.31, window: 7 * 86_400, kind: "week")
+            ])
+        let foot = UsageFooter.make(app, rows: [row])
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)   // not shown
+        let content = try #require(window.contentView)
+        foot.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(foot)
+        let width = foot.widthAnchor.constraint(equalToConstant: 215)
+        NSLayoutConstraint.activate([
+            width, foot.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            foot.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        ])
+        for (points, stacked) in [(215, true), (320, false), (215, true)] as [(CGFloat, Bool)] {
+            width.constant = points
+            let fits = try await waitFor {
+                content.layoutSubtreeIfNeeded()
+                return (foot.frame.height > 60) == stacked && foot.frame.width == points
+            }
+            #expect(fits, "\(foot.frame) at \(points)")
+        }
+    }
+
+    /// A click on an agent's limits opens Usage narrowed to the agent; on the one row that stands for every agent, all
+    /// of it; in Settings' preview it opens nothing.
+    @Test(
+        arguments: [("all", true, .agent("codex")), ("fullest", true, nil), ("all", false, .project("before"))]
+            as [(String, Bool, UsageNarrowing.Only?)])
+    func aClickOnTheLimitsOpensUsage(shown: String, inSidebar: Bool, only: UsageNarrowing.Only?) async throws {
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        app.settings.apply([SettingKeys.usageLimits.key: .string(shown)])
+        let narrowing = app.part(UsageNarrowing.init)
+        narrowing.only = .project("before")   // what a click leaves or replaces
+        let row = UsageView.Row(
+            id: "codex", name: "Codex", fullName: "Codex",
+            lines: [UsageView.Line(label: "Week", used: 0.31, kind: "week")])
+        let foot = NSHostingView(rootView: UsageView(app: app, inSidebar: inSidebar, rows: [row]))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 260, height: 60), styleMask: [.titled], backing: .buffered,
+            defer: true)   // not shown
+        window.contentView = foot
+        foot.layoutSubtreeIfNeeded()
+        window.orderFront(nil)   // at alpha 0, as every window of the tests; SwiftUI's buttons take no click in one that isn't in
+        defer { window.orderOut(nil) }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(
+                try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: NSPoint(x: 130, y: foot.frame.midY), modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        _ = try await waitFor(2) { narrowing.only == only }
+        await mainActorTurns()   // a click that does too much has done it by now
+        #expect(narrowing.only == only)
     }
 }

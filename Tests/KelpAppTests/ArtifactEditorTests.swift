@@ -99,14 +99,17 @@ extension OneAtATime {
         let url = URL(fileURLWithPath: "/tmp/kelp-csv-grid/\(UUID().uuidString).csv")   // no widths or order kept
         let editor = CodeEditor(text: "name,sold\nB,10\nA,9\n", url: url)
         let csv = CSVGrid(editor: editor, path: url.path), grid = csv.grid, table = grid.table
+        func field(_ column: Int) -> NSTextField? {
+            (grid.tableView(table, viewFor: table.tableColumns[column], row: 0) as? NSTableCellView)?.textField
+        }
         #expect(table.numberOfRows == 2 && table.tableColumns.map(\.title) == ["name", "sold"])
-        let sold = grid.tableView(table, viewFor: table.tableColumns[1], row: 0) as? NSTextField
+        let sold = field(1)
         #expect(sold?.stringValue == "10" && sold?.alignment == .right, "a column of numbers lines up at the right")
         grid.set("11", row: 1, column: 1)
         grid.onEdit()
         #expect(editor.text == "name,sold\nB,11\nA,9\n")
         table.sortDescriptors = [NSSortDescriptor(key: "1", ascending: true)]
-        #expect((grid.tableView(table, viewFor: table.tableColumns[0], row: 0) as? NSTextField)?.stringValue == "A")
+        #expect(field(0)?.stringValue == "A")
         #expect(editor.text == "name,sold\nB,11\nA,9\n", "sorting shows; the file stays")
         editor.apply(text: "name,sold\nC,1\n", selection: NSRange(location: 0, length: 0))
         csv.changed(editor.text)
@@ -114,6 +117,27 @@ extension OneAtATime {
         csv.modes.selectedSegment = 1
         csv.modeChosen()
         #expect(csv.view.subviews.first === editor.view, "Text shows the file's text")
+    }
+
+    /// A value sits in the middle of its row, and what is typed in it is found by its row.
+    @Test func aCSVsValuesSitInTheMiddleOfTheirRows() throws {
+        _ = NSApplication.shared
+        let grid = RowsGrid(autosave: nil)
+        grid.show([["name", "sold"], ["B", "10"], ["A", "9"]])
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.contentView = grid.area
+        grid.area.layoutSubtreeIfNeeded()
+        let table = grid.table
+        for row in 0..<2 {
+            let cell = try #require(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView)
+            cell.layoutSubtreeIfNeeded()
+            let field = try #require(cell.textField), at = table.convert(field.bounds, from: field)
+            #expect(abs(at.midY - table.rect(ofRow: row).midY) <= 1, "\(at) in \(table.rect(ofRow: row))")
+            #expect(at.height < table.rowHeight, "a field as tall as the row draws its text at the row's top")
+            #expect(table.row(for: field) == row)
+        }
     }
 }
 

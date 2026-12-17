@@ -249,7 +249,7 @@ extension BrowserTab {
 
     /// The bar's buttons in orange while it asks, as a question's are on the agent's row.
     private func tint(_ button: PointerButton, asks: Bool) {
-        button.restFill = asks ? .fillTint(.systemOrange) : .fillRest
+        button.restFill = asks ? .fillTint(.needsYou) : .fillRest
         button.contentTintColor = asks ? .textOrange : .labelColor   // the hand in the words' ink
         button.attributedTitle = NSAttributedString(
             string: button.title,

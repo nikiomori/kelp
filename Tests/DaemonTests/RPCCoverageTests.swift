@@ -319,6 +319,8 @@ private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.ca
     _ = try await r.c.call(
         "session.hook", .obj(["id": .string(s.id), "event": "working", "cwd": .string(fix + "/Sources")]))
     _ = try await r.c.call("session.hook", .obj(["id": .string(s.id), "event": "done", "cwd": .string(s.cwd)]))
+    let ls = try #require(r.d.sessions.existing(s.id))
+    await withCheckedContinuation { c in ls.inOrder { c.resume() } }   // Git finds the branch in the saved record
     let chat = try #require(try await sessions(r.c).first { $0.id == s.id })
     #expect(chat.workDir == nil)
     #expect(chat.branchFolder == URL(fileURLWithPath: fix).resolvingSymlinksInPath().path)

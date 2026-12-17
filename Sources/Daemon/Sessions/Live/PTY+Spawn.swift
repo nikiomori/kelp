@@ -103,7 +103,8 @@ extension PTY {
         merged["COLORTERM"] = "truecolor"
         // Ghostty shows OSC 8 links, but programs only print them for terminals they know (TERM_PROGRAM, scrubbed
         // above): without this, Claude Code's artifact chip is plain text. A user's FORCE_HYPERLINK=0 stays.
-        if merged["FORCE_HYPERLINK"] == nil { merged["FORCE_HYPERLINK"] = "1" }
+        // Pi has a variable of its own for the same.
+        for key in ["FORCE_HYPERLINK", "PI_HYPERLINKS"] where merged[key] == nil { merged[key] = "1" }
         // A daemon started by launchd has no locale, and without one pbcopy reads UTF-8 as Mac Roman: Grok's copies of
         // Russian text came out as "–ü—è—Ç…". A locale the user set stays.
         if !merged.keys.contains(where: { ["LANG", "LC_ALL", "LC_CTYPE"].contains($0) }) {

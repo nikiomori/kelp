@@ -4,61 +4,138 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-// The Usage tab's two tables under the charts: where the span's tokens went by model and by project.
+// The Usage tab's one table under the chart: the split's rows, in the chart's colours.
 extension UsageReportView {
-    /// A table of eight rows (`UsageGroupTable`), each with a bar for its share of the biggest, and the rest on
-    /// request. A model's dot has its agent's colour. Choosing a project narrows the page to that project, and clicking
-    /// it again goes back to all.
-    func groups(_ title: String, _ rows: [UsageAgents.Group], all: Binding<Bool>, model: Bool) -> some View {
-        let order = model ? $modelOrder : $projectOrder
-        let top = rows.first.map { $0.cost > 0 ? $0.cost : Double($0.tokens) } ?? 1
-        let sorted = Self.sorted(rows, by: order.wrappedValue)
-        let shown = all.wrappedValue ? sorted : Array(sorted.prefix(8))
-        let cells = Dictionary(shown.map { ($0.name, groupCells($0, top: top, model: model)) }) { a, _ in a }
-        let figures = shown.map { "\($0.name):\($0.cost):\($0.tokens)" }.joined(separator: ",")
-        return VStack(alignment: .leading, spacing: Metrics.gap) {
-            Text(title).font(.ui(TextSize.body, weight: .semibold))
-            UsageGroupTable(
-                ids: shown.map(\.name), cells: cells, stamp: "\(range) \(sel ?? "") \(top) \(figures)",
-                nameTitle: model ? String(localized: "Model") : String(localized: "Project"),
-                autosave: model ? "UsageModels" : "UsageProjects", selected: model ? nil : $project, order: order)
-            if rows.count > 8 {
-                Button(
-                    all.wrappedValue
-                        ? String(localized: "Show Fewer") : String(localized: "Show All \(rows.count)")
-                ) { all.wrappedValue.toggle() }
-                .controlSize(.small).font(.ui(TextSize.row))   // a worded button in a page is the system's small one
-            }
+    /// The split's rows as the system's table (`UsageGroupTable`), eight and the rest on request. A row under the
+    /// pointer lights its part of the bars. A click on an agent, a model or a project narrows the page to it, and a
+    /// click on it again goes back to all; a click on a chat Kelp has opens it.
+    func table(_ usage: UsageAgents.Result) -> some View {
+        let total = spanTotal(usage)
+        let weeks = split == .chat ? chatShares(usage) : [:]
+        let order = Binding {
+            orders[split] ?? .init(by: .cost, ascending: false)
+        } set: {
+            orders[split] = $0
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        let shown = shown(usage)
+        let cells = Dictionary(shown.map { ($0.id, cells($0, usage, total: total, week: weeks[$0.id] ?? nil)) }) {
+            a, _ in
+            a
+        }
+        let figures = shown.map { "\($0.id):\($0.cost):\($0.tokens):\(weeks[$0.id].map { "\($0 ?? -1)" } ?? "")" }
+        return UsageGroupTable(
+            ids: shown.map(\.id), cells: cells,
+            stamp: "\(split) \(range) \(byCost) \(colouredIds) \(figures.joined(separator: ","))",
+            nameTitle: Self.nameTitle(split), autosave: Self.autosave(split), selected: chosen(usage), order: order,
+            columns: Self.columns(split), hovered: $lit)
     }
 
-    /// A model's or a project's cells in the columns' order: its name, its bar, its tokens and its cost.
-    private func groupCells(_ group: UsageAgents.Group, top: Double, model: Bool) -> [AnyView] {
-        let name = HStack(spacing: Metrics.gapWide) {
-            if model {
-                let owner = sel ?? series.first(where: { $0.models.contains { $0.name == group.name } })?.id
-                Circle().fill(owner.map(color) ?? .clear).frame(width: Metrics.legendDot, height: Metrics.legendDot)
-            }
-            Text(model ? Self.model(group.name) : group.name).lineLimit(1).truncationMode(.middle)
-        }
-        let bar = MeterBar(
-            share: (group.cost > 0 ? group.cost : Double(group.tokens)) / max(top, 1),
-            tint: Color(nsColor: .tertiaryLabelColor), height: 3)
-        return [
-            cell(name), cell(bar),
-            cell(Text(count(group.tokens)).foregroundStyle(.secondary).monospacedDigit(), trailing: true),
-            cell(Text(money(group.cost, group.tokens)).monospacedDigit(), trailing: true)
-        ]
+    /// The rows the table lists, in its order: eight, or all of them after Show All.
+    func shown(_ usage: UsageAgents.Result) -> [UsageSplit.Row] {
+        let order = orders[split] ?? .init(by: .cost, ascending: false)
+        let weeks = split == .chat ? chatShares(usage) : [:]
+        let sorted = Self.sorted(rows(usage), by: order, names: name, shares: weeks)
+        return showsAll ? sorted : Array(sorted.prefix(Self.listed))
     }
 
-    /// The models or projects by the column the table's header names; equal ones keep the order they came in.
-    nonisolated static func sorted(_ rows: [UsageAgents.Group], by order: AgentOrder) -> [UsageAgents.Group] {
-        func before(_ first: UsageAgents.Group, _ second: UsageAgents.Group) -> Bool {
+    static func columns(_ split: UsageSplit) -> [UsageGroupTable.Column] {
+        switch split {
+        case .agent, .project: [.name, .share, .tokens, .cost]
+        case .model: [.name, .owner, .share, .tokens, .cost]
+        case .chat: [.name, .project, .share, .week, .tokens]
+        }
+    }
+    private static func nameTitle(_ split: UsageSplit) -> String {
+        switch split {
+        case .agent: String(localized: "Agent")
+        case .model: String(localized: "Model")
+        case .project: String(localized: "Project")
+        case .chat: String(localized: "Chat")
+        }
+    }
+    private static func autosave(_ split: UsageSplit) -> String {
+        switch split {
+        case .agent: "Usage.agent"
+        case .model: "Usage.model"
+        case .project: "Usage.project"
+        case .chat: "Usage.chat"
+        }
+    }
+
+    /// What a click on a row does: narrows the page to the agent, model or project, or opens the chat.
+    private func chosen(_ usage: UsageAgents.Result) -> Binding<String?> {
+        switch split {
+        case .agent: $selected
+        case .model: $model
+        case .project: $project
+        case .chat:
+            Binding {
+                nil
+            } set: { id in
+                if let session = usage.chats?.first(where: { $0.id == id })?.session {
+                    app.workbench.focus(session: session)
+                }
+            }
+        }
+    }
+
+    /// A row's cells in its split's columns.
+    private func cells(_ row: UsageSplit.Row, _ usage: UsageAgents.Result, total: Double, week: Double?) -> [AnyView] {
+        let value = byCost ? row.cost : Double(row.tokens)
+        let name = HStack(spacing: Metrics.gap) {
+            Circle().fill(color(row.id)).frame(width: Metrics.legendDot, height: Metrics.legendDot)
+            Text(self.name(row.id)).lineLimit(1).truncationMode(split == .project ? .middle : .tail)
+        }
+        let share: AnyView =
+            byCost && row.cost == 0
+            ? AnyView(Text("no list price").font(.ui(TextSize.caption)).foregroundStyle(.secondary))
+            : AnyView(
+                HStack(spacing: Metrics.gapWide) {
+                    MeterBar(share: total > 0 ? value / total : 0, tint: color(row.id))
+                    Text(UsageSplit.share(value, of: total)).font(.ui(TextSize.caption)).monospacedDigit()
+                })
+        let tokens = Text(count(row.tokens)).foregroundStyle(.secondary).monospacedDigit()
+        switch split {
+        case .agent, .project:
+            return [cell(name), cell(share), cell(tokens, trailing: true), cell(costText(row), trailing: true)]
+        case .model:
+            let owner = usage.agents.first { $0.models.contains { $0.name == row.id } }.map { app.catalog.name($0.id) }
+            return [
+                cell(name), cell(Text(owner ?? "").foregroundStyle(.secondary).lineLimit(1)), cell(share),
+                cell(tokens, trailing: true), cell(costText(row), trailing: true)
+            ]
+        case .chat:
+            let chat = usage.chats?.first { $0.id == row.id }
+            let weekText = chat.flatMap { Self.weekText($0, share: week) } ?? money(row.cost, row.tokens)
+            return [
+                cell(name), cell(Text(chat?.project ?? "").foregroundStyle(.secondary).lineLimit(1)), cell(share),
+                cell(Text(weekText).monospacedDigit(), trailing: true), cell(tokens, trailing: true)
+            ]
+        }
+    }
+
+    /// A row's cost on one line: which agents price their own tokens the footnote's help says.
+    private func costText(_ row: UsageSplit.Row) -> some View { Text(money(row.cost, row.tokens)).monospacedDigit() }
+
+    /// A cell's view at its column's edge, in a row's text: a name, a count or a cost has no size of its own, and the
+    /// captions keep theirs.
+    func cell(_ view: some View, trailing: Bool = false) -> AnyView {
+        AnyView(
+            view.font(.ui(TextSize.row)).frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading))
+    }
+
+    /// The rows by the column the table's header names; equal ones keep the order they came in (the most expensive
+    /// first). The week sorts by a chat's share of its week, a chat without one after those with one, then by cost.
+    nonisolated static func sorted(
+        _ rows: [UsageSplit.Row], by order: AgentOrder, names: (String) -> String, shares: [String: Double?]
+    ) -> [UsageSplit.Row] {
+        func before(_ first: UsageSplit.Row, _ second: UsageSplit.Row) -> Bool {
             switch order.by {
-            case .agent: first.name.localizedStandardCompare(second.name) == .orderedAscending
+            case .agent: names(first.id).localizedStandardCompare(names(second.id)) == .orderedAscending
             case .tokens: first.tokens < second.tokens
-            case .cost, .week: first.cost < second.cost
+            case .cost: first.cost < second.cost
+            case .week:
+                ((shares[first.id] ?? nil) ?? -1, first.cost) < ((shares[second.id] ?? nil) ?? -1, second.cost)
             }
         }
         return rows.sorted { order.ascending ? before($0, $1) : before($1, $0) }

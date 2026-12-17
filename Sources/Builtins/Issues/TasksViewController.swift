@@ -4,7 +4,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// GitHub PRs, issues and Projects, and Linear and Jira tasks, for the selected project. A PR or an issue opens in a
+/// GitHub PRs and issues, and Linear and Jira tasks, for the selected project. A PR or an issue opens in a
 /// tab of its own (`ForgeItemTab`), where its actions are. A tracker's task shows below the list, with its state.
 @MainActor
 final class TasksViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
@@ -17,19 +17,27 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    let source = PointerPopUpButton()
+    /// The bar's switch between the lists (`sources`): pull requests, issues, and a connected tracker's tasks.
+    let source = CapsuleSegments(labels: [], name: String(localized: "List"))
+    private(set) var sources: [Source] = [.pulls, .issues]
     let split = NSSplitView()
     private var dividerPlaced = false
     let filter = PointerPopUpButton()
     /// With no rows, the list gives way to this, in the middle, with the button that helps (show all, sign in).
     let emptyView = EmptyStateView()
     let loadingView = LoadingView(rows: true)
-    /// ⋯ last in the bar, with Refresh in it as in every panel's.
+    /// ⋯ last in the bar, with Refresh in it as in every panel's, the list's page on the site, and where to connect a
+    /// tracker.
     lazy var more = IconButton.refreshMore { [weak self] in self?.reload() }
+    /// Whether Linear or Jira isn't connected yet, so ⋯ says where to connect them.
+    var trackerMissing = true
     let table = NSTableView()
     let detail = NSStackView()
-    var shown: Source { Source(rawValue: source.selectedTag()) ?? .pulls }
+    var shown: Source { sources.indices.contains(source.selectedSegment) ? sources[source.selectedSegment] : .pulls }
     var rows: [Row] = []
+    /// The pull requests closed lately, under their folding heading after the open ones; open once it was clicked.
+    var closed: [GitHub.PullRequest] = []
+    var closedOpen = false
     var lines: [Line] = []
     /// The project, list and filter the rows were read for: another list's rows don't stay under this one's error.
     var listed: String?
@@ -40,15 +48,16 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
     /// Who gh is signed in as, used with the branch on screen to tell which PRs are yours, wait for you, or are this
     /// branch's.
-    private var viewer: String?
+    var viewer: String?
     /// The tab the last click opened. The next click puts its own tab there, unless a double-click kept it.
     var lastOpened: String?
-    /// PRs that changed since their tab was last opened, which get a dot on the row.
+    /// PRs that changed since their tab was last opened, whose titles are bold.
     var unseen: Set<Int> = []
+    /// Whether the panel is on screen (`look`).
+    var onScreen = false
     /// Where the project's pull requests and issues are, for the rows' "⌘-click: open on GitHub".
     var site = "GitHub"
     private(set) var repoId: String?
-    private var projectOwner: String?
     /// Bumped by every reload and every filter menu built, so a reply for an older one (another project, list or
     /// filter) lands nowhere.
     private var reloads = 0, menus = 0
@@ -56,15 +65,11 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     private(set) lazy var tasksWatch = Watched(.tasks, in: app)
 
     override func loadView() {
-        for item in Source.menuOrder {
-            source.addItem(withTitle: item.title)
-            source.lastItem?.tag = item.rawValue
-            if item == .tasks { addSourceSeparator() }   // the project's own, then the forges'
-        }
-        source.selectItem(withTag: Source.pulls.rawValue)
+        source.controlSize = .small
+        setSources([.pulls, .issues])
         source.target = self
         source.action = #selector(sourceChanged)
-        for menu in [source, filter] { menu.isStandard = true }
+        filter.isStandard = true
         filter.target = self
         filter.action = #selector(filterChanged)
         let bar = makeBar()
@@ -97,19 +102,27 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         let root = stacked(bar, split)
         emptyView.place(in: root, under: bar)
         loadingView.place(in: root, under: bar)
-        showAll.isHidden = true
         setupButton.isHidden = true   // until a list is empty because gh or glab isn't set up
         view = root
         sourceChanged()
         nameSources()   // the workspace came before the view, so show(worktree:) left the naming to here
         hideUnconnectedTrackers()
         showDetailPane(false)   // until a tracker's task is picked
-        // As the daemon reads the project's open PRs again, the list follows, without a spinner.
+        // As the daemon reads the project's open PRs and issues again, the list follows, without a spinner.
         track(owner: self, now: false) { [weak self] in
             self.flatMap { $0.watch.prs($0.repoId) }
         } changed: { [weak self] in
-            if let prs = $0 { self?.pushed(prs) }
+            guard let self, let prs = $0, shown == .pulls else { return }
+            unseen = PRWatch.unseen(prs)
+            pushed(prs.map(Row.pr))
         }
+        track(owner: self, now: false) { [weak self] in
+            self.flatMap { $0.app.latest(IssuesEvent.self, $0.repoId ?? "")?.issues }
+        } changed: { [weak self] in
+            guard let self, let issues = $0, shown == .issues else { return }
+            pushed(issues.map(Row.issue))
+        }
+        followNews()
         followTasks()
         followChats()
         // A task started from an item makes its project a workspace, so the list reads again, quietly, to mark it.
@@ -160,10 +173,6 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         split.setPosition(split.bounds.height * 0.55, ofDividerAt: 0)
     }
 
-    lazy var showAll = ClosureButton(title: String(localized: "Show All Open")) { [weak self] in
-        self?.filter.selectItem(at: 0)
-        self?.reload()
-    }
     /// The setup that runs in a terminal tab when gh or glab isn't installed or signed in.
     var setup: Forge.Setup?
     lazy var checkAgain = ClosureButton(title: String(localized: "Try Again")) { [weak self] in self?.reload() }
@@ -180,6 +189,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         // For another project, drop the rows now, or Merge on one of them before the reload would act on a PR number
         // in this repo.
         rows = []
+        closed = []
         lines = []
         failureBar.show(nil)
         table.reloadData()
@@ -194,33 +204,38 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         Task {
             let forge = await app.quiet(GitHubForge(repoId: repoId))   // the list's own load says what failed
             site = forge == "gitlab" ? "GitLab" : "GitHub"
-            source.menu?.item(withTag: Source.pulls.rawValue)?.title =
-                forge == "gitlab" ? String(localized: "Merge Requests") : Source.pulls.title
+            setSources(sources)
         }
     }
 
-    /// Lists Linear and Jira only once they're connected; the menu's last item says where to connect them.
+    /// Lists Linear and Jira only once they're connected, after Issues; until then ⋯ says where to connect them.
     private func hideUnconnectedTrackers() {
         Task {
             let linear = await app.quiet(LinearStatus())?.connected ?? false   // unknown counts as not connected
             let jira = await app.quiet(JiraStatus())?.connected ?? false
-            for (tracker, on) in [(Source.linear, linear), (Source.jira, jira)] where !on {
-                if let item = source.menu?.item(withTag: tracker.rawValue) { source.menu?.removeItem(item) }
-            }
-            guard !linear || !jira else { return }
-            addSourceSeparator()
-            source.addItem(withTitle: String(localized: "Connect Linear or Jira…"))
-            source.lastItem?.tag = -1
+            trackerMissing = !linear || !jira
+            let trackers = [(Source.linear, linear), (Source.jira, jira)].filter(\.1).map(\.0)
+            if !trackers.isEmpty { setSources([.pulls, .issues] + trackers) }
         }
     }
 
-    @objc private func sourceChanged() {
-        guard source.selectedTag() >= 0 else {   // "Connect…" opens Settings, and the list stays what it was
-            source.selectItem(withTag: Source.pulls.rawValue)
-            app.extensions.run("workbench.openSettings", ["section": .string("integrations")])
-            return
+    /// Puts `list` in the switch, keeping the list on show picked.
+    func setSources(_ list: [Source]) {
+        let was = shown
+        sources = list
+        source.segmentCount = list.count
+        for (index, item) in list.enumerated() {
+            // GitLab calls them merge requests.
+            let title = item == .pulls && site == "GitLab" ? String(localized: "Merge Requests") : item.title
+            source.setLabel(title, forSegment: index)
         }
+        source.selectedSegment = list.firstIndex(of: was) ?? 0
+        countNews()
+    }
+
+    @objc private func sourceChanged() {
         filter.removeAllItems()
+        filter.isHidden = shown.filters.isEmpty
         menus += 1
         let menu = menus
         filter.addItems(withTitles: shown.filters)
@@ -252,22 +267,22 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
     }
 
-    /// Shows the open PRs, read again while they're the list, in place, keeping the row picked.
-    private func pushed(_ prs: [GitHub.PullRequest]) {
-        guard shown == .pulls, filter.indexOfSelectedItem == 0, !filter.isHidden else { return }
+    /// Shows the open PRs or issues, read again while they're the list, in place, keeping the row picked.
+    private func pushed(_ read: [Row]) {
+        guard !source.isHidden else { return }
         let picked = row(at: table.selectedRow).flatMap(Self.number)
-        unseen = PRWatch.unseen(prs)
         let places = table.rowPlaces(lineKey), old = Self.keys(rows)
-        rows = prs.map(Row.pr)
+        rows = read
         lines = lined(rows)
-        listed = listKey(.pulls, 0)
+        listed = listKey(shown, filter.indexOfSelectedItem)
         failureBar.show(nil)
         let now = Self.keys(rows)
         table.reloadSettling(from: places, came: now.subtracting(old), gone: old.subtracting(now), lineKey) {
             table.reloadData()
             reselect(picked)
         }
-        showEmpty(rows.isEmpty ? Source.pulls.none : nil)
+        showEmpty(lines.isEmpty ? shown.none : nil)
+        look()
     }
 
     func listKey(_ source: Source, _ filter: Int) -> String { "\(repoId ?? "")/\(source.rawValue)/\(filter)" }
@@ -288,6 +303,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     func load(quietly: Bool = false) {
         reloads += 1
         let gen = reloads
+        look()   // another list's rows are on their way: the one left is off screen
         guard let repoId else {
             rows = []
             lines = []
@@ -316,17 +332,18 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
                 switch src {
                 case .pulls:
                     viewer = await Viewer.get(app)
-                    // Open PRs come from the project's watch (asked again on a click), the latest closed ones from gh.
-                    let prs =
-                        filterIndex == 1
-                        ? try await app.get(GitHubPRs(repoId: repoId, filter: .closed))
-                        : try await PRsEvent.open(repoId, in: app, again: !quietly)
+                    // Open PRs come from the project's watch (asked again on a click), the latest closed ones from gh,
+                    // as their folded part: without them the open ones still show.
+                    async let ended = app.quiet(GitHubPRs(repoId: repoId, filter: .closed))
+                    let prs = try await PRsEvent.open(repoId, in: app, again: !quietly)
+                    let closed = await ended ?? []
+                    guard gen == reloads else { return }
+                    self.closed = closed
                     unseen = PRWatch.unseen(prs)
                     rows = prs.map(Row.pr)
-                case .tasks: rows = taskRows(filter: filterIndex)
                 case .issues:
-                    rows = try await app.get(GitHubIssues(repoId: repoId, filter: filterIndex == 1 ? "mine" : "open"))
-                        .map(Row.issue)
+                    viewer = await Viewer.get(app)
+                    rows = try await IssuesEvent.open(repoId, in: app, again: !quietly).map(Row.issue)
                 case .linear:
                     let team = filter.selectedItem?.representedObject as? String
                     var issues = try await app.get(LinearIssues(teamId: team))
@@ -334,23 +351,6 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
                     rows = issues.map(Row.linear)
                 case .jira:
                     rows = try await app.get(JiraIssues(jql: filterIndex == 1 ? jiraJQL : nil)).map(Row.jira)
-                case .projects:
-                    if filter.itemTitles == Source.projects.filters {
-                        let ps = try await app.get(GitHubProjects(repoId: repoId))
-                        guard gen == reloads else { return }
-                        filter.removeAllItems()
-                        for project in ps {
-                            filter.addItem(withTitle: project.title)
-                            filter.lastItem?.tag = project.number
-                        }
-                        projectOwner = ps.first.flatMap { URL(string: $0.url)?.pathComponents.dropFirst(2).first }
-                    }
-                    if let owner = projectOwner, let number = filter.selectedItem?.tag {
-                        rows = try await app.get(GitHubProjectItems(owner: owner, number: number))
-                            .sorted { ($0.status ?? "~") < ($1.status ?? "~") }.map(Row.item)
-                    } else {
-                        rows = []
-                    }
                 }
                 await loadingView.settled()
                 // When the project, list or filter switched meanwhile, these rows belong to the old one.
@@ -369,16 +369,6 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
     }
 
-    /// PRs in their parts (`ForgeRows.sections`), and the other rows as they came.
-    func lined(_ rows: [Row]) -> [Line] {
-        let prs = rows.compactMap { if case .pr(let pr) = $0 { pr } else { nil } }
-        guard !prs.isEmpty, prs.count == rows.count else { return rows.map(Line.row) }
-        let branch = app.worktree(app.workbench.workspaceId)?.branch
-        return ForgeRows.sections(prs, viewer: viewer, branch: branch).flatMap { title, part in
-            (title.map { [Line.heading($0)] } ?? []) + part.map { Line.row(.pr($0)) }
-        }
-    }
-
     /// Opens the item in place of the tab the last click opened, unless that tab was kept (a double-click) or closed
     /// since.
     func open(_ kind: ForgeItemTab.Kind, _ number: Int) {
@@ -390,7 +380,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         lastOpened = uri
     }
 
-    /// A double-click keeps the tab, so the next click opens one of its own (a task's shows its line, `openTask`).
-    @objc private func keepOpened() { if !openTask(at: table.clickedRow) { lastOpened = nil } }
+    /// A double-click keeps the tab, so the next click opens one of its own.
+    @objc private func keepOpened() { lastOpened = nil }
 
 }

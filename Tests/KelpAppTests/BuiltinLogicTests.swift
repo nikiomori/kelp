@@ -77,6 +77,55 @@ func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: 
     #expect(one.count == 1 && one[0].0 == nil)
 }
 
+private func issue(_ number: Int, to assignees: [String] = []) -> GitHub.Issue {
+    GitHub.Issue(number: number, title: "T", body: "", url: "", labels: [], assignees: assignees, state: "OPEN")
+}
+
+/// Open issues come in two parts, yours first; a single part, or no one signed in, needs no heading.
+@MainActor @Test(arguments: [
+    ([issue(1), issue(2, to: ["me"]), issue(3, to: ["bo", "me"])], "me", ["Assigned to You", "Others"], [[2, 3], [1]]),
+    ([issue(1), issue(2, to: ["bo"])], "me", [nil], [[1, 2]]),
+    ([issue(1, to: ["me"])], "me", [nil], [[1]]),
+    ([issue(1, to: ["me"]), issue(2)], nil, [nil], [[1, 2]]),
+    ([], "me", [], [])
+] as [([GitHub.Issue], String?, [String?], [[Int]])])
+func issuesAssignedToYouComeFirst(issues: [GitHub.Issue], viewer: String?, titles: [String?], numbers: [[Int]]) {
+    let parts = ForgeRows.issueSections(issues, viewer: viewer)
+    #expect(parts.map(\.0) == titles)
+    #expect(parts.map { $0.1.map(\.number) } == numbers)
+}
+
+/// The pull requests closed lately wait folded under their heading after the open ones, and a click opens them.
+@MainActor @Test func recentlyClosedPullRequestsFoldAfterTheOpenOnes() {
+    func pr(_ number: Int, _ state: String) -> GitHub.PullRequest {
+        GitHub.PullRequest(
+            number: number, title: "T", url: "", author: "bo", headRefName: "b\(number)", isDraft: false, state: state,
+            checks: .init())
+    }
+    let app = AppModel(builtins: [])
+    let panel = TasksViewController(app: app, watch: PRWatch(app: app))
+    _ = panel.view
+    func shown() -> [String] {
+        panel.lines.map { line in
+            switch line {
+            case .heading(let text): text
+            case .row(let row): TasksViewController.number(row).map { "#\($0)" } ?? "?"
+            case .closed(let count, let open): "closed \(count) \(open ? "open" : "folded")"
+            }
+        }
+    }
+    panel.closed = [pr(7, "MERGED"), pr(6, "CLOSED")]
+    panel.show([.pr(pr(9, "OPEN"))], of: .pulls, filter: -1, picked: nil)
+    #expect(shown() == ["#9", "closed 2 folded"])
+    panel.foldClosed()
+    #expect(shown() == ["#9", "closed 2 open", "#7", "#6"])
+    panel.foldClosed()
+    #expect(shown() == ["#9", "closed 2 folded"])
+    // No open ones: the folded heading is the list, not the empty state.
+    panel.show([], of: .pulls, filter: -1, picked: nil)
+    #expect(shown() == ["closed 2 folded"] && !panel.split.isHidden)
+}
+
 /// A pull request's row has a glyph of its own when open, merged and closed, so none is told by its colour alone. A
 /// draft keeps the open one's: its line says "draft".
 @MainActor @Test func aPullRequestsRowShowsItsStateByShape() {
@@ -406,16 +455,16 @@ func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: 
     #expect(try await waitFor { m.arrangement.parked["s1"] == nil })
 }
 
-/// The Issues panel shows the list last asked for: the slower reply of a filter left behind (All open, then Mine) used
-/// to land over it, since only the project and the source were checked.
-@MainActor @Test func theIssuesPanelShowsTheFilterLastPicked() async throws {
+/// The Issues panel shows the list last asked for: the slower reply of a list left behind (open pull requests, then
+/// issues) used to land over it.
+@MainActor @Test func theIssuesPanelShowsTheListLastPicked() async throws {
     let path = tmp().path + "/kelp-issues-\(getpid()).sock"
     let server = try Unix.listen(path)
     defer {
         close(server)
         unlink(path)
     }
-    // A daemon whose "open" list answers late, the rest at once (an error for what isn't a list).
+    // A daemon whose open pull requests answer late, the closed ones and the issues at once (an error for the rest).
     let lateSent = OSAllocatedUnfairLock(initialState: false)
     Thread.detachNewThread {   // until the app's client hangs up (the test's end)
         let fd = accept(server, nil, nil), writing = DispatchGroup()
@@ -428,12 +477,14 @@ func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: 
             for line in lines.append(Data(buf[0..<n])) {
                 guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let id = m["id"] as? Int
                 else { continue }
-                let late = (m["params"] as? [String: Any])?["filter"] as? String == "open"
+                let method = m["method"] as? String
+                let late = method == "github.prs" && (m["params"] as? [String: Any])?["filter"] as? String == "open"
                 let pr =
-                    #"{"number":\#(late ? 1 : 2),"title":"t","url":"","author":"a","headRefName":"b","isDraft":false,"state":"OPEN","checks":{"passed":0,"failed":0,"pending":0}}"#
+                    #"{"number":\#(late ? 1 : 3),"title":"t","url":"","author":"a","headRefName":"b","isDraft":false,"state":"OPEN","checks":{"passed":0,"failed":0,"pending":0}}"#
+                let issue = #"{"number":2,"title":"t","body":"","url":"","labels":[],"assignees":[],"state":"OPEN"}"#
                 let reply =
-                    m["method"] as? String == "github.prs"
-                    ? #"{"jsonrpc":"2.0","id":\#(id),"result":[\#(pr)]}"#
+                    method == "github.prs" || method == "github.issues"
+                    ? #"{"jsonrpc":"2.0","id":\#(id),"result":[\#(method == "github.prs" ? pr : issue)]}"#
                     : #"{"jsonrpc":"2.0","id":\#(id),"error":{"code":-32601,"message":"no"}}"#
                 writing.enter()
                 DispatchQueue.global().asyncAfter(deadline: .now() + (late ? 0.3 : 0)) {
@@ -450,15 +501,15 @@ func dsStoreShowsOnlyWhenGitTracksIt(paths: [String], ignored: [String], shown: 
     m.repos = [Repo(id: "r1", name: "one", path: "/one")]
     let panel = TasksViewController(app: m, watch: PRWatch(app: m))
     panel.show(worktree: nil)
-    _ = panel.view   // asks for All open
-    panel.filter.selectItem(at: 1)
-    panel.reload()   // then Mine
+    _ = panel.view   // asks for the open pull requests
+    panel.source.selectedSegment = 1
+    panel.reload()   // then the issues
     // Both replies in (the late one too, which the old guard let land last), however slow the machine is.
     #expect(try await waitFor(20) { lateSent.withLock { $0 } && !panel.rows.isEmpty })
     // Replies come back in order: once one asked after the late one is in, the panel has had the late one too.
     _ = try? await m.client?.call(DaemonInfo())
-    guard case .pr(let shown)? = panel.rows.first else {
-        Issue.record("no rows")
+    guard case .issue(let shown)? = panel.rows.first else {
+        Issue.record("no issue rows")
         return
     }
     #expect(panel.rows.count == 1 && shown.number == 2)

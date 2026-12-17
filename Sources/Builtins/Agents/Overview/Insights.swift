@@ -1,16 +1,19 @@
 import Core
 import DesignKit
 import Foundation
+import KelpKit
 
 /// A line of the overview's Needs Attention column: what holds the work up now, found by a rule over what the board
 /// already shows. No model reads anything. A click takes the user to the chat it names.
 struct Insight: Equatable, Identifiable {
-    enum Kind: Int { case asks, failed, sameFile, review, context, limit }
+    enum Kind: String { case asks, failed, checks, sameFile, review, context, limit }
     var kind: Kind
     var title: String
     var detail: String
     var session: String?
-    var id: Int { kind.rawValue }
+    /// Since when a chat asks or stands failed; nil for the other lines.
+    var since: Date?
+    var id: String { kind.rawValue + (session ?? "") }
 
     /// What a rule reads of one chat on the board.
     struct Chat {
@@ -34,24 +37,28 @@ struct Insight: Equatable, Identifiable {
     static let fullContext = 0.7, nearLimit = 0.8
     static let reviewWait: TimeInterval = 3600
 
-    /// The lines, most pressing first: who asks, what broke, two chats on one file, a review left waiting, a full
+    /// A line for each chat that needs the user, the ones that ask first: its name, and what it asks or why it failed.
+    /// `queue` is what the sidebar counts (`Session.needingYou`), oldest first, so both say the same number.
+    static func needing(_ queue: [Session]) -> [Insight] {
+        func lines(_ status: AgentStatus, _ kind: Kind) -> [Insight] {
+            queue.filter { $0.shownStatus == status }.map {
+                .init(
+                    kind: kind, title: $0.displayTitle, detail: $0.summary.isEmpty ? $0.statusWords : $0.summary,
+                    session: $0.id, since: $0.statusAt ?? $0.createdAt)
+            }
+        }
+        return lines(.waiting, .asks) + lines(.error, .failed)
+    }
+
+    /// The lines under those, most pressing first: failed checks, two chats on one file, a review left waiting, a full
     /// conversation, a plan near its limit.
     static func of(_ chats: [Chat], limit: Limit?, now: Date = Date()) -> [Insight] {
         var out: [Insight] = []
-        let asking = chats.filter { $0.status == .waiting }.sorted { $0.since < $1.since }
-        if let first = asking.first {
+        if let broken = chats.first(where: { $0.failedPR != nil }), let number = broken.failedPR {
             out.append(
                 .init(
-                    kind: .asks, title: String(localized: "\(asking.count) chats need you"),
-                    detail: String(
-                        localized: "“\(first.title)” has waited \(shortSpan(now.timeIntervalSince(first.since)))"),
-                    session: first.id))
-        }
-        if let broken = chats.first(where: { $0.failedPR != nil || $0.status == .error }) {
-            let title =
-                broken.failedPR.map { String(localized: "CI failed in #\($0)") }
-                ?? String(localized: "“\(broken.title)” failed")
-            out.append(.init(kind: .failed, title: title, detail: broken.title, session: broken.id))
+                    kind: .checks, title: String(localized: "CI failed in #\(number)"), detail: broken.title,
+                    session: broken.id))
         }
         if let shared = sharedFile(chats) {
             out.append(

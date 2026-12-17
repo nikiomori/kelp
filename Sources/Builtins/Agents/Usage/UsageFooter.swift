@@ -8,8 +8,8 @@ import SwiftUI
 /// The plan limits at the foot of the sidebar. A right-click on them sets what they show.
 final class UsageFooter: NSHostingView<UsageView> {
     var app: AppModel?
-    static func make(_ app: AppModel) -> UsageFooter {
-        let footer = UsageFooter(rootView: UsageView(app: app))
+    static func make(_ app: AppModel, rows: [UsageView.Row] = []) -> UsageFooter {
+        let footer = UsageFooter(rootView: UsageView(app: app, rows: rows))
         footer.app = app
         footer.sizingOptions = [.intrinsicContentSize]
         return footer

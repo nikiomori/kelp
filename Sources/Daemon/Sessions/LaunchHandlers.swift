@@ -272,7 +272,8 @@ extension AgentsVersions: AsyncHandled {
 
 extension Methods {
     static let launchMethods: [any Answered.Type] = [
-        SessionCreate.self, SessionRestart.self, SessionFork.self, SessionHandoff.self, HistoryResume.self,
+        SessionCreate.self, SessionTyped.self, SessionRestart.self, SessionFork.self, SessionHandoff.self,
+        HistoryResume.self,
         RecipeRender.self, AgentsVersions.self, AgentsModels.self, TaskFromIssue.self, SessionMoveAcross.self
     ]
 }

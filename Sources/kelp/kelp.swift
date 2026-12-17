@@ -7,10 +7,18 @@ import Foundation
 // (posix_spawn can't do TIOCSCTTY). Without it no SIGWINCH reaches them and resizes are ignored.
 func ctty() -> Never {
     _ = ioctl(0, TIOCSCTTY, 0)
-    let rest = Array(CommandLine.arguments.dropFirst(2))
-    let cargs = rest.map { strdup($0) } + [nil]
-    execvp(rest[0], cargs)
-    FileHandle.standardError.write(Data("kelp: \(rest[0]): \(String(cString: strerror(errno)))\n".utf8))
+    become(Array(CommandLine.arguments.dropFirst(2)))
+}
+
+/// Runs `argv` in this process's place. It inherits the signals this thread blocks, and a thread of Swift's pool blocks
+/// most: the agent would hear no ⌃Z and no resize.
+func become(_ argv: [String]) -> Never {
+    var none = sigset_t()
+    sigemptyset(&none)
+    pthread_sigmask(SIG_SETMASK, &none, nil)
+    let cargs = argv.map { strdup($0) } + [nil]
+    execvp(argv[0], cargs)
+    FileHandle.standardError.write(Data("kelp: \(argv[0]): \(String(cString: strerror(errno)))\n".utf8))
     exit(127)
 }
 
@@ -124,6 +132,8 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
 @main struct Main {
     static func main() async {
         if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "__ctty" { ctty() }
+        // Before SIGPIPE is ignored, which the agent would inherit.
+        if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "__agent" { await typedAgent() }
         signal(SIGPIPE, SIG_IGN)
         guard !args.isEmpty else {
             print(usage)

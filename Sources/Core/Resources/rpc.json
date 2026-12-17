@@ -3046,7 +3046,14 @@
             },
             "type" : "array"
           },
+          "staged" : {
+            "$ref" : "#/components/schemas/LineStats",
+            "description" : "`stats` by section, when some changes are staged and others aren't: the staged ones, and the rest with the new files. nil when there is one section, whose lines are all of `stats`."
+          },
           "stats" : {
+            "$ref" : "#/components/schemas/LineStats"
+          },
+          "unstaged" : {
             "$ref" : "#/components/schemas/LineStats"
           },
           "worktree" : {
@@ -4242,6 +4249,27 @@
           "lines",
           "missing",
           "unlisted"
+        ],
+        "type" : "object"
+      },
+      "IssuesEvent" : {
+        "description" : "A project's open issues, or why they couldn't be read.",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GitHub.Issue"
+            },
+            "type" : "array"
+          },
+          "repo" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "repo"
         ],
         "type" : "object"
       },
@@ -5891,6 +5919,9 @@
             "description" : "The tmux session on a remote project's host that the agent runs in (`RemoteHost.command(_:inTmux:)`), so the agent outlives a dropped connection and the daemon. It is kept so a wake or a restart attaches to it again. nil for local sessions, and once Kelp has ended that tmux session (Stop, or closing the tab).",
             "type" : "string"
           },
+          "typed" : {
+            "$ref" : "#/components/schemas/TypedAgent"
+          },
           "unread" : {
             "type" : "boolean"
           },
@@ -6419,6 +6450,29 @@
           "prompt",
           "session",
           "tree"
+        ],
+        "type" : "object"
+      },
+      "SessionTyped.Start" : {
+        "properties" : {
+          "args" : {
+            "description" : "The agent's arguments, what the user typed among them.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "env" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Variables to add. One the terminal has already keeps its value.",
+            "type" : "object"
+          }
+        },
+        "required" : [
+          "args",
+          "env"
         ],
         "type" : "object"
       },
@@ -7095,6 +7149,37 @@
         ],
         "type" : "object"
       },
+      "TypedAgent" : {
+        "description" : "What a terminal was before the agent the user typed into it, kept while that agent runs (`Session.typed`). The session is that agent's chat until it ends, and then the terminal again.",
+        "properties" : {
+          "argv" : {
+            "description" : "The shell's own `argv`, `cwd` and `env`, which the record holds the agent's of meanwhile.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "cwd" : {
+            "type" : "string"
+          },
+          "env" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "pid" : {
+            "description" : "The agent's process. The session is a terminal again once it ends.",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "argv",
+          "cwd",
+          "pid"
+        ],
+        "type" : "object"
+      },
       "UIBrowserEvent" : {
         "description" : "An agent's `ui.browser` request, relayed to the app. The app answers with `ui.browser.reply` and the same `request`.",
         "properties" : {
@@ -7363,6 +7448,59 @@
         ],
         "type" : "object"
       },
+      "UsageAgents.Part" : {
+        "description" : "What one model, project or chat (`name`; a chat by its `Chat.id`) used on one day (\"yyyy-MM-dd\").",
+        "properties" : {
+          "cost" : {
+            "type" : "number"
+          },
+          "day" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "tokens" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "cost",
+          "day",
+          "name",
+          "tokens"
+        ],
+        "type" : "object"
+      },
+      "UsageAgents.Parts" : {
+        "description" : "The span's days split by model, by project and by the listed chats, as `days` splits them by agent.",
+        "properties" : {
+          "chats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Part"
+            },
+            "type" : "array"
+          },
+          "models" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Part"
+            },
+            "type" : "array"
+          },
+          "projects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "chats",
+          "models",
+          "projects"
+        ],
+        "type" : "object"
+      },
       "UsageAgents.Result" : {
         "properties" : {
           "agents" : {
@@ -7403,6 +7541,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "parts" : {
+            "$ref" : "#/components/schemas/UsageAgents.Parts",
+            "description" : "The days by model, project and chat. Nil from a kelpd older than this field."
           },
           "previous" : {
             "description" : "The same number of days before `since`, by agent (`name` is the agent id). nil beyond the year the logs are read for.",
@@ -7629,6 +7771,65 @@
         },
         "required" : [
           "limits"
+        ],
+        "type" : "object"
+      },
+      "UsageProject.Day" : {
+        "properties" : {
+          "chats" : {
+            "type" : "integer"
+          },
+          "commits" : {
+            "type" : "integer"
+          },
+          "cost" : {
+            "type" : "number"
+          },
+          "day" : {
+            "description" : "\"yyyy-MM-dd\", in local time.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "chats",
+          "commits",
+          "cost",
+          "day"
+        ],
+        "type" : "object"
+      },
+      "UsageProject.Result" : {
+        "properties" : {
+          "agents" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageAgents.Group"
+            },
+            "type" : "array"
+          },
+          "chats" : {
+            "type" : "integer"
+          },
+          "commits" : {
+            "description" : "The last 30 days: the commits, the conversations (one that went on for days counts once), and what each agent used, most expensive first (`name` is the agent id).",
+            "type" : "integer"
+          },
+          "days" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageProject.Day"
+            },
+            "type" : "array"
+          },
+          "since" : {
+            "description" : "The Monday the 53 weeks begin on, and the days since on which something went on, oldest first.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "agents",
+          "chats",
+          "commits",
+          "days",
+          "since"
         ],
         "type" : "object"
       },
@@ -7919,6 +8120,7 @@
           "agentDatabases",
           "phone",
           "prs",
+          "issues",
           "tasks",
           "work"
         ],
@@ -16671,6 +16873,45 @@
       }
     },
     {
+      "description" : "The user typed an agent into a terminal. Kelp's shell integration runs `kelp __agent` in the agent's place, which asks this and then becomes the agent, in the same process. The session is that agent's chat until it ends. Returns how to start it with Kelp's hooks and skills, or nil for a command that opens no chat (`claude mcp list`, `claude -p`), which runs as typed.",
+      "name" : "session.typed",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "args",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "command",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The terminal's session, the command's name (`claude`), and what was typed after it.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionTyped.Start"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Brings back a session `session.hold` keeps, and returns its record; nil once its minute is over.",
       "name" : "session.unhold",
       "paramStructure" : "by-name",
@@ -17552,10 +17793,25 @@
       "paramStructure" : "by-name",
       "params" : [
         {
+          "name" : "agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "days",
           "required" : false,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "description" : "Limits the answer to what this model used (a name from `models`), or this agent (an id from `agents`).",
+          "name" : "model",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         },
         {
@@ -17626,6 +17882,27 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/UsageLimitHistory.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns what went on in a workspace's project, for its start page: each day of the last 53 weeks (Monday first, as a calendar's columns), and the last 30 days in sum. It is read from the agents' logs on this Mac and from the project's git history.",
+      "name" : "usage.project",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/UsageProject.Result"
         }
       },
       "x-internal" : true
@@ -18345,6 +18622,13 @@
       "name" : "event.host",
       "params" : {
         "$ref" : "#/components/schemas/HostEvent"
+      }
+    },
+    {
+      "description" : "A project's open issues, or why they couldn't be read.",
+      "name" : "event.issues",
+      "params" : {
+        "$ref" : "#/components/schemas/IssuesEvent"
       }
     },
     {

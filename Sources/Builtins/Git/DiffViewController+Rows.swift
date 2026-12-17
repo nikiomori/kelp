@@ -40,7 +40,6 @@ extension DiffViewController {
         guard let list = fileList, let split, list.isHidden != hide else { return }
         list.isHidden = hide
         split.adjustSubviews()
-        if !hide { positioned = false }   // set to its width again on the next layout
     }
 
     /// Whether the hunks shown come from the staged diff (so they offer Unstage) or the unstaged diff (so they offer
@@ -115,9 +114,9 @@ extension DiffViewController {
                 stack.spacing = 8
                 return stack
             case .gap(let file, let from, let count, let context):
-                return first ? gapRow(file: file, from: from, lines: count, context: context) : band("")
+                return first ? gapRow(file: file, from: from, lines: count, context: context) : noNumber()
             case .hunk(let file, let hunk, let header):
-                return first ? hunkRow(file: file, hunk: hunk, header: header) : band("")
+                return first ? hunkRow(file: file, hunk: hunk, header: header) : noNumber()
             case .line(let file, let line):
                 switch id {
                 case "on": return number(line.oldLine, kind: line.kind)

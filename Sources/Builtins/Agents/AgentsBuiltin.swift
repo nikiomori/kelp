@@ -30,6 +30,7 @@ extension Builtins {
                     return panel
                 }
             ],
+            editors: [EditorSpec(id: "agents.usage", title: "Usage", icon: "chart.bar", last: true) { _ in "usage:" }],
             commands: [
                 CommandSpec(id: "agents.new", title: "New Agent", key: "opt+cmd+t") { args in
                     starter(app)?.newAgent(args["agent"]?.string, prompt: args["prompt"]?.string)
@@ -121,7 +122,8 @@ extension Builtins {
                     return true
                 }
             ],
-            quickSections: [OutputRows.section(app)]
+            quickSections: [OutputRows.section(app)],
+            statistics: { await ProjectStatistics.view(app, $0) }
         )
     }
 }

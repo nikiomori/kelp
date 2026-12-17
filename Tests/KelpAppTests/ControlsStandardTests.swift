@@ -63,7 +63,7 @@ extension OneAtATime {
     @Test func theStartPromptsBoxShowsFocus() {
         let prompt = StartPrompt(placeholder: "", accessibilityLabel: "Prompt")
         let other = NSTextField()
-        let box = GroupCard(radius: Metrics.radiusLG, hairline: true)
+        let box = FieldBox()
         prompt.onFocus = { box.focused = $0 }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [], backing: .buffered, defer: true)

@@ -173,8 +173,8 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
         split.addArrangedSubview(fs)
         split.addArrangedSubview(ts)
         // These widths are wished for, not required, so in a pane narrower than both the diff is narrower, not cut
-        // at its right.
-        for (pane, least) in [(fs, 160.0), (ts, 300.0)] {
+        // at its right. The list opens at its least, which grows with its names.
+        for (pane, least) in [(fs, TextSize.of(160)), (ts, 300)] {
             let room = pane.widthAnchor.constraint(greaterThanOrEqualToConstant: least)
             room.priority = .init(999)
             room.isActive = true
@@ -222,14 +222,9 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
     lazy var failureBar = FailureBar { [weak self] in self?.reload() }
     var split: NSSplitView?
     var fileList: NSView?
-    var positioned = false
     override func viewDidLayout() {
         super.viewDidLayout()
         placeFileList()
-        if !positioned, fileList?.isHidden == false, let split, split.bounds.width > 400 {
-            positioned = true
-            split.setPosition(220, ofDividerAt: 0)
-        }
         let nowNarrow = table.bounds.width > 0 && table.bounds.width < 640
         if nowNarrow != narrow {
             narrow = nowNarrow

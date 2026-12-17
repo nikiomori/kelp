@@ -1,3 +1,4 @@
+import AgentData
 import Core
 import Foundation
 import Testing
@@ -53,4 +54,42 @@ private func conversation(_ dir: URL, _ id: String, prompt: String, calls: [Date
     // Without weeks asked for, no week figures.
     let plain = try await d.handle("usage.agents", .obj(["days": 7]), conn: -1)
     #expect(plain["weekCosts"] == nil && plain["chats"]?.array?.first?["weekCost"] == nil)
+}
+
+/// The span's days split by model, project and chat, as `days` splits them by agent, and a model narrows the answer
+/// to what it used.
+@Test func usageSplitsTheDaysByModelProjectAndChat() async throws {
+    let d = try Daemon(root: tmp()), home = tmp()
+    d.agentUsage.conversations.homes.withLock {
+        $0 = (home.appendingPathComponent("projects"), home.appendingPathComponent("sessions"))
+    }
+    let dir = home.appendingPathComponent("projects/-work-app")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let today = Calendar.current.startOfDay(for: Date()).addingTimeInterval(60)
+    let yesterday = today.addingTimeInterval(-86400)
+    try conversation(dir, "s1", prompt: "Fix the parser", calls: [today, today.addingTimeInterval(20)])
+    try conversation(dir, "s2", prompt: "Write the notes", calls: [yesterday, today])
+    let day = { (date: Date) in UsageIndex.day(date) }
+    let answer = try await d.handle("usage.agents", .obj(["days": 7]), conn: -1)
+    func parts(_ key: String) -> [String] {
+        (answer["parts"]?[key]?.array ?? []).compactMap { part in
+            guard let name = part["name"]?.string, let cost = part["cost"]?.number else { return nil }
+            return "\(part["day"]?.string ?? "") \(name) \(Int(cost))"
+        }
+    }
+    #expect(
+        parts("models").filter { $0.contains("sonnet") } == [
+            "\(day(yesterday)) claude-sonnet-5-5 2", "\(day(today)) claude-sonnet-5-5 6"
+        ])
+    #expect(parts("projects").filter { $0.hasSuffix("app 2") || $0.hasSuffix("app 6") }.count == 2)
+    #expect(
+        parts("chats").filter { $0.contains(" s") } == [
+            "\(day(yesterday)) s2 2", "\(day(today)) s1 4", "\(day(today)) s2 2"
+        ])
+    let other = try await d.handle("usage.agents", .obj(["days": 7, "model": "nope"]), conn: -1)
+    #expect(other["agents"]?.array?.contains { $0["id"]?.string == "claude" } == false)
+    let sonnet = try await d.handle("usage.agents", .obj(["days": 7, "model": "claude-sonnet-5-5"]), conn: -1)
+    #expect(sonnet["agents"]?.array?.first { $0["id"]?.string == "claude" }?["cost"]?.number == 8)
+    let codex = try await d.handle("usage.agents", .obj(["days": 7, "agent": "codex"]), conn: -1)
+    #expect(codex["agents"]?.array?.contains { $0["id"]?.string == "claude" } == false)
 }

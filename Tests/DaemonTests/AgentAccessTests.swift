@@ -22,8 +22,9 @@ import Testing
         SessionContextParts.self, SessionContextWindow.self, SessionLastReply.self, SessionList.self,
         SessionRead.self, SessionSubagentJournal.self, SessionSubagentSteps.self, SessionTrail.self,
         SessionTurns.self, SessionUsage.self, SessionWhy.self, SessionWork.self, SettingsGet.self, SkillsBrowser.self,
-        StateGet.self, TaskList.self, TmuxList.self, UIStateGet.self, UsageAgents.self, UsageGet.self, VMDetailRead.self,
-        VMList.self, WatchStart.self, WatchStop.self, WorktreeDirty.self, WorktreeList.self,
+        StateGet.self, TaskList.self, TmuxList.self, UIStateGet.self, UsageAgents.self, UsageGet.self,
+        UsageProject.self,
+        VMDetailRead.self, VMList.self, WatchStart.self, WatchStop.self, WorktreeDirty.self, WorktreeList.self,
         WorktreeUnmerged.self
     ]
     let acts: [any RPCMethod.Type] = [
@@ -36,7 +37,7 @@ import Testing
         SessionCreate.self, SessionDetach.self, SessionHandoff.self, SessionHook.self, SessionKill.self,
         SessionMarkRead.self, SessionMarkUnread.self, SessionPermissionWait.self, SessionRecap.self,
         SessionRename.self, SessionReport.self, SessionResize.self, SessionRestart.self, SessionSend.self,
-        SessionStream.self, SessionTurn.self, SessionWrite.self, SettingsSet.self, UIBrowser.self,
+        SessionStream.self, SessionTurn.self, SessionTyped.self, SessionWrite.self, SettingsSet.self, UIBrowser.self,
         UIBrowserAsk.self, UICommand.self, UIOpen.self, VMConnect.self, VMControl.self, VMCreate.self,
         VMScreen.self, VMType.self, VMUI.self, WorkspaceCreate.self, WorktreeArchive.self, WorktreeCreate.self,
         WorktreeNote.self, WorktreeRemove.self

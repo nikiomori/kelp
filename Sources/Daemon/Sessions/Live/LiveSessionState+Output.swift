@@ -32,6 +32,17 @@ extension LiveSession.State {
         return probe
     }
 
+    /// The answers to what a chunk asks its terminal (`TerminalReplies.answers`). Nothing while one is attached, which
+    /// answers by itself.
+    func answers(to chunk: Data) -> Data {
+        func keyboard() -> Int {
+            var modes = ringModes
+            modes.read(ring)
+            return modes.keyboardFlags
+        }
+        return attached.isEmpty ? TerminalReplies.answers(to: chunk, keyboard: keyboard()) : Data()
+    }
+
     /// A desktop notification from a program in a terminal or a command (OSC 9, OSC 777) is its news: a done report
     /// with the notification's text as its line, so the rules for a program's reports apply. One in 10 s at most, so
     /// a chatty program can't ring on. An agent's own aren't read: its hooks or reports say more. Returns whether it
@@ -65,7 +76,7 @@ extension LiveSession.State {
             case .prompt:
                 promptBack()
                 if kelp { shellFolder = PTY.folder(of: record.pid) }
-            case .command(let line, let dir) where kelp:
+            case .command(let line, let dir) where kelp && record.isTerminal:
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
                 if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
@@ -88,7 +99,9 @@ extension LiveSession.State {
     /// its name.
     @discardableResult
     mutating func nameAfterShell(at now: Date = Date()) -> Bool {
-        guard !record.titleManual, let name = shellName(at: now), name != record.title else { return false }
+        guard record.isTerminal, !record.titleManual, let name = shellName(at: now), name != record.title else {
+            return false
+        }
         record.title = name
         return true
     }

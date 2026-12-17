@@ -223,7 +223,8 @@ package struct Contributions {
         chatLines: [@MainActor (_ session: String) -> [ChatLine]] = [],
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
-        quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, fileView: FileView? = nil
+        quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, fileView: FileView? = nil,
+        statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil
     ) {
         self.panels = panels
         self.editors = editors
@@ -253,6 +254,7 @@ package struct Contributions {
         self.quickSections = quickSections
         self.tasks = tasks
         self.fileView = fileView
+        self.statistics = statistics
     }
     package var panels: [PanelSpec] = []
     var editors: [EditorSpec] = []
@@ -326,13 +328,17 @@ package struct Contributions {
     package var tasks: ListedTasks?
     /// Shows a file inside another built-in's page, from one built-in (the first that has it).
     package var fileView: FileView?
+    /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
+    /// it). Nil when there is nothing to count.
+    var statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)?
 
     /// Merges another extension's contributions after this one's (the registry merges them in load order): a list gets
     /// the other's items after these, and a single hook keeps the first extension's. A new field needs its own line
     /// here too.
     mutating func add(_ contributions: Contributions) {
         panels += contributions.panels
-        editors += contributions.editors
+        // Those that stand last stay after the ones that come later.
+        editors.insert(contentsOf: contributions.editors, at: editors.firstIndex(where: \.last) ?? editors.endIndex)
         commands += contributions.commands
         settings += contributions.settings
         themes += contributions.themes
@@ -355,6 +361,7 @@ package struct Contributions {
         runs = runs ?? contributions.runs
         tasks = tasks ?? contributions.tasks
         fileView = fileView ?? contributions.fileView
+        statistics = statistics ?? contributions.statistics
         skills += contributions.skills
         agentCards += contributions.agentCards
         subagentSteps += contributions.subagentSteps

@@ -118,6 +118,20 @@ private func assistant(
     #expect(s.title == "Named at the end")
 }
 
+@Test func aFirstPromptLongerThanTheHeadStillMakesAConversation() throws {
+    let root = tmp(), p = root.appendingPathComponent("-work-pasted")
+    var lines: [Any] = [["type": "mode", "mode": "normal", "sessionId": "s1"]]
+    lines.append(user(String(repeating: "i", count: 100_000), "2026-10-18T08:00:00.000Z"))   // a pasted image
+    for i in 0..<40 { lines.append(assistant("m\(i)", "r\(i)", "2026-10-18T09:00:00.000Z", text: "ok")) }
+    for _ in 0..<200 {
+        lines.append(["type": "attachment", "sessionId": "s1", "pad": String(repeating: "a", count: 500)])
+    }
+    lines.append(["type": "ai-title", "aiTitle": "Pasted a screenshot", "sessionId": "s1"])
+    try write(p, "s1.jsonl", lines)
+    let s = try #require(ClaudeHistory.session(id: "s1", cwd: "/work/pasted", root: root))
+    #expect(s.title == "Pasted a screenshot")
+}
+
 @Test func usageIndexDedupesAcrossReads() throws {
     let root = tmp(), p = root.appendingPathComponent("-work-demo")
     let now = ISO8601DateFormatter().string(from: Date())

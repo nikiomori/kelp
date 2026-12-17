@@ -22,7 +22,7 @@ extension AgentStatus {
     var nsColor: NSColor {
         switch self {
         case .working: .secondaryLabelColor
-        case .waiting: .systemOrange
+        case .waiting: .needsYou
         case .done: .labelColor   // no state colour, but brighter than a working ring, as what's new among the greys
         case .idle: .tertiaryLabelColor   // nothing to look at, so it stays quiet
         case .paused: .secondaryLabelColor   // quiet, but a mark must still read (tertiary is about 2:1)

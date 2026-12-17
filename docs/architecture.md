@@ -78,6 +78,12 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   File › Attach to tmux Session or "+". tmux keeps the session: after the daemon restarts the tab comes back paused and
   attaches again when shown, and closing it only detaches. With `terminal.tmux` on, every new terminal runs in a tmux
   session of its own (`kelp-tab-…`, left out of the picker), which ends when its tab is closed.
+- **An agent typed into a terminal** (`claude` at the prompt) makes the terminal's session that agent's chat until it
+  ends, then the terminal again (`Session.typed`). The shell integration has a function for each agent's command, which
+  runs `kelp __agent`; that asks kelpd (`session.typed`, answered only to the terminal's own shell) and becomes the agent
+  in the same process. It runs as typed, on the terminal's account and variables; Kelp adds its hooks, skills and servers.
+  `claude -p`, a subcommand and `command claude` pass through. One started by its path, by a script, over ssh or in tmux
+  stays a terminal's program, with the status it reports itself (OSC 7501).
 - **Status on a host**: `kelp` isn't there, so Claude Code gets hooks on its command line that write OSC 7501 themselves,
   through tmux, which swallows what an agent writes (`Hooks.hostSettingsJSON`, `allow-passthrough`). The last report also
   stays in a tmux option, and each connection starts by printing it, so a turn that ended while the connection was down
@@ -129,6 +135,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | dockMenu (built-ins only) | items of its own in the Dock icon's menu, under New Chat (hide the agent strip for an hour, or bring it back) |
 | dockUsage (built-ins only) | the Dock icon's Plan Usage face, the fullest limit (Agents'); none, and the plain icon |
 | runs (built-ins only) | what runs in a workspace (Run): the window bar's run chip and the page it serves, the Run menu's project commands, a run's tab (its look, port and Hide in Run Menu), the "+" menu's and the empty workspace's Run rows, the hover card's pages, a run's printed page, a new workspace's setup; none, and every session is a row and a tab |
+| statistics (built-ins only) | what went on in a project, at the foot of its empty workspace (Agents'): a view, read after the page is shown, or none when there is nothing to count; not asked for a project on a server |
 | skills (built-ins only) | a skill for agents about the built-in's feature (`SkillSpec`: Machines' `kelp vm`, Databases' `kelp db`, Browser's, Files' artifacts, Agents' terminals and child agents), written with the shell's own two (`AgentSkills`); off with its built-in |
 | tasks (built-ins only) | what another built-in's list of tasks does with one (`ListedTasks`: the Tasks tab's row and menu, opening its page, handing it to an agent): the Issues panel's Tasks source, a page's task lines (Tasks') |
 

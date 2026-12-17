@@ -61,6 +61,7 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
         top.pin(failureBar.under(barSlot))   // once self is whole, because the bar's Try Again reads it
         empty.place(in: view, under: barSlot)
         loading.place(in: view, under: barSlot)
+        NewItems.of(app).opened(number, in: .init(repo: repoId, kind: kind))
         reload()
         if kind == .pr { followChats() }
     }

@@ -46,6 +46,10 @@ extension LiveSession {
         guard !state.withLock({ $0.letGo }) else { return }   // its program stopping or handed over: an attach's keys go nowhere
         write(keys)
         guard !TerminalReplies.isReply(keys) else { return }   // the terminal answering the agent, not the user typing
+        // The mouse over an agent that follows it isn't typing either: it counted as text in the box, so a child's
+        // report was never typed, and as a look at a draft nobody had read.
+        let pointer = TerminalReplies.pointer(keys)
+        guard pointer != .passing else { return }
         let firstPrompt = state.withLock { st -> String? in
             // Keys that answer a question or menu on screen ("1", Return on an option) aren't a line being written.
             let answering =
@@ -56,7 +60,7 @@ extension LiveSession {
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
             // whichever option the cursor reached ("No, exit"), and its text would be lost.
             if !(st.trustQuestionOpen() && Self.movesInMenu(keys)) { st.dialogSettled = true }
-            st.kept.draftWaiting = false
+            if pointer == nil { st.kept.draftWaiting = false }
             st.detector.input(typing: !keys.contains(0x0D))   // keys without Return: the prompt is still being written
             var read: Session?
             if st.record.unread {
@@ -86,6 +90,7 @@ extension LiveSession {
                 st.detector.answered()
             }
             emit(st.sync() ?? read)
+            if pointer != nil { return nil }
             if answering {
                 st.kept.typing = ""
                 return nil
