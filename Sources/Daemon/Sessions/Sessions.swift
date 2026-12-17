@@ -126,7 +126,7 @@ final class Sessions: Sendable, WorkspaceSessions {
 
     /// The trail of a session Kelp has: the id names a file, as in `liveSessionOrLog`.
     func trail(_ id: String) throws -> StatusTrail? {
-        if let ls = existing(id) { return ls.trail }
+        if let trail = live.trail(id) { return trail }
         return try store.session(id) == nil
             ? nil : StatusTrail(history: root.appendingPathComponent("history"), session: id)
     }

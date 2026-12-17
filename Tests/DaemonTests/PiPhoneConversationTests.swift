@@ -13,8 +13,9 @@ import Testing
     try Data("mine".utf8).write(to: file)
     let neighbor = folder.appendingPathComponent("2026-11-27T00-12-16-001Z_\(UUID().uuidString.lowercased()).jsonl")
     try Data("other chat".utf8).write(to: neighbor)
-    // Give the process a real descriptor and the same executable name, without starting an agent or using its home.
-    try FileManager.default.copyItem(atPath: "/bin/sleep", toPath: executable.path)
+    // Give the process a real descriptor and the same executable name, without starting an agent or using its home. A
+    // link, as macOS kills a copy of its own programs.
+    try FileManager.default.createSymbolicLink(atPath: executable.path, withDestinationPath: "/bin/sleep")
     let p = Process(), input = try FileHandle(forReadingFrom: file)
     defer { try? input.close() }
     p.executableURL = executable
@@ -28,6 +29,7 @@ import Testing
     let session = Session(cwd: folder.path, command: "omp", agent: "omp", argv: ["omp"])
     let script = try #require(Conversations.piTailScript(session, localPID: p.processIdentifier))
     #expect(try Subprocess.output(["/bin/sh", "-c", script], cwd: folder.path) == Data("mine".utf8))
+    #expect(p.isRunning)
     #expect(Conversations.piTailScript(session, localPID: nil) == nil)
 }
 

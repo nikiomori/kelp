@@ -19,11 +19,12 @@ private func listed(_ c: RPCClient, _ id: String) async throws -> Session? {
     let s: Session = try await w.c.call(
         "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
     let heard = OSAllocatedUnfairLock(initialState: 0)
+    let ls = try #require(w.d.sessions.existing(s.id))
+    await withCheckedContinuation { c in ls.inOrder { c.resume() } }   // its start is told before it's held
     _ = try await w.c.call("session.hold", .obj(["id": .string(s.id)]))
     w.c.onEvent = { e in if let e = e as? Session, e.id == s.id { heard.withLock { $0 += 1 } } }
     _ = try await w.c.call("session.hook", .obj(["id": .string(s.id), "event": "working"]))
     #expect(try await waitFor { w.d.sessions.existing(s.id)?.snapshot.status == .working })
-    let ls = try #require(w.d.sessions.existing(s.id))
     await withCheckedContinuation { c in ls.inOrder { c.resume() } }   // every change so far saved and sent
     #expect(try await listed(w.c, s.id) == nil)
     #expect(heard.withLock { $0 } == 0)
