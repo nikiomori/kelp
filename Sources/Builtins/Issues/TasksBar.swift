@@ -18,7 +18,7 @@ extension TasksViewController {
         }
         // An inspector panel: its bar (the switch, ⋯) over the list and the details. The failure line keeps its own
         // room under it, as under every panel's header.
-        return failureBar.under(Bar.panel([source, filter], [more], stretching: source))
+        return failureBar.under(Bar.panel([source, filter], [more]))
     }
 
     /// ⋯: Refresh, the list's page on the project's site, and where to connect Linear or Jira while one isn't.

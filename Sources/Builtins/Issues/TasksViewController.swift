@@ -18,7 +18,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
 
     required init?(coder: NSCoder) { fatalError() }
     /// The bar's switch between the lists (`sources`): pull requests, issues, and a connected tracker's tasks.
-    let source = NSSegmentedControl()
+    let source = CapsuleSegments(labels: [], name: String(localized: "List"))
     private(set) var sources: [Source] = [.pulls, .issues]
     let split = NSSplitView()
     private var dividerPlaced = false
@@ -63,6 +63,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     private(set) lazy var tasksWatch = Watched(.tasks, in: app)
 
     override func loadView() {
+        source.controlSize = .small
         setSources([.pulls, .issues])
         source.target = self
         source.action = #selector(sourceChanged)
@@ -212,9 +213,6 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         let was = shown
         sources = list
         source.segmentCount = list.count
-        source.trackingMode = .selectOne
-        source.controlSize = .small
-        source.segmentDistribution = .fillEqually
         for (index, item) in list.enumerated() {
             // GitLab calls them merge requests.
             let title = item == .pulls && site == "GitLab" ? String(localized: "Merge Requests") : item.title
