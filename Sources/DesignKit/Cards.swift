@@ -1,28 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// A block of a page on the resting grey (a page's group of facts, the start page's card), which never answers the
-/// pointer. A page's blocks take `radiusMD`; the start page's card is rounder and edged by a hairline. SwiftUI's is
-/// `.groupCard()`. A card that is a field's box (the start page's prompt) is `focused` while its field is, ringed in
-/// the focus colour as a field is.
+/// The box of a field drawn by hand (the start page's prompt): an edge and no fill, ringed in the focus colour while
+/// its field is `focused`, as a field is.
 @MainActor
-public final class GroupCard: NSView {
-    private let radius: CGFloat, hairline: Bool
+public final class FieldBox: NSView {
     public var focused = false { didSet { if focused != oldValue { needsDisplay = true } } }
-    public init(radius: CGFloat = Metrics.radiusMD, hairline: Bool = false) {
-        self.radius = radius
-        self.hairline = hairline
-        super.init(frame: .zero)
+    override public init(frame: NSRect) {
+        super.init(frame: frame)
         wantsLayer = true
     }
     required init?(coder: NSCoder) { fatalError() }
     override public var wantsUpdateLayer: Bool { true }
     override public func updateLayer() {
-        layer?.cornerRadius = radius
+        layer?.cornerRadius = Metrics.radiusLG
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = focused ? Metrics.strokeBold : hairline ? Metrics.hairline : 0
+        layer?.borderWidth = focused ? Metrics.strokeBold : Metrics.hairline
         layer?.borderColor = (focused ? NSColor.keyboardFocusIndicatorColor : .separatorColor).cgColor
-        layer?.backgroundColor = NSColor.fillRest.cgColor
     }
 }
 

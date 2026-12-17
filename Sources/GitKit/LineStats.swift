@@ -75,3 +75,17 @@ extension Git {
         + #"[ -f "$f" ] && [ "$(wc -c < "$f")" -lt 1000000 ] && grep -Iq . "$f" && printf '%s\t%s\n' "$(wc -l < "$f")" "$f"; "#
         + "done; exit 0"
 }
+
+extension Git {
+    /// How many commits of what is checked out were made on each day ("yyyy-MM-dd", local time) since `since`, by the
+    /// day a commit came in (git's committer date). Empty before the first commit and in a folder without git.
+    public static func commitsByDay(_ path: String, since: Date, remotes: Remotes) throws -> [String: Int] {
+        guard succeeds(["rev-parse", "--verify", "-q", "HEAD"], cwd: path, remotes: remotes) else { return [:] }
+        let days = try run(
+            [
+                "log", "--since=\(Int(since.timeIntervalSince1970))", "--date=format-local:%Y-%m-%d", "--format=%cd",
+                "HEAD", "--"
+            ], cwd: path, remotes: remotes)
+        return Dictionary(days.split(separator: "\n").map { (String($0), 1) }, uniquingKeysWith: +)
+    }
+}

@@ -717,3 +717,25 @@ private func standIn(for repo: String) throws -> (folder: String, remotes: Remot
     #expect(trash.contains { $0.hasSuffix("/new.txt") })
     #expect(try Git.indexTree(folder, remotes: remotes) == (try Git.indexTree(repo, remotes: .none)))
 }
+
+/// A project's commits are counted by the day they came in, from a day on, on what is checked out. A folder with no
+/// commit yet, or no git at all, has none rather than an error.
+@Test func commitsAreCountedByTheirDay() throws {
+    let repo = try tempRepo(), day = 86400.0, noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43200)
+    func commit(_ ago: Double) throws {
+        let date = ISO8601DateFormatter().string(from: noon.addingTimeInterval(-ago * day))
+        try Git.run(
+            ["-c", "maintenance.auto=false", "commit", "-q", "--allow-empty", "-m", "x"], cwd: repo,
+            env: ["GIT_COMMITTER_DATE": date], remotes: .none)
+    }
+    for ago in [400.0, 9, 2, 2] { try commit(ago) }
+    let name = { (ago: Double) in
+        Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(noon.addingTimeInterval(-ago * day))
+    }
+    let counts = try Git.commitsByDay(repo, since: noon.addingTimeInterval(-30 * day), remotes: .none)
+    #expect(counts[name(9)] == 1 && counts[name(2)] == 2 && counts[name(400)] == nil)
+    let empty = tmp().path
+    #expect(try Git.commitsByDay(empty, since: .distantPast, remotes: .none).isEmpty)
+    try Git.run(["init", "-q"], cwd: empty, remotes: .none)
+    #expect(try Git.commitsByDay(empty, since: .distantPast, remotes: .none).isEmpty)
+}

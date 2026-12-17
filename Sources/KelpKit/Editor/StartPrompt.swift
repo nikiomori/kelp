@@ -42,7 +42,7 @@ final class StartPrompt: NSView, NSTextViewDelegate {
         scroll.autohidesScrollers = true
         hint.stringValue = placeholder
         hint.font = font
-        hint.textColor = .placeholderTextColor
+        hint.textColor = .secondaryLabelColor   // the page's grey ink, as its names
         hint.lineBreakMode = .byTruncatingTail
         pin(scroll)
         hint.translatesAutoresizingMaskIntoConstraints = false

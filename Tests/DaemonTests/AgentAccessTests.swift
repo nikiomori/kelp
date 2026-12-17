@@ -22,8 +22,9 @@ import Testing
         SessionContextParts.self, SessionContextWindow.self, SessionLastReply.self, SessionList.self,
         SessionRead.self, SessionSubagentJournal.self, SessionSubagentSteps.self, SessionTrail.self,
         SessionTurns.self, SessionUsage.self, SessionWhy.self, SessionWork.self, SettingsGet.self, SkillsBrowser.self,
-        StateGet.self, TaskList.self, TmuxList.self, UIStateGet.self, UsageAgents.self, UsageGet.self, VMDetailRead.self,
-        VMList.self, WatchStart.self, WatchStop.self, WorktreeDirty.self, WorktreeList.self,
+        StateGet.self, TaskList.self, TmuxList.self, UIStateGet.self, UsageAgents.self, UsageGet.self,
+        UsageProject.self,
+        VMDetailRead.self, VMList.self, WatchStart.self, WatchStop.self, WorktreeDirty.self, WorktreeList.self,
         WorktreeUnmerged.self
     ]
     let acts: [any RPCMethod.Type] = [

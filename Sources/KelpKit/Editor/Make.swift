@@ -69,21 +69,26 @@ enum Make {
     return menu
 }
 
-/// Make on the start page, in the foot of the field it fills: a "Make" caption, then a small grey chip for each kind,
-/// so the row reads "Make a Doc, a Review…". A chip only puts a line in the field, so it weighs no more than the words
-/// it adds. The chips keep their whole width and wrap onto another row when the field is too narrow for them (AppKit's
-/// stack views don't wrap), shared out evenly over the rows, so none ends alone on a line; the field grows by a row.
+/// Make on the start page, in the foot of the field it fills: a "Make" caption, then a grey word for each kind, so the
+/// row reads "Make a Doc, a Review…". A word only puts a line in the field, so it has no plate and comes up to full ink
+/// under the pointer, as the page's names do. The words wrap onto another row when the field is too narrow for them
+/// (AppKit's stack views don't wrap), shared out evenly over the rows, so none ends alone on a line; the field grows by
+/// a row.
 @MainActor
-final class MakeChips: NSView {
+final class MakeWords: NSView {
+    static let apart: CGFloat = 14   // between two words, which have no plates to part them
     let caption = NSTextField.label(String(localized: "Make"), font: .ui(TextSize.caption), color: .secondaryLabelColor)
-    let chips: [TextButton]
+    let words: [PointerButton]
     init(pick: @escaping (Make.Kind) -> Void) {
-        chips = Make.kinds.map { kind in
-            let chip = TextButton(kind.title) { pick(kind) }
-            chip.toolTip = kind.help
-            chip.setAccessibilityLabel(String(localized: "Make a \(kind.title)"))
-            chip.setAccessibilityHelp(kind.help)
-            return chip
+        words = Make.kinds.map { kind in
+            let word = PointerButton(title: kind.title) { pick(kind) }
+            word.font = .ui(TextSize.row)
+            word.bare = true
+            word.tints = (rest: .secondaryLabelColor, hover: .labelColor)
+            word.toolTip = kind.help
+            word.setAccessibilityLabel(String(localized: "Make a \(kind.title)"))
+            word.setAccessibilityHelp(kind.help)
+            return word
         }
         super.init(frame: .zero)
         items.forEach(addSubview)
@@ -91,10 +96,10 @@ final class MakeChips: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-    private var items: [NSView] { [caption] + chips }
+    private var items: [NSView] { [caption] + words }
 
-    /// The items' indices in rows at `width`, a gap apart: as many rows as wrapping them in order takes, and of those
-    /// layouts the one in the narrowest width, which shares the items out most evenly.
+    /// The items' indices in rows at `width`, `apart` from each other: as many rows as wrapping them in order takes,
+    /// and of those layouts the one in the narrowest width, which shares the items out most evenly.
     static func rows(_ widths: [CGFloat], in width: CGFloat) -> [[Int]] {
         let count = wrapped(widths, in: width).count
         guard count > 1 else { return wrapped(widths, in: width) }
@@ -110,9 +115,9 @@ final class MakeChips: NSView {
     private static func wrapped(_ widths: [CGFloat], in width: CGFloat) -> [[Int]] {
         var rows: [[Int]] = [], used: CGFloat = 0
         for (index, item) in widths.enumerated() {
-            if let row = rows.last, !row.isEmpty, used + Metrics.gap + item <= width {
+            if let row = rows.last, !row.isEmpty, used + apart + item <= width {
                 rows[rows.count - 1].append(index)
-                used += Metrics.gap + item
+                used += apart + item
             } else {
                 rows.append([index])
                 used = item
@@ -121,9 +126,9 @@ final class MakeChips: NSView {
         return rows
     }
 
-    /// Each item's frame at `width`: its row's items a gap apart and centred on the row's line, rows a gap apart.
+    /// Each item's frame at `width`: its row's items `apart` and centred on the row's line, rows a gap apart.
     private func frames(_ width: CGFloat) -> [NSRect] {
-        let sizes = items.map(\.fittingSize)   // a chip is a TextButton's own height, as the page's other plates
+        let sizes = items.map(\.fittingSize)
         var frames = [NSRect](repeating: .zero, count: sizes.count), top: CGFloat = 0
         for row in Self.rows(sizes.map(\.width), in: width) {
             let height = row.map { sizes[$0].height }.max() ?? 0
@@ -132,7 +137,7 @@ final class MakeChips: NSView {
                 let size = sizes[index]
                 frames[index] = NSRect(
                     x: left, y: top + ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
-                left += size.width + Metrics.gap
+                left += size.width + Self.apart
             }
             top += height + Metrics.gap
         }

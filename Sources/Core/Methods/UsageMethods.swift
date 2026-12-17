@@ -261,6 +261,39 @@ public struct UsageAgents: InternalMethod {
     }
 }
 
+/// Returns what went on in a workspace's project, for its start page: each day of the last 53 weeks (Monday first, as a
+/// calendar's columns), and the last 30 days in sum. It is read from the agents' logs on this Mac and from the
+/// project's git history.
+public struct UsageProject: InternalMethod {
+    public static let name = "usage.project"
+    public struct Day: Codable, Sendable, Equatable {
+        /// "yyyy-MM-dd", in local time.
+        public var day: String, commits: Int, chats: Int, cost: Double
+        public init(day: String, commits: Int, chats: Int, cost: Double) {
+            self.day = day
+            self.commits = commits
+            self.chats = chats
+            self.cost = cost
+        }
+    }
+    public struct Result: Codable, Sendable, Equatable {
+        /// The Monday the 53 weeks begin on, and the days since on which something went on, oldest first.
+        public var since: String, days: [Day]
+        /// The last 30 days: the commits, the conversations (one that went on for days counts once), and what each
+        /// agent used, most expensive first (`name` is the agent id).
+        public var commits: Int, chats: Int, agents: [UsageAgents.Group]
+        public init(since: String, days: [Day], commits: Int, chats: Int, agents: [UsageAgents.Group]) {
+            self.since = since
+            self.days = days
+            self.commits = commits
+            self.chats = chats
+            self.agents = agents
+        }
+    }
+    public var worktreeId: String
+    public init(worktreeId: String) { self.worktreeId = worktreeId }
+}
+
 /// Returns the plan limits' readings over their windows, as the daemon kept them while `usage.get` read them, so a
 /// limit's line through its window outlasts a restart. Keyed by `key(agent, kind)`, oldest reading first.
 public struct UsageLimitHistory: InternalMethod {

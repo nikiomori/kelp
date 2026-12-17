@@ -86,6 +86,12 @@ extension NSColor {
         chosenGround.withLock { $0 = opaque ? color : nil }
     }
 
+    /// A calendar's days, from one with nothing to the fullest (the year on the start page): greys of the ink, so no
+    /// day reads as a state. They are opaque, because a day's square is one mark among hundreds, not a fill.
+    public static let calendarShades: [NSColor] = zip(
+        [0xEFEFEF, 0xCFCFCF, 0xA2A2A2, 0x6C6C6C, 0x2C2C2C], [0x2A2A2A, 0x474747, 0x727272, 0xA6A6A6, 0xE4E4E4]
+    ).map { dynamic(light: NSColor(hex: $0), dark: NSColor(hex: $1)) }
+
     /// The grey fills behind a control or a row: at rest (a field, a chip), under the pointer, and chosen. They
     /// are black in light appearances and white in dark. `labelColor.withAlphaComponent` is fixed to the appearance it
     /// was first read in (white, on a dark Mac), which left every fill invisible on a light theme.
