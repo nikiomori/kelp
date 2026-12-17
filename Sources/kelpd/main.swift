@@ -8,6 +8,8 @@ if CommandLine.arguments.contains("--can-adopt") {
     if answer.ok { print(answer.said) } else { FileHandle.standardError.write(Data((answer.said + "\n").utf8)) }
     exit(answer.ok ? 0 : 1)
 }   // an update runs the new kelpd with --can-adopt before it execs that kelpd
+// A background client's `kelp` may have started this kelpd, with the client's token: no session inherits it.
+unsetenv(ClientAuth.variable)
 // kelpd makes a process session of its own when it can. The processes it starts outside terminals then stay in that
 // session, which is how `Callers.session(running:)` tells they are kelpd's. A process-group leader can't make one, and
 // launchd and the app's Process both start kelpd as one. Then such a leftover process counts as `detached`, and it is

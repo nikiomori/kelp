@@ -4,134 +4,137 @@ import Testing
 
 @testable import Daemon
 
-// The agent rules' table (`whoMayDoWhat`), for scoped local clients (`Caller.client`): what each capability allows,
-// how project allowlists and session lineage hold, and what is always refused (permission answers, pushes/merges,
-// privilege escalation, and authenticating from inside an active session).
+// The agent rules' table (`whoMayDoWhat`), for a background client (`Caller.client`): an agent with no session, whom the
+// user let into some projects.
 
-@Test func whoMayDoWhatAsALocalClient() throws {
-    let records = try RuleRecords()
-    defer { records.d.stop() }
-    let otherProject = Repo(name: "other", path: "/tmp/other-client-project")
-    try records.d.sessions.store.save(otherProject)
-    let otherWorkspace = Worktree(repoId: otherProject.id, branch: "main", path: "/tmp/other-client-project")
-    try records.d.sessions.store.save(otherWorkspace)
-    let otherSession = Session(
-        worktreeId: otherWorkspace.id, cwd: otherWorkspace.path, command: "claude", agent: "claude", title: "other")
-    try records.d.sessions.store.save(otherSession)
+private struct Let {
+    let r: RuleRecords, bot: Caller
+    /// A session the client started, one that session started, the user's agent in the project, and one in a project the
+    /// client wasn't let into.
+    let mine: Session, child: Session, theirs: Session, away: Session
+    /// The user's idle workspace in the project, one the client made there, and one in the other project.
+    let idle: Worktree, made: Worktree, outside: Worktree
 
-    let fullGrant = ClientGrant(
-        id: "grant-full", name: "assistant", repos: [records.repo.id],
-        capabilities: [.read, .launch, .send, .uiOpen])
-    let readOnlyGrant = ClientGrant(
-        id: "grant-read", name: "reader", repos: [records.repo.id], capabilities: [.read])
-    let launchOnlyGrant = ClientGrant(
-        id: "grant-launch", name: "launcher", repos: [records.repo.id], capabilities: [.launch])
-
-    let clientSession = try records.session { $0.origin = Caller.client(fullGrant).origin }
-    let clientChild = try records.session {
-        $0.origin = clientSession.id
-        $0.parent = clientSession.id
+    init() throws {
+        r = try RuleRecords()
+        let store = r.d.sessions.store, other = Repo(name: "other", path: "/tmp/other-\(UUID().uuidString)")
+        bot = .client(ClientGrant(id: "bot", name: "bot", repos: [r.repo.id]))
+        outside = Worktree(repoId: other.id, branch: "main", path: other.path)
+        idle = Worktree(repoId: r.repo.id, branch: "idle", path: "/tmp/idle")
+        var made = Worktree(repoId: r.repo.id, branch: "bot", path: "/tmp/bot")
+        made.madeBy = bot.origin
+        self.made = made
+        away = Session(worktreeId: outside.id, cwd: outside.path, command: "claude", argv: ["claude"])
+        try store.save(other)
+        for workspace in [outside, idle, made] { try store.save(workspace) }
+        try store.save(away)
+        mine = try r.session { [bot] in
+            $0.origin = bot.origin
+            $0.worktreeId = made.id
+        }
+        child = try r.session { [mine] in
+            $0.parent = mine.id
+            $0.worktreeId = made.id
+        }
+        theirs = try r.session { $0.agent = "claude" }
     }
-    let userSession = records.term
-    let agentSession = try records.session { $0.agent = "claude" }
+}
 
-    let full = Caller.client(fullGrant)
-    let readOnly = Caller.client(readOnlyGrant)
-    let launchOnly = Caller.client(launchOnlyGrant)
-    let typed = Caller.typedAgent(userSession.id)
+@Test func aBackgroundClientStartsAndReadsOnlyWhereItWasLetIn() throws {
+    let l = try Let(), bot = l.bot, wt = l.r.wt, repo = l.r.repo
+    defer { l.r.d.stop() }
+    try expectRows(
+        l.r.d,
+        [
+            (bot, SessionCreate(worktreeId: wt.id, agent: "claude"), true, "an agent in its project"),
+            (bot, SessionCreate(cwd: wt.path, command: "cat"), true, "by its folder"),
+            (bot, WorktreeCreate(repoId: repo.id, branch: "x"), true, "a workspace there"),
+            (bot, WorkspaceCreate(repoId: repo.id), true, "or a group's"),
+            (bot, SessionRead(id: l.theirs.id), true, "reads the user's session there"),
+            (bot, UIOpen(uri: "session:" + l.theirs.id), true, "shows it"),
+            (bot, UIOpen(uri: "session:" + l.theirs.id, worktreeId: wt.id), true, "in its workspace"),
+            (bot, SessionCreate(worktreeId: l.outside.id, agent: "claude"), false, "not in another project"),
+            (bot, SessionCreate(cwd: l.outside.path, command: "cat"), false, "nor by its folder"),
+            (bot, WorktreeCreate(repoId: l.outside.repoId, branch: "x"), false, "no workspace there"),
+            (bot, SessionRead(id: l.away.id), false, "reads no session there"),
+            (bot, UIOpen(uri: "session:" + l.away.id), false, "nor shows one"),
+            (bot, RepoList(), true, "the lists, as any agent"),
+            (bot, SessionList(), true, "of every project"),
+            (bot, GitDiff(id: l.outside.id), true, "and a diff"),
+            (.detached, SessionCreate(worktreeId: wt.id, agent: "claude"), false, "not signed in, it starts nothing"),
+            (.detached, SessionRead(id: l.theirs.id), false, "and reads no session")
+        ])
+}
 
-    let table: [(Caller, any Answered, Bool, String)] = [
-        // Allowed reads, launches, sends and ui.open within enrolled repo and client lineage
-        (full, RepoList(), true, "lists projects"),
-        (full, WorktreeList(repoId: records.repo.id), true, "lists workspaces in an enrolled repo"),
-        (full, SessionList(), true, "lists sessions"),
-        (full, GitDiff(id: records.wt.id), true, "reads diff in an enrolled repo"),
-        (full, SessionRead(id: clientSession.id), true, "reads a session in an enrolled repo"),
-        (full, UsageAgents(), true, "reads agent usage"),
-        (full, WorktreeCreate(repoId: records.repo.id, branch: "feat/bot"), true, "creates worktree in enrolled repo"),
-        (full, SessionCreate(worktreeId: records.wt.id, agent: "claude"), true, "starts session in enrolled repo"),
-        (full, UIOpen(uri: "session:" + clientSession.id), true, "opens session tab in enrolled repo"),
-        (full, SessionSend(id: clientSession.id, text: "run tests"), true, "sends to a session it started"),
-        (full, SessionSend(id: clientChild.id, text: "status"), true, "sends to a child of a session it started"),
-        (full, SessionKill(id: clientSession.id), true, "stops a session it started"),
-        (full, SessionRestart(id: clientSession.id), true, "restarts a session it started"),
+@Test func aBackgroundClientActsOnlyOnWhatItStarted() throws {
+    let l = try Let(), bot = l.bot
+    defer { l.r.d.stop() }
+    try expectRows(
+        l.r.d,
+        [
+            (bot, SessionSend(id: l.mine.id, text: "hi"), true, "its session"),
+            (bot, SessionSend(id: l.child.id, text: "hi"), true, "one that session started"),
+            (bot, SessionRestart(id: l.mine.id), true, "restarts it"),
+            (bot, SessionKill(id: l.mine.id), true, "stops it"),
+            (bot, SessionCreate(worktreeId: l.r.wt.id, agent: "claude", parent: l.mine.id), true, "a child of it"),
+            (bot, WorktreeArchive(id: l.made.id), true, "the workspace it made"),
+            (bot, SessionSend(id: l.theirs.id, text: "hi"), false, "not the user's agent"),
+            (bot, SessionWrite(id: l.theirs.id, text: "hi\r"), false, "by no method"),
+            (bot, SessionKill(id: l.theirs.id), false, "nor stops it"),
+            (bot, SessionCreate(worktreeId: l.r.wt.id, agent: "claude", parent: l.theirs.id), false, "nor as a parent"),
+            (bot, WorktreeArchive(id: l.idle.id), false, "nor a workspace of the user's, idle or not"),
+            (bot, UIBrowser(action: .info, worktreeId: l.idle.id), false, "nor its pages"),
+            (bot, UIOpen(uri: "diff:" + l.idle.id), false, "nor its tabs"),
+            (
+                .client(ClientGrant(id: "other", name: "other", repos: [l.r.repo.id])),
+                SessionSend(id: l.mine.id, text: "hi"), false, "nor another client's"
+            )
+        ])
+}
 
-        // Non-enrolled repo blocks
-        (full, WorktreeList(repoId: otherProject.id), false, "cannot list workspaces of a non-enrolled repo"),
-        (full, GitDiff(id: otherWorkspace.id), false, "cannot diff a non-enrolled repo"),
-        (full, SessionRead(id: otherSession.id), false, "cannot read a session in a non-enrolled repo"),
-        (full, WorktreeCreate(repoId: otherProject.id, branch: "x"), false, "cannot create worktree in another repo"),
-        (full, SessionCreate(worktreeId: otherWorkspace.id, agent: "claude"), false, "cannot launch in another repo"),
-        (full, SessionCreate(cwd: "/tmp/outside-any-repo", command: "cat"), false, "cannot launch outside repos"),
-        (full, UIOpen(uri: "session:" + otherSession.id), false, "cannot open tab for a non-enrolled repo"),
+/// What no agent may do, no client may: both are held to the one set of rules.
+@Test func aBackgroundClientIsHeldToEveryAgentRule() throws {
+    let l = try Let(), bot = l.bot, wt = l.r.wt
+    defer { l.r.d.stop() }
+    var account = SessionCreate(worktreeId: wt.id, agent: "claude")
+    account.env = ["CLAUDE_CONFIG_DIR": "/Users/x/.claude-personal"]
+    try expectRows(
+        l.r.d,
+        [
+            (bot, account, false, "another account of the user's, by its folder"),
+            (bot, SessionCreate(worktreeId: wt.id, agent: "claude", profile: "work"), false, "or by its name"),
+            (bot, SessionRestart(id: l.mine.id, runAgain: true), false, "Run Again is the user's click"),
+            (bot, SessionCreate(worktreeId: wt.id, command: "cat", openURLs: true), false, "no page as the user"),
+            (bot, SessionCreate(worktreeId: wt.id, command: "cat", tmux: "main"), false, "no tmux of the user's"),
+            (bot, SessionChoose(id: l.mine.id, answer: "allow"), false, "answers no question"),
+            (bot, SessionHook(id: l.mine.id, event: "stop"), false, "reports for no session"),
+            (bot, UIOpen(uri: "https://example.com", worktreeId: wt.id), false, "opens no page as the user"),
+            (bot, GitRemoteOp(id: l.made.id, op: .push), false, "pushes nothing"),
+            (bot, GitMerge(id: l.made.id), false, "merges nothing"),
+            (bot, GitHubPRMerge(worktreeId: l.made.id), false, "no pull request"),
+            (bot, PhonePair(), false, "pairs no phone"),
+            (bot, ClientCreate(name: "more", repos: [l.outside.repoId]), false, "lets nobody in"),
+            (bot, ClientList(), false, "sees no other client"),
+            (bot, ClientRevoke(id: "bot"), false, "takes no token back")
+        ])
+}
 
-        // Unrelated user session & non-session UI blocks
-        (full, SessionSend(id: userSession.id, text: "hi"), false, "cannot send to an unrelated user session"),
-        (full, SessionWrite(id: userSession.id, text: "hi\r"), false, "cannot write to an unrelated user session"),
-        (full, SessionKill(id: userSession.id), false, "cannot kill an unrelated user session"),
-        (
-            full, SessionCreate(worktreeId: records.wt.id, command: "cat", parent: userSession.id), false,
-            "cannot attach a child session to an unrelated user session"
-        ),
-        (full, UIOpen(uri: "https://example.com", worktreeId: records.wt.id), false, "cannot open web URL tabs"),
-        (full, UIOpen(uri: "terminal:?cmd=id", worktreeId: records.wt.id), false, "cannot open terminal URIs"),
-        (full, UIOpen(uri: "file:///etc/hosts", worktreeId: records.wt.id), false, "cannot open file URIs"),
-
-        // Hard-blocked forever: permission dialogs, pushes, merges, phone, client management, settings
-        (full, SessionChoose(id: clientSession.id, answer: "allow"), false, "never answers permission dialogs"),
-        (full, GitRemoteOp(id: records.wt.id, op: .push), false, "never pushes git"),
-        (full, GitMerge(id: records.wt.id), false, "never merges git branches"),
-        (full, GitHubPRMerge(worktreeId: records.wt.id), false, "never merges pull requests"),
-        (full, PhonePair(), false, "never pairs phones"),
-        (
-            full, ClientCreate(name: "escalate", repos: [otherProject.id], capabilities: [.read]), false,
-            "never creates grants"
-        ),
-        (full, ClientList(), false, "never lists grants"),
-        (full, ClientRevoke(id: fullGrant.id), false, "never revokes grants"),
-        (full, SettingsSet(key: "editor.fontSize", value: .int(14)), false, "never changes settings"),
-        (
-            full, SessionCreate(worktreeId: records.wt.id, agent: "claude", profile: "work"), false,
-            "never picks account"
-        ),
-        (full, SessionCreate(worktreeId: records.wt.id, command: "cat", openURLs: true), false, "never sets openURLs"),
-
-        // Least-privilege capability boundaries
-        (readOnly, SessionCreate(worktreeId: records.wt.id, agent: "claude"), false, "read-only cannot launch"),
-        (readOnly, SessionSend(id: clientSession.id, text: "hi"), false, "read-only cannot send"),
-        (readOnly, UIOpen(uri: "session:" + clientSession.id), false, "read-only cannot ui.open"),
-        (launchOnly, UIOpen(uri: "session:" + clientSession.id), false, "launch-only cannot ui.open"),
-        (launchOnly, SessionSend(id: clientSession.id, text: "hi"), false, "launch-only cannot send"),
-
-        // Client management is user-only
-        (.user, ClientCreate(name: "ok", repos: [records.repo.id], capabilities: [.read]), true, "user creates grants"),
-        (.user, ClientList(), true, "user lists grants"),
-        (.user, ClientRevoke(id: fullGrant.id), true, "user revokes grants"),
-        (
-            .detached, ClientCreate(name: "no", repos: [records.repo.id], capabilities: [.read]), false,
-            "detached cannot create"
-        ),
-        (
-            .session(agentSession.id), ClientCreate(name: "no", repos: [records.repo.id], capabilities: [.read]), false,
-            "agent cannot create"
-        ),
-        (
-            typed, ClientCreate(name: "no", repos: [records.repo.id], capabilities: [.read]), false,
-            "typed agent cannot create"
-        ),
-
-        // client.auth handshake caller restrictions
-        (.detached, ClientAuth(token: "tok"), true, "detached process may authenticate"),
-        (.user, ClientAuth(token: "tok"), true, "user process outside sessions may authenticate"),
-        (.session(agentSession.id), ClientAuth(token: "tok"), false, "agent session cannot authenticate as client"),
-        (
-            .session(userSession.id), ClientAuth(token: "tok"), false,
-            "active Kelp session cannot authenticate as client"
-        ),
-        (typed, ClientAuth(token: "tok"), false, "typed agent cannot authenticate as client"),
-        (full, ClientAuth(token: "tok"), false, "authenticated client cannot re-authenticate"),
-        (.kelpd, ClientAuth(token: "tok"), false, "kelpd child cannot authenticate as client"),
-        (.unknown, ClientAuth(token: "tok"), false, "unknown caller cannot authenticate as client")
-    ]
-    try expectRows(records.d, table)
+@Test func onlyAProgramOutsideEverySessionSignsInAsAClient() throws {
+    let l = try Let(), signIn = ClientAuth(token: "t")
+    defer { l.r.d.stop() }
+    try expectRows(
+        l.r.d,
+        [
+            (.detached, signIn, true, "a launchd job"),
+            (.user, signIn, true, "a script the user tries in their terminal"),
+            (.session(l.theirs.id), signIn, false, "an agent"),
+            (.session(l.r.term.id), signIn, false, "a program in a terminal of Kelp's"),
+            (.typedAgent(l.r.term.id), signIn, false, "an agent typed there"),
+            (.kelpd, signIn, false, "an extension's command"),
+            (.unknown, signIn, false, "one Kelp can't tell"),
+            (l.bot, signIn, false, "one signed in already"),
+            (.detached, ClientCreate(name: "me", repos: [l.r.repo.id]), false, "and none lets itself in"),
+            (.session(l.theirs.id), ClientCreate(name: "me", repos: [l.r.repo.id]), false, "nor does an agent"),
+            (.user, ClientCreate(name: "bot", repos: [l.r.repo.id]), true, "only the user")
+        ])
 }

@@ -1631,25 +1631,14 @@
         ],
         "type" : "string"
       },
-      "ClientCapability" : {
-        "description" : "What a scoped local client may do on an authenticated socket connection.",
-        "enum" : [
-          "read",
-          "launch",
-          "send",
-          "ui-open"
-        ],
-        "type" : "string"
-      },
       "ClientCreated" : {
-        "description" : "Returned once by `client.create`: the stored grant metadata and its secret token, which is not stored in plain text.",
+        "description" : "A client just let in, with its token, which is said this once.",
         "properties" : {
           "grant" : {
-            "$ref" : "#/components/schemas/ClientGrant",
-            "description" : "The newly created grant record."
+            "$ref" : "#/components/schemas/ClientGrant"
           },
           "token" : {
-            "description" : "Secret bearer token to present to `client.auth` on future connections; shown only once.",
+            "description" : "What the client sends to `client.auth`.",
             "type" : "string"
           }
         },
@@ -1660,35 +1649,26 @@
         "type" : "object"
       },
       "ClientGrant" : {
-        "description" : "A granted local client, without its secret token (only the token's SHA-256 hash is kept on disk).",
+        "description" : "A background client the user let in. Its token isn't here: Kelp keeps only the token's SHA-256.",
         "properties" : {
-          "capabilities" : {
-            "description" : "Capabilities granted to this client.",
-            "items" : {
-              "$ref" : "#/components/schemas/ClientCapability"
-            },
-            "type" : "array"
-          },
           "createdAt" : {
-            "description" : "When the grant was created.",
             "format" : "seconds-since-2001",
             "type" : "number"
           },
           "id" : {
-            "description" : "Unique identifier for this grant.",
             "type" : "string"
           },
           "lastUsedAt" : {
-            "description" : "When a connection last authenticated with this grant, if ever.",
+            "description" : "When it last signed in; nil if it never did.",
             "format" : "seconds-since-2001",
             "type" : "number"
           },
           "name" : {
-            "description" : "Human-readable label chosen by the user.",
+            "description" : "The name the user gave it.",
             "type" : "string"
           },
           "repos" : {
-            "description" : "Project ids (`Repo.id`) this client may act on.",
+            "description" : "The projects (`Repo.id`) it may start sessions and workspaces in, and whose sessions it may read.",
             "items" : {
               "type" : "string"
             },
@@ -1696,24 +1676,10 @@
           }
         },
         "required" : [
-          "capabilities",
           "createdAt",
           "id",
           "name",
           "repos"
-        ],
-        "type" : "object"
-      },
-      "ClientRevoked" : {
-        "description" : "Result of `client.revoke`.",
-        "properties" : {
-          "revoked" : {
-            "description" : "True when a grant with that id existed and was removed.",
-            "type" : "boolean"
-          }
-        },
-        "required" : [
-          "revoked"
         ],
         "type" : "object"
       },
@@ -9606,12 +9572,11 @@
       }
     },
     {
-      "description" : "Authenticates the current Unix-socket connection as a scoped local client. Refused from inside any Kelp session or agent process tree.",
+      "description" : "Signs this connection in as the background client `token` was made for: every later call on it is that client's. Refused to a program in a session of Kelp's.",
       "name" : "client.auth",
       "paramStructure" : "by-name",
       "params" : [
         {
-          "description" : "Secret token returned by `client.create`.",
           "name" : "token",
           "required" : true,
           "schema" : {
@@ -9627,23 +9592,11 @@
       }
     },
     {
-      "description" : "Creates a scoped local client grant and returns its one-time token. Only the user may call this.",
+      "description" : "Lets a background client into projects and returns its token. The user's alone to call.",
       "name" : "client.create",
       "paramStructure" : "by-name",
       "params" : [
         {
-          "description" : "Capabilities granted to this client.",
-          "name" : "capabilities",
-          "required" : true,
-          "schema" : {
-            "items" : {
-              "$ref" : "#/components/schemas/ClientCapability"
-            },
-            "type" : "array"
-          }
-        },
-        {
-          "description" : "Human-readable name for the client.",
           "name" : "name",
           "required" : true,
           "schema" : {
@@ -9651,7 +9604,7 @@
           }
         },
         {
-          "description" : "Project ids (`Repo.id`) this client may access.",
+          "description" : "The projects (`Repo.id`) it is let into: one at least.",
           "name" : "repos",
           "required" : true,
           "schema" : {
@@ -9691,7 +9644,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Lists all active scoped local client grants (without tokens). Only the user may call this.",
+      "description" : "Lists the background clients the user let in, oldest first. The user's alone to call.",
       "name" : "client.list",
       "paramStructure" : "by-name",
       "params" : [
@@ -9708,12 +9661,11 @@
       }
     },
     {
-      "description" : "Revokes a scoped local client grant and disconnects its live connections. Only the user may call this.",
+      "description" : "Takes a client's token back and hangs up on it. The sessions it started go on. The user's alone to call.",
       "name" : "client.revoke",
       "paramStructure" : "by-name",
       "params" : [
         {
-          "description" : "Grant id to revoke.",
           "name" : "id",
           "required" : true,
           "schema" : {
@@ -9724,7 +9676,7 @@
       "result" : {
         "name" : "result",
         "schema" : {
-          "$ref" : "#/components/schemas/ClientRevoked"
+          "type" : "null"
         }
       }
     },

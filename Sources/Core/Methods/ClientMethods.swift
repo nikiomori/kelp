@@ -1,55 +1,34 @@
 import Foundation
 
-// Scoped local client grants (`client.*`). A background service or local tool (such as a launchd job or a bot bridge)
-// runs outside every terminal and app, so Kelp holds it to an agent's rules by default (`Caller.detached`). The user
-// may grant such a client a token scoped to specific projects and capabilities (`client.create`); the client presents
-// that token once per socket connection (`client.auth`).
+// Background clients (`client.*`). A program in the background (a launchd job, a chat bot's bridge) runs outside every
+// terminal and app, so Kelp can't tell it is the user's and gives it an agent's rules with no session and no project
+// (`Caller.detached`). The user lets one into projects of theirs with a token (`client.create`), which it sends once on
+// each connection (`client.auth`).
 
-/// What a scoped local client may do on an authenticated socket connection.
-public enum ClientCapability: String, Codable, Sendable, Hashable, CaseIterable {
-    /// Read projects, workspaces, sessions, diffs, status and usage.
-    case read
-    /// Create workspaces, worktrees and sessions in allowlisted projects.
-    case launch
-    /// Send input to, rename, restart or stop sessions started by this client.
-    case send
-    /// Open `session:<id>` tabs in Kelp's window for allowlisted projects.
-    case uiOpen = "ui-open"
-}
-
-/// A granted local client, without its secret token (only the token's SHA-256 hash is kept on disk).
+/// A background client the user let in. Its token isn't here: Kelp keeps only the token's SHA-256.
 public struct ClientGrant: Codable, Sendable, Hashable, Identifiable {
-    /// Unique identifier for this grant.
     public var id: String
-    /// Human-readable label chosen by the user.
+    /// The name the user gave it.
     public var name: String
-    /// Project ids (`Repo.id`) this client may act on.
+    /// The projects (`Repo.id`) it may start sessions and workspaces in, and whose sessions it may read.
     public var repos: [String]
-    /// Capabilities granted to this client.
-    public var capabilities: [ClientCapability]
-    /// When the grant was created.
     public var createdAt: Date
-    /// When a connection last authenticated with this grant, if ever.
+    /// When it last signed in; nil if it never did.
     public var lastUsedAt: Date?
 
-    public init(
-        id: String, name: String, repos: [String], capabilities: [ClientCapability], createdAt: Date = Date(),
-        lastUsedAt: Date? = nil
-    ) {
+    public init(id: String, name: String, repos: [String], createdAt: Date = Date(), lastUsedAt: Date? = nil) {
         self.id = id
         self.name = name
         self.repos = repos
-        self.capabilities = capabilities
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
     }
 }
 
-/// Returned once by `client.create`: the stored grant metadata and its secret token, which is not stored in plain text.
+/// A client just let in, with its token, which is said this once.
 public struct ClientCreated: Codable, Sendable, Equatable {
-    /// The newly created grant record.
     public var grant: ClientGrant
-    /// Secret bearer token to present to `client.auth` on future connections; shown only once.
+    /// What the client sends to `client.auth`.
     public var token: String
 
     public init(grant: ClientGrant, token: String) {
@@ -58,35 +37,21 @@ public struct ClientCreated: Codable, Sendable, Equatable {
     }
 }
 
-/// Result of `client.revoke`.
-public struct ClientRevoked: Codable, Sendable, Equatable {
-    /// True when a grant with that id existed and was removed.
-    public var revoked: Bool
-
-    public init(revoked: Bool) {
-        self.revoked = revoked
-    }
-}
-
-/// Creates a scoped local client grant and returns its one-time token. Only the user may call this.
+/// Lets a background client into projects and returns its token. The user's alone to call.
 public struct ClientCreate: RPCMethod {
     public static let name = "client.create"
     public typealias Result = ClientCreated
-    /// Human-readable name for the client.
     public var name: String
-    /// Project ids (`Repo.id`) this client may access.
+    /// The projects (`Repo.id`) it is let into: one at least.
     public var repos: [String]
-    /// Capabilities granted to this client.
-    public var capabilities: [ClientCapability]
 
-    public init(name: String, repos: [String], capabilities: [ClientCapability]) {
+    public init(name: String, repos: [String]) {
         self.name = name
         self.repos = repos
-        self.capabilities = capabilities
     }
 }
 
-/// Lists all active scoped local client grants (without tokens). Only the user may call this.
+/// Lists the background clients the user let in, oldest first. The user's alone to call.
 public struct ClientList: RPCMethod {
     public static let name = "client.list"
     public typealias Result = [ClientGrant]
@@ -94,27 +59,24 @@ public struct ClientList: RPCMethod {
     public init() {}
 }
 
-/// Revokes a scoped local client grant and disconnects its live connections. Only the user may call this.
+/// Takes a client's token back and hangs up on it. The sessions it started go on. The user's alone to call.
 public struct ClientRevoke: RPCMethod {
     public static let name = "client.revoke"
-    public typealias Result = ClientRevoked
-    /// Grant id to revoke.
+    public typealias Result = Done
     public var id: String
 
-    public init(id: String) {
-        self.id = id
-    }
+    public init(id: String) { self.id = id }
 }
 
-/// Authenticates the current Unix-socket connection as a scoped local client. Refused from inside any Kelp session or
-/// agent process tree.
+/// Signs this connection in as the background client `token` was made for: every later call on it is that client's.
+/// Refused to a program in a session of Kelp's.
 public struct ClientAuth: RPCMethod {
     public static let name = "client.auth"
     public typealias Result = ClientGrant
-    /// Secret token returned by `client.create`.
+    /// The variable `kelp` takes a client's token from. kelpd drops it as it starts, or a kelpd that a client's `kelp`
+    /// started would hand the token to every session.
+    public static let variable = "KELP_CLIENT_TOKEN"
     public var token: String
 
-    public init(token: String) {
-        self.token = token
-    }
+    public init(token: String) { self.token = token }
 }

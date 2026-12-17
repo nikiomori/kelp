@@ -84,7 +84,7 @@ public final class Daemon: Sendable {
         self.sessions = Sessions(
             root: root, socketPath: root.appendingPathComponent("kelp.sock").path, store: self.store, remotes: remotes,
             settings: settings, agentUsage: agentUsage, clients: clients, watches: watches, offloads: offloads)
-        self.callers = Callers(live: sessions.live, clients: clients, store: self.store, root: root)
+        self.callers = Callers(live: sessions.live, clients: clients, store: self.store)
         self.workspaces = Workspaces(
             root: root, store: self.store, remotes: remotes, sessions: sessions, clients: clients)
         self.settingsEvents = SettingsEvents(store: settings, clients: clients) { [sessions] in

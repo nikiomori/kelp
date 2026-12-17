@@ -226,7 +226,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                 }
             default:
                 let client = try connect()
-                if let token = ProcessInfo.processInfo.environment["KELP_CLIENT_TOKEN"], !token.isEmpty {
+                if let token = ProcessInfo.processInfo.environment[ClientAuth.variable], !token.isEmpty {
                     _ = try await client.call(ClientAuth(token: token))
                 }
                 try await run(cmd, client)

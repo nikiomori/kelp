@@ -11,7 +11,9 @@ import Testing
 /// `kelp <args>` from `cwd`, as a terminal of the user's runs it: its exit code and what it printed. Not through
 /// `Subprocess`, whose programs this in-process daemon takes for its own; into a file, not a pipe, which a session the
 /// daemon forks meanwhile would hold open.
-private func kelp(_ root: URL, _ args: [String], cwd: String) async throws -> (code: Int32, out: String) {
+private func kelp(
+    _ root: URL, _ args: [String], cwd: String, env more: [String: String] = [:]
+) async throws -> (code: Int32, out: String) {
     let file = root.appendingPathComponent("kelp-\(UUID().uuidString).out")
     FileManager.default.createFile(atPath: file.path, contents: nil)
     defer { try? FileManager.default.removeItem(at: file) }
@@ -22,7 +24,7 @@ private func kelp(_ root: URL, _ args: [String], cwd: String) async throws -> (c
     var env = ProcessInfo.processInfo.environment
     env["KELP_SESSION"] = nil
     env["KELP_HOME"] = root.path   // its socket: never Kelp's own daemon
-    p.environment = env
+    p.environment = env.merging(more) { $1 }
     (p.standardOutput, p.standardError) = (out, out)
     let exited = AsyncStream<Void> { done in p.terminationHandler = { _ in done.finish() } }
     try p.run()
@@ -50,6 +52,32 @@ private func kelp(_ root: URL, _ args: [String], cwd: String) async throws -> (c
     let again = try await kelp(
         w.root, ["wait", String(ended.id.prefix(8)), "--for", "exited", "--timeout", "10s"], cwd: "/")
     #expect(again.code == 3 && again.out.contains("exited"), "\(again.out)")
+}
+
+/// `kelp client`: lets a program into the project named, or the one here, and prints its token; the program's own `kelp`
+/// is the client from then on, until it's taken back.
+@Test func kelpClientLetsAProgramInAndItsOwnKelpCallsAreItsOwn() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let made = try await kelp(w.root, ["client", "create", "bot", "--repo", w.repo.name.uppercased()], cwd: "/")
+    let lines = made.out.split(separator: "\n").map(String.init)
+    #expect(made.code == 0 && lines.count == 2 && lines.first == "Token, shown once:", "\(made.out)")
+    let token = [ClientAuth.variable: try #require(lines.last)]
+    let here = try await kelp(w.root, ["client", "create", "here"], cwd: w.repo.path)
+    #expect(here.code == 0, "\(here.out)")
+    let all = try await w.c.call(ClientList())
+    #expect(all.map(\.name) == ["bot", "here"] && all.allSatisfy { $0.repos == [w.repo.id] })
+
+    let its = try await kelp(
+        w.root, ["session", "new", "--cmd", "cat", "--title", "Its"], cwd: w.repo.path, env: token)
+    #expect(its.code == 0, "\(its.out)")
+    #expect(try await w.c.call(SessionList()).first { $0.title == "Its" }?.origin == "client:" + all[0].id)
+    let list = try await kelp(w.root, ["client", "list"], cwd: "/", env: token)
+    #expect(list.code != 0 && list.out.contains("is a background client"), "\(list.out)")
+
+    #expect(try await kelp(w.root, ["client", "revoke", String(all[0].id.prefix(8))], cwd: "/").code == 0)
+    let after = try await kelp(w.root, ["session", "list"], cwd: "/", env: token)
+    #expect(after.code != 0 && after.out.contains("No background client has this token"), "\(after.out)")
 }
 
 /// `kelp report` inside a session: its state, message and progress land on that session's row.

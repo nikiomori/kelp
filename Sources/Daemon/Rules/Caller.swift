@@ -21,25 +21,22 @@ enum Caller: Hashable, Sendable {
     /// left every terminal and app behind (a double fork with `setsid`, `script`, a tmux server nobody is attached to).
     /// It is held to an agent's rules.
     case detached
-    /// A local background client that authenticated this connection with a user-issued token (`client.auth`). It is
-    /// held to the grant's project allowlist and capabilities (`AgentRules`).
+    /// A program in the background that signed this connection in with a token of the user's (`client.auth`). It is
+    /// held to an agent's rules, as one with no session that the user let into some projects.
     case client(ClientGrant)
 
     /// The prefix a session records before the terminal's id (`typed:<id>`) when it was started under an agent the user
     /// typed in by hand. Its lineage then continues into that terminal's session (`lineage`), and it is held to an
     /// agent's rules (`forAnAgent`).
     static let typed = "typed:"
-    /// The prefix a session or workspace records (`client:<grant.id>`) when it was created by a scoped local client.
-    static let clientPrefix = "client:"
+    /// The prefix a session or workspace records before the client's id (`client:<id>`) when a background client
+    /// started it.
+    static let client = "client:"
 
-    /// Whether `origin` (or a `madeBy`) says it was started by an agent the user typed into `terminal`.
-    static func started(_ origin: String?, byAgentTypedInto terminal: String) -> Bool { origin == typed + terminal }
-    /// Whether `origin` (or a `madeBy`) says it was started by the scoped local client with `grantId`.
-    static func started(_ origin: String?, byClient grantId: String) -> Bool { origin == clientPrefix + grantId }
     /// Whether `origin` says it was started by an agent the user typed into some terminal.
     static func typedOrigin(_ origin: String?) -> Bool { origin?.hasPrefix(typed) == true }
-    /// Whether `origin` is a non-session mark (`marks` or a `client:<id>` origin) where lineage stops.
-    static func isMark(_ origin: String) -> Bool { marks.contains(origin) || origin.hasPrefix(clientPrefix) }
+    /// Whether `origin` names no session, so a lineage stops there: one of `marks`, or a background client's.
+    static func isMark(_ origin: String) -> Bool { marks.contains(origin) || origin.hasPrefix(client) }
 
     /// Returns the session an origin (or a `madeBy`) names: the session's id, or the terminal's session for a `typed:`
     /// origin. Returns nil for a mark.
@@ -53,8 +50,7 @@ enum Caller: Hashable, Sendable {
     static let marks: Set<String> = [Callers.ownProgram, Callers.unknown, Callers.detached]
 
     /// What a session started by this caller records as its origin (`Session.origin`): the caller's session, or a mark
-    /// (`marks`, `client:<id>`) where the lineage stops. `Store.forAnAgent` holds a lineage that ends in a mark to an
-    /// agent's rules.
+    /// (`isMark`) where the lineage stops. `Store.forAnAgent` holds a lineage that ends in a mark to an agent's rules.
     var origin: String? {
         switch self {
         case .user: nil
@@ -63,7 +59,7 @@ enum Caller: Hashable, Sendable {
         case .kelpd: Callers.ownProgram
         case .unknown: Callers.unknown
         case .detached: Callers.detached
-        case .client(let grant): Self.clientPrefix + grant.id
+        case .client(let grant): Self.client + grant.id
         }
     }
 }

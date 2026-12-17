@@ -42,34 +42,29 @@ most tools need:
 | `session.read` | the last bytes it printed, as text without escape codes (not a rendered screen) |
 | `session.choose` | answers its question: `allow` or `deny` |
 | `session.kill` | stops it; one already gone counts as stopped |
-| `client.create`, `client.list`, `client.revoke` | user-only management of scoped local client grants |
-| `client.auth` | authenticates the current socket connection with a local client token |
+| `client.auth` | signs the connection in as a background client (below) |
 
-## Scoped local clients
+## Programs in the background
 
-Background services (such as a `launchd` job or a local bot bridge) run outside every terminal and app, so Kelp holds
-them to an agent's rules by default (`Caller.detached`). Rather than running them with full user authority, you can
-issue a scoped grant from a terminal of yours:
+A program you run in a terminal calls Kelp as you. One in the background (a launchd job, a chat bot's bridge) can't be
+told from an agent's, so it can start nothing in your projects until you let it in, from a terminal of yours:
 
 ```sh
-kelp client create my-bot --repo my-project --cap read,launch,send,ui-open
+kelp client create telegram-bot --repo my-project
 ```
 
-The token is printed once; Kelp stores only its SHA-256 hash in `~/.kelp/clients.json` (`0600`). A background client
-authenticates its Unix-socket connection by sending `client.auth` first (or by setting `KELP_CLIENT_TOKEN` when calling
-the `kelp` CLI). Capabilities are least-privilege and restricted to the grant's allowlisted projects:
+That prints a token, this once. The program sends it as the first call on each connection
+(`{"method":"client.auth","params":{"token":"…"}}`), or sets `KELP_CLIENT_TOKEN` for the `kelp` commands it runs. Then it
+has what an agent has (point 4 below), with no session of its own:
 
-- `read`: `repo.list`, `worktree.list`, `session.list`, `session.context`, `session.read`, `git.status`, `git.diff`,
-  `usage.agents`, `ui.state` (scoped to allowlisted projects when naming a workspace or session).
-- `launch`: `worktree.create`, `workspace.create`, `session.create` in allowlisted projects (recording
-  `origin: "client:<id>"`).
-- `send`: `session.send`, `session.write`, `session.kill`, `session.restart`, `session.rename` only on sessions whose
-  lineage originated from that client.
-- `ui-open`: `ui.open` only for `session:<id>` tabs in allowlisted projects.
+- In the projects you named, it starts sessions and workspaces, and reads and shows any session.
+- It types into, restarts and stops only the sessions it started.
+- Like any agent, it can see the lists of all your projects, workspaces and sessions, and a workspace's diff.
+- Like any agent, it can't answer an agent's question, push, merge, or change your settings.
 
-Scoped clients can never answer permission questions (`session.choose`), push or merge (`git.remote`, `git.merge`,
-`github.pr-merge`), pair phones (`phone.*`), change settings/trust, or manage client grants (`client.*`). Calling
-`client.auth` from inside an active Kelp session or agent process tree is always refused.
+`kelp client list` shows who is let in, and `kelp client revoke <id>` takes a token back and hangs up on its program.
+Keep the token where agents don't look: a program in a session can't sign in with it, but one that leaves its session
+behind can.
 
 ## The promise
 

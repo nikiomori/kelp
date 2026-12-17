@@ -129,7 +129,7 @@ extension VMAsking: DaemonService {
 }
 extension PhoneBridge: DaemonService { static func of(_ daemon: Daemon) -> PhoneBridge { daemon.sessions.phone } }
 extension Clients: DaemonService { static func of(_ daemon: Daemon) -> Clients { daemon.clients } }
-extension ClientGrants: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.callers, d.store, d.clients) } }
+extension ClientGrants: DaemonService { static func of(_ daemon: Daemon) -> ClientGrants { daemon.callers.grants } }
 extension Holding: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions.live, d.store, d.clients) } }
 extension LSPHost: DaemonService { static func of(_ daemon: Daemon) -> LSPHost { daemon.lsp } }
 extension SettingsEvents: DaemonService { static func of(_ daemon: Daemon) -> SettingsEvents { daemon.settingsEvents } }
