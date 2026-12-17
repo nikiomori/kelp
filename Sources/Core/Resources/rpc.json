@@ -5812,6 +5812,9 @@
             "description" : "The tmux session on a remote project's host that the agent runs in (`RemoteHost.command(_:inTmux:)`), so the agent outlives a dropped connection and the daemon. It is kept so a wake or a restart attaches to it again. nil for local sessions, and once Kelp has ended that tmux session (Stop, or closing the tab).",
             "type" : "string"
           },
+          "typed" : {
+            "$ref" : "#/components/schemas/TypedAgent"
+          },
           "unread" : {
             "type" : "boolean"
           },
@@ -6340,6 +6343,29 @@
           "prompt",
           "session",
           "tree"
+        ],
+        "type" : "object"
+      },
+      "SessionTyped.Start" : {
+        "properties" : {
+          "args" : {
+            "description" : "The agent's arguments, what the user typed among them.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "env" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Variables to add. One the terminal has already keeps its value.",
+            "type" : "object"
+          }
+        },
+        "required" : [
+          "args",
+          "env"
         ],
         "type" : "object"
       },
@@ -7013,6 +7039,37 @@
           "attached",
           "name",
           "windows"
+        ],
+        "type" : "object"
+      },
+      "TypedAgent" : {
+        "description" : "What a terminal was before the agent the user typed into it, kept while that agent runs (`Session.typed`). The session is that agent's chat until it ends, and then the terminal again.",
+        "properties" : {
+          "argv" : {
+            "description" : "The shell's own `argv`, `cwd` and `env`, which the record holds the agent's of meanwhile.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "cwd" : {
+            "type" : "string"
+          },
+          "env" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "pid" : {
+            "description" : "The agent's process. The session is a terminal again once it ends.",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "argv",
+          "cwd",
+          "pid"
         ],
         "type" : "object"
       },
@@ -16604,6 +16661,45 @@
           "type" : "array"
         }
       }
+    },
+    {
+      "description" : "The user typed an agent into a terminal. Kelp's shell integration runs `kelp __agent` in the agent's place, which asks this and then becomes the agent, in the same process. The session is that agent's chat until it ends. Returns how to start it with Kelp's hooks and skills, or nil for a command that opens no chat (`claude mcp list`, `claude -p`), which runs as typed.",
+      "name" : "session.typed",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "args",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "command",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The terminal's session, the command's name (`claude`), and what was typed after it.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionTyped.Start"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Brings back a session `session.hold` keeps, and returns its record; nil once its minute is over.",

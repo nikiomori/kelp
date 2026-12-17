@@ -274,9 +274,11 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try old.write { db in
             try Repo(id: "r", name: "p", path: "/p").insert(db)
             try Worktree(id: "w", repoId: "r", branch: "b", path: "/p", note: "[201~We need to do").insert(db)
+            try db.alter(table: "session") { t in t.add(column: "typed", .text) }   // the record now has it
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
                 try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
             }
+            try db.alter(table: "session") { t in t.drop(column: "typed") }
         }
     }
     let store = try Store(path: path)

@@ -46,6 +46,39 @@ extension SessionSetup {
         return file
     }
 
+    /// `argv`, which starts an agent on this Mac, with what Kelp gives it for this session only (nothing goes into
+    /// ~/.claude): its hooks' settings, Kelp's servers and Kelp's skills. They are chosen again for a restart (not
+    /// `fresh`), whose argv carries the old ones, because the project's switches and the browser skill may differ by
+    /// now. The settings come after the servers, because `--mcp-config` takes every word up to the next option.
+    func equipped(_ argv: [String], _ manifest: inout AgentManifest, _ rec: inout Session, fresh: Bool) throws
+        -> [String]
+    {
+        var argv = argv
+        if manifest.id == Session.claudeAgent { argv = withServers(argv, flag: "--mcp-config") }
+        if case .settingsFlag(let flag)? = manifest.hooks {
+            argv = try withSettings(argv, flag: flag, manifest: manifest, worktreeId: rec.worktreeId, fresh: fresh)
+        }
+        if manifest.id == Session.codexAgent { argv = withCodexSwitches(argv, worktreeId: rec.worktreeId) }
+        if manifest.id == "opencode", openCode2.runs(argv) {
+            let v2 = OpenCode2.argv(argv)
+            argv = v2.argv
+            if manifest.env[OpenCode2.serverConfig] == nil { manifest.env[OpenCode2.serverConfig] = v2.config }
+        }
+        if let flag = manifest.pluginDirFlag, fresh || Self.hasSkills(argv, root: root) {
+            argv = Self.withoutSkills(argv, root: root, flag: flag, contextFlag: manifest.contextFlag)
+            let skills = skillArgs(
+                flag: flag, contextFlag: manifest.contextFlag, worktreeId: rec.worktreeId, cwd: rec.cwd,
+                profile: rec.profile)
+            argv += skills.argv
+            rec.browser = skills.browser
+        }
+        // An agent with no such flag reads them from the folder it works in.
+        if manifest.pluginDirFlag == nil, Session.isAgent(manifest.id) {
+            rec.browser = writeProjectSkills(worktreeId: rec.worktreeId, cwd: rec.cwd)
+        }
+        return argv
+    }
+
     /// `argv` with the settings file added after `flag`. A new chat gets it added; a restart, whose argv already
     /// carries the old file, gets today's file instead (the project's switches may have changed since).
     func withSettings(

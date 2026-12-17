@@ -7,7 +7,7 @@ extension LiveSession {
     /// it left in the background (a pause stops that too, and a server someone uses isn't idle), and no live child
     /// (`parents`: what a child reports next would reach nobody). `session` is its record, as the caller read it.
     func losesNothing(_ session: Session, parents: Set<String>) -> Bool {
-        !parents.contains(session.id) && resumable && [.done, .idle].contains(session.status)
+        !parents.contains(session.id) && resumable && session.typed == nil && [.done, .idle].contains(session.status)
             && session.continueAt == nil && (session.background ?? []).isEmpty && !isAttached
     }
     var commands: [AgentCommand] { state.withLock { $0.commands } }

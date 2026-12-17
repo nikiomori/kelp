@@ -77,7 +77,7 @@ extension Sessions {
         wakeTries.withLock { $0 += 1 }
         guard var rec = try store.session(id) else { throw RPCError.noSession(id) }
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
-        (rec.exitCode, rec.lastReport) = (nil, nil)
+        (rec.exitCode, rec.lastReport, rec.typed) = (nil, nil, nil)   // one typed into a terminal comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
         let argv = setup.resumeArgv(rec, manifest)
         rec.argv = argv   // the conversation it found is this session's from now on
@@ -89,7 +89,7 @@ extension Sessions {
             manifest: setup.liveManifest(manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv),
             argv: run, env: env,
             historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
-            callbacks: callbacks(for: rec, limits: manifest.limitScreen))
+            callbacks: callbacks(for: rec))
         if rec.tmux != nil { ls.attachedToRunning() }
         do { try live.add(ls) } catch {   // its record stays paused
             ls.discard()
@@ -339,9 +339,7 @@ extension Sessions {
     /// What a session tells the daemon, from its first byte on. An ended session leaves `live`, because its fd and pid
     /// belong to nobody now, and its log still shows what it printed. With `devServerIn`, the first local URL the
     /// session prints opens in that workspace's browser.
-    func callbacks(
-        for rec: Session, limits screen: AgentManifest.LimitScreen?, devServerIn worktree: String? = nil
-    ) -> LiveSession.Callbacks {
+    func callbacks(for rec: Session, devServerIn worktree: String? = nil) -> LiveSession.Callbacks {
         let sid = rec.id
         var callbacks = LiveSession.Callbacks()
         callbacks.output = { [weak self] id, data, subs in self?.deliver(id, data, to: subs) }
@@ -356,10 +354,13 @@ extension Sessions {
             if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
             if snapshot.status == .exited { _ = live.remove(ls) }
         }
-        switch screen {
-        case .claude: callbacks.limits = { [weak self] r in self?.agentUsage.recordLimits(r) }
-        case .cursor: callbacks.limits = { [weak self] r in self?.agentUsage.recordPlanHit(rec.agent ?? "", r) }
-        case .codex, nil: break   // Codex's usage comes from its app-server: its screen only says the plan ran out
+        callbacks.limits = { [weak self] r in
+            guard let self, let ls = existing(sid) else { return }
+            switch ls.limitScreen {   // as it is now: an agent may have been typed into the terminal
+            case .claude: agentUsage.recordLimits(r)
+            case .cursor: agentUsage.recordPlanHit(ls.snapshot.agent ?? "", r)
+            case .codex, nil: break   // Codex's usage comes from its app-server: its screen only says the plan ran out
+            }
         }
         // Naming follows the session however it started (created, or woken from a pause).
         callbacks.firstPrompt = { [weak self] text in self?.autoTitle(session: sid, prompt: text) }
@@ -367,11 +368,9 @@ extension Sessions {
         callbacks.turnEnded = { [weak self] prompt, sent in
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
         }
-        if rec.isAgent {
-            callbacks.topic = { [weak self] topic in
-                guard let self else { return }
-                DispatchQueue.global(qos: .utility).async { self.retitle(session: sid, topic: topic) }
-            }
+        callbacks.topic = { [weak self] topic in
+            guard let self else { return }
+            DispatchQueue.global(qos: .utility).async { self.retitle(session: sid, topic: topic) }
         }
         if let worktree {
             // On a remote project's host, the port comes to this Mac first: the page opens here.
