@@ -95,8 +95,10 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
     #expect(ProjectStatistics.lines(nil).isEmpty)
 }
 
-/// A click on a project's statistics opens Usage narrowed to the project: the tab takes the name and asks for it.
-@MainActor @Test func usageOpensNarrowedToTheProject() async throws {
+/// Usage opens narrowed to what was clicked, a project's statistics or an agent's limits: the tab takes it and asks for
+/// that alone.
+@MainActor @Test(arguments: [("project", .project("app")), ("agent", .agent("app"))] as [(String, UsageNarrowing.Only)])
+func usageOpensNarrowed(param: String, only: UsageNarrowing.Only) async throws {
     _ = testHome
     let path = tmp().path + "/kelp-narrow-\(getpid()).sock"
     let server = try Unix.listen(path)
@@ -114,7 +116,7 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
                 guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                     m["method"] as? String == UsageAgents.name, let params = m["params"] as? [String: Any]
                 else { continue }
-                asked.withLock { $0.append(params["project"] as? String ?? "") }
+                asked.withLock { $0.append(params[param] as? String ?? "") }
             }
         }
     }
@@ -123,11 +125,11 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
     defer { client.close() }
     app.daemon.use(client)
     let narrowing = app.part(UsageNarrowing.init)
-    narrowing.project = "app"
+    narrowing.only = only
     let host = NSHostingView(rootView: UsageReportView(app: app))
     let window = onScreen(host)
     defer { offScreen(window) }
     host.layoutSubtreeIfNeeded()
     #expect(try await waitFor(30) { asked.withLock { $0.contains("app") } })
-    #expect(narrowing.project == nil)   // taken, so Show All isn't undone by it
+    #expect(narrowing.only == nil)   // taken, so Show All isn't undone by it
 }

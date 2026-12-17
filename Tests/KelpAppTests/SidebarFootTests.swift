@@ -307,4 +307,39 @@ extension OneAtATime {
             #expect(fits, "\(foot.frame) at \(points)")
         }
     }
+
+    /// A click on an agent's limits opens Usage narrowed to the agent; on the one row that stands for every agent, all
+    /// of it; in Settings' preview it opens nothing.
+    @Test(
+        arguments: [("all", true, .agent("codex")), ("fullest", true, nil), ("all", false, .project("before"))]
+            as [(String, Bool, UsageNarrowing.Only?)])
+    func aClickOnTheLimitsOpensUsage(shown: String, inSidebar: Bool, only: UsageNarrowing.Only?) async throws {
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        app.settings.apply([SettingKeys.usageLimits.key: .string(shown)])
+        let narrowing = app.part(UsageNarrowing.init)
+        narrowing.only = .project("before")   // what a click leaves or replaces
+        let row = UsageView.Row(
+            id: "codex", name: "Codex", fullName: "Codex",
+            lines: [UsageView.Line(label: "Week", used: 0.31, kind: "week")])
+        let foot = NSHostingView(rootView: UsageView(app: app, inSidebar: inSidebar, rows: [row]))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 260, height: 60), styleMask: [.titled], backing: .buffered,
+            defer: true)   // not shown
+        window.contentView = foot
+        foot.layoutSubtreeIfNeeded()
+        window.orderFront(nil)   // at alpha 0, as every window of the tests; SwiftUI's buttons take no click in one that isn't in
+        defer { window.orderOut(nil) }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(
+                try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: NSPoint(x: 130, y: foot.frame.midY), modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        _ = try await waitFor(2) { narrowing.only == only }
+        await mainActorTurns()   // a click that does too much has done it by now
+        #expect(narrowing.only == only)
+    }
 }

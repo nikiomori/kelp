@@ -9,7 +9,8 @@ import SwiftUI
 /// hours and a week (`LimitBars`; the eye beside a limit in the hover card shows or hides its bar). Each bar's percent
 /// is named beside the name, with the time the first resets if that is within 12 hours, and each bar has a tick where
 /// an even pace would have it by now. On hover it shows that agent's limits, each with its bar and reset. When only one
-/// row is shown, the hover card lists every agent's limits. The foot's right-click menu hides an agent's row.
+/// row is shown, the hover card lists every agent's limits. A click on a row opens Usage narrowed to its agent, as the
+/// card's last line does. The foot's right-click menu hides an agent's row.
 /// The numbers come from the agents' own /usage screens (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor,
 /// oh-my-pi; the daemon reads them) and from Codex's app server (or its session logs, when they are newer). Agents that
 /// don't report limits aren't listed.
@@ -127,9 +128,8 @@ struct UsageView: View {
         let pace = app.settings[SettingKeys.usagePace], resets = app.settings[SettingKeys.usageResets]
         return VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(shown) { row in
-                // A click shows the card at once: trackpads, and anyone who'd rather click.
                 Button {
-                    card.show(row.id)
+                    click(row)
                 } label: {
                     agentRow(row, age: times, resets: times && resets, pace: pace)
                         .font(.ui(TextSize.caption))
@@ -157,11 +157,17 @@ struct UsageView: View {
                                 bars: barred(card).map(\.kind), others: used.count > 1
                             ) { line in toggle(line, of: card) }
                         }
+                        if inSidebar {
+                            Divider()
+                            OpenUsage(key: app.extensions.keyText("agents.usage")) { click(row) }
+                        }
                     }
                     .onHover { card.card($0) }   // the card stays while the pointer is on it
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)   // its press shows the card
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { click(row) }
+                .accessibilityAction(named: Text("Plan Limits")) { card.show(row.id) }   // its eyes are only there
                 .accessibilityLabel(   // a row per agent reads its own; one row reads them all, as its card shows
                     (all ? [row] : used).flatMap { usedRow in
                         usedRow.lines.map {
@@ -173,6 +179,14 @@ struct UsageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Opens Usage, narrowed to the row's agent; the one row that stands for every agent opens all of it. In Settings,
+    /// whose preview isn't a way out of them, it shows the row's card.
+    private func click(_ row: Row) {
+        guard inSidebar else { return card.show(row.id) }
+        card.close()
+        UsageNarrowing.open(app, only: all ? .agent(row.id) : nil)
     }
 
     /// An agent's row: its icon and name with each limit's percent, over the limits' bars.
