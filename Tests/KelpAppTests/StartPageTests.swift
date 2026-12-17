@@ -146,3 +146,24 @@ func theStatisticsComeInAtTheFoot(counted: Bool, remote: Bool, asks: Int) async 
     let last = try #require(choices.last)
     #expect(last.title == "Usage" && last.key.map(KeyBindings.display) == "⌥⌘U")
 }
+
+/// What Kelp itself offers to open is drawn by Kelp, on one grid and at one size, so no icon in the column stands
+/// bigger or heavier than the next. An SF Symbol among them has a size of its own.
+@MainActor @Test func everythingToOpenHasAnIconOfOneSize() throws {
+    let bare = BareApp()
+    bare.app.extensions.reload()
+    // On a host tmux is offered whether or not this Mac has it.
+    let folder = Paths.root.appendingPathComponent("remote/box/icons-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+        .write(to: folder.appendingPathComponent(RemoteHost.marker))
+    let host = Worktree(repoId: bare.project.id, branch: "main", path: folder.path)
+    let choices = [bare.workspace, host].flatMap { NewTabChoices.open(bare.app, $0) {} }
+    #expect(choices.contains { $0.title == "tmux Session…" })
+    for choice in choices {
+        let row = try #require(StartRow(choice).subviews.first as? NSStackView)
+        let icon = try #require((row.arrangedSubviews.first as? NSImageView)?.image)
+        #expect(icon.size == NSSize(width: 18, height: 18), "\(choice.title): \(choice.symbol)")
+    }
+}

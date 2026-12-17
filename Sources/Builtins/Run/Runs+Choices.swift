@@ -115,7 +115,10 @@ extension Runs {
             ) {
                 Task { await self.start(choice: offer.choice, in: wid) }
             },
-            NewTabChoices.Action(title: String(localized: "Choose What to Run…"), symbol: "list.bullet", key: choose) {
+            NewTabChoices.Action(
+                title: String(localized: "Choose What to Run…"), symbol: "text.line.first.and.arrowtriangle.forward",
+                key: choose
+            ) {
                 self.choose()
             }
         ]

@@ -143,7 +143,11 @@ final class StartRow: PointerControl {
     private var actions: String?
 
     convenience init(_ a: NewTabChoices.Action) {
-        self.init(image: .symbol(a.symbol), title: a.title, shortcut: a.key.map(KeyBindings.display), action: a.run)
+        // Asked for at the size the row gives a symbol: a glyph keeps the size it's made at, so at the default Kelp's
+        // own stood smaller than the symbols around them.
+        self.init(
+            image: .symbol(a.symbol, size: Metrics.iconLarge), title: a.title, shortcut: a.key.map(KeyBindings.display),
+            action: a.run)
         toolTip = a.help
     }
 

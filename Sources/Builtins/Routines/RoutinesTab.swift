@@ -11,7 +11,7 @@ import WorkbenchKit
 @MainActor
 func routinesTab(uri: String, app: AppModel) -> KelpKit.TabContent {   // not SwiftUI's
     HostedTabContent(
-        uri: uri, title: String(localized: "Routines"), icon: "clock.arrow.circlepath", app: app,
+        uri: uri, title: String(localized: "Routines"), icon: "calendar", app: app,
         RoutinesView(app: app, repoId: TabURI.body(uri)))
 }
 
@@ -43,7 +43,7 @@ struct RoutinesView: View {
                 Divider()
                 LoadingPage(String(localized: "Reading the routines…"), until: read) {
                     if list.isEmpty {
-                        EmptyState(String(localized: "No Routines"), symbol: "clock.arrow.circlepath") {
+                        EmptyState(String(localized: "No Routines"), symbol: "calendar") {
                             Text("An agent on a schedule: triage new issues every morning, run the tests every night.")
                         } actions: {
                             Button(String(localized: "New Routine…")) { newRoutine() }
