@@ -255,6 +255,13 @@ public struct LineStats: Codable, Sendable, Equatable {
         self.added = added
         self.removed = removed
     }
+    /// These counts and `other`'s together, kind by kind (nil adds nothing).
+    public func adding(_ other: LineStats?) -> LineStats {
+        guard let other else { return self }
+        return LineStats(
+            added: added.merging(other.added, uniquingKeysWith: +),
+            removed: removed.merging(other.removed, uniquingKeysWith: +))
+    }
 
     /// Returns the kind of a file. Lock files, build output and codegen count as generated. Test folders and files
     /// named `*.test.*` or `*Tests.swift` count as tests.

@@ -249,6 +249,7 @@ extension Daemon {
                 (event.branchFiles, event.only, event.dirty) = try await branchWork(worktree, branches, changes, memo)
             }
             event.stats = await stats
+            if let path = given?.path { await event.countSections(in: path, remote: remote, remotes, offloads) }
             // A remote project's branch has no file events to follow, so its workspace takes the branch git just read.
             if remote, let worktree, let current = event.branches?.current, current != worktree.branch {
                 let store = store

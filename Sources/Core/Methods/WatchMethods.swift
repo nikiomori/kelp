@@ -95,6 +95,9 @@ public struct GitEvent: RPCEvent, Equatable {
     public static let name = "event.git"
     public var worktree: String
     public var changes: [FileChange]?, branches: BranchInfo?, stats: LineStats?, error: String?
+    /// `stats` by section, when some changes are staged and others aren't: the staged ones, and the rest with the new
+    /// files. nil when there is one section, whose lines are all of `stats`.
+    public var staged: LineStats?, unstaged: LineStats?
     /// The files the branch committed since it left the project's base branch (nil on the base itself). Together with
     /// `changes`, these are all the files it would bring in, which another folder of the project may be changing too.
     public var branchFiles: [String]?

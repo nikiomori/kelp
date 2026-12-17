@@ -227,13 +227,12 @@ extension SourceControlController {
         switch node.kind {
         case .section(let section):
             let cell = outline.makeView(withIdentifier: SectionCell.id, owner: nil) as? SectionCell ?? SectionCell()
-            // The first section shows what isn't committed yet ("+120 −30"), because the header's room is for the
-            // quick actions.
-            let first = node === roots.first && !stats.isHidden
+            // Each section shows its own lines ("+120 −30").
+            let lines = stats[section]
             cell.show(
                 title: loc(section.rawValue), count: node.files.count, expanded: !collapsed.contains(section.rawValue),
-                actions: sectionActions(section, node), detail: first ? stats.attributedStringValue : nil)
-            cell.toolTip = first ? stats.toolTip : nil
+                actions: sectionActions(section, node), detail: GitFolders.changes(lines))
+            cell.toolTip = lines.flatMap(Self.kinds)
             if turning == section { cell.turn() }
             cell.onPress = { [weak self] in self?.toggle(section) }
             return cell

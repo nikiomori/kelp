@@ -117,7 +117,7 @@ extension SourceControlController {
         showError(nil)
         updateHeader()
         updateCommitButton()
-        showStats(ch.isEmpty ? nil : event.stats)   // the "+6 −2" on the first section
+        showStats(event, ch.grouped)
         followWatches()
         if pushed { app.watchAgain(.ci, event.worktree) }
         if graphStale || commits.isEmpty { Task { await loadGraph() } } else if changed { rebuildChanges() }
@@ -239,26 +239,31 @@ extension SourceControlController {
         }
     }
 
-    /// Shows "+120 −30" for everything not committed yet; hovering splits it into code, tests and generated files.
-    private func showStats(_ lineStats: LineStats?) {
-        // The first section shows the stats.
-        defer { if !roots.isEmpty { outline.reloadData(forRowIndexes: [0], columnIndexes: [0]) } }
-        guard let lineStats, lineStats.totalAdded + lineStats.totalRemoved > 0 else {
-            stats.isHidden = true
-            return
-        }
-        stats.isHidden = false
-        stats.attributedStringValue = GitFolders.changes(lineStats) ?? NSAttributedString()
+    /// Shows "+120 −30" on each section: with one, for everything not committed yet.
+    private func showStats(_ event: GitEvent, _ groups: ChangeGroups) {
+        let sections = [Section.merge: groups.merge, .staged: groups.staged, .changes: groups.changes]
+            .filter { !$0.value.isEmpty }.keys
+        let was = stats
+        stats =
+            sections.count == 1
+            ? Dictionary(uniqueKeysWithValues: zip(sections, [event.stats].compactMap { $0 }))
+            : [.staged: event.staged, .changes: event.unstaged].compactMapValues { $0 }
+        guard stats != was else { return }
+        let rows = roots.map { outline.row(forItem: $0) }.filter { $0 >= 0 }
+        outline.reloadData(forRowIndexes: IndexSet(rows), columnIndexes: [0])
+    }
+
+    /// `lines` split into code, tests and generated files, as a section's tooltip says it.
+    static func kinds(_ lines: LineStats) -> String? {
         let names: [LineStats.Kind: String] = [
             .code: String(localized: "Code"), .tests: String(localized: "Tests"),
             .generated: String(localized: "Generated")
         ]
-        stats.toolTip =
-            String(localized: "Not committed yet\n")
-            + LineStats.Kind.allCases.compactMap { kind in
-                let added = lineStats.added[kind] ?? 0, removed = lineStats.removed[kind] ?? 0
-                return added + removed == 0 ? nil : "\(names[kind] ?? ""): +\(added) −\(removed)"
-            }.joined(separator: "\n")
+        let kinds = LineStats.Kind.allCases.compactMap { kind in
+            let added = lines.added[kind] ?? 0, removed = lines.removed[kind] ?? 0
+            return added + removed == 0 ? nil : "\(names[kind] ?? ""): +\(added) −\(removed)"
+        }
+        return kinds.isEmpty ? nil : String(localized: "Not committed yet\n") + kinds.joined(separator: "\n")
     }
 
     func updateHeader() {
