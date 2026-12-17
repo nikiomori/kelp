@@ -4,9 +4,11 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// The empty workspace. It shows where the workspace is, a field for the default agent's first task with Make at its
-/// foot, and then what can be opened here, one click each, in the "+" menu's order (`NewTabChoices`): the agents as
-/// tiles with their plans, a terminal and what extensions open, and what to run.
+/// The empty workspace, in one column on one left edge. It shows where the workspace is, a field for the default
+/// agent's first task with Make at its foot, and then what can be opened here, one click each, in the "+" menu's order
+/// (`NewTabChoices`): the agents beside a terminal and what extensions open, then what to run. At its foot is what went
+/// on in the project (`Contributions.statistics`). Nothing is in a box: names are grey, and the agent Return starts is
+/// in full ink.
 @MainActor
 final class StartView: NSView {
     var onAgent: ((String) -> Void)?
@@ -33,11 +35,9 @@ final class StartView: NSView {
         get { prompt.onChange }
         set { prompt.onChange = newValue }
     }
-    /// The tiles of the agents on show, by agent id. Their plan limits follow the daemon without making the view again,
+    /// The rows of the agents on show, by agent id. Their plan limits follow the daemon without making the view again,
     /// so what's typed stays.
-    private var tilesById: [String: AgentTile] = [:]
-    /// All the tiles, including the one for the remaining agents. Either they all keep room for a plan, or none does.
-    private var allTiles: [AgentTile] = []
+    private var rowsById: [String: StartRow] = [:]
     private let planLine = NSTextField(wrappingLabelWithString: "")
     private let planSwitch = TextButton("")
     private lazy var planBar = NSStackView(views: [planLine, planSwitch])
@@ -48,17 +48,19 @@ final class StartView: NSView {
         def = app.catalog.defaultAgent(in: w)
         let remote = RemoteHost.of(w.path)
         host = remote?.host
+        lists = StartColumns(agentGroup, openGroup, stacked: Self.apart)
+        run = RunGroup(app: app, workspace: w.id)
         super.init(frame: .zero)
         let repo = app.repo(w.repoId)
         let icon = NSImageView(image: .symbol("folder"))
         if let repo { ProjectIcon.show(repo.path, in: icon, app: app) }
         icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.symbolConfiguration = .chrome(Metrics.iconHero)
+        icon.symbolConfiguration = .chrome(Metrics.iconEmpty)
         icon.contentTintColor = .tertiaryLabelColor
         let title = NSTextField(labelWithString: app.groupName(w) ?? app.projectName(w.repoId) ?? w.displayName)
         title.font = .ui(TextSize.title, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail
-        title.alignment = .center
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // The window bar shows the folder. For a remote project the bar has the local stand-in, so the host and path
         // are given here. A group on a branch says so, because its code isn't the project's.
         let onBranch =
@@ -71,7 +73,7 @@ final class StartView: NSView {
         let folder = place.map(NSTextField.init(labelWithString:)) ?? NSTextField(wrappingLabelWithString: onBranch)
         folder.font = .ui(TextSize.body)
         folder.textColor = .secondaryLabelColor
-        folder.alignment = .center
+        folder.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         folder.maximumNumberOfLines = 2
         folder.cell?.truncatesLastVisibleLine = true
         if place != nil { folder.lineBreakMode = .byTruncatingMiddle }
@@ -79,44 +81,30 @@ final class StartView: NSView {
 
         let agents = NewTabChoices.agents(app, in: w)
 
-        var views: [NSView] = [icon, title, folder]
+        let names = NSStackView(views: [title, folder])
+        names.orientation = .vertical
+        names.alignment = .leading
+        names.spacing = Metrics.lineGap
+        let hero = NSStackView(views: [icon, names])
+        hero.spacing = Metrics.inset
+
         let code = codeChoice(w, repo)
-        if let code { views.append(code) }
         let field = agents.contains { $0.id == def } ? promptField() : nil
-        if let field { views += [field, planBar] }
-        let templates = TemplateGroup(app: app, workspace: w)
-        views.append(templates)
-        let agentsHead = Self.heading(String(localized: "Agents")), openHead = Self.heading(String(localized: "Open"))
-        let agentList = agents.isEmpty ? StartCard(rows: installRows()) : tiles(agents)
-        // The card is made again when what it offers changes (Database, once the workspace's databases are read).
-        let openCard = NSStackView()
+        agentGroup.show(agents.isEmpty ? installRows() : agentRows(agents))
+        // The rows are made again when what they offer changes (Database, once the workspace's databases are read).
         let choices = { [weak self] in NewTabChoices.open(app, w) { self?.onOpen?(TabURI.terminal()) } }
-        track(owner: openCard) {
+        track(owner: openGroup) {
             choices().map(\.title)
-        } changed: { [weak openCard] _ in
-            guard let openCard else { return }
-            openCard.settleInPage {
-                let card = StartCard(rows: choices().map(StartRow.init), columns: 2)
-                openCard.setViews([card], in: .top)
-                card.widthAnchor.constraint(equalTo: openCard.widthAnchor).isActive = true
-            }
+        } changed: { [weak openGroup] _ in
+            openGroup?.settleInPage { openGroup?.show(choices().map(StartRow.init)) }
         }
-        let run = RunGroup(app: app, workspace: w.id)
-        views += [agentsHead, agentList, openHead, openCard, run]
-        for view in views { stack.addArrangedSubview(view) }
+        let parts = [hero, code, field, field == nil ? nil : planBar, TemplateGroup(app: app, workspace: w), lists, run]
+        for part in parts.compactMap({ $0 }) { stack.addArrangedSubview(part) }
         stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = Metrics.gapTight
+        stack.alignment = .leading
+        stack.spacing = Self.apart
         stack.detachesHiddenViews = true
-        stack.setCustomSpacing(Self.near, after: icon)
-        // Every group's heading has one gap over it (Templates, Agents, Open, Run), also the first one, under the hero,
-        // when there's no field.
-        let overField = field == nil ? Metrics.blockGap : Self.apart
-        stack.setCustomSpacing(code == nil ? overField : Metrics.inset, after: folder.isHidden ? title : folder)
-        if let code { stack.setCustomSpacing(overField, after: code) }
-        if let field { stack.setCustomSpacing(Metrics.blockGap, after: field) }
-        for head in [agentsHead, openHead] { stack.setCustomSpacing(Metrics.gap, after: head) }
-        for part in [templates, agentList, openCard] { stack.setCustomSpacing(Metrics.blockGap, after: part) }
+        if code != nil { stack.setCustomSpacing(Self.codeGap, after: hero) }
         // The page sits in a scroll view, so a low window scrolls the list rather than growing to hold it.
         let page = FlippedView()
         page.translatesAutoresizingMaskIntoConstraints = false
@@ -127,7 +115,7 @@ final class StartView: NSView {
         pin(scroll)
         stack.translatesAutoresizingMaskIntoConstraints = false
         page.addSubview(stack)
-        let width = stack.widthAnchor.constraint(equalToConstant: Self.column)
+        let width = stack.widthAnchor.constraint(equalToConstant: Metrics.pageColumn)
         // Narrower in a narrow editor area, under the window's own size: at 750, the inspector opened beside an empty
         // workspace widened the window by its column.
         width.priority = .windowSizeStayPut - 10
@@ -140,30 +128,28 @@ final class StartView: NSView {
             stack.centerXAnchor.constraint(equalTo: page.centerXAnchor), top,
             page.bottomAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: Self.apart),
             width, stack.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: Self.apart),
-            icon.widthAnchor.constraint(equalToConstant: Self.hero),
-            icon.heightAnchor.constraint(equalToConstant: Self.hero),
-            title.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
-            folder.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            icon.widthAnchor.constraint(equalToConstant: Metrics.tilePage),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.tilePage)
         ])
-        // Each group's heading starts over its rows' icons, and the field, the tiles and the cards are as wide as the
-        // page.
-        for head in [agentsHead, openHead, run.head] {
-            head.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: Self.headInset).isActive = true
-        }
-        for part in [field, templates, agentList, openCard, run].compactMap({ $0 }) {
+        for part in stack.arrangedSubviews where part !== code {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
-        followPlans(in: stack, after: field)
+        if let field { followPlans(under: field) }
+        // A remote project's agents keep their logs on the host, and chats with no project are no project's.
+        if remote == nil, !NoProject.holds(repo) { showStatistics(of: w) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private let stack = NSStackView()
-    // The page's own measures, where no token is the one it has: the hero's blocks stand 24 apart (and in from the
-    // page's edges), a line under the hero 16, the hero's frame is a hero tile (its `iconHero` symbol and a project's
-    // icon drawn up to it), and it sits 30 over the middle.
-    private static let apart: CGFloat = 24, near = Metrics.inset + Metrics.gapTight, hero = Metrics.tileHero
-    private static let column: CGFloat = 460   // the page's column of tiles and choices
-    private static let lift: CGFloat = 30
+    let agentGroup = StartGroup(String(localized: "Agents"))
+    private let openGroup = StartGroup(String(localized: "Open"))
+    private let lists: StartColumns, run: RunGroup
+    // The page's own measures, where no token is the one it has: its blocks stand 24 apart (and in from the page's
+    // edges), the choice of where the code lives 14 under the name it is about, the plan's warning 10 under the field,
+    // and the page sits 30 over the middle.
+    private static let apart: CGFloat = 24, codeGap: CGFloat = 14, warningGap: CGFloat = 10, lift: CGFloat = 30
+    /// The side of an agent's logo, in the field and on its row.
+    static var logo: CGFloat { TextSize.of(Metrics.appIcon) }
     private var top = NSLayoutConstraint(), placedFor: CGFloat = 0
     /// The stack sits a little above the middle for the page's height (at the top in a low window), and stays there as
     /// parts come in late under the field (Templates, Run, the plans): only a new height places it again.
@@ -174,6 +160,26 @@ final class StartView: NSView {
         guard stack.frame.height > 0 else { return }
         placedFor = bounds.height
         top.constant = max(Self.apart, ((bounds.height - stack.frame.height) / 2 - Self.lift).rounded())
+    }
+
+    /// In a narrow pane the two columns become one.
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        let narrow = size.width - 2 * Self.apart < Metrics.pageNarrow
+        lists.narrow = narrow
+        run.narrow = narrow
+    }
+
+    /// Reads what went on in the project and fades it in at the page's foot, where nothing stands after it to move.
+    private func showStatistics(of workspace: Worktree) {
+        guard let read = app.extensions.all.statistics else { return }
+        Task { [weak self] in
+            guard let statistics = await read(workspace), let self else { return }
+            statistics.isHidden = true
+            stack.addArrangedSubview(statistics)
+            statistics.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            stack.settle { statistics.isHidden = false }
+        }
     }
 
     /// For a group in the project's folder with nothing on it yet, the choice of where its code lives. It can share the
@@ -230,100 +236,70 @@ final class StartView: NSView {
     }
     private var codePick: ClosureTarget?   // kept here because a control doesn't retain its target
 
-    /// Where a group's heading starts: over the icons of its rows.
-    static let headInset = StartCard.inset + StartRow.inset
-
-    static func heading(_ text: String) -> NSTextField { .sectionTitle(text) }
-
-    /// Lays out the first six agents as tiles, four to a row, then one tile for the rest (a menu with the catalog at
-    /// its foot), or the catalog when there are no others.
-    private func tiles(_ agents: [AgentManifest]) -> NSView {
+    /// The first six agents, then one row for the rest (a menu with the catalog at its foot), or the catalog when there
+    /// are no others.
+    private func agentRows(_ agents: [AgentManifest]) -> [NSView] {
         let app = self.app
-        var all: [AgentTile] = agents.prefix(NewTabChoices.shown).map { agent in
-            let key = agent.id == def ? NewTabChoices.defaultKey(app).map(KeyBindings.display) : nil
-            let tile = AgentTile(
-                image: app.catalog.icon(agent.id, size: Metrics.iconEmpty), title: agent.name, key: key
-            ) { [weak self] in
-                self?.start(agent.id)
-            }
-            tile.offerNewGroup()
-            tilesById[agent.id] = tile
-            return tile
+        var rows = agents.prefix(NewTabChoices.shown).map { agent in
+            let isDefault = agent.id == def
+            let row = StartRow(
+                image: app.catalog.icon(agent.id, size: Self.logo), title: agent.name,
+                shortcut: isDefault ? NewTabChoices.defaultKey(app).map(KeyBindings.display) : nil,
+                isDefault: isDefault
+            ) { [weak self] in self?.start(agent.id) }
+            row.offerNewGroup()
+            rowsById[agent.id] = row
+            return row
         }
         let rest = Array(agents.dropFirst(NewTabChoices.shown))
         let catalog: @MainActor () -> Void = { SettingsWindow.show(app, section: "catalog") }
-        if rest.isEmpty {
-            all.append(
-                AgentTile(
-                    image: .symbol("square.grid.2x2"), title: String(localized: "Agent Catalog…"), key: nil,
-                    action: catalog))
-        } else {
-            weak var tile: AgentTile?
-            let icons = rest.prefix(3).map { app.catalog.icon($0.id, size: Metrics.iconMenu) }
-            let more = AgentTile(stack: icons, title: String(localized: "\(rest.count) More")) { [weak self] in
-                guard let self, let tile else { return }
-                let menu = NSMenu.moreAgents(
-                    rest, icon: { app.catalog.icon($0) }, start: { [weak self] in self?.start($0) }, catalog: catalog)
-                tile.popUpMenuBelow(menu)
-            }
-            more.setAccessibilityLabel(String(localized: "More Agents…"))
-            tile = more
-            all.append(more)
+        guard !rest.isEmpty else {
+            let title = String(localized: "Agent Catalog…")
+            return rows + [StartRow(image: .symbol("square.grid.2x2"), title: title, action: catalog)]
         }
-        allTiles = all
-        let rows = stride(from: 0, to: all.count, by: Self.perRow).map { first in
-            let row = NSStackView(views: (first..<first + Self.perRow).map { $0 < all.count ? all[$0] : NSView() })   // a short last row keeps the width
-            row.distribution = .fillEqually
-            row.alignment = .top
-            row.spacing = Metrics.gap
-            return row as NSView
+        weak var shown: StartRow?
+        let more = StartRow(image: .symbol("ellipsis"), title: String(localized: "\(rest.count) More")) {
+            [weak self] in
+            let menu = NSMenu.moreAgents(
+                rest, icon: { app.catalog.icon($0) }, start: { self?.start($0) }, catalog: catalog)
+            shown?.popUpMenuBelow(menu)
         }
-        let grid = NSStackView(views: rows)
-        grid.orientation = .vertical
-        grid.spacing = Metrics.gap
-        for row in rows { row.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true }
-        return grid
+        more.setAccessibilityLabel(String(localized: "More Agents…"))
+        shown = more
+        rows.append(more)
+        return rows
     }
-    private static let perRow = 4
 
     private func installRows() -> [NSView] {
         Self.installRows(app, host: host) { [weak self] in self?.onInstall?($0) }
     }
 
-    /// Sets up the plan warning and keeps the plans current as the limits change. `under` is the view the warning sits
-    /// under (the field), or nil when the default agent isn't installed.
-    private func followPlans(in stack: NSStackView, after under: NSView?) {
-        if under != nil {
-            planBar.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            stack.setCustomSpacing(Metrics.blockGap, after: planBar)
-        }
+    /// Sets up the plan warning under the `field` and keeps the plans current as the limits change.
+    private func followPlans(under field: NSView) {
         planBar.spacing = Metrics.gapWide
         planLine.font = .ui(TextSize.row)
         planLine.textColor = .secondaryLabelColor
         planSwitch.setContentCompressionResistancePriority(.required, for: .horizontal)
-        showPlans(in: stack, after: under)
         track(owner: self) { [app] in
             app.latest(LimitsEvent.self)?.usage
-        } changed: { [weak self, weak stack] _ in
-            if let stack { self?.showPlans(in: stack, after: under) }
+        } changed: { [weak self] _ in
+            self?.showPlans(under: field)
         }
     }
 
-    /// Shows each agent's plan on its tile, and under the field what to know when the default agent is nearly out.
-    private func showPlans(in stack: NSStackView, after under: NSView?) {
+    /// Shows each agent's plan on its row, and under the field what to know when the default agent is nearly out.
+    private func showPlans(under field: NSView) {
         let plans = app.extensions.all.plans
         let notes = plans?.notes() ?? [:]
-        for (id, tile) in tilesById { tile.show(notes[id]) }
-        let anyPlan = tilesById.keys.contains { notes[$0] != nil }
+        for (id, row) in rowsById { row.show(notes[id]) }
         let name = app.catalog.name(def)
-        let warning = plans?.warning(def, name, tilesById.keys.filter { $0 != def })
+        let warning = plans?.warning(def, name, rowsById.keys.filter { $0 != def })
         let other = warning?.instead
-        stack.settle {   // what's under the tiles and the warning slides as they grow
-            for tile in allTiles { tile.roomForPlan = anyPlan }
+        stack.settle {   // what's under the warning slides as it comes and goes
             planBar.hideInPage(warning == nil)   // first, so a warning that goes leaves its picture
             planLine.stringValue = warning?.text ?? ""
             planSwitch.isHidden = other == nil
-            if let under { stack.setCustomSpacing(planBar.isHidden ? Metrics.blockGap : Metrics.gapWide, after: under) }
+            stack.setCustomSpacing(planBar.isHidden ? Self.apart : Self.warningGap, after: field)
         }
         if let other, let otherName = app.catalog.all.first(where: { $0.id == other })?.name {
             planSwitch.title = String(localized: "Start in \(otherName)")
@@ -338,37 +314,34 @@ final class StartView: NSView {
     }
 
     /// Builds the field: the default agent's icon and the text, where Return starts the agent with the text. Make sits
-    /// in the field's foot, under a line, and each chip fills the field.
+    /// in the field's foot, and each word fills the field.
     private func promptField() -> NSView {
         prompt.onReturn = { [weak self] typed in
             let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             if let self, !text.isEmpty { onPrompt?(def, text) }
         }
-        let side = TextSize.of(Metrics.appIcon)   // an agent in a row
-        let icon = NSImageView(image: app.catalog.icon(def, size: side) ?? NSImage())
+        let icon = NSImageView(image: app.catalog.icon(def, size: Self.logo) ?? NSImage())
         let row = NSStackView(views: [icon, prompt])
         row.spacing = Metrics.gapWide
         row.alignment = .top
-        icon.widthAnchor.constraint(equalToConstant: side).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: side).isActive = true
-        let box = Self.field(row, MakeChips { [weak self] k in self?.draftMake(k) })
+        icon.widthAnchor.constraint(equalToConstant: Self.logo).isActive = true
+        icon.heightAnchor.constraint(equalTo: icon.widthAnchor).isActive = true
+        let box = Self.field(row, MakeWords { [weak self] k in self?.draftMake(k) })
         prompt.onFocus = { [weak box] in box?.focused = $0 }
         return box
     }
 
-    /// The field's box: `top` over a line, and Make's chips at its foot, all in from its edges as far as the text.
-    static func field(_ top: NSView, _ make: MakeChips) -> GroupCard {
-        let line = NSBox()
-        line.boxType = .separator
-        let column = NSStackView(views: [top, line, make])
+    /// The field's box: `top` and Make's words at its foot, in from its edges as far as the text.
+    static func field(_ top: NSView, _ make: MakeWords) -> FieldBox {
+        let column = NSStackView(views: [top, make])
         column.orientation = .vertical
         column.alignment = .leading
-        column.spacing = Metrics.gapWide
+        column.spacing = MakeWords.apart
         column.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.inset, bottom: Metrics.gapWide, right: Metrics.inset)
-        let box = GroupCard(radius: Metrics.radiusLG, hairline: true)   // the prompt's field
+            top: Metrics.inset, left: Metrics.inset, bottom: warningGap, right: Metrics.inset)
+        let box = FieldBox()
         box.pin(column)
-        for part in [top, line, make] {
+        for part in [top, make] {
             part.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -2 * Metrics.inset).isActive = true
         }
         return box
@@ -380,12 +353,5 @@ final class StartView: NSView {
     private func draftMake(_ kind: Make.Kind) {
         prompt.value = Make.line(kind)
         prompt.focus()
-    }
-
-    static func padded(_ content: NSView) -> NSView {
-        let stack = NSStackView(views: [content])
-        let gap = Metrics.gapWide
-        stack.edgeInsets = NSEdgeInsets(top: gap, left: headInset, bottom: gap, right: headInset)
-        return stack
     }
 }

@@ -121,7 +121,8 @@ extension Builtins {
                     return true
                 }
             ],
-            quickSections: [OutputRows.section(app)]
+            quickSections: [OutputRows.section(app)],
+            statistics: { await ProjectStatistics.view(app, $0) }
         )
     }
 }

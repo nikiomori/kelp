@@ -60,7 +60,7 @@ private func rows() throws -> Rows {
         { RunDetect(worktreeId: $0) }, { ScriptsList(worktreeId: $0) }, { SkillsBrowser(worktreeId: $0) },
         { AddonsList(worktreeId: $0) },
         { TmuxList(worktreeId: $0) }, { PortsList(worktreeId: $0) }, { SessionList(worktreeId: $0) },
-        { RecipeRender(id: $0, name: "x") }
+        { RecipeRender(id: $0, name: "x") }, { UsageProject(worktreeId: $0) }
     ]
     let agent = Caller.session(r.mine.id)
     try expectRows(

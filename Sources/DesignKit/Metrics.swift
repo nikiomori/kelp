@@ -40,6 +40,7 @@ public enum Metrics {
     public static let pageTop: CGFloat = 16
     public static let blockGap: CGFloat = 20
     public static let pageColumn: CGFloat = 560   // the widest a page's column of text and facts runs
+    public static let pageNarrow: CGFloat = 432   // under it a page's two columns are one: two of 200, 32 apart
     public static let sourceList: CGFloat = 210   // a page's list of sources down its left side (Tasks, Artifacts)
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
@@ -68,7 +69,7 @@ public enum Metrics {
     public static let dot: CGFloat = 6   // the dot that says something changed (`Dot`)
     public static let dotState: CGFloat = 8   // Settings' state dot (`StateDot`)
     public static let tileRow: CGFloat = 16   // an icon tile in a row, a tab or a card
-    public static let tileHero: CGFloat = 56   // the one big icon tile of a page
+    public static let tilePage: CGFloat = 36   // the icon beside a page's title
     public static let meter: CGFloat = 4   // a meter bar's thickness
     public static let meterThin: CGFloat = 3   // an upright meter's in a row's line: a machine's readings
     public static let letterColumn: CGFloat = 12   // a file's git letter (M, A, D) beside its name

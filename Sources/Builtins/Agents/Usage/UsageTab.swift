@@ -69,7 +69,14 @@ struct UsageReportView: View {
             showsAll = false
             lit = nil
         }
+        .onChange(of: narrowing.project, initial: true) {
+            guard let asked = narrowing.project else { return }
+            (selected, model, project) = (nil, nil, asked)
+            narrowing.project = nil
+        }
     }
+
+    private var narrowing: UsageNarrowing { app.part(UsageNarrowing.init) }
 
     private var page: some View {
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
