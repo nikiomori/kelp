@@ -103,6 +103,7 @@ final class SessionSetup: Sendable {
         {
             run = inside
         }
+        if run == argv, manifest.pluginDirFlag == "--skill" { run = withProjectCopies(argv, cwd: cwd) }
         guard let exe = run.first else { throw RPCError.invalidParams("empty command") }
         let resolved = try LoginPath.resolve(exe)
         // Codex's hooks are added here, not stored in the record (as on a host), so a wake gets this kelpd's hooks.

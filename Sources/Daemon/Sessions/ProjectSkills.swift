@@ -22,6 +22,24 @@ extension SessionSetup {
         return browser?.line
     }
 
+    /// `argv` with Kelp's skills named by their copies in `cwd`, where an agent without a flag left some. Pi reads that
+    /// folder besides its `--skill` folders: it warns about two files with one name, and loads the same file once. It
+    /// takes the project's file first, so the copy is brought up to date. The record keeps Kelp's own folders, which a
+    /// restart finds the skills by.
+    /// Limit: copies made after Pi started, or in a folder above `cwd`, still bring the warning.
+    func withProjectCopies(_ argv: [String], cwd: String) -> [String] {
+        let kelps = Paths.agentSkills(in: root).path
+        let folder = URL(fileURLWithPath: cwd).appendingPathComponent(Self.projectSkills)
+        return argv.map { word in
+            let plugin = URL(fileURLWithPath: word), copy = folder.appendingPathComponent(plugin.lastPathComponent)
+            guard plugin.deletingLastPathComponent().path == kelps,
+                FileManager.default.fileExists(atPath: copy.appendingPathComponent("SKILL.md").path)
+            else { return word }
+            Log.store.attempt("Kelp's skill in \(copy.path)") { try Self.copy([plugin], into: folder, kelps: []) }
+            return copy.path
+        }
+    }
+
     /// Copies each plugin's skill folder to `<folder>/<name>/`, writing only where it differs, and removes Kelp's other
     /// skills there (`kelps` holds the names of all of Kelp's skills).
     static func copy(_ plugins: [URL], into folder: URL, kelps: Set<String>) throws {
