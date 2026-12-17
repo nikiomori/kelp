@@ -315,12 +315,14 @@ final class InspectorController: NSViewController {
             }
             counts[index].badge = badge
             if let badge, folded.contains(index) { folds.append(badge) }
-            // The tooltip and VoiceOver say the badge with the name: its number, or in words that the panel has
+            // The tooltip and VoiceOver say the badge with the name: its words, its number, or that the panel has
             // something new.
-            let said = badge.map { $0.count > 0 ? "\($0.count)" : String(localized: "Has changes") }
+            let said = badge.map { $0.words ?? ($0.count > 0 ? "\($0.count)" : String(localized: "Has changes")) }
             buttons[index].toolTip =
-                badge.map { $0.count > 0 ? "\(loc(panel.title)) (\($0.count))" : "\(loc(panel.title)) — \(said ?? "")" }
-                ?? loc(panel.title)
+                badge.map {
+                    $0.count > 0 && $0.words == nil
+                        ? "\(loc(panel.title)) (\($0.count))" : "\(loc(panel.title)) — \(said ?? "")"
+                } ?? loc(panel.title)
             buttons[index].setAccessibilityLabel([loc(panel.title), said].compactMap(\.self).joined(separator: ", "))
         }
         // The » shows a dot when a folded panel has a badge, and the dot is red if any of those badges is an alert.

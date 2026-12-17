@@ -55,6 +55,8 @@ package struct PanelSpec: Identifiable {
 package struct PanelBadge: Equatable {
     var count = 0, alert = false
     var key = ""
+    /// What a count is of, in words, for the icon's tooltip and VoiceOver; nil says the number.
+    var words: String?
 
     /// Reads what an extension's badge command prints (or what a page passes to `kelp.badge`). A number gives a count,
     /// and any other text gives a dot whose key is that text; a leading "!" makes the badge red. Nothing or 0 gives no
@@ -71,10 +73,11 @@ package struct PanelBadge: Equatable {
             key = trimmed
         }
     }
-    package init(count: Int = 0, alert: Bool = false, key: String = "") {
+    package init(count: Int = 0, alert: Bool = false, key: String = "", words: String? = nil) {
         self.count = count
         self.alert = alert
         self.key = key
+        self.words = words
     }
 }
 

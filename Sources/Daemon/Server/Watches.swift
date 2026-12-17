@@ -234,6 +234,15 @@ final class Watches: Sendable {
         }
     }
 
+    /// An event as it's sent. Its keys are sorted, so what reads the same is the same bytes.
+    static func line(_ event: some RPCEvent) -> Data? {
+        let enc = JSONEncoder()
+        enc.outputFormatting = .sortedKeys
+        guard var data = try? enc.encode(RPCNotification(event)) else { return nil }
+        data.append(0x0A)
+        return data
+    }
+
     /// When to read again a topic asked over the network (gh, glab, ssh: a clock of `from` or longer) after `quiet`
     /// reads that found nothing new. The wait doubles each time, so projects nobody is working on stop costing
     /// processes, quota and wake-ups. A change, or a watcher asking again, starts over.
@@ -258,7 +267,7 @@ extension WatchStart: Handled {
             "The databases' activity is the user's: `kelp db list` says which an agent may use."
         case .phone: "The phones and their pairing link are the user's."
         case .git, .ports, .activity, .ci, .pr, .context, .limits, .commands, .subagents, .edits, .file, .files, .host,
-            .hostDetail, .machines, .machineDetail, .artifacts, .prs, .work, .tasks:
+            .hostDetail, .machines, .machineDetail, .artifacts, .prs, .issues, .work, .tasks:
             nil
         }
     }
