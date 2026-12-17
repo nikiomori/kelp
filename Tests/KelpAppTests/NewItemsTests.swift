@@ -193,7 +193,8 @@ func aSegmentsNumberStandsByItsWord(chosen: Int, stretch: CGFloat) throws {
     let number = try #require(control.subviews.compactMap { $0 as? CountCapsule }.first { !$0.isHidden })
     let segment = control.segmentRects()[0]
     #expect(first.frame.width >= first.fittingSize.width)   // the word is whole
-    #expect(number.frame.minX - first.frame.maxX <= Metrics.gapTight)
+    let word = first.frame.insetBy(dx: (first.frame.width - first.fittingSize.width) / 2, dy: 0)   // centred in it
+    #expect(number.frame.minX - word.maxX <= Metrics.gapTight)
     #expect(segment.maxX - number.frame.maxX >= Metrics.gapTight)
-    #expect(abs((first.frame.minX + number.frame.maxX) / 2 - segment.midX) < 1)
+    #expect(abs((word.minX + number.frame.maxX) / 2 - segment.midX) < 1)
 }
