@@ -4,8 +4,8 @@ import Observation
 
 /// When a limit's card under the sidebar opens and goes, by the hover card's rule (`HoverPopover`, which is AppKit's):
 /// it opens once the pointer has rested on a row for `Motion.hoverOpen`, or after `Motion.hoverOpenWarm` while another
-/// card is up or has just gone, and it goes `Motion.hoverClose` after the pointer leaves, or at once on a key. A click
-/// opens it at once. It stays while the pointer is on the card itself, whose eyes are for clicking.
+/// card is up or has just gone, and it goes `Motion.hoverClose` after the pointer leaves, or at once on a key. It stays
+/// while the pointer is on the card itself, whose eyes and last line are for clicking.
 @MainActor
 @Observable
 final class LimitCardHover {
@@ -25,7 +25,7 @@ final class LimitCardHover {
         pending.after(warm ? Motion.hoverOpenWarm : Motion.hoverOpen) { [weak self] in self?.show(id) }
     }
 
-    /// Opens the card of the row `id` now, as a click does.
+    /// Opens the card of the row `id` now, as VoiceOver's action and a click in Settings do.
     func show(_ id: String) {
         pending.cancel()
         shown = id

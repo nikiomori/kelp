@@ -136,3 +136,13 @@ func theStatisticsComeInAtTheFoot(counted: Bool, remote: Bool, asks: Int) async 
     #expect(open.convert(open.bounds, to: nil) == before)
     if let page = block.superview as? NSStackView { #expect(page.arrangedSubviews.last === block) }
 }
+
+/// Usage stands last in what the page and the "+" menu offer, after every other extension's entry, with its key.
+@MainActor @Test func usageIsTheLastThingToOpen() throws {
+    let bare = BareApp()
+    bare.app.extensions.reload()
+    let choices = NewTabChoices.open(bare.app, bare.workspace) {}
+    #expect(choices.count { $0.title == "Usage" } == 1 && choices.count > 4)
+    let last = try #require(choices.last)
+    #expect(last.title == "Usage" && last.key.map(KeyBindings.display) == "⌥⌘U")
+}
