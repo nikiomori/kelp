@@ -8,6 +8,7 @@
 #include <mach-o/dyld.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <removefile.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,8 @@ static void need(int ok, const char *what) {
     fprintf(stderr, "test isolation: %s failed\n", what);
     abort();
 }
+
+static void remove_root(void) { removefile(root, NULL, REMOVEFILE_RECURSIVE); }
 
 static void set(const char *key, const char *value) { need(setenv(key, value, 1) == 0, key); }
 
@@ -56,9 +59,11 @@ static void mask_defaults(void) {
 }
 
 __attribute__((constructor)) static void kelp_isolate(void) {
-    // Short: a Unix socket path inside it has to fit in 104 bytes. Removed when the process exits (TestIsolation).
+    // Short: a Unix socket path inside it has to fit in 104 bytes. Removed when the process exits, whether or not a test
+    // ever asked for it: every `swift test` starts processes that run none of those.
     snprintf(root, sizeof root, "/tmp/kr-XXXXXX");
     need(mkdtemp(root) != NULL, "mkdtemp");
+    need(atexit(remove_root) == 0, "atexit");
     put("KELP_HOME", "/home");
     put("CLAUDE_CONFIG_DIR", "/claude");
     put("CODEX_HOME", "/codex");
