@@ -421,7 +421,8 @@ import os
         await expectRefusal(says: "didn't stop") { _ = try vms.control("deb", .delete) }   // it doesn't answer, it's there: kept
         #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent("vms/deb/machine.json").path))
         close(lock)
-        #expect(!vms.alive("deb"))
+        // A program another test starts just now has the lock's file too, until it runs.
+        #expect(try await waitFor(5) { !self.vms.alive("deb") })
     }
 
     /// A kelp-vm that holds its lock and doesn't quit (stuck in Virtualization) is killed by the pid it noted, so the
