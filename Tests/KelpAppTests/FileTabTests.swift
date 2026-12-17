@@ -44,6 +44,26 @@ extension AppOfItsOwn {
         TabWindows.kept.append(window)
     }
 
+    /// A CSV's table has no caret and no indentation, so the status bar names them only over the file's text.
+    @Test func aCSVsStatusBarNamesTheCaretOnlyOverItsText() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        try rig.write("parks.csv", "name,visits\nMill Pond,7\n")
+        let tab = await opened(rig.workspace.path + "/parks.csv", in: rig)
+        let csv = try #require(tab.csv)
+        func named() -> Bool {
+            tab.view.allSubviews(of: NSTextField.self).contains {
+                $0.stringValue.hasPrefix("Line ") && !$0.isHiddenOrHasHiddenAncestor
+            }
+        }
+        #expect(!named())
+        for (mode, shown) in [(1, true), (0, false)] {
+            csv.modes.selectedSegment = mode
+            csv.modeChosen()
+            #expect(named() == shown, "mode \(mode)")
+        }
+    }
+
     /// A tab that isn't on screen, with nothing unsaved, takes an agent's new version once it shows: an agent rewriting
     /// files had every open tab read, compare and take each one.
     @Test func aHiddenTabTakesTheDisksVersionWhenItShows() async throws {

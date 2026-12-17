@@ -182,12 +182,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             guard let self, let node = outline.item(atRow: row) as? Node else { return 0 }
             return node.under ?? (outline.parent(forItem: node) as? Node)?.under == nil ? 0 : 1
         }
-        outline.pads = { [weak self] row in
-            (self?.outline.item(atRow: row) as? Node).flatMap { self?.pads($0) } ?? (0, 0)
+        outline.pads = { [weak self] in (self?.outline.item(atRow: $0) as? Node).flatMap { self?.pads($0) } ?? (0, 0) }
+        outline.inCard = { [weak self] in
+            (self?.outline.item(atRow: $0) as? Node).flatMap { self?.cardInset($0) } != nil
         }
-        outline.rests = { [weak self] row in
-            (self?.outline.item(atRow: row) as? Node).flatMap { self?.rest($0) } ?? 0
-        }
+        outline.rests = { [weak self] in (self?.outline.item(atRow: $0) as? Node).flatMap { self?.rest($0) } ?? 0 }
         outline.allowsMultipleSelection = true   // ⌘/⇧-click picks several rows, and the menu acts on all of them
         outline.dataSource = self
         outline.delegate = self

@@ -293,6 +293,21 @@ private let dayChats = [
     }
 }
 
+/// In a narrow column the words of a card's time row stay on one line, and its day's line gives way.
+@MainActor @Test func aNarrowCardKeepsItsTimesOnOneLine() throws {
+    let (app, model) = madeUpDay()
+    let cards = model.cards.filter { $0.line.waitsNow != nil }, hours = model.hours(cards)
+    #expect(!cards.isEmpty)
+    for card in cards {
+        func height(_ width: CGFloat) -> CGFloat {
+            NSHostingView(
+                rootView: OverviewCardView(card: card, hours: hours, app: app) { _ in }.frame(width: width)
+            ).fittingSize.height
+        }
+        #expect(height(200) == height(400), "\(card.session.displayTitle)")
+    }
+}
+
 /// Today and 7 Days are read apart: switching drops what the other span read, so the page waits for its own history
 /// rather than showing today's figures under the week's labels. A read again of the same span keeps what is shown.
 @MainActor @Test func anotherSpanIsReadAnew() {

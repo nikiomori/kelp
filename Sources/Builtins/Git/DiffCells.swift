@@ -14,9 +14,8 @@ extension DiffViewController {
     }
     /// The side of a side-by-side row that has no line, hatched as in VS Code.
     func filler() -> NSTextField { lineCell("", font: font, fill: Self.hatch) }
-    func band(_ string: String) -> NSTextField {
-        lineCell(string, font: .ui(TextSize.caption), color: .tertiaryLabelColor, fill: .diffGap)
-    }
+    /// The number columns of a row that has no numbers. Unfilled: a fill there alone reads as a block beside the row.
+    func noNumber() -> NSTextField { lineCell("", font: font, fill: nil) }
 
     /// The cells a line's row is made of. Each is a cell the table set aside when its row scrolled away, or else a new
     /// one. Every look a cell can have is set again here, so nothing of the line it showed before stays.

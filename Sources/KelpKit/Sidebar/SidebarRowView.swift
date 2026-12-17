@@ -11,7 +11,13 @@ final class SidebarRowView: NSTableRowView {
     /// (`SidebarController.pads`). The pill covers no more of it than the row's card would.
     var pads: (top: CGFloat, bottom: CGFloat) = (0, 0) { didSet { if pads != oldValue { needsDisplay = true } } }
     /// How far in from the sidebar's sides the card under the row is (`band`), or nil for a row on its own.
-    var cardInset: CGFloat? { didSet { if cardInset != oldValue { needsDisplay = true } } }
+    var cardInset: CGFloat? {
+        didSet {
+            guard cardInset != oldValue else { return }
+            needsDisplay = true
+            resizeSubviews(withOldSize: bounds.size)   // its content ends further in on a card
+        }
+    }
     /// Whether the line between two machines stands in the room over the row (a machine's heading after the first).
     var rule = false { didSet { if rule != oldValue { needsDisplay = true } } }
     /// The row's own height, without the room its card's ends take: what the pill stands in. 0 while it isn't known.
@@ -68,7 +74,7 @@ final class SidebarRowView: NSTableRowView {
     /// The room a card's row keeps above the card's first row and below its last: half the step outside the card, the
     /// rim inside it.
     static let pad = step / 2 + rim
-    /// A card's inset (`band`): 8 pt in from the sidebar's left edge and from the editor area.
+    /// A card's inset (`band`): 8 pt in from each of the sidebar's edges.
     static let cardBand: CGFloat = 6
     /// How far a pill sits inside its card, on every side: as far as from the next pill.
     static let pillInset: CGFloat = 4
@@ -105,11 +111,10 @@ final class SidebarRowView: NSTableRowView {
     }
     /// Returns the pill's corner radius: 4 pt less than a card's (radiusSM), in a card and out of one.
     static func pillRadius(inCard: Bool) -> CGFloat { Metrics.radiusLG - pillInset }
-    /// The row inset by `inset` on the left and 8 pt less on the right. Past the sidebar's right edge come the divider
-    /// and the editor area's own margin, so a card leaves the same 8 pt gap to the window's edge and to the editor.
+    /// The row, `inset` and 2 pt in from each side.
     private func band(_ inset: CGFloat) -> NSRect { Self.band(bounds, inset) }
     static func band(_ rect: NSRect, _ inset: CGFloat) -> NSRect {
-        NSRect(x: rect.minX + inset + 2, y: rect.minY, width: rect.width - 2 * inset + 4, height: rect.height)
+        NSRect(x: rect.minX + inset + 2, y: rect.minY, width: rect.width - 2 * (inset + 2), height: rect.height)
     }
     /// The outline sizes a row's cell once, so when the row's height changes (a project's last row gains or loses the
     /// card foot), the cell would only stretch and its text drift off the chevron. This puts the cell where the outline
@@ -125,7 +130,8 @@ final class SidebarRowView: NSTableRowView {
         let cellFrame = outline.frameOfCell(atColumn: 0, row: row)
         cell.frame = NSRect(
             x: cell.frame.minX, y: cellFrame.minY - outline.rect(ofRow: row).minY,
-            width: max(0, bounds.width - SidebarOutline.trail - cell.frame.minX), height: cellFrame.height)
+            width: max(0, bounds.width - SidebarOutline.trail(inCard: cardInset != nil) - cell.frame.minX),
+            height: cellFrame.height)
     }
     override var isSelected: Bool {
         didSet {

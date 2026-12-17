@@ -194,11 +194,12 @@ struct OverviewCardView: View {
 
     private var time: some View {
         HStack(spacing: Metrics.gapWide) {
-            DayBar(line: card.line, from: hours.from, to: hours.to).frame(
-                width: Self.dayBar.width, height: Self.dayBar.height)
-            Text(shortSpan(card.line.worked, units: 2)).monospacedDigit()
+            // In a narrow column the line gives way, not the words after it.
+            DayBar(line: card.line, from: hours.from, to: hours.to)
+                .frame(maxWidth: Self.dayBar.width).frame(height: Self.dayBar.height)
+            Text(shortSpan(card.line.worked, units: 2)).monospacedDigit().fixedSize()
             if let waits = card.line.waitsNow {
-                Text("waits \(shortSpan(waits))").foregroundStyle(Color.textOrange).fontWeight(.semibold)
+                Text("waits \(shortSpan(waits))").foregroundStyle(Color.textOrange).fontWeight(.semibold).fixedSize()
             }
         }
         .font(.ui(TextSize.caption)).foregroundStyle(.secondary)

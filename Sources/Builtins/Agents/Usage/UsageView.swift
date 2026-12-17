@@ -58,6 +58,8 @@ struct UsageView: View {
         _rows = State(initialValue: rows)
     }
     @State private var rows: [Row]
+    /// The sidebar's width. The foot asks for its height without one, and then every limit would fit on one line.
+    @State private var width: CGFloat?
     /// The row whose card is up, which opens and goes by the hover card's delays.
     @State private var card = LimitCardHover()
 
@@ -77,12 +79,11 @@ struct UsageView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !shown.isEmpty {
                 // Redraws every minute, because a reading ages even while nothing else changes.
-                // The reset times show only while the bars keep their room. A narrow sidebar shows them on hover.
+                // The times show only while the names keep their room. A narrow sidebar shows them on hover.
                 TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    let resets = app.settings[SettingKeys.usageResets]
                     ViewThatFits(in: .horizontal) {
-                        bars(resets: resets)
-                        bars(resets: false)
+                        bars(times: true)
+                        bars(times: false)
                     }
                     // In the sidebar, on its rows' columns: a row's pill starts 8 pt in, its icon's slot 8 pt inside
                     // that, and its last mark ends 8 pt inside the column's edge. In Settings, a card row's inset.
@@ -100,6 +101,12 @@ struct UsageView: View {
                 ).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .frame(idealWidth: inSidebar ? width : nil)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
         .fontDesign(app.themes.chromeDesign)
         // The limits are watched while the view is shown, so the daemon says when a plan reading or the token count
         // changed.
@@ -115,15 +122,16 @@ struct UsageView: View {
         .onChange(of: app.availability.ids) { load() }
     }
 
-    private func bars(resets: Bool) -> some View {
-        let pace = app.settings[SettingKeys.usagePace]
+    /// The rows, with the time each reading resets or how old it is while there is room for it (`times`).
+    private func bars(times: Bool) -> some View {
+        let pace = app.settings[SettingKeys.usagePace], resets = app.settings[SettingKeys.usageResets]
         return VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(shown) { row in
                 // A click shows the card at once: trackpads, and anyone who'd rather click.
                 Button {
                     card.show(row.id)
                 } label: {
-                    agentRow(row, resets: resets, pace: pace)
+                    agentRow(row, age: times, resets: times && resets, pace: pace)
                         .font(.ui(TextSize.caption))
                         .opacity(row.stale ? Metrics.unavailable : 1)
                         .padding(.vertical, Metrics.lineGap)
@@ -167,35 +175,50 @@ struct UsageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// An agent's row: its icon and name with each bar's percent, over its bars.
-    private func agentRow(_ row: Row, resets: Bool, pace: Bool) -> some View {
+    /// An agent's row: its icon and name with each limit's percent, over the limits' bars.
+    private func agentRow(_ row: Row, age: Bool, resets: Bool, pace: Bool) -> some View {
         let bars = barred(row)
         return HStack(alignment: .top, spacing: Metrics.gap) {
             // The agent's icon beside the name, in colour, as in the sidebar's rows above, and spaced as there.
             if let icon = app.catalog.icon(row.id) {
                 Image(nsImage: icon).frame(width: Metrics.appIcon, height: Metrics.appIcon)
             }
-            VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                HStack(spacing: Metrics.gap) {
-                    Text(row.name).lineLimit(1)
-                    Spacer(minLength: Metrics.gapWide)
-                    // An old reading shows its age in place of its reset time, which it can no longer vouch
-                    // for. The row is dimmed and its share marked "~", so the age doesn't read as a reset time.
-                    if row.stale, let read = row.readAt {
-                        Text(String(localized: "\(shortAgo(read)) ago")).fixedSize().monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    } else if resets, let at = bars.lazy.compactMap({ $0.soon() }).first {
-                        Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    ForEach(bars, id: \.kind) { line in
-                        share(line, stale: row.stale, first: line.kind == bars.first?.kind)
-                    }
+            // Where the name has no room beside every percent, each limit takes a line of its own.
+            ViewThatFits(in: .horizontal) {
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    heading(row, bars, age: age, resets: resets)
+                    // The shortest window's bar on top, as the percents run from the left.
+                    ForEach(bars, id: \.kind) { Bar(used: $0.used, pace: pace ? $0.pace() : nil) }
                 }
-                // The shortest window's bar on top, as the percents run from the left.
-                ForEach(bars, id: \.kind) { line in
-                    Bar(used: line.used, pace: pace ? line.pace() : nil)
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    ForEach(bars, id: \.kind) { line in
+                        if line.kind == bars.first?.kind {
+                            heading(row, [line], age: age, resets: resets)
+                        } else {
+                            share(line, stale: row.stale, first: true).frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.top, Metrics.lineGap)
+                        }
+                        Bar(used: line.used, pace: pace ? line.pace() : nil)
+                    }
                 }
             }
+        }
+    }
+
+    /// The agent's name, with the percents of `bars` at the end of its line.
+    private func heading(_ row: Row, _ bars: [Line], age: Bool, resets: Bool) -> some View {
+        HStack(spacing: Metrics.gap) {
+            Text(row.name).lineLimit(1)
+            Spacer(minLength: Metrics.gapWide)
+            // An old reading shows its age in place of its reset time, which it can no longer vouch for. The row is
+            // dimmed and its share marked "~", so the age doesn't read as a reset time.
+            if age, row.stale, let read = row.readAt {
+                Text(String(localized: "\(shortAgo(read)) ago")).fixedSize().monospacedDigit()
+                    .foregroundStyle(.secondary)
+            } else if resets, let at = bars.lazy.compactMap({ $0.soon() }).first {
+                Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
+            }
+            ForEach(bars, id: \.kind) { share($0, stale: row.stale, first: $0.kind == bars.first?.kind) }
         }
     }
 

@@ -237,6 +237,8 @@ final class FileTab: SavableTab {
             let grid = CSVGrid(editor: codeEditor, path: path)
             csv = grid
             bar.show(modes: grid.modes)
+            grid.onEditing = { [weak bar] in bar?.editing = $0 }
+            bar.editing = false   // it opens as a table
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), grid.view, bar))
         } else {
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), codeEditor.view, bar))
