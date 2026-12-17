@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -236,8 +237,8 @@ extension OneAtATime {
     }
 
     /// In a row too narrow for all of it, a plan limit's time goes (when it resets, or how old an old reading is) and
-    /// the agent's name stays whole. With two percents and still no room, each limit takes a
-    /// line of its own.
+    /// the agent's name stays whole. With two percents and still no
+    /// room, each limit takes a line of its own.
     @Test(
         arguments: [
             (nil, 260, false, 1), ("larger", 215, false, 1), ("larger", 215, true, 1), ("larger", 320, true, 2),
@@ -271,5 +272,39 @@ extension OneAtATime {
         #expect(ink.contains { abs($0 - name) <= 1 }, "\(name) in \(ink)")
         // In the narrow foot the second percent stands under the first, so the row is taller than with the room.
         if limits > 1 { #expect((tall > 60) == (width < 300), "\(tall)") }
+    }
+    /// The foot is as tall as its rows at the sidebar's width: a limit that went to a line of its own was cut off under
+    /// the sidebar's edge. It is low again once the sidebar has the room.
+    @Test func theLimitsFootIsAsTallAsItsLines() async throws {
+        TextSize.apply("larger")
+        defer { TextSize.apply(nil) }
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        let row = UsageView.Row(
+            id: "codex", name: "Codex", fullName: "Codex",
+            lines: [
+                UsageView.Line(label: "5 hours", used: 0.42, window: 5 * 3600, kind: "session"),
+                UsageView.Line(label: "Week", used: 0.31, window: 7 * 86_400, kind: "week")
+            ])
+        let foot = UsageFooter.make(app, rows: [row])
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)   // not shown
+        let content = try #require(window.contentView)
+        foot.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(foot)
+        let width = foot.widthAnchor.constraint(equalToConstant: 215)
+        NSLayoutConstraint.activate([
+            width, foot.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            foot.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        ])
+        for (points, stacked) in [(215, true), (320, false), (215, true)] as [(CGFloat, Bool)] {
+            width.constant = points
+            let fits = try await waitFor {
+                content.layoutSubtreeIfNeeded()
+                return (foot.frame.height > 60) == stacked && foot.frame.width == points
+            }
+            #expect(fits, "\(foot.frame) at \(points)")
+        }
     }
 }

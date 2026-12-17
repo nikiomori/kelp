@@ -58,6 +58,8 @@ struct UsageView: View {
         _rows = State(initialValue: rows)
     }
     @State private var rows: [Row]
+    /// The sidebar's width. The foot asks for its height without one, and then every limit would fit on one line.
+    @State private var width: CGFloat?
     /// The row whose card is up, which opens and goes by the hover card's delays.
     @State private var card = LimitCardHover()
 
@@ -98,6 +100,12 @@ struct UsageView: View {
                         : String(localized: "Plan limits are off.")
                 ).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+        .frame(idealWidth: inSidebar ? width : nil)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
         }
         .fontDesign(app.themes.chromeDesign)
         // The limits are watched while the view is shown, so the daemon says when a plan reading or the token count
