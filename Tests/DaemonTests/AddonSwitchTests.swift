@@ -174,6 +174,44 @@ func droppingAFlagTakesItsValue(argv: [String], left: [String]) {
     #expect(listed() == ["kelp-deploy", "kelp-settings"])
 }
 
+/// Pi reads the project's `.agents/skills` besides the folders it's handed, and warns about a skill it finds in both:
+/// where another agent left a copy, Pi is handed that copy, made today's. Claude Code's flag takes the plugin's folder.
+@Test func piIsHandedTheProjectsCopyOfASkill() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w), setup = w.d.sessions.setup, fm = FileManager.default
+    let skills = w.root.appendingPathComponent("agent-skills")
+    let folder = URL(fileURLWithPath: wt.path).appendingPathComponent(".agents/skills")
+    let copied = folder.appendingPathComponent("kelp-settings/SKILL.md")
+    for (file, text) in [
+        (skills.appendingPathComponent("kelp-settings/skills/kelp-settings/SKILL.md"), "today's"),
+        (skills.appendingPathComponent("kelp-terminals/skills/kelp-terminals/SKILL.md"), "today's"),
+        (copied, "last week's")
+    ] {
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+    let mine = ["--skill", "/mine/kelp-settings"]
+    let launched = { (agent: String, flag: String) in
+        var env: [String: String] = [:]
+        let argv =
+            ["/bin/sh"] + ["kelp-settings", "kelp-terminals"].flatMap { [flag, skills.path + "/" + $0] } + mine
+        let run = try setup.launchArgv(argv, cwd: wt.path, manifest: setup.manifest(agent, command: nil), env: &env)
+        return (argv: argv, run: run)
+    }
+
+    let claude = try launched("claude", "--plugin-dir")
+    #expect(claude.run == claude.argv)
+    #expect(try String(contentsOf: copied, encoding: .utf8) == "last week's")
+
+    let pi = try launched("pi", "--skill")
+    #expect(
+        pi.run == ["/bin/sh", "--skill", folder.path + "/kelp-settings", "--skill", skills.path + "/kelp-terminals"]
+            + mine)
+    #expect(try String(contentsOf: copied, encoding: .utf8) == "today's")
+    #expect(try fm.contentsOfDirectory(atPath: folder.path) == ["kelp-settings"])
+}
+
 /// Tidy Up keeps the files as they were (a memory index: its whole folder), puts the brief beside them, and hands the
 /// agent one line that points at it; addons.list then knows the copy, for Compare with Before Tidy Up.
 @Test func tidyUpKeepsTheFilesAndPointsTheAgentAtItsBrief() async throws {
