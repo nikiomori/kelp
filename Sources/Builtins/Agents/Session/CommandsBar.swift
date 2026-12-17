@@ -54,8 +54,8 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
     private static let shownRows = 8, rowsOverConsole = 4
     private static var rowHeight: CGFloat { TextSize.of(Metrics.row) }
 
-    /// `watch` is true for an agent, whose hooks and commands fill the bar. A plain terminal's bar stays empty.
-    init(session: String, app: AppModel, watch: Bool) {
+    /// An agent's hooks and commands fill the bar. A plain terminal's stays empty, until an agent is typed into it.
+    init(session: String, app: AppModel) {
         self.app = app
         self.session = session
         watched = Watched(.commands, in: app)
@@ -105,10 +105,10 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
             grip.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
         isHidden = true
-        guard watch else { return }
+        let agent = { [app] in app.session(session)?.isAgent == true }
         // The setting is off by default (Settings › Agents). When it is off, the bar neither shows nor watches the
         // commands the hooks report.
-        let on = { [app] in app.settings[SettingKeys.commandsBar] }
+        let on = { [app] in agent() && app.settings[SettingKeys.commandsBar] }
         track(owner: self) {
             on()
         } changed: { [weak self] in
@@ -120,7 +120,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
             self?.show($0)
         }
         track(owner: self) { [app] in
-            app.workbench.onLine(of: session)
+            agent() ? app.workbench.onLine(of: session) : nil
         } changed: { [weak self] in
             self?.show(runs: $0)
         }
@@ -140,7 +140,9 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
         reload(keeping: true)
     }
 
-    private func show(runs list: [Session]) {
+    /// Shows the commands in terminals of their own. `list` is nil when no agent runs here.
+    private func show(runs list: [Session]?) {
+        let agent = list != nil, list = list ?? []
         runs = list.sorted { $0.createdAt < $1.createdAt }
         if let console {
             if let run = app.session(console.sessionId), list.contains(where: { $0.id == run.id }) {
@@ -149,7 +151,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
                 closeConsole()
             }
         }
-        reload(keeping: true)
+        reload(keeping: agent)
     }
 
     /// Rebuilds the rows. With `keeping`, an empty list leaves the bar shown, so the terminal above it doesn't move.

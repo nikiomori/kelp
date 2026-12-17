@@ -352,6 +352,9 @@ extension Store {
                         """)
             }
         }
+        migrator.registerMigration("session.typed") { db in   // an agent typed into a terminal (`Session.typed`)
+            try db.alter(table: "session") { t in t.add(column: "typed", .text) }
+        }
         return migrator
     }
 }

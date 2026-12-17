@@ -78,6 +78,12 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   File › Attach to tmux Session or "+". tmux keeps the session: after the daemon restarts the tab comes back paused and
   attaches again when shown, and closing it only detaches. With `terminal.tmux` on, every new terminal runs in a tmux
   session of its own (`kelp-tab-…`, left out of the picker), which ends when its tab is closed.
+- **An agent typed into a terminal** (`claude` at the prompt) makes the terminal's session that agent's chat until it
+  ends, then the terminal again (`Session.typed`). The shell integration has a function for each agent's command, which
+  runs `kelp __agent`; that asks kelpd (`session.typed`, answered only to the terminal's own shell) and becomes the agent
+  in the same process. It runs as typed, on the terminal's account and variables; Kelp adds its hooks, skills and servers.
+  `claude -p`, a subcommand and `command claude` pass through. One started by its path, by a script, over ssh or in tmux
+  stays a terminal's program, with the status it reports itself (OSC 7501).
 - **Status on a host**: `kelp` isn't there, so Claude Code gets hooks on its command line that write OSC 7501 themselves,
   through tmux, which swallows what an agent writes (`Hooks.hostSettingsJSON`, `allow-passthrough`). The last report also
   stays in a tmux option, and each connection starts by printing it, so a turn that ended while the connection was down

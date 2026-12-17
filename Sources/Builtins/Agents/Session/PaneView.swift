@@ -60,7 +60,7 @@ final class PaneView: NSView {
         self.embedded = embedded
         // An agent Kelp's going down cut short shows what it printed last, not woken, and attaches once it goes on.
         attachedTo = session.interrupted ? -1 : app.connections
-        commands = CommandsBar(session: session.id, app: app, watch: session.isAgent)
+        commands = CommandsBar(session: session.id, app: app)
         super.init(frame: .zero)
         wantsLayer = true
         commands.translatesAutoresizingMaskIntoConstraints = false

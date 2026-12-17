@@ -76,7 +76,7 @@ extension LiveSession.State {
             case .prompt:
                 promptBack()
                 if kelp { shellFolder = PTY.folder(of: record.pid) }
-            case .command(let line, let dir) where kelp:
+            case .command(let line, let dir) where kelp && record.isTerminal:
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
                 if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
@@ -99,7 +99,9 @@ extension LiveSession.State {
     /// its name.
     @discardableResult
     mutating func nameAfterShell(at now: Date = Date()) -> Bool {
-        guard !record.titleManual, let name = shellName(at: now), name != record.title else { return false }
+        guard record.isTerminal, !record.titleManual, let name = shellName(at: now), name != record.title else {
+            return false
+        }
         record.title = name
         return true
     }

@@ -234,7 +234,7 @@ extension LiveSession {
     /// false when the session no longer runs and what it owes has been taken, so the report has to wait in the store.
     func report(_ text: String) -> Bool {
         state.withLock { state in
-            guard !state.final, !state.letGo else { return false }
+            guard !state.final, !state.letGo, !state.record.isTerminal else { return false }
             state.reports.append(text)
             return true
         }

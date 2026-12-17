@@ -11,6 +11,10 @@ end
 # The terminal's own tag on its marks, which output from elsewhere can't know.
 set -g __kelp_aid "$KELP_SHELL_MARKS"
 set -e KELP_SHELL_MARKS
+# The agents Kelp knows by their commands, and Kelp's `kelp` (__kelp_agent).
+set -g __kelp_agent_names (string split -n ' ' -- "$KELP_AGENTS")
+set -g __kelp_agent_bin "$KELP_AGENTS_BIN"
+set -e KELP_AGENTS KELP_AGENTS_BIN
 
 status is-interactive; or exit
 
@@ -20,6 +24,14 @@ function __kelp_prompt --on-event fish_prompt
         set -gx PATH $KELP_BIN $PATH
         set -eg KELP_BIN
     end
+    # An agent typed at the prompt is a chat in Kelp: its command goes through `kelp`, which becomes the agent. A
+    # function of yours by that name stays, and `command claude` goes past Kelp's.
+    for name in $__kelp_agent_names
+        if command -q $name; and not functions -q $name
+            eval "function $name --wraps $name; __kelp_agent $name \$argv; end"
+        end
+    end
+    set -g __kelp_agent_names
     # Your prompt is defined after this file is read, so it gets its marks at the first prompt.
     if not functions -q __kelp_your_prompt; and functions -q fish_prompt
         functions -c fish_prompt __kelp_your_prompt
@@ -28,6 +40,14 @@ function __kelp_prompt --on-event fish_prompt
             __kelp_your_prompt
             printf '\e]133;B;aid=%s\a' $__kelp_aid
         end
+    end
+end
+
+function __kelp_agent
+    if test -x "$__kelp_agent_bin"
+        $__kelp_agent_bin __agent $argv
+    else
+        command $argv
     end
 end
 

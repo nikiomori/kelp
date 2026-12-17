@@ -21,6 +21,11 @@ enum ShellIntegration {
         guard manifest.id == Session.shellAgent, argv.dropFirst() == ["-l"], let run = integrated(argv, &env, root)
         else { return argv }
         tag(&env)
+        // The agents typed there are chats (`SessionTyped`): which commands, and the `kelp` that asks.
+        if let kelp = PTY.trampoline {
+            let agents = AgentManifest.load(dir: Paths.agents(in: root)).compactMap(\.typedName)
+            (env["KELP_AGENTS"], env["KELP_AGENTS_BIN"]) = (Set(agents).sorted().joined(separator: " "), kelp)
+        }
         return run
     }
 

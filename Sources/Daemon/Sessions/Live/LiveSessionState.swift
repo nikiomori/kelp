@@ -6,7 +6,7 @@ import os
 
 extension LiveSession {
     /// Everything about the session that changes, only ever read or written inside `state.withLock`. The `let`s are
-    /// fixed at launch.
+    /// fixed while one program is in front (`turned`).
     struct State {
         var record: Session
         var detector: StatusDetector
@@ -148,7 +148,7 @@ extension LiveSession {
                 }.map { ($0, answer) }
             }
             self.logSize = logSize
-            wantsTopic = callbacks.topic != nil
+            wantsTopic = callbacks.topic != nil && record.isAgent
             wantsURL = callbacks.localURL != nil
             limitScreen = manifest.limitScreen
             // A command still running in a terminal taken over from the kelpd an update replaced.

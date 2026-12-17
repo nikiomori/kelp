@@ -37,7 +37,7 @@ import Testing
         SessionCreate.self, SessionDetach.self, SessionHandoff.self, SessionHook.self, SessionKill.self,
         SessionMarkRead.self, SessionMarkUnread.self, SessionPermissionWait.self, SessionRecap.self,
         SessionRename.self, SessionReport.self, SessionResize.self, SessionRestart.self, SessionSend.self,
-        SessionStream.self, SessionTurn.self, SessionWrite.self, SettingsSet.self, UIBrowser.self,
+        SessionStream.self, SessionTurn.self, SessionTyped.self, SessionWrite.self, SettingsSet.self, UIBrowser.self,
         UIBrowserAsk.self, UICommand.self, UIOpen.self, VMConnect.self, VMControl.self, VMCreate.self,
         VMScreen.self, VMType.self, VMUI.self, WorkspaceCreate.self, WorktreeArchive.self, WorktreeCreate.self,
         WorktreeNote.self, WorktreeRemove.self

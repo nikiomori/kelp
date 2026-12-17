@@ -213,6 +213,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// Variables the session was started with on top of its agent's own (`kelp session new --env`), kept so a restart
     /// or a wake reaches the same server. They are stored and shown as the command line is: not for secrets.
     public var env: [String: String]?
+    public var typed: TypedAgent?   // Set while an agent the user typed into this terminal runs (`TypedAgent`).
     /// The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The
     /// daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it
     /// started and nothing more.

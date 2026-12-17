@@ -141,6 +141,23 @@ extension OneAtATime {
     }
 }
 
+/// The bar under a terminal fills while an agent typed into it runs, and goes with that agent.
+@MainActor @Test func anAgentTypedIntoATerminalGetsItsBar() async throws {
+    _ = testHome
+    let app = AppModel(builtins: [])
+    var terminal = Session(id: "t", worktreeId: "w", cwd: "/", command: "/bin/zsh", agent: Session.shellAgent)
+    var run = Session(id: "r", worktreeId: "w", cwd: "/", command: "swift build")
+    (run.status, run.startedBy) = (.working, "t")
+    app.sessions = [terminal, run]
+    let bar = CommandsBar(session: "t", app: app)
+    #expect(bar.isHidden)
+    for (agent, hidden) in [(Session.claudeAgent, false), (Session.shellAgent, true), (Session.claudeAgent, false)] {
+        terminal.agent = agent
+        app.sessions = [terminal, run]
+        #expect(try await waitFor(5) { bar.isHidden == hidden }, "\(agent)")
+    }
+}
+
 /// The clocks that move times on (a running command's on the agent's bar, the sidebar's rows) end with what they're
 /// for, not tick on for nobody.
 @MainActor @Test func aClockEndsWithItsView() {
@@ -151,7 +168,7 @@ extension OneAtATime {
         let sidebar = SidebarController(app: app)
         _ = sidebar.view
         sidebarClock = sidebar.clock
-        let bar = CommandsBar(session: "s", app: app, watch: false)
+        let bar = CommandsBar(session: "s", app: app)
         bar.commands = [AgentCommand(id: "c", command: "swift build")]
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered,

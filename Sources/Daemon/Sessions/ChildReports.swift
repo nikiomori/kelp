@@ -142,9 +142,11 @@ extension Sessions {
     }
 
     /// Delivers a report to `parent`. A parent that is paused, or between two kelpds, gets the report when it runs
-    /// again: the report is marked as told, so nothing says it twice. A parent that ended has nobody to read it.
+    /// again: the report is marked as told, so nothing says it twice. A parent that ended has nobody to read it, and
+    /// one that was typed into a terminal leaves its shell there, which would run the report as a command.
     private func tell(_ parent: String, _ text: String) {
-        if existing(parent)?.report(text) == true { return }
+        let running = existing(parent)
+        if running?.report(text) == true || running?.snapshot.isTerminal == true { return }
         Log.session.attempt("keeping a report for \(parent)") {
             guard let record = try store.session(parent), record.status != .exited else { return }
             try store.owe([OwedInput(session: parent, text: text, report: true)])
@@ -213,6 +215,15 @@ extension Sessions {
         guard var session = Log.session.attempt("reading \(id)", { try store.session(id) }) ?? nil else { return }
         session.status = .exited   // its exit may be on its way to the record still
         familyHeard(session)
+    }
+
+    /// An agent typed into a terminal ended, and its terminal goes on: what ends with an agent ends here.
+    func typedAgentLeft(_ session: Session) {
+        turns.databases.databases?.agents.heard(session, closed: true)
+        reports.make { [weak self] in
+            self?.endChildren(of: [session.id])
+            self?.reports.ended(session.id)
+        }
     }
 
     private func endChildren(of ids: Set<String>) {
