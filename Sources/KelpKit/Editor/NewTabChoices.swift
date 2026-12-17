@@ -49,7 +49,7 @@ package enum NewTabChoices {
         var all = [Action(title: String(localized: "Terminal"), symbol: "terminal", key: new, run: terminal)]
         if app.catalog.hasTmux(worktree) {
             all.append(
-                Action(title: String(localized: "tmux Session…"), symbol: "rectangle.split.3x1", key: nil) {
+                Action(title: String(localized: "tmux Session…"), symbol: "uiwindow.split.2x1", key: nil) {
                     app.quickOpen.showTmux()
                 })
         }

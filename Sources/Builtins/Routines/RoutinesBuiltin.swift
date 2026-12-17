@@ -8,12 +8,12 @@ extension Builtins {
     /// palette.
     package static let routines = Builtin(
         "kelp.routines", "Routines", "Agents on a schedule, each in a group of its own.",
-        icon: "clock.arrow.circlepath"
+        icon: "calendar"
     ) { app in
         let pick = app.part { RoutinePick() }, actions = RoutineActions(app: app)
         return Contributions(
             editors: [
-                EditorSpec(id: "routines.open", title: "Routines", icon: "clock.arrow.circlepath") { ctx in
+                EditorSpec(id: "routines.open", title: "Routines", icon: "calendar") { ctx in
                     ctx.workspace.map { "routines:\($0.repoId)" }
                 }
             ],
@@ -36,7 +36,7 @@ extension Builtins {
             tabs: [
                 TabProvider(
                     schemes: ["routines"], make: { routinesTab(uri: $0, app: app) },
-                    placeholder: { _ in (String(localized: "Routines"), .symbol("clock.arrow.circlepath"), nil) })
+                    placeholder: { _ in (String(localized: "Routines"), .symbol("calendar"), nil) })
             ],
             skills: [routinesSkill]
         )

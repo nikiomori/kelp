@@ -58,6 +58,24 @@ public enum Glyph {
         M2 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM2 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM7 4.5h7
         M7 11.5h7
         """,
+        // Choose What to Run: a list with a play sign.
+        "text.line.first.and.arrowtriangle.forward": "M2 4.9v6.2L6.6 8zM9 3.5h5M9.5 8h4.5M9 12.5h5",
+        // Review Changes: plus and minus, as big as the slash between them allows.
+        "plus.forwardslash.minus": "M4.5 2.5v5M2 5h5M12.5 2.5l-9 11M9.5 11.5h4.5",
+        // The browser: a compass with an open needle.
+        "safari": "M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM10.75 5.25L9.2 9.2 5.25 10.75 6.8 6.8z",
+        // Routines: a calendar with one thing on it.
+        "calendar": """
+        M4.5 3h7a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-6
+        a2.5 2.5 0 0 1 2.5 -2.5zM2 6.75h12M5.25 1.5V3M10.75 1.5V3M5.5 10.25h2.5
+        """,
+        // Usage: three bars.
+        "chart.bar": """
+        M2.5 9h1.5a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1-.75-.75v-3a.75.75 0 0 1 .75-.75z
+        M7.25 5.75h1.5a.75.75 0 0 1 .75.75v6.25a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1-.75-.75v-6.25
+        a.75.75 0 0 1 .75-.75zM12 2.5h1.5a.75.75 0 0 1 .75.75v9.5a.75.75 0 0 1-.75.75h-1.5
+        a.75.75 0 0 1-.75-.75v-9.5a.75.75 0 0 1 .75-.75z
+        """,
         // CI: a check in a ring.
         "checkmark.seal": "M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM5.5 8l2 2 3-4",
         // Activity: a gauge.
@@ -122,6 +140,15 @@ public enum Glyph {
         "terminal": """
         M4 2.5h8a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-8a2.5 2.5 0 0 1 -2.5 -2.5v-6
         a2.5 2.5 0 0 1 2.5 -2.5zM4.5 6l2 2-2 2M8.5 10h3
+        """,
+        // tmux: the terminal's frame, split into panes.
+        "uiwindow.split.2x1": """
+        M4 2.5h8a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-8a2.5 2.5 0 0 1 -2.5 -2.5v-6
+        a2.5 2.5 0 0 1 2.5 -2.5zM8 2.5v11M8 8h6.5
+        """,
+        // New File: a page with a plus on it, as the folder has for Add Project.
+        "doc.badge.plus": """
+        M9 1.5H5.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2V5zM9 1.5V5h3.5M8 7.5v4M6 9.5h4
         """,
         // Editor: a page of text.
         "doc.text": """
