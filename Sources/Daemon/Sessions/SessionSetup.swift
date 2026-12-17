@@ -276,10 +276,12 @@ final class SessionSetup: Sendable {
         return "kelp edit --wait"
     }
 
-    /// Where a session's Claude conversations are: under its profile's config dir when it has one.
+    /// Where a session's Claude conversations are: under its profile's config dir when it has one, or the one its own
+    /// variables name.
     func claudeProjects(_ rec: Session) -> URL {
-        rec.profile.flatMap { profile($0, agent: Session.claudeAgent) }.map {
-            URL(fileURLWithPath: $0.dir).appendingPathComponent("projects")
+        let own = AgentHome.variable(Session.claudeAgent).flatMap { rec.env?[$0] }
+        return (rec.profile.flatMap { profile($0, agent: Session.claudeAgent) }?.dir ?? own).map {
+            URL(fileURLWithPath: $0).appendingPathComponent("projects")
         }
             ?? agentUsage.conversations.homes.withLock { $0 }.claude
     }

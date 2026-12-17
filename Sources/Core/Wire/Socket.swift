@@ -46,6 +46,7 @@ public enum Unix {
             throw SocketError.connect(code)
         }
         noSigPipe(fd)
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)   // `kelp __agent` becomes the agent, which shouldn't hold it open
         return fd
     }
 

@@ -43,7 +43,8 @@ final class Callers: Sendable {
         guard pid != getpid() else { return .user }
         let all = live.all
         let mine = Dictionary(all.map { ($0.pty.pid, $0.snapshot.id) }) { a, _ in a }
-        let agents = Set(all.filter { $0.snapshot.isAgent }.map(\.snapshot.id))
+        let records = all.map(\.snapshot), typed = Set(records.compactMap(\.typed?.pid))
+        let agents = Set(records.filter { $0.isAgent && $0.typed == nil }.map(\.id))
         let strict = self.strict.withLock { $0 }
         var current = pid, chain: [pid_t] = [], underAgent = false
         // Under an agent the user ran by hand (`claude` typed in a shell, a tmux pane, Terminal), the caller is that
@@ -60,7 +61,7 @@ final class Callers: Sendable {
             // ran the test).
             if current == getpid() { return strict ? .kelpd : underAgent ? .detached : .user }
             chain.append(current)
-            if !underAgent, Self.runsAnAgent(current) { underAgent = true }
+            if !underAgent, typed.contains(current) || Self.runsAnAgent(current) { underAgent = true }
             guard let up = Subprocess.parent(current), up > 1, up != current else { break }
             current = up
         }

@@ -10,6 +10,9 @@ fi
 # The terminal's own tag on its marks, which output from elsewhere can't know.
 builtin typeset -g _kelp_aid=${KELP_SHELL_MARKS-}
 builtin unset KELP_SHELL_MARKS
+# The agents Kelp knows by their commands, and Kelp's `kelp` (_kelp_agents).
+builtin typeset -g _kelp_agent_names=${KELP_AGENTS-} _kelp_agent_bin=${KELP_AGENTS_BIN-}
+builtin unset KELP_AGENTS KELP_AGENTS_BIN
 [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]] && builtin source -- "${ZDOTDIR-$HOME}/.zshenv"
 
 if [[ -o interactive ]]; then
@@ -20,9 +23,22 @@ if [[ -o interactive ]]; then
         _kelp_ran=0
         # On a host, Kelp's `kelp` there goes first on PATH once the login files, which may set PATH anew, have run.
         [[ -z ${KELP_BIN-} ]] || { path=($KELP_BIN $path); builtin unset KELP_BIN }
+        _kelp_agents
         _kelp_marks
         # A theme may set the prompt anew in a hook of its own, so the marks go on last, from the next prompt.
         [[ ${precmd_functions[-1]} == _kelp_marks ]] || precmd_functions=(${precmd_functions:#_kelp_marks} _kelp_marks)
+    }
+    # An agent typed at the prompt is a chat in Kelp: its command goes through `kelp`, which becomes the agent. Once, at
+    # the first prompt, after your files. A function of yours by that name stays, and `command claude` goes past Kelp's.
+    _kelp_agents() {
+        builtin local name
+        for name in ${=_kelp_agent_names}; do
+            [[ -n ${commands[$name]-} && -z ${functions[$name]-} ]] && functions[$name]="_kelp_agent $name \"\$@\""
+        done
+        _kelp_agent_names=
+    }
+    _kelp_agent() {
+        if [[ -x $_kelp_agent_bin ]]; then "$_kelp_agent_bin" __agent "$@"; else builtin command "$@"; fi
     }
     _kelp_marks() {
         [[ $PS1 == *"133;A;aid=$_kelp_aid"* ]] ||

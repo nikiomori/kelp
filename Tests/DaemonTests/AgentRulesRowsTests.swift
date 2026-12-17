@@ -61,6 +61,14 @@ struct RuleRecords {
         (.unknown, phone, false, "the user's settings it may not"),
         (.unknown, SessionKill(id: term.id), false, "nor end the user's terminal"),
         (.session(term.id), SessionReport(id: term.id, state: "done"), true, "a session reports for itself"),
+        (
+            .session(term.id), SessionTyped(id: term.id, command: "claude", args: []), true,
+            "a terminal's shell says an agent was typed there"
+        ),
+        (
+            .session(mine.id), SessionTyped(id: term.id, command: "claude", args: []), false,
+            "another session doesn't make it one"
+        ),
         (.session(alone.id), WorktreeRemove(id: solo.id), true, "it removes a workspace of its own"),
         (.session(alone.id), WorktreeArchive(id: solo.id), true, "or archives it"),
         (.session(alone.id), WorktreeRemove(id: solo.id, force: true), false, "but not with changes in it"),

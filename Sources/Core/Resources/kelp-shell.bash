@@ -4,6 +4,9 @@
 # The terminal's own tag on its marks, which output from elsewhere can't know.
 _kelp_aid=$KELP_SHELL_MARKS
 builtin unset KELP_SHELL_MARKS
+# The agents Kelp knows by their commands, and Kelp's `kelp` (below).
+_kelp_agent_names=${KELP_AGENTS-} _kelp_agent_bin=${KELP_AGENTS_BIN-}
+builtin unset KELP_AGENTS KELP_AGENTS_BIN
 [ -r /etc/profile ] && builtin source /etc/profile
 for _kelp_rc in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
     if [ -r "$_kelp_rc" ]; then
@@ -15,6 +18,19 @@ builtin unset _kelp_rc
 # On a host, Kelp's `kelp` there goes first on PATH, after the login files, which may set PATH anew.
 [ -z "${KELP_BIN-}" ] || PATH=$KELP_BIN:$PATH
 builtin unset KELP_BIN
+
+# An agent typed at the prompt is a chat in Kelp: its command goes through `kelp`, which becomes the agent. A function
+# of yours by that name stays, and `command claude` goes past Kelp's.
+_kelp_agent() {
+    if [ -x "$_kelp_agent_bin" ]; then "$_kelp_agent_bin" __agent "$@"; else builtin command "$@"; fi
+}
+for _kelp_name in $_kelp_agent_names; do
+    if builtin type -P "$_kelp_name" >/dev/null && ! builtin declare -F "$_kelp_name" >/dev/null; then
+        # `function`, because an alias of yours by that name would be expanded before `()`.
+        builtin eval "function $_kelp_name { _kelp_agent $_kelp_name \"\$@\"; }"
+    fi
+done
+builtin unset _kelp_name _kelp_agent_names
 
 _kelp_ran=0 _kelp_at_prompt=0
 # First in PROMPT_COMMAND, for the command's exit code; `_kelp_prompt` last, so the commands between aren't taken for

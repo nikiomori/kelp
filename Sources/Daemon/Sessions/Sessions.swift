@@ -73,6 +73,10 @@ final class Sessions: Sendable, WorkspaceSessions {
     /// What asking the user on an agent's row takes, for a service that does only that.
     var asks: AgentAsks { AgentAsks(store: store, live: live, permissions: permissions, clients: clients) }
 
+    var typedAgents: TypedAgents {
+        TypedAgents(setup: setup, live: live, clients: clients) { [weak self] in self?.typedAgentLeft($0) }
+    }
+
     func existing(_ id: String) -> LiveSession? { live[id] }   // a running session, without waking a paused one
 
     static let pausedAsAttached = RPCError.invalidParams("The session was paused as it was opened. Open it again.")
@@ -187,32 +191,9 @@ final class Sessions: Sendable, WorkspaceSessions {
                 "Account profiles are for agents on this Mac: one on \(host) signs in there, in a terminal of the project."
             )
         }
-        if local, case .settingsFlag(let flag)? = manifest.hooks {
-            argv = try setup.withSettings(
-                argv, flag: flag, manifest: manifest, worktreeId: worktreeId, fresh: launch.argv == nil)
-        }
-        if local, manifest.id == Session.codexAgent { argv = setup.withCodexSwitches(argv, worktreeId: worktreeId) }
+        rec.profile = launch.profile
         var manifest = manifest
-        if local, manifest.id == "opencode", setup.openCode2.runs(argv) {
-            let v2 = OpenCode2.argv(argv)
-            argv = v2.argv
-            if manifest.env[OpenCode2.serverConfig] == nil { manifest.env[OpenCode2.serverConfig] = v2.config }
-        }
-        if local, manifest.id == Session.claudeAgent { argv = setup.withServers(argv, flag: "--mcp-config") }
-        // Kelp's skills (written by the app into this home) are for this session only; nothing goes into ~/.claude. A
-        // restart's argv carries the old skills, chosen again as for a new chat (the browser skill may differ by now).
-        if local, let flag = manifest.pluginDirFlag, launch.argv == nil || SessionSetup.hasSkills(argv, root: root) {
-            argv = SessionSetup.withoutSkills(argv, root: root, flag: flag, contextFlag: manifest.contextFlag)
-            let skills = setup.skillArgs(
-                flag: flag, contextFlag: manifest.contextFlag, worktreeId: worktreeId, cwd: cwd, profile: launch.profile
-            )
-            argv += skills.argv
-            rec.browser = skills.browser
-        }
-        // An agent with no such flag reads them from the folder it works in.
-        if local, manifest.pluginDirFlag == nil, Session.isAgent(manifest.id) {
-            rec.browser = setup.writeProjectSkills(worktreeId: worktreeId, cwd: cwd)
-        }
+        if local { argv = try setup.equipped(argv, &manifest, &rec, fresh: launch.argv == nil) }
         // The session gets its own id, unless it resumes one (a restart's argv carries none: see session.restart). A
         // remote project's session gets one too, because the flag needs no file here and it names the conversation on
         // the host (`Conversations.remoteTail`).
@@ -220,7 +201,6 @@ final class Sessions: Sendable, WorkspaceSessions {
             argv += [flag, rec.id.lowercased()]
         }
         rec.argv = argv
-        rec.profile = launch.profile
         rec.parent = launch.parent
         rec.startedBy = launch.startedBy
         rec.origin = launch.origin ?? Self.asker
@@ -237,7 +217,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: launch.cols,
             rows: launch.rows,
             callbacks: callbacks(   // a dev server's URL (e.g. Jupyter Lab's) opens in the workspace's browser
-                for: rec, limits: manifest.limitScreen, devServerIn: launch.openURLs ? worktreeId : nil))
+                for: rec, devServerIn: launch.openURLs ? worktreeId : nil))
         if launch.tmux != nil { ls.attachedToRunning() }
         rec = ls.snapshot
         let sid = rec.id
@@ -350,7 +330,7 @@ final class Sessions: Sendable, WorkspaceSessions {
                 adoptedManifest, env: setup.hookedEnv(adoptedManifest, rec, secrets: false), argv: rec.argv)
             let ls = LiveSession(
                 record: rec, manifest: adoptedManifest, pty: pty, historyDir: root.appendingPathComponent("history"),
-                callbacks: callbacks(for: rec, limits: adoptedManifest.limitScreen))
+                callbacks: callbacks(for: rec))
             ls.adopted(
                 modes: handed.modes, bytes: handed.bytes, pending: handed.pending ?? [], reports: handed.reports ?? [],
                 status: handed.status)
@@ -358,6 +338,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             giveBackOwed(ls)
             ls.start()
             SessionHook.waitAgain(ls)
+            typedAgents.watch(ls)
         } catch {
             Log.session.error("\(handed.id, privacy: .public) wasn't taken over: \(error)")
             pty.terminate()
