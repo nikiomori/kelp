@@ -10,12 +10,11 @@ import TestSupportC
 /// Values inherited from outside are replaced, not kept: `swift test` run by an agent inside Kelp inherits the real
 /// KELP_HOME (and a profile's config dir).
 public enum TestIsolation {
-    /// The process's own folder, removed when it exits.
+    /// The process's own folder, removed when it exits (isolate.c).
     public static let root: String = {
         let r = String(cString: kelp_test_root())
         precondition(
             !r.isEmpty && ProcessInfo.processInfo.environment["KELP_TEST_ISOLATED"] == "1", "test isolation didn't run")
-        atexit { try? FileManager.default.removeItem(atPath: TestIsolation.root) }
         return r
     }()
 
