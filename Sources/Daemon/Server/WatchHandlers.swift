@@ -30,10 +30,15 @@ extension Daemon {
         return pr.flatMap { line(PREvent(worktree: key, pr: $0)) }
     }
 
-    /// A project's open pull requests (Issues panel and count). Only the forge changes them, so no folder is watched.
-    private func prsRead(_ repo: String) async -> Data? {
-        do { return line(PRsEvent(repo: repo, prs: try await ask(GitHubPRs(repoId: repo, filter: .open)))) } catch {
-            return line(PRsEvent(repo: repo, error: error.rpcMessage))
+    /// A project's open pull requests or issues (Issues panel and count). Only the forge changes them, so no folder is
+    /// watched.
+    private func openRead(_ repo: String, prs: Bool) async -> Data? {
+        do {
+            if prs { return line(PRsEvent(repo: repo, prs: try await ask(GitHubPRs(repoId: repo, filter: .open)))) }
+            return line(IssuesEvent(repo: repo, issues: try await ask(GitHubIssues(repoId: repo))))
+        } catch {
+            let why = error.rpcMessage
+            return prs ? line(PRsEvent(repo: repo, error: why)) : line(IssuesEvent(repo: repo, error: why))
         }
     }
 
@@ -121,7 +126,8 @@ extension Daemon {
                 }
             }
         case .pr: return Watches.Topic(backsOffFrom: 10) { [self] _ in (await prRead(key), 60) }
-        case .prs: return Watches.Topic(backsOffFrom: 120) { [self] _ in (await prsRead(key), 120) }
+        case .prs, .issues:
+            return Watches.Topic(backsOffFrom: 120) { [self] _ in (await openRead(key, prs: watch.topic == .prs), 120) }
         case .context:
             // Reading a 1 MB tail, the topic polls only while the agent works, and on a status change (`touched`).
             return Watches.Topic { [self] _ in
@@ -389,11 +395,5 @@ extension Daemon {
         }
     }
 
-    private func line(_ event: some RPCEvent) -> Data? {
-        let enc = JSONEncoder()
-        enc.outputFormatting = .sortedKeys
-        guard var data = try? enc.encode(RPCNotification(event)) else { return nil }
-        data.append(0x0A)
-        return data
-    }
+    private func line(_ event: some RPCEvent) -> Data? { Watches.line(event) }
 }

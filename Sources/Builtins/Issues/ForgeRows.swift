@@ -39,7 +39,8 @@ enum ForgeRows {
     /// (`PRChats.view`) shows on a line of its own under it. `merge` opens the ways to merge under the button it's
     /// given; a PR GitHub would merge now shows that button under the pointer.
     static func pr(
-        _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, task: String? = nil, chat: NSView? = nil,
+        _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, new: Bool = false, task: String? = nil,
+        chat: NSView? = nil,
         merge: ((NSView) -> Void)? = nil
     ) -> ForgeRowCell {
         // What stands out comes right after the number, so a narrow panel cuts who and when before it.
@@ -60,8 +61,13 @@ enum ForgeRows {
         // for you, a conflict or a failure.
         return ForgeRowCell(
             symbol: pr.symbol, tint: .secondaryLabelColor, title: pr.title, meta: joined(said), check: check,
-            tail: tail, chat: chat, branch: worktree, unseen: unseen, merge: PRWork.ready(pr) ? merge : nil)
+            tail: tail, chat: chat, branch: worktree, news: new ? Self.new : unseen ? Self.changed : nil,
+            merge: PRWork.ready(pr) ? merge : nil)
     }
+
+    /// Why a row is bold, in words.
+    private static var new: String { String(localized: "New: you haven’t opened it yet") }
+    private static var changed: String { String(localized: "Changed since you last opened it") }
 
     /// The one word for what stands out: orange for what waits for you, full ink for "ready", grey for the rest.
     private static func state(_ pr: GitHub.PullRequest) -> NSAttributedString? {
@@ -75,7 +81,7 @@ enum ForgeRows {
     }
 
     /// `task` is the issue's task line, when it is one: its row says so, or what an agent does with it.
-    static func issue(_ issue: GitHub.Issue, working: Bool, task: TaskRow? = nil) -> ForgeRowCell {
+    static func issue(_ issue: GitHub.Issue, working: Bool, new: Bool = false, task: TaskRow? = nil) -> ForgeRowCell {
         var parts = ["#\(issue.number)"]
         if let author = issue.author { parts.append(author) }
         if let updated = issue.updatedAt.map(CIRunLook.ago), !updated.isEmpty { parts.append(updated) }
@@ -86,7 +92,7 @@ enum ForgeRows {
         }
         return ForgeRowCell(
             symbol: "smallcircle.filled.circle", tint: .secondaryLabelColor,
-            title: issue.title, meta: joined(parts.map { word($0) }), branch: working, unseen: false)
+            title: issue.title, meta: joined(parts.map { word($0) }), branch: working, news: new ? Self.new : nil)
     }
 
     /// A part of the line in its colour, or with none for the caption's grey.
@@ -105,8 +111,9 @@ enum ForgeRows {
     }
 
     /// The row's height: a two-line row's 40, a line more when the title takes two at `width`, and a caption's line
-    /// more for a `chat` on a line of its own.
-    static func height(title: String, width: CGFloat, chat: Bool = false) -> CGFloat {
+    /// more for a `chat` on a line of its own. A `bold` title is wider.
+    static func height(title: String, width: CGFloat, bold: Bool = false, chat: Bool = false) -> CGFloat {
+        sizer.font = .ui(TextSize.row, weight: bold ? .semibold : .regular)
         sizer.stringValue = title
         let line = TextSize.of(16)
         let lines = min(
@@ -120,11 +127,7 @@ enum ForgeRows {
             chat ? (NSLayoutManager().defaultLineHeight(for: .ui(TextSize.caption)) + Metrics.lineGap).rounded(.up) : 0
         return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line + chatLine
     }
-    private static let sizer: NSTextField = {
-        let field = NSTextField(wrappingLabelWithString: "")
-        field.font = .ui(TextSize.row)
-        return field
-    }()
+    private static let sizer = NSTextField(wrappingLabelWithString: "")
     /// The room the title gives up beside it in a row: the glyph's column and the insets.
     static let titleMargin: CGFloat = 2 * Metrics.inset + Metrics.iconLarge + Metrics.gapWide + 12
 }
@@ -155,10 +158,11 @@ final class ForgeRowCell: NSView, Hoverable {
     }
 
     /// `meta` is the line under the title; a pull request's `check` follows it, then its `tail` (the task it is of),
-    /// then Merge… when there is a `merge`. A `chat` on the pull request has a line of its own under that.
+    /// then Merge… when there is a `merge`. A `chat` on the pull request has a line of its own under that. `news` says
+    /// what is new about the item, whose title is then bold; the row's tooltip and VoiceOver say it in those words.
     init(
         symbol: String, tint: NSColor, title: String, meta: NSAttributedString, check: Check? = nil,
-        tail: NSAttributedString? = nil, chat: NSView? = nil, branch: Bool, unseen: Bool,
+        tail: NSAttributedString? = nil, chat: NSView? = nil, branch: Bool, news: String?,
         merge: ((NSView) -> Void)? = nil
     ) {
         let icon = NSImageView(image: .symbol(symbol))
@@ -166,7 +170,7 @@ final class ForgeRowCell: NSView, Hoverable {
         icon.contentTintColor = tint
         name = NSTextField(wrappingLabelWithString: title)
         super.init(frame: .zero)
-        name.font = .ui(TextSize.row, weight: unseen ? .semibold : .regular)
+        name.font = .ui(TextSize.row, weight: news != nil ? .semibold : .regular)
         name.maximumNumberOfLines = 2
         name.cell?.truncatesLastVisibleLine = true   // it wraps by word, and an ellipsis ends the second line
         name.isSelectable = false
@@ -199,12 +203,8 @@ final class ForgeRowCell: NSView, Hoverable {
         row.alignment = .top
         row.spacing = Metrics.gapWide
         row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        if unseen {
-            // What changed since you last looked is news, which the title's weight says; the row's tooltip and
-            // VoiceOver say it in words.
-            toolTip = String(localized: "Changed since you last opened it")
-            setAccessibilityHelp(toolTip)
-        }
+        toolTip = news
+        if news != nil { setAccessibilityHelp(news) }
         // The lines stand in the middle of the row, as a tracker's task's do in the same list.
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)

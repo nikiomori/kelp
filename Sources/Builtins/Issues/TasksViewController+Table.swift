@@ -10,8 +10,9 @@ extension TasksViewController {
         guard let row = row(at: index) else { return TextSize.of(Metrics.rowSection) }   // a heading
         let width = max(80, table.bounds.width - ForgeRows.titleMargin)
         switch row {
-        case .pr(let pr): return ForgeRows.height(title: pr.title, width: width, chat: !chats(on: pr).isEmpty)
-        case .issue(let issue): return ForgeRows.height(title: issue.title, width: width)
+        case .pr(let pr):
+            return ForgeRows.height(title: pr.title, width: width, bold: isNews(row), chat: !chats(on: pr).isEmpty)
+        case .issue(let issue): return ForgeRows.height(title: issue.title, width: width, bold: isNews(row))
         case .linear, .jira: return TextSize.of(Metrics.rowTwoLine)
         }
     }
@@ -56,6 +57,12 @@ extension TasksViewController {
         return view
     }
 
+    /// Draws `rows` again at their height now: a title that is news no more isn't bold, and may take a line less.
+    func redraw(_ rows: IndexSet) {
+        table.reloadData(forRowIndexes: rows, columnIndexes: [0])
+        table.noteHeightOfRows(withIndexesChanged: rows)
+    }
+
     /// The agents on the PRs: their lines follow what they do, as their rows in the sidebar do.
     func followChats() {
         track(owner: self, now: false) { [weak self] in
@@ -83,14 +90,14 @@ extension TasksViewController {
             // Merge… opens GitHub's ways to merge under itself, as the PR's tab's Merge does.
             let merge: ((NSView) -> Void)? = work.map { work in { $0.popUpMenuBelow(work.mergeMenu {}) } }
             return ForgeRows.pr(
-                pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number),
+                pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number), new: isNew(row),
                 task: task(branch: pr.headRefName)?.task.title,
                 chat: PRChats.view(chats(on: pr), app, size: TextSize.caption), merge: merge)
         case .issue(let issue):
             let working = app.worktrees.contains {
                 $0.repoId == repoId && $0.issue == "#\(issue.number)" && !$0.archived
             }
-            return ForgeRows.issue(issue, working: working, task: task(issue: issue.url))
+            return ForgeRows.issue(issue, working: working, new: isNew(row), task: task(issue: issue.url))
         case .linear, .jira: return trackerCell(row)
         }
     }
@@ -129,7 +136,7 @@ extension TasksViewController {
             open(.pr, pr.number)
             PRWatch.saw(pr)
             if unseen.remove(pr.number) != nil {
-                table.reloadData(forRowIndexes: [table.selectedRow], columnIndexes: [0])
+                redraw([table.selectedRow])
             }
         case .issue(let issue)?: open(.issue, issue.number)
         case .linear?, .jira?, nil: break

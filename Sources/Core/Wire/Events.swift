@@ -21,7 +21,7 @@ public let rpcEvents: [any RPCEvent.Type] = [
     HostEvent.self,
     RoutinesEvent.self, ArtifactsEvent.self, MachinesEvent.self, MachineEvent.self, DatabasesEvent.self,
     ArtifactCheckEvent.self, PhoneEvent.self, PhonePairedEvent.self, PRsEvent.self, SuggestPullEvent.self,
-    LSPServerEvent.self, TasksEvent.self, AgentDatabasesEvent.self
+    LSPServerEvent.self, TasksEvent.self, AgentDatabasesEvent.self, IssuesEvent.self
 ]
 
 /// Sent when a session's record changed. The record itself is the event.

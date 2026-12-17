@@ -51,8 +51,10 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     var viewer: String?
     /// The tab the last click opened. The next click puts its own tab there, unless a double-click kept it.
     var lastOpened: String?
-    /// PRs that changed since their tab was last opened, which get a dot on the row.
+    /// PRs that changed since their tab was last opened, whose titles are bold.
     var unseen: Set<Int> = []
+    /// Whether the panel is on screen (`look`).
+    var onScreen = false
     /// Where the project's pull requests and issues are, for the rows' "⌘-click: open on GitHub".
     var site = "GitHub"
     private(set) var repoId: String?
@@ -106,12 +108,21 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         nameSources()   // the workspace came before the view, so show(worktree:) left the naming to here
         hideUnconnectedTrackers()
         showDetailPane(false)   // until a tracker's task is picked
-        // As the daemon reads the project's open PRs again, the list follows, without a spinner.
+        // As the daemon reads the project's open PRs and issues again, the list follows, without a spinner.
         track(owner: self, now: false) { [weak self] in
             self.flatMap { $0.watch.prs($0.repoId) }
         } changed: { [weak self] in
-            if let prs = $0 { self?.pushed(prs) }
+            guard let self, let prs = $0, shown == .pulls else { return }
+            unseen = PRWatch.unseen(prs)
+            pushed(prs.map(Row.pr))
         }
+        track(owner: self, now: false) { [weak self] in
+            self.flatMap { $0.app.latest(IssuesEvent.self, $0.repoId ?? "")?.issues }
+        } changed: { [weak self] in
+            guard let self, let issues = $0, shown == .issues else { return }
+            pushed(issues.map(Row.issue))
+        }
+        followNews()
         followTasks()
         followChats()
         // A task started from an item makes its project a workspace, so the list reads again, quietly, to mark it.
@@ -219,6 +230,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
             source.setLabel(title, forSegment: index)
         }
         source.selectedSegment = list.firstIndex(of: was) ?? 0
+        countNews()
     }
 
     @objc private func sourceChanged() {
@@ -255,22 +267,22 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
     }
 
-    /// Shows the open PRs, read again while they're the list, in place, keeping the row picked.
-    private func pushed(_ prs: [GitHub.PullRequest]) {
-        guard shown == .pulls, !source.isHidden else { return }
+    /// Shows the open PRs or issues, read again while they're the list, in place, keeping the row picked.
+    private func pushed(_ read: [Row]) {
+        guard !source.isHidden else { return }
         let picked = row(at: table.selectedRow).flatMap(Self.number)
-        unseen = PRWatch.unseen(prs)
         let places = table.rowPlaces(lineKey), old = Self.keys(rows)
-        rows = prs.map(Row.pr)
+        rows = read
         lines = lined(rows)
-        listed = listKey(.pulls, filter.indexOfSelectedItem)
+        listed = listKey(shown, filter.indexOfSelectedItem)
         failureBar.show(nil)
         let now = Self.keys(rows)
         table.reloadSettling(from: places, came: now.subtracting(old), gone: old.subtracting(now), lineKey) {
             table.reloadData()
             reselect(picked)
         }
-        showEmpty(lines.isEmpty ? Source.pulls.none : nil)
+        showEmpty(lines.isEmpty ? shown.none : nil)
+        look()
     }
 
     func listKey(_ source: Source, _ filter: Int) -> String { "\(repoId ?? "")/\(source.rawValue)/\(filter)" }
@@ -291,6 +303,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     func load(quietly: Bool = false) {
         reloads += 1
         let gen = reloads
+        look()   // another list's rows are on their way: the one left is off screen
         guard let repoId else {
             rows = []
             lines = []
@@ -330,7 +343,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
                     rows = prs.map(Row.pr)
                 case .issues:
                     viewer = await Viewer.get(app)
-                    rows = try await app.get(GitHubIssues(repoId: repoId, filter: "open")).map(Row.issue)
+                    rows = try await IssuesEvent.open(repoId, in: app, again: !quietly).map(Row.issue)
                 case .linear:
                     let team = filter.selectedItem?.representedObject as? String
                     var issues = try await app.get(LinearIssues(teamId: team))

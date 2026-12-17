@@ -4166,6 +4166,27 @@
         ],
         "type" : "object"
       },
+      "IssuesEvent" : {
+        "description" : "A project's open issues, or why they couldn't be read.",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GitHub.Issue"
+            },
+            "type" : "array"
+          },
+          "repo" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "repo"
+        ],
+        "type" : "object"
+      },
       "JiraIssue" : {
         "properties" : {
           "description" : {
@@ -8013,6 +8034,7 @@
           "agentDatabases",
           "phone",
           "prs",
+          "issues",
           "tasks",
           "work"
         ],
@@ -18412,6 +18434,13 @@
       "name" : "event.host",
       "params" : {
         "$ref" : "#/components/schemas/HostEvent"
+      }
+    },
+    {
+      "description" : "A project's open issues, or why they couldn't be read.",
+      "name" : "event.issues",
+      "params" : {
+        "$ref" : "#/components/schemas/IssuesEvent"
       }
     },
     {
