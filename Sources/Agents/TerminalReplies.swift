@@ -29,8 +29,8 @@ public enum TerminalReplies {
             // a launch prompt's Enter answer "trust this folder?" with No
         ].joined(separator: "|"))
 
-    /// What a program that asked for it hears beside key presses: the mouse (SGR, mode 1006: the button's code, then
-    /// where), and a key let go (the kitty keyboard protocol's event type 3, which Pi asks for).
+    // What a program that asked for it hears beside key presses: the mouse (SGR, mode 1006: the button's code, then
+    // where), and a key let go (the kitty keyboard protocol's event type 3, which Pi asks for).
     // swiftlint:disable:next force_try
     private static let passing = try! NSRegularExpression(
         pattern: #"\x1B\[(?:<([0-9]+);[0-9]+;[0-9]+([Mm])|[0-9:]+;[0-9]*:3(?:;[0-9:]*)?[u~A-Z])"#)
