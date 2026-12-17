@@ -69,10 +69,14 @@ struct UsageReportView: View {
             showsAll = false
             lit = nil
         }
-        .onChange(of: narrowing.project, initial: true) {
-            guard let asked = narrowing.project else { return }
-            (selected, model, project) = (nil, nil, asked)
-            narrowing.project = nil
+        .onChange(of: narrowing.only, initial: true) {
+            switch narrowing.only {
+            case .project(let name): (selected, model, project) = (nil, nil, name)
+            // Split by project: what used an agent's plan up is asked of one agent, and by agent it would be one row.
+            case .agent(let id): (selected, model, project, split) = (id, nil, nil, .project)
+            case nil: return
+            }
+            narrowing.only = nil
         }
     }
 

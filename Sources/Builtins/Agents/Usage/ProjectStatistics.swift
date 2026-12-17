@@ -25,8 +25,7 @@ struct ProjectStatistics: View {
             rootView: ProjectStatistics(
                 statistics: read, year: ProjectYear(read), agentName: app.catalog.name,
                 open: {
-                    app.part(UsageNarrowing.init).project = project
-                    app.workbench.open("usage:")
+                    UsageNarrowing.open(app, only: .project(project))
                 }))
     }
 
@@ -222,7 +221,18 @@ final class StatisticsHost: NSHostingView<ProjectStatistics> {
     }
 }
 
-/// The project Usage is to open narrowed to, from a click on a project's statistics until the tab takes it.
+/// What Usage is to open narrowed to, from a click on a project's statistics or on an agent's limits until the tab
+/// takes it.
 @MainActor
 @Observable
-final class UsageNarrowing { var project: String? }
+final class UsageNarrowing {
+    /// A project by name, or an agent by id.
+    enum Only: Equatable { case project(String), agent(String) }
+    var only: Only?
+
+    /// Opens Usage, narrowed to `only` when there is one.
+    static func open(_ app: AppModel, only: Only?) {
+        app.part(UsageNarrowing.init).only = only
+        app.workbench.open("usage:")
+    }
+}

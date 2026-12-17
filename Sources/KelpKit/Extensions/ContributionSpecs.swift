@@ -84,16 +84,20 @@ package struct EditorSpec: Identifiable {
         id: String,
         title: String,
         icon: String,
+        last: Bool = false,
         available: (@MainActor (IDEContext) -> Bool)? = nil,
         uri: @escaping @MainActor (IDEContext) -> String?
     ) {
         self.id = id
         self.title = title
         self.icon = icon
+        self.last = last
         self.available = available
         self.uri = uri
     }
     package let id: String, title: String, icon: String
+    /// Whether the entry stands after every other extension's: it is for looking, and the others start work.
+    let last: Bool
     /// The title as shown: `title` is English data, translated where it appears.
     var label: String { loc(title) }
     /// The URI of the tab the entry opens, or nil when there is none here (as for a workspace that has no changes to

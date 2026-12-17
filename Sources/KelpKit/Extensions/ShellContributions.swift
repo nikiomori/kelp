@@ -337,7 +337,8 @@ package struct Contributions {
     /// here too.
     mutating func add(_ contributions: Contributions) {
         panels += contributions.panels
-        editors += contributions.editors
+        // Those that stand last stay after the ones that come later.
+        editors.insert(contentsOf: contributions.editors, at: editors.firstIndex(where: \.last) ?? editors.endIndex)
         commands += contributions.commands
         settings += contributions.settings
         themes += contributions.themes

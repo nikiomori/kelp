@@ -11,7 +11,7 @@ import Testing
 @testable import KelpKit
 
 /// The limit card under the sidebar opens by the hover card's rule: not the moment the pointer touches its row, at
-/// once on a click, and a close puts it away.
+/// once when it's asked for, and a close puts it away.
 @MainActor @Test func aLimitCardWaitsForThePointerToRest() async throws {
     let card = LimitCardHover()
     card.hover("claude", true)
@@ -19,7 +19,7 @@ import Testing
     #expect(try await waitFor { card.shown == "claude" })   // it rested there
     card.close()
     #expect(card.shown == nil)
-    card.show("codex")   // a click
+    card.show("codex")   // VoiceOver's action
     #expect(card.shown == "codex")
     card.hover("codex", false)
     #expect(try await waitFor { card.shown == nil })   // the pointer left

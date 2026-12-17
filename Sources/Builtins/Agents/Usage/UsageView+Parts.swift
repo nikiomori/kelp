@@ -33,6 +33,24 @@ extension UsageView {
         }
     }
 
+    /// The card's last line, which does what a click on the row does and says its key.
+    struct OpenUsage: View {
+        let key: String?
+        let open: () -> Void
+        var body: some View {
+            Button(action: open) {
+                HStack(spacing: Metrics.gapWide) {
+                    Text("Open Usage")
+                    Spacer()
+                    if let key { Text(key).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
+                }
+            }
+            .buttonStyle(PointerButtonStyle(flush: true))
+            .font(.ui(TextSize.row))
+            .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gap)
+        }
+    }
+
     struct Details: View {
         let row: Row
         let forecast: LimitForecast
