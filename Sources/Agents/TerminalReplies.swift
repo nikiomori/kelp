@@ -29,6 +29,54 @@ public enum TerminalReplies {
             // a launch prompt's Enter answer "trust this folder?" with No
         ].joined(separator: "|"))
 
+    // What a program that asked for it hears beside key presses: the mouse (SGR, mode 1006: the button's code, then
+    // where), and a key let go (the kitty keyboard protocol's event type 3, which Pi asks for).
+    // swiftlint:disable:next force_try
+    private static let passing = try! NSRegularExpression(
+        pattern: #"\x1B\[(?:<([0-9]+);[0-9]+;[0-9]+([Mm])|[0-9:]+;[0-9]*:3(?:;[0-9:]*)?[u~A-Z])"#)
+
+    /// What input says of the user beside typing. Claude Code and Pi hear every move of the mouse over them.
+    public enum Pointer: Sendable {
+        /// The mouse moved, scrolled or let go, or a key was let go: nothing was typed, pressed or answered.
+        case passing
+        /// A mouse button was pressed.
+        case click
+    }
+
+    /// Returns what input made only of mouse reports and key releases says, or nil when anything in it is a key press.
+    public static func pointer(_ data: Data) -> Pointer? {
+        guard data.first == 0x1B, let text = String(data: data, encoding: .isoLatin1) else { return nil }
+        let reports = passing.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard reports.reduce(0, { $0 + $1.range.length }) == data.count else { return nil }
+        let clicked = reports.contains { report in
+            guard let code = Range(report.range(at: 1), in: text).flatMap({ Int(text[$0]) }),
+                let end = Range(report.range(at: 2), in: text)
+            else { return false }
+            return code & 0b110_0000 == 0 && text[end] == "M"   // 32 is a move, 64 the wheel
+        }
+        return clicked ? .click : .passing
+    }
+
+    /// What a terminal says to a program's questions in `output`, in the order asked, for a session no terminal is
+    /// attached to. Without an answer, Pi takes ⇧Return for Return, and Claude Code draws without synchronized output,
+    /// for as long as they run. Ghostty's answers, because a Ghostty shows the session later. `keyboard` is the kitty
+    /// flags in effect after `output`, read only when asked for. Colors aren't answered: only the window knows them.
+    /// Limit: a question cut in two by a read isn't heard.
+    public static func answers(to output: Data, keyboard: @autoclosure () -> Int) -> Data {
+        guard output.contains(0x1B), let text = String(data: output, encoding: .isoLatin1) else { return Data() }
+        let out = asked.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { match in
+            switch Range(match.range, in: text).map({ text[$0].dropFirst(2) }) {
+            case "?u": "\u{1B}[?\(keyboard())u"
+            case "?2026$p": "\u{1B}[?2026;2$y"
+            case ">q", ">0q": "\u{1B}P>|ghostty 1.3.2\u{1B}\\"
+            default: ProgramStatus.attributesReply
+            }
+        }
+        return Data(out.joined().utf8)
+    }
+    // swiftlint:disable:next force_try
+    private static let asked = try! NSRegularExpression(pattern: #"\x1B\[(?:0?c|>0?q|\?u|\?2026\$p)"#)
+
     /// Returns history to replay into a new terminal, without the agent's old questions to its terminal. If they were
     /// answered again, the answers would reach the agent as typing (">|ghostty 1.3.2" in its prompt). The agent's old
     /// clipboard copies are removed too.

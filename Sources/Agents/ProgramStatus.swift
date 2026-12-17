@@ -12,7 +12,7 @@ public enum ProgramStatus {
     /// Pi and Droid count the protocol as there only if that reply comes before the terminal's answer to the device
     /// attributes query they send with the probe (`ESC [ c`), and wait for that answer only 150 ms. With no terminal
     /// attached nobody else answers it, so Kelp does (as a VT220, which is all they read from it).
-    public static let attributesQuery = "\u{1B}[c", attributesReply = "\u{1B}[?62;22c"
+    public static let attributesReply = "\u{1B}[?62;22c"
     public static let states: Set<String> = ["idle", "working", "done", "blocked", "error", "clear"]
     /// What a blocked program waits for; any other `kind` counts as none.
     public static let kinds: Set<String> = ["permission", "question", "auth"]

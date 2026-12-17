@@ -482,3 +482,34 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
     _ = try await w.c.call(SessionRedraw(id: s.id))
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("WINCHED") })
 }
+
+/// A program started with no terminal attached gets its questions answered, so Pi started by another agent knows
+/// ⇧Return from Return; once a terminal is attached, that one answers.
+@Test func aProgramWithNoTerminalAttachedIsAnswered() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let asks = #"stty raw -echo; printf '\033[>7u\033[?u\033[c'; head -c 14 | od -An -c | tr -d ' \n'; echo; exec cat"#
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: asks))
+    #expect(
+        try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains(#"033[?7u033[?62;22"#) })
+}
+
+/// The mouse moving over an agent leaves its box as it was, so a child's report is still typed and a draft stays a
+/// draft; a click does too, and a key doesn't.
+@Test func theMouseOverAnAgentTypesNothing() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "stty raw -echo; echo ready; exec cat"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready") })
+    let ls = try #require(w.d.sessions.existing(s.id))
+    ls.state.withLock {
+        $0.kept.boxEmpty = true
+        $0.kept.draftWaiting = true
+    }
+    for keys in ["\u{1B}[<35;10;5M", "\u{1B}[<64;10;5M", "\u{1B}[<0;10;5M", "\u{1B}[<0;10;5m", "\u{1B}[27;1:3u"] {
+        ls.userInput(Data(keys.utf8))
+        #expect(ls.state.withLock { $0.kept.boxEmpty && $0.kept.draftWaiting }, "\(keys.debugDescription)")
+    }
+    ls.userInput(Data("a".utf8))
+    #expect(ls.state.withLock { !$0.kept.boxEmpty && !$0.kept.draftWaiting })
+}

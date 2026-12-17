@@ -168,6 +168,7 @@ final class LiveSession: Sendable {
         var answer: (input: String, asked: NSRegularExpression, after: Double)?
         var attached = Set<Int>(), id = ""
         var trimLog = false
+        var answers = Data()   // to its questions to the terminal, while none is attached to answer them
     }
 
     /// Runs on the PTY's queue, one chunk after another, so the log is written here, after the lock, in that order.
@@ -190,9 +191,7 @@ final class LiveSession: Sendable {
         }
         if heard.trimLog, let size = Self.trimmed(log, logURL) { state.withLock { $0.logSize = size } }
         if heard.probe { write(Data(ProgramStatus.queryReply.utf8)) }   // "I read OSC 7501": the agent starts reporting
-        if heard.probe, heard.attached.isEmpty, text.contains(ProgramStatus.attributesQuery) {
-            write(Data(ProgramStatus.attributesReply.utf8))   // an attached terminal answers it itself
-        }
+        if !heard.answers.isEmpty { write(heard.answers) }   // after the probe's, which counts only before them
         if !heard.limits.isEmpty { callbacks.limits?(heard.limits) }
         if let url = heard.url { callbacks.localURL?(url) }
         if let port = heard.busy { callbacks.busyPort?(port) }
@@ -233,6 +232,7 @@ final class LiveSession: Sendable {
         heard.busy = st.busyPort(plain)
         heard.limits = st.newLimits(chunk)
         heard.attached = st.attached
+        heard.answers = st.answers(to: chunk)
         heard.id = st.record.id
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
