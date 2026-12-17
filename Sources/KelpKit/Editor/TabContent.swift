@@ -94,7 +94,7 @@ package struct TabBadge: Equatable {
     /// its mark in the sidebar is, because the unread dot and the bold name say it's new.
     private static func attention(_ session: Session) -> NSColor? {
         guard !session.isTerminal else { return nil }
-        if session.status == .waiting { return .systemOrange }
+        if session.status == .waiting { return .needsYou }
         return ([session.status, session.lastReport].contains(.error) || session.endedWithError) && session.unread
             ? .systemRed : nil
     }

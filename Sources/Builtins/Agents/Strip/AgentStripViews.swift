@@ -241,7 +241,7 @@ final class StripButton: PointerControl {
         trailing?.isActive = true
         label.attributedStringValue = open ? words(item) : NSAttributedString()
         let calling = open && item.cell <= .failed
-        calls = (calling ? (item.cell == .asks ? .systemOrange : .systemRed) : nil, calling && item.cell == .asks)
+        calls = (calling ? (item.cell == .asks ? .needsYou : .systemRed) : nil, calling && item.cell == .asks)
         if flashing == nil { glow.show(calls.color, breathing: calls.breathing) }
         restFill = calling ? .fillHover : nil
         setAccessibilityElement(true)
@@ -292,7 +292,7 @@ final class StripButton: PointerControl {
     /// Flashes the tile for news. Its glow lights up in the news's colour for a moment, as Needs You does, then goes
     /// back to its state's glow. Finished work lights up faintly, in the text's colour.
     func flash(_ cell: DockFace.Cell) {
-        let color: NSColor = cell == .asks ? .systemOrange : cell == .failed ? .systemRed : .labelColor
+        let color: NSColor = cell == .asks ? .needsYou : cell == .failed ? .systemRed : .labelColor
         flashing?.invalidate()
         glow.show(color, breathing: false, faint: cell == .done)
         flashing = Timer.scheduledTimer(withTimeInterval: Motion.flash, repeats: false) { [weak self] _ in

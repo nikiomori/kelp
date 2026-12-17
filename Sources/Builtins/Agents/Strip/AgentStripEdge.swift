@@ -118,7 +118,7 @@ final class StripGlint: NSView {
             second.isHidden = !two
             let color: NSColor =
                 switch cell {
-                case .asks: .systemOrange
+                case .asks: .needsYou
                 case .failed: .systemRed
                 case .done: .labelColor
                 default: .secondaryLabelColor
