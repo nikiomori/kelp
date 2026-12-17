@@ -22,3 +22,5 @@ SUM=$(shasum -a 256 dist/Kelp.dmg | cut -d' ' -f1)
 gh api "$CASK" --jq .content | base64 -d \
   | sed -E "s/^  version \".*\"/  version \"$V\"/; s/^  sha256 \".*\"/  sha256 \"$SUM\"/" > dist/kelp.rb
 gh api -X PUT "$CASK" -f message="kelp $V" -f content="$(base64 < dist/kelp.rb)" -f sha="$(gh api "$CASK" --jq .sha)" > /dev/null
+# The site (kelp_lending) shows the new version once it rebuilds; its deploy hook is in local.mk or the environment.
+if [[ -n "${SITE_DEPLOY_HOOK:-}" ]]; then curl -fsS -X POST "$SITE_DEPLOY_HOOK" > /dev/null; fi
