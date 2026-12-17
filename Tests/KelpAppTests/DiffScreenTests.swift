@@ -152,12 +152,44 @@ extension AppOfItsOwn {
             Issue.record("no gap")
             return
         }
+        let gap = try #require(vc.rows.firstIndex { if case .diff(.gap) = $0 { true } else { false } })
+        for id in ["on", "nn"] {   // a fill in the number columns alone stood as a block beside the capsule
+            let column = try #require(vc.table.tableColumns.first { $0.identifier.rawValue == id })
+            let cell = try #require(vc.tableView(vc.table, viewFor: column, row: gap) as? NSTextField)
+            #expect(!cell.drawsBackground, "\(id)")
+        }
         let button = try #require(vc.gapRow(file: f, from: from, lines: n, context: "").subviews.first as? NSButton)
         click(button)
         #expect(
             try await waitFor { !vc.rows.contains(where: { if case .diff(.gap) = $0 { true } else { false } }) })
         #expect(!vc.rows.contains { if case .diff(.gap) = $0 { true } else { false } })
         #expect(vc.rows.contains { shown($0)?.text == "line 20" && shown($0)?.kind == .context })
+    }
+
+    /// The file list is as wide for its letters at any text size: a name whole at Normal isn't cut at Larger.
+    @Test(arguments: [nil, "larger"]) func theFileListGrowsWithTheText(textSize: String?) throws {
+        TextSize.apply(textSize)   // for every view of the app, so nothing here waits while it is set
+        defer { TextSize.apply(nil) }
+        let app = AppModel()
+        app.workbench.inspectorDocked = false   // Source Control beside the diff would stand in for the list
+        let vc = DiffViewController(app: app)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentView = vc.view
+        let list = try #require(vc.fileList)
+        func width() -> CGFloat {
+            vc.view.layoutSubtreeIfNeeded()
+            return list.frame.width
+        }
+        #expect(width() == TextSize.of(160))
+        for docked in [true, false] {   // Source Control opens beside it and closes again
+            app.workbench.inspectorPanel = "git.changes"
+            app.workbench.inspectorDocked = docked
+            vc.placeFileList()
+            #expect(list.isHidden == docked)
+        }
+        #expect(width() == TextSize.of(160), "it comes back as wide")
     }
 
     /// A selection across two files comments on the first file's lines only: its range never takes another file's numbers.

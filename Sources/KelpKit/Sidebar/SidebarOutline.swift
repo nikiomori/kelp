@@ -6,9 +6,13 @@ import DesignKit
 /// down from each parent's icon to its last row (`placeGuides`).
 final class SidebarOutline: NSOutlineView {
     /// Where a project's icon starts (with the cell's own `SidebarCell.lead`), how much further in each level is, and
-    /// where a row's content ends before the card's right edge. The blocks under the list (Machines, the plan limits)
-    /// stand on the same columns.
+    /// where a row's content ends before the sidebar's right edge. The blocks under the list (Machines, the plan
+    /// limits) stand on the same columns.
     static let lead: CGFloat = 14, step: CGFloat = 14, trail: CGFloat = 8
+    /// A card's own edge is at `trail`, so what is in a card ends as far in from that edge again.
+    static func trail(inCard: Bool) -> CGFloat { inCard ? trail * 2 : trail }
+    /// Whether the row is in a card (`SidebarController.cardInset`).
+    var inCard: (Int) -> Bool = { _ in false }
     /// Extra indent steps beyond a row's level, for a group under the chat that made it and for that group's chats.
     var steps: (Int) -> Int = { _ in 0 }
     /// Room above and below a row's content, where its card opens and closes (SidebarRowView.pads).
@@ -33,7 +37,7 @@ final class SidebarOutline: NSOutlineView {
         // Content ends inside the hover wash's edge by the content's own margin.
         let left = Self.lead + Self.step * CGFloat(level(forRow: row) + steps(row))
         cellFrame.origin.x = left
-        cellFrame.size.width = bounds.width - Self.trail - left
+        cellFrame.size.width = bounds.width - Self.trail(inCard: inCard(row)) - left
         return cellFrame
     }
     /// The row a right-click opened the menu for. `clickedRow` stays -1, see `menu(for:)`.

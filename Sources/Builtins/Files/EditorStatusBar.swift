@@ -48,8 +48,8 @@ final class EditorStatusBar: NSView {
     /// The right-click menu of editor options. The file's tab sets it, because the tab has the app to ask.
     var contextMenu: (() -> NSMenu)?
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }
-    /// False in a Markdown preview, because there's no cursor to place, and how the source is indented or wrapped
-    /// doesn't matter there.
+    /// False in a Markdown preview and over a CSV's table, because there's no cursor to place, and how the source is
+    /// indented or wrapped doesn't matter there.
     var editing = true {
         didSet {
             place.isHidden = !editing

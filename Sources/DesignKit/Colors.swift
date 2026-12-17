@@ -110,14 +110,13 @@ extension NSColor {
     public static func fillTint(_ color: NSColor) -> NSColor { color.withAlphaComponent(0.16) }
     /// Text offered and not yet put in (the editor's gray text): the text's own `color`, faded.
     public static func offered(_ color: NSColor) -> NSColor { color.withAlphaComponent(0.4) }
-    /// A diff's fills: a whole added or removed line, the words changed in it (stronger), a hunk's header band, and the
-    /// band of unchanged lines between hunks.
+    /// A diff's fills: a whole added or removed line, the words changed in it (stronger), and a hunk's
+    /// header band.
     public static let diffAdded = tint(.systemGreen, 0.14)
     public static let diffRemoved = tint(.systemRed, 0.14)
     public static let diffAddedWord = tint(.systemGreen, 0.32)
     public static let diffRemovedWord = tint(.systemRed, 0.32)
     public static let diffHunk = NSColor(name: nil) { _ in NSColor.themeAccent.withAlphaComponent(0.08) }
-    public static let diffGap = tint(.quaternaryLabelColor, 0.06)
     /// A merge conflict's sides in the editor, as VS Code shows them: the current side as `diffAdded`, the incoming one
     /// blue.
     public static let conflictIncoming = tint(.systemBlue, 0.14)

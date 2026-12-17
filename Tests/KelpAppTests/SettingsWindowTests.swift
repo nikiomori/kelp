@@ -295,6 +295,13 @@ func theDiskAccessRowShowsOnlyWhileItIsOff(app: String, granted: Bool, line: Str
     #expect(GeneralSettings.diskLine(DaemonDiskAccess.Result(app: app, granted: granted)) == line)
 }
 
+/// What needs doing about a row starts under its title, not under its tile: the same words end in the same place.
+@MainActor @Test func aRowsNoteStartsUnderItsTitle() {
+    let words = Text(verbatim: "Off for Kelp")
+    let title = NSHostingView(rootView: GeneralSettings.row("lock.fill", 0x007AFF, words)).fittingSize.width
+    #expect(NSHostingView(rootView: GeneralSettings.note(words)).fittingSize.width == title)
+}
+
 /// A change fades only when rows wait for it: "When an agent needs you" brings "Remind if an agent still waits" and
 /// fades; a value no row waits for (the theme) changes at once, as it did.
 @MainActor

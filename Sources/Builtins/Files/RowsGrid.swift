@@ -131,7 +131,17 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         field.alignment = numeric.contains(columnIndex) ? .right : .left
         field.delegate = self
         field.tag = columnIndex
-        return field
+        // The cell holds the field in its middle: a field that fills the row draws its text at the row's top.
+        let cell = NSTableCellView()
+        cell.textField = field
+        field.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(field)
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
     }
 
     func controlTextDidEndEditing(_ note: Notification) {
