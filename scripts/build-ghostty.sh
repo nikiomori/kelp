@@ -1,10 +1,10 @@
 #!/bin/zsh
 # Build libghostty (GhosttyKit.xcframework) into Vendor/ — the terminal backend from the plan.
-# Needs zig 0.16 exactly (Ghostty checks major.minor); it is downloaded into a cache, nothing is installed system-wide.
+# Needs zig 0.17 (Ghostty checks major.minor); it is downloaded into a cache, nothing is installed system-wide.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-GHOSTTY_COMMIT=${GHOSTTY_COMMIT:-189af86eac5e91e1b282bdaf371f369c3863591f}
-ZIG_VERSION=0.16.0
+GHOSTTY_COMMIT=${GHOSTTY_COMMIT:-415fd12c8c5161a2c0d08650a6e4b34f330e47f3}
+ZIG_VERSION=0.17.1
 CACHE="$HOME/Library/Caches/kelp-build"
 ARCH=$(uname -m | sed 's/arm64/aarch64/')
 ZIG="$CACHE/zig-$ARCH-macos-$ZIG_VERSION/zig"

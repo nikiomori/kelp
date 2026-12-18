@@ -1,8 +1,8 @@
 diff --git a/src/Surface.zig b/src/Surface.zig
-index ba9ff1d..79f19be 100644
+index 2f43102d8..a751f4897 100644
 --- a/src/Surface.zig
 +++ b/src/Surface.zig
-@@ -3731,6 +3731,7 @@ pub fn scrollCallback(
+@@ -3818,6 +3818,7 @@ pub fn scrollCallback(
          }
      }
  
@@ -11,7 +11,7 @@ index ba9ff1d..79f19be 100644
  }
  
 diff --git a/src/renderer/Thread.zig b/src/renderer/Thread.zig
-index 95e7083..3f173fa 100644
+index 19d43f514..546bcedac 100644
 --- a/src/renderer/Thread.zig
 +++ b/src/renderer/Thread.zig
 @@ -19,6 +19,10 @@ const log = std.log.scoped(.renderer_thread);

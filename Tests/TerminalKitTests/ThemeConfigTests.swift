@@ -17,7 +17,7 @@ import Testing
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-theme-\(UUID().uuidString).conf")
     try config.write(to: file, atomically: true, encoding: .utf8)
     defer { try? FileManager.default.removeItem(at: file) }
-    let cfg = ghostty_config_new()
+    let cfg = try #require(ghostty_config_new())
     defer { ghostty_config_free(cfg) }
     ghostty_config_load_file(cfg, file.path)
     ghostty_config_finalize(cfg)

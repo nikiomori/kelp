@@ -35,17 +35,14 @@ enum Screen {
         bytes.withUnsafeBytes {
             ghostty_terminal_vt_write(terminal, $0.bindMemory(to: UInt8.self).baseAddress, $0.count)
         }
-        var options = GhosttyFormatterTerminalOptions()
-        options.size = MemoryLayout<GhosttyFormatterTerminalOptions>.size
-        options.emit = GHOSTTY_FORMATTER_FORMAT_PLAIN
-        options.trim = true
         var formatter: GhosttyFormatter?
         var out: UnsafeMutablePointer<UInt8>?, count = 0
         defer {
             if let out { ghostty_free(nil, out, count) }
             ghostty_formatter_free(formatter)
         }
-        guard ghostty_formatter_terminal_new(nil, &formatter, terminal, options) == GHOSTTY_SUCCESS,
+        // A new formatter writes plain text with trailing spaces trimmed.
+        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS,
             let formatter, ghostty_formatter_format_alloc(formatter, nil, &out, &count) == GHOSTTY_SUCCESS
         else { throw RPCError.internalError("Couldn't read the screen.") }
         return String(decoding: UnsafeBufferPointer(start: out, count: count), as: UTF8.self)

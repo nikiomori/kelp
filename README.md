@@ -321,7 +321,7 @@ grows from release to release ([docs/rpc.md](docs/rpc.md)).
 ## Build from source
 
 ```sh
-scripts/build-ghostty.sh  # once: libghostty into Vendor/ (downloads zig 0.16 into a cache)
+scripts/build-ghostty.sh  # once: libghostty into Vendor/ (downloads zig 0.17 into a cache)
 swift build               # everything
 swift test                # all tests
 .build/debug/KelpApp      # starts kelpd next to it if needed; keeps its data in ~/.kelp-dev

@@ -69,9 +69,12 @@ public final class GhosttyTerminalView: NSView, @preconcurrency NSTextInputClien
         cfg.userdata = Unmanaged.passUnretained(link).toOpaque()
         cfg.scale_factor = Double(NSScreen.main?.backingScaleFactor ?? 2)
         cfg.wait_after_command = false
-        let cKeys = env.keys.map { strdup($0) }, cValues = env.keys.map { strdup(env[$0] ?? "") }
-        defer { (cKeys + cValues).forEach { free($0) } }
-        var vars = zip(cKeys, cValues).map { ghostty_env_var_s(key: $0, value: $1) }
+        let cVars = env.compactMap { key, value -> (UnsafeMutablePointer<CChar>, UnsafeMutablePointer<CChar>)? in
+            guard let cKey = strdup(key), let cValue = strdup(value) else { return nil }   // nil only out of memory
+            return (cKey, cValue)
+        }
+        defer { cVars.forEach { free($0.0); free($0.1) } }
+        var vars = cVars.map { ghostty_env_var_s(key: $0.0, value: $0.1) }
         GhosttyRuntime.shared.register(self)
         surface = command.withCString { cCommand in
             cwd.withCString { cCwd in
