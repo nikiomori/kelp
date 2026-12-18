@@ -138,7 +138,7 @@ extension SessionResize: Handled {
 extension SessionRedraw: Handled {
     static let agents = AgentAccess.none
     func handle(_ live: SessionTable) throws -> Done {
-        live[id]?.pty.redraw()
+        live[id]?.redraw()
         return Done()
     }
 }

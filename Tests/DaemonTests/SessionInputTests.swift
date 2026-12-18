@@ -473,16 +473,29 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
     #expect(ls.snapshot.choices == nil)   // answered: nothing left to pick
 }
 
-/// session.redraw, Reset Terminal's second half: the program in front is told its terminal changed size (SIGWINCH), as
-/// after a resize, and draws its screen again.
+/// session.redraw, Reset Terminal's second half: the program in front sees its terminal change size and come back, as
+/// after a resize, so it draws its whole screen again. A SIGWINCH at the same size isn't enough: programs that read the
+/// size see no change and draw nothing.
 @Test func aRedrawReachesTheProgramInFront() async throws {
     let w = try daemon()
     defer { w.d.stop() }
     let s = try await w.c.call(
-        SessionCreate(cwd: w.root.path, command: "trap 'echo WINCHED' WINCH; echo ready; while :; do sleep 0.1; done"))
-    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready") })
+        SessionCreate(
+            cwd: w.root.path,
+            command: "trap 'echo WINCHED $(stty size)' WINCH; echo ready $(stty size); while :; do sleep 0.02; done"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready ") })
+    let ready = try #require(
+        try await w.c.call(SessionRead(id: s.id)).split(whereSeparator: \.isNewline).first { $0.hasPrefix("ready ") })
+    let size = ready.split(separator: " ").dropFirst().compactMap { Int($0) }
+    try #require(size.count == 2)
+    let (rows, cols) = (size[0], size[1])
     _ = try await w.c.call(SessionRedraw(id: s.id))
-    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("WINCHED") })
+    #expect(
+        try await waitFor(10) {
+            let out = try await w.c.call(SessionRead(id: s.id))
+            guard let smaller = out.range(of: "WINCHED \(rows - 1) \(cols)") else { return false }
+            return out[smaller.upperBound...].contains("WINCHED \(rows) \(cols)")
+        })
 }
 
 /// A program started with no terminal attached gets its questions answered, so Pi started by another agent knows
