@@ -15,17 +15,25 @@ final class OpenCode2: Sendable {
     static let serverConfig = "OPENCODE_CONFIG_CONTENT"
     private let known = OSAllocatedUnfairLock<[String: Bool]>(initialState: [:])
 
-    /// Whether `argv` starts OpenCode 2 or later: asked once per binary (`--version`, about 40 ms).
+    /// Whether `argv` starts OpenCode 2 or later: asked once per binary (`--version`, about 40 ms). A binary that
+    /// doesn't answer counts as OpenCode 2 and is asked again next time. The first run of a new binary waits for macOS
+    /// to scan it and can outlast the time limit, and OpenCode updates itself: taken for version 1, OpenCode 2 would
+    /// load Kelp's version-1 plugin as a broken server plugin and lose the person's own config.
+    /// Limit: an OpenCode 1 that doesn't answer gets `--standalone`, which it doesn't know.
     func runs(_ argv: [String]) -> Bool {
         guard let exe = argv.first else { return false }
         let path: String
         do { path = try LoginPath.resolve(exe) } catch { return false }
         let id = CodexHookCheck.fingerprint(path)
         if let answer = known.withLock({ $0[id] }) { return answer }
-        let printed = Log.session.attempt("asking \(path) its version") {
-            try Subprocess.output([path, "--version"], cwd: "/", timeLimit: 5)
-        }
-        let answer = Self.major(String(decoding: printed ?? Data(), as: UTF8.self)) >= 2
+        guard
+            let printed = Log.session.attempt(
+                "asking \(path) its version",
+                {
+                    try Subprocess.output([path, "--version"], cwd: "/", timeLimit: 5)
+                })
+        else { return true }
+        let answer = Self.major(String(decoding: printed, as: UTF8.self)) >= 2
         known.withLock { $0[id] = answer }
         return answer
     }

@@ -63,7 +63,9 @@ extension TypedAgents {
         guard ls.turn(into: live, { [chat] in $0.isTerminal ? chat : nil }) else { return nil }
         watch(ls)
         let hooks = setup.codexHooksOn(manifest, argv: chat.argv, cwd: chat.cwd) ? CodexHooks.args : []
-        return .init(args: hooks + kelps + line.run, env: env.filter { theirs[$0.key] == nil })
+        // Pi is handed the project's copies of Kelp's skills, as in `SessionSetup.launchArgv`; the record keeps Kelp's.
+        let skills = manifest.pluginDirFlag == "--skill" ? setup.withProjectCopies(kelps, cwd: chat.cwd) : kelps
+        return .init(args: hooks + skills + line.run, env: env.filter { theirs[$0.key] == nil })
     }
 
     /// Follows the agent typed into `ls`, if one was, to its end. Its process tells, not the prompt's mark, which also
