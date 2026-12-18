@@ -185,11 +185,18 @@ extension LiveSession {
 
     /// Makes the program repaint for a terminal just attached to history the ring cut off. A full-screen program
     /// (Claude Code, Codex) paints only the cells that changed, so what it drew before the cut (the prompt's frame, the
-    /// mode line) would stay blank there. Shrinking by a row and back makes it paint the whole screen. The two sizes
-    /// are 0.1 s apart, because SIGWINCHes closer together are read as one, at the size it already had. A size from the
-    /// terminal in between wins.
+    /// mode line) would stay blank there.
     func repaint() {
-        guard state.withLock({ $0.ring.count >= Self.ringLimit }), let size = pty.size, size.rows > 1 else { return }
+        guard state.withLock({ $0.ring.count >= Self.ringLimit }) else { return }
+        redraw()
+    }
+
+    /// Makes the program in front paint its whole screen again (Reset Terminal, a terminal attached to cut-off
+    /// history). A SIGWINCH at the same size does nothing: programs read the size and see no change. Shrinking by a row
+    /// and back does, on a host behind ssh too. The two sizes are 0.1 s apart, because SIGWINCHes closer together are
+    /// read as one, at the size it already had. A size from the terminal in between wins.
+    func redraw() {
+        guard let size = pty.size, size.rows > 1 else { return }
         resize(cols: size.cols, rows: size.rows - 1)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { [self] in
             guard let now = pty.size, now == (size.cols, size.rows - 1) else { return }
