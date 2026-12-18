@@ -74,8 +74,7 @@ public final class GhosttyRuntime {
     /// Applies a new appearance to every open terminal.
     func configure(_ appearance: TerminalAppearance) {
         Self.appearance = appearance
-        guard let app else { return }
-        let cfg = Self.makeConfig()
+        guard let app, let cfg = Self.makeConfig() else { return }
         ghostty_app_update_config(app, cfg)
         for view in surfaces.allObjects {
             if let surface = view.surface { ghostty_surface_update_config(surface, cfg) }
@@ -117,7 +116,7 @@ public final class GhosttyRuntime {
     }
 
     private static func makeConfig() -> ghostty_config_t? {
-        let cfg = ghostty_config_new()
+        guard let cfg = ghostty_config_new() else { return nil }
         let defaultsFile = FileManager.default.temporaryDirectory.appendingPathComponent(
             "kelp-ghostty-defaults-\(getpid()).conf")
         try? defaults.write(to: defaultsFile, atomically: true, encoding: .utf8)
@@ -134,7 +133,7 @@ public final class GhosttyRuntime {
     private init() {
         guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else { return }
         Self.started = true
-        let cfg = Self.makeConfig()
+        guard let cfg = Self.makeConfig() else { return }
         setUp(cfg)
     }
 
@@ -184,10 +183,12 @@ public final class GhosttyRuntime {
         abnormal-command-exit-runtime = 0
         """
 
-    private func setUp(_ cfg: ghostty_config_t?) {
-        var rt = ghostty_runtime_config_s()
-        rt.userdata = nil
-        rt.supports_selection_clipboard = false
+    private func setUp(_ cfg: ghostty_config_t) {
+        var rt = ghostty_runtime_config_s(
+            userdata: nil, supports_selection_clipboard: false, wakeup_cb: { _ in }, action_cb: { _, _, _ in false },
+            read_clipboard_cb: { _, _, _, _, _, _ in GHOSTTY_CLIPBOARD_READ_UNSUPPORTED },
+            confirm_read_clipboard_cb: { _, _, _, _ in }, write_clipboard_cb: { _, _, _, _, _ in },
+            close_surface_cb: nil)
         rt.wakeup_cb = { _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { if let app = GhosttyRuntime.shared.app { ghostty_app_tick(app) } }
@@ -209,14 +210,12 @@ public final class GhosttyRuntime {
         }
         // `fromProgram`: an OSC 52 write (Claude Code copies that way over ssh), which `clipboard-write = ask` flags.
         rt.write_clipboard_cb = { ud, _, contents, count, fromProgram in
-            guard let contents, count > 0 else { return }
+            guard count > 0 else { return }
             var text: String?
             for index in 0..<count {
                 let item = contents[index]
-                guard let mime = item.mime.map({ String(cString: $0) }), mime.hasPrefix("text/plain"),
-                    let data = item.data
-                else { continue }
-                text = String(bytes: UnsafeRawBufferPointer(start: data, count: item.len), encoding: .utf8)
+                guard String(cString: item.mime).hasPrefix("text/plain") else { continue }
+                text = String(bytes: UnsafeRawBufferPointer(start: item.data, count: item.len), encoding: .utf8)
             }
             if let raw = text {
                 let view = MainActor.assumeIsolated { GhosttyTerminalView.from(ud) }   // Ghostty writes on the main thread
@@ -258,13 +257,12 @@ public final class GhosttyRuntime {
             ? target.target.surface.flatMap { GhosttyTerminalView.from(ghostty_surface_userdata($0)) } : nil
         switch action.tag {
         case GHOSTTY_ACTION_SET_TITLE:
-            if let title = action.action.set_title.title { view?.onTitle?(String(cString: title)) }
+            view?.onTitle?(String(cString: action.action.set_title.title))
             return true
         case GHOSTTY_ACTION_OPEN_URL:
             let openURL = action.action.open_url
-            guard let start = openURL.url else { return false }
             if let string = String(
-                bytes: UnsafeRawBufferPointer(start: start, count: Int(openURL.len)), encoding: .utf8),
+                bytes: UnsafeRawBufferPointer(start: openURL.url, count: Int(openURL.len)), encoding: .utf8),
                 let url = URL(string: string)
             {
                 if let handler = view?.onOpenURL { handler(url) } else { NSWorkspace.shared.open(url) }
@@ -281,10 +279,8 @@ public final class GhosttyRuntime {
             return true
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
             let link = action.action.mouse_over_link
-            view?.overLink(
-                link.url.flatMap {
-                    String(bytes: UnsafeRawBufferPointer(start: $0, count: Int(link.len)), encoding: .utf8)
-                } ?? "")
+            let bytes = UnsafeRawBufferPointer(start: link.len > 0 ? link.url : nil, count: Int(link.len))
+            view?.overLink(String(bytes: bytes, encoding: .utf8) ?? "")
             return true
         case GHOSTTY_ACTION_CELL_SIZE:
             view?.cellSize = NSSize(
@@ -295,7 +291,7 @@ public final class GhosttyRuntime {
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
             return true   // the pane's own bar says the program ended: no "Process exited" line under its output
         case GHOSTTY_ACTION_START_SEARCH:
-            view?.onSearch?(.started(action.action.start_search.needle.map { String(cString: $0) } ?? ""))
+            view?.onSearch?(.started(String(cString: action.action.start_search.needle)))
             return true
         case GHOSTTY_ACTION_END_SEARCH:
             view?.onSearch?(.ended)

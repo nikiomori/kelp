@@ -6,13 +6,14 @@ extension GhosttyTerminalView {
     /// Each MIME type asked for that the clipboard has ("text/plain" for a paste), and with `list` the types it offers:
     /// a program that took paste events (mode 5522) gets that listing on ⌘V and reads the type it wants.
     func readClipboard(
-        state: UnsafeMutableRawPointer?, mimes: UnsafePointer<UnsafePointer<CChar>?>?, count: Int, list: Bool
+        state: UnsafeMutableRawPointer, mimes: UnsafePointer<UnsafePointer<CChar>>, count: Int, list: Bool
     ) -> ghostty_clipboard_read_result_e {
         guard let surface else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
         let pb = GhosttyRuntime.pasteboard
         var asked: [String] = []
         for index in 0..<count {
-            if let mime = mimes?[index].map({ String(cString: $0) }), !asked.contains(mime) { asked.append(mime) }
+            let mime = String(cString: mimes[index])
+            if !asked.contains(mime) { asked.append(mime) }
         }
         let contents = asked.compactMap { mime in TerminalPaste.data(pb, mime: mime).map { (mime: mime, data: $0) } }
         guard !contents.isEmpty || list else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
@@ -23,12 +24,12 @@ extension GhosttyTerminalView {
     /// Ghostty copies what it's handed before it returns; the bytes go with their length (a NUL in text or a PNG).
     private func complete(
         _ surface: ghostty_surface_t, _ contents: [(mime: String, data: Data)], available: [String],
-        state: UnsafeMutableRawPointer?
+        state: UnsafeMutableRawPointer
     ) {
         var owned: [UnsafeMutableRawPointer] = []
-        defer { owned.forEach { free($0) } }
-        func keep(_ data: Data) -> UnsafePointer<CChar>? {
-            guard let buffer = malloc(data.count + 1) else { return nil }
+        defer { owned.forEach { $0.deallocate() } }
+        func keep(_ data: Data) -> UnsafePointer<CChar> {
+            let buffer = UnsafeMutableRawPointer.allocate(byteCount: data.count + 1, alignment: 1)
             owned.append(buffer)
             data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: data.count)
             buffer.storeBytes(of: 0, toByteOffset: data.count, as: UInt8.self)   // ends a MIME type as a C string
@@ -57,11 +58,11 @@ extension GhosttyTerminalView {
     /// the clipboard or writes it the Kitty way. The paste goes through, unless a program put that text there: lines you
     /// never saw mustn't run on ⌘V. The rest is refused.
     func confirmClipboard(
-        _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>?, state: UnsafeMutableRawPointer?,
+        _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>, state: UnsafeMutableRawPointer,
         request: ghostty_clipboard_request_e
     ) {
         guard let surface else { return }
-        guard request == GHOSTTY_CLIPBOARD_REQUEST_PASTE, let confirm else {
+        guard request == GHOSTTY_CLIPBOARD_REQUEST_PASTE else {
             ghostty_surface_deny_clipboard_request(surface, state)
             return
         }

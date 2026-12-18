@@ -1,8 +1,8 @@
 diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
-index 2667c51..9dbccab 100644
+index 695504f81..ca62a79d4 100644
 --- a/src/terminal/Terminal.zig
 +++ b/src/terminal/Terminal.zig
-@@ -4151,6 +4151,18 @@ pub fn resize(
+@@ -5078,6 +5078,18 @@ pub fn resize(
      if (self.screens.get(.alternate)) |alt| alt: {
          const err: ResizeError = resize: {
              tw.check(.alternate_screen) catch |err| break :resize err;
