@@ -11,6 +11,23 @@ import Testing
     #expect(again.argv == ["opencode", "--standalone"] && again.config == nil)
 }
 
+/// The version a binary prints decides, and is kept for that binary. One that doesn't answer (its first run, scanned by
+/// macOS) is OpenCode 2, which updates itself, and is asked again next time.
+@Test func openCode2IsToldByItsVersionAndANonAnswerIsntKept() throws {
+    let dir = tmp().appendingPathComponent(UUID().uuidString), fm = FileManager.default
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: dir) }
+    let exe = dir.appendingPathComponent("opencode"), version = dir.appendingPathComponent("version")
+    try "#!/bin/sh\nexec cat \"$(dirname \"$0\")/version\"\n".write(to: exe, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+    let check = OpenCode2()
+    for (printed, isTwo) in [(nil, true), ("1.17.11\n", false), ("opencode v2.6.3\n", false)] {
+        if let printed { try printed.write(to: version, atomically: true, encoding: .utf8) }
+        #expect(check.runs([exe.path]) == isTwo, "\(printed ?? "no answer")")   // the last: version 1 was kept
+    }
+    #expect(OpenCode2().runs([exe.path]) == true)
+}
+
 /// Kelp's plugin after the person's own, from cli.json, else the tui.jsonc OpenCode 2 hasn't migrated yet.
 @Test func openCode2KeepsThePersonsPlugins() throws {
     let dir = tmp().appendingPathComponent(UUID().uuidString)

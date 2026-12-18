@@ -6,13 +6,13 @@ import Testing
 
 @testable import Daemon
 
-/// A terminal of its own home folder, whose shell finds a stand-in `claude` that notes what it was started with and
-/// waits for ⌃D.
+/// A terminal of its own home folder, whose shell finds a stand-in `claude` and `pi` that note what they were started
+/// with and wait for ⌃D. `theirPi` gives the user a `pi` function of their own.
 private struct TypedTerminal {
     let d: Daemon, c: RPCClient, home: URL, ls: LiveSession
     var id: String { ls.snapshot.id }
 
-    init(_ shell: String) throws {
+    init(_ shell: String, theirPi: Bool = true) throws {
         home = tmp()
         let bin = home.appendingPathComponent("bin"), claude = bin.appendingPathComponent("claude")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -21,15 +21,18 @@ private struct TypedTerminal {
         try script.write(to: claude, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
         try FileManager.default.copyItem(at: claude, to: bin.appendingPathComponent("pi"))
-        var manifest = try #require(AgentManifest.presets.first { $0.id == Session.claudeAgent })
-        manifest.command = claude.path
-        (d, c, _) = try daemon(agents: [manifest])
+        let agents = try [Session.claudeAgent, "pi"].map { id in
+            var manifest = try #require(AgentManifest.presets.first { $0.id == id })
+            manifest.command = bin.appendingPathComponent(id).path
+            return manifest
+        }
+        (d, c, _) = try daemon(agents: agents)
         // Their files, read before Kelp's functions are made: an alias goes on into Kelp's, a function stays.
         let rc = """
             PATH=\(bin.path):/usr/bin:/bin
             PS1='$ '
             alias claude='claude --verbose'
-            pi() { echo mine > ~/pi; }
+            \(theirPi ? "pi() { echo mine > ~/pi; }" : "")
 
             """
         for file in [".zshrc", ".bash_profile"] {
@@ -153,4 +156,25 @@ func anAgentTypedIntoATerminalIsItsChatUntilItEnds(shell: String) async throws {
     defer { t.d.stop() }
     await expectRefusal { try await t.c.call(SessionTyped(id: t.id, command: "claude", args: [])) }
     #expect(t.ls.snapshot.isTerminal)
+}
+
+/// Pi typed where another agent left copies of Kelp's skills in `.agents/skills` is handed those copies, as a chat Kelp
+/// starts is, so it doesn't warn about each skill being there twice. Its record keeps Kelp's own folders.
+@Test(.timeLimit(minutes: 1)) func piTypedIntoATerminalIsHandedTheProjectsCopies() async throws {
+    let t = try TypedTerminal("/bin/zsh", theirPi: false)
+    defer { t.d.stop() }
+    let skills = Paths.agentSkills(in: t.d.sessions.root), fm = FileManager.default
+    for file in [
+        skills.appendingPathComponent("kelp-settings/skills/kelp-settings/SKILL.md"),
+        t.home.appendingPathComponent(".agents/skills/kelp-settings/SKILL.md")
+    ] {
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "---\nname: kelp-settings\n---\n".write(to: file, atomically: true, encoding: .utf8)
+    }
+    try await t.enter("pi")
+    #expect(try await t.runs("pi"))
+    #expect(try await waitFor(10) { !t.noted("pid").isEmpty })
+    let args = t.noted("args"), skill = try #require(args.firstIndex(of: "--skill"))
+    #expect(args[skill + 1].hasSuffix("/.agents/skills/kelp-settings") && !args.contains { $0.contains(skills.path) })
+    #expect(t.ls.snapshot.argv.contains(skills.appendingPathComponent("kelp-settings").path))
 }
