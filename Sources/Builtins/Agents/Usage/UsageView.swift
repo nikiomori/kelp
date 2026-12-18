@@ -47,6 +47,10 @@ struct UsageView: View {
         /// are, because Codex reads its limits only when it is used.
         var readAt: Date?
         var stale: Bool { readAt.map { Date().timeIntervalSince($0) > 1800 } ?? false }
+        /// What an agent without a plan limit spent (OpenCode), shown in place of a percent.
+        var spend: UsageGet.Spend?
+        /// What the card says under the limits about where they come from (OpenRouter's free requests).
+        var notes: [String] = []
         var main: Line? { lines.max { $0.used < $1.used } }
     }
     let app: AppModel
@@ -175,6 +179,9 @@ struct UsageView: View {
                                 localized:
                                     "\(usedRow.fullName) \($0.label): \(Int(($0.used * 100).rounded()))% used")
                         }
+                            + (usedRow.spend.map {
+                                [String(localized: "\(usedRow.fullName): \(Self.money($0.month)) this month")]
+                            } ?? [])
                     }.joined(separator: ", "))
             }
         }
@@ -197,22 +204,28 @@ struct UsageView: View {
             if let icon = app.catalog.icon(row.id) {
                 Image(nsImage: icon).frame(width: Metrics.appIcon, height: Metrics.appIcon)
             }
-            // Where the name has no room beside every percent, each limit takes a line of its own.
-            ViewThatFits(in: .horizontal) {
-                VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    heading(row, bars, age: age, resets: resets)
-                    // The shortest window's bar on top, as the percents run from the left.
-                    ForEach(bars, id: \.kind) { Bar(used: $0.used, pace: pace ? $0.pace() : nil) }
-                }
-                VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    ForEach(bars, id: \.kind) { line in
-                        if line.kind == bars.first?.kind {
-                            heading(row, [line], age: age, resets: resets)
-                        } else {
-                            share(line, stale: row.stale, first: true).frame(maxWidth: .infinity, alignment: .trailing)
+            if bars.isEmpty {
+                heading(row, [], age: age, resets: resets)   // a row of spend: no bar, its money in a percent's place
+            } else {
+                // Where the name has no room beside every percent, each limit takes a line of its own.
+                ViewThatFits(in: .horizontal) {
+                    VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                        heading(row, bars, age: age, resets: resets)
+                        // The shortest window's bar on top, as the percents run from the left.
+                        ForEach(bars, id: \.kind) { Bar(used: $0.used, pace: pace ? $0.pace() : nil) }
+                    }
+                    VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                        ForEach(bars, id: \.kind) { line in
+                            if line.kind == bars.first?.kind {
+                                heading(row, [line], age: age, resets: resets)
+                            } else {
+                                share(line, stale: row.stale, first: true).frame(
+                                    maxWidth: .infinity, alignment: .trailing
+                                )
                                 .padding(.top, Metrics.lineGap)
+                            }
+                            Bar(used: line.used, pace: pace ? line.pace() : nil)
                         }
-                        Bar(used: line.used, pace: pace ? line.pace() : nil)
                     }
                 }
             }
@@ -233,6 +246,12 @@ struct UsageView: View {
                 Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
             }
             ForEach(bars, id: \.kind) { share($0, stale: row.stale, first: $0.kind == bars.first?.kind) }
+            if bars.isEmpty, let spend = row.spend {
+                HStack(spacing: Metrics.gap) {
+                    Text(LimitBars.tag("month")).fixedSize().foregroundStyle(.secondary)
+                    Text(Self.money(spend.month)).fixedSize().monospacedDigit()
+                }
+            }
         }
     }
 
@@ -280,7 +299,7 @@ struct UsageView: View {
     /// the foot's menu. When every one of them is hidden, it returns them all, so the foot (and its menu, the way back)
     /// doesn't go.
     nonisolated static func visible(_ rows: [Row], hidden: [String]) -> [Row] {
-        let used = rows.filter { ($0.main?.used ?? 0) > 0 }, kept = used.filter { !hidden.contains($0.id) }
+        let used = rows.filter(Self.used), kept = used.filter { !hidden.contains($0.id) }
         return kept.isEmpty ? used : kept
     }
 
@@ -318,10 +337,12 @@ struct UsageView: View {
             case Session.codexAgent:
                 row.lines = Self.codex(usage)
                 row.readAt = usage.codex.first.map { Date(timeIntervalSince1970: $0.observedAt) }
-            default: row.lines = Self.lines(usage.plans?[agent.id] ?? [])
+            default:
+                row.lines = Self.lines(usage.plans?[agent.id] ?? [])
+                row.spend = row.lines.isEmpty ? usage.spend?[agent.id] : nil
             }
-            return row.lines.isEmpty ? nil : row
-        }
+            return row.lines.isEmpty && row.spend == nil ? nil : row
+        } + openRouter(usage, credits: app.settings[SettingKeys.openRouterCredits], name: app.catalog.name)
     }
 
     /// Shortens an agent's name, such as "Claude Code" → "Claude", "Cursor Agent" → "Cursor" and "GitHub Copilot" →
@@ -329,49 +350,6 @@ struct UsageView: View {
     static func short(_ name: String) -> String {
         let shortName = name.hasPrefix("GitHub ") ? String(name.dropFirst(7)) : name
         return [" Code", " CLI", " Agent"].reduce(shortName) { $0.hasSuffix($1) ? String($0.dropLast($1.count)) : $0 }
-    }
-
-    /// Turns readings into lines. The daemon passes each reading with a kind ("session", "week", "week · Fable",
-    /// "Gemini week"), a percent and a reset time.
-    private static func lines(_ readings: [UsageGet.Limit]) -> [Line] {
-        readings.map { reading in
-            Line(
-                label: label(reading.kind), used: reading.percent / 100,
-                resets: reading.resets.map { ResetTime.shown($0) },
-                resetAt: reading.resets.flatMap { ResetTime.parse($0) }, window: UsageGet.window(reading.kind),
-                kind: reading.kind)
-        }
-    }
-
-    nonisolated static func label(_ kind: String) -> String {
-        kind == "session"
-            ? String(localized: "5 hours")
-            : kind == "week"
-                ? String(localized: "Week")
-                : kind == "month"
-                    ? String(localized: "Month")
-                    : kind.hasPrefix("week · ")
-                        ? String(localized: "Week, \(String(kind.dropFirst(7)))")
-                        : kind.prefix(1).uppercased() + kind.dropFirst()
-    }
-
-    private static func codex(_ usage: UsageGet.Result) -> [Line] {
-        guard let reading = usage.codex.first else { return [] }
-        let now = Date().timeIntervalSince1970
-        // The window's own length names it: the free plan's only window is a month, not 5 hours.
-        return [
-            (reading.primaryUsedPercent, reading.primaryResetsAt, reading.primaryWindowMinutes, true),
-            (reading.secondaryUsedPercent, reading.secondaryResetsAt, reading.secondaryWindowMinutes, false)
-        ].compactMap { used, reset, minutes, primary in
-            guard let usedPercent = used else { return nil }
-            let kind = UsageGet.Codex.kind(minutes: minutes, primary: primary)
-            let resetSeconds = reset ?? 0, expired = resetSeconds > 0 && resetSeconds < now
-            let at = resetSeconds > now ? Date(timeIntervalSince1970: resetSeconds) : nil
-            return Line(
-                label: label(kind), used: expired ? 0 : usedPercent / 100, resets: at.map { ResetTime.shown($0) },
-                resetAt: at,
-                window: minutes.map { $0 * 60 } ?? UsageGet.window(kind), kind: kind)
-        }
     }
 }
 

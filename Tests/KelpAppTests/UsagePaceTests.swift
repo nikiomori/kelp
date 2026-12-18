@@ -32,7 +32,7 @@ import Testing
         UsageView.Line(label: "Week", used: 0.1, resets: "x", resetAt: now - 60, window: 7 * day).pace(now: now) == nil)
     #expect(
         UsageGet.window("week · Fable") == 7 * day && UsageGet.window("Gemini week") == 7 * day
-            && UsageGet.window("daily") == nil)
+            && UsageGet.window("day") == day && UsageGet.window("daily") == nil)
 }
 
 @Test func limitForecastTellsFromOneReadingByTheWindowsAverage() {

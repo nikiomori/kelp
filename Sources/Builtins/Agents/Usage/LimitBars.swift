@@ -56,6 +56,7 @@ enum LimitBars {
         case "session": String(localized: "5h", comment: "a 5-hour plan limit, beside its percent")
         case "week": String(localized: "wk", comment: "a weekly plan limit, beside its percent")
         case "month": String(localized: "mo", comment: "a monthly plan limit, beside its percent")
+        case "day": String(localized: "day", comment: "a daily limit (OpenRouter's free requests), beside its percent")
         default:
             if kind.hasPrefix("week · ") {
                 String(kind.dropFirst(7))

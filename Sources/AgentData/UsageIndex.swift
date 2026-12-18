@@ -12,6 +12,8 @@ public final class UsageIndex: Sendable {
     public struct Tally: Codable, Sendable, Equatable {
         public var tokens = TokenCounts()
         public var cost = 0.0
+        /// How many calls, or nil in a tally written before calls were counted.
+        public var calls: Int?
     }
     struct FileState: Codable, Sendable {
         var offset: UInt64
@@ -80,6 +82,22 @@ public final class UsageIndex: Sendable {
                 return parts.count == 3 && parts[0] >= first
                     ? Row(day: parts[0], model: parts[1], cwd: parts[2], tally: tally, file: path) : nil
             }
+        }
+    }
+
+    /// Returns how many calls to the models `matching` picks were made since `since`, within the last day, from
+    /// transcripts under `roots` (OpenRouter's free requests today, by `AgentUsage.openRouterToday`). The calls are
+    /// counted by UTC hour, so `since` falls on an hour.
+    /// Limit: hours read before calls were counted count none, until a day has passed.
+    public func calls(roots: [URL], since: Date, matching: (String) -> Bool) -> Int {
+        let from = since.timeIntervalSince1970
+        return files.withLock { update(&$0, roots: roots, since: since) }.values.reduce(0) { total, state in
+            total
+                + (state.hours ?? [:]).reduce(0) { sum, hour in
+                    let parts = hour.key.split(separator: "|", maxSplits: 1).map(String.init)
+                    guard parts.count == 2, (Double(parts[0]) ?? 0) >= from, matching(parts[1]) else { return sum }
+                    return sum + (hour.value.calls ?? 0)
+                }
         }
     }
 
@@ -224,6 +242,7 @@ public final class UsageIndex: Sendable {
                 func add(_ tally: inout Tally) {
                     tally.tokens += entry.tokens
                     tally.cost += cost
+                    tally.calls = (tally.calls ?? 0) + 1
                 }
                 add(&st.tallies["\(day(entry.time))|\(entry.model)|\(entry.cwd)", default: Tally()])
                 add(&hours["\(Int(entry.time / 3600) * 3600)|\(entry.model)", default: Tally()])

@@ -2039,6 +2039,40 @@
         }
       }
     },
+    "%lld of %@ requests today": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %@ запросов сегодня"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %@ Anfragen heute"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %@ solicitudes hoy"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本日のリクエスト %lld / %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天请求 %lld / %@"
+          }
+        }
+      }
+    },
     "Always Allow": {
       "localizations": {
         "ru": {
@@ -27779,6 +27813,40 @@
         }
       }
     },
+    "%@: %@ this month": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ в этом месяце"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ diesen Monat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ este mes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 今月 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：本月 %@"
+          }
+        }
+      }
+    },
     "%@: the limit has reset": {
       "localizations": {
         "ru": {
@@ -29547,6 +29615,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 小时"
+          }
+        }
+      }
+    },
+    "50 Free Requests a Day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "50 бесплатных запросов в день"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "50 kostenlose Anfragen am Tag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "50 solicitudes gratuitas al día"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 日 50 件の無料リクエスト"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 50 次免费请求"
           }
         }
       }
@@ -68565,6 +68667,40 @@
         }
       }
     },
+    "This month": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом месяце"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Monat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今月"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月"
+          }
+        }
+      }
+    },
     "This project has no “%@” command. Add one to .kelp.yaml (%@: the command).": {
       "localizations": {
         "en": {
@@ -79494,6 +79630,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 个窗口"
+          }
+        }
+      }
+    },
+    "1,000 a Day ($10 of Credits Bought)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 000 в день (куплено кредитов на $10)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.000 am Tag ($10 Guthaben gekauft)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.000 al día ($10 de créditos comprados)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 日 1,000 件（$10 分のクレジット購入済み）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 1,000 次（已购买 $10 额度）"
+          }
+        }
+      }
+    },
+    "1,000 a day once the account has $10 of credits.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 000 в день, если на аккаунт куплено кредитов на $10."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.000 am Tag, sobald das Konto $10 Guthaben gekauft hat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.000 al día cuando la cuenta ha comprado $10 de créditos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントで $10 分のクレジットを購入すると 1 日 1,000 件。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户购买 $10 额度后每天 1,000 次。"
           }
         }
       }
@@ -117183,6 +117387,40 @@
         }
       }
     },
+    "Counted from OpenCode, pi and oh-my-pi on this Mac, from midnight UTC.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Считаются запросы OpenCode, pi и oh-my-pi на этом Mac с полуночи UTC."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gezählt aus OpenCode, pi und oh-my-pi auf diesem Mac, ab Mitternacht UTC."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contadas desde OpenCode, pi y oh-my-pi en este Mac, desde la medianoche UTC."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Mac の OpenCode、pi、oh-my-pi から、UTC の午前 0 時以降を数えています。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统计本机 OpenCode、pi 和 oh-my-pi 自 UTC 午夜起的请求。"
+          }
+        }
+      }
+    },
     "It asks you on its page: %@": {
       "localizations": {
         "ru": {
@@ -124593,6 +124831,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 claude.ai 上：在你的浏览器中打开"
+          }
+        }
+      }
+    },
+    "On free models: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На бесплатных моделях: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit kostenlosen Modellen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con modelos gratuitos: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料モデル: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费模型：%@"
           }
         }
       }
@@ -144622,6 +144894,40 @@
         }
       }
     },
+    "All on free models: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё на бесплатных моделях: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles mit kostenlosen Modellen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo con modelos gratuitos: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて無料モデル: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部使用免费模型：%@"
+          }
+        }
+      }
+    },
     "on %d boards": {
       "localizations": {
         "ru": {
@@ -152978,6 +153284,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · %lld 个仓库"
+          }
+        }
+      }
+    },
+    "%@ · %lld requests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · запросов: %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld Anfragen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld solicitudes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 件のリクエスト"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld 次请求"
           }
         }
       }
@@ -162332,6 +162672,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "深色"
+          }
+        }
+      }
+    },
+    "day": {
+      "comment": "a daily limit (OpenRouter's free requests), beside its percent",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "день"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "día"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天"
           }
         }
       }

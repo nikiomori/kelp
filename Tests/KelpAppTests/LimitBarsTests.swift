@@ -81,3 +81,51 @@ private func line(_ kind: String, _ used: Double) -> UsageView.Line {
     card.pending.flush()
     #expect(card.shown == nil)
 }
+
+/// A row of spend (OpenCode) has no limit to fill: it stays in the foot while the month has a request.
+@MainActor @Test func aRowOfSpendStaysWhileTheMonthHasARequest() {
+    func spent(_ id: String, _ requests: Int) -> UsageView.Row {
+        var row = UsageView.Row(id: id, name: id, fullName: id)
+        row.spend = UsageGet.Spend(month: 0, today: 0, requests: requests, requestsToday: 0)
+        return row
+    }
+    let rows = [spent("opencode", 329), UsageView.Row(id: "claude", name: "", fullName: "", lines: [line("week", 0.5)])]
+    #expect(UsageView.visible(rows, hidden: []).map(\.id) == ["opencode", "claude"])
+    #expect(UsageView.visible([spent("opencode", 0)] + rows.dropFirst(), hidden: []).map(\.id) == ["claude"])
+}
+
+/// OpenRouter's free day is a row of its own, named and counted against the day the account allows.
+@Test(arguments: [
+    (
+        false,
+        [
+            "12 of 50 requests today", "Counted from OpenCode, pi and oh-my-pi on this Mac, from midnight UTC.",
+            "1,000 a day once the account has $10 of credits."
+        ]
+    ),
+    (
+        true,
+        ["12 of 1,000 requests today", "Counted from OpenCode, pi and oh-my-pi on this Mac, from midnight UTC."]
+    )
+])
+func openRoutersFreeDayIsARowOfItsOwn(credits: Bool, notes: [String]) throws {
+    let usage = UsageGet.Result(
+        claude: [], codex: [], plans: ["openrouter": [.init(kind: "day", percent: 24, resets: "3:00am", requests: 12)]])
+    let row = try #require(
+        UsageView.openRouter(usage, credits: credits) { $0 == "openrouter" ? "OpenRouter" : $0 }.first)
+    #expect(row.name == "OpenRouter" && row.lines.map(\.kind) == ["day"] && row.notes == notes)
+    #expect(UsageView.openRouter(UsageGet.Result(claude: [], codex: []), credits: credits) { $0 }.isEmpty)
+}
+
+/// The card says which free models took the month's requests: "All on" when no request cost money.
+@Test(arguments: [
+    ([("OpenCode Zen", 317), ("OpenRouter", 12)], 329, "All on free models: OpenCode Zen 317, OpenRouter 12"),
+    ([("OpenRouter", 12)], 40, "On free models: OpenRouter 12"),
+    ([], 40, nil)
+])
+func theSpendCardNamesTheFreeModels(free: [(String, Int)], requests: Int, line: String?) {
+    let spend = UsageGet.Spend(
+        month: 0, today: 0, requests: requests, requestsToday: 0,
+        free: free.map { .init(provider: $0.0, requests: $0.1) })
+    #expect(UsageView.Details.free(spend) == line)
+}
