@@ -79,10 +79,43 @@ extension UsageView {
                 if let foot = Self.foot(row.lines, pace: pace) {
                     Text(foot).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if let spend = row.spend { spent(spend) }
+                ForEach(Array(row.notes.enumerated()), id: \.offset) { index, note in
+                    Text(note).foregroundStyle(index == 0 ? .primary : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .font(.ui(TextSize.row))
             .frame(width: Metrics.popoverWidth - 2 * Metrics.inset, alignment: .leading)
             .padding(Metrics.inset)
+        }
+
+        /// What an agent without a limit spent: this month and today, each with its requests, then which free models
+        /// took them.
+        private func spent(_ spend: UsageGet.Spend) -> some View {
+            VStack(alignment: .leading, spacing: Metrics.gap) {
+                spentLine(String(localized: "This month"), spend.month, spend.requests)
+                spentLine(String(localized: "Today"), spend.today, spend.requestsToday)
+                if let free = Self.free(spend) {
+                    Text(free).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+
+        private func spentLine(_ title: String, _ dollars: Double, _ requests: Int) -> some View {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                Text(title).font(.ui(TextSize.body))
+                Spacer()
+                Text("\(UsageView.money(dollars)) · \(requests) requests").monospacedDigit()
+            }
+        }
+
+        /// "All on free models: OpenCode Zen 317, OpenRouter 12", or "On free models: …" when some cost money.
+        nonisolated static func free(_ spend: UsageGet.Spend) -> String? {
+            guard !spend.free.isEmpty else { return nil }
+            let list = spend.free.map { "\($0.provider) \($0.requests)" }.joined(separator: ", ")
+            return spend.free.reduce(0) { $0 + $1.requests } >= spend.requests
+                ? String(localized: "All on free models: \(list)") : String(localized: "On free models: \(list)")
         }
 
         /// A limit: its name and its percentage at size, the bar with its tick, then what only it has to say.

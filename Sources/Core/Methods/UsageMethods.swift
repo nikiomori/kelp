@@ -68,11 +68,37 @@ public struct UsageGet: InternalMethod {
         public var kind: String, percent: Double, resets: String?
         /// When a session printed the limit (Claude's percentages from the last 12 hours). nil for a /usage reading.
         public var observedAt: Double?
-        public init(kind: String, percent: Double, resets: String?, observedAt: Double? = nil) {
+        /// The requests a limit counted in requests has taken (OpenRouter's free ones today), or nil.
+        public var requests: Int?
+        public init(
+            kind: String, percent: Double, resets: String?, observedAt: Double? = nil, requests: Int? = nil
+        ) {
             self.kind = kind
             self.percent = percent
             self.resets = resets
             self.observedAt = observedAt
+            self.requests = requests
+        }
+    }
+    /// What an agent without a plan limit spent, in dollars, and how many requests it made (OpenCode, from its own
+    /// `opencode stats`).
+    public struct Spend: Codable, Sendable, Equatable {
+        public var month: Double, today: Double, requests: Int, requestsToday: Int
+        /// This month's requests on free models, by provider ("OpenCode Zen", "OpenRouter"), the most first.
+        public var free: [Free]
+        public struct Free: Codable, Sendable, Equatable {
+            public var provider: String, requests: Int
+            public init(provider: String, requests: Int) {
+                self.provider = provider
+                self.requests = requests
+            }
+        }
+        public init(month: Double, today: Double, requests: Int, requestsToday: Int, free: [Free] = []) {
+            self.month = month
+            self.today = today
+            self.requests = requests
+            self.requestsToday = requestsToday
+            self.free = free
         }
     }
     public struct Result: Codable, Sendable, Equatable {
@@ -80,15 +106,18 @@ public struct UsageGet: InternalMethod {
         /// The latest /usage readings and when they were read, keyed by agent id.
         public var plans: [String: [Limit]]?, plansReadAt: [String: Double]?
         public var claudeLimits: [Limit]?
+        /// What the agents without a plan limit spent, keyed by agent id. When it was read is in `plansReadAt`.
+        public var spend: [String: Spend]?
         public init(
             claude: [Claude], codex: [Codex], plans: [String: [Limit]]? = nil, plansReadAt: [String: Double]? = nil,
-            claudeLimits: [Limit]? = nil
+            claudeLimits: [Limit]? = nil, spend: [String: Spend]? = nil
         ) {
             self.claude = claude
             self.codex = codex
             self.plans = plans
             self.plansReadAt = plansReadAt
             self.claudeLimits = claudeLimits
+            self.spend = spend
         }
     }
     public var force: Bool?

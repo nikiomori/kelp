@@ -25,6 +25,9 @@ public enum SettingKeys {
     public static let readClaudePlan = Setting("usage.readClaudePlan", true)
     public static let usageLimits = Setting("usage.limits", "all")
     public static let alertAt = Setting("usage.alertAt", "80")
+    /// Whether the OpenRouter account has bought $10 of credits, which lifts its free models from 50 requests a day to
+    /// 1,000. Only the account can tell, and asking it would take its key, so the person says so in the limits' menu.
+    public static let openRouterCredits = Setting("usage.openRouterCredits", false)
 
     // Claude Code skills
     public static let skillExtensions = Setting("agents.skills.extensions", true)

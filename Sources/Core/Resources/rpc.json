@@ -7654,6 +7654,10 @@
           "percent" : {
             "type" : "number"
           },
+          "requests" : {
+            "description" : "The requests a limit counted in requests has taken (OpenRouter's free ones today), or nil.",
+            "type" : "integer"
+          },
           "resets" : {
             "type" : "string"
           }
@@ -7699,11 +7703,65 @@
               "type" : "number"
             },
             "type" : "object"
+          },
+          "spend" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/UsageGet.Spend"
+            },
+            "description" : "What the agents without a plan limit spent, keyed by agent id. When it was read is in `plansReadAt`.",
+            "type" : "object"
           }
         },
         "required" : [
           "claude",
           "codex"
+        ],
+        "type" : "object"
+      },
+      "UsageGet.Spend" : {
+        "description" : "What an agent without a plan limit spent, in dollars, and how many requests it made (OpenCode, from its own `opencode stats`).",
+        "properties" : {
+          "free" : {
+            "description" : "This month's requests on free models, by provider (\"OpenCode Zen\", \"OpenRouter\"), the most first.",
+            "items" : {
+              "$ref" : "#/components/schemas/UsageGet.Spend.Free"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "type" : "number"
+          },
+          "requests" : {
+            "type" : "integer"
+          },
+          "requestsToday" : {
+            "type" : "integer"
+          },
+          "today" : {
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "free",
+          "month",
+          "requests",
+          "requestsToday",
+          "today"
+        ],
+        "type" : "object"
+      },
+      "UsageGet.Spend.Free" : {
+        "properties" : {
+          "provider" : {
+            "type" : "string"
+          },
+          "requests" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "provider",
+          "requests"
         ],
         "type" : "object"
       },

@@ -141,7 +141,7 @@ extension AgentUsage {
         do {
             let inStore = Set(try store.sessions().compactMap(\.agent)), fm = FileManager.default
             return Set(
-                Self.planProbes.map(\.agent).filter { agent in
+                Set(Self.planProbes.map(\.agent) + Self.openRouterAgents).filter { agent in
                     let mark = dir.appendingPathComponent("\(agent).used")
                     var at = fm.modified(mark.path)
                     if inStore.contains(agent), at.map({ $0 < now - 86400 }) ?? true {

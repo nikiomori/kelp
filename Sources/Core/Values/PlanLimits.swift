@@ -74,11 +74,13 @@ public enum ResetTime {
 
 extension UsageGet {
     /// Returns a limit window's length from its kind. A month counts as 30 days, which is the 43 200 minutes Codex's
-    /// free plan states itself.
+    /// free plan states itself. A "day" is OpenRouter's free requests, counted over the UTC day.
     public static func window(_ kind: String) -> TimeInterval? {
         let lowered = kind.lowercased()
         return kind == "session"
-            ? 5 * 3600 : lowered.contains("week") ? 7 * 86400 : lowered.contains("month") ? 30 * 86400 : nil
+            ? 5 * 3600
+            : kind == "day"
+                ? 86400 : lowered.contains("week") ? 7 * 86400 : lowered.contains("month") ? 30 * 86400 : nil
     }
 }
 

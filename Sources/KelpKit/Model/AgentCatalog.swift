@@ -62,8 +62,11 @@ package struct AgentCatalog {
     package func name(_ id: String?) -> String {
         guard let id else { return "Terminal" }
         if id == Session.shellAgent { return String(localized: "Terminal") }
-        return all.first { $0.id == id }?.name ?? id.capitalized
+        return all.first { $0.id == id }?.name ?? Self.providers[id] ?? id.capitalized
     }
+    /// The providers whose limits stand beside the agents' (OpenRouter's free requests, which several agents share).
+    /// Their logos ship with the agents' (Resources/AgentLogos).
+    private static let providers = ["openrouter": "OpenRouter"]
 
     /// Returns the session's title, or else the agent's name, numbered when the same agent runs twice in one workspace.
     /// Sidebar, tabs, notifications and menus all use this, so they agree.

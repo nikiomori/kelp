@@ -311,3 +311,30 @@ private func sql(_ db: URL, _ text: String) throws {
     try #require(sqlite3_open(db.path, &h) == SQLITE_OK)
     try #require(sqlite3_exec(h, text, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(h)))")
 }
+
+/// The calls each hour holds are counted, so OpenRouter's free requests today can be told from oh-my-pi's sessions:
+/// only the models picked, from the hour asked for on.
+@Test func callsAreCountedByHourAndModel() throws {
+    let dir = try scratch(), ms = Date().timeIntervalSince1970 * 1000
+    func reply(_ model: String, _ id: String) -> [String: Any] {
+        [
+            "type": "message",
+            "message": [
+                "role": "assistant", "provider": "openrouter", "model": model, "timestamp": ms, "responseId": id,
+                "usage": ["input": 10, "output": 2, "cacheRead": 0, "cacheWrite": 0]
+            ]
+        ]
+    }
+    try write(
+        dir.appendingPathComponent("-p-omp/a.jsonl"),
+        [
+            ["type": "session", "cwd": "/p/omp"], reply("z-ai/glm-5.3:free", "r1"), reply("z-ai/glm-5.3:free", "r2"),
+            reply("z-ai/glm-5.3:free", "r2"), reply("z-ai/glm-5.3", "r3")
+        ])
+    let index = UsageIndex(cache: dir.appendingPathComponent("c.json"), format: .omp)
+    let hour = Date(timeIntervalSince1970: (ms / 3_600_000).rounded(.down) * 3600)
+    let free = { (since: Date) in index.calls(roots: [dir], since: since) { $0.hasSuffix(":free") } }
+    #expect(free(hour) == 2)   // one response written twice is one call
+    #expect(free(hour + 3600) == 0)
+    #expect(index.calls(roots: [dir], since: hour) { _ in true } == 3)
+}

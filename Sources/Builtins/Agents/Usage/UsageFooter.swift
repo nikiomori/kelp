@@ -21,6 +21,7 @@ final class UsageFooter: NSHostingView<UsageView> {
         menu.addToggle(SettingKeys.usageResets, app, title: String(localized: "Reset Time"))
         menu.addToggle(SettingKeys.usagePace, app, title: String(localized: "Pace Mark"))
         addAgents(to: menu, app)
+        addOpenRouter(to: menu, app)
         menu.addItem(.separator())
         menu.add(String(localized: "Open Usage")) { app.extensions.run("agents.usage") }
         menu.addChoiceMenu(SettingKeys.alertAt, app, title: String(localized: "Warn At"), tryOn: false)
@@ -38,7 +39,7 @@ extension UsageFooter {
     /// Adds the agents that have used their plans, each checked while it has a row in the foot. Unchecking one hides
     /// it; the last one shown can't be unchecked (Hide Plan Limits hides the foot).
     private func addAgents(to menu: NSMenu, _ app: AppModel) {
-        let rows = UsageView.rows(app).filter { ($0.main?.used ?? 0) > 0 }
+        let rows = UsageView.rows(app).filter(UsageView.used)
         guard rows.count > 1 else { return }
         let hidden = app.settings[SettingKeys.usageHiddenAgents]
         let shown = UsageView.visible(rows, hidden: hidden).map(\.id)
@@ -52,6 +53,24 @@ extension UsageFooter {
             }
             item.state = on ? .on : .off
             if on, shown.count == 1 { item.action = nil }   // the menu greys an item without an action
+        }
+    }
+}
+
+extension UsageFooter {
+    /// Adds how many free requests a day OpenRouter allows, while its row is there: only the account knows whether it
+    /// has bought the $10 of credits that lift 50 to 1,000.
+    private func addOpenRouter(to menu: NSMenu, _ app: AppModel) {
+        guard UsageView.rows(app).contains(where: { $0.id == UsageView.openRouterID }) else { return }
+        let credits = app.settings[SettingKeys.openRouterCredits]
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: app.catalog.name(UsageView.openRouterID)))
+        for (bought, title) in [
+            (false, String(localized: "50 Free Requests a Day")),
+            (true, String(localized: "1,000 a Day ($10 of Credits Bought)"))
+        ] {
+            menu.add(title) { app.settings.set(SettingKeys.openRouterCredits, bought) }.state =
+                credits == bought ? .on : .off
         }
     }
 }

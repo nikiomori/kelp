@@ -22,6 +22,8 @@ final class AgentUsage: Sendable {
     let claudeLimits = OSAllocatedUnfairLock<[String: UsageGet.Limit]>(initialState: [:])
     /// The plan readings from the agents' own /usage screens, by agent id (UsageProbe).
     let plans = OSAllocatedUnfairLock<[String: PlanState]>(initialState: [:])
+    /// OpenCode's spend and OpenRouter's free requests today (UsageProbe+OpenCode).
+    let openCode = OSAllocatedUnfairLock(initialState: OpenCodeState())
     /// Codex's limits as its app server last gave them, and when it was last asked (UsageProbe).
     let codexLive = OSAllocatedUnfairLock<(limits: CodexLimits?, at: Date, running: Bool)>(
         initialState: (nil, .distantPast, false))
@@ -189,8 +191,8 @@ final class AgentUsage: Sendable {
             primaryWindowMinutes: limits.primaryWindowMinutes, secondaryWindowMinutes: limits.secondaryWindowMinutes)
     }
 
-    /// Returns `usage` with the plans' readings and Codex's limits added, and Claude's own percentages from the last 12
-    /// hours only (they reset, so older readings mislead).
+    /// Returns `usage` with the plans' readings, Codex's limits and OpenCode's spend added, and Claude's own
+    /// percentages from the last 12 hours only (they reset, so older readings mislead).
     func withLimits(_ usage: UsageGet.Result) -> UsageGet.Result {
         var result = usage
         refreshPlansIfStale()
@@ -202,6 +204,7 @@ final class AgentUsage: Sendable {
         let now = Date().timeIntervalSince1970
         result.claudeLimits = claudeLimits.withLock { $0 }.values.filter { now - ($0.observedAt ?? 0) < 12 * 3600 }
             .sorted { $0.kind < $1.kind }
+        withOpenCode(&result)
         limitHistory.record(result.fresh())
         return result
     }
