@@ -38,3 +38,24 @@ import Testing
     #expect(LimitScreens.parseOmpUsage(#"{"reports": [], "accountsWithoutUsage": []}"#).isEmpty)   // no ChatGPT login
     #expect(LimitScreens.parseOmpUsage("No usage data.").isEmpty)
 }
+
+/// `agy usage --json` (agy 1.5.22 on) has a bucket per window, so a 5-hour one is no longer read as a week, and what
+/// remains is returned as used.
+@Test func antigravitysJSONUsageParses() {
+    let json = #"""
+        {"conversation_id": "c", "status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
+          {"name": "Gemini Models", "buckets": [
+            {"window": "weekly", "remaining_fraction": 0.8825, "reset_time": "2026-10-30T21:42:00Z"},
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.5}]},
+          {"name": "Claude and GPT models", "buckets": [{"window": "weekly", "remaining_fraction": 1}]}
+        ]}}}
+        """#
+    #expect(
+        LimitScreens.parseAntigravityUsage(json, timeZone: .gmt)
+            == [
+                .init(kind: "Gemini week", percent: 11.75, resets: "Oct 30 at 9:42pm"),
+                .init(kind: "Gemini 5h", percent: 50, resets: nil),
+                .init(kind: "Claude week", percent: 0, resets: nil)
+            ])
+    #expect(LimitScreens.parseAntigravityUsage(#"{"status": "ERROR"}"#).isEmpty)
+}
