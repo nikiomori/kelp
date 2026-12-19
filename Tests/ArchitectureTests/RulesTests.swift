@@ -249,8 +249,9 @@ import Testing
     // +2: reading and saving the commit writer's personal message instructions; neither names a daemon record.
     // +2: noting at quit whether the main window was in full screen, and reading it at launch.
     // +3: where the files on a server's page were left, by its ssh name, which is this Mac's own (~/.ssh/config).
-    #expect(app.count <= 84, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 84, "\(app.count) now: lower this")
+    // +1: what a double-click on a title bar does, the system's own setting (`TitleBarWindow`).
+    #expect(app.count <= 85, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 85, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 
