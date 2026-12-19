@@ -42,8 +42,10 @@ func openRoutersFreeDayIsALimit(requests: Int, credits: Bool, percent: Double) t
     let (d, _, _) = try daemon()
     defer { d.stop() }
     let usage = d.agentUsage, now = Date(), spend = UsageGet.Spend(month: 0, today: 0, requests: 329, requestsToday: 12)
-    func read(at: Date) -> UsageGet.Result {
-        usage.openCode.withLock { $0 = .init(spend: spend, openRouter: 12, at: now, readAt: at) }   // not due again
+    func read(at: Date, lately: Bool = true) -> UsageGet.Result {
+        usage.openCode.withLock {   // not due again
+            $0 = .init(spend: spend, openRouter: 12, openRouterLately: lately, at: now, readAt: at)
+        }
         var result = UsageGet.Result(claude: [], codex: [])
         usage.withOpenCode(&result, now: now)
         return result
@@ -51,7 +53,9 @@ func openRoutersFreeDayIsALimit(requests: Int, credits: Bool, percent: Double) t
     let fresh = read(at: now)
     #expect(fresh.spend == ["opencode": spend] && fresh.plans?["openrouter"]?.first?.percent == 24)
     #expect(fresh.plansReadAt?["openrouter"] == now.timeIntervalSince1970)
-    #expect(read(at: AgentUsage.utcDay(now) - 60).plans?["openrouter"] == nil)
+    // A new UTC day starts again at 0, and the row goes once OpenRouter's free models haven't been used lately.
+    #expect(read(at: AgentUsage.utcDay(now) - 60).plans?["openrouter"]?.first?.percent == 0)
+    #expect(read(at: now, lately: false).plans?["openrouter"] == nil)
     _ = try usage.settings.set(SettingKeys.openRouterCredits.key, .bool(true))
     #expect(read(at: now).plans?["openrouter"]?.first?.percent == 1.2)
 }

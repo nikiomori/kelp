@@ -10,6 +10,8 @@ extension AgentUsage {
         var spend: UsageGet.Spend?
         /// OpenRouter's free requests since the UTC day began.
         var openRouter = 0
+        /// Whether OpenRouter's free models were used in the last 14 days, which keeps its row at "0 of 50".
+        var openRouterLately = false
         var at = Date.distantPast, readAt: Date?
         var running = false
     }
@@ -89,21 +91,27 @@ extension AgentUsage {
                 today = stats(0)
             }
             // Limit: OpenCode counts its day from local midnight, OpenRouter from UTC midnight.
-            var count = today?.openRouterFree ?? 0
+            var count = today?.openRouterFree ?? 0, lately = (month?.openRouterFree ?? 0) > 0
             for format in [UsageFormat.pi, .omp] where used.contains(format.rawValue) {
                 guard let root = format.defaultRoot, let index = agentIndexes[format],
                     FileManager.default.fileExists(atPath: root.path)
                 else { continue }
                 count += index.calls(roots: [root], since: Self.utcDay(now), matching: Self.openRouterFree)
+                lately =
+                    lately
+                    || index.rows(roots: [root], since: now - Self.probeLately).contains {
+                        Self.openRouterFree($0.model)
+                    }
             }
             let spend = month.map { month in
                 UsageGet.Spend(
                     month: month.cost, today: today?.cost ?? 0, requests: month.requests,
                     requestsToday: today?.requests ?? 0, free: month.free)
             }
-            openCode.withLock { [count] in
+            openCode.withLock { [count, lately] in
                 $0.spend = spend
                 $0.openRouter = count
+                $0.openRouterLately = lately || count > 0
                 $0.readAt = Date()
                 $0.running = false
             }
@@ -127,7 +135,8 @@ extension AgentUsage {
             resets: reset.string(from: utcDay(now).addingTimeInterval(86400)).lowercased(), requests: requests)
     }
 
-    /// Adds OpenCode's spend and OpenRouter's free day to `result`. A count from before the UTC day began is left out.
+    /// Adds OpenCode's spend and OpenRouter's free day to `result`. The day shows while OpenRouter's free models were
+    /// used lately, at 0 when the count was read before the UTC day began.
     func withOpenCode(_ result: inout UsageGet.Result, now: Date = Date()) {
         refreshOpenCodeIfStale(now: now)
         let state = openCode.withLock { $0 }
@@ -136,10 +145,11 @@ extension AgentUsage {
             result.spend = ["opencode": spend]
             result.plansReadAt = (result.plansReadAt ?? [:]).merging(["opencode": readAt.timeIntervalSince1970]) { $1 }
         }
-        guard state.openRouter > 0, readAt >= Self.utcDay(now) else { return }
+        guard state.openRouterLately else { return }
+        let count = readAt >= Self.utcDay(now) ? state.openRouter : 0
         result.plans = (result.plans ?? [:]).merging([
             "openrouter": [
-                Self.openRouterLimit(state.openRouter, credits: settings[SettingKeys.openRouterCredits], now: now)
+                Self.openRouterLimit(count, credits: settings[SettingKeys.openRouterCredits], now: now)
             ]
         ]) { $1 }
         result.plansReadAt = (result.plansReadAt ?? [:]).merging(["openrouter": readAt.timeIntervalSince1970]) { $1 }
