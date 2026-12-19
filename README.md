@@ -16,7 +16,7 @@ See who needs you at a glance, and read every change right beside the agent that
 
 <img src="docs/screenshots/demo.webp" alt="Three Claude Code agents get their prompts at once beside the file they read. Their rows in the sidebar turn from working to done, and the one that stops to ask turns orange with its question on its row" />
 
-<sub>Three Claude Code agents at work, sped up about eight times.</sub>
+<sub>Three Claude Code agents at work, sped up about two and a half times.</sub>
 
 </div>
 
@@ -71,7 +71,7 @@ Droid · Kilo Code · Qwen Code · Kimi · Pi · oh-my-pi · Crush · Hermes · 
 <kbd>⌘N</kbd> opens a new chat beside the ones you have. Each agent gets a pane of its own, and four make a 2×2
 grid. Every one is the real CLI in a real terminal, with your config and your plan.
 
-<img src="docs/screenshots/agents-and-editor.png" alt="Three agents at work in split panes of one screen, beside the file they're changing open in the editor; every workspace's agents in the sidebar" />
+<img src="docs/screenshots/agents-and-editor.png" alt="Two agents at work in split panes of one workspace, beside the file they're reading open in the editor; every workspace's agents in the sidebar" />
 
 ### 2. Get on with your day
 
