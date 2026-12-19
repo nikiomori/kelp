@@ -54,3 +54,23 @@ func aSettledFileKeepsNoRecentIds(daysAgo: Double, unread: Int, keeps: Bool) thr
     UsageIndex.forget(&known, before: Date().addingTimeInterval(-UsageIndex.horizon))
     #expect((known[file.path]?.recent != nil) == keeps)
 }
+
+/// Indexing a long transcript holds about one 8 MB piece at a time, not every line it parsed: a cold Usage read of a
+/// year of chats went to 600 MB before each piece got its own autorelease pool.
+@Test func aLongTranscriptIsIndexedWithoutKeepingWhatEachLineMade() throws {
+    let file = tmp().appendingPathComponent("chat.jsonl")
+    let line =
+        #"{"type":"assistant","timestamp":"2026-12-01T00:00:00.000Z","cwd":"/p","requestId":"r","#
+        + #""message":{"id":"m","model":"claude-x","usage":{"input_tokens":1,"output_tokens":2}}}"# + "\n"
+    try String(repeating: line, count: 200_000).write(to: file, atomically: false, encoding: .utf8)
+    func inUse() -> Int {
+        var stats = malloc_statistics_t()
+        malloc_zone_statistics(nil, &stats)
+        return stats.size_in_use
+    }
+    var state = UsageIndex.FileState(offset: 0, born: 0)
+    let before = inUse()
+    UsageIndex.read(file, into: &state)
+    #expect(state.offset == UInt64(line.utf8.count * 200_000))
+    #expect(inUse() - before < 16 << 20)
+}
