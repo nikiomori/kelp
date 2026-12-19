@@ -96,7 +96,7 @@ extension Git {
         // Kelp runs.
         let hooks = args.first.map(runsHooks.contains) ?? false
         var args = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false"] + args
-        var argv0 = "/usr/bin/git", cwd = cwd
+        var argv0 = binary, cwd = cwd
         var off: [(String, String)] = []
         let remote = remotes.of(cwd)
         // A repo's diff drivers don't run anything either.
@@ -145,6 +145,22 @@ extension Git {
             + ShellQuote.word(
                 "cd \(RemoteHost.cdArg(path)) && exec " + (hooks ? "\"$SHELL\" -ilc " + ShellQuote.word(git) : git))
     }
+    /// git itself. /usr/bin/git is a shim that looks git up again on every run (about 15 ms, as long as a small
+    /// status takes), so the developer folder it would pick (`DEVELOPER_DIR`, else `xcode-select -p`) is asked once.
+    /// With no developer tools the shim runs, and offers to install them as before.
+    static let binary: String = {
+        let dir =
+            ProcessInfo.processInfo.environment["DEVELOPER_DIR"]
+            ?? gitLog.attempt("finding the developer tools") {
+                try Subprocess.output(["/usr/bin/xcode-select", "-p"], cwd: "/", timeLimit: 10)
+            }.map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let found = dir.flatMap { dir in
+            [dir + "/usr/bin/git", dir + "/Contents/Developer/usr/bin/git"].first {
+                FileManager.default.isExecutableFile(atPath: $0)
+            }
+        }
+        return found ?? "/usr/bin/git"
+    }()
     static let runsHooks: Set<String> = ["commit", "merge", "pull", "push", "switch", "checkout", "rebase", "am"]
 
     /// No password prompt that nobody would see, and no index rewrite by a status, which would wake the file watchers
@@ -308,14 +324,14 @@ enum RepoFilters {
         var names = Set<String>()
         for file in files {
             let args = [
-                "/usr/bin/git", "config", "-z", "--file", file, "--includes", "--get-regexp",
+                Git.binary, "config", "-z", "--file", file, "--includes", "--get-regexp",
                 #"^filter\..*\.(clean|smudge|process)$"#
             ]
             guard
                 let result = try? Subprocess.run(
                     args, cwd: "/", env: ProcessInfo.processInfo.environment, timeLimit: 10, limit: 1 << 20)
             else { continue }
-            for entry in String(decoding: result.stdout, as: UTF8.self).split(separator: "\0") {   // "key\nvalue"
+            for entry in String(decoding: result.stdout, as: UTF8.self).nulFields() {   // "key\nvalue"
                 if let filter = name(ofKey: entry.prefix { $0 != "\n" }) { names.insert(filter) }
             }
         }
@@ -327,7 +343,7 @@ enum RepoFilters {
     /// The repository's own filter names, and the files its config was read from (includes followed).
     private static func read(_ cwd: String) -> (names: [String], files: [String]) {
         let args = [
-            "/usr/bin/git", "-c", "core.fsmonitor=false", "config", "-z", "--show-scope", "--show-origin", "--list"
+            Git.binary, "-c", "core.fsmonitor=false", "config", "-z", "--show-scope", "--show-origin", "--list"
         ]
         guard
             let result = try? Subprocess.run(
@@ -358,4 +374,10 @@ enum RepoFilters {
             dir = up
         }
     }
+}
+
+extension String {
+    /// The entries of git's `-z` output, split at each NUL byte. Byte by byte: a split by Character weighs every
+    /// grapheme, and was 7× slower on a status of 8,500 untracked files.
+    func nulFields() -> [Substring] { utf8.split(separator: 0).map { Substring($0) } }
 }

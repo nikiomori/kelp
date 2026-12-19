@@ -205,7 +205,7 @@ extension Git {
         var diffs = parseDiff(out.truncated ? wholeFiles(out.data) : out.data, budget: &budget)
         if out.truncated {
             let shown = Set(diffs.map(\.path))
-            let names = try run(args + ["--name-only", "-z"] + only, cwd: path, remotes: remotes).split(separator: "\0")
+            let names = try run(args + ["--name-only", "-z"] + only, cwd: path, remotes: remotes).nulFields()
                 .map(String.init)
             diffs += names.filter { !shown.contains($0) }.map {
                 FileDiff(path: $0, header: "diff --git a/\($0) b/\($0)", hunks: [], binary: false, tooLarge: true)

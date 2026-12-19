@@ -10,6 +10,9 @@ final class Profiles: Sendable {
     let root: URL, store: Store, settings: SettingsStore
     /// The project → profile map as kept, read once: only `move` writes it.
     private let kept = OSAllocatedUnfairLock<[String: String]?>(initialState: nil)
+    /// Each workspace folder's real path, resolved once: every git run asks which workspace holds its folder.
+    /// Limit: a workspace folder later replaced by a link elsewhere keeps its old real path until kelpd restarts.
+    private let reals = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
 
     init(root: URL, store: Store, settings: SettingsStore) {
         self.root = root
@@ -93,11 +96,20 @@ final class Profiles: Sendable {
     /// nothing that any profile would add, it reads nothing.
     private func kelpsOwn(in folder: String) -> [String: String] {
         let all = all, map = bound
-        guard !map.isEmpty || all.contains(where: { $0.isDefault && !$0.gitIdentity.isEmpty }),
+        guard !map.isEmpty || all.contains(where: { $0.isDefault && !$0.gitIdentity.isEmpty }) else { return [:] }
+        let real = Paths.realNearest(folder)
+        guard
             let worktree = (store.look("the workspaces") { try $0.worktrees() } ?? [])
-                .filter({ Paths.inside(folder, $0.path) }).max(by: { $0.path.count < $1.path.count }),
+                .filter({ Paths.within(real, realPath($0.path)) }).max(by: { $0.path.count < $1.path.count }),
             let profile = all.first(where: { $0.id == map[worktree.repoId] ?? Profile.defaultId })
         else { return [:] }
         return identity(profile)
+    }
+
+    private func realPath(_ path: String) -> String {
+        if let known = reals.withLock({ $0[path] }) { return known }
+        let real = Paths.realNearest(path)
+        reals.withLock { $0[path] = real }
+        return real
     }
 }
