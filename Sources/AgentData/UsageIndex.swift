@@ -240,21 +240,25 @@ public final class UsageIndex: Sendable {
                 rest = data
                 continue
             }
-            for line in JSONL.lines(data[..<last]) where format.markers.contains(where: { line.range(of: $0) != nil }) {
-                // A line older than the file is history that a resumed (or forked) session copied in.
-                guard let entry = format.entry(line, &context), entry.time >= st.born - 120 else { continue }
-                if let id = entry.id {
-                    guard seen.insert(id).inserted else { continue }
-                    recent.append(id)
-                }   // one response spans several lines
-                let cost = entry.cost ?? Pricing.cost(model: entry.model, tokens: entry.tokens)
-                func add(_ tally: inout Tally) {
-                    tally.tokens += entry.tokens
-                    tally.cost += cost
-                    tally.calls = (tally.calls ?? 0) + 1
+            // A pool per piece: what JSONSerialization leaves autoreleased otherwise stays until the whole scan ends.
+            autoreleasepool {
+                for line in JSONL.lines(data[..<last])
+                where format.markers.contains(where: { line.range(of: $0) != nil }) {
+                    // A line older than the file is history that a resumed (or forked) session copied in.
+                    guard let entry = format.entry(line, &context), entry.time >= st.born - 120 else { continue }
+                    if let id = entry.id {
+                        guard seen.insert(id).inserted else { continue }
+                        recent.append(id)
+                    }   // one response spans several lines
+                    let cost = entry.cost ?? Pricing.cost(model: entry.model, tokens: entry.tokens)
+                    func add(_ tally: inout Tally) {
+                        tally.tokens += entry.tokens
+                        tally.cost += cost
+                        tally.calls = (tally.calls ?? 0) + 1
+                    }
+                    add(&st.tallies["\(day(entry.time))|\(entry.model)|\(entry.cwd)", default: Tally()])
+                    add(&hours["\(Int(entry.time / 3600) * 3600)|\(entry.model)", default: Tally()])
                 }
-                add(&st.tallies["\(day(entry.time))|\(entry.model)|\(entry.cwd)", default: Tally()])
-                add(&hours["\(Int(entry.time / 3600) * 3600)|\(entry.model)", default: Tally()])
             }
             st.offset += UInt64(last - data.startIndex + 1)
             rest = Data(data[(last + 1)...])
