@@ -23,7 +23,10 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
         // Exact: 0.1.21 takes its highlight and fold queries from nvim-treesitter, which EditorKit's captures don't read
         .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", exact: "0.1.20"),
-        .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", from: "0.25.0"),
+        // Its own versions (0.10.0 holds the tree-sitter core 0.25.10), not the core's: no tag 0.25.0 exists, so a
+        // fresh clone couldn't resolve. This URL, not tree-sitter/swift-tree-sitter it moved to, is the one
+        // CodeEditLanguages names, so both stay one package.
+        .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", from: "0.10.0"),
         .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.9.0"),
         // Postgres and MySQL spoken by kelpd itself: no psql or mysql needed on the Mac
         .package(url: "https://github.com/vapor/postgres-nio", from: "1.21.0"),
