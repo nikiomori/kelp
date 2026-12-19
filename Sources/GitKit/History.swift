@@ -83,7 +83,7 @@ extension Git {
             ["show", "--format=", "--name-status", "-z", "-M", "-m", "--first-parent", rev(commit)], cwd: path,
             remotes: remotes
         )
-        .split(separator: "\0").map(String.init)[...]
+        .nulFields().map(String.init)[...]
         var out: [FileChange] = []
         while let status = entries.popFirst()?.first {
             let count = status == "R" || status == "C" ? 2 : 1

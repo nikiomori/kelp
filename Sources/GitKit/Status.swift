@@ -6,24 +6,30 @@ extension Git {
     /// entry is followed by its old path. Renames report the new path. The first `limit` entries.
     public static func parseStatus(_ output: String, limit: Int = .max) -> [FileChange] {
         var out: [FileChange] = [], oldPath = false
-        for entry in output.split(separator: "\0") {
+        // Byte by byte: a status lists every untracked file, and fields split by Character were 7× slower.
+        for entry in output.utf8.split(separator: 0) {
             if oldPath {
                 oldPath = false
                 continue
             }
             if out.count >= limit { break }
-            oldPath = entry.hasPrefix("2")
-            let fields = entry.split(
-                separator: " ", maxSplits: entry.hasPrefix("2") ? 9 : (entry.hasPrefix("u") ? 10 : 8),
-                omittingEmptySubsequences: false)
-            switch entry.first {
-            case "1" where fields.count >= 9, "2" where fields.count >= 10:   // the path is the last field
-                let xy = Array(fields[1]).map(String.init)
-                out.append(FileChange(path: String(fields[fields.count - 1]), index: xy[0], worktree: xy[1]))
-            case "u" where fields.count >= 11:
-                out.append(FileChange(path: String(fields[10]), index: "U", worktree: "U"))
+            guard let kind = entry.first.map({ Character(UnicodeScalar($0)) }) else { continue }
+            oldPath = kind == "2"
+            func text(_ bytes: Substring.UTF8View) -> String { String(Substring(bytes)) }
+            switch kind {
             case "?":
-                out.append(FileChange(path: String(entry.dropFirst(2)), index: "?", worktree: "?"))
+                out.append(FileChange(path: text(entry.dropFirst(2)), index: "?", worktree: "?"))
+            case "1", "2", "u":   // the path is the last field
+                let count = kind == "1" ? 9 : (kind == "2" ? 10 : 11)
+                let fields = entry.split(separator: 32, maxSplits: count - 1, omittingEmptySubsequences: false)
+                guard fields.count >= count else { continue }
+                let xy = fields[1].map { String(Character(UnicodeScalar($0))) }
+                guard kind != "u" else {
+                    out.append(FileChange(path: text(fields[10]), index: "U", worktree: "U"))
+                    continue
+                }
+                guard xy.count == 2 else { continue }
+                out.append(FileChange(path: text(fields[count - 1]), index: xy[0], worktree: xy[1]))
             default: break
             }
         }

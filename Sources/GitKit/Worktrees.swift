@@ -133,7 +133,7 @@ extension Git {
         let ignored =
             ((try? run(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], cwd: repo, remotes: remotes))
             ?? "")
-            .split(separator: "\0").map(String.init)
+            .nulFields().map(String.init)
         return ignored.filter { file in
             pats.contains { fnmatch($0, file, 0) == 0 || fnmatch($0, (file as NSString).lastPathComponent, 0) == 0 }
         }

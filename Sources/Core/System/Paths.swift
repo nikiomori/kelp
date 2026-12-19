@@ -62,8 +62,12 @@ public enum Paths {
     /// it, and `/tmp/x` is in `/private/tmp`. Use this and not a hand-written `hasPrefix(folder + "/")`, which misses
     /// the links.
     public static func inside(_ path: String, _ folder: String) -> Bool {
-        let (path, folder) = (realNearest(path), realNearest(folder))
-        return path == folder || path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+        within(realNearest(path), realNearest(folder))
+    }
+
+    /// `inside` for paths already made real (`realNearest`), for asking about many folders without resolving again.
+    public static func within(_ real: String, _ realFolder: String) -> Bool {
+        real == realFolder || real.hasPrefix(realFolder.hasSuffix("/") ? realFolder : realFolder + "/")
     }
 
     /// Returns `path` relative to `root` as written (`src/a.swift`), or nil when it isn't under `root`. It compares the

@@ -406,6 +406,19 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
     #expect(g.changes.map(\.path) == ["both.swift", "edited.swift", "new.swift"])   // a file edited on both sides is in both lists
 }
 
+/// Paths come back as written: spaces, non-ASCII and a combining accent at a path's start, and a rename's new path
+/// (its old one, the entry after it, is skipped).
+@Test(arguments: [
+    ("? a b/c d.swift\0", ["a b/c d.swift"]),
+    ("? ф файл.swift\0? \u{301}x\0", ["ф файл.swift", "\u{301}x"]),
+    ("2 R. N... 100644 100644 100644 a b R100 new name.swift\0old name.swift\0? z\0", ["new name.swift", "z"]),
+    ("1 M. N... 100644 100644 100644 a b x y.swift\0", ["x y.swift"]),
+    ("1 M. N...\0? ok\0", ["ok"])   // a cut-off entry is left out
+])
+func statusEntriesKeepTheirPaths(output: String, paths: [String]) {
+    #expect(Git.parseStatus(output).map(\.path) == paths)
+}
+
 @Test func statusLettersFollowTheColumnTheListShows() {
     let parsed = Git.parseStatus(
         "1 AM N... 100644 100644 100644 a b added.swift\0"

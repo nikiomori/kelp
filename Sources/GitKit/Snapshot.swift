@@ -43,7 +43,7 @@ extension Git {
         let secrets = try run(
             ["ls-files", "-z", "-o", "--exclude-standard", "--full-name", "--", ":/"], cwd: cwd, remotes: remotes
         )
-        .split(separator: "\0").map(String.init).filter { holdsSecrets(($0 as NSString).lastPathComponent) }
+        .nulFields().map(String.init).filter { holdsSecrets(($0 as NSString).lastPathComponent) }
         return ["add", "-A"] + (secrets.isEmpty ? [] : ["--", ":/"] + secrets.map { ":(top,exclude,literal)" + $0 })
     }
 
@@ -185,7 +185,7 @@ extension Git {
     /// `status` has the rest.
     public static func branchFiles(_ cwd: String, base: String, remotes: Remotes) throws -> [String] {
         try run(["diff", "--name-only", "--no-renames", "-z", "\(try rev(base))...HEAD"], cwd: cwd, remotes: remotes)
-            .split(separator: "\0").map(String.init)
+            .nulFields().map(String.init)
     }
 }
 
@@ -200,7 +200,7 @@ extension Git {
         let now = try snapshotTree(cwd, remotes: remotes)
         let names = try run(["diff", "--name-only", "--no-renames", "-z", rev(tree), now], cwd: cwd, remotes: remotes)
         return (
-            names.split(separator: "\0").map(String.init).filter { !holdsSecrets(($0 as NSString).lastPathComponent) },
+            names.nulFields().map(String.init).filter { !holdsSecrets(($0 as NSString).lastPathComponent) },
             now
         )
     }
@@ -229,7 +229,7 @@ extension Git {
         _ files: [String], from tree: String, now: String, index: String? = nil, cwd: String, remotes: Remotes
     ) throws {
         func names(_ args: [String]) throws -> Set<String> {
-            Set(try run(args, cwd: cwd, remotes: remotes).split(separator: "\0").map(String.init))
+            Set(try run(args, cwd: cwd, remotes: remotes).nulFields().map(String.init))
         }
         let inTree = { (tree: String) in try names(["ls-tree", "-r", "-z", "--full-tree", "--name-only", rev(tree)]) }
         // Read first, so that nothing slow stands between the check below and the writes after it.

@@ -27,7 +27,7 @@ extension ProjectFiles {
             return files + walk(root, limit: limit - files.count, skipping: Set(names))
         }
         let lines: [Substring] = Git.wholeEntries(output, 0)
-            .split(separator: "\0").filter { $0.count > 2 }
+            .nulFields().filter { $0.utf8.count > 2 }
         let gone = Set(lines.filter { $0.hasPrefix("R ") }.map { $0.dropFirst(2) })
         let remote = remotes.of(root) != nil
         let files =
@@ -73,7 +73,7 @@ extension ProjectFiles {
             }
             return Array(
                 Git.wholeEntries(output, 0)
-                    .split(separator: "\0").prefix(limit).map(String.init))
+                    .nulFields().prefix(limit).map(String.init))
         }
         let dir = folder.hasSuffix("/") ? folder : folder + "/"
         guard !dir.hasPrefix("/"), !dir.split(separator: "/").contains("..") else {
@@ -251,6 +251,6 @@ extension Git {
         let out = try runData(
             ["check-ignore", "-z", "--stdin"], cwd: root, stdin: Data(paths.joined(separator: "\0").utf8), ok: [0, 1],
             timeLimit: 10, remotes: remotes)
-        return Set(String(decoding: out, as: UTF8.self).split(separator: "\0").map(String.init))
+        return Set(String(decoding: out, as: UTF8.self).nulFields().map(String.init))
     }
 }

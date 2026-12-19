@@ -25,7 +25,7 @@ extension Git {
         let out = try run(
             ["diff"] + (base.map { [$0] } ?? []) + ["--numstat", "--no-renames", "-z"], cwd: cwd, remotes: remotes)
         var files: [String: (added: Int, removed: Int)?] = [:]
-        for line in out.split(separator: "\0") {
+        for line in out.nulFields() {
             let fields = line.split(separator: "\t", maxSplits: 2)
             // A count of "-" means a binary file.
             guard fields.count == 3, let added = Int(fields[0]), let removed = Int(fields[1]) else { continue }
