@@ -144,3 +144,23 @@ import Testing
     #expect(answer["usage"] != nil && answer["stopReason"] as? String == "stop")
     #expect((lines[3]["content"] as? String)?.contains("- /p/login.html") == true)
 }
+
+/// Listing conversations holds one transcript's reads at a time, not every one's: a list of 6,000 went to 400 MB before
+/// each conversation got its own autorelease pool.
+@Test func listingManyConversationsDoesntKeepWhatEachOneRead() throws {
+    let folder = tmp().appendingPathComponent("-p")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let line = #"{"type":"user","sessionId":"s","cwd":"/p","message":{"content":"hi"}}"# + "\n"
+    let transcript = String(repeating: line, count: 3_000)   // over 128 KB, so its head and its end are read apart
+    for n in 0..<200 {
+        try transcript.write(to: folder.appendingPathComponent("\(n).jsonl"), atomically: false, encoding: .utf8)
+    }
+    func inUse() -> Int {
+        var stats = malloc_statistics_t()
+        malloc_zone_statistics(nil, &stats)
+        return stats.size_in_use
+    }
+    let before = inUse()
+    #expect(ClaudeHistory.sessions(root: folder.deletingLastPathComponent()).count == 200)
+    #expect(inUse() - before < 8 << 20)
+}
