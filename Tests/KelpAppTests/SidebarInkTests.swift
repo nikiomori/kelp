@@ -302,3 +302,48 @@ func aQuietLogoIsGreyOnEveryScreen(space: String) throws {
         #expect(dot.alphaComponent > 0.99)
     }
 }
+
+/// Chats outside any project, under the sidebar's last row.
+@MainActor private var loose: Repo { Repo(id: "np", name: "Chats", path: NoProject.path) }
+@MainActor private var looseHome: Worktree { Worktree(id: "wn", repoId: "np", branch: "main", path: NoProject.path) }
+
+extension OneAtATime {
+    /// The Chats row's bubble is filled while one of its chats works, folded or not, and outlined otherwise: with no
+    /// chats, and with chats that rest, are paused or are done.
+    @Test(
+        arguments: [
+            ([], false, "bubble.left"),
+            ([.done, .paused], false, "bubble.left"),
+            ([.waiting], false, "bubble.left"),
+            ([.done, .working], false, "bubble.left.fill"),
+            ([.working], true, "bubble.left.fill")
+        ] as [([AgentStatus], Bool, String)])
+    func theChatsBubbleFillsWhileAChatWorks(_ row: ([AgentStatus], Bool, String)) throws {
+        let (statuses, folded, symbol) = row
+        let sessions = statuses.enumerated().map { i, status in
+            Session(
+                id: "c\(i)", worktreeId: "wn", cwd: "/", command: "claude", agent: "claude", status: status,
+                title: "Chat \(i)")
+        }
+        try withSidebar(repos: [loose], worktrees: [looseHome], sessions: sessions) { vc, o in
+            if folded { o.collapseItem(o.item(atRow: 0)) }
+            let chats = try cell(vc, o, 0)
+            chats.update()
+            #expect(chats.icon.image === NSImage.symbol(symbol))
+        }
+    }
+
+    /// A chat that starts or stops work changes the bubble without the list being built again.
+    @Test func theChatsBubbleFollowsItsChats() throws {
+        var session = Session(
+            id: "c", worktreeId: "wn", cwd: "/", command: "claude", agent: "claude", status: .done, title: "Chat")
+        try withSidebar(repos: [loose], worktrees: [looseHome], sessions: [session]) { vc, o in
+            let chats = try cell(vc, o, 0)
+            #expect(chats.icon.image === NSImage.symbol("bubble.left"))
+            session.status = .working
+            vc.app.sessions = [session]
+            vc.sessionsChanged([session])
+            #expect(chats.icon.image === NSImage.symbol("bubble.left.fill"))
+        }
+    }
+}

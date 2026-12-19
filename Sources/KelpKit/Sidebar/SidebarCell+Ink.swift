@@ -50,6 +50,16 @@ extension SidebarCell {
             && held.allSatisfy { ![.waiting, .error, .working].contains($0.shownStatus) }
         title.font = news ? ink.bold : ink.font
     }
+    /// The Chats row's bubble (No Project): filled while one of its chats works, as a symbol that's on is, and outlined
+    /// otherwise. Going from one to the other crossfades, as a change in place does.
+    func showChatsIcon() {
+        let working = node.chats.compactMap(app.session).contains { $0.shownStatus == .working }
+        let image = NSImage.symbol(working ? "bubble.left.fill" : "bubble.left")
+        if icon.image === NSImage.symbol(working ? "bubble.left" : "bubble.left.fill") { icon.crossfade() }
+        icon.image = image
+        icon.shadow = nil
+    }
+
     /// Nothing in the project (`showQuiet`). No Project, the chats outside any project, is no project to be quiet.
     var isQuiet: Bool {
         guard case .project(let id) = node.kind, let repo = app.repo(id), !NoProject.holds(repo) else { return false }
@@ -145,5 +155,16 @@ extension SidebarCell {
         run.isRemovedOnCompletion = false
         underline.add(run, forKey: "run")
         CATransaction.commit()
+    }
+}
+
+extension SidebarController.Node {
+    /// The chats under the row: its rows', theirs in turn, and the ones a fold holds as logos.
+    var chats: [String] {
+        hidden
+            + children.flatMap { child in
+                if case .agent(let id) = child.kind { return [id] + child.chats }
+                return child.chats
+            }
     }
 }
