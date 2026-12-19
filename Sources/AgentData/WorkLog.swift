@@ -5,6 +5,11 @@ import Foundation
 /// subagents'), or Codex's rollout. The caller hands it the bytes the file grew by, so a long transcript is read once.
 /// What the tools printed is skipped; only whether a call failed, and an edit's line counts, are kept.
 public struct WorkLog: Sendable {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let exitCodeLine = HeldRegex(/^Exit code (-?\d+)/)
+    static let processExited = HeldRegex(/Process exited with code (-?\d+)/)
+    static let exitCodeColon = HeldRegex(/^Exit code: (-?\d+)/)
+
     public struct Prompt: Sendable, Equatable {
         public var text: String, at: Date
     }
@@ -127,7 +132,7 @@ public struct WorkLog: Sendable {
         let text =
             content as? String
             ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
-        return text?.firstMatch(of: /^Exit code (-?\d+)/).flatMap { Int($0.1) }
+        return text?.firstMatch(of: Self.exitCodeLine.regex).flatMap { Int($0.1) }
     }
 
     /// An edit's lines from its result: a patch's + and − lines, or a new file's lines.
@@ -175,8 +180,8 @@ public struct WorkLog: Sendable {
             // Older rollouts give JSON with `metadata.exit_code`; newer ones plain text ending "Process exited with
             // code N".
             let text = output as? String
-            let exited = text?.firstMatch(of: /Process exited with code (-?\d+)/)
-            let plain = (exited ?? text?.firstMatch(of: /^Exit code: (-?\d+)/)).flatMap { Int($0.1) }
+            let exited = text?.firstMatch(of: Self.processExited.regex)
+            let plain = (exited ?? text?.firstMatch(of: Self.exitCodeColon.regex)).flatMap { Int($0.1) }
             if let code = meta?["exit_code"] as? Int ?? plain, code != 0 {
                 calls[index].failed = true
                 calls[index].exit = code

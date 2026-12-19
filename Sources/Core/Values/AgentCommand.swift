@@ -73,7 +73,7 @@ public struct AgentCommand: Codable, Sendable, Equatable, Identifiable {
             // itself.
             let error = payload["error"]?.string ?? ""
             if payload["is_interrupt"]?.bool == true { outcome = .stopped } else { outcome = .failed }
-            if let match = error.prefixMatch(of: /Exit code (\d+)\n?/) {
+            if let match = error.prefixMatch(of: Self.exitCode.regex) {
                 exitCode = Int(match.1)
                 output = Self.tail(String(error[match.range.upperBound...]))
             } else {
@@ -97,9 +97,12 @@ public struct AgentCommand: Codable, Sendable, Equatable, Identifiable {
     /// are dropped (`KELP_HOME=/tmp/k make` reads `make`), and the program is shown by name (`.build/debug/kelp` reads
     /// `kelp`). When no step is left, it is the command's first line.
     public var shortCommand: String { Self.short(command) }
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let settings = HeldRegex(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\$\([^)]*\)|\S)*?(?:\s+|$))+/)
+    static let exitCode = HeldRegex(/Exit code (\d+)\n?/)
     public static func short(_ command: String) -> String {
         for step in steps(command) {
-            let run = step.replacing(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\$\([^)]*\)|\S)*?(?:\s+|$))+/, with: "")
+            let run = step.replacing(settings.regex, with: "")
             let program = run.prefix { $0 != " " }
             if run.isEmpty || run.hasPrefix("#") || ["cd", "export", "set"].contains(program) { continue }
             return program.contains("/") ? (program as NSString).lastPathComponent + run.dropFirst(program.count) : run

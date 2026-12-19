@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The conversation a TUI has with its terminal (Grok, Codex… ask "which terminal are you?", "what's your background?"),
@@ -96,4 +97,13 @@ public enum TerminalReplies {
             in: text, range: NSRange(text.startIndex..., in: text), withTemplate: ""
         ).isEmpty
     }
+}
+
+extension TerminalReplies {
+    // The keys a session reads (`LiveSession.isStopKey`, `movesInMenu`, `kittyKey`).
+    // Made once, and only tried on an escape sequence: a literal is parsed again on every key (`HeldRegex`).
+    public static let kittyStop = HeldRegex(/\x1B\[(27|([0-9]*:)*99;5)u/)
+    public static let menuMoves = HeldRegex(/(?:\x1B(?:\[[0-9;]*|O)[A-DZ]|\t)+/)
+    public static let kittyPress = HeldRegex(
+        /\x1B\[([0-9]+)(?::[0-9]*)?(?::([0-9]+))?(?:;([0-9]+)(?::([0-9]+))?)?(?:;[0-9:]*)?u/)
 }

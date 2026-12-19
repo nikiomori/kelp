@@ -9,7 +9,8 @@ extension LiveSession {
     /// Code does): ESC[27u and ESC[99;5u. On a non-Latin layout the layout's own letter comes first (ESC[1089::99;5u).
     static func isStopKey(_ keys: Data) -> Bool {
         keys == Data([0x1B]) || keys.contains(0x03)
-            || String(decoding: keys, as: UTF8.self).wholeMatch(of: /\x1B\[(27|([0-9]*:)*99;5)u/) != nil
+            || (keys.first == 0x1B
+                && String(decoding: keys, as: UTF8.self).wholeMatch(of: TerminalReplies.kittyStop.regex) != nil)
     }
 
     /// Keys that pick an option in an agent's menu: Return, a digit, ⇧Tab (Claude Code's "allow all edits during this session").
@@ -23,7 +24,8 @@ extension LiveSession {
 
     /// Keys that move a menu's cursor without picking: arrows, Tab, ⇧Tab.
     static func movesInMenu(_ keys: Data) -> Bool {
-        String(decoding: keys, as: UTF8.self).wholeMatch(of: /(?:\x1B(?:\[[0-9;]*|O)[A-DZ]|\t)+/) != nil
+        (keys.first == 0x1B || keys.first == 0x09)
+            && String(decoding: keys, as: UTF8.self).wholeMatch(of: TerminalReplies.menuMoves.regex) != nil
     }
 
     /// The one key some agents take for an answer (Codex's y, a, n).
@@ -33,9 +35,7 @@ extension LiveSession {
     /// key on the Latin layout (`base`, when a non-Latin layout is on) and the modifiers (⇧ 1, ⌥ 2, ⌃ 4; lock keys are
     /// left out), or nil for a key release.
     static func kittyKey(_ sequence: String) -> (key: Int, mods: Int)? {
-        guard
-            let match = sequence.wholeMatch(
-                of: /\x1B\[([0-9]+)(?::[0-9]*)?(?::([0-9]+))?(?:;([0-9]+)(?::([0-9]+))?)?(?:;[0-9:]*)?u/),
+        guard sequence.hasPrefix("\u{1B}["), let match = sequence.wholeMatch(of: TerminalReplies.kittyPress.regex),
             match.4.map({ $0 != "3" }) ?? true, let key = Int(match.2 ?? match.1)
         else { return nil }
         return (key, ((match.3.flatMap { Int($0) } ?? 1) - 1) & 0b111111)

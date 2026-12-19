@@ -334,6 +334,15 @@ private func submitted(_ screen: String) -> String {
     }
 }
 
+/// Arrows, Tab and ⇧Tab move a menu's cursor; text, Return and a kitty key press don't.
+@Test(arguments: [
+    ("\u{1B}[A", true), ("\u{1B}OB", true), ("\t", true), ("\u{1B}[Z", true), ("\u{1B}[A\u{1B}[A\t", true),
+    ("a", false), ("a\t", false), ("\r", false), ("\u{1B}[13u", false), ("", false)
+])
+func menuMovesAreArrowsAndTab(keys: String, moves: Bool) {
+    #expect(LiveSession.movesInMenu(Data(keys.utf8)) == moves)
+}
+
 /// An agent whose hooks Kelp couldn't wire (the user set the variable to a folder of their own) has its screen read:
 /// it would otherwise sit at idle for good. One whose hooks are wired doesn't.
 @Test func unwiredHooksLeaveTheScreenRead() async throws {

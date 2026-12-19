@@ -7,6 +7,10 @@ import os
 /// sessions read them from their own output. The other agents' /usage screens (Grok, Antigravity, Kimi, Copilot,
 /// Cursor, oh-my-pi's ChatGPT plan), and the limits that Cursor and Codex print when one runs out, are read here too.
 public enum LimitScreens {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let hitYour = HeldRegex(/hit your ([A-Za-z0-9\- ]{0,30}?) ?limit(?:\s*[·∙•|-]\s*resets ([^\n(·]{2,40}))?/)
+    static let resetsAt = HeldRegex(/(?i)resets?\s+((?:in|on|at)\s[^─│╮╭╯╰]+)/)
+
     /// A reading's `kind` is "weekly", "session", "5-hour", "Opus weekly" and so on. Its `observedAt` is nil when it
     /// comes from a parse.
     public typealias Reading = UsageGet.Limit
@@ -46,7 +50,7 @@ public enum LimitScreens {
             }
         }
         // "You've hit your 5-hour limit · resets 3:40pm", "You've hit your limit".
-        out += text.matches(of: /hit your ([A-Za-z0-9\- ]{0,30}?) ?limit(?:\s*[·∙•|-]\s*resets ([^\n(·]{2,40}))?/).map {
+        out += text.matches(of: Self.hitYour.regex).map {
             match in
             Reading(
                 kind: match.1.isEmpty ? "usage" : String(match.1), percent: 100,
@@ -222,7 +226,7 @@ public enum LimitScreens {
             .trimmingCharacters(in: .whitespaces).lowercased()
             guard label.isEmpty || label.count <= 30 else { continue }
             let kind = label.isEmpty ? "plan" : label
-            let resets = line.firstMatch(of: /(?i)resets?\s+((?:in|on|at)\s[^─│╮╭╯╰]+)/).map {
+            let resets = line.firstMatch(of: Self.resetsAt.regex).map {
                 $0.1.trimmingCharacters(in: .whitespaces)
             }
             if found[kind] == nil { order.append(kind) }

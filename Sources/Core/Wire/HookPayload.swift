@@ -61,6 +61,10 @@ public struct SessionHook: InternalMethod {
 }
 
 extension SessionHook {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let artifactCommand = HeldRegex(/\bkelp artifact (?:reply|ask|suggest) ([A-Za-z0-9._-]+)/)
+    static let taskId = HeldRegex(/<(?:task|tool-use)-id>([^<]+)</)
+
     /// How long an agent waits for its hook's reply. A kelpd that hasn't answered by then is stopped or being replaced.
     /// The hook's message is already in the socket for that kelpd or the next one to read, and the agent has work to go
     /// on with.
@@ -110,7 +114,7 @@ extension SessionHook {
             }
         }
         if tool == "Bash", let command = input?["command"]?.string, let cwd = payload["cwd"]?.string,
-            let match = command.firstMatch(of: /\bkelp artifact (?:reply|ask|suggest) ([A-Za-z0-9._-]+)/)
+            let match = command.firstMatch(of: Self.artifactCommand.regex)
         {
             let folder = URL(fileURLWithPath: cwd).appendingPathComponent(Artifacts.folder)
                 .appendingPathComponent(String(match.output.1))
@@ -144,7 +148,7 @@ extension SessionHook {
         guard payload["hook_event_name"]?.string == "UserPromptSubmit", let prompt = payload["prompt"]?.string,
             prompt.hasPrefix("<task-notification>")
         else { return nil }
-        return prompt.matches(of: /<(?:task|tool-use)-id>([^<]+)</).map { String($0.1) }
+        return prompt.matches(of: Self.taskId.regex).map { String($0.1) }
     }
 
     /// Returns what a Claude Code hook's JSON says beyond its event name, for the session's row or for how the turn
