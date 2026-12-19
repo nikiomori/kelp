@@ -1,6 +1,14 @@
+import Core
 import Foundation
 
 extension JSONL {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let mediaMarker = HeldRegex(/<(\/?)(image|audio)(?: name=[^>]*)?>/)
+    static let pastedTag = HeldRegex(/<\/?pasted_content(?: [^>]*)?>/)
+    static let openingTag = HeldRegex(/<([\w-]+)(?=[>\s])/)
+    static let commandName = HeldRegex(/<command-name>(.*?)<\/command-name>/)
+    static let commandArgs = HeldRegex(/<command-args>([\s\S]*?)<\/command-args>/)
+
     /// The first user text block supplies the session title and work-log prompt.
     static func promptText(_ content: Any?) -> String? {
         texts(content).lazy.compactMap(typed).first
@@ -12,7 +20,7 @@ extension JSONL {
         let items = content as? [[String: Any]] ?? []
         return items.indices.compactMap { i in
             guard let text = items[i]["text"] as? String else { return nil }
-            if let marker = text.wholeMatch(of: /<(\/?)(image|audio)(?: name=[^>]*)?>/) {
+            if let marker = text.wholeMatch(of: Self.mediaMarker.regex) {
                 let media = marker.1.isEmpty ? i + 1 : i - 1
                 if items.indices.contains(media), items[media]["type"] as? String == "input_\(marker.2)" { return nil }
             }
@@ -31,13 +39,13 @@ extension JSONL {
     /// Skips leading transcript wrappers. User text can follow a wrapper in the same block or start with markup itself.
     /// A paste is what the person sent: its `<pasted_content>` wrapper goes and its text stays.
     static func typed(_ raw: String) -> String? {
-        let unwrapped = raw.replacing(/<\/?pasted_content(?: [^>]*)?>/, with: "")
+        let unwrapped = raw.replacing(Self.pastedTag.regex, with: "")
         var text = unwrapped.trimmingCharacters(in: .whitespacesAndNewlines)[...]
-        while let tag = text.prefixMatch(of: /<([\w-]+)(?=[>\s])/),
+        while let tag = text.prefixMatch(of: Self.openingTag.regex),
             generatedTags.contains(tag.1) || text.hasPrefix("<kelp from=\"")
         {
-            if tag.1.hasPrefix("command-"), let name = text.firstMatch(of: /<command-name>(.*?)<\/command-name>/)?.1,
-                let args = text.firstMatch(of: /<command-args>([\s\S]*?)<\/command-args>/)?.1,
+            if tag.1.hasPrefix("command-"), let name = text.firstMatch(of: Self.commandName.regex)?.1,
+                let args = text.firstMatch(of: Self.commandArgs.regex)?.1,
                 !args.allSatisfy(\.isWhitespace)
             {
                 return "\(name) \(args)"

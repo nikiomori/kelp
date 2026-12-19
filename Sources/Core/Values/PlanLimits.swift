@@ -3,6 +3,14 @@ import Foundation
 /// Reads a reset time as the agents print it: "in 1h 30m", "in 3d", "3pm", "7:40am", "Oct 20 at 5am",
 /// "Oct 30, 2026 3:40 PM", "November 7, 19:36". `parse` returns nil for anything else.
 public enum ResetTime {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let span = HeldRegex(/(\d+)\s*(d|h|m)\b/)
+    static let clock = HeldRegex(
+        #/
+        (?: (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec) [a-z]* \s+ (\d{1,2}) (?: ,\s+\d{4}\s+ | ,\s+ | \s+at\s+ | $ ) )?
+        (?: (\d{1,2}) (?: :(\d{2}) )? \s* (am|pm)? )?
+        /#)
+
     public static func parse(_ text: String, now: Date = Date(), calendar: Calendar = .current) -> Date? {
         read(text, now: now, calendar: calendar)?.date
     }
@@ -30,18 +38,13 @@ public enum ResetTime {
         let lowered = text.trimmingCharacters(in: .whitespaces).lowercased()
         if lowered.hasPrefix("in ") {
             var secs = 0.0
-            for match in lowered.matches(of: /(\d+)\s*(d|h|m)\b/) {
+            for match in lowered.matches(of: span.regex) {
                 secs += (Double(match.1) ?? 0) * (match.2 == "d" ? 86400 : match.2 == "h" ? 3600 : 60)
             }
             return secs > 0 ? (now.addingTimeInterval(secs), true) : nil
         }
-        let clock =
-            #/
-            (?: (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec) [a-z]* \s+ (\d{1,2}) (?: ,\s+\d{4}\s+ | ,\s+ | \s+at\s+ | $ ) )?
-            (?: (\d{1,2}) (?: :(\d{2}) )? \s* (am|pm)? )?
-            /#
         // The text is a date, a time, or both.
-        guard let match = lowered.wholeMatch(of: clock), match.1 != nil || match.3 != nil else { return nil }
+        guard let match = lowered.wholeMatch(of: clock.regex), match.1 != nil || match.3 != nil else { return nil }
         var hour = 0
         if let clockHour = match.3.flatMap({ Int($0) }) {
             if match.5 == nil {   // Without am/pm ("19:36") it is a 24-hour time and needs minutes

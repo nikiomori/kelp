@@ -49,11 +49,22 @@ func aNewTerminalStartsInTheModesTheProgramSet(printed: String, restored: String
 }
 
 /// What Claude Code and Pi ask at start is answered in the order asked; a color is left to the window, and output that
-/// asks nothing gets nothing.
+/// asks nothing, or a question cut off at the end of a read, gets nothing.
 @Test func anAgentsQuestionsAreAnsweredWithNoTerminalAttached() {
-    let pi = TerminalReplies.answers(to: Data("\(esc)[>7u\(esc)[?u\(esc)[c\(esc)]11;?\u{07}".utf8), keyboard: 7)
-    #expect(String(bytes: pi, encoding: .utf8) == "\(esc)[?7u\(esc)[?62;22c")
-    let claude = TerminalReplies.answers(to: Data("\(esc)[>0q\(esc)[?2026$p".utf8), keyboard: 0)
-    #expect(String(bytes: claude, encoding: .utf8) == "\(esc)P>|ghostty 1.3.2\(esc)\\\(esc)[?2026;2$y")
-    #expect(TerminalReplies.answers(to: Data("\(esc)[1mhi\(esc)[0m\(esc)[>7u".utf8), keyboard: 7).isEmpty)
+    let rows: [(output: String, answers: String)] = [
+        ("\(esc)[>7u\(esc)[?u\(esc)[c\(esc)]11;?\u{07}", "\(esc)[?7u\(esc)[?62;22c"),   // Pi
+        ("\(esc)[>0q\(esc)[?2026$p", "\(esc)P>|ghostty 1.3.2\(esc)\\\(esc)[?2026;2$y"),   // Claude Code
+        ("hi\(esc)[0c\(esc)[>q", "\(esc)[?62;22c\(esc)P>|ghostty 1.3.2\(esc)\\"),
+        ("\(esc)[1mhi\(esc)[0m\(esc)[>7u", ""),
+        ("\(esc)[?2026h\(esc)[?202", ""),
+        ("text\(esc)[", ""),
+        ("text\(esc)", "")
+    ]
+    for (output, answers) in rows {
+        let said = TerminalReplies.answers(to: Data(output.utf8), keyboard: 7)
+        #expect(String(bytes: said, encoding: .utf8) == answers, "\(output.debugDescription)")
+    }
+    // A chunk is often a slice of a bigger read, whose indices don't start at 0.
+    let slice = Data("xx\(esc)[c".utf8).dropFirst(2)
+    #expect(String(bytes: TerminalReplies.answers(to: slice, keyboard: 0), encoding: .utf8) == "\(esc)[?62;22c")
 }

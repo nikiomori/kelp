@@ -5,6 +5,10 @@ import Foundation
 /// the agent said, and one line for each run of tools in between, summed up the way the agent's terminal does ("Read 3
 /// files, ran 1 command"). It reads Claude Code, Codex, pi, and oh-my-pi conversation files.
 public enum ConversationTurns {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let patchFile = HeldRegex(/(?m)^\[([^\r\n]+)#[0-9A-F]{4}\]\r?$/)
+    static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
+
     public struct Turn: Equatable, Sendable {
         public enum Role: String, Sendable { case user, did, agent }
         public var role: Role, text: String
@@ -158,7 +162,7 @@ public enum ConversationTurns {
         mutating func usedPi(_ name: String?, _ arguments: Any?) {
             if name == "edit", let patch = (arguments as? [String: Any])?["input"] as? String {
                 // oh-my-pi's default edit mode puts the paths in the hashline patch, not in a path argument.
-                for file in patch.matches(of: /(?m)^\[([^\r\n]+)#[0-9A-F]{4}\]\r?$/) {
+                for file in patch.matches(of: ConversationTurns.patchFile.regex) {
                     note(String(file.1), in: &edited)
                 }
             } else {
@@ -180,7 +184,7 @@ public enum ConversationTurns {
                 // Codex's code mode runs its tools from a script (`exec`). A patch in the script names the files it
                 // edits, and a script without a patch counts as a command.
                 let script = sent as? String ?? args?["input"] as? String ?? args?["patch"] as? String ?? ""
-                let files = script.matches(of: /\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
+                let files = script.matches(of: ConversationTurns.scriptFile.regex)
                 for file in files { note(String(file.1), in: &edited) }
                 if files.isEmpty, name == "exec" { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1

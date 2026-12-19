@@ -69,7 +69,7 @@ final class LiveSession: Sendable {
         "declined to answer questions", "Conversation interrupted", "tell the model what to do"
     ]
     static func printedStopped(_ seen: String) -> Bool {
-        let flat = seen.replacing(/\s+/, with: " ")
+        let flat = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return stoppedMarkers.contains(where: flat.contains)
     }
 

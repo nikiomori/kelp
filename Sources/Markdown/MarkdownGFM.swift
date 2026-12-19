@@ -29,16 +29,14 @@ extension HTMLWriter {
         guard let gt = chars[start...].prefix(1000).firstIndex(of: ">") else { return nil }
         let raw = String(chars[start...gt])
         guard
-            let match = raw.wholeMatch(
-                of: /<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[^\s=>\/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/
-            ),
+            let match = raw.wholeMatch(of: safeTag),
             Self.tags.contains(match.2.lowercased())
         else { return nil }
         let name = match.2.lowercased()
         if !match.1.isEmpty { return ("</\(name)>", gt + 1) }
         var out = "<\(name)"
         let allowed = Self.everywhere.union(Self.attributes[name] ?? [])
-        for attr in String(match.3).matches(of: /([^\s=>\/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/) {
+        for attr in String(match.3).matches(of: tagAttribute) {
             let key = attr.1.lowercased()
             guard allowed.contains(key) else { continue }
             var value = String(attr.2 ?? attr.3 ?? attr.4 ?? "")
@@ -103,7 +101,7 @@ extension HTMLWriter {
         let words = line.compactMap { ($0 as? Text)?.string }
         guard words.count == line.count,
             let match = words.joined().trimmingCharacters(in: .whitespaces)
-                .wholeMatch(of: /\[!(?i)(note|tip|important|warning|caution)\]/)
+                .wholeMatch(of: alertMark)
         else { return nil }
         let kind = match.1.lowercased()
         let rest = inlines(first.children.dropFirst(line.count + 1))
@@ -192,7 +190,7 @@ extension HTMLWriter {
     mutating func text(_ text: String) -> String {
         guard !inLink else { return MarkdownHTML.esc(text) }
         var html = "", rest = text[...]
-        while let match = rest.firstMatch(of: /\[\^([^\]]{1,100})\]|(?:https?:\/\/|www\.)[^\s<>"`]+/) {
+        while let match = rest.firstMatch(of: footnoteOrLink) {
             html += MarkdownHTML.esc(String(rest[..<match.range.lowerBound]))
             var end = match.range.upperBound
             if let label = match.1 {
