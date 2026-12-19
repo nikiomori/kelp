@@ -169,8 +169,9 @@ An agent on a schedule, in a group of its own. A run missed while the Mac slept 
 </td>
 <td valign="top">
 <b>Usage</b><br/>
-Plan limits in the sidebar, tokens by day, agent, model and project. When a limit stops an agent, it can go on in another
-one, or by itself at the reset.
+Plan limits in the sidebar, with OpenCode's spend and OpenRouter's free requests a day; tokens by day, agent, model and
+project. When a limit stops an agent, it can go on in another one, or by itself at the reset, and a limit that ran high
+says when it's back.
 </td>
 </tr>
 <tr>
