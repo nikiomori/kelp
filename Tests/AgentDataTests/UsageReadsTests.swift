@@ -38,3 +38,19 @@ private func limitsLine(_ at: String, _ used: Int) -> String {
     UsageIndex.forget(&known, before: Date().addingTimeInterval(-UsageIndex.horizon))
     #expect(Array(known.keys) == [new.path])
 }
+
+/// A file read to its end and untouched for a day drops the ids that join a response split across two reads; a file
+/// still being written, or with lines not read yet, keeps them.
+@Test(arguments: [
+    (daysAgo: 2.0, unread: 0, keeps: false), (daysAgo: 0.0, unread: 0, keeps: true),
+    (daysAgo: 2.0, unread: 3, keeps: true)
+])
+func aSettledFileKeepsNoRecentIds(daysAgo: Double, unread: Int, keeps: Bool) throws {
+    let file = tmp().appendingPathComponent("chat.jsonl")
+    try "{}\n".write(to: file, atomically: false, encoding: .utf8)
+    try FileManager.default.setAttributes(
+        [.modificationDate: Date().addingTimeInterval(-daysAgo * 86400 - 60)], ofItemAtPath: file.path)
+    var known = [file.path: UsageIndex.FileState(offset: UInt64(3 - unread), born: 0, recent: ["msg_1:req_1"])]
+    UsageIndex.forget(&known, before: Date().addingTimeInterval(-UsageIndex.horizon))
+    #expect((known[file.path]?.recent != nil) == keeps)
+}
