@@ -20,6 +20,8 @@ extension AgentUsage {
         /// Arguments that make the agent print the usage and exit without a terminal. Nothing opens, so no session or
         /// prompt history is left (Claude's `-p`).
         var printArgs: [String] = []
+        /// The same for an older version of the agent, tried when `printArgs` read nothing (an agy before `usage`).
+        var olderPrintArgs: [String] = []
     }
     struct PlanState {
         var readings: [LimitScreens.Reading] = []
@@ -88,10 +90,11 @@ extension AgentUsage {
             agent: "grok", command: "grok", every: 1800, ready: { $0.contains("Ctrl+x:shortcuts") },
             shown: { $0.contains("Weekly limit") && $0.contains("Resets") }, parse: LimitScreens.parseGrokUsage,
             env: ["GROK_FOLDER_TRUST": "0"]),
-        // Its /usage typed in a terminal went into its prompt history every time.
+        // Its /usage typed in a terminal went into its prompt history every time. `usage --json` is its report for
+        // scripts; an agy without it exits on the unknown word, since it takes a prompt only from -p or stdin.
         PlanProbe(
             agent: "antigravity", command: "agy", every: 1800, parse: { LimitScreens.parseAntigravityUsage($0) },
-            printArgs: ["-p", "/usage"]),
+            printArgs: ["usage", "--json"], olderPrintArgs: ["-p", "/usage"]),
         // Trusts the folder for this process only, because the probe has no one to answer "Trust this folder?".
         PlanProbe(
             agent: "kimi", command: "kimi", every: 1800,
@@ -173,8 +176,7 @@ extension AgentUsage {
                 if let path = LoginPath.find(probe.command) {
                     var screen = ""
                     if !probe.printArgs.isEmpty {
-                        screen = Subprocess.printed([path] + probe.printArgs, path: LoginPath.value, timeout: 30) ?? ""
-                        readings = probe.parse(screen)
+                        (readings, screen) = Self.printed(probe, path: path)
                     } else if let cwd = probeDir {
                         for argv in probeArgv(probe.agent, path) {
                             (readings, screen) = Self.probe(probe, argv: argv, cwd: cwd, open: openProbes)
@@ -204,6 +206,19 @@ extension AgentUsage {
                 }
             }
         }
+    }
+
+    /// Runs `probe`'s print command (`path`), then its older one when that read nothing, and returns the readings with
+    /// what was printed last.
+    static func printed(
+        _ probe: PlanProbe, path: String, search: String = LoginPath.value
+    ) -> ([LimitScreens.Reading], String) {
+        var readings: [LimitScreens.Reading] = [], screen = ""
+        for args in [probe.printArgs, probe.olderPrintArgs] where !args.isEmpty && readings.isEmpty {
+            screen = Subprocess.printed([path] + args, path: search, timeout: 30) ?? ""
+            readings = probe.parse(screen)
+        }
+        return (readings, screen)
     }
 
     /// A probe costs what starting the agent costs (Claude: 7.5 s of CPU and 400 MB), so turns ending close together share one.

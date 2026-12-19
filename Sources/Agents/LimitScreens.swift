@@ -96,20 +96,46 @@ public enum LimitScreens {
         return percent.map { [Reading(kind: "week", percent: $0, resets: resets)] } ?? []
     }
 
-    /// Antigravity's `/usage` as `agy -p /usage` prints it, a row per model group, tab-separated:
-    /// "Gemini Models  Weekly Limit Remaining  9%  2026-10-30T21:42:00Z". Antigravity shows what *remains* of a limit,
-    /// and this returns it as used, like the others ("Gemini week" 91 means 9% left). The reset is written the way
-    /// Claude writes one ("Oct 30 at 9:42pm", local time).
+    /// Antigravity's usage as `agy usage --json` prints it (agy 1.5.22 on): model groups of buckets like
+    /// `{"window": "weekly", "remaining_fraction": 0.09, "reset_time": "2026-10-30T21:42:00Z"}`. Or, from an older
+    /// agy, as `agy -p /usage` prints it, a row per model group, tab-separated: "Gemini Models  Weekly Limit
+    /// Remaining  9%  2026-10-30T21:42:00Z", every row a week. Antigravity shows what *remains* of a limit, and this
+    /// returns it as used, like the others ("Gemini week" 91 means 9% left). The kind is the group's first word and
+    /// the window ("Gemini week", "Gemini 5h"). The reset is written the way Claude writes one ("Oct 30 at 9:42pm",
+    /// local time).
     public static func parseAntigravityUsage(_ text: String, timeZone: TimeZone = .current) -> [Reading] {
         let formatter = resetFormatter(timeZone)
+        func group(_ name: String) -> String { name.split(separator: " ").first.map { $0.capitalized } ?? "Models" }
+        func reset(_ iso: String?) -> String? {
+            iso.flatMap { ISO8601DateFormatter().date(from: $0) }.map(formatter.string)
+        }
+        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end {
+            // JSON that doesn't parse means agy changed what it prints, so it is logged.
+            let object =
+                Logger.kelp("agents").attempt("reading Antigravity's usage") {
+                    try JSONSerialization.jsonObject(with: Data(text[start...end].utf8))
+                } as? [String: Any]
+            let groups = ((object?["command"] as? [String: Any])?["data"] as? [String: Any])?["groups"]
+            return (groups as? [[String: Any]] ?? []).flatMap { model in
+                (model["buckets"] as? [[String: Any]] ?? []).compactMap { bucket -> Reading? in
+                    guard let left = (bucket["remaining_fraction"] as? NSNumber)?.doubleValue,
+                        let window = bucket["window"] as? String
+                    else { return nil }
+                    let period = window == "weekly" ? "week" : window
+                    return Reading(
+                        kind: "\(group(model["name"] as? String ?? "")) \(period)", percent: bounded(100 - left * 100),
+                        resets: reset(bucket["reset_time"] as? String))
+                }
+            }
+        }
         return text.split(whereSeparator: \.isNewline).compactMap { line in
             let cell = line.split(separator: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
             guard cell.count >= 3, cell[1].localizedCaseInsensitiveContains("remaining"), cell[2].hasSuffix("%"),
                 let left = Double(cell[2].dropLast())
             else { return nil }
-            let group = cell[0].split(separator: " ").first.map { $0.capitalized } ?? "Models"
-            let resets = cell.count > 3 ? ISO8601DateFormatter().date(from: cell[3]).map(formatter.string) : nil
-            return Reading(kind: "\(group) week", percent: bounded(100 - left), resets: resets)
+            return Reading(
+                kind: "\(group(cell[0])) week", percent: bounded(100 - left),
+                resets: reset(cell.count > 3 ? cell[3] : nil))
         }
     }
 

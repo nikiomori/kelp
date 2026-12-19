@@ -40,6 +40,29 @@ import Testing
     #expect(probe.parse(printed) == [.init(kind: "session", percent: 14, resets: nil)])
 }
 
+/// Antigravity's usage is read from `agy usage --json`, and from `agy -p /usage` when an older agy has no `usage`.
+@Test(arguments: [
+    (
+        #"echo '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","#
+            + #""remaining_fraction":0.85}]}]}}}'"#,
+        15.0
+    ),
+    (#"echo 'Error: unexpected argument "usage".' >&2; exit 2"#, 9.0)
+])
+func antigravityUsageIsReadAsJSONThenAsText(usage: String, used: Double) throws {
+    let probe = try #require(AgentUsage.planProbes.first { $0.agent == "antigravity" })
+    let fake = tmp().appendingPathComponent("agy")
+    try """
+    #!/bin/bash
+    [ "$1 $2" = "usage --json" ] && { \(usage); exit; }
+    [ "$1 $2" = "-p /usage" ] && printf 'Gemini Models\tWeekly Limit Remaining\t91%%\n' && exit
+    exit 1
+    """.write(to: fake, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+    let (readings, _) = AgentUsage.printed(probe, path: fake.path, search: "/usr/bin:/bin")
+    #expect(readings.map(\.kind) == ["Gemini week"] && readings.first?.percent.rounded() == used)
+}
+
 /// The app server's reading is the default account's: when the default logged none, it comes first and a profile's
 /// reading stays (it used to take the profile's place).
 @Test func codexAppServerLimitsAreTheDefaultAccounts() async throws {
