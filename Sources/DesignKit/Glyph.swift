@@ -91,11 +91,9 @@ public enum Glyph {
         M4 2.5h8a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1 -2.5 2.5h-8a2.5 2.5 0 0 1 -2.5 -2.5v-6
         a2.5 2.5 0 0 1 2.5 -2.5zM10 2.5v11
         """,
-        // Chats: a speech bubble.
-        "bubble.left": """
-        M4 2.5h8a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H7l-3 2.5v-2.5a2.5 2.5 0 0 1-2.5-2.5V5
-        A2.5 2.5 0 0 1 4 2.5z
-        """,
+        // Chats: a speech bubble, filled while one of the chats outside any project works.
+        "bubble.left": bubble,
+        "bubble.left.fill": bubble,
         // Files, and Add Project.
         "folder": """
         M1.5 4.5A1.5 1.5 0 0 1 3 3h3l1.5 1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H3
@@ -197,8 +195,13 @@ public enum Glyph {
         "cup.and.heat.waves": cupBody + cupRim + steam,
         "cup.and.heat.waves.fill": cupBody + cupRim + steam
     ]
-    /// The parts a glyph fills under its line: the awake cup's body, as it is on for good.
-    static let fills = ["cup.and.heat.waves.fill": cupBody]
+    /// The parts a glyph fills under its line: the awake cup's body, as it is on for good, and the Chats bubble while a
+    /// chat in it works.
+    static let fills = ["cup.and.heat.waves.fill": cupBody, "bubble.left.fill": bubble]
+    private static let bubble = """
+        M4 2.5h8a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H7l-3 2.5v-2.5a2.5 2.5 0 0 1-2.5-2.5V5
+        A2.5 2.5 0 0 1 4 2.5z
+        """
     // A bowl with an oval rim, as tall and wide as the SF cup it stands for; its handle and the rim's near edge; two
     // waves of steam (three ran together at 14 pt).
     private static let cupBody = "M1 7c0-.9 2.35-1.5 5.25-1.5s5.25.6 5.25 1.5v1c0 3.6-2.35 6.25-5.25 6.25S1 11.6 1 8z"

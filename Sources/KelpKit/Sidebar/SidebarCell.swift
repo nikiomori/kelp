@@ -306,7 +306,9 @@ final class SidebarCell: NSTableCellView {
             let missing = repo.map { app.missingFolders.contains($0.path) } ?? false
             glowColor = repo.flatMap { app.arrangement.iconColor(folder: $0.path) }
             if glowColor == nil { glow.shadowOpacity = 0 }
-            if let repo, !missing {
+            if let repo, !missing, NoProject.holds(repo) {
+                showChatsIcon()
+            } else if let repo, !missing {
                 // A quiet project's colour glows only under the pointer (`glowIcon`), and while it is being picked.
                 ProjectIcon.show(
                     repo.path, in: icon, app: app, grey: isQuiet,
