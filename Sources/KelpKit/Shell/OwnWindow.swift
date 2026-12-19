@@ -20,7 +20,7 @@ final class OwnWindow: NSWindowController, NSWindowDelegate {
         self.becameKey = becameKey
         self.closed = closed
         surface = DropRoot(app: app)
-        let made = NSWindow(
+        let made = TitleBarWindow(
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
             defer: false)
