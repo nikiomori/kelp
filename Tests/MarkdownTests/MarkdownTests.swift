@@ -303,9 +303,25 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
     #expect(marked.contains("data-line=\"5\""))
 }
 
-/// A page of prices renders about as fast as one without the signs (1.1 times as long): each `$` tried three regexes
-/// parsed again for it (2.7 times). The best of five each, in turns: a busy runner stops one try for longer than it
-/// takes, and five in a row of one kind fell in a slow spell (1.65).
+/// `$…$` closes at the next `$` not escaped by `\\`, with no space just inside either `$` and no digit just after: so
+/// prices and loose dollar signs stay text.
+@Test(arguments: [
+    ("$a\\$b$", "<p><span class='kelp-math'>a\\$b</span></p>"),
+    ("$ x$ and $x $", "<p>$ x$ and $x $</p>"),
+    ("$x$5", "<p>$x$5</p>"),
+    ("$x$\u{663}", "<p>$x$\u{663}</p>"),
+    ("$x$y$", "<p><span class='kelp-math'>x</span>y$</p>"),
+    ("$x\\", "<p>$x\\</p>"),
+    ("$$", "<p>$$</p>")
+])
+func inlineMathClosesWhereGitHubDoes(source: String, html: String) {
+    #expect(r(source) == html)
+}
+
+/// A page of prices renders about as fast as one without the signs (1.2 times as long): a regex tried at each `$`
+/// made it 1.4 times, slow runners 2, and the patterns parsed again for each `$` 2.7 times. The best of five each, in
+/// turns: a busy runner stops one try for longer than it takes, and five in a row of one kind fell in a slow spell
+/// (1.65).
 @Test func manyDollarSignsRenderWithoutParsingThePatternsEach() {
     let money = String(repeating: "It costs $5 and $10.\n\n", count: 400)
     let plain = money.replacingOccurrences(of: "$", with: "USD ")
