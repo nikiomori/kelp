@@ -76,7 +76,11 @@ public enum ClaudeHistory {
     /// Returns what the conversation in `url` is (its id, folder and title), or nil when it has no messages.
     public static func info(_ url: URL) -> AgentSessionInfo? { parse(url) }
 
-    static func parse(_ url: URL) -> AgentSessionInfo? {
+    /// In a pool of its own: what reading and parsing leave autoreleased would otherwise stay until a list of
+    /// thousands of conversations is done (400 MB for 6,000).
+    static func parse(_ url: URL) -> AgentSessionInfo? { autoreleasepool { read(url) } }
+
+    private static func read(_ url: URL) -> AgentSessionInfo? {
         guard let (lines, covered) = JSONL.headAndTail(url) else { return nil }
         var id: String?, cwd: String?, prompt: String?, summary: String?, aiTitle: String?, custom: String?,
             lastPrompt: String?
@@ -184,7 +188,10 @@ public enum CodexHistory {
     /// Returns what the conversation in `url` is (its id, folder and title), or nil when it has no messages.
     public static func info(_ url: URL) -> AgentSessionInfo? { parse(url) }
 
-    static func parse(_ url: URL) -> AgentSessionInfo? {
+    /// In a pool of its own, as `ClaudeHistory.parse` is.
+    static func parse(_ url: URL) -> AgentSessionInfo? { autoreleasepool { read(url) } }
+
+    private static func read(_ url: URL) -> AgentSessionInfo? {
         guard let (lines, covered) = JSONL.headAndTail(url) else { return nil }
         var id: String?, cwd: String?, prompt: String?, fallbackPrompt: String?
         var span = JSONL.Span(), count = 0
