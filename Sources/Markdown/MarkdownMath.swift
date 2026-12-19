@@ -7,11 +7,10 @@ import Foundation
 /// Limit: code is skipped when fenced or in backticks, not when indented by four spaces.
 struct MarkdownMath {
     private(set) var formulas: [(tex: String, display: Bool)] = []
-    /// The three ways a formula opens at a `$`, made once a page and only for a page with a `$`: a regex literal is
-    /// parsed again each time it's evaluated, and each `$` of the page tried all three.
+    /// The two ways a formula opens at `` $` `` or `$$`, made once a page and only for a page with one: a regex literal
+    /// is parsed again each time it's evaluated.
     private lazy var backticked = /\$`([^`]+)`\$/
     private lazy var displayed = /\$\$(.+?)\$\$/
-    private lazy var inlined = /\$((?:\\.|[^\\$])+?)\$(?!\d)/
 
     /// Returns `md` with each formula replaced by a mark. A `$$` block keeps its line count (blank lines after its
     /// mark) for `marking`.
@@ -59,30 +58,31 @@ struct MarkdownMath {
         return nil
     }
 
-    /// Takes out one line's inline formulas. Code spans and `\$` stay as they are.
+    /// Takes out one line's inline formulas. Code spans and `\$` stay as they are. Text between formulas is copied a
+    /// run at a time.
     private mutating func inline(_ line: Substring) -> String {
         guard line.contains("$") else { return String(line) }
         let chars = Array(line)
-        var out = "", i = 0
+        var out = "", i = 0, copied = 0
         while i < chars.count {
-            let char = chars[i]
-            if char == "\\", i + 1 < chars.count {
-                out.append(contentsOf: [char, chars[i + 1]])
+            switch chars[i] {
+            case "\\":
                 i += 2
-            } else if char == "`" {
+            case "`":
                 let run = chars[i...].prefix { $0 == "`" }.count
-                let close = codeEnd(chars, from: i + run, run: run)
-                out += String(chars[i..<(close ?? i + run)])
-                i = close ?? i + run
-            } else if char == "$", let (tex, display, next) = formula(chars, at: i) {
-                out += mark(tex, display: display)
-                i = next
-            } else {
-                out.append(char)
+                i = codeEnd(chars, from: i + run, run: run) ?? i + run
+            case "$":
+                guard let (tex, display, next) = formula(chars, at: i) else {
+                    i += 1
+                    continue
+                }
+                out += String(chars[copied..<i]) + mark(tex, display: display)
+                (i, copied) = (next, next)
+            default:
                 i += 1
             }
         }
-        return out
+        return out + String(chars[copied...])
     }
 
     /// Returns the index just past the run of `run` backticks that closes a code span opened before `start`.
@@ -102,14 +102,41 @@ struct MarkdownMath {
 
     /// Reads a formula opening at `chars[start]` (a `$`): its TeX, whether it is `$$`, and where the text goes on.
     /// `$…$` opens before a non-space and closes after a non-space, not before a digit, so "$5 and $6" stays money.
+    /// Only `` $` `` and `$$` open the first two ways, so a price tries no regex.
     private mutating func formula(_ chars: [Character], at start: Int) -> (String, Bool, Int)? {
-        let text = String(chars[start...])
-        if let match = text.prefixMatch(of: backticked) { return (String(match.1), false, start + match.0.count) }
-        if let match = text.prefixMatch(of: displayed) { return (String(match.1), true, start + match.0.count) }
-        guard let match = text.prefixMatch(of: inlined),
-            match.1.first?.isWhitespace == false, match.1.last?.isWhitespace == false
-        else { return nil }
-        return (String(match.1), false, start + match.0.count)
+        guard start + 1 < chars.count else { return nil }
+        let next = chars[start + 1]
+        if next == "`", let match = String(chars[start...]).prefixMatch(of: backticked) {
+            return (String(match.1), false, start + match.0.count)
+        }
+        if next == "$", let match = String(chars[start...]).prefixMatch(of: displayed) {
+            return (String(match.1), true, start + match.0.count)
+        }
+        guard !next.isWhitespace, let end = inlineEnd(chars, from: start), !chars[end - 1].isWhitespace else {
+            return nil
+        }
+        return (String(chars[(start + 1)..<end]), false, end + 1)
+    }
+
+    /// Where a `$…$` opened at `start` closes: the next `$` not escaped by `\`, if something is between them and no
+    /// digit follows it.
+    private func inlineEnd(_ chars: [Character], from start: Int) -> Int? {
+        var index = start + 1
+        while index < chars.count {
+            switch chars[index] {
+            case "\\" where index + 1 < chars.count:
+                index += 2
+            case "\\":
+                return nil
+            case "$":
+                let digit =
+                    index + 1 < chars.count && chars[index + 1].unicodeScalars.first?.properties.numericType == .decimal
+                return index > start + 1 && !digit ? index : nil
+            default:
+                index += 1
+            }
+        }
+        return nil
     }
 
     private mutating func mark(_ tex: String, display: Bool) -> String {
