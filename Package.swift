@@ -70,7 +70,9 @@ let package = Package(
                             .copy("Resources/katex.min.js"), .copy("Resources/katex.min.css"), .copy("Resources/katex-LICENSE.txt")]),
         // The design system's sizes, colours and building blocks (panel bar, icon button, empty state): AppKit only.
         .target(name: "DesignKit"),
-        .target(name: "EditorKit", dependencies: ["Core", "DesignKit",
+        // The grammars Kelp never uses, kept out of the app (left-out.c).
+        .target(name: "GrammarsLeftOut"),
+        .target(name: "EditorKit", dependencies: ["Core", "DesignKit", "GrammarsLeftOut",
                                                  .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
                                                  .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter")]),
         // The shell, and what an extension is given (`package` declarations): the window, the editor area, tabs, panels.
