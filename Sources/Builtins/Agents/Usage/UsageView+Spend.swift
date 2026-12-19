@@ -28,6 +28,7 @@ extension UsageView {
                 String(localized: "\(requests) of \(allowed.formatted()) requests today"),
                 String(localized: "Counted from OpenCode, pi and oh-my-pi on this Mac, from midnight UTC.")
             ] + (credits ? [] : [String(localized: "1,000 a day once the account has $10 of credits.")])
+        row.free = "\(requests)/\(allowed)"
         return [row]
     }
     nonisolated static let openRouterID = "openrouter"
