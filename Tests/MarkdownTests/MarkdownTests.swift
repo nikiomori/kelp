@@ -365,7 +365,9 @@ private func sel(_ t: String, _ s: String) -> NSRange { (t as NSString).range(of
     let page = String(repeating: "Some words of a paragraph, as a spec has them.\n\n", count: 1_000)
     var writer = HTMLWriter()
     let clock = ContinuousClock()
-    let notes = clock.measure { _ = writer.takeNotes(page) }, render = clock.measure { _ = r(page) }
+    // The best of three, after a first run: one slow run on a busy machine isn't the cost.
+    func best(_ work: () -> Void) -> Duration { (0..<4).map { _ in clock.measure(work) }.dropFirst().min()! }
+    let notes = best { _ = writer.takeNotes(page) }, render = best { _ = r(page) }
     #expect(notes * 5 < render, "\(notes) against \(render)")
 }
 
