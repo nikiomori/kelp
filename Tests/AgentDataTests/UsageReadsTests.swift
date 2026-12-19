@@ -63,14 +63,8 @@ func aSettledFileKeepsNoRecentIds(daysAgo: Double, unread: Int, keeps: Bool) thr
         #"{"type":"assistant","timestamp":"2026-12-01T00:00:00.000Z","cwd":"/p","requestId":"r","#
         + #""message":{"id":"m","model":"claude-x","usage":{"input_tokens":1,"output_tokens":2}}}"# + "\n"
     try String(repeating: line, count: 200_000).write(to: file, atomically: false, encoding: .utf8)
-    func inUse() -> Int {
-        var stats = malloc_statistics_t()
-        malloc_zone_statistics(nil, &stats)
-        return stats.size_in_use
-    }
     var state = UsageIndex.FileState(offset: 0, born: 0)
-    let before = inUse()
-    UsageIndex.read(file, into: &state)
+    let left = autoreleasedBytes { UsageIndex.read(file, into: &state) }
     #expect(state.offset == UInt64(line.utf8.count * 200_000))
-    #expect(inUse() - before < 16 << 20)
+    #expect(left < 16 << 20)
 }

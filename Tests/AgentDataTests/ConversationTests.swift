@@ -155,12 +155,7 @@ import Testing
     for n in 0..<200 {
         try transcript.write(to: folder.appendingPathComponent("\(n).jsonl"), atomically: false, encoding: .utf8)
     }
-    func inUse() -> Int {
-        var stats = malloc_statistics_t()
-        malloc_zone_statistics(nil, &stats)
-        return stats.size_in_use
-    }
-    let before = inUse()
-    #expect(ClaudeHistory.sessions(root: folder.deletingLastPathComponent()).count == 200)
-    #expect(inUse() - before < 8 << 20)
+    let root = folder.deletingLastPathComponent()
+    let left = autoreleasedBytes { #expect(ClaudeHistory.sessions(root: root).count == 200) }
+    #expect(left < 8 << 20)
 }
