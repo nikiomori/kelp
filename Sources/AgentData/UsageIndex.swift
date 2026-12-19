@@ -181,9 +181,18 @@ public final class UsageIndex: Sendable {
     /// Drops what is known of files that are gone or were last written before `date`. No read goes back that far,
     /// because `update` skips a file older than its `since`, so those entries only grew the index on disk and every
     /// read of it. A dropped file that is written to again is read from its start, old days included.
-    static func forget(_ known: inout [String: FileState], before date: Date) {
-        let limit = Int(date.timeIntervalSince1970)
-        known = known.filter { path, _ in Artifacts.fileStat(path).map { $0.mtime.tv_sec >= limit } ?? false }
+    /// A file read to its end and not written for a day keeps no `recent` ids either. They only join a response whose
+    /// lines straddle two reads, and they were most of the index (65,000 ids, 4 of its 5.5 MB).
+    static func forget(_ known: inout [String: FileState], before date: Date, now: Date = Date()) {
+        let limit = Int(date.timeIntervalSince1970), settled = Int(now.timeIntervalSince1970) - 86400
+        var kept: [String: FileState] = [:]
+        for (path, state) in known {
+            guard let stat = Artifacts.fileStat(path), stat.mtime.tv_sec >= limit else { continue }
+            var state = state
+            if stat.mtime.tv_sec < settled, UInt64(stat.size) == state.offset { state.recent = nil }
+            kept[path] = state
+        }
+        known = kept
     }
 
     /// Returns the states of the files under `roots` only (one account's), by path. The enumerator may report
