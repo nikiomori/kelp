@@ -320,7 +320,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "\"in 38 min\" counts down to a limit's reset, which nothing announces"
         ),
         "Builtins/Agents/Usage/LimitWatch.swift": (
-            1, "a limit that stopped agents is waited out, to tell them they can go on: nothing announces its reset"
+            1,
+            "a limit that stopped agents or passed the alert level is waited out, to tell its reset: none is announced"
         ),
         "KelpKit/Sidebar/Parking.swift": (1, "a park for an hour ends when its hour is up, which nothing announces"),
         "Builtins/Files/MarkdownTab+Sound.swift": (1, "a scrubbed sound plays for an eighth of a second"),

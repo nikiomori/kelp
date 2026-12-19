@@ -5,8 +5,8 @@ import KelpKit
 
 /// Follows the plan limits for as long as Kelp runs, from every reading the daemon pushes (`Contributions.pushed`).
 /// It tracks each limit's pace and posts the notifications the limits call for: a level crossed, full before the
-/// reset, unused near the reset, and a reset that lets stopped agents go on. The shell posts them
-/// (`Notifications.notifyUser`).
+/// reset, unused near the reset, a reset that lets stopped agents go on, and a limit back after it passed the level.
+/// The shell posts them (`Notifications.notifyUser`).
 @MainActor
 final class LimitWatch {
     private let app: AppModel
@@ -48,33 +48,63 @@ final class LimitWatch {
         }
         forecastChanged(usage)
         resetsChanged(usage)
+        backsChanged(usage)
+    }
+
+    /// Runs `then` once `date` has passed. The continuous clock counts time asleep, and a later wait for the same key
+    /// replaces this one.
+    private var waits: [String: Task<Void, Never>] = [:]
+    private func wait(_ key: String, until date: Date, then: @escaping @MainActor (LimitWatch) -> Void) {
+        waits[key]?.cancel()
+        waits[key] = Task { [weak self] in
+            do { try await Task.sleep(until: .now + .seconds(date.timeIntervalSinceNow), clock: .continuous) } catch {
+                return
+            }
+            self?.waits[key] = nil
+            if let self { then(self) }
+        }
     }
 
     private var resets = LimitResets()
-    private var resetWaits: [String: Task<Void, Never>] = [:]
     private func resetsChanged(_ result: UsageGet.Result) {
         for agent in resets.update(result.fresh()) {
             guard let until = resets.full[agent]?.until else { continue }
-            resetWaits[agent]?.cancel()
-            resetWaits[agent] = Task { [weak self] in
-                // Wait until a minute past the reset, because a turn that goes on by itself has started by then.
-                // The continuous clock counts time asleep.
-                do {
-                    try await Task.sleep(until: .now + .seconds(until.timeIntervalSinceNow + 60), clock: .continuous)
-                } catch { return }
-                self?.limitReset(agent)
-            }
+            // A minute past the reset, because a turn that goes on by itself has started by then.
+            wait("reset-" + agent, until: until.addingTimeInterval(60)) { $0.limitReset(agent) }
         }
+    }
+
+    private var backs = LimitsBack()
+    private var continued: [String: Date] = [:]   // agent → the reset its Continue notification told
+    private func backsChanged(_ result: UsageGet.Result) {
+        for key in backs.update(result.fresh(), alertAt: app.settings.usageAlertAt) {
+            guard let until = backs.highs[key]?.until else { continue }
+            // After the Continue notification's minute, which tells this reset instead when it stopped agents.
+            wait("back-" + key, until: until.addingTimeInterval(90)) { $0.limitBack(key) }
+        }
+    }
+
+    /// Tells, without a sound, that a limit which passed the alert level has reset.
+    private func limitBack(_ key: String) {
+        guard let high = backs.end(key), app.settings.usageAlertAt != nil,
+            !(continued[high.agent].map { abs($0.timeIntervalSince(high.until)) < 600 } ?? false)
+        else { return }
+        let words = LimitsBack.words(
+            high, name: app.catalog.name(high.agent), credits: app.settings[SettingKeys.openRouterCredits])
+        let content = UNMutableNotificationContent()
+        content.title = words.title
+        content.body = words.body
+        Notifications.notifyUser(app, "back-\(key)", content)
     }
 
     /// Called when a limit that stopped sessions resets. It posts a banner whose Continue tells those sessions to go
     /// on.
     private func limitReset(_ agent: String) {
-        resetWaits[agent] = nil
         guard let full = resets.end(agent) else { return }
         let app = self.app
         let stopped = LimitResets.stopped(app.sessions, agent: agent, full).filter { !Mutes.isMuted($0, in: app) }
         guard !stopped.isEmpty else { return }
+        continued[agent] = full.until
         let ids = stopped.map(\.id)
         let content = UNMutableNotificationContent()
         let name = app.catalog.name(agent)
