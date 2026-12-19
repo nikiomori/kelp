@@ -40,11 +40,11 @@ public struct Review: Equatable, Sendable {
                 title = String(match.1)
                 continue
             }
-            if let match = line.wholeMatch(of: Self.sentLine) {
+            if let match = line.wholeMatch(of: Self.sentLine.regex) {
                 sent = String(match.1)
                 continue
             }
-            if let match = line.wholeMatch(of: Self.pointLine) {
+            if let match = line.wholeMatch(of: Self.pointLine.regex) {
                 var question = String(match.2).trimmingCharacters(in: .whitespaces)
                 let done = question.hasSuffix("✓")
                 if done { question = String(question.dropLast()).trimmingCharacters(in: .whitespaces) }
@@ -56,14 +56,14 @@ public struct Review: Equatable, Sendable {
                 continue
             }
             let last = points.count - 1
-            if let match = line.wholeMatch(of: Self.optionLine) {
+            if let match = line.wholeMatch(of: Self.optionLine.regex) {
                 var text = String(match.3)
                 let recommended = text.contains("*recommended*")
                 text = text.replacingOccurrences(of: "*recommended*", with: "").trimmingCharacters(in: .whitespaces)
                 points[last].options.append(
                     Option(
                         key: String(match.2), text: text, detail: "", recommended: recommended, picked: match.1 != " "))
-            } else if let match = line.wholeMatch(of: Self.noteLine) {
+            } else if let match = line.wholeMatch(of: Self.noteLine.regex) {
                 points[last].note = String(match.1)
             } else if line.hasPrefix("  "), !points[last].options.isEmpty {
                 let option = points[last].options.count - 1
@@ -79,7 +79,7 @@ public struct Review: Equatable, Sendable {
     public static func pick(_ text: String, point number: String, option key: String) -> String {
         edit(unsent(text), point: number) { lines, range in
             for index in range {
-                if let match = lines[index].wholeMatch(of: optionLine) {
+                if let match = lines[index].wholeMatch(of: optionLine.regex) {
                     lines[index] = "- [\(match.2 == key ? "x" : " ")] \(match.2). \(match.3)"
                 }
             }
@@ -91,7 +91,7 @@ public struct Review: Equatable, Sendable {
         let one = note.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
         return edit(unsent(text), point: number) { lines, range in
             var range = range
-            if let old = range.first(where: { lines[$0].wholeMatch(of: noteLine) != nil }) {
+            if let old = range.first(where: { lines[$0].wholeMatch(of: noteLine.regex) != nil }) {
                 lines.remove(at: old)
                 range = range.lowerBound..<range.upperBound - 1
             }
@@ -100,7 +100,7 @@ public struct Review: Equatable, Sendable {
             // point.
             var at = range.lowerBound + 1
             for index in range
-            where lines[index].wholeMatch(of: optionLine) != nil
+            where lines[index].wholeMatch(of: optionLine.regex) != nil
                 || (lines[index].hasPrefix("  ") && index > range.lowerBound)
             {
                 at = index + 1
@@ -127,8 +127,8 @@ public struct Review: Equatable, Sendable {
     /// Returns `text` without the line saying when its answers were sent.
     public static func unsent(_ text: String) -> String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard lines.contains(where: { $0.wholeMatch(of: sentLine) != nil }) else { return text }
-        return lines.filter { $0.wholeMatch(of: sentLine) == nil }.joined(separator: "\n")
+        guard lines.contains(where: { $0.wholeMatch(of: sentLine.regex) != nil }) else { return text }
+        return lines.filter { $0.wholeMatch(of: sentLine.regex) == nil }.joined(separator: "\n")
     }
 
     /// Returns the line that goes to the agent, such as "My answers in <file>: 1A 2B. Note on 2: …".
@@ -148,17 +148,17 @@ public struct Review: Equatable, Sendable {
 
     // MARK: lines
 
-    static var pointLine: Regex<(Substring, Substring, Substring)> { /##\s+(\d+)\.\s*(.+)/ }
-    static var optionLine: Regex<(Substring, Substring, Substring, Substring)> { /- \[([ xX])\]\s+([A-Z])\.\s*(.*)/ }
-    static var sentLine: Regex<(Substring, Substring)> { /<!--\s*sent:\s*(.*?)\s*-->/ }
-    static var noteLine: Regex<(Substring, Substring)> { /\s*>\s*Note:\s*(.*)/ }
+    static let pointLine = HeldRegex(/##\s+(\d+)\.\s*(.+)/)
+    static let optionLine = HeldRegex(/- \[([ xX])\]\s+([A-Z])\.\s*(.*)/)
+    static let sentLine = HeldRegex(/<!--\s*sent:\s*(.*?)\s*-->/)
+    static let noteLine = HeldRegex(/\s*>\s*Note:\s*(.*)/)
 
     /// Applies `change` to the lines of point `number` (its heading to the line before the next heading).
     private static func edit(_ text: String, point number: String, _ change: (inout [String], Range<Int>) -> Void)
         -> String
     {
         var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard let start = lines.firstIndex(where: { $0.wholeMatch(of: pointLine)?.1 == Substring(number) }) else {
+        guard let start = lines.firstIndex(where: { $0.wholeMatch(of: pointLine.regex)?.1 == Substring(number) }) else {
             return text
         }
         let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("#") } ?? lines.count

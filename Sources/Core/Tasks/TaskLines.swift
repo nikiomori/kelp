@@ -50,20 +50,20 @@ public struct TaskLine: Codable, Equatable, Sendable {
 
     /// The words without Markdown's link syntax: `[Search](../search/doc.md)` reads "Search".
     public var title: String {
-        text.replacing(#/\[([^\]]*)\]\([^)]*\)/#) { String($0.output.1) }
+        text.replacing(TaskLines.linkText.regex) { String($0.output.1) }
     }
 
     /// How the issue is named where it lives: `#212` on GitHub, `LIN-42` on Linear, `KEL-7` on Jira.
     public var issueRef: String? {
         guard let issue else { return nil }
-        if let n = issue.firstMatch(of: #/\/(?:issues|pull)\/(\d+)/#) { return "#" + n.output.1 }
-        if let key = issue.firstMatch(of: #/\/([A-Z][A-Z0-9]+-\d+)/#) { return String(key.output.1) }
+        if let n = issue.firstMatch(of: TaskLines.issueNumber.regex) { return "#" + n.output.1 }
+        if let key = issue.firstMatch(of: TaskLines.issueKey.regex) { return String(key.output.1) }
         return issue
     }
 
     /// The page the line links to (a task that grew into a page of its own), as written: relative to the line's page.
     public var page: String? {
-        text.firstMatch(of: #/\]\(([^)\s]+\.md)\)/#).map { String($0.output.1) }
+        text.firstMatch(of: TaskLines.pageLink.regex).map { String($0.output.1) }
     }
 }
 
@@ -82,6 +82,19 @@ public struct TaskRef: Codable, Equatable, Sendable {
 /// Reading and writing task lines in a page's Markdown. Pure: the daemon, the Tasks tab and the CLI all go through
 /// these, so a line reads and is written the same way everywhere.
 public enum TaskLines {
+    // Made once: a page is parsed line by line, and a literal is parsed again each time its line runs (`HeldRegex`).
+    static let linkText = HeldRegex(#/\[([^\]]*)\]\([^)]*\)/#)
+    static let issueNumber = HeldRegex(#/\/(?:issues|pull)\/(\d+)/#)
+    static let issueKey = HeldRegex(#/\/([A-Z][A-Z0-9]+-\d+)/#)
+    static let pageLink = HeldRegex(#/\]\(([^)\s]+\.md)\)/#)
+    static let heading = HeldRegex(#/^(#{1,6})\s+(.*?)\s*#*\s*$/#)
+    static let goalLine = HeldRegex(#/^\s*\*\*(.+?):\*\*\s*(.*?)\s*$/#)
+    static let sectionName = HeldRegex(#/^#{2,6}\s+(.*?)\s*#*\s*$/#)
+    static let taskLine = HeldRegex(#/^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX-])\]\s?(.*)$/#)
+    static let facts = HeldRegex(#/\s*<!--\s*(k:[^>]*?)\s*-->\s*$/#)
+    static let sectionStart = HeldRegex(#/^#{2,6}\s/#)
+    static let anyHeading = HeldRegex(#/^#{1,6}\s/#)
+
     /// One change to the task pages at a time (`task.add`, `task.change`). Each reads a page whole, changes a line and
     /// writes it back, so two at once (the person's tick and an agent's `kelp task add`) would lose one.
     public static let lock = NSLock()
@@ -91,11 +104,11 @@ public enum TaskLines {
     public static func parse(_ text: String) -> [TaskLine] {
         var out: [TaskLine] = [], section: String?
         for (i, raw) in text.components(separatedBy: "\n").enumerated() {
-            if let heading = raw.firstMatch(of: #/^(#{1,6})\s+(.*?)\s*#*\s*$/#) {
+            if let heading = raw.firstMatch(of: TaskLines.heading.regex) {
                 if heading.output.1.count >= 2 { section = String(heading.output.2) }
                 continue
             }
-            guard raw.wholeMatch(of: Review.optionLine) == nil, var task = line(raw) else { continue }
+            guard raw.wholeMatch(of: Review.optionLine.regex) == nil, var task = line(raw) else { continue }
             task.line = i + 1
             task.section = section
             out.append(task)
@@ -126,7 +139,7 @@ public enum TaskLines {
     /// the person wrote them. nil when the line is missing or empty.
     public static func goal(_ text: String) -> String? {
         for raw in text.components(separatedBy: "\n") {
-            guard let m = raw.firstMatch(of: #/^\s*\*\*(.+?):\*\*\s*(.*?)\s*$/#),
+            guard let m = raw.firstMatch(of: TaskLines.goalLine.regex),
                 goalLabels.contains(String(m.output.1))
             else { continue }
             return m.output.2.isEmpty ? nil : String(m.output.2)
@@ -141,16 +154,16 @@ public enum TaskLines {
     /// The page's headings under its title (`##` and deeper), in order.
     public static func sections(_ text: String) -> [String] {
         text.components(separatedBy: "\n").compactMap { raw in
-            raw.firstMatch(of: #/^#{2,6}\s+(.*?)\s*#*\s*$/#).map { String($0.output.1) }
+            raw.firstMatch(of: TaskLines.sectionName.regex).map { String($0.output.1) }
         }
     }
 
     /// The task one line holds, or nil for any other line.
     public static func line(_ raw: String) -> TaskLine? {
-        guard let m = raw.firstMatch(of: #/^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX-])\]\s?(.*)$/#) else { return nil }
+        guard let m = raw.firstMatch(of: TaskLines.taskLine.regex) else { return nil }
         let state: TaskState = m.output.2 == " " ? .open : m.output.2 == "-" ? .cancelled : .done
         var words = String(m.output.3), facts: [Substring] = []
-        if let comment = words.firstMatch(of: #/\s*<!--\s*(k:[^>]*?)\s*-->\s*$/#) {
+        if let comment = words.firstMatch(of: TaskLines.facts.regex) {
             facts = comment.output.1.split(separator: " ")
             words.removeSubrange(comment.range)
         }
@@ -244,8 +257,8 @@ public enum TaskLines {
         -> (text: String, line: Int)
     {
         var lines = text.components(separatedBy: "\n")
-        let isHeading = { (s: String) in s.firstMatch(of: #/^#{2,6}\s/#) != nil }
-        let name = { (s: String) in s.firstMatch(of: #/^#{2,6}\s+(.*?)\s*#*\s*$/#).map { String($0.output.1) } }
+        let isHeading = { (s: String) in s.firstMatch(of: TaskLines.sectionStart.regex) != nil }
+        let name = { (s: String) in s.firstMatch(of: TaskLines.sectionName.regex).map { String($0.output.1) } }
         var start = section.flatMap { wanted in lines.firstIndex { isHeading($0) && name($0) == wanted } }
         if section == nil { start = lines.firstIndex(where: isHeading) }
         guard let start else {
@@ -253,13 +266,15 @@ public enum TaskLines {
             lines += ["", "## " + (section ?? newSection), written(task), ""]
             return (lines.joined(separator: "\n"), lines.count - 1)
         }
-        let end = lines[(start + 1)...].firstIndex(where: { $0.firstMatch(of: #/^#{1,6}\s/#) != nil }) ?? lines.count
+        let end =
+            lines[(start + 1)...].firstIndex(where: { $0.firstMatch(of: TaskLines.anyHeading.regex) != nil })
+            ?? lines.count
         var last = start
         for i in (start + 1)..<end where !lines[i].trimmingCharacters(in: .whitespaces).isEmpty { last = i }
         let at = last + 1
         lines.insert(written(task), at: at)
         if last == start, at + 1 < lines.count, !lines[at + 1].trimmingCharacters(in: .whitespaces).isEmpty,
-            lines[at + 1].firstMatch(of: #/^#{1,6}\s/#) != nil
+            lines[at + 1].firstMatch(of: TaskLines.anyHeading.regex) != nil
         {
             lines.insert("", at: at + 1)   // a blank line before the next heading
         }
