@@ -220,6 +220,14 @@ struct HTMLWriter: MarkupVisitor {
     /// True on an agent's page, where a task's box says which line it is (`data-task`) so it can be ticked.
     var marking = false
 
+    // Made once a render: a regex literal is parsed again each time its line runs, and these run for every text, tag
+    // and heading of the page.
+    let footnoteOrLink = /\[\^([^\]]{1,100})\]|(?:https?:\/\/|www\.)[^\s<>"`]+/
+    let safeTag = /<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[^\s=>\/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/
+    let tagAttribute = /([^\s=>\/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/
+    let alertMark = /\[!(?i)(note|tip|important|warning|caution)\]/
+    let entity = /&#?\w+;/
+
     mutating func blocks(_ doc: Markup, marking: Bool = false) -> String {
         self.marking = marking
         return doc.children.compactMap { block -> String? in
@@ -249,7 +257,7 @@ struct HTMLWriter: MarkupVisitor {
     mutating func visitHeading(_ heading: Heading) -> String {
         let html = inlines(heading.children)
         var base = ""
-        for c in stripTags(html).replacing(/&#?\w+;/, with: "").lowercased() {
+        for c in stripTags(html).replacing(entity, with: "").lowercased() {
             if c.isLetter || c.isNumber || c == "-" || c == "_" { base.append(c) } else if c == " " { base.append("-") }
         }
         let seen = slugs[base, default: 0]
