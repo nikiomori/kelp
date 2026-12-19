@@ -92,6 +92,9 @@ private func line(_ kind: String, _ used: Double) -> UsageView.Line {
     let rows = [spent("opencode", 329), UsageView.Row(id: "claude", name: "", fullName: "", lines: [line("week", 0.5)])]
     #expect(UsageView.visible(rows, hidden: []).map(\.id) == ["opencode", "claude"])
     #expect(UsageView.visible([spent("opencode", 0)] + rows.dropFirst(), hidden: []).map(\.id) == ["claude"])
+    // OpenRouter's day stays at 0%: "0 of 50" is what's left to use today.
+    let freeDay = UsageView.Row(id: "openrouter", name: "", fullName: "", lines: [line("day", 0)])
+    #expect(UsageView.visible(rows + [freeDay], hidden: []).map(\.id) == ["opencode", "claude", "openrouter"])
 }
 
 /// OpenRouter's free day is a row of its own, named and counted against the day the account allows.

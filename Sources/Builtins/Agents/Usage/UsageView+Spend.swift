@@ -3,8 +3,11 @@ import Core
 import Foundation
 
 extension UsageView {
-    /// Whether the row has something to show: some of a limit used, or a request this month for a row of spend.
-    nonisolated static func used(_ row: Row) -> Bool { (row.main?.used ?? 0) > 0 || (row.spend?.requests ?? 0) > 0 }
+    /// Whether the row has something to show: some of a limit used, a request this month for a row of spend, or
+    /// OpenRouter's free day, which the daemon sends only while its free models were used lately ("0 of 50").
+    nonisolated static func used(_ row: Row) -> Bool {
+        (row.main?.used ?? 0) > 0 || (row.spend?.requests ?? 0) > 0 || row.id == openRouterID
+    }
 
     /// The one spelling of money in the limits, "$3.40".
     nonisolated static func money(_ dollars: Double) -> String {
