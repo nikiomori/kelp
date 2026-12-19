@@ -4,13 +4,14 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// How much of the agents' plans is used. It shows a row for each agent (or only the fullest, by a setting) with the
-/// agent's icon and name, and a bar the width of the row for each length of window the agent's limits have, such as 5
-/// hours and a week (`LimitBars`; the eye beside a limit in the hover card shows or hides its bar). Each bar's percent
-/// is named beside the name, with the time the first resets if that is within 12 hours, and each bar has a tick where
-/// an even pace would have it by now. On hover it shows that agent's limits, each with its bar and reset. When only one
-/// row is shown, the hover card lists every agent's limits. A click on a row opens Usage narrowed to its agent, as the
-/// card's last line does. The foot's right-click menu hides an agent's row.
+/// How much of the agents' plans is used. It shows a line for each agent (or only the fullest, by a setting): the
+/// agent's icon and name, the window of its fullest limit ("wk"), a bar for each length of window the agent's limits
+/// have, such as 5 hours and a week, stacked in one column (`LimitBars`; the eye beside a limit in the hover card shows
+/// or hides its bar), and the fullest one's percent, with the time it resets if that is within 12 hours and there is
+/// room. Each bar is shaded as far as an even pace would have it by now, and what runs past that is orange. Agents with
+/// nothing used share one grey line at the end. On hover it shows that agent's limits, each with its bar and reset.
+/// When only one row is shown, the hover card lists every agent's limits. A click on a row opens Usage narrowed to its
+/// agent, as the card's last line does. The foot's right-click menu hides an agent's row.
 /// The numbers come from the agents' own /usage screens (Claude Code, Grok, Antigravity, Kimi, Copilot, Cursor,
 /// oh-my-pi; the daemon reads them) and from Codex's app server (or its session logs, when they are newer). Agents that
 /// don't report limits aren't listed.
@@ -51,6 +52,9 @@ struct UsageView: View {
         var spend: UsageGet.Spend?
         /// What the card says under the limits about where they come from (OpenRouter's free requests).
         var notes: [String] = []
+        /// A count against a day's allowance, "0/50", said in the foot's shared line while none of it is used
+        /// (OpenRouter's free requests).
+        var free: String?
         var main: Line? { lines.max { $0.used < $1.used } }
     }
     let app: AppModel
@@ -127,65 +131,74 @@ struct UsageView: View {
         .onChange(of: app.availability.ids) { load() }
     }
 
-    /// The rows, with the time each reading resets or how old it is while there is room for it (`times`).
+    /// The rows, with the time each reading resets or how old it is while there is room for it (`times`). With a row
+    /// per agent, the agents with nothing used share one grey line at the end (`idle`).
     private func bars(times: Bool) -> some View {
         let pace = app.settings[SettingKeys.usagePace], resets = app.settings[SettingKeys.usageResets]
-        return VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            ForEach(shown) { row in
-                Button {
-                    click(row)
-                } label: {
-                    agentRow(row, age: times, resets: times && resets, pace: pace)
-                        .font(.ui(TextSize.caption))
+        let idle = all ? used.filter(Self.idle) : []   // in the agents' order, not by how full
+        return VStack(alignment: .leading, spacing: Metrics.lineGap) {
+            ForEach(shown.filter { !idle.contains($0) }) { row in
+                limitButton(row) {
+                    agentRow(row, bars: barred(row), age: times, resets: times && resets, pace: pace)
                         .opacity(row.stale ? Metrics.unavailable : 1)
-                        .padding(.vertical, Metrics.lineGap)
-                        .frame(minHeight: Metrics.iconButton)
                 }
-                // No plate under the pointer, as the sidebar's rows have none: the card answers it. A press dips.
-                .buttonStyle(PointerCardStyle())
-                .padding(.vertical, -2)
-                .onHover { card.hover(row.id, $0) }
-                // Kelp's own card, as every card under a row: above the row, so the prompt beside it stays clear.
-                .kelpCard(
-                    isPresented: Binding(
-                        get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } })
-                ) {
-                    // With a row per agent, the card is about the agent under the pointer. With one row, the card
-                    // shows every agent, because it's the only way to see the others.
-                    let cards = all ? [row] : used
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(cards) { card in
-                            if card.id != cards.first?.id { Divider() }
-                            Details(
-                                row: card, forecast: LimitWatch.of(app).forecast, pace: pace,
-                                bars: barred(card).map(\.kind), others: used.count > 1
-                            ) { line in toggle(line, of: card) }
-                        }
-                        if inSidebar {
-                            Divider()
-                            OpenUsage(key: app.extensions.keyText("agents.usage")) { click(row) }
-                        }
-                    }
-                    .onHover { card.card($0) }   // the card stays while the pointer is on it
+            }
+            if !idle.isEmpty {
+                HStack(spacing: Metrics.gapWide) {
+                    ForEach(idle) { row in limitButton(row) { idleItem(row) } }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { click(row) }
-                .accessibilityAction(named: Text("Plan Limits")) { card.show(row.id) }   // its eyes are only there
-                .accessibilityLabel(   // a row per agent reads its own; one row reads them all, as its card shows
-                    (all ? [row] : used).flatMap { usedRow in
-                        usedRow.lines.map {
-                            String(
-                                localized:
-                                    "\(usedRow.fullName) \($0.label): \(Int(($0.used * 100).rounded()))% used")
-                        }
-                            + (usedRow.spend.map {
-                                [String(localized: "\(usedRow.fullName): \(Self.money($0.month)) this month")]
-                            } ?? [])
-                    }.joined(separator: ", "))
             }
         }
+        .font(.ui(TextSize.caption))
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A row's button: a click opens Usage, and the pointer on it brings up the row's card.
+    private func limitButton(_ row: Row, @ViewBuilder label: () -> some View) -> some View {
+        Button {
+            click(row)
+        } label: {
+            label().frame(minHeight: Metrics.iconButton)
+        }
+        // No plate under the pointer, as the sidebar's rows have none: the card answers it. A press dips.
+        .buttonStyle(PointerCardStyle())
+        .onHover { card.hover(row.id, $0) }
+        // Kelp's own card, as every card under a row: above the row, so the prompt beside it stays clear.
+        .kelpCard(
+            isPresented: Binding(
+                get: { card.shown == row.id }, set: { if !$0, card.shown == row.id { card.close() } })
+        ) {
+            // With a row per agent, the card is about the agent under the pointer. With one row, the card shows every
+            // agent, because it's the only way to see the others.
+            let cards = all ? [row] : used
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(cards) { card in
+                    if card.id != cards.first?.id { Divider() }
+                    Details(
+                        row: card, forecast: LimitWatch.of(app).forecast, pace: app.settings[SettingKeys.usagePace],
+                        bars: barred(card).map(\.kind), others: used.count > 1
+                    ) { line in toggle(line, of: card) }
+                }
+                if inSidebar {
+                    Divider()
+                    OpenUsage(key: app.extensions.keyText("agents.usage")) { click(row) }
+                }
+            }
+            .onHover { card.card($0) }   // the card stays while the pointer is on it
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { click(row) }
+        .accessibilityAction(named: Text("Plan Limits")) { card.show(row.id) }   // its eyes are only there
+        .accessibilityLabel(   // a row per agent reads its own; one row reads them all, as its card shows
+            (all ? [row] : used).flatMap { usedRow in
+                usedRow.lines.map {
+                    String(localized: "\(usedRow.fullName) \($0.label): \(Int(($0.used * 100).rounded()))% used")
+                }
+                    + (usedRow.spend.map {
+                        [String(localized: "\(usedRow.fullName): \(Self.money($0.month)) this month")]
+                    } ?? [])
+            }.joined(separator: ", "))
     }
 
     /// Opens Usage, narrowed to the row's agent; the one row that stands for every agent opens all of it. In Settings,
@@ -196,79 +209,8 @@ struct UsageView: View {
         UsageNarrowing.open(app, only: all ? .agent(row.id) : nil)
     }
 
-    /// An agent's row: its icon and name with each limit's percent, over the limits' bars.
-    private func agentRow(_ row: Row, age: Bool, resets: Bool, pace: Bool) -> some View {
-        let bars = barred(row)
-        return HStack(alignment: .top, spacing: Metrics.gap) {
-            // The agent's icon beside the name, in colour, as in the sidebar's rows above, and spaced as there.
-            if let icon = app.catalog.icon(row.id) {
-                Image(nsImage: icon).frame(width: Metrics.appIcon, height: Metrics.appIcon)
-            }
-            if bars.isEmpty {
-                heading(row, [], age: age, resets: resets)   // a row of spend: no bar, its money in a percent's place
-            } else {
-                // Where the name has no room beside every percent, each limit takes a line of its own.
-                ViewThatFits(in: .horizontal) {
-                    VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                        heading(row, bars, age: age, resets: resets)
-                        // The shortest window's bar on top, as the percents run from the left.
-                        ForEach(bars, id: \.kind) { Bar(used: $0.used, pace: pace ? $0.pace() : nil) }
-                    }
-                    VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                        ForEach(bars, id: \.kind) { line in
-                            if line.kind == bars.first?.kind {
-                                heading(row, [line], age: age, resets: resets)
-                            } else {
-                                share(line, stale: row.stale, first: true).frame(
-                                    maxWidth: .infinity, alignment: .trailing
-                                )
-                                .padding(.top, Metrics.lineGap)
-                            }
-                            Bar(used: line.used, pace: pace ? line.pace() : nil)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// The agent's name, with the percents of `bars` at the end of its line.
-    private func heading(_ row: Row, _ bars: [Line], age: Bool, resets: Bool) -> some View {
-        HStack(spacing: Metrics.gap) {
-            Text(row.name).lineLimit(1)
-            Spacer(minLength: Metrics.gapWide)
-            // An old reading shows its age in place of its reset time, which it can no longer vouch for. The row is
-            // dimmed and its share marked "~", so the age doesn't read as a reset time.
-            if age, row.stale, let read = row.readAt {
-                Text(String(localized: "\(shortAgo(read)) ago")).fixedSize().monospacedDigit()
-                    .foregroundStyle(.secondary)
-            } else if resets, let at = bars.lazy.compactMap({ $0.soon() }).first {
-                Text(at).fixedSize().monospacedDigit().foregroundStyle(.secondary)
-            }
-            ForEach(bars, id: \.kind) { share($0, stale: row.stale, first: $0.kind == bars.first?.kind) }
-            if bars.isEmpty, let spend = row.spend {
-                HStack(spacing: Metrics.gap) {
-                    Text(LimitBars.tag("month")).fixedSize().foregroundStyle(.secondary)
-                    Text(Self.money(spend.month)).fixedSize().monospacedDigit()
-                }
-            }
-        }
-    }
-
-    /// A bar's percent, named, so a lone weekly bar doesn't read as the 5 hours.
-    private func share(_ line: Line, stale: Bool, first: Bool) -> some View {
-        HStack(spacing: Metrics.gap) {
-            Text(LimitBars.tag(line.kind)).fixedSize().foregroundStyle(.secondary)
-            Text((stale ? "~" : "") + Self.percent(line.used)).fixedSize()
-                .monospacedDigit().foregroundStyle(UsageView.textTint(line.used))
-                .contentTransition(.numericText(value: line.used))   // rolls as the counts do
-                .animation(Motion.reduced ? nil : .easeOut(duration: Motion.base), value: line.used)
-        }
-        .padding(.leading, first ? 0 : Metrics.gap)
-    }
-
     /// Returns the limits of `row` that have a bar in the foot (`LimitBars`).
-    private func barred(_ row: Row) -> [Line] {
+    func barred(_ row: Row) -> [Line] {
         LimitBars.bars(
             row.lines, agent: row.id, shown: app.settings[SettingKeys.usageBarsShown],
             hidden: app.settings[SettingKeys.usageBarsHidden])

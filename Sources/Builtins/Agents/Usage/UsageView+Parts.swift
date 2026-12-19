@@ -7,29 +7,63 @@ import SwiftUI
 
 extension UsageView {
     /// A bar for how full a limit is, which can't be mistaken for the "working" spinner. It turns orange from 70 % and
-    /// red from 90 %. `pace` adds a tick where an even pace would have the bar now. The tick sticks out of the bar on
-    /// both sides, so it shows on the fill as well as on the track.
+    /// red from 90 %. `pace` is how much of the window has gone. In the card it is a tick where an even pace would have
+    /// the bar now, which sticks out of the bar on both sides, so it shows on the fill as well as on the track. In the
+    /// foot (`shade`) the track is a shade lighter that far, and what is used past it is orange, so a limit running
+    /// ahead of its time shows as a colour.
     struct Bar: View {
-        private static let barNarrowest: CGFloat = 48   // a bar, not a dot, when the text beside it is long
+        static let barNarrowest: CGFloat = 48   // a bar, not a dot, when the text beside it is long
         let used: Double
         var pace: Double?
         var height: CGFloat = 3
+        var shade = false
         var body: some View {
             GeometryReader { geometry in
                 let width = geometry.size.width
-                MeterBar(share: used, tint: MeterBar.tint(used), height: height)
-                    // The tick is an overlay, so the taller tick doesn't make the bar thicker than one without it.
-                    // It sits on whole points, so it's one sharp line. Flattening the bar to cut a gap round the tick
-                    // lost the popover's vibrancy (the track went black).
-                    .overlay(alignment: .leading) {
-                        if let pace {
-                            Rectangle().fill(.primary).frame(width: 1, height: height + 4).offset(
-                                x: (width * pace).rounded())
-                        }
-                    }
+                if shade { shaded(width) } else { ticked(width) }
             }
             .frame(minWidth: Self.barNarrowest, maxWidth: .infinity)
             .frame(height: height)
+        }
+
+        private func ticked(_ width: CGFloat) -> some View {
+            MeterBar(share: used, tint: MeterBar.tint(used), height: height)
+                // The tick is an overlay, so the taller tick doesn't make the bar thicker than one without it.
+                // It sits on whole points, so it's one sharp line. Flattening the bar to cut a gap round the tick
+                // lost the popover's vibrancy (the track went black).
+                .overlay(alignment: .leading) {
+                    if let pace {
+                        Rectangle().fill(.primary).frame(width: 1, height: height + 4).offset(
+                            x: (width * pace).rounded())
+                    }
+                }
+        }
+
+        /// The track, the time gone over it, and the fill, which turns orange where it runs past the time gone (red
+        /// from 90 %, as the whole bar is then). One shape with a hard stop, because the grey fill is see-through.
+        private func shaded(_ width: CGFloat) -> some View {
+            let fill = max(height, width * min(1, max(0, used))), tint = MeterBar.tint(used)
+            let past = Self.past(used: used, pace: pace, width: width, height: height)
+            let over = MeterBar.tint(max(used, 0.7))
+            return ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary)
+                if let pace { Capsule().fill(.tertiary).frame(width: max(height, width * min(1, pace))) }
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            stops: [.init(color: tint, location: past), .init(color: over, location: past)],
+                            startPoint: .leading, endPoint: .trailing)
+                    )
+                    .frame(width: fill)
+            }
+            .animation(Motion.reduced ? nil : .easeOut(duration: Motion.base), value: used)
+        }
+
+        /// Returns where along the fill (0 to 1) it turns orange: at the time gone, when more than that is used, or 1,
+        /// its end, when it isn't. The fill is never shorter than the bar is thick.
+        nonisolated static func past(used: Double, pace: Double?, width: CGFloat, height: CGFloat) -> Double {
+            guard let pace, used > pace, width > 0 else { return 1 }
+            return width * pace / max(height, width * min(1, used))
         }
     }
 

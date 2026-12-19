@@ -200,8 +200,8 @@ extension OneAtATime {
         }
     }
 
-    /// A plan limit's row has its agent's icon centred on the projects' icons, its name where their names start and
-    /// bar under it from there, and its last percent where their last mark ends.
+    /// A plan limit's row is one line: its agent's icon centred on the projects' icons, its name where their names
+    /// start, and its percent where their last mark ends, with the bar before it.
     @Test func thePlanLimitsStandOnTheSidebarsColumns() throws {
         try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
             vc.view.frame.size.width = 280
@@ -231,50 +231,55 @@ extension OneAtATime {
             near(left + line[0].midX - icon.rect.midX + icon.size.width / 2, column.icon, "the agent's icon")
             near(left + line[1].minX - name.rect.minX, column.name, "the agent's name")
             near(left + line[line.count - 1].maxX + share.size.width - share.rect.maxX, column.end, "the last percent")
-            let bar = try #require(ink.runs(24.5, foot.bounds.height).first)
-            near(left + bar.minX, column.name, "the bar")
+            #expect(ink.runs(Metrics.gapWide + Metrics.iconButton, foot.bounds.height).isEmpty, "a second line")
         }
     }
 
-    /// In a row too narrow for all of it, a plan limit's time goes (when it resets, or how old an old reading is) and
-    /// the agent's name stays whole. With two percents and still no
-    /// room, each limit takes a line of its own.
+    /// A plan limit's row stays one line at any width, however many limits it has. In a narrow sidebar its time
+    /// goes first (when it resets, or how old an old reading is), and then the name gives way; with the room it's
+    /// whole.
     @Test(
         arguments: [
-            (nil, 260, false, 1), ("larger", 215, false, 1), ("larger", 215, true, 1), ("larger", 320, true, 2),
-            ("larger", 215, true, 2)
-        ] as [(String?, CGFloat, Bool, Int)])
-    func aPlanLimitsNameIsNeverCut(textSize: String?, width: CGFloat, old: Bool, limits: Int) throws {
+            (nil, 260, false, 1, true), ("larger", 320, true, 2, true), ("larger", 215, true, 2, false),
+            ("larger", 150, false, 1, false)
+        ] as [(String?, CGFloat, Bool, Int, Bool)])
+    func aPlanLimitsRowIsOneLineAtAnyWidth(textSize: String?, width: CGFloat, old: Bool, limits: Int, whole: Bool)
+        throws
+    {
         TextSize.apply(textSize)
         defer { TextSize.apply(nil) }
         _ = NSApplication.shared
         let app = AppModel(builtins: [])
+        app.settings.apply([SettingKeys.usageBarsShown.key: .array([.string("codex/session"), .string("codex/week")])])
         let reset = Date().addingTimeInterval(3600)
         let row = UsageView.Row(
-            id: "codex", name: "Codex", fullName: "Codex",
+            id: "codex", name: "Antigravity", fullName: "Codex",
             lines: [
                 UsageView.Line(
-                    label: "5 hours", used: 0.42, resets: "11:40 PM", resetAt: reset,
-                    window: limits > 1 ? 5 * 3600 : nil,
+                    label: "5 hours", used: 0.42, resets: "11:40 PM", resetAt: reset, window: 5 * 3600,
                     kind: "session"),
-                UsageView.Line(label: "Week", used: 0.31, window: limits > 1 ? 7 * 86_400 : nil, kind: "week")
-            ], readAt: old ? Date().addingTimeInterval(-2 * 86_400) : nil)
+                UsageView.Line(label: "Week", used: 0.31, window: 7 * 86_400, kind: "week")
+            ].prefix(limits).map { $0 }, readAt: old ? Date().addingTimeInterval(-2 * 86_400) : nil)
+        func tall(_ rows: [UsageView.Row]) -> CGFloat {
+            NSHostingController(rootView: UsageView(app: app, rows: rows))
+                .sizeThatFits(in: NSSize(width: width, height: 1000)).height
+        }
+        let one = UsageView.Row(
+            id: "codex", name: "C", fullName: "C", lines: [UsageView.Line(label: "Week", used: 0.31, kind: "week")])
+        #expect(tall([row]) == tall([one]), "a row of \(limits) at \(width)")
         let view = UsageView(app: app, rows: [row]), foot = NSHostingView(rootView: view)
-        // As tall as it is at this width, where the limits may take more lines than with the room.
-        let tall = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: width, height: 1000)).height
-        foot.frame = NSRect(x: 0, y: 0, width: width, height: tall)
+        foot.frame = NSRect(x: 0, y: 0, width: width, height: tall([row]))
         let window = NSWindow(contentRect: foot.frame, styleMask: [.titled], backing: .buffered, defer: true)   // not shown
         window.contentView?.addSubview(foot)
-        let ink = try Ink(foot).runs(8, 24).map(\.width)
+        let ink = try Ink(foot).runs(4, foot.bounds.height - 4).map(\.width)
         let name = try inkAlone(
-            Text(verbatim: "Codex").font(.ui(TextSize.caption)).fontDesign(app.themes.chromeDesign)
+            Text(verbatim: "Antigravity").font(.ui(TextSize.caption)).fontDesign(app.themes.chromeDesign)
         ).rect.width
-        #expect(ink.contains { abs($0 - name) <= 1 }, "\(name) in \(ink)")
-        // In the narrow foot the second percent stands under the first, so the row is taller than with the room.
-        if limits > 1 { #expect((tall > 60) == (width < 300), "\(tall)") }
+        #expect(ink.contains { abs($0 - name) <= 1 } == whole, "\(name) in \(ink)")
     }
-    /// The foot is as tall as its rows at the sidebar's width: a limit that went to a line of its own was cut off under
-    /// the sidebar's edge. It is low again once the sidebar has the room.
+
+    /// The foot is as tall as its rows at the sidebar's width, narrow or wide: a limit that went to a line of its own
+    /// was once cut off under the sidebar's edge. A row is one line now, so the height doesn't change with the width.
     @Test func theLimitsFootIsAsTallAsItsLines() async throws {
         TextSize.apply("larger")
         defer { TextSize.apply(nil) }
@@ -286,6 +291,8 @@ extension OneAtATime {
                 UsageView.Line(label: "5 hours", used: 0.42, window: 5 * 3600, kind: "session"),
                 UsageView.Line(label: "Week", used: 0.31, window: 7 * 86_400, kind: "week")
             ])
+        let rows = NSHostingController(rootView: UsageView(app: app, rows: [row]))
+            .sizeThatFits(in: NSSize(width: 215, height: 1000)).height
         let foot = UsageFooter.make(app, rows: [row])
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
@@ -298,14 +305,36 @@ extension OneAtATime {
             width, foot.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             foot.bottomAnchor.constraint(equalTo: content.bottomAnchor)
         ])
-        for (points, stacked) in [(215, true), (320, false), (215, true)] as [(CGFloat, Bool)] {
+        for points in [215, 320, 215] as [CGFloat] {
             width.constant = points
             let fits = try await waitFor {
                 content.layoutSubtreeIfNeeded()
-                return (foot.frame.height > 60) == stacked && foot.frame.width == points
+                return abs(foot.frame.height - rows) < 1 && foot.frame.width == points
             }
-            #expect(fits, "\(foot.frame) at \(points)")
+            #expect(fits, "\(foot.frame) at \(points), rows \(rows)")
         }
+    }
+
+    /// Agents with nothing used share the foot's last line: a foot of one agent with a limit and two with nothing is as
+    /// tall as one of two agents.
+    @Test func agentsWithNothingUsedShareTheLastLine() {
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        func row(_ id: String, _ used: Double) -> UsageView.Row {
+            UsageView.Row(
+                id: id, name: id, fullName: id, lines: [UsageView.Line(label: "Week", used: used, kind: "week")])
+        }
+        var openCode = UsageView.Row(id: "opencode", name: "OpenCode", fullName: "OpenCode")
+        openCode.spend = UsageGet.Spend(month: 0, today: 0, requests: 441, requestsToday: 0)
+        let freeDay = UsageView.Row(
+            id: UsageView.openRouterID, name: "OpenRouter", fullName: "OpenRouter",
+            lines: [UsageView.Line(label: "Day", used: 0, kind: "day")])
+        func tall(_ rows: [UsageView.Row]) -> CGFloat {
+            NSHostingController(rootView: UsageView(app: app, rows: rows))
+                .sizeThatFits(in: NSSize(width: 260, height: 1000)).height
+        }
+        #expect(tall([row("claude", 0.5), openCode, freeDay]) == tall([row("claude", 0.5), row("codex", 0.3)]))
+        #expect(tall([row("claude", 0.5), row("codex", 0.3)]) > tall([row("claude", 0.5)]))
     }
 
     /// A click on an agent's limits opens Usage narrowed to the agent; on the one row that stands for every agent, all

@@ -49,22 +49,18 @@ enum LimitBars {
         return next
     }
 
-    /// Returns the short name beside a bar's percent: "5h", "wk", "mo", or the model or pool a limit is for ("Fable"
-    /// for Claude's "week · Fable", "Gemini" for Antigravity's "Gemini week").
+    /// Returns the short name beside a bar's percent, which is always its window: "5h", "day", "wk" or "mo", for
+    /// Claude's "week · Fable" and Antigravity's "Gemini week" too (which model a limit is for is in the card).
+    /// Copilot's plan is its monthly premium requests. A limit whose window Kelp can't tell keeps its own name
+    /// ("Auto", Cursor's pool).
     static func tag(_ kind: String) -> String {
-        switch kind {
-        case "session": String(localized: "5h", comment: "a 5-hour plan limit, beside its percent")
-        case "week": String(localized: "wk", comment: "a weekly plan limit, beside its percent")
-        case "month": String(localized: "mo", comment: "a monthly plan limit, beside its percent")
-        case "day": String(localized: "day", comment: "a daily limit (OpenRouter's free requests), beside its percent")
-        default:
-            if kind.hasPrefix("week · ") {
-                String(kind.dropFirst(7))
-            } else if kind.hasSuffix(" week") {
-                String(kind.dropLast(5))
-            } else {
-                UsageView.label(kind)
-            }
+        switch UsageGet.window(kind) {
+        case 5 * 3600: String(localized: "5h", comment: "a 5-hour plan limit, beside its percent")
+        case 86400: String(localized: "day", comment: "a daily limit (OpenRouter's free requests), beside its percent")
+        case 7 * 86400: String(localized: "wk", comment: "a weekly plan limit, beside its percent")
+        case 30 * 86400: String(localized: "mo", comment: "a monthly plan limit, beside its percent")
+        case nil where kind == "plan": tag("month")
+        default: UsageView.label(kind)
         }
     }
 }

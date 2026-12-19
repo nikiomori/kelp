@@ -44,10 +44,47 @@ private func line(_ kind: String, _ used: Double) -> UsageView.Line {
     #expect(LimitBars.bars(lines, agent: "claude", shown: [], hidden: hid.shown + hid.hidden).map(\.kind) == ["week"])
 }
 
-@MainActor @Test func aBarIsNamedByItsWindowOrItsModel() {
-    #expect(LimitBars.tag("session") == "5h" && LimitBars.tag("week") == "wk" && LimitBars.tag("month") == "mo")
-    #expect(LimitBars.tag("week · Fable") == "Fable" && LimitBars.tag("Gemini week") == "Gemini")
-    #expect(LimitBars.tag("plan") == "Plan")
+/// The word beside a row's percent is always the limit's window, whichever model or pool the limit is for; a limit
+/// whose window can't be told keeps its own name.
+@MainActor
+@Test(arguments: [
+    ("session", "5h"), ("day", "day"), ("week", "wk"), ("week · Fable", "wk"), ("Gemini week", "wk"), ("month", "mo"),
+    ("plan", "mo"), ("Auto", "Auto")
+])
+func aBarIsNamedByItsWindow(kind: String, tag: String) {
+    #expect(LimitBars.tag(kind) == tag)
+}
+
+/// Where a bar turns orange: past the time gone, when more than that is used; nowhere when less is.
+@Test(
+    arguments: [
+        (0.64, 0.5, 0.78125), (0.59, 0.73, 1), (0.3, nil, 1), (0.95, 0.5, 0.5 / 0.95), (0.5, 0.5, 1),
+        (0.02, 0.01, 0.48 / 3)   // a fill as short as the bar is thick
+    ] as [(Double, Double?, Double)])
+func aBarTurnsOrangeWhereItRunsAheadOfTheTime(used: Double, pace: Double?, past: Double) {
+    #expect(abs(UsageView.Bar.past(used: used, pace: pace, width: 48, height: 3) - past) < 0.0001)
+}
+
+/// Agents with nothing used share the foot's last line, saying what they're at; the first cent or request gives one its
+/// row again.
+@Test(
+    arguments: [
+        ("opencode", 0, 0, "$0"), ("opencode", 1.4, 0, nil), ("openrouter", 0, 0, "0/50"), ("openrouter", 0, 12, nil),
+        ("claude", 0, 59, nil)
+    ] as [(String, Double, Int, String?)])
+func agentsWithNothingUsedShareALine(id: String, dollars: Double, used: Int, says: String?) {
+    var row = UsageView.Row(id: id, name: id, fullName: id)
+    switch id {
+    case "opencode": row.spend = UsageGet.Spend(month: dollars, today: 0, requests: 441, requestsToday: 0)
+    case "openrouter":
+        let usage = UsageGet.Result(
+            claude: [], codex: [],
+            plans: ["openrouter": [.init(kind: "day", percent: Double(used) * 2, resets: nil, requests: used)]])
+        row = UsageView.openRouter(usage, credits: false) { $0 }[0]
+    default: row.lines = [line("week", Double(used) / 100)]
+    }
+    #expect(UsageView.idle(row) == (says != nil))
+    if let says { #expect(UsageView.nothing(row) == says) }
 }
 
 @MainActor @Test func hiddenAgentsLeaveTheFootButNeverAllOfThem() {
