@@ -193,14 +193,25 @@ extension LiveSession {
 
     /// Makes the program in front paint its whole screen again (Reset Terminal, a terminal attached to cut-off
     /// history). A SIGWINCH at the same size does nothing: programs read the size and see no change. Shrinking by a row
-    /// and back does, on a host behind ssh too. The two sizes are 0.1 s apart, because SIGWINCHes closer together are
-    /// read as one, at the size it already had. A size from the terminal in between wins.
+    /// and back does, on a host behind ssh too. The size comes back once the program printed something after the
+    /// shrink, at least 0.1 s and at most 1 s later: a SIGWINCH that comes before the program handled the first is
+    /// read as one with it, at the size it already had, and a busy Mac can keep a program from it for longer than
+    /// 0.1 s. A size from the terminal in between wins.
+    /// Limit: a program that prints all along gets its size back after 0.1 s, whether it has read the shrink or not.
     func redraw() {
         guard let size = pty.size, size.rows > 1 else { return }
+        let printed = state.withLock { $0.logSize }
         resize(cols: size.cols, rows: size.rows - 1)
+        restore(size, unless: printed, checks: 10)
+    }
+
+    private func restore(_ size: (cols: UInt16, rows: UInt16), unless printed: Int, checks: Int) {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { [self] in
             guard let now = pty.size, now == (size.cols, size.rows - 1) else { return }
-            resize(cols: size.cols, rows: size.rows)
+            guard checks > 1, state.withLock({ $0.logSize }) == printed else {
+                return resize(cols: size.cols, rows: size.rows)
+            }
+            restore(size, unless: printed, checks: checks - 1)
         }
     }
 

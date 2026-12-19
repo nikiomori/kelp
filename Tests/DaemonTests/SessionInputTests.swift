@@ -475,14 +475,16 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
 
 /// session.redraw, Reset Terminal's second half: the program in front sees its terminal change size and come back, as
 /// after a resize, so it draws its whole screen again. A SIGWINCH at the same size isn't enough: programs that read the
-/// size see no change and draw nothing.
-@Test func aRedrawReachesTheProgramInFront() async throws {
+/// size see no change and draw nothing. A program slow to read the first (here a shell that runs its trap once its
+/// `sleep` ends; on a busy Mac, any) still sees both.
+@Test(arguments: ["0.02", "0.4"]) func aRedrawReachesTheProgramInFront(sleep: String) async throws {
     let w = try daemon()
     defer { w.d.stop() }
     let s = try await w.c.call(
         SessionCreate(
             cwd: w.root.path,
-            command: "trap 'echo WINCHED $(stty size)' WINCH; echo ready $(stty size); while :; do sleep 0.02; done"))
+            command: "trap 'echo WINCHED $(stty size)' WINCH; echo ready $(stty size); while :; do sleep \(sleep); done"
+        ))
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready ") })
     let ready = try #require(
         try await w.c.call(SessionRead(id: s.id)).split(whereSeparator: \.isNewline).first { $0.hasPrefix("ready ") })
