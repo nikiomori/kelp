@@ -24,7 +24,8 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
     let settled: Set = ["startedUp", "typedYet", "dialogSettled", "sawFirstPrompt"]
     // Of this connection or this moment, a carry of half a sequence, or only for a while: nothing is lost with it.
     let letGo: Set = [
-        "attached", "lastOutputAt", "lastInputAt", "redrawUntil", "final", "letGo", "inputs", "inputsInFlight", "ended",
+        "attached", "lastOutputAt", "lastInputAt", "redrawUntil", "redrawBack", "final", "letGo", "inputs",
+        "inputsInFlight", "ended",
         "oscCarry", "titleCarry", "marksCarry", "resumeCarry",
         "againTyped",   // Run Again's line typed just before an update shows as typed, its way back unkept: rare
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless

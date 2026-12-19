@@ -476,8 +476,10 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
 /// session.redraw, Reset Terminal's second half: the program in front sees its terminal change size and come back, as
 /// after a resize, so it draws its whole screen again. A SIGWINCH at the same size isn't enough: programs that read the
 /// size see no change and draw nothing. A program slow to read the first (here a shell that runs its trap once its
-/// `sleep` ends; on a busy Mac, any) still sees both.
-@Test(arguments: ["0.02", "0.4"]) func aRedrawReachesTheProgramInFront(sleep: String) async throws {
+/// `sleep` ends; on a busy Mac, any) still sees both. A terminal sending the size it already has meanwhile (`kelp
+/// attach` does as it attaches, just as the ring's repaint shrinks) doesn't undo the shrink before the program read it.
+@Test(arguments: [("0.02", false), ("0.4", false), ("0.4", true)])
+func aRedrawReachesTheProgramInFront(sleep: String, terminalSendsItsSize: Bool) async throws {
     let w = try daemon()
     defer { w.d.stop() }
     let s = try await w.c.call(
@@ -492,6 +494,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
     try #require(size.count == 2)
     let (rows, cols) = (size[0], size[1])
     _ = try await w.c.call(SessionRedraw(id: s.id))
+    if terminalSendsItsSize { _ = try await w.c.call(SessionResize(id: s.id, cols: cols, rows: rows)) }
     #expect(
         try await waitFor(10) {
             let out = try await w.c.call(SessionRead(id: s.id))

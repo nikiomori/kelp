@@ -27,6 +27,8 @@ extension LiveSession {
         var lastInputAt: Date?   // keys from a UI, not the terminal's replies
         /// TUIs redraw everything after a resize; that output isn't the agent working.
         var redrawUntil = Date.distantPast
+        /// The size a redraw gives back once the program has read the row it took (`redraw`).
+        var redrawBack: (cols: UInt16, rows: UInt16)?
         var kept = Kept()   // what goes over an update
         var final = false   // deleted, or its last record saved: nothing it does may save its record again
         var letGo = false   // out of `live`, its program stopping: no new attach (`letGo()`)
