@@ -1,6 +1,5 @@
 import AppKit
 import Core
-import CoreImage
 import DesignKit
 import SwiftUI
 
@@ -17,7 +16,6 @@ package enum IconTile {
         NSBezierPath(
             cgPath: RoundedRectangle(cornerRadius: rect.width * 7 / 32, style: .continuous).path(in: rect).cgPath)
     }
-    fileprivate static let ci = CIContext()   // one for every grayscale tile
 
     /// A Mac app's icon cropped to its body: on the Big Sur grid the body is 824 of the 1024-point canvas.
     static func app(_ icon: NSImage) -> NSImage {
@@ -157,15 +155,16 @@ package enum IconTile {
 
 extension NSImage {
     /// The same picture without its colour, at the same size (for a paused agent's icon), as sharp as the context it is
-    /// asked for in, when there is one (`ProjectIcon.greyed`). It is rendered once, because
-    /// an `NSCIImageRep` makes a new CIContext (Metal libraries loaded and hashed) each time it's drawn.
+    /// asked for in, when there is one (`ProjectIcon.greyed`). Drawn into a grey bitmap: a Core Image context did the
+    /// same for 166 MB of Metal libraries, and the two differ by at most 4 of 255 in a channel.
     @MainActor var grayscale: NSImage {
         guard let cg = cgImage(forProposedRect: nil, context: .current, hints: nil),
-            let gray = IconTile.ci.createCGImage(
-                CIImage(cgImage: cg).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]),
-                from: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            let grey = CGContext(
+                data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return self }
-        return NSImage(cgImage: gray, size: size)
+        grey.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        return grey.makeImage().map { NSImage(cgImage: $0, size: size) } ?? self
     }
 }
 
