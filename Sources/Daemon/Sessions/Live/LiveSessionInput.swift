@@ -178,16 +178,17 @@ extension LiveSession {
         }
     }
 
-    /// A terminal's size (`session.resize`). While a redraw has the program a row shorter, the size it goes back to
-    /// waits for it: `kelp attach` sends its size as it attaches, just as `repaint` shrinks, and applying it there
-    /// undid the shrink before the program read it, so a reopened tab kept what the cut-off history left blank.
+    /// A terminal's size (`session.resize`). While a redraw has the program a row shorter, it's the size the redraw
+    /// gives back, once the program read the shrink: `kelp attach` sends its size as it attaches, just as `repaint`
+    /// shrinks (first the frame it was made with, then its laid-out one), and applying that there undid the shrink
+    /// before the program read it, so a reopened tab kept what the cut-off history left blank.
     func resize(cols: UInt16, rows: UInt16) {
         state.withLock { st in
-            if let back = st.redrawBack {
-                if back == (cols, rows) { return }
-                st.redrawBack = nil   // another size: the program sees a change and draws everything for it
+            if st.redrawBack == nil {
+                apply(cols: cols, rows: rows, &st)
+            } else {
+                st.redrawBack = (cols, rows)
             }
-            apply(cols: cols, rows: rows, &st)
         }
     }
 
@@ -210,7 +211,7 @@ extension LiveSession {
     /// and back does, on a host behind ssh too. The size comes back once the program printed something after the
     /// shrink, at least 0.1 s and at most 1 s later: a SIGWINCH that comes before the program handled the first is
     /// read as one with it, at the size it already had, and a busy Mac can keep a program from it for longer than
-    /// 0.1 s. A different size from the terminal in between wins; the same one waits (`resize`).
+    /// 0.1 s. A size from the terminal in between is the one given back (`resize`).
     /// Limit: a program that prints all along gets its size back after 0.1 s, whether it has read the shrink or not.
     func redraw() {
         let printed = state.withLock { st -> Int? in
@@ -225,7 +226,7 @@ extension LiveSession {
     private func restore(unless printed: Int, checks: Int) {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { [self] in
             let waits = state.withLock { st -> Bool in
-                guard let back = st.redrawBack else { return false }   // a terminal's own size came in between
+                guard let back = st.redrawBack else { return false }
                 if checks > 1, st.logSize == printed { return true }
                 st.redrawBack = nil
                 apply(cols: back.cols, rows: back.rows, &st)
