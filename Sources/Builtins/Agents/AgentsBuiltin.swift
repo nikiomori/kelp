@@ -22,6 +22,8 @@ extension Builtins {
         icon: "sparkles", essential: true
     ) { app in
         let addons: LiveAddons = app.part { LiveAddons() }   // the one the panel on screen was built with
+        // ⇧⌘U answers a chat that asks over the pane in front; the card is made the first time it's needed.
+        app.workbench.answerHere = { session, pane in app.part { AnswerHere(app) }.open(session, in: pane) }
         return Contributions(
             panels: [
                 PanelSpec(id: "addons", title: "Skills & MCP", icon: "powerplug", extensionId: "kelp.agents") {
