@@ -6384,11 +6384,14 @@
         "type" : "object"
       },
       "SessionTurns.Mark" : {
-        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then.",
+        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
             "type" : "number"
+          },
+          "endTree" : {
+            "type" : "string"
           },
           "folder" : {
             "type" : "string"

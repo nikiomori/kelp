@@ -62,9 +62,10 @@ struct SourceControl: Sendable {
     }
 
     /// Returns what an agent's turn changed, and the folder it worked in then (maybe its own worktree). With `turn`, a
-    /// turn from the agent's history, the diff runs from that turn's start up to the next turn's start, or up to now
-    /// for the newest. Without `turn`, it runs from the start of the agent's last turn. A paused agent isn't woken,
-    /// because its turns are kept in the store.
+    /// turn from the agent's history, the diff runs from that turn's start to where it stopped, or else (it stopped
+    /// while Kelp wasn't running) to the next turn's start; up to now for one that still runs. Without `turn`, the same
+    /// for the agent's last turn. What changes in the folder after a turn stopped isn't the turn's. A paused agent
+    /// isn't woken, because its turns are kept in the store.
     func turnDiff(session: String?, turn: String?) throws -> (folder: String, source: DiffSource) {
         guard let sessionId = session else {
             throw RPCError.invalidParams("Say whose turn to show: an agent's session.")
@@ -77,15 +78,22 @@ struct SourceControl: Sendable {
                 throw RPCError.invalidParams("No such turn of that agent.")
             }
             let mark = marks[index]
-            return (mark.folder, index > 0 ? .between(mark.tree, marks[index - 1].tree) : .since(tree: mark.tree))
+            return (mark.folder, Self.turn(mark.tree, to: mark.endTree ?? (index > 0 ? marks[index - 1].tree : nil)))
         }
         // Uses the turn's base in memory, or else the last one kept (the memory is gone after the daemon restarted),
         // in the folder where it was taken.
-        if let base = ls?.turnBase { return (ls?.turnDir ?? ls?.snapshot.cwd ?? rec.cwd, .since(tree: base)) }
+        if let base = ls?.turnBase {
+            return (ls?.turnDir ?? ls?.snapshot.cwd ?? rec.cwd, Self.turn(base, to: ls?.turnEnd))
+        }
         guard let last = try store.turns(session: sessionId).first else {
             throw RPCError.invalidParams("That agent hasn't started a turn yet.")
         }
-        return (last.folder, .since(tree: last.tree))
+        return (last.folder, Self.turn(last.tree, to: last.endTree))
+    }
+
+    /// A turn's diff: from its start to `end`, or up to now without one.
+    private static func turn(_ start: String, to end: String?) -> DiffSource {
+        end.map { .between(start, $0) } ?? .since(tree: start)
     }
 
     /// Merges the branch checked out in `workspace` now (a switch makes the record stale) into its project's base
