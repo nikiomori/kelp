@@ -42,6 +42,7 @@ struct PlanList: View {
             case .now: ("circle.fill", .primary, String(localized: "Now"))
             case .todo: ("circle", .secondary, String(localized: "To do"))
             }
-        return Image(systemName: symbol).font(.symbol(Metrics.iconTiny)).foregroundStyle(color).accessibilityLabel(words)
+        return Image(systemName: symbol).font(.symbol(Metrics.iconTiny)).foregroundStyle(color)
+            .accessibilityLabel(words)
     }
 }

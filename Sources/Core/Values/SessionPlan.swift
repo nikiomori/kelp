@@ -33,7 +33,10 @@ public struct SessionPlan: Codable, Sendable, Equatable {
         let (list, words): ([JSONValue]?, (JSONValue, State) -> String?) =
             switch payload["tool_name"]?.string {
             case "TodoWrite":
-                (input?["todos"]?.array, { $1 == .now ? $0["activeForm"]?.string ?? $0["content"]?.string : $0["content"]?.string })
+                (
+                    input?["todos"]?.array,
+                    { item, state in (state == .now ? item["activeForm"]?.string : nil) ?? item["content"]?.string }
+                )
             case "update_plan": (input?["plan"]?.array, { item, _ in item["step"]?.string })
             default: (nil, { _, _ in nil })
             }
