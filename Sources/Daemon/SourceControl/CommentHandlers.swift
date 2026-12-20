@@ -45,17 +45,21 @@ extension CommentList: Handled {
     func handle(_ scm: SourceControl) throws -> Result {
         let workspace = try scm.store.worktree(named: id)
         return try CommentPlaces.follow(try scm.store.comments(worktree: workspace.id), in: workspace.path, scm)
+            .comments
     }
 }
 
 /// Keeps a comment on the folder's changes on the lines it quotes. When an agent's edit above those lines moves them
 /// down, the comment moves with them, and the move is saved. When the lines appear more than once, the comment goes to
-/// the nearest copy. When the lines are gone, the comment stays where it was.
+/// the nearest copy. When the lines are gone, the comment stays where it was, and is among `gone`: its numbers and
+/// quote are from before.
 /// Limit: only for a project on this Mac, because a remote project's files would be read over ssh on every look.
 enum CommentPlaces {
-    static func follow(_ comments: [DiffComment], in folder: String, _ scm: SourceControl) throws -> [DiffComment] {
-        guard scm.remotes.of(folder) == nil else { return comments }
-        var files: [String: [String]] = [:], out: [DiffComment] = []
+    static func follow(_ comments: [DiffComment], in folder: String, _ scm: SourceControl) throws -> (
+        comments: [DiffComment], gone: Set<String>
+    ) {
+        guard scm.remotes.of(folder) == nil else { return (comments, []) }
+        var files: [String: [String]] = [:], out: [DiffComment] = [], gone: Set<String> = []
         for var comment in comments {
             defer { out.append(comment) }
             guard comment.state != .resolved, comment.onCommit == nil, comment.side != "old", !comment.quote.isEmpty
@@ -67,9 +71,11 @@ enum CommentPlaces {
                 files[comment.file] = text.map { $0.components(separatedBy: "\n") } ?? []
             }
             let quote = comment.quote.components(separatedBy: "\n")
-            guard let start = place(of: quote, near: comment.startLine, in: files[comment.file] ?? []),
-                start != comment.startLine
-            else { continue }
+            guard let start = place(of: quote, near: comment.startLine, in: files[comment.file] ?? []) else {
+                gone.insert(comment.id)
+                continue
+            }
+            guard start != comment.startLine else { continue }
             // Only the lines are written, because writing a copy read before would put back a state changed
             // meanwhile (sent, resolved).
             let end = start + quote.count - 1
@@ -79,7 +85,7 @@ enum CommentPlaces {
                     $0.endLine = end
                 } ?? comment
         }
-        return out
+        return (out, gone)
     }
 
     /// Returns where the lines of `quote` start in `lines` (1-based). That is `near` when they are there, or else the
@@ -121,8 +127,10 @@ extension CommentSend: Handled {
         else {
             throw RPCError.invalidParams("Comments go to an agent, not to a terminal.")
         }
-        // Moves the comments to where their lines are now, so they are sent with the current line numbers.
-        _ = try CommentPlaces.follow(try scm.store.comments(worktree: workspace.id), in: workspace.path, scm)
+        // Moves the comments to where their lines are now, so they are sent with the current line numbers, and says of
+        // those whose lines are gone that theirs are old.
+        let gone = try CommentPlaces.follow(try scm.store.comments(worktree: workspace.id), in: workspace.path, scm)
+            .gone
         let wanted = only.map(Set.init)
         // The comments are read and marked sent in one write. So a second send at the same moment (a double click, or
         // the CLI beside the window) finds none of them open and doesn't type them in again. They are put back if the
@@ -138,7 +146,8 @@ extension CommentSend: Handled {
         }
         guard !open.isEmpty else { return 0 }
         do {
-            try scm.send(SessionSend(id: session, text: Self.message(branch: workspace.branch, comments: open)))
+            try scm.send(
+                SessionSend(id: session, text: Self.message(branch: workspace.branch, comments: open, gone: gone)))
         } catch {
             // Marks the comments open again, but only those still marked sent: not one whose state changed meanwhile,
             // nor one gone with its workspace. The caller is told the send's error, whatever this does.
@@ -157,8 +166,9 @@ extension CommentSend: Handled {
     }
 
     /// Writes the message, with the file, lines, quoted code and remark for each comment. The branch's name is framed:
-    /// a pull request's branch was named by whoever pushed it.
-    static func message(branch: String, comments: [DiffComment]) -> String {
+    /// a pull request's branch was named by whoever pushed it. A comment among `gone` is on lines that read otherwise
+    /// now, which it says, so the agent looks for them instead of trusting the numbers.
+    static func message(branch: String, comments: [DiffComment], gone: Set<String> = []) -> String {
         var body =
             "Review comments on the branch below. Please address each one:\n"
             + Untrusted.frame(branch, what: "branch name") + "\n"
@@ -168,7 +178,8 @@ extension CommentSend: Handled {
                 ? "\(comment.startLine)" : "\(comment.startLine)-\(comment.endLine)"
             let removed = comment.side == "old" ? " (removed lines, numbered as in the file before this change)" : ""
             let past = comment.onCommit.map { " (in commit \($0.prefix(12)), not the current changes)" } ?? ""
-            let head = "\(comment.file):\(range)\(removed)\(past)\n"
+            let changed = gone.contains(comment.id) ? " (these lines have changed since: they read otherwise now)" : ""
+            let head = "\(comment.file):\(range)\(removed)\(past)\(changed)\n"
             let quote = comment.quote.split(separator: "\n", omittingEmptySubsequences: false).map { "   > \($0)" }
                 .joined(separator: "\n")
             let entry: String
