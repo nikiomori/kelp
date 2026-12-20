@@ -5796,7 +5796,7 @@
             "type" : "string"
           },
           "passwordPrompt" : {
-            "description" : "True while the program waits for a password: its terminal stopped echoing what is typed, after a prompt that asks for a password or passphrase. The app types into it in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.",
+            "description" : "True while the program waits for a password: its terminal reads without echoing what is typed, as sudo, ssh and `read -s` do, in any language. The app types into it in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.",
             "type" : "boolean"
           },
           "pid" : {
