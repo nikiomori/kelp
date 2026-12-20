@@ -25,6 +25,6 @@ import Testing
         ),
         ("session", nil, #"{"behavior":"allow","updatedPermissions":[]}"#)
     ] as [(String, [JSONValue]?, String)])
-func thePermissionHookSaysKelpsAnswer(answer: String, offers: [JSONValue]?, decision: String) {
-    #expect(SessionPermissionWait.decision(answer, offers: offers) == decision)
+func thePermissionHookSaysKelpsAnswer(answer: String, offers: [JSONValue]?, decision: String) throws {
+    #expect(try SessionPermissionWait.decision(answer, offers: offers) == decision)
 }

@@ -40,7 +40,7 @@ extension SessionPermissionWait {
     /// Returns the PermissionRequest hook's decision for Kelp's answer: allow, deny, or "session", which allows and
     /// hands back the agent's own offers to stop asking (`permission_suggestions`), each kept for this session only,
     /// whatever settings file it named. Anything else denies.
-    public static func decision(_ answer: String, offers: [JSONValue]?) -> String {
+    public static func decision(_ answer: String, offers: [JSONValue]?) throws -> String {
         switch answer {
         case "allow": return #"{"behavior":"allow"}"#
         case "session":
@@ -52,8 +52,7 @@ extension SessionPermissionWait {
             let decision = JSONValue.object(["behavior": .string("allow"), "updatedPermissions": .array(kept)])
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            guard let data = try? encoder.encode(decision) else { return #"{"behavior":"allow"}"# }
-            return String(decoding: data, as: UTF8.self)
+            return String(decoding: try encoder.encode(decision), as: UTF8.self)
         default: return #"{"behavior":"deny","message":"Denied in Kelp"}"#
         }
     }

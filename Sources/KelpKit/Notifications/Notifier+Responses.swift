@@ -6,6 +6,10 @@ import Core
 @preconcurrency import UserNotifications   // the notification center and its settings aren't marked Sendable
 
 extension Notifier {
+    /// The banner category for a permission whose agent offers to stop asking (`Session.allowsForSession`): This
+    /// Session between Allow and Deny.
+    static let sessionCategory = "permissionSession"
+
     /// Returns the banner's category, which says what it can answer: a permission (Allow / Deny, and This Session when
     /// the agent offers to stop asking), or a reply typed to an agent back at its prompt (or its Continue,
     /// `QuickReply.goOn`). A question with a menu of its own (AskUserQuestion) gets neither, because typed text would
