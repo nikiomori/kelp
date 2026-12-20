@@ -86,7 +86,7 @@ open class KelpCard: NSPopover {
                 $0.duration = Motion.hoverOut
                 card.animator().alphaValue = 0
             } completionHandler: {
-                card.orderOut(nil)
+                MainActor.assumeIsolated { card.orderOut(nil) }   // AppKit calls it on the main thread
             }
         } else {
             card.orderOut(nil)
@@ -129,7 +129,7 @@ open class KelpCard: NSPopover {
         ) { [weak self, weak view] _ in
             // Posted on the main thread, in the middle of a layout: the card moves once it is over.
             MainActor.assumeIsolated {
-                Task { @MainActor in
+                _ = Task { @MainActor in
                     guard let self, let view, let panel = self.panel, view.superview === panel.ground else { return }
                     // A content stretched to the card asks for nothing.
                     if view.frame.size != panel.ground.bounds.size { self.contentSize = view.frame.size }

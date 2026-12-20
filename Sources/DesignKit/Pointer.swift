@@ -176,7 +176,7 @@ open class PointerButton: NSButton {
         holding = false
         holdTimer.cancel()
         highlight(false)
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { sendAction(action, to: target) }
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { _ = sendAction(action, to: target) }
     }
 
     /// AppKit says when the button is held down (and let go, or dragged off): it darkens and dips, and springs back.

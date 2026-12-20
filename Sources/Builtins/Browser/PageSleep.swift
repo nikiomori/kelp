@@ -80,8 +80,6 @@ struct PageHolds {
 /// What a tab keeps of its page while it sleeps.
 struct SleepingPage {
     let page: (url: URL?, title: String?), state: Any?, store: WKWebsiteDataStore
-    /// Held because WebKit forgets where its pages were scrolled once the last page that uses the pool goes.
-    let pool: WKProcessPool
     let muteChoice: Bool?, conditions: PageConditions, usedSavedPassword: Bool
 }
 
@@ -121,7 +119,7 @@ extension BrowserTab: SleepingTab {
     func waking() -> @MainActor () -> TabContent {
         let kept = SleepingPage(
             page: page, state: web.interactionState, store: web.configuration.websiteDataStore,
-            pool: web.configuration.processPool, muteChoice: heard.muteChoice, conditions: conditions,
+            muteChoice: heard.muteChoice, conditions: conditions,
             usedSavedPassword: usedSavedPassword)
         return { [uri, app] in BrowserTab(uri: uri, app: app, asleep: kept) }
     }

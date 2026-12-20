@@ -155,7 +155,7 @@ final class Breadcrumbs: NSView {
         menu.delegate = filler
         filler.menuNeedsUpdate(menu)
         withExtendedLifetime(filler) {   // NSMenu holds its delegate weakly
-            button.popUpMenuBelow(menu)
+            _ = button.popUpMenuBelow(menu)
         }
     }
 }

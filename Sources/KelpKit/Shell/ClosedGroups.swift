@@ -41,7 +41,7 @@ extension WorkspaceActions {
     /// ⇧⌘T, or Window › Archived Groups.
     func removeWhenOver(_ group: ClosedGroup) {
         let app = app, over = group.at.addingTimeInterval(app.workbench.groupUndoFor).timeIntervalSinceNow
-        Task {
+        _ = Task {   // a sleep throws only when cancelled, which ends this as well
             try await Task.sleep(for: .seconds(max(over, 0)))
             guard app.workbench.closedGroups.contains(group) else { return }
             app.workbench.closedGroups.removeAll { $0 == group }

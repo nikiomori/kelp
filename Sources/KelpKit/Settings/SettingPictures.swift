@@ -20,7 +20,7 @@ struct PictureGrid: View {
     var beside: AnyView?
     @Environment(AppModel.self) private var app
     /// The tiles per row, also used by the theme gallery, where Kelp's five themes fill one row.
-    static let columns = 5
+    nonisolated static let columns = 5
     /// How many tiles fit beside a title.
     static let inRow = 3
 
@@ -61,7 +61,7 @@ struct TileGrid<Content: View>: View {
     }
 
     /// A column's width in a grid `width` wide.
-    static func column(_ width: CGFloat) -> CGFloat {
+    nonisolated static func column(_ width: CGFloat) -> CGFloat {
         max(0, (width - CGFloat(PictureGrid.columns - 1) * Metrics.inset) / CGFloat(PictureGrid.columns))
     }
 }

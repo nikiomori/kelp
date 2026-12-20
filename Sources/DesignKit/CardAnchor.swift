@@ -45,13 +45,14 @@ private struct CardAnchor<Card: View>: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSPopoverDelegate {
         let popover = KelpCard()
-        let shown = Shown()
+        let shown: Shown
         /// Tells the owner the card went, whoever closed it.
         var closed: () -> Void = {}
         private var closedAt = Date.distantPast
         var justClosed: Bool { popover.behavior == .transient && Date().timeIntervalSince(closedAt) < 0.25 }
 
         init(clicked: Bool) {
+            shown = Shown()   // here, on the main actor: a stored default would be made outside it
             super.init()
             // A hover card goes when its owner says; a click's goes at a click outside it.
             popover.behavior = clicked ? .transient : .applicationDefined
