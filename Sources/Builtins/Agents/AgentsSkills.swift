@@ -32,7 +32,8 @@ extension Builtins {
           (`swift test > /tmp/out.log 2>&1`) so that a `| tail` doesn't cost you another run.
         - `kelp terminal read <id> --screen` — what its screen shows now, for a full-screen program (psql, htop).
         - `kelp wait <id> [--for done,waiting,idle,exited] [--timeout 10m]` — until it stops working, or reaches one of
-          those; prints the state, and exits with the command's exit code once it ended.
+          those; prints the state, and exits with the command's exit code once it ended, or 124 when the timeout ran
+          out.
         - `kelp events [--session <id>] [--json]` — Kelp's events as they come, a line each, for a script that follows
           them; to wait for a session, `kelp wait` is enough.
         - `kelp report working "Migrating table 3 of 10" --progress 30` — on a long multi-step task, what you're doing

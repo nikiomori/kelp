@@ -29,7 +29,7 @@ extension Main {
                         }
                         return want?.contains($0.status.rawValue) ?? ($0.status != .working)
                     })
-            else { fail("timed out") }
+            else { fail("timed out", code: timedOut) }
             print(url ?? session.status.rawValue)
             if session.status == .exited { exit(Int32(session.exitCode ?? 0)) }   // The command's exit code.
         case ("wait", nil):
@@ -182,7 +182,7 @@ extension Main {
             let now = try await kids().filter { watched.contains($0.id) }
             let over = now.filter(stopped)
             if all ? over.count == now.count : !over.isEmpty || now.count < watched.count { return over }   // one closed has stopped too
-            if let end, Date() > end { fail("timed out") }
+            if let end, Date() > end { fail("timed out", code: timedOut) }
             try await Task.sleep(for: .milliseconds(500))
         }
     }

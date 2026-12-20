@@ -34,7 +34,7 @@ private func kelp(
 }
 
 /// `kelp session new`: the command, title and workspace it's given; `--wait` exits with the command's code, as
-/// `kelp wait --for exited` does.
+/// `kelp wait --for exited` does, and a wait whose timeout runs out exits 124.
 @Test func kelpSessionNewAndWaitPassTheirFlagsOn() async throws {
     let w = try await world()
     defer { w.d.stop() }
@@ -52,6 +52,10 @@ private func kelp(
     let again = try await kelp(
         w.root, ["wait", String(ended.id.prefix(8)), "--for", "exited", "--timeout", "10s"], cwd: "/")
     #expect(again.code == 3 && again.out.contains("exited"), "\(again.out)")
+    // A timeout isn't a command that failed: 124, as timeout(1) exits.
+    let late = try await kelp(
+        w.root, ["wait", String(tail.id.prefix(8)), "--for", "exited", "--timeout", "1s"], cwd: "/")
+    #expect(late.code == 124 && late.out.contains("timed out"), "\(late.out)")
 }
 
 /// `kelp client`: lets a program into the project named, or the one here, and prints its token; the program's own `kelp`
