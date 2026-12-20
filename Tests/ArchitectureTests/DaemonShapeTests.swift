@@ -4,12 +4,13 @@ import Testing
 /// The daemon runs programs in its slots (`theDaemonRunsProgramsThroughItsSlots`), its async functions too.
 @Test func theDaemonsAsyncFunctionsRunNoProgramOnThePool() throws {
     // Straight in an async function, a program runs on one of Swift's few pool threads (a sync handler is offloaded
-    // whole). Finding a program on the login PATH, or reading that PATH (`childPath`), may run the login shell, for seconds.
-    // So does any function of GitKit's or Integrations' that runs git, gh or ssh: all of theirs but the ones that only
-    // read what they're given (`Git.isDirty(_:in:)`, a type's init) or a folder's files (`Git.nestedRepos`,
-    // `Git.headBranch`: a listing and a HEAD file, no program).
+    // whole). Finding a program on the login PATH, or reading that PATH (`childPath`) or its exports, may run the login
+    // shell, for seconds. So does any function of GitKit's or Integrations' that runs git, gh or ssh: all of theirs but
+    // the ones that only read what they're given (`Git.isDirty(_:in:)`, a type's init) or a folder's files
+    // (`Git.nestedRepos`, `Git.headBranch`: a listing and a HEAD file, no program).
     let blocking = try NSRegularExpression(
-        pattern: #"LoginPath\.(resolve\(|value\b)|\bchildPath\b|(?<!await )Subprocess\.(run|checked|output)\("#
+        pattern: #"LoginPath\.(resolve\(|value\b|environment\b)|\bchildPath\b"#
+            + #"|(?<!await )Subprocess\.(run|checked|output)\("#
             + #"|\b(?:Git|GitHub|GitLab|CIRuns|ProjectFiles|HostRepo|RepoFilters|BitbucketClient)\."#
             + #"(?!isDirty\([^)]*\bin:|nestedRepos\(|headBranch\()[a-z]\w*\("#
     )
@@ -131,6 +132,8 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
             "one change at a time to a page's marks file, which is one file whichever daemon writes it",
         "Sources/Core/Tasks/TaskLines.swift: lock":
             "one change at a time to a project's task pages, which are files whichever daemon writes them",
+        "Sources/Core/System/LoginPath.swift: exported":
+            "what the user's login shell exports, the same for every daemon on this Mac, as the PATH read with it",
         "Sources/Core/System/Subprocess.swift: running":
             "the programs this process started: a fact of the process itself",
         "Sources/AgentData/ClaudeBuiltIns.swift: known":
