@@ -378,6 +378,11 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
         box.addSubview(stack)
         let heightConstraint = messageScroll.heightAnchor.constraint(equalToConstant: Self.messageFirst)
         messageHeight = heightConstraint
+        // The placeholder stands where the first typed letter lands: on the message's own insets, so typing doesn't
+        // move the word.
+        let words = NSPoint(
+            x: message.textContainerInset.width + (message.textContainer?.lineFragmentPadding ?? 0),
+            y: message.textContainerInset.height)
         // The agent's logo and chevron sit in the field's top corner. While the agent reads, its line takes the
         // text's place.
         NSLayoutConstraint.activate([
@@ -391,8 +396,8 @@ final class SourceControlController: NSViewController, NSOutlineViewDataSource, 
             ui.work.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 9),
             ui.work.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -4),
             ui.work.topAnchor.constraint(equalTo: field.topAnchor, constant: 5),
-            placeholder.leadingAnchor.constraint(equalTo: messageScroll.leadingAnchor, constant: 9),
-            placeholder.topAnchor.constraint(equalTo: messageScroll.topAnchor, constant: 7),
+            placeholder.leadingAnchor.constraint(equalTo: messageScroll.leadingAnchor, constant: words.x),
+            placeholder.topAnchor.constraint(equalTo: messageScroll.topAnchor, constant: words.y),
             placeholder.trailingAnchor.constraint(lessThanOrEqualTo: messageScroll.trailingAnchor, constant: -8),
             stack.topAnchor.constraint(equalTo: box.topAnchor),
             stack.bottomAnchor.constraint(equalTo: box.bottomAnchor),
