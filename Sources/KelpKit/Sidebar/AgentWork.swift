@@ -43,7 +43,7 @@ struct AgentWork: View {
     }
 
     private func heading(finished: Int, of total: Int) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Metrics.gap) {
             Text("At work").sectionTitle()
             if finished > 0 { Text("\(finished) of \(total) finished").font(.ui(TextSize.caption).monospacedDigit()) }
         }
@@ -156,7 +156,7 @@ struct AgentWorkRow: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
+            HStack(spacing: Metrics.gap) {
                 mark.frame(width: Metrics.mark, height: Metrics.mark)
                 Text(row.title).font(row.code && row.mark == .command ? .uiMono(TextSize.caption) : .ui(TextSize.row))
                     .lineLimit(1)
@@ -176,7 +176,8 @@ struct AgentWorkRow: View {
                     row.warns ? Color.textOrange : .secondary
                 )
                 // A command keeps its start and end; a sentence is cut at its end, never in the middle.
-                .lineLimit(1).truncationMode(row.code ? .middle : .tail).padding(.leading, 18)
+                .lineLimit(1).truncationMode(row.code ? .middle : .tail)
+                .padding(.leading, Metrics.mark + Metrics.gap)   // under the title
             }
         }
         .padding(.vertical, 2)

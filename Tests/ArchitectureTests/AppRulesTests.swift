@@ -63,3 +63,17 @@ func aProgramInATerminalMayAsk(usage: String, entitlement: String) throws {
         #expect(try plist(file)["com.apple.security." + entitlement] as? Bool == true, "\(file) lacks \(entitlement)")
     }
 }
+
+/// A scroll view, or the view it scrolls, that overrides `scrollWheel` loses AppKit's responsive scrolling: the sidebar
+/// and the tab strip scrolled in steps until theirs read the wheel with an event monitor instead. Only these override
+/// it, and none is scrolled: a list as tall as its rows that hands the wheel to its page (`StillScrollView`), the agent
+/// strip's row in its panel, a motion's timeline.
+@Test func noScrollViewReadsTheWheelItself() throws {
+    let found = try matches(#"override (?:open |public )?func scrollWheel"#, in: appDirs + ["Sources/DesignKit"])
+        .map { $0.split(separator: ":")[0] }
+    #expect(
+        Set(found) == [
+            "Sources/DesignKit/SectionList.swift", "Sources/Builtins/Agents/Strip/AgentStripViews.swift",
+            "Sources/Builtins/Files/Artifacts/MotionTimeline.swift"
+        ], "\(found)")
+}
