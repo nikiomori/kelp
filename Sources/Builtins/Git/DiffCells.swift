@@ -255,8 +255,8 @@ extension DiffViewController {
             stack.addArrangedSubview(gap)
             stack.addArrangedSubview(viewedBox(index))
         }
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+        stack.spacing = Metrics.gap
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gap, bottom: 0, right: Metrics.gap)
         stack.fill = .fillRest
         return stack
     }

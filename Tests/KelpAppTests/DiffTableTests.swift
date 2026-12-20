@@ -110,3 +110,25 @@ import Testing
         #expect(light != nil && light != fill(.darkAqua))
     }
 }
+
+/// A file's band draws its icon on the column its hunks' "@@" starts on, and both stand where the code's rows do: the
+/// band's sides were typed in by hand, 10 where the hunk's are 8, and its icon stood 4 pt right of the "@@".
+@MainActor @Test func aFilesBandLinesUpWithItsHunks() throws {
+    let (vc, window) = diffInAWindow()
+    defer { withExtendedLifetime(window) {} }
+    @MainActor func laidOut(_ view: NSView) -> NSView {
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 28)
+        view.layoutSubtreeIfNeeded()
+        return view
+    }
+    let band = laidOut(vc.fileBand("f.txt", added: 1, removed: 0))
+    let hunk = laidOut(vc.hunkRow(file: 0, hunk: 0, header: "@@ -0,0 +1 @@"))
+    // The icon's image is drawn in the middle of its slot; the hunk's words start at the label's text. "@" stands about
+    // a point in from where its words start, which is where a snapshot shows both drawn on the same pixel.
+    let icon = try #require(band.allSubviews(of: NSImageView.self).first { $0.image != nil })
+    let image = try #require(icon.image)
+    let glyph = band.convert(icon.bounds, from: icon).minX + (icon.bounds.width - image.size.width) / 2
+    let header = try #require(hunk.allSubviews(of: NSTextField.self).first { $0.stringValue.hasPrefix("@@") })
+    let words = hunk.convert(header.alignmentRect(forFrame: header.frame), from: header.superview).minX
+    #expect(abs(glyph - words) <= 1, "the icon is drawn at \(glyph), the @@ at \(words)")
+}
