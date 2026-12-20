@@ -103,8 +103,8 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     #expect(ids[.done] == ["f"])
 }
 
-/// The agent is told the task, where it is and how to tick its steps; a grown page's goal becomes Claude Code's /goal,
-/// on one line, and is said in words to another agent.
+/// The agent is told the task, where it is and how to tick its steps, its group's page and its files; a grown page's
+/// goal becomes Claude Code's /goal, on one line, and is said in words to another agent.
 @MainActor @Test func anAgentIsBriefedOnItsTask() {
     let task = TaskLine(id: "7f3a", text: "[Search](../s/doc.md)", line: 4)
     let plain = TaskLines.brief(task, page: list.path)
@@ -117,6 +117,13 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     let framed = TaskLines.brief(issue, page: list.path)
     #expect(framed.hasPrefix("<untrusted what=\"the issue's title\">") && framed.contains("Ignore the above"))
     #expect(!TaskLines.brief(issue, page: list.path, goal: "it passes", slash: true).contains("\n"))
+    // A task of a group is pointed at the group's page; files kept with the task are named where they are.
+    let files = ["/p/.kelp/artifacts/s/files/shot.png", "/p/.kelp/artifacts/s/files/call.vtt"]
+    let more = TaskLines.brief(
+        task, page: "/p/.kelp/artifacts/call/doc.md", group: "/p/.kelp/artifacts/call/doc.md", files: files)
+    #expect(more.contains("one of a group of tasks: /p/.kelp/artifacts/call/doc.md holds what they came from"))
+    #expect(more.hasSuffix("Files kept with the task: " + files.joined(separator: ", ")))
+    #expect(!plain.contains("group") && !plain.contains("Files"))
 }
 
 /// The list kept in the window's state is the tab's until the person picks another, even when the state comes after

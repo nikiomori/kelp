@@ -6976,9 +6976,20 @@
       "TaskPage" : {
         "description" : "One page's task lines, as the Tasks tab lists them.",
         "properties" : {
+          "files" : {
+            "description" : "The files kept with the page (`TaskAttach`), in its folder's `files`, by name.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "goal" : {
             "description" : "What \"done\" means for the task this page grew from (its **Done when:** line, `TaskLines.goal`).",
             "type" : "string"
+          },
+          "group" : {
+            "description" : "True for a group of tasks (`TaskGroup`): its lines are tasks of their own, closed by the person, and the page holds what they came from (a call's notes, its transcript).",
+            "type" : "boolean"
           },
           "isList" : {
             "description" : "True for the project's own list (`Tasks · <project>`), where Quick Entry writes.",
@@ -17311,6 +17322,60 @@
       }
     },
     {
+      "description" : "Copies `files` into the folder of a task's page, where the page lists them (`TaskPage.files`): of the page `path` itself (a group, a page a task grew into), or, with `task`, of the page that task line grew into. A line with no page grows one first, as `TaskChange.grow` does with `grow` and `goalLabel`; that is the person's alone. A name taken already gets a number. An agent attaches only files inside the project it works in. Returns the copies.",
+      "name" : "task.attach",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "files",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "goalLabel",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "grow",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/TaskRef"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      }
+    },
+    {
       "description" : "Changes the task `task` names on the page `path`: its `state`, taking an agent's proposal (`accept`), adding a `chat` started for it, or removing the line (`remove`; refused while chats are linked). Only the person closes or cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it proposed. `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:** line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it. `move` takes the line, with its id and chats, to the page of that file (the same one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with no heading gets one named `names.inbox` (English when nil). Returns the line as written, or nil once removed.",
       "name" : "task.change",
       "paramStructure" : "by-name",
@@ -17529,6 +17594,74 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/TaskFromIssue.Result"
+        }
+      }
+    },
+    {
+      "description" : "Makes a group of tasks: a page of its own titled `title`, with `notes` under the title (what the tasks came from: a call's summary) and `lines` as tasks under the heading `heading`, and `files` copied into its folder (`TaskAttach`). The project is `repoId`, or the one that holds `cwd`. An agent's group is a proposal the person takes line by line or whole; it counts as one of the agent's `TaskAdd.proposalsPerTurn` and holds at most `TaskGroup.most` lines. Returns the page as `task.list` reads it.",
+      "name" : "task.group",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "cwd",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "files",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "heading",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "lines",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "notes",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskPage"
         }
       }
     },

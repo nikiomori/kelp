@@ -168,6 +168,15 @@ struct RuleRecords {
         (.session(mine.id), TaskAdd(cwd: wt.path, text: "found"), true, "it proposes a task from its workspace"),
         (.session(mine.id), TaskAdd(cwd: elsewhere.path, text: "x"), false, "but not from another's"),
         (
+            .session(mine.id), TaskGroup(cwd: wt.path, title: "Call", lines: ["a"]), true,
+            "it proposes a group from its workspace"
+        ),
+        (.session(mine.id), TaskGroup(cwd: elsewhere.path, title: "C", lines: ["a"]), false, "but not from another's"),
+        (
+            .session(mine.id), TaskAttach(path: r.repo.path + "/.kelp/artifacts/call/doc.md", files: []), true,
+            "it attaches to its project's pages from its branch (the handler holds it to its project and its files)"
+        ),
+        (
             .session(mine.id),
             TaskChange(path: r.repo.path + "/.kelp/artifacts/tasks/doc.md", task: TaskRef(id: "1"), state: .done),
             true, "a step on its project's list it may tick from its branch (the handler holds it to its project)"

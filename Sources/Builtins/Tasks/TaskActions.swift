@@ -135,13 +135,15 @@ enum TaskActions {
             guard let starter = app.workbench.starter else { return NSSound.beep() }
             let path = row.page.path
             // A grown page's "Done when" is the chat's goal: Claude Code's /goal, which Kelp follows; others read it.
-            let goal = row.grownPage.flatMap { page in
-                app.latest(TasksEvent.self, row.repo)?.pages.first { $0.path == page }?.goal
-            }
+            let pages = app.latest(TasksEvent.self, row.repo)?.pages ?? []
+            let grown = row.grownPage.flatMap { page in pages.first { $0.path == page } }
+            let group = row.page.group == true ? path : nil
             // A task from an issue carries someone else's words: the brief waits on the line for the person's Return.
             starter.newAgent(
                 agent,
-                prompt: TaskLines.brief(line, page: row.page.path, goal: goal, slash: agent == Session.claudeAgent),
+                prompt: TaskLines.brief(
+                    line, page: path, goal: grown?.goal, slash: agent == Session.claudeAgent, group: group,
+                    files: grown?.filePaths ?? []),
                 draft: line.issue != nil, env: ["KELP_TASK": id],
                 args: plan && agent == Session.claudeAgent ? ["--permission-mode", "plan"] : nil
             ) { session in

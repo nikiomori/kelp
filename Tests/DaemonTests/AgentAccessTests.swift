@@ -29,7 +29,8 @@ import Testing
     ]
     let acts: [any RPCMethod.Type] = [
         ArtifactAdd.self, ArtifactAsk.self, ArtifactChange.self, ArtifactKeepAssets.self, ArtifactNew.self,
-        ArtifactReply.self, ArtifactSuggest.self, CommentAdd.self, TaskAdd.self, TaskChange.self,
+        ArtifactReply.self, ArtifactSuggest.self, CommentAdd.self, TaskAdd.self, TaskChange.self, TaskGroup.self,
+        TaskAttach.self,
         CommentSend.self, CommitPlanAdd.self,
         DatabaseDiff.self, DatabaseList.self, DatabaseQuery.self, DatabaseSchemaRead.self, ExtensionFetch.self,
         GitHunk.self,
