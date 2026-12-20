@@ -233,6 +233,11 @@ let usage = """
                                            yet is named page:line
       task add "<words>" [--page <name>] [--under <heading>] [--issue <url>]   a task (from an agent: a proposal the
                                            user takes or not, three a turn at most)
+      task group "<name>" [--notes <file>] [--file <path>]… < tasks   a group of tasks, one a line on stdin, with
+                                           what they came from (a call's summary, its transcript); from an agent:
+                                           one proposal, 20 tasks at most
+      task attach <id|page> <file>…        keep files with a task or a group, copied beside its page (an agent's
+                                           must be inside its project)
       task done|reopen|cancel <id>         tick a step; a task line itself is closed by the user
       artifact guide <doc|review|slides|design|dashboard|motion|proof> [part]   how and where to make one: read it first
       artifact check <name> [--width 390|768|1280]   what the window finds wrong on a page: cut-off text,

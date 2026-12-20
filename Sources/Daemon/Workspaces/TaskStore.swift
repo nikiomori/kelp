@@ -35,17 +35,48 @@ enum TaskStore {
             let path = base.appendingPathComponent(slug).appendingPathComponent(file).path
             guard let data = fm.contents(atPath: path) else { continue }
             let text = String(decoding: data, as: UTF8.self), tasks = TaskLines.parse(text)
-            let isList = slug == listSlug, goal = TaskLines.goal(text)
-            guard isList || !tasks.isEmpty || goal != nil else { continue }
+            let isList = slug == listSlug, goal = TaskLines.goal(text), group = TaskLines.isGroup(text)
+            let files = files(in: base.appendingPathComponent(slug))
+            guard isList || group || !tasks.isEmpty || goal != nil || !files.isEmpty else { continue }
             let modified = fm.modified(path).map { $0.timeIntervalSince1970.rounded(.down) }
             pages.append(
                 TaskPage(
                     path: path, slug: slug, title: record.title, modified: modified, tasks: tasks,
-                    isList: isList ? true : nil, sections: isList ? TaskLines.sections(text) : nil, goal: goal))
+                    isList: isList ? true : nil, sections: isList ? TaskLines.sections(text) : nil, goal: goal,
+                    group: group ? true : nil, files: files.isEmpty ? nil : files))
         }
         return pages.sorted { a, b in
             a.isList != b.isList ? a.isList == true : (a.modified ?? 0) > (b.modified ?? 0)
         }
+    }
+
+    /// The names of the files kept in a page's `folder` (`TaskAttach`), sorted as Finder sorts them.
+    static func files(in folder: URL) -> [String] {
+        let names = FileManager.default.enumerator(
+            at: folder.appendingPathComponent(TaskLines.filesFolder), includingPropertiesForKeys: nil,
+            options: [.skipsSubdirectoryDescendants, .skipsHiddenFiles]
+        )?.compactMap { ($0 as? URL)?.lastPathComponent }
+        return (names ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// The `.kelp/artifacts` folder of the project at `root`, made (and kept out of git) when there is none.
+    static func ensureArtifacts(root: String) throws {
+        guard !FileManager.default.fileExists(atPath: Artifacts.dir(root: root).path) else { return }
+        try Artifacts.excludeFromGit(root: root)
+        try FileManager.default.createDirectory(at: Artifacts.dir(root: root), withIntermediateDirectories: true)
+    }
+
+    /// How many proposals `agent` made since `since`: each line, but a group's lines count once.
+    static func proposals(_ pages: [TaskPage], by agent: String, since: Double) -> Int {
+        pages.reduce(0) { made, page in
+            let lines = page.tasks.count { $0.by == agent && ($0.at ?? 0) >= since }
+            return made + (page.group == true ? min(lines, 1) : lines)
+        }
+    }
+
+    /// When `agent`'s turn began: when its chat last changed state, in whole seconds as a line keeps them.
+    static func turnStart(_ store: Store, _ agent: String) throws -> Double {
+        (try session(store, agent)?.statusAt?.timeIntervalSince1970 ?? 0).rounded(.down)
     }
 
     /// The project's list at `root`, made with `names` when there is none.
@@ -55,10 +86,7 @@ enum TaskStore {
         if let record = Artifacts.record(in: folder), let file = record.file {
             return folder.appendingPathComponent(file).path
         }
-        if !fm.fileExists(atPath: base.path) {
-            try Artifacts.excludeFromGit(root: root)
-            try fm.createDirectory(at: base, withIntermediateDirectories: true)
-        }
+        try ensureArtifacts(root: root)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let kind = Artifacts.Kind.doc, title = "\(names.title) · \(project)"
         let page = folder.appendingPathComponent(kind.file)
@@ -163,9 +191,12 @@ extension TaskAdd: Handled {
         task.id = TaskLines.newId(taken: Set(pages.flatMap { $0.tasks.compactMap(\.id) }))
         if let chat { task.chats = [chat] }
         if let agent {
-            // The turn began when the chat last changed state; a line keeps whole seconds.
-            let since = (try TaskStore.session(store, agent)?.statusAt?.timeIntervalSince1970 ?? 0).rounded(.down)
-            let made = pages.flatMap(\.tasks).count { $0.by == agent && ($0.at ?? 0) >= since }
+            let made = TaskStore.proposals(pages, by: agent, since: try TaskStore.turnStart(store, agent))
+            if let path, let group = pages.first(where: { $0.path == path && $0.group == true }),
+                group.tasks.count >= TaskGroup.most
+            {
+                throw RPCError.refused("a group holds \(TaskGroup.most) tasks at most: make another group")
+            }
             guard made < Self.proposalsPerTurn else {
                 throw RPCError.refused(
                     "\(Self.proposalsPerTurn) proposals per turn: ask the person instead of proposing more")
@@ -205,8 +236,10 @@ extension TaskChange: Handled {
             if move != nil { throw RPCError.refused("only the person moves a task" + ask) }
             if accept == true { throw RPCError.refused("only the person takes a proposed task" + ask) }
             if remove == true, !own { throw RPCError.refused("an agent removes only the tasks it proposed" + ask) }
-            // On the list a task's own line is the person's; the steps on a page it grew into are the agent's to tick.
-            if let state, current.depth == 0, TaskStore.isList(path), !(own && state == .cancelled) {
+            // On the list and in a group a task's own line is the person's; the steps on a page it grew into are the
+            // agent's to tick.
+            let tasksOwn = TaskStore.isList(path) || TaskLines.isGroup(text)
+            if let state, current.depth == 0, tasksOwn, !(own && state == .cancelled) {
                 throw RPCError.refused("a task line is closed by the person; mark the steps under it")
             }
         }
@@ -264,5 +297,7 @@ extension TaskChange: Handled {
 }
 
 extension Methods {
-    static let taskMethods: [any Answered.Type] = [TaskList.self, TaskAdd.self, TaskChange.self]
+    static let taskMethods: [any Answered.Type] = [
+        TaskList.self, TaskAdd.self, TaskChange.self, TaskGroup.self, TaskAttach.self
+    ]
 }

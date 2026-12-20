@@ -18,11 +18,22 @@ public struct TaskPage: Codable, Equatable, Sendable {
     /// The page's `##` headings in order; on the project's list the first is its inbox.
     public var sections: [String]?
     public var inbox: String? { isList == true ? sections?.first : nil }
+    /// Where each of `files` is.
+    public var filePaths: [String] {
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(
+            TaskLines.filesFolder)
+        return (files ?? []).map { folder.appendingPathComponent($0).path }
+    }
     /// What "done" means for the task this page grew from (its **Done when:** line, `TaskLines.goal`).
     public var goal: String?
+    /// True for a group of tasks (`TaskGroup`): its lines are tasks of their own, closed by the person, and the page
+    /// holds what they came from (a call's notes, its transcript).
+    public var group: Bool?
+    /// The files kept with the page (`TaskAttach`), in its folder's `files`, by name.
+    public var files: [String]?
     public init(
         path: String, slug: String, title: String, modified: Double? = nil, tasks: [TaskLine], isList: Bool? = nil,
-        sections: [String]? = nil, goal: String? = nil
+        sections: [String]? = nil, goal: String? = nil, group: Bool? = nil, files: [String]? = nil
     ) {
         self.path = path
         self.slug = slug
@@ -32,6 +43,8 @@ public struct TaskPage: Codable, Equatable, Sendable {
         self.isList = isList
         self.sections = sections
         self.goal = goal
+        self.group = group
+        self.files = files
     }
 }
 
@@ -138,5 +151,51 @@ public struct TaskChange: RPCMethod {
         self.move = move
         self.under = under
         self.names = names
+    }
+}
+
+/// Makes a group of tasks: a page of its own titled `title`, with `notes` under the title (what the tasks came from: a
+/// call's summary) and `lines` as tasks under the heading `heading`, and `files` copied into its folder (`TaskAttach`).
+/// The project is `repoId`, or the one that holds `cwd`. An agent's group is a proposal the person takes line by line
+/// or whole; it counts as one of the agent's `TaskAdd.proposalsPerTurn` and holds at most `TaskGroup.most` lines.
+/// Returns the page as `task.list` reads it.
+public struct TaskGroup: RPCMethod {
+    public static let name = "task.group"
+    public static let most = 20
+    public typealias Result = TaskPage
+    public var repoId: String?, cwd: String?
+    public var title: String, lines: [String]
+    public var notes: String?, files: [String]?
+    public var heading: String?
+    public init(
+        repoId: String? = nil, cwd: String? = nil, title: String, lines: [String], notes: String? = nil,
+        files: [String]? = nil, heading: String? = nil
+    ) {
+        self.repoId = repoId
+        self.cwd = cwd
+        self.title = title
+        self.lines = lines
+        self.notes = notes
+        self.files = files
+        self.heading = heading
+    }
+}
+
+/// Copies `files` into the folder of a task's page, where the page lists them (`TaskPage.files`): of the page `path`
+/// itself (a group, a page a task grew into), or, with `task`, of the page that task line grew into. A line with no
+/// page grows one first, as `TaskChange.grow` does with `grow` and `goalLabel`; that is the person's alone. A name
+/// taken already gets a number. An agent attaches only files inside the project it works in. Returns the copies.
+public struct TaskAttach: RPCMethod {
+    public static let name = "task.attach"
+    public typealias Result = [String]
+    public var path: String, task: TaskRef?
+    public var files: [String]
+    public var grow: String?, goalLabel: String?
+    public init(path: String, task: TaskRef? = nil, files: [String], grow: String? = nil, goalLabel: String? = nil) {
+        self.path = path
+        self.task = task
+        self.files = files
+        self.grow = grow
+        self.goalLabel = goalLabel
     }
 }

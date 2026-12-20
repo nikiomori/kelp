@@ -5,7 +5,7 @@ import Testing
 @testable import Daemon
 
 /// A project and an agent's chat in a fresh store, with the project's folder on disk.
-private func project() throws -> (store: Store, repo: Repo, agent: Session, root: URL) {
+func project() throws -> (store: Store, repo: Repo, agent: Session, root: URL) {
     let store = try Store()
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("tasks-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

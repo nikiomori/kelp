@@ -9,7 +9,8 @@ extension Builtins {
         description:
             "Use when you were started on a task from the person's task list ($KELP_TASK is set), when you finish a "
             + "step of a plan written as - [ ] lines on a page of Kelp's, or when you find more work worth doing, in "
-            + "Kelp, the IDE this session runs in: kelp task show|done|add.",
+            + "Kelp, the IDE this session runs in: kelp task show|done|add|group|attach. Also when the person asks "
+            + "for tasks from a call, a meeting or notes.",
         setting: SettingKeys.skillTasks,
         body: """
             # Tasks in Kelp
@@ -26,6 +27,11 @@ extension Builtins {
               to check instead.
             - Found more work worth doing? `kelp task add "<words>"` writes it to the person's inbox as a proposal
               they take or not. At most three a turn: past that, ask the person.
+            - Asked to make tasks from a call, a meeting or notes? Make them one group, not loose lines:
+              `kelp task group "<name>" --notes summary.md --file call.vtt < tasks.txt`, one task a line on
+              stdin, the notes being what the tasks came from. A group is one proposal, 20 tasks at most.
+            - `kelp task attach <id|group> <file>…` keeps files with a task or a group (a screenshot, a log). The
+              files must be inside your project: copy one from elsewhere into your workspace first.
             - `kelp task list [--all] [--json]` prints the open tasks (and the done ones with `--all`).
             """)
 }

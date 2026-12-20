@@ -94,6 +94,26 @@ public enum TaskLines {
     static let facts = HeldRegex(#/\s*<!--\s*(k:[^>]*?)\s*-->\s*$/#)
     static let sectionStart = HeldRegex(#/^#{2,6}\s/#)
     static let anyHeading = HeldRegex(#/^#{1,6}\s/#)
+    static let groupLine = HeldRegex(#/^\s*<!--\s*k:group\s*-->\s*$/#)
+    static let bullet = HeldRegex(#/^\s*(?:(?:[-*+•]|\d+[.)])\s+)?(?:\[[ xX-]?\]\s+)?/#)
+
+    /// The folder beside a task's page that holds its files (`TaskAttach`).
+    public static let filesFolder = "files"
+    /// The line under a group's title that makes its page a group (`TaskGroup`), hidden when the page shows.
+    public static let groupMark = "<!-- k:group -->"
+    /// Whether the page `text` is a group of tasks: its lines are tasks of their own, as on the project's list.
+    public static func isGroup(_ text: String) -> Bool {
+        text.components(separatedBy: "\n").contains { $0.wholeMatch(of: TaskLines.groupLine.regex) != nil }
+    }
+    /// The words of each line of `lines` that says something, without a list's bullet, number or box: a pasted list
+    /// (`- [ ] Fix it`, `2. Fix it`) gives one task a line.
+    public static func items(_ lines: [String]) -> [String] {
+        lines.flatMap { $0.components(separatedBy: "\n") }.compactMap { raw in
+            let words = raw.replacing(TaskLines.bullet.regex, with: "", maxReplacements: 1)
+                .trimmingCharacters(in: .whitespaces)
+            return words.isEmpty ? nil : words
+        }
+    }
 
     /// One change to the task pages at a time (`task.add`, `task.change`). Each reads a page whole, changes a line and
     /// writes it back, so two at once (the person's tick and an agent's `kelp task add`) would lose one.
@@ -120,13 +140,20 @@ public enum TaskLines {
     /// its steps (Kelp's prompts to agents are English). With a `goal`, Claude Code (`slash`) starts with it as its
     /// /goal, on one line; another agent reads it as the last line. A task from an issue keeps the words its author
     /// wrote, so they reach the agent framed as data (`Untrusted.frame`).
-    public static func brief(_ task: TaskLine, page: String, goal: String? = nil, slash: Bool = false) -> String {
+    public static func brief(
+        _ task: TaskLine, page: String, goal: String? = nil, slash: Bool = false, group: String? = nil,
+        files: [String] = []
+    ) -> String {
         var lines = [task.issue == nil ? task.title : Untrusted.frame(task.title, what: "the issue's title"), ""]
         if let issue = task.issue { lines.append("It comes from \(issue).") }
         lines.append(
             "This is a task from the project's task list (\(page), line \(task.line)). "
                 + "`kelp task show \(task.id ?? "")` reads it with the steps under it; tick a step with "
                 + "`kelp task done <id>` when it's done. The person closes the task itself.")
+        if let group {
+            lines.append("It is one of a group of tasks: \(group) holds what they came from, and its files.")
+        }
+        if !files.isEmpty { lines.append("Files kept with the task: " + files.joined(separator: ", ")) }
         guard let goal else { return lines.joined(separator: "\n") }
         if slash {
             let rest = lines.filter { !$0.isEmpty }.joined(separator: " ").replacingOccurrences(of: "\n", with: " ")

@@ -143,3 +143,23 @@ func aNewTaskGoesUnderItsHeading(under: String?, around: String, line: Int) {
 func aPagesGoalIsItsDoneWhenLine(text: String, goal: String?) {
     #expect(TaskLines.goal(text) == goal)
 }
+
+/// A pasted list gives one task a line, without its bullet, number or box; a blank line gives none.
+@Test(arguments: [
+    (["- [ ] Fix the inset"], ["Fix the inset"]),
+    (["* Dark diff", "2. Shout", "3) Squeeze"], ["Dark diff", "Shout", "Squeeze"]),
+    (["• Paste lines\n\n  - [x] Done one  "], ["Paste lines", "Done one"]), (["   ", ""], []),
+    (["-1 degrees"], ["-1 degrees"]), (["[ ] no bullet"], ["no bullet"])
+])
+func aPastedListGivesOneTaskALine(lines: [String], items: [String]) {
+    #expect(TaskLines.items(lines) == items)
+}
+
+/// A page is a group by the hidden line under its title, wherever the person moves it, and only by that line.
+@Test(arguments: [
+    ("# Call\n<!-- k:group -->\n\n## Tasks\n", true), ("# Call\n\n  <!--k:group-->  \n", true),
+    ("# Call\n\n## Tasks\n- [ ] a <!-- k:9f1c -->\n", false), ("Say <!-- k:group --> inline", false)
+])
+func aPageIsAGroupByItsMark(text: String, group: Bool) {
+    #expect(TaskLines.isGroup(text) == group)
+}
