@@ -325,7 +325,7 @@ private struct FileTile: View {
     var body: some View {
         VStack(spacing: Metrics.gapTight) {
             Image(nsImage: picture ?? NSWorkspace.shared.icon(forFile: path))
-                .resizable().aspectRatio(contentMode: .fit)
+                .resizable().scaledToFit()
                 .frame(width: Metrics.tileFile, height: Metrics.tileFile)
                 .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD))
             Text(URL(fileURLWithPath: path).lastPathComponent).font(.ui(TextSize.caption)).lineLimit(1)

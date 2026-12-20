@@ -36,7 +36,8 @@ final class TasksController: NSViewController {
     let board: TaskBoard
     /// The page of the chosen task or group, beside the table (`TaskPeek`); hidden until a click.
     let peek: TaskPeek
-    private let split = NSSplitView()
+    /// The page's width beside the table: none while it's closed, three fifths of the room while it shows.
+    private var pageWidth: NSLayoutConstraint?, pageShare: NSLayoutConstraint?
     private lazy var views = CapsuleSegments(
         labels: [String(localized: "Table"), String(localized: "Board")], name: String(localized: "View"), target: self,
         action: #selector(viewChosen))
@@ -93,14 +94,34 @@ final class TasksController: NSViewController {
         let bars = DesignKit.bars(failureBar, proposals)
         // With both bars hidden it takes no height, so the rows start at the top.
         bars.setHuggingPriority(.required, for: .vertical)
-        // The page comes in beside the rows, as Notion's side peek does.
-        split.isVertical = true
-        split.dividerStyle = .thin
-        split.addArrangedSubview(content)
-        split.addArrangedSubview(peek)
-        split.setHoldingPriority(.defaultLow + 1, forSubviewAt: 0)
+        // The page comes in beside the rows, as Notion's side peek does, a line between them.
+        let area = NSView(), rule = NSBox()
+        rule.boxType = .separator
+        for part in [content, rule, peek] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            area.addSubview(part)
+        }
+        let closed = peek.widthAnchor.constraint(equalToConstant: 0)
+        pageWidth = closed
+        pageShare = peek.widthAnchor.constraint(equalTo: area.widthAnchor, multiplier: 3 / 5)
+        NSLayoutConstraint.activate([
+            closed,
+            content.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+            content.topAnchor.constraint(equalTo: area.topAnchor),
+            content.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            rule.leadingAnchor.constraint(equalTo: content.trailingAnchor),
+            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
+            rule.topAnchor.constraint(equalTo: area.topAnchor),
+            rule.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            peek.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
+            peek.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+            peek.topAnchor.constraint(equalTo: area.topAnchor),
+            peek.bottomAnchor.constraint(equalTo: area.bottomAnchor)
+        ])
         peek.isHidden = true
-        view = sourceLayout(bar: bar, sources: sources.table.plainList("s"), bars: bars, content: split)
+        rule.isHidden = true
+        self.rule = rule
+        view = sourceLayout(bar: bar, sources: sources.table.plainList("s"), bars: bars, content: area)
     }
 
     /// Shows `target`'s page beside the table, which narrows to the names. The page takes three fifths of the room.
@@ -113,21 +134,24 @@ final class TasksController: NSViewController {
         }
         peek.target = target
         guard peek.isHidden else { return }
-        peek.isHidden = false
-        list.namesOnly = true
-        split.adjustSubviews()
-        split.setPosition(split.bounds.width * 2 / 5, ofDividerAt: 0)
+        open(true)
     }
     /// Esc: the page beside the table goes, and the table shows its columns again.
     func closePage() {
         guard !peek.isHidden else { return }
-        peek.isHidden = true
         peek.target = nil
-        list.namesOnly = false
-        split.adjustSubviews()
+        open(false)
         view.window?.makeFirstResponder(list.table)
     }
     override func cancelOperation(_ sender: Any?) { closePage() }
+    private var rule: NSView?
+    private func open(_ on: Bool) {
+        peek.isHidden = !on
+        rule?.isHidden = !on
+        list.namesOnly = on
+        pageWidth?.isActive = !on
+        pageShare?.isActive = on
+    }
 
     /// ⌘V in the table: the files or the picture on the pasteboard are kept with the page beside it, or the chosen
     /// task.

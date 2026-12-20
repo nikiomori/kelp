@@ -128,8 +128,10 @@ func aTasksStatusIsWorkedOut(id: String, inPR: Bool, status: TaskStatus) throws 
         files: ["shot.png"])
     let line = TaskPage(
         path: list.path, slug: "tasks", title: "Tasks", modified: 100,
-        tasks: [TaskLine(id: "p", text: "[Search](../s/doc.md)", line: 3), TaskLine(id: "q", text: "Plain", line: 4),
-            TaskLine(id: "r", text: "Proposed", line: 5, proposed: true, at: 200)], isList: true)
+        tasks: [
+            TaskLine(id: "p", text: "[Search](../s/doc.md)", line: 3), TaskLine(id: "q", text: "Plain", line: 4),
+            TaskLine(id: "r", text: "Proposed", line: 5, proposed: true, at: 200)
+        ], isList: true)
     let rows = TaskViews.rows([("kelp", [line, grown])], session: { _ in nil })
     let pages = [line, grown]
     let row = { (id: String) in try #require(rows.first { $0.task.id == id }) }
@@ -137,6 +139,23 @@ func aTasksStatusIsWorkedOut(id: String, inPR: Bool, status: TaskStatus) throws 
     #expect(try row("p").edited(grown: row("p").grown(in: pages)) == 300)
     #expect(try row("q").grown(in: pages) == nil && row("q").edited(grown: nil) == 100)
     #expect(try row("r").edited(grown: nil) == 200)
+    // A project under /private/tmp, as the daemon spells it: the link reads /tmp once the file is there, and the
+    // page is still found by its folder.
+    let root = "/private/tmp/kelp-grown-\(UUID().uuidString)/.kelp/artifacts"
+    defer {
+        try? FileManager.default.removeItem(
+            atPath: URL(fileURLWithPath: root).deletingLastPathComponent().deletingLastPathComponent().path)
+    }
+    for slug in ["tasks", "s"] {
+        try FileManager.default.createDirectory(atPath: "\(root)/\(slug)", withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: "\(root)/\(slug)/doc.md", contents: Data())
+    }
+    let inTmp = TaskPage(
+        path: "\(root)/tasks/doc.md", slug: "tasks", title: "Tasks",
+        tasks: [TaskLine(id: "t", text: "[Search](../s/doc.md)", line: 3)], isList: true)
+    let tmpPage = TaskPage(path: "\(root)/s/doc.md", slug: "s", title: "Search", tasks: [])
+    let tmpRow = try #require(TaskViews.rows([("kelp", [inTmp, tmpPage])], session: { _ in nil }).first)
+    #expect(tmpRow.grown(in: [inTmp, tmpPage])?.path == tmpPage.path)
 }
 
 /// The agent is told the task, where it is and how to tick its steps, its group's page and its files; a grown page's
@@ -161,10 +180,13 @@ func aTasksStatusIsWorkedOut(id: String, inPR: Bool, status: TaskStatus) throws 
     #expect(more.hasSuffix("Files kept with the task: " + files.joined(separator: ", ")))
     #expect(!plain.contains("group") && !plain.contains("Files"))
     // The notes and steps of the task's own page join it, each step with the id that ticks it.
-    let steps = [TaskLine(id: "s1", text: "Copy the files", line: 6), TaskLine(text: "List them", state: .done, line: 7)]
+    let steps = [
+        TaskLine(id: "s1", text: "Copy the files", line: 6), TaskLine(text: "List them", state: .done, line: 7)
+    ]
     let page = TaskLines.brief(task, page: list.path, notes: "From the call: paste with ⌘V.", steps: steps)
     #expect(page.contains("\n\nFrom the call: paste with ⌘V.\n"))
-    #expect(page.contains("Steps (tick each with `kelp task done <id>`):\n- [ ] Copy the files (id s1)\n- [x] List them"))
+    #expect(
+        page.contains("Steps (tick each with `kelp task done <id>`):\n- [ ] Copy the files (id s1)\n- [x] List them"))
 }
 
 /// The list kept in the window's state is the tab's until the person picks another, even when the state comes after

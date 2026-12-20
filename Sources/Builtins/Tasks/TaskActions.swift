@@ -174,7 +174,7 @@ enum TaskActions {
             let path = row.page.path
             // A grown page's "Done when" is the chat's goal: Claude Code's /goal, which Kelp follows; others read it.
             let pages = app.latest(TasksEvent.self, row.repo)?.pages ?? []
-            let grown = row.grownPage.flatMap { page in pages.first { $0.path == page } }
+            let grown = row.grown(in: pages)
             let group = row.page.group == true ? path : nil
             // A task from an issue carries someone else's words: the brief waits on the line for the person's Return.
             starter.newAgent(

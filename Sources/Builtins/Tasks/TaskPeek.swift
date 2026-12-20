@@ -49,6 +49,9 @@ final class TaskPeek: NSView {
             }
             more.popUpMenuBelow(menu)
         }
+        // The page scrolls inside the room it's given: its height is the pane's, never its words' (it would shrink the
+        // window to them).
+        host.sizingOptions = []
         let bar = Bar.content([place], (expands ? [expand] : []) + [more])
         let stack = NSStackView(views: [bar, host])
         stack.orientation = .vertical

@@ -223,8 +223,13 @@ extension TaskRow {
         }
     }
 
-    /// The page the task grew into, among its project's `pages`.
-    public func grown(in pages: [TaskPage]) -> TaskPage? { grownPage.flatMap { p in pages.first { $0.path == p } } }
+    /// The page the task grew into, among its project's `pages`: by its folder, which a link's path (`/tmp` for
+    /// `/private/tmp`) may spell otherwise.
+    public func grown(in pages: [TaskPage]) -> TaskPage? {
+        guard let folder = grownPage.map({ URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent })
+        else { return nil }
+        return pages.first { $0.slug == folder }
+    }
 
     /// When the task last changed: its own page's save once it grew one, else when it was proposed or closed, else
     /// its page's save.

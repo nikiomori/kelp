@@ -98,8 +98,37 @@ import Testing
     entry.show(repo: repo)
     if let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible }), let view = panel.contentView {
         try await shootTasks(view, panel, "tasks-quick-entry", dir)
+        // Several lines pasted in offer a group.
+        entry.field.stringValue = "Tasks tab: table look\nPaste many lines → many tasks\nAttach files to a task"
+        entry.offerGroup()
+        try await shootTasks(try #require(panel.contentView), panel, "tasks-quick-entry-group", dir)
+        entry.field.stringValue = ""
+        entry.offerGroup()
         panel.orderOut(nil)
     }
+    // The page beside the table: a task that grew a page, with its goal and steps.
+    let searchRow = try #require(model.rows.first { $0.task.title == "Search the chats' history" })
+    controller.showPage(.task(searchRow.id))
+    try await shootTasks(controller.view, window, "tasks-page", dir)
+    controller.closePage()
+    // A group an agent proposed, with its notes and a file: its heading offers Take All, and its page shows beside.
+    let call = rig.root.appendingPathComponent("design-call.vtt")
+    try "WEBVTT\n\n00:01 Anna: paste a screenshot straight in\n".write(to: call, atomically: true, encoding: .utf8)
+    let group = try await rig.client.call(
+        TaskGroup(
+            repoId: repo, title: "Design call · Dec 20",
+            lines: ["Tasks tab: table look", "Paste many lines → many tasks", "Peek opens on a click"],
+            notes: "Anna and the team on the Tasks tab. Agreed: a table, a page per task, files kept with the project.",
+            files: [call.path]))
+    let proposed = try String(contentsOfFile: group.path, encoding: .utf8)
+        .replacing(#/<!-- k:([0-9a-f]+) -->/#) {
+            "<!-- k:\($0.output.1) proposed by:s at:\(Int(Date().timeIntervalSince1970)) -->"
+        }
+    try proposed.write(toFile: group.path, atomically: true, encoding: .utf8)
+    #expect(try await waitFor(10) { model.rows.count { $0.task.proposed == true && $0.page.group == true } == 3 })
+    try await shootTasks(controller.view, window, "tasks-group", dir)
+    controller.showPage(.group(group.path))
+    try await shootTasks(controller.view, window, "tasks-group-page", dir)
 }
 
 extension OneAtATime {

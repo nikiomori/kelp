@@ -29,8 +29,10 @@ import Testing
     let call = TaskPage(
         path: "\(root)/call/doc.md", slug: "call", title: "Design call · Dec 20", modified: 300,
         tasks: [
-            TaskLine(id: "g1", text: "Tasks tab: table look", line: 6, section: "Tasks", proposed: true, by: "s", at: 300),
-            TaskLine(id: "g2", text: "Peek opens on a click", line: 7, section: "Tasks", proposed: true, by: "s", at: 300)
+            TaskLine(
+                id: "g1", text: "Tasks tab: table look", line: 6, section: "Tasks", proposed: true, by: "s", at: 300),
+            TaskLine(
+                id: "g2", text: "Peek opens on a click", line: 7, section: "Tasks", proposed: true, by: "s", at: 300)
         ], group: true, files: ["design-call.vtt"], notes: "Agreed: a page per task.")
     app.latest(TasksEvent.self).byKey["r"] = TasksEvent(repo: "r", pages: [list, attach, call])
     return app
@@ -105,6 +107,24 @@ import Testing
     #expect(table.table.tableColumns.allSatisfy { !$0.isHidden })
 }
 
+/// The page beside the table takes the room it's given: the window keeps its size, closed or open.
+@MainActor @Test func theWindowKeepsItsSizeWithThePage() throws {
+    let controller = TasksController(model: TasksModel(app: tasksAndAGroup()))
+    controller.model.source = .project("r")
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.titled], backing: .buffered,
+        defer: true)
+    window.contentView = controller.view
+    controller.viewDidAppear()
+    window.layoutIfNeeded()
+    #expect(controller.view.frame.size == NSSize(width: 1200, height: 760))
+    let row = try #require(controller.model.rows.first)
+    controller.showPage(.task(row.id))
+    window.layoutIfNeeded()
+    #expect(controller.view.frame.size == NSSize(width: 1200, height: 760))
+    #expect(abs(controller.peek.frame.width - (1200 - Metrics.sourceList - Metrics.hairline) * 3 / 5) <= 1)
+}
+
 /// The page finds what it shows in the model: a task by its row, a group by its page with its tasks.
 @MainActor @Test func thePageFindsItsTaskOrGroup() throws {
     let model = shownTable().model
@@ -166,7 +186,8 @@ extension AppOfItsOwn {
         let names = TaskListNames(title: "Tasks", inbox: "Inbox")
         var added: [TaskAdd.Result] = []
         for text in ["Table look", "Peek on a click", "Stays"] {
-            added.append(try await rig.client.call(TaskAdd(repoId: rig.project.id, text: text, chat: nil, names: names)))
+            added.append(
+                try await rig.client.call(TaskAdd(repoId: rig.project.id, text: text, chat: nil, names: names)))
         }
         let list = TaskPage(
             path: added[0].path, slug: "tasks", title: "Tasks", tasks: added.map(\.task), isList: true)
