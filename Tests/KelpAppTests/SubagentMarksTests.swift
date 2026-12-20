@@ -104,6 +104,25 @@ private typealias Marks = (pips: [ChildrenBadge.Pip], count: Int?)
     #expect((rig.app.watching[git] ?? 0) == before)
 }
 
+/// The list scrolling under a still pointer takes the row away from it: the card about to open stops reading, and a
+/// card that is up goes.
+@MainActor @Test func aRowsCardGoesWhenTheListScrolls() async throws {
+    let rig = try await AppRig()
+    defer { rig.done() }
+    let vc = NSViewController()
+    vc.view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+    rig.show(vc, 200, 200)
+    let card = HoverCard(app: rig.app), row = NSRect(x: 0, y: 0, width: 200, height: 24)
+    let git = WatchStart(.git, rig.app.gitKey(rig.workspace.id)), before = rig.app.watching[git] ?? 0
+    card.hover(.workspace(rig.workspace.id), rect: row, in: vc.view)
+    #expect(rig.app.watching[git] == before + 1)
+    card.scrolled()
+    #expect((rig.app.watching[git] ?? 0) == before)
+    card.open(.workspace(rig.workspace.id), rect: row, in: vc.view)
+    card.scrolled()
+    #expect(try await waitFor { card.shownKind == nil })
+}
+
 /// The dots say in words how many are at work and how many finished, while they show.
 @MainActor @Test func aRowsDotsSayWhatTheyCount() {
     let badge = ChildrenBadge()
