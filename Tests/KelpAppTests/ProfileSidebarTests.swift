@@ -320,7 +320,7 @@ extension OneAtATime {
                     wheel3: 0))
             cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
             cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-            scroll.scrollWheel(with: try #require(NSEvent(cgEvent: cg)))
+            scroll.follow(try #require(NSEvent(cgEvent: cg)))
         }
     }
     try gesture(-30, 0)
@@ -329,6 +329,13 @@ extension OneAtATime {
     #expect(told.count == 2 && told[1] == -told[0])
     try gesture(2, -30)
     #expect(told.count == 2)
+}
+
+/// The list scrolls on AppKit's own thread. A scroll view or list that overrides `scrollWheel` is scrolled event by
+/// event on the main thread, and the list stuttered whenever the main thread was busy.
+@MainActor @Test func theListScrollsOffTheMainThread() {
+    #expect(SidebarScrollView.isCompatibleWithResponsiveScrolling)
+    #expect(SidebarOutline.isCompatibleWithResponsiveScrolling)
 }
 
 /// Moving a project with Profile ▸ moves it in the daemon, and a project added goes to the profile picked, or to the

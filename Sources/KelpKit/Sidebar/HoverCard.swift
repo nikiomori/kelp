@@ -65,6 +65,14 @@ final class HoverCard {
 
     func close() { card.close() }
 
+    /// Puts the card away, or the one about to open, because the list scrolled under a still pointer: the row it is
+    /// for has moved from under it.
+    func scrolled() {
+        guard card.isShown || pending != nil else { return }
+        drop()
+        card.closeSoon(unlessInside: true)
+    }
+
     /// Opens a row's card without the wait, because a click asked for it.
     func open(_ kind: SidebarItem.Kind, rect: NSRect, in view: NSView) {
         card.cancel()

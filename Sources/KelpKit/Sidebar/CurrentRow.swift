@@ -11,12 +11,29 @@ extension SidebarController {
         outline.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
         center.addObserver(
-            self, selector: #selector(listMoved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+            self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification,
+            object: scroll.contentView)
         center.addObserver(
             self, selector: #selector(listMoved), name: NSView.frameDidChangeNotification, object: outline)
     }
 
     @objc private func listMoved() { locateCurrent() }
+    @objc private func listScrolled() {
+        locateCurrent()
+        pointerScrolled()
+    }
+
+    /// A scroll under a still pointer brings another row under it without a mouse move: the card of the row that went
+    /// is put away, and the glow goes to the project now under the pointer.
+    func pointerScrolled() {
+        card.scrolled()
+        // As the pointer's moves, only in the key window: another window's list gets no exit to put the glow out.
+        guard let window = view.window, window.isKeyWindow else { return }
+        let point = outline.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        let row = outline.visibleRect.contains(point) && renaming == nil ? outline.row(at: point) : -1
+        let key = row >= 0 ? project(atRow: row) : nil
+        if key != glowing { glowing = key != nil && windowUnderPointer() == window.windowNumber ? key : nil }
+    }
 
     /// The row of what's on screen (`syncSelection` picks it), while one row is picked.
     var currentRow: Int? { outline.selectedRowIndexes.count == 1 ? outline.selectedRow : nil }

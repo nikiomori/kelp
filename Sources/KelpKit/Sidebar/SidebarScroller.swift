@@ -20,14 +20,36 @@ final class SidebarScrollView: NSScrollView {
     private var sideways: CGFloat?
     /// How far sideways a swipe goes before it counts: about a two-line row, so a scroll that drifts doesn't.
     private static let swipeTravel = Metrics.rowTwoLine
+    /// Watches the scrolls over the list for a swipe. The swipe isn't read in an override of `scrollWheel`, because
+    /// AppKit scrolls a scroll view that overrides it on the main thread, event by event, so the list stuttered
+    /// whenever the main thread was busy. A monitor leaves the scrolling to AppKit's own thread.
+    private var swipeWatch: Any?
 
-    override func scrollWheel(with event: NSEvent) {
-        guard let swiped, event.hasPreciseScrollingDeltas else { return super.scrollWheel(with: event) }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        swipeWatch.map(NSEvent.removeMonitor)
+        swipeWatch = window.map { _ in
+            NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated {   // AppKit calls local monitors on the main thread
+                    guard let self, event.window === self.window,
+                        self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                    else { return }
+                    self.follow(event)
+                }
+                return event
+            }
+        }
+    }
+
+    /// Adds up a trackpad's scroll over the list and tells `swiped` once per gesture, as soon as it went far enough
+    /// sideways. The coasting after a gesture isn't a swipe, and neither are a mouse wheel's clicks.
+    func follow(_ event: NSEvent) {
+        guard let swiped, event.hasPreciseScrollingDeltas, event.momentumPhase == [] else { return }
         if event.phase == .began { sideways = 0 }
         let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
-        guard event.momentumPhase == [], abs(dx) > abs(dy) else {
+        guard abs(dx) > abs(dy) else {
             if event.phase == .changed, abs(dy) > abs(dx) { sideways = nil }   // a scroll, not a swipe
-            return super.scrollWheel(with: event)
+            return
         }
         guard let before = sideways else { return }
         // The content follows the fingers with natural scrolling, so its delta is theirs only then.
