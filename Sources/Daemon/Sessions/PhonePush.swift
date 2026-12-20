@@ -11,8 +11,22 @@ import os
 enum PhonePush {
     /// After this long with no input, you count as away.
     static let awayAfter: TimeInterval = 300
-    /// A question asked while you were here that still stands after this long means you left without answering.
+    /// A question asked while you were here goes to the phone no sooner than this, and then once you've left.
     static let askAgainAfter: TimeInterval = 600
+    /// How often a question that still stands looks again whether you've left.
+    static let checkEvery: TimeInterval = 30
+
+    enum Next: Equatable {
+        case send
+        case wait(TimeInterval)
+    }
+
+    /// What to do about a question asked while you were at the Mac, `waited` seconds later, while it still stands: wait
+    /// out `askAgainAfter`, then send once you're away, looking again every `checkEvery` until then.
+    static func next(waited: TimeInterval, away: Bool) -> Next {
+        if waited < askAgainAfter { return .wait(askAgainAfter - waited) }
+        return away ? .send : .wait(checkEvery)
+    }
 
     static func url(_ setting: String?) -> URL? {
         guard let setting, let url = URL(string: setting.trimmingCharacters(in: .whitespaces)) else { return nil }
@@ -71,11 +85,19 @@ extension ExtensionEvents {
             phoneSend(session)
             return
         }
-        queue.asyncAfter(deadline: .now() + PhonePush.askAgainAfter) { [weak self] in
-            guard let self, phoneAway, let now = live[session.id]?.snapshot, now.status == session.status,
+        phoneLook(session, asked: Date(), after: PhonePush.askAgainAfter)
+    }
+
+    /// Looks again at a question asked while you were here, while it stands: it goes to the phone once you've left.
+    private func phoneLook(_ session: Session, asked: Date, after wait: TimeInterval) {
+        queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, let now = live[session.id]?.snapshot, now.status == session.status,
                 now.statusAt == session.statusAt
             else { return }
-            phoneSend(now)
+            switch PhonePush.next(waited: Date().timeIntervalSince(asked), away: phoneAway) {
+            case .send: phoneSend(now)
+            case .wait(let wait): phoneLook(session, asked: asked, after: wait)
+            }
         }
     }
 
