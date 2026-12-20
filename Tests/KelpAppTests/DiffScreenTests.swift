@@ -454,25 +454,42 @@ extension AppOfItsOwn {
         #expect(!vc.sendSelectionToAgent())
         vc.table.selectRowIndexes([added], byExtendingSelection: false)
         #expect(vc.sendSelectionToAgent())
+        // A line only removed is sent too, by the number it had: its menu has Send to Agent, and the key answers.
+        let deletion = review(
+            "diff --git a/h.txt b/h.txt\n--- a/h.txt\n+++ b/h.txt\n@@ -1,2 +1 @@\n keep\n-gone\n", in: bare)
+        let removed = try #require(
+            deletion.rows.indices.first { deletion.shownLine($0).map { $0.1.newLine == nil } == true })
+        let menu = NSMenu()
+        deletion.lineMenu(menu, row: removed)
+        #expect(menu.items.contains { $0.title == "Send to Agent" })
+        deletion.table.selectRowIndexes([removed], byExtendingSelection: false)
+        #expect(deletion.sendSelectionToAgent())
     }
 }
 
-/// What a diff's selection names for an agent: one file's lines by the numbers the file has now; a removed line has
-/// none, so it adds nothing, and a selection of only removed lines names nothing (a beep).
-@MainActor @Test func aDiffsSelectionNamesTheFilesNewLines() {
+/// What a diff's selection names for an agent: one file's lines by the numbers the file has now, and removed lines by
+/// the numbers they had before, said to be those; with nothing selected, nothing (a beep).
+@MainActor @Test func aDiffsSelectionNamesItsLinesNewAndRemoved() {
     func line(_ old: Int?, _ new: Int?) -> DiffLine {
         DiffLine(kind: new == nil ? .del : old == nil ? .add : .context, text: "x", oldLine: old, newLine: new)
     }
-    let cases: [([(String, DiffLine)], String?, ClosedRange<Int>?)] = [
-        ([("a", line(nil, 44)), ("a", line(nil, 45))], "a", 44...45),
-        ([("a", line(43, nil)), ("a", line(nil, 44)), ("a", line(nil, 45))], "a", 44...45),
-        ([("a", line(43, nil))], nil, nil),
-        ([("a", line(10, 12)), ("b", line(nil, 3))], "a", 12...12),
-        ([], nil, nil)
+    let cases: [([(String, DiffLine)], String?)] = [
+        ([("a", line(nil, 44)), ("a", line(nil, 45))], "a:44-45"),
+        (
+            [("a", line(43, nil)), ("a", line(nil, 44)), ("a", line(nil, 45))],
+            "a:44-45 (and removed line 43 of the file before this change)"
+        ),
+        ([("a", line(43, nil))], "a (removed line 43 of the file before this change)"),
+        ([("a", line(10, nil)), ("a", line(11, nil))], "a (removed lines 10-11 of the file before this change)"),
+        ([("a", line(10, 12)), ("b", line(nil, 3))], "a:12-12"),
+        ([("a", line(7, nil)), ("b", line(8, nil))], "a (removed line 7 of the file before this change)"),
+        ([], nil)
     ]
-    for (shown, file, lines) in cases {
-        let got = DiffViewController.agentLines(shown)
-        #expect(got?.0 == file && got?.1 == lines)
+    for (shown, text) in cases {
+        let got = DiffViewController.agentLines(shown).map { file, lines, note in
+            file + (lines.map { ":\($0.lowerBound)-\($0.upperBound)" } ?? "") + note
+        }
+        #expect(got == text)
     }
 }
 

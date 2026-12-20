@@ -20,6 +20,34 @@ import Testing
     #expect(!PhonePush.worthTelling(Session(cwd: "/", command: "x", status: .working)))
 }
 
+@Test(arguments: [
+    (waited: 0.0, away: false, next: PhonePush.Next.wait(600)),
+    (waited: 0.0, away: true, next: .wait(600)),
+    (waited: 200, away: true, next: .wait(400)),
+    (waited: 600, away: true, next: .send),
+    (waited: 600, away: false, next: .wait(30)),
+    (waited: 5000, away: false, next: .wait(30)),
+    (waited: 5000, away: true, next: .send)
+])
+func aQuestionAskedWhileHereWaitsThenGoesOnceYouLeave(waited: TimeInterval, away: Bool, next: PhonePush.Next) {
+    #expect(PhonePush.next(waited: waited, away: away) == next)
+}
+
+/// Asked while you're at the Mac, you leave at minute 6 without answering: you count as away from minute 11, after the
+/// first look at minute 10, and the push still goes out then.
+@Test func aQuestionReachesThePhoneWhenYouLeaveAfterTheFirstLook() {
+    let left: TimeInterval = 360
+    var time: TimeInterval = 0
+    var sent: TimeInterval?
+    while sent == nil, time < 3600 {
+        switch PhonePush.next(waited: time, away: time - left >= PhonePush.awayAfter) {
+        case .send: sent = time
+        case .wait(let wait): time += wait
+        }
+    }
+    #expect(sent == left + PhonePush.awayAfter)
+}
+
 @Test func aMessageLeavesOutWhatTheAgentSaidUnlessAsked() {
     let s = Session(cwd: "/", command: "x", status: .waiting, summary: "Allow rm -rf build?")
     #expect(PhonePush.message(s, name: "Codex", place: "api", details: false) == ("Codex needs you", "api"))

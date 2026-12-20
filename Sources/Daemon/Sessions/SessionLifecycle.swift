@@ -365,6 +365,7 @@ extension Sessions {
         // Naming follows the session however it started (created, or woken from a pause).
         callbacks.firstPrompt = { [weak self] text in self?.autoTitle(session: sid, prompt: text) }
         callbacks.turnStarted = { [weak self] t, staged in self?.turns.keep(t, staged: staged) }
+        callbacks.turnStopped = { [weak self] turn, tree in self?.turns.stopped(turn, tree: tree) }
         callbacks.turnEnded = { [weak self] prompt, sent in
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
         }

@@ -370,12 +370,12 @@ final class Flag: @unchecked Sendable {   // the bool under lock
     let dir = tmp().path + "/kelp-shell-\(UUID().uuidString.prefix(6))", shell = dir + "/sh",
         ran = dir + "/ran"
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-    try "#!/bin/sh\ntouch '\(ran)'\nprintf '__KELP__/from/shell__KELP__'\n".write(
+    try "#!/bin/sh\ntouch '\(ran)'\nprintf '__KELP__PATH=/from/shell\\0__KELP__'\n".write(
         toFile: shell, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell)
-    #expect(Subprocess.quickOnly { LoginPath.shellPath(shell: shell) } == nil)
+    #expect(Subprocess.quickOnly { LoginPath.shellEnvironment(shell: shell) } == nil)
     #expect(!FileManager.default.fileExists(atPath: ran))   // refused before it started
-    #expect(LoginPath.shellPath(shell: shell) == "/from/shell")
+    #expect(LoginPath.shellEnvironment(shell: shell)?["PATH"] == "/from/shell")
     let refused = LoginPath.Once { nil }
     #expect(refused.value == LoginPath.path("") && refused.ifRead == nil)
 }

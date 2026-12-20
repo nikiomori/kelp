@@ -32,6 +32,8 @@ final class LiveSession: Sendable {
         /// A turn began, with how its folder was and what was staged then (nil when there was nothing it could write),
         /// to keep (`SessionTurns`).
         var turnStarted: (@Sendable (SessionTurns.Mark, String?) -> Void)?
+        /// A turn kept by `turnStarted` stopped, leaving its folder as this snapshot.
+        var turnStopped: (@Sendable (_ turn: String, _ tree: String) -> Void)?
         /// A turn started by this prompt ended, so the pages its agent made keep a version (`Artifacts.keepVersions`).
         /// A turn ended: the prompt that started it, and what was sent while it ran.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
@@ -140,13 +142,6 @@ final class LiveSession: Sendable {
         }
     }
     var isAttached: Bool { state.withLock { !$0.attached.isEmpty } }
-    /// The folder's tree when the last turn started.
-    var turnBase: String? { state.withLock { $0.turnTree } }
-    /// Where the agent worked when its last turn started: `turnBase` is a snapshot of that folder.
-    var turnDir: String? { state.withLock { $0.turnFolder } }
-    var lastTurn: Turn? { state.withLock { $0.turnResult } }
-    /// When the turn the agent is in began, or nil between turns.
-    var turnStarted: Date? { state.withLock { $0.inTurn ? $0.turnStart : nil } }
     var snapshot: Session { state.withLock { $0.record } }
 
     /// Trims the log to its own last `ringLimit` bytes, read from the file, and returns its new size. After a wake the

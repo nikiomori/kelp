@@ -118,16 +118,12 @@ extension DiffViewController {
             if !table.selectedRowIndexes.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
             addComment()
         }
-        if line.newLine != nil {   // a removed line isn't in the file the agent reads
-            let send = menu.add(String(localized: "Send to Agent")) { [weak self] in
-                guard let self else { return }
-                if !table.selectedRowIndexes.contains(row) {
-                    table.selectRowIndexes([row], byExtendingSelection: false)
-                }
-                sendSelectionToAgent()
-            }
-            app.extensions.showKey("editor.sendToAgent", on: send)
+        let send = menu.add(String(localized: "Send to Agent")) { [weak self] in
+            guard let self else { return }
+            if !table.selectedRowIndexes.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
+            sendSelectionToAgent()
         }
+        app.extensions.showKey("editor.sendToAgent", on: send)
         if let number = line.newLine {
             menu.add(String(localized: "Open File at Line")) { [weak self] in self?.openLine(path, number) }
         }
@@ -136,22 +132,30 @@ extension DiffViewController {
         }
     }
     /// Types the selected lines into the agent's prompt as "path:44-45", as the editor's Send to Agent does, without
-    /// pressing Return. Returns false when no line the file still has is selected.
+    /// pressing Return. Returns false when no line is selected.
     @discardableResult func sendSelectionToAgent() -> Bool {
         guard let root = app.worktree(worktreeId)?.path,
-            let (file, lines) = Self.agentLines(table.selectedRowIndexes.compactMap { shownLine($0) })
+            let (file, lines, note) = Self.agentLines(table.selectedRowIndexes.compactMap { shownLine($0) })
         else { return false }
-        FileActions(app).sendToAgent(root + "/" + file, lines: lines)
+        FileActions(app).sendToAgent(root + "/" + file, lines: lines, note: note)
         return true
     }
 
-    /// The file and lines a selection names for an agent: the first selected file's, by the numbers the file has now
-    /// (the new side). Removed lines have none, so a selection of only those names nothing.
-    static func agentLines(_ shown: [(String, DiffLine)]) -> (String, ClosedRange<Int>)? {
+    /// What a selection names for an agent: the first selected file, its lines by the numbers the file has now (the
+    /// new side), and a note naming the removed ones among them by the numbers they had before, which the file no
+    /// longer has. Typed as one line, it waits for Return. nil when nothing is selected.
+    static func agentLines(_ shown: [(String, DiffLine)]) -> (String, ClosedRange<Int>?, note: String)? {
         guard let file = shown.first?.0 else { return nil }
-        let numbers = shown.filter { $0.0 == file }.compactMap(\.1.newLine)
-        guard let first = numbers.min(), let last = numbers.max() else { return nil }
-        return (file, first...last)
+        let lines = shown.filter { $0.0 == file }.map(\.1)
+        let range = { (numbers: [Int]) in numbers.min().flatMap { first in numbers.max().map { first...$0 } } }
+        let now = range(lines.compactMap(\.newLine))
+        let removed = range(lines.filter { $0.newLine == nil }.compactMap(\.oldLine))
+        guard now != nil || removed != nil else { return nil }
+        let note = removed.map { r in
+            let which = r.count == 1 ? "line \(r.lowerBound)" : "lines \(r.lowerBound)-\(r.upperBound)"
+            return " (\(now == nil ? "" : "and ")removed \(which) of the file before this change)"
+        }
+        return (file, now, note ?? "")
     }
 
     /// The agent that findings go to (`FileActions.pickAgent`). It is never a reviewer, because findings go to the

@@ -143,8 +143,10 @@ struct Turns: Sendable {
     /// Each is kept as long as the snapshot it was taken with.
     static func undoneStagedRef(_ session: String) -> String { "refs/kelp/undone-staged/" + session }
     static func stagedRef(_ turn: String) -> String { "refs/kelp/staged/" + turn }
+    /// How the turn left its folder (`Mark.endTree`), kept from `git gc` as its start is.
+    static func endRef(_ turn: String) -> String { "refs/kelp/ended/" + turn }
     private static func refs(_ mark: SessionTurns.Mark) -> [String] {
-        ["refs/kelp/turns/" + mark.id, stagedRef(mark.id)]
+        ["refs/kelp/turns/" + mark.id, stagedRef(mark.id), endRef(mark.id)]
     }
 
     /// The tree one of these refs keeps, or nil when there is none (nothing was undone, or nothing staged could be
@@ -207,6 +209,14 @@ struct Turns: Sendable {
                 (elsewhere + (try store.session(mark.session) == nil ? [mark] : [])).flatMap { old in
                     Self.refs(old).map { ($0, old.folder) }
                 })
+        }
+    }
+
+    /// Keeps how a turn left its folder, so its diff ends where the turn stopped.
+    func stopped(_ turn: String, tree: String) {
+        Log.store.attempt("keeping a turn's end") {
+            guard let mark = try store.endTurn(turn, tree: tree) else { return }
+            try Git.deleteRefs([], setting: [(Self.endRef(turn), tree)], cwd: mark.folder, remotes: remotes)
         }
     }
 

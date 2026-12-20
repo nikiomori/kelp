@@ -40,6 +40,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "goalAsked",
         "stopKeyAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "inTurn",
+        "turnMark", "turnEndTree",
         "lastSent", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
         "menuID", "permissionHookAt", "kelpQuestions"   // its commands' waits end with the daemon they waited on
