@@ -15,6 +15,16 @@ extension LiveSession {
         var seconds: Double
     }
 
+    /// The folder's tree when the last turn started.
+    var turnBase: String? { state.withLock { $0.turnTree } }
+    /// Where the agent worked when its last turn started: `turnBase` is a snapshot of that folder.
+    var turnDir: String? { state.withLock { $0.turnFolder } }
+    /// How the last turn left its folder: a snapshot, nil while it runs.
+    var turnEnd: String? { state.withLock { $0.turnEndTree } }
+    var lastTurn: Turn? { state.withLock { $0.turnResult } }
+    /// When the turn the agent is in began, or nil between turns.
+    var turnStarted: Date? { state.withLock { $0.inTurn ? $0.turnStart : nil } }
+
     /// Waits for the turn work queued so far: a turn that just began is listed once its snapshot is taken.
     func turnWorkDone() async { await withCheckedContinuation { done in turnWork.async { done.resume() } } }
 
@@ -41,27 +51,33 @@ extension LiveSession {
                 let snapshot =
                     Log.session.attempt("a turn's snapshot in \(cwd)") { try Git.turnSnapshot(cwd, remotes: remotes) }
                     ?? nil
-                self?.state.withLock { $0.turnTree = snapshot?.tree }
-                if let snapshot, let keep = self?.callbacks.turnStarted {
-                    let head = Log.session.attempt("a turn's HEAD") { try Git.head(cwd, remotes: remotes) } ?? nil
-                    keep(
-                        SessionTurns.Mark(session: id, tree: snapshot.tree, head: head, folder: cwd, prompt: prompt),
-                        snapshot.staged)
+                let head = snapshot.flatMap { _ in
+                    Log.session.attempt("a turn's HEAD") { try Git.head(cwd, remotes: remotes) } ?? nil
                 }
+                let mark = snapshot.map {
+                    SessionTurns.Mark(session: id, tree: $0.tree, head: head, folder: cwd, prompt: prompt)
+                }
+                self?.state.withLock { ($0.turnTree, $0.turnMark) = (snapshot?.tree, mark?.id) }
+                if let snapshot, let mark { self?.callbacks.turnStarted?(mark, snapshot.staged) }
             } else if let start {
                 // With no snapshot to compare with, or a diff that failed, this turn has no result. It isn't shown as a
                 // turn that changed nothing, and the turn before's result isn't left standing as the last.
-                let files = self?.turnBase.flatMap { base in
+                let changes = self?.turnBase.flatMap { base in
                     Log.session.attempt("what a turn changed in \(cwd)") {
                         try Git.changesSince(tree: base, cwd: cwd, remotes: remotes)
                     }
                 }
-                let turn = files.map { files in
+                let turn = changes.map { changes in
                     Turn(
-                        files: files.map { Turn.File(path: $0.path, added: $0.added, removed: $0.removed) },
+                        files: changes.files.map { Turn.File(path: $0.path, added: $0.added, removed: $0.removed) },
                         seconds: Date().timeIntervalSince(start))
                 }
-                self?.state.withLock { $0.turnResult = turn }
+                // Its diff ends here: what changes in the folder after it isn't the turn's.
+                let mark = self?.state.withLock { st in
+                    (st.turnResult, st.turnEndTree) = (turn, changes?.now)
+                    return st.turnMark
+                }
+                if let mark, let end = changes?.now { self?.callbacks.turnStopped?(mark, end) }
             }
             if ending { self?.callbacks.turnEnded?(prompt, sent) }
         }

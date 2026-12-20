@@ -41,13 +41,15 @@ public struct SessionTurns: RPCMethod {
     public var id: String
     public init(id: String) { self.id = id }
     /// The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup
-    /// may remove after two weeks), and `head` is the folder's HEAD then.
+    /// may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it,
+    /// a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended.
     public struct Mark: Codable, Sendable, Equatable, Identifiable {
         public var id: String, session: String, tree: String, head: String?, folder: String, prompt: String, at: Date
+        public var endTree: String?
         public init(
             id: String = UUID().uuidString, session: String, tree: String, head: String?, folder: String,
             prompt: String,
-            at: Date = Date()
+            at: Date = Date(), endTree: String? = nil
         ) {
             self.id = id
             self.session = session
@@ -56,6 +58,7 @@ public struct SessionTurns: RPCMethod {
             self.folder = folder
             self.prompt = prompt
             self.at = at
+            self.endTree = endTree
         }
     }
 }

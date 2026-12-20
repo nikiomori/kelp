@@ -479,10 +479,12 @@ func statusEntriesKeepTheirPaths(output: String, paths: [String]) {
     let before = try Git.snapshotTree(repo, remotes: .none)
     #expect(
         try Git.snapshotTree(repo, remotes: .none) == before
-            && Git.changesSince(tree: before, cwd: repo, remotes: .none).isEmpty)   // nothing changed, same tree
+            && Git.changesSince(tree: before, cwd: repo, remotes: .none).files.isEmpty)   // nothing changed, same tree
     try "a\nb\nc\nmine\nd\n".write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)   // +1 line in it
     try "x\ny\n".write(toFile: repo + "/new.txt", atomically: true, encoding: .utf8)   // a new file counts too
-    let changes = try Git.changesSince(tree: before, cwd: repo, remotes: .none).sorted { $0.path < $1.path }
+    let after = try Git.changesSince(tree: before, cwd: repo, remotes: .none)
+    let changes = after.files.sorted { $0.path < $1.path }
+    #expect(after.now == (try Git.snapshotTree(repo, remotes: .none)))   // what they were counted against
     #expect(
         changes.map(\.path) == ["f.txt", "new.txt"] && changes.map(\.added) == [1, 2]
             && changes.map(\.removed) == [0, 0])

@@ -206,6 +206,15 @@ final class Store: Sendable {
             return Array(old)
         }
     }
+    /// Keeps how a turn left its folder. Returns the turn, or nil when it's gone (the session went, or it was dropped).
+    func endTurn(_ id: String, tree: String) throws -> SessionTurns.Mark? {
+        try db.write { database in
+            guard var mark = try SessionTurns.Mark.fetchOne(database, key: id) else { return nil }
+            mark.endTree = tree
+            try mark.update(database)
+            return mark
+        }
+    }
     /// The last 100 turns any agent began in `folder`, the oldest first.
     func turns(folder: String) throws -> [SessionTurns.Mark] {
         try db.read {

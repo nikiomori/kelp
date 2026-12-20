@@ -419,3 +419,30 @@ private func turnSettled(_ live: LiveSession) async {
     try await turn()   // no snapshot this time
     #expect(live.turnBase == nil && live.lastTurn == nil, "the turn before's result stood as this one's")
 }
+
+/// A turn's diff ends where the turn stopped: what changes in the folder afterwards (the user's edit, another chat's)
+/// isn't the agent's, whether the turn is read as the last one, by its id, or after the agent was paused.
+@Test func aTurnsDiffEndsWhereItStopped() async throws {
+    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let s: Session = try await w.c.call(
+        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
+    let live = try #require(w.d.sessions.existing(s.id))
+    live.noteTurn(.working)
+    #expect(try await waitFor(5) { try await w.c.call(SessionTurns(id: s.id)).count == 1 })
+    try "agent\n".write(toFile: wt.path + "/agent.txt", atomically: true, encoding: .utf8)
+    live.noteTurn(.idle)
+    await live.turnWorkDone()
+    try "mine\n".write(toFile: wt.path + "/mine.txt", atomically: true, encoding: .utf8)   // after the turn
+    let mark = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
+    #expect(mark.endTree != nil)
+    var byId = GitDiff(id: wt.id, source: .turn, session: s.id)
+    byId.turn = mark.id
+    for diff in [GitDiff(id: wt.id, source: .turn, session: s.id), byId] {
+        #expect(try await w.c.call(diff).map(\.path) == ["agent.txt"])
+    }
+    #expect(try Git.resolve(Turns.endRef(mark.id), cwd: wt.path, remotes: .none) != nil)   // kept from git gc
+    try w.d.sessions.pauseSessions(of: wt.id)
+    #expect(try await w.c.call(GitDiff(id: wt.id, source: .turn, session: s.id)).map(\.path) == ["agent.txt"])
+}

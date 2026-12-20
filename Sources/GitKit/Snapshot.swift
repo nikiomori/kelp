@@ -156,13 +156,14 @@ extension Git {
         }
     }
 
-    /// Files changed since a snapshot, with line counts ("Changed 3 files +40 −5" after an agent's turn).
-    public static func changesSince(tree: String, cwd: String, remotes: Remotes) throws -> [(
-        path: String, added: Int, removed: Int
-    )] {
+    /// Files changed since a snapshot, with line counts ("Changed 3 files +40 −5" after an agent's turn), and the
+    /// snapshot of now they were counted against, which a turn keeps as how it left the folder.
+    public static func changesSince(tree: String, cwd: String, remotes: Remotes) throws -> (
+        now: String, files: [(path: String, added: Int, removed: Int)]
+    ) {
         let now = try snapshotTree(cwd, remotes: remotes)
-        guard now != tree else { return [] }
-        return try numstat(rev(tree), now, cwd: cwd, remotes: remotes)
+        guard now != tree else { return (now, []) }
+        return (now, try numstat(rev(tree), now, cwd: cwd, remotes: remotes))
     }
 
     /// The files that differ from tree `a` to tree `b`, with the lines added and removed (`git diff --numstat`).
