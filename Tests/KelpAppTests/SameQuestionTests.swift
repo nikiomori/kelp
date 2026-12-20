@@ -47,6 +47,12 @@ func chatsAskingTheSamePermissionShareACard(b: Session, apart: [String: String],
     #expect(SameQuestion.places(both, project: { _ in "kelp" }).count == 2)
 }
 
+/// Closes the card and waits until its panel has faded out, so a test after it doesn't find it on screen.
+@MainActor private func goAway(_ here: AnswerHere) async throws {
+    here.close()
+    try await waitFor { !NSApp.windows.contains { $0 is StripPanel && $0.isVisible } }
+}
+
 extension OneAtATime {
     /// One card answers the chats that ask the same: it counts as one question, lists them, and Allow All answers each
     /// chat the question it shows. The first chat that couldn't be answered comes up, and the next question shows.
@@ -76,6 +82,7 @@ extension OneAtATime {
         try await waitFor { sent.count == 2 }
         #expect(sent == ["a allow Allow npm test?", "b allow allow npm  test?"])
         try await waitFor { app.workbench.workspaceId == second.id }   // b moved on: it comes up
+        try await goAway(here)
     }
 
     /// A chat that asks the same while the card is up joins its list, and Allow All arms again, so no chat is allowed
@@ -101,5 +108,6 @@ extension OneAtATime {
 
         here.card?.onEnd(.apart)
         #expect(here.card?.isGroup == false && here.card?.counter?.stringValue == "1 of 2")
+        try await goAway(here)
     }
 }
