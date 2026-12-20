@@ -197,6 +197,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                     if ev == "command" {
                         hook.command = AgentCommand(hook: payload)
                         hook.step = SessionStep(hook: payload)
+                        hook.plan = SessionPlan(hook: payload)
                     }
                     hook.notification = SessionHook.notification(of: payload)
                     hook.goal = SessionHook.goal(of: payload)

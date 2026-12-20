@@ -23,6 +23,10 @@ struct AgentCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             AgentFacts(model: model, agent: agent)
+            if let plan = agent.shownPlan {
+                Divider()
+                PlanList(plan: plan)
+            }
             if let branch = model.branch { OwnBranch(model: model, branch: branch) }
             if let folder = model.folder, let pr = model.app.extensions.all.ci?.card(folder) { pr }
             if let changes = model.changes { NotCommitted(changes: changes) }
