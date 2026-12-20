@@ -15,9 +15,11 @@ final class SidebarScrollView: NSScrollView {
     /// Told 1 (the next) or -1 (the one before) once a two-finger swipe went far enough sideways, as Arc's sidebar
     /// goes to another space: the fingers going left bring the next. Up and down still scroll the list.
     var swiped: ((Int) -> Void)?
-    /// How far the swipe under way went sideways, in the fingers' direction. nil once it was told, or while the
-    /// gesture scrolls up and down.
+    /// How far the swipe under way went sideways, in the fingers' direction. nil once it was told, or once the
+    /// gesture drifted up or down.
     private var sideways: CGFloat?
+    /// Whether the gesture under way set off sideways, which makes it a swipe that the list doesn't get.
+    private var swiping = false
     /// How far sideways a swipe goes before it counts: about a two-line row, so a scroll that drifts doesn't.
     private static let swipeTravel = Metrics.rowTwoLine
     /// Watches the scrolls over the list for a swipe. The swipe isn't read in an override of `scrollWheel`, because
@@ -30,32 +32,43 @@ final class SidebarScrollView: NSScrollView {
         swipeWatch.map(NSEvent.removeMonitor)
         swipeWatch = window.map { _ in
             NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                MainActor.assumeIsolated {   // AppKit calls local monitors on the main thread
+                let held = MainActor.assumeIsolated {   // AppKit calls local monitors on the main thread
                     guard let self, event.window === self.window,
                         self.bounds.contains(self.convert(event.locationInWindow, from: nil))
-                    else { return }
-                    self.follow(event)
+                    else { return false }
+                    return self.holds(event)
                 }
-                return event
+                return held ? nil : event
             }
         }
     }
 
-    /// Adds up a trackpad's scroll over the list and tells `swiped` once per gesture, as soon as it went far enough
-    /// sideways. The coasting after a gesture isn't a swipe, and neither are a mouse wheel's clicks.
-    func follow(_ event: NSEvent) {
-        guard let swiped, event.hasPreciseScrollingDeltas, event.momentumPhase == [] else { return }
-        if event.phase == .began { sideways = 0 }
+    /// Whether a scroll over the list is part of a swipe, which is kept from the list. The list's scroll view takes
+    /// the rest of a gesture from the first event it gets, on AppKit's own thread where no monitor sees it, so a
+    /// swipe must not reach it at all: neither the fingers coming to rest, before a gesture goes either way, nor the
+    /// start of one that goes sideways. Each time the fingers went far enough sideways, `swiped` is told once. The
+    /// coasting after a gesture isn't a swipe, and neither are a mouse wheel's clicks.
+    func holds(_ event: NSEvent) -> Bool {
+        guard let swiped, event.hasPreciseScrollingDeltas, event.momentumPhase == [] else { return false }
         let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
-        guard abs(dx) > abs(dy) else {
-            if event.phase == .changed, abs(dy) > abs(dx) { sideways = nil }   // a scroll, not a swipe
-            return
+        switch event.phase {
+        case .mayBegin: return true
+        case .began:
+            swiping = abs(dx) > abs(dy)
+            sideways = 0
+        case .ended, .cancelled:
+            defer { swiping = false }
+            return swiping
+        default: break
         }
-        guard let before = sideways else { return }
+        guard swiping else { return false }
+        if abs(dy) > abs(dx) { sideways = nil }   // it drifted up or down: no swipe this time
+        guard let before = sideways else { return true }
         // The content follows the fingers with natural scrolling, so its delta is theirs only then.
         let travel = before + (event.isDirectionInvertedFromDevice ? dx : -dx)
         sideways = abs(travel) < Self.swipeTravel ? travel : nil
         if sideways == nil { swiped(travel < 0 ? 1 : -1) }
+        return true
     }
 
     /// Always overlay, because with "Always show scroll bars" a legacy scroller took 15 pt from the cards and drew an

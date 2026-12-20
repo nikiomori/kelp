@@ -160,7 +160,15 @@ extension SidebarController {
             header?.update()
             return header
         }
+        // A row scrolled back into the list gets the cell it had: making one is most of what a scroll step costs.
+        // Its icon may have glowed when the pointer left it out of the list, so it is told whether it glows.
+        if let kept = outline.kept[node.key], kept.node === node {
+            kept.update()
+            kept.glowIcon(glowing == node.key)
+            return kept
+        }
         let cell = SidebarCell(node: node, owner: self)
+        outline.kept[node.key] = cell
         cell.update()
         return cell
     }

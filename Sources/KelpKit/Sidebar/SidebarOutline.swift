@@ -13,6 +13,9 @@ final class SidebarOutline: NSOutlineView {
     static func trail(inCard: Bool) -> CGFloat { inCard ? trail * 2 : trail }
     /// Whether the row is in a card (`SidebarController.cardInset`).
     var inCard: (Int) -> Bool = { _ in false }
+    /// The cells made for the rows, by node key, kept while their rows are scrolled out of the list
+    /// (`SidebarController.roots` lets them go with the tree they were made for).
+    var kept: [String: SidebarCell] = [:]
     /// Extra indent steps beyond a row's level, for a group under the chat that made it and for that group's chats.
     var steps: (Int) -> Int = { _ in 0 }
     /// Room above and below a row's content, where its card opens and closes (SidebarRowView.pads).
