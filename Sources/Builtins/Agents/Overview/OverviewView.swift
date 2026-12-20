@@ -224,9 +224,16 @@ final class QuickLook {
     private var card: StripCard?
     private var monitor: Any?
 
-    func show(_ s: Session, app: AppModel) {
+    func show(_ s: Session, app: AppModel, apart: Bool = false) {
         close()
-        let made = StripCard(s, app: app, fullScreen: false) { [weak self] _ in self?.close() }
+        let asking = app.sessions.filter { $0.status == .waiting && app.worktree($0.worktreeId)?.archived == false }
+        let places = SameQuestion.places(
+            asking, project: { app.worktree($0.worktreeId)?.repoId }, apart: apart ? [s.id: s.summary] : [:])
+        let group = SameQuestion.place(of: s.id, in: places).map { places[$0] } ?? []
+        // One by One shows the clicked chat's own card: the others are in the overview beside it.
+        let made = StripCard(s, app: app, fullScreen: false, group: group) { [weak self] end in
+            if end == .apart { self?.show(s, app: app, apart: true) } else { self?.close() }
+        }
         card = made
         let at = NSEvent.mouseLocation
         made.show(by: NSRect(x: at.x, y: at.y, width: 1, height: 1), in: NSScreen.main?.visibleFrame, at: .bottomLeft)

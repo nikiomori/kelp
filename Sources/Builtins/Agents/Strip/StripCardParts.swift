@@ -53,12 +53,16 @@ extension StripCard {
         if let repo = app.repo(worktree?.repoId)?.path { ProjectIcon.show(repo, in: icon, app: app) }
         icon.widthAnchor.constraint(equalToConstant: Metrics.appIcon).isActive = true
         icon.heightAnchor.constraint(equalToConstant: Metrics.appIcon).isActive = true
+        // A group's card says how many chats ask, then the project.
+        let (first, then) =
+            isGroup
+            ? (String(localized: "\(members.count) chats ask"), place) : (place, app.catalog.displayName(session))
         let name = NSMutableAttributedString(
-            string: place,
+            string: first,
             attributes: [.font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.labelColor])
         name.append(
             NSAttributedString(
-                string: " · " + app.catalog.displayName(session),
+                string: " · " + then,
                 attributes: [.font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor]))
         let label = NSTextField(labelWithAttributedString: name)
         label.lineBreakMode = .byTruncatingTail
@@ -154,23 +158,53 @@ extension StripCard {
         return stack
     }
 
+    /// Lists the chats a group's card answers, oldest first, each with its mark and how long it has waited, under a
+    /// hairline.
+    func chats() -> NSView {
+        let rows = members.map { s -> NSView in
+            let mark = StatusMark(.row)
+            mark.status = s.status
+            mark.follow(s)
+            let name = NSTextField(labelWithString: app.catalog.displayName(s))
+            name.font = .ui(TextSize.caption)
+            name.lineBreakMode = .byTruncatingTail
+            name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let waited = NSTextField(labelWithString: shortAgo(s.statusAt ?? s.createdAt))
+            waited.font = .uiDigits(TextSize.caption)
+            waited.textColor = .secondaryLabelColor
+            let row = NSStackView(views: [mark, name, NSView(), waited])
+            row.spacing = Metrics.gap
+            return row
+        }
+        let line = NSBox()
+        line.boxType = .separator
+        let list = NSStackView(views: [line] + rows)
+        list.orientation = .vertical
+        list.alignment = .leading
+        list.spacing = Metrics.lineGap
+        for view in list.arrangedSubviews { view.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
+        return list
+    }
+
     /// Builds the footer, with the quiet Later and Open in Kelp on the left and the answers on the right. The answers
-    /// are Deny and Allow (which fills in as it arms), or the quick reply and Send.
-    func footer(_ kind: StripCardKind) -> NSView {
+    /// are Deny and Allow (which fills in as it arms), or the quick reply and Send. A group's card has One by One in
+    /// place of Open in Kelp, and its answers go to every chat in it.
+    func footer(_ kind: StripCardKind, armed: Bool = false) -> NSView {
+        // With Kelp in front (a card over its window), the chat is a tab away rather than in another app.
+        let go = Self.kelpInFront() ? String(localized: "Go to Chat") : String(localized: "Open in Kelp")
         var views: [NSView] = [
             CardLink(String(localized: "Later")) { [weak self] in self?.onEnd(.later) },
-            // With Kelp in front (a card over its window), the chat is a tab away rather than in another app.
-            CardLink(Self.kelpInFront() ? String(localized: "Go to Chat") : String(localized: "Open in Kelp")) {
-                [weak self] in self?.openInKelp()
-            }, NSView()
+            isGroup
+                ? CardLink(String(localized: "One by One")) { [weak self] in self?.onEnd(.apart) }
+                : CardLink(go) { [weak self] in self?.openInKelp() },
+            NSView()
         ]
         switch kind {
         case .permission:
+            let deny = isGroup ? String(localized: "Deny All") : String(localized: "Deny")
             views += [
-                CardButton(String(localized: "Deny"), key: "\u{8}", modifiers: .command) { [weak self] in
-                    self?.answer("deny")
-                },
-                allowButton()
+                CardButton(deny, key: "\u{8}", modifiers: .command) { [weak self] in self?.answer("deny") },
+                allowButton(armed: armed)
             ]
         case .reply:
             let goOn = QuickReply.goOn
@@ -187,9 +221,12 @@ extension StripCard {
 
     /// Makes the Allow button. It takes clicks only once it has filled in, so a click meant for something else can't
     /// allow a card that came up under it.
-    private func allowButton() -> NSButton {
-        let allow = CardButton(String(localized: "Allow"), key: "\r") { [weak self] in self?.answer("allow") }
+    private func allowButton(armed: Bool) -> NSButton {
+        let title = isGroup ? String(localized: "Allow All") : String(localized: "Allow")
+        let allow = CardButton(title, key: "\r") { [weak self] in self?.answer("allow") }
         NSButton.primary(allow)
+        self.allow = allow
+        if armed { return allow }
         allow.isEnabled = false
         allow.alphaValue = Metrics.paneDim
         NSAnimationContext.runAnimationGroup { context in

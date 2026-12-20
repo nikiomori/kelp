@@ -15,10 +15,15 @@ final class StripCard {
     static let arming: TimeInterval = 0.6
     static var armAfter: Duration { .milliseconds(Int(arming * 1000)) }
 
-    /// How the card was left: put off, answered, or just closed or left for Kelp.
-    enum End { case later, answered, left }
+    /// How the card was left: put off, answered, closed or left for Kelp, or split into one card per chat.
+    enum End { case later, answered, left, apart }
 
     let session: String
+    /// The chats the card answers: the one it opened on, or the group asking the very same permission
+    /// (`SameQuestion`), oldest first.
+    private(set) var members: [Session]
+    private let shown: Session
+    private var position: (Int, Int)?
     /// The question the card shows, which is the one Allow answers. If the agent asks another question meanwhile, the
     /// strip shows it in a new card.
     let question: String
@@ -30,7 +35,15 @@ final class StripCard {
     weak var counter: NSTextField?
     var counted: [NSView] = []
     var arm: Task<Void, Never>?
+    /// Allow, or a group's Allow All, which takes clicks once armed.
+    weak var allow: NSButton?
+    /// Sends one chat its answer, and says whether the chat took it: tests say.
+    static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
+        await app.call(choose) ?? false
+    }
     private var panel: StripPanel?
+    /// Whether the card hangs below what it opened by, so it grows downwards when a chat joins.
+    private var hangs = false
     private var watchers: [Any] = []
     private var spaces: NSObjectProtocol?
 
@@ -43,37 +56,69 @@ final class StripCard {
         return field
     }()
 
-    /// `position` says which of the waiting questions this is, and out of how many, when more than one waits.
+    /// `position` says which of the waiting questions this is, and out of how many, when more than one waits. `group`
+    /// is the chats asking the same as `s`, `s` among them: with two or more, one card answers them all.
     init(
-        _ s: Session, app: AppModel, fullScreen: Bool, position: (Int, Int)? = nil,
+        _ s: Session, app: AppModel, fullScreen: Bool, position: (Int, Int)? = nil, group: [Session] = [],
         step: ((Int) -> Void)? = nil, onEnd: @escaping (End) -> Void
     ) {
         session = s.id
         question = s.summary
+        shown = s
+        members = group.count > 1 ? group : [s]
+        self.position = position
         self.app = app
         self.onEnd = onEnd
         self.step = step
-        let kind = StripCardKind.of(s)
+        let made = StripPanel.floating(build(armed: false), radius: Metrics.radiusXL, fullScreen: fullScreen)
+        made.takesKeys()
+        made.onCancel = { [weak self] in self?.onEnd(.left) }
+        panel = made
+    }
+
+    var isGroup: Bool { members.count > 1 }
+
+    private func build(armed: Bool) -> NSView {
+        let kind = StripCardKind.of(shown)
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Metrics.gapWide
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
-        for part in [header(s, position: position)] + body(s, kind) + [footer(kind)] {
+        let list = isGroup ? [chats()] : []
+        for part in [header(shown, position: position)] + body(shown, kind) + list + [footer(kind, armed: armed)] {
             stack.addArrangedSubview(part)
             part.widthAnchor.constraint(equalToConstant: Self.width - 2 * Metrics.inset).isActive = true
         }
         stack.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
-        let made = StripPanel.floating(stack, radius: Metrics.radiusXL, fullScreen: fullScreen)
-        made.takesKeys()
-        made.onCancel = { [weak self] in self?.onEnd(.left) }
-        panel = made
+        if let (index, count) = position { self.count(index, of: count) }
+        return stack
+    }
+
+    /// Follows the chats asking the same while the card is up. One that joins is listed and Allow All arms again, so
+    /// no chat is allowed unseen. One answered elsewhere leaves the list, and the last one left has the usual card.
+    func regroup(_ group: [Session]) {
+        let now = group.count > 1 ? group : group.filter { $0.id == session }
+        guard let panel, !now.isEmpty, now.map(\.id) != members.map(\.id) else { return }
+        let joined = !Set(now.map(\.id)).isSubset(of: members.map(\.id))
+        members = now
+        arm?.cancel()
+        (counter, counted) = (nil, [])
+        let content = FloatingCard.ground(build(armed: !joined), radius: Metrics.radiusXL)
+        panel.contentView = content
+        content.layoutSubtreeIfNeeded()
+        var frame = panel.frame
+        let size = content.fittingSize
+        if hangs { frame.origin.y = frame.maxY - size.height }
+        frame.size = size
+        panel.setFrame(frame, display: true)
     }
 
     /// Says that this is question `index` of `count`, without building the card again. With one question, the count and
     /// ‹ › hide.
     func count(_ index: Int, of count: Int) {
+        position = (index, count)
         counter?.stringValue = String(localized: "\(index) of \(count)")
         for view in counted { view.isHidden = count < 2 }
     }
@@ -85,7 +130,24 @@ final class StripCard {
     }
 
     func answer(_ action: String) {
-        Notifications.answer(app, session, action, question: question)
+        guard isGroup else {
+            Notifications.answer(app, session, action, question: question)
+            return onEnd(.answered)
+        }
+        // Each chat gets the question it shows, so one that moved on meanwhile is left alone. The first that couldn't
+        // be answered comes up in Kelp, not every one.
+        let asked = members.map { ($0.id, $0.summary) }, app = app
+        Task {
+            var missed: String?
+            for (id, question) in asked {
+                let ok = await Self.choose(app, SessionChoose(id: id, answer: action, question: question))
+                if !ok, missed == nil { missed = id }
+            }
+            if let missed {
+                NSApp.activate()
+                app.workbench.focus(session: missed)
+            }
+        }
         onEnd(.answered)
     }
 
@@ -127,6 +189,7 @@ final class StripCard {
         content.layoutSubtreeIfNeeded()
         let size = content.fittingSize
         let left = corner.isLeft ? strip.minX : corner.isRight ? strip.maxX - size.width : strip.midX - size.width / 2
+        hangs = corner.isTop
         let bottom = corner.isTop ? strip.minY - Metrics.gapWide - size.height : strip.maxY + Metrics.gapWide
         var frame = NSRect(x: left, y: bottom, width: size.width, height: size.height)
         if let area {

@@ -57,6 +57,8 @@ final class AgentStrip {
     let row = StripRow()
     private var buttons: [String: StripButton] = [:]
     private var card: StripCard?
+    /// The chats the user took one by one, with the question they asked then (`SameQuestion`).
+    private var apart: [String: String] = [:]
     private var observers: [NSObjectProtocol] = []
     /// The opened workspace and peek state of the last layout. While the pointer is on the strip, the layout stays as
     /// it was (`frozen`).
@@ -233,6 +235,8 @@ final class AgentStrip {
         else if let card, card.question != app.session(card.session)?.summary {
             closeCard()
             goesOn = true
+        } else if let card {
+            card.regroup(group(of: card.session))
         }
         showEdge(hidden: hidden)
         if !frozen { put(appearing: !wasUp) }
@@ -423,13 +427,15 @@ final class AgentStrip {
     private func open(_ item: StripItem, by anchor: NSRect? = nil, at side: StripCorner? = nil) {
         closeCard()
         guard let session = app.session(item.session), let panel else { return }
-        let asking = state.items.filter { $0.cell == .asks }.sorted { $0.since < $1.since }
-        let index = asking.firstIndex { $0.session == item.session }
+        let asking = places(state.items.filter { $0.cell == .asks }.compactMap { app.session($0.session) })
+        let index = SameQuestion.place(of: item.session, in: asking)
         let position = index.flatMap { asking.count > 1 ? ($0 + 1, asking.count) : nil }
-        let newCard = StripCard(session, app: app, fullScreen: state.fullScreen, position: position) {
-            [weak self] end in
+        let newCard = StripCard(
+            session, app: app, fullScreen: state.fullScreen, position: position, group: group(of: item.session)
+        ) { [weak self] end in
             switch end {
             case .later: self?.later(item.session)
+            case .apart: self?.takeApart(item)
             case .answered:
                 self?.goesOn = true
                 self?.closeCard()
@@ -440,6 +446,24 @@ final class AgentStrip {
         newCard.show(
             by: by, in: NSScreen.screens.first { $0.frame.intersects(by) }?.visibleFrame, at: side ?? corner)
         card = newCard
+    }
+
+    /// The chats that ask, as a card counts them: a group asking the same permission is one place.
+    private func places(_ sessions: [Session]) -> [[Session]] {
+        let asking = sessions.filter { $0.status == .waiting && StripCardKind.of($0) != .look }
+        return SameQuestion.places(asking, project: { [app] in app.worktree($0.worktreeId)?.repoId }, apart: apart)
+    }
+
+    /// The chats in projects not archived that ask the same as `id`, `id` among them.
+    private func group(of id: String) -> [Session] {
+        let all = places(app.sessions.filter { app.worktree($0.worktreeId).map { !$0.archived } == true })
+        return SameQuestion.place(of: id, in: all).map { all[$0] } ?? []
+    }
+
+    /// One by One: the group's chats get cards of their own, starting with the one clicked.
+    private func takeApart(_ item: StripItem) {
+        for s in card?.members ?? [] { apart[s.id] = s.summary }
+        open(item)
     }
 
     func closeCard() {
