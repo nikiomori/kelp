@@ -133,6 +133,15 @@ extension StripPlaceTests {
         let sidebar = inWindow(main.sidebar.listCard), editor = inWindow(cards(in: main.editors.view).first)
         #expect(editor.minX - sidebar.maxX == Card.gap)
         #expect(window.frame.width - editor.maxX == Card.gap)
+        // The divider takes no room, and still takes a drag across the whole gap.
+        let dividers = try #require(split as? NSSplitView ?? split.subviews.first as? NSSplitView)
+        let drawn = NSRect(x: sidebar.maxX, y: 0, width: dividers.dividerThickness, height: 100)
+        let grip = try #require(dividers.delegate)
+            .splitView?(dividers, effectiveRect: drawn, forDrawnRect: drawn, ofDividerAt: 0)
+        #expect(dividers.dividerThickness == 0 && grip?.width == Card.gap)
+        #expect(
+            dividers.hitTest(dividers.convert(NSPoint(x: sidebar.maxX + Card.gap / 2, y: 50), to: dividers.superview))
+                === dividers)
         #expect(sidebar.maxX - inWindow(main.sidebarToggle).maxX == editor.maxX - inWindow(main.inspectorToggle).maxX)
         // The inspector slides in over the editor in its floater.
         main.peek(main.right)
