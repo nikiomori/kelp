@@ -123,7 +123,7 @@ extension AgentsSettings {
         _ title: LocalizedStringKey, _ text: Binding<String>, _ which: LaunchField, prompt: LocalizedStringKey? = nil,
         lines: ClosedRange<Int> = 1...1
     ) -> some View {
-        let line: (ViewDimensions) -> CGFloat = {
+        let line: @Sendable (ViewDimensions) -> CGFloat = {
             lines.upperBound > 1 ? $0[.firstTextBaseline] : $0[VerticalAlignment.center]
         }
         return LabeledContent {

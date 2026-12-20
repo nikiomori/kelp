@@ -178,7 +178,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore =
             agent ? .nonPersistent() : asleep?.store ?? Self.store(app.profile(ofWorkspace: workspace))
-        if let asleep { cfg.processPool = asleep.pool }
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.applicationNameForUserAgent = Self.safariName
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")   // "Inspect Element" in the page's context menu
