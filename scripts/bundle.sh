@@ -49,11 +49,12 @@ cp -p "$BIN/kelp-vm" "$BIN/KelpGuest" "$VM/Contents/MacOS/"; cp Resources/KelpMa
 # Kelp and Kelp Beta ship without local symbols (strip -x): 97 of the bundle's 477 MB, which no dSYM needs, since none
 # is kept. A crash log still names the functions other code calls. Dev keeps them for the debugger. Stripping breaks
 # the linker's ad hoc signature, which an unsigned build runs with, so each is signed ad hoc again (SIGN_ID's signing
-# below replaces it); kelpd's time is put back, as after signing.
+# below replaces it); kelpd's time is put back, as after signing. All are stripped before any is signed, and signed
+# inside out: codesign checks the other programs in a MacOS folder, and kelp-vm signed before KelpGuest failed.
 if [ "$CH" != dev ]; then
-  for f in "$APP/Contents/MacOS/"{KelpApp,kelpd,kelp,kelp-resume} "$VM/Contents/MacOS/"{kelp-vm,KelpGuest}; do
-    strip -x "$f" 2>/dev/null && codesign --force --sign - "$f"
-  done
+  M="$APP/Contents/MacOS" G="$VM/Contents/MacOS"
+  for f in "$M/"{KelpApp,kelpd,kelp,kelp-resume} "$G/"{kelp-vm,KelpGuest}; do strip -x "$f" 2>/dev/null || true; done
+  for f in "$G/"{KelpGuest,kelp-vm} "$M/"{kelpd,kelp,kelp-resume,KelpApp}; do codesign --force --sign - "$f"; done
   touch -r "$BIN/kelpd" "$APP/Contents/MacOS/kelpd"
 fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"; P=(/usr/libexec/PlistBuddy "$APP/Contents/Info.plist")
