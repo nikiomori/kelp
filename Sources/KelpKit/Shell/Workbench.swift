@@ -115,6 +115,11 @@ package final class Workbench {
     /// The agent the user last prompted, in any workspace: its turn began while its tab had the focus, or Send to
     /// Agent typed into it. ⇧⌘U goes back to it when no agent needs you.
     var lastPrompted: String?
+    /// Answers a chat that asks over the pane in front, instead of going to it (the Agents built-in's card). It is
+    /// handed the chat ⇧⌘U goes to and that pane's place on screen, and says whether it took the chat.
+    @ObservationIgnored package var answerHere: ((Session, NSRect) -> Bool)?
+    /// The chat whose question that card shows: no macOS notification repeats it meanwhile.
+    @ObservationIgnored package var answering: String?
     /// The file last looked at there (an extension's `{file}`). It stays while a terminal has the focus.
     var focusedFile: String?
 

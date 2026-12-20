@@ -5,13 +5,28 @@ import WorkbenchKit
 /// ⇧⌘U: the next agent that needs you, or when none does, back to the agent you last prompted.
 @MainActor
 extension Workbench {
-    /// Shows where ⇧⌘U goes (`needingYouTarget`), or beeps when there is nowhere to go.
+    /// Shows where ⇧⌘U goes (`needingYouTarget`), or beeps when there is nowhere to go. A chat that asks is answered
+    /// over the pane in front (`answerHere`), so you stay where you are; finished work, and a question the card can't
+    /// answer, are gone to.
     package func showNextNeedingAttention() {
         guard let target = needingYouTarget() else {
             NSSound.beep()
             return
         }
+        if !target.back, let place = paneInFront, answerHere?(target.session, place) == true { return }
         focus(session: target.session.id)
+    }
+
+    /// Whether the user sees what the chat asks, in its pane or on the card over the window (`answering`): no macOS
+    /// notification repeats it then.
+    func seesQuestion(of id: String) -> Bool { isViewing(session: id) || answering == id }
+
+    /// Where the pane in front shows its tab on screen, under its tabs. Nil while no workspace is on screen.
+    var paneInFront: NSRect? {
+        guard let id = editor?.layout.focusedGroup?.id, let view = editor?.groupViews[id]?.container,
+            let window = view.window
+        else { return nil }
+        return window.convertToScreen(view.convert(view.bounds, to: nil))
     }
 
     /// Returns the next agent that asked something or finished, after the one in front. When none waits, it is the

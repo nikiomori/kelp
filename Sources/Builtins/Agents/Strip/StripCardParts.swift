@@ -37,6 +37,9 @@ private final class CardLink: PointerButton {
 }
 
 extension StripCard {
+    /// Whether Kelp is the app in front: tests say.
+    static var kelpInFront: @MainActor () -> Bool = { NSApp.isActive }
+
     /// Builds the card's header: the project, the agent, which of the waiting questions this is, and ✕. The ✕ only
     /// closes the card, and a click on the tile brings it back.
     func header(_ session: Session, position: (Int, Int)?) -> NSView {
@@ -66,6 +69,20 @@ extension StripCard {
             of.font = .uiDigits(TextSize.caption)
             of.textColor = .secondaryLabelColor
             views.append(of)
+            counter = of
+            counted.append(of)
+        }
+        if step != nil {
+            let arrows = [
+                IconButton(.symbol("chevron.left"), tip: String(localized: "Previous Question")) { [weak self] in
+                    self?.step?(-1)
+                },
+                IconButton(.symbol("chevron.right"), tip: String(localized: "Next Question")) { [weak self] in
+                    self?.step?(1)
+                }
+            ]
+            views += arrows
+            counted += arrows
         }
         views.append(
             IconButton(.symbol("xmark"), tip: String(localized: "Close")) { [weak self] in self?.onEnd(.left) })
@@ -142,7 +159,10 @@ extension StripCard {
     func footer(_ kind: StripCardKind) -> NSView {
         var views: [NSView] = [
             CardLink(String(localized: "Later")) { [weak self] in self?.onEnd(.later) },
-            CardLink(String(localized: "Open in Kelp")) { [weak self] in self?.openInKelp() }, NSView()
+            // With Kelp in front (a card over its window), the chat is a tab away rather than in another app.
+            CardLink(Self.kelpInFront() ? String(localized: "Go to Chat") : String(localized: "Open in Kelp")) {
+                [weak self] in self?.openInKelp()
+            }, NSView()
         ]
         switch kind {
         case .permission:

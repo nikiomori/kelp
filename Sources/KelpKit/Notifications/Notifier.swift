@@ -357,7 +357,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private func post(_ s: Session, holding: Bool = true, again: Bool = false) {
         let app = self.app
         // No banner if the user is already looking at that pane (what it asks stays marked until it's answered).
-        if NSApp.isActive, app.workbench.isViewing(session: s.id) { return }
+        if NSApp.isActive, app.workbench.seesQuestion(of: s.id) { return }
         if holding, holds(question: s.status == .waiting || s.limitHit != nil) {
             held.removeAll { $0.id == s.id }
             held.append(s)

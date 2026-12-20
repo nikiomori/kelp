@@ -24,6 +24,11 @@ final class StripCard {
     let question: String
     let app: AppModel
     let onEnd: (End) -> Void
+    /// Steps to the question before (-1) or after (1), for ‹ › in the header. Nil shows no ‹ ›.
+    let step: ((Int) -> Void)?
+    /// What says which of the waiting questions this is (`count(_:of:)`).
+    weak var counter: NSTextField?
+    var counted: [NSView] = []
     var arm: Task<Void, Never>?
     private var panel: StripPanel?
     private var watchers: [Any] = []
@@ -41,12 +46,13 @@ final class StripCard {
     /// `position` says which of the waiting questions this is, and out of how many, when more than one waits.
     init(
         _ s: Session, app: AppModel, fullScreen: Bool, position: (Int, Int)? = nil,
-        onEnd: @escaping (End) -> Void
+        step: ((Int) -> Void)? = nil, onEnd: @escaping (End) -> Void
     ) {
         session = s.id
         question = s.summary
         self.app = app
         self.onEnd = onEnd
+        self.step = step
         let kind = StripCardKind.of(s)
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -63,6 +69,13 @@ final class StripCard {
         made.takesKeys()
         made.onCancel = { [weak self] in self?.onEnd(.left) }
         panel = made
+    }
+
+    /// Says that this is question `index` of `count`, without building the card again. With one question, the count and
+    /// ‹ › hide.
+    func count(_ index: Int, of count: Int) {
+        counter?.stringValue = String(localized: "\(index) of \(count)")
+        for view in counted { view.isHidden = count < 2 }
     }
 
     func openInKelp() {
