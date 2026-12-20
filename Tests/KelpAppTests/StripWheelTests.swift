@@ -25,8 +25,13 @@ func aMouseWheelScrollsAnOverflowingStripSideways(tabs: Int, from: String, lines
     let turn = try #require(
         CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0)
             .flatMap(NSEvent.init(cgEvent:)))
-    scroll.scrollWheel(with: turn)
+    _ = scroll.turnSideways(turn)
     let after = clip.bounds.minX
     #expect(after >= 0 && after <= room)
     #expect((after > before ? "right" : after < before ? "left" : "nowhere") == moves)
+}
+
+/// The tabs scroll on AppKit's own thread: a scroll view that overrides `scrollWheel` loses it.
+@MainActor @Test func theTabsScrollOffTheMainThread() {
+    #expect(StripScroll.isCompatibleWithResponsiveScrolling)
 }

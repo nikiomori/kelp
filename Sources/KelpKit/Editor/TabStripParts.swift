@@ -57,17 +57,38 @@ extension TabStrip.Item {
 }
 
 /// The tabs' scroll. It only goes sideways, so a mouse wheel's turn up or down moves the tabs sideways, down to the
-/// right. A trackpad's sideways swipe scrolls them as ever.
+/// right. A trackpad's sideways swipe scrolls them as ever, on AppKit's own thread: the turn is read by a watch on the
+/// window's scroll events, because a scroll view that overrides `scrollWheel` scrolls on the main thread only.
 final class StripScroll: NSScrollView {
-    override func scrollWheel(with event: NSEvent) {
-        let room = (documentView?.frame.width ?? 0) - contentView.bounds.width
-        guard room > 0, event.scrollingDeltaX == 0, event.scrollingDeltaY != 0 else {
-            return super.scrollWheel(with: event)
+    private var wheelWatch: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        wheelWatch.map(NSEvent.removeMonitor)
+        wheelWatch = window.map { _ in
+            NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                // AppKit calls a local monitor on the main thread.
+                let turned = MainActor.assumeIsolated {
+                    guard let self, event.window === self.window,
+                        self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                    else { return false }
+                    return self.turnSideways(event)
+                }
+                return turned ? nil : event
+            }
         }
+    }
+
+    /// Moves the tabs sideways for an up or down turn over a strip that overflows, and returns whether it did; any
+    /// other scroll goes on to the scroll view.
+    func turnSideways(_ event: NSEvent) -> Bool {
+        let room = (documentView?.frame.width ?? 0) - contentView.bounds.width
+        guard room > 0, event.scrollingDeltaX == 0, event.scrollingDeltaY != 0 else { return false }
         let step = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : horizontalLineScroll)
         contentView.scroll(
             to: NSPoint(x: min(max(contentView.bounds.minX - step, 0), room), y: contentView.bounds.minY))
         reflectScrolledClipView(contentView)
+        return true
     }
 }
 
