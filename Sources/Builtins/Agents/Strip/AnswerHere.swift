@@ -6,9 +6,9 @@ import KelpKit
 import WorkbenchKit
 
 /// Answers the chats that ask over the pane in front (`Workbench.answerHere`: ⇧⌘U and Needs You), with the card the
-/// strip shows behind other apps (`StripCard`). One card at a time: it counts the chats that ask, ‹ › and ⇧⌘U step
-/// through them, and answering one shows the next. It goes once none asks, on ⎋ or Later (nothing is marked read), or
-/// on a click anywhere else.
+/// strip shows behind other apps (`StripCard`). One card at a time: it counts the chats that ask (those asking the same
+/// permission share one card, `SameQuestion`), ‹ › and ⇧⌘U step through them, and answering one shows the next. It
+/// goes once none asks, on ⎋ or Later (nothing is marked read), or on a click anywhere else.
 @MainActor
 final class AnswerHere {
     private let app: AppModel
@@ -17,6 +17,8 @@ final class AnswerHere {
     private var pane = NSRect.zero
     /// The question answered in each chat, which the chat goes on showing until its agent moves on.
     private var answered: [String: String] = [:]
+    /// The chats the user took one by one, with the question they asked then (`SameQuestion`).
+    private var apart: [String: String] = [:]
     private var click: Any?
     private var away: NSObjectProtocol?
     private var tracking: NSObject?
@@ -34,9 +36,11 @@ final class AnswerHere {
         }.sorted { ($0.statusAt ?? $0.createdAt) < ($1.statusAt ?? $1.createdAt) }
     }
 
-    private var queue: [Session] {
+    /// The waiting chats as the card counts them: a group asking the same permission is one place.
+    private var places: [[Session]] {
         let shown = app.sessions.filter { app.worktree($0.worktreeId).map { !$0.archived } == true }
-        return Self.asking(shown, onScreen: app.workbench.focusedTab, answered: answered)
+        let asking = Self.asking(shown, onScreen: app.workbench.focusedTab, answered: answered)
+        return SameQuestion.places(asking, project: { [app] in app.worktree($0.worktreeId)?.repoId }, apart: apart)
     }
 
     /// Opens the card on `session` at the top of `pane`, and returns false when the card can't answer it. With the card
@@ -46,7 +50,7 @@ final class AnswerHere {
             step(1)
             return true
         }
-        guard queue.contains(where: { $0.id == session.id }) else { return false }
+        guard SameQuestion.place(of: session.id, in: places) != nil else { return false }
         self.pane = pane
         keyBefore = NSApp.keyWindow
         watch()
@@ -55,10 +59,11 @@ final class AnswerHere {
     }
 
     private func show(_ session: Session) {
-        let all = queue, index = all.firstIndex { $0.id == session.id } ?? 0
+        let all = places, index = SameQuestion.place(of: session.id, in: all) ?? 0
         card?.close()
         let made = StripCard(
             session, app: app, fullScreen: false, position: (index + 1, all.count),
+            group: all.indices.contains(index) ? all[index] : [],
             step: { [weak self] by in self?.step(by) }, onEnd: { [weak self] end in self?.ended(end) })
         card = made
         app.workbench.answering = session.id
@@ -67,26 +72,37 @@ final class AnswerHere {
     }
 
     private func step(_ by: Int) {
-        let all = queue
+        let all = places
         guard let id = card?.session, all.count > 1 else { return }
-        let index = all.firstIndex { $0.id == id } ?? 0
-        show(all[(index + by + all.count) % all.count])
+        let index = SameQuestion.place(of: id, in: all) ?? 0
+        show(all[(index + by + all.count) % all.count][0])
     }
 
+    /// An answer shows the next question. One by One shows the group's chats in cards of their own.
     private func ended(_ end: StripCard.End) {
-        guard end == .answered, let card else { return close() }
-        answered[card.session] = card.question
-        if let next = queue.first { show(next) } else { close() }
+        guard let card else { return close() }
+        switch end {
+        case .answered: for s in card.members { answered[s.id] = s.summary }
+        case .apart:
+            for s in card.members { apart[s.id] = s.summary }
+            if let lead = app.session(card.session) { return show(lead) }
+        case .later, .left: return close()
+        }
+        if let next = places.first?.first { show(next) } else { close() }
     }
 
     /// Follows the chats while the card is up: a question answered elsewhere (in its terminal, a banner, the phone)
     /// gives way to the next one, another question from the same chat takes its place, and the count follows.
     private func refresh() {
         guard let card else { return }
-        let all = queue
-        if let index = all.firstIndex(where: { $0.id == card.session }) {
-            if all[index].summary == card.question { card.count(index + 1, of: all.count) } else { show(all[index]) }
-        } else if let first = all.first {
+        let all = places
+        if let index = SameQuestion.place(of: card.session, in: all),
+            let now = all[index].first(where: { $0.id == card.session })
+        {
+            guard now.summary == card.question else { return show(now) }
+            card.count(index + 1, of: all.count)
+            card.regroup(all[index])
+        } else if let first = all.first?.first {
             show(first)
         } else {
             close()
