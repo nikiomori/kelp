@@ -92,7 +92,9 @@ extension SidebarController {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Motion.duration(Motion.base)
             ctx.timingFunction = Motion.soft
-            let rows = rows(showing: changed)
+            // The Chats row's bubble follows the work of every chat of the profile, in its rows or not.
+            let chatsRow = app.repos.first(where: NoProject.holds).flatMap { node("p:" + $0.id) }
+            let rows = rows(showing: changed).union([chatsRow].compactMap { $0 })
             rows.forEach(refreshCell)
             updateCard(only: rows)
         }
