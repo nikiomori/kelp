@@ -60,8 +60,9 @@ package struct FileActions {
     }
 
     /// Types the reference into the agent's prompt without pressing Return, and shows the agent.
-    package func sendToAgent(_ path: String, lines: ClosedRange<Int>? = nil) {
-        sendToAgent(text: reference(path, lines: lines))
+    /// `note` follows the reference, e.g. which removed lines a diff's selection also names.
+    package func sendToAgent(_ path: String, lines: ClosedRange<Int>? = nil, note: String = "") {
+        sendToAgent(text: reference(path, lines: lines) + note)
     }
 
     /// Types words into the agent's prompt without sending them, so the user adds what to do with them. Text from a
