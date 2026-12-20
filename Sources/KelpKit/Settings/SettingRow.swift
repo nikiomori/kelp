@@ -67,21 +67,26 @@ struct SettingRow: View {
             }
             Text(loc(spec.title))
             if let help = spec.help ?? spec.description { HelpMark(text: loc(help)) }
-            if changed && hovering {
-                // Under the pointer the dot is Reset, as a row's actions show at its end under the pointer.
-                Button {
-                    put(nil)
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .buttonStyle(IconButtonStyle(reset, size: .row))
-            } else if changed {
-                // The changed dot, grey as StateDot is: in Settings the shape tells the state, and accent isn't for
-                // marks. Hovering it or VoiceOver says what it means.
+            if changed { Self.changedMark(reset: hovering ? reset : nil, put: { put(nil) }) }
+        }
+    }
+
+    /// A changed setting's mark: the grey dot, as StateDot is (in Settings the shape tells the state, and accent
+    /// isn't for marks; hovering it or VoiceOver says what it means), and under the pointer Reset in its place
+    /// (`reset`, its words), as a row's actions show at its end under the pointer. Reset is taller than the row's
+    /// words, so it takes the dot's height and its square spills into the row's padding: the row grew under the
+    /// pointer, and the rows under it moved.
+    static func changedMark(reset: String?, put: @escaping () -> Void) -> some View {
+        ZStack(alignment: .leading) {
+            if let reset {
+                Button(action: put) { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(IconButtonStyle(reset, size: .row))
+            } else {
                 let said = String(localized: "Changed from its default")
                 DotIcon().help(said).accessibilityElement(children: .ignore).accessibilityLabel(said)
             }
         }
+        .frame(height: TextSize.of(Metrics.dot))
     }
 
     @ViewBuilder private var control: some View {
