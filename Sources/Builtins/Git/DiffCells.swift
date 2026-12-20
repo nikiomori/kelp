@@ -201,8 +201,9 @@ extension DiffViewController {
     func fileRow(_ row: Int) -> NSView {
         let diff = diffs[row]
         // The same letters and colours as in Source Control and Files, in their column, so the names line up. A long
-        // name loses its middle, not its counts.
-        let letter = GitLetter(changes.first { $0.path == diff.path }?.badge.0 ?? "")
+        // name loses its middle, not its counts. What's past has its own letters (`FileDiff.letter`).
+        let past = [DiffSource.branch, .commit, .turn].contains(sourcePicked)
+        let letter = GitLetter(past ? diff.letter : changes.first { $0.path == diff.path }?.badge.0 ?? "")
         // The name, then its folder in grey, shown only when all of it fits, because a cut folder ("So…") says nothing.
         let dir = (diff.path as NSString).deletingLastPathComponent
         let short = NSMutableAttributedString(

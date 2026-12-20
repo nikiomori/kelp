@@ -174,3 +174,13 @@ extension DiffRows {
         return out
     }
 }
+
+extension FileDiff {
+    /// The file's letter as git's header for it says: added, deleted, renamed or copied, else modified. A commit's, a
+    /// branch's or a turn's diff takes its letters from here, because the working tree's say what changed since.
+    var letter: String {
+        let lines = header.split(separator: "\n")
+        let marks = [("new file mode", "A"), ("deleted file mode", "D"), ("rename from", "R"), ("copy from", "C")]
+        return marks.first { mark in lines.contains { $0.hasPrefix(mark.0) } }?.1 ?? "M"
+    }
+}
