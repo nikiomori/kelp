@@ -38,12 +38,18 @@ extension OneAtATime {
         let kept = try #require(card.thisSession)
         #expect(!kept.isEnabled)
         try await waitFor { kept.isEnabled && card.allow?.isEnabled == true }
-        #expect(kept.keyEquivalent == "\r" && kept.keyEquivalentModifierMask == .option)
+        #expect(kept.quietKey?.key == "\r" && kept.quietKey?.modifiers == .option && kept.keyEquivalent.isEmpty)
         let footer = card.footer(.permission, armed: true).subviews.compactMap { ($0 as? NSButton)?.title }
         #expect(footer.suffix(3) == ["Deny", "This Session", "Allow"])
         let said = card.body(app.sessions[0], .permission).compactMap { ($0 as? NSTextField)?.stringValue }
         #expect(said.contains("This Session allows npm test commands until this chat ends."))
-        NSApp.sendAction(try #require(kept.action), to: kept.target, from: kept)
+        // ⌥↩ answers This Session; Allow, whose key is ↩, leaves it alone.
+        let optionReturn = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0, windowNumber: 0, context: nil,
+                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        #expect(card.allow?.performKeyEquivalent(with: optionReturn) == false)
+        #expect(kept.performKeyEquivalent(with: optionReturn))
         try await waitFor { here.card == nil }   // answered
 
         app.sessions = [chat("c", in: w, at: 3), chat("d", in: w, at: 4)]   // a was answered

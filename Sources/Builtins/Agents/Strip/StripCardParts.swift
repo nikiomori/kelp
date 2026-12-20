@@ -19,8 +19,20 @@ final class CardButton: NSButton {
         target = self
         action = #selector(fire)
     }
+    /// A key it answers without showing it as its own, such as This Session's ⌥↩: a Return key equivalent would draw
+    /// the button as the card's default answer.
+    var quietKey: (key: String, modifiers: NSEvent.ModifierFlags)?
     @objc private func fire() { run?() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let quietKey, isEnabled, event.charactersIgnoringModifiers == quietKey.key,
+            event.modifierFlags.intersection([.command, .option, .control, .shift]) == quietKey.modifiers
+        {
+            fire()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// A text button, such as Later or Open in Kelp. It looks quieter than the answers, and it too takes the first click
@@ -216,9 +228,8 @@ extension StripCard {
             views.append(CardButton(deny, key: "\u{8}", modifiers: .command) { [weak self] in self?.answer("deny") })
             var yes: [NSButton] = []
             if forSession != nil {
-                let kept = CardButton(String(localized: "This Session"), key: "\r", modifiers: .option) { [weak self] in
-                    self?.answer("session")
-                }
+                let kept = CardButton(String(localized: "This Session")) { [weak self] in self?.answer("session") }
+                kept.quietKey = ("\r", .option)
                 thisSession = kept
                 yes.append(kept)
             }

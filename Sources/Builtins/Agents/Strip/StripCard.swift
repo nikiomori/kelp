@@ -38,7 +38,7 @@ final class StripCard {
     /// Allow, or a group's Allow All, which takes clicks once armed.
     weak var allow: NSButton?
     /// This Session, when the card offers it (`forSession`), which also takes clicks once armed.
-    weak var thisSession: NSButton?
+    weak var thisSession: CardButton?
     /// Sends one chat its answer, and says whether the chat took it: tests say.
     static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
         await app.call(choose) ?? false
