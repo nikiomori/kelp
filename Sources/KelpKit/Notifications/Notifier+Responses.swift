@@ -1,15 +1,18 @@
-// How the buttons on a banner (Allow, Deny, a reply or Continue) answer an agent without bringing Kelp forward.
+// How the buttons on a banner (Allow, Deny, This Session, a reply or Continue) answer an agent without bringing Kelp
+// forward.
 import Agents
 import AppKit
 import Core
 @preconcurrency import UserNotifications   // the notification center and its settings aren't marked Sendable
 
 extension Notifier {
-    /// Returns the banner's category, which says what it can answer: a permission (Allow / Deny), or a reply typed to
-    /// an agent back at its prompt (or its Continue, `QuickReply.goOn`). A question with a menu of its own
-    /// (AskUserQuestion) gets neither, because typed text would wait behind the menu.
+    /// Returns the banner's category, which says what it can answer: a permission (Allow / Deny, and This Session when
+    /// the agent offers to stop asking), or a reply typed to an agent back at its prompt (or its Continue,
+    /// `QuickReply.goOn`). A question with a menu of its own (AskUserQuestion) gets neither, because typed text would
+    /// wait behind the menu.
     static func category(_ session: Session) -> String? {
-        session.asksPermission ? "permission" : QuickReply.fits(session) ? "reply" : nil
+        guard session.asksPermission else { return QuickReply.fits(session) ? "reply" : nil }
+        return session.allowsForSession == nil ? "permission" : sessionCategory
     }
 
     nonisolated func userNotificationCenter(
@@ -47,7 +50,7 @@ extension Notifier {
                 }
                 return
             }
-            guard action == "allow" || action == "deny" else {
+            guard ["allow", "deny", "session"].contains(action) else {
                 NSApp.activate()
                 app.workbench.focus(session: id)
                 return

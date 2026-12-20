@@ -361,6 +361,10 @@ extension Store {
         migrator.registerMigration("turn.endTree") { db in   // the folder as a turn left it (`Mark.endTree`)
             try db.alter(table: "turn") { t in t.add(column: "endTree", .text) }
         }
+        // What the agent's own "don't ask again" would allow for this chat (`Session.allowsForSession`).
+        migrator.registerMigration("session.allowsForSession") { db in
+            try db.alter(table: "session") { t in t.add(column: "allowsForSession", .text) }
+        }
         return migrator
     }
 }

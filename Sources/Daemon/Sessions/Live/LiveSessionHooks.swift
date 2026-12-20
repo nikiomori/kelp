@@ -27,17 +27,19 @@ extension LiveSession {
     func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false,
-        answered: Bool = false, goal: String? = nil, choices: [String]? = nil, at: TimeInterval? = nil
+        answered: Bool = false, goal: String? = nil, choices: [String]? = nil, allows: String? = nil,
+        at: TimeInterval? = nil
     ) {
         state.withLock { st in
             if let at, at < st.newestHook { return }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
+            let allowed = st.record.allowsForSession
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
-                goal: goal, choices: choices)
+                goal: goal, choices: choices, allows: allows)
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
-                || st.record.choices != offered
+                || st.record.choices != offered || st.record.allowsForSession != allowed
             let snapshot = st.sync() ?? (changed ? st.record : nil)
             if event == .waiting, asker != nil { st.permissionHookAt = at }
             emit(snapshot)

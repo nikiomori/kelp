@@ -13,6 +13,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     let app: AppModel
     /// The banner category for several sessions: Continue tells each session to go on (`notifyUser`'s `goingOn`).
     static let goOnCategory = "continueAll"
+    /// The banner category for a permission that This Session can answer as well as Allow and Deny.
+    static let sessionCategory = "permissionSession"
     init(app: AppModel) {
         self.app = app
         super.init()
@@ -21,13 +23,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func start() {
         center?.delegate = self
         // The user can answer a permission request from the banner itself, and tell an agent at its prompt what to do.
+        // A permission whose agent offers to stop asking (`Session.allowsForSession`) has This Session between them.
+        let allow = UNNotificationAction(identifier: "allow", title: String(localized: "Allow"))
+        let deny = UNNotificationAction(identifier: "deny", title: String(localized: "Deny"), options: [.destructive])
+        let kept = UNNotificationAction(identifier: "session", title: String(localized: "Allow for This Session"))
         center?.setNotificationCategories([
+            UNNotificationCategory(identifier: "permission", actions: [allow, deny], intentIdentifiers: []),
             UNNotificationCategory(
-                identifier: "permission",
-                actions: [
-                    UNNotificationAction(identifier: "allow", title: String(localized: "Allow")),
-                    UNNotificationAction(identifier: "deny", title: String(localized: "Deny"), options: [.destructive])
-                ], intentIdentifiers: []),
+                identifier: Self.sessionCategory, actions: [allow, kept, deny], intentIdentifiers: []),
             UNNotificationCategory(
                 identifier: "reply",
                 actions: [

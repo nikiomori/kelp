@@ -37,6 +37,8 @@ final class StripCard {
     var arm: Task<Void, Never>?
     /// Allow, or a group's Allow All, which takes clicks once armed.
     weak var allow: NSButton?
+    /// This Session, when the card offers it (`forSession`), which also takes clicks once armed.
+    weak var thisSession: NSButton?
     /// Sends one chat its answer, and says whether the chat took it: tests say.
     static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
         await app.call(choose) ?? false
@@ -77,6 +79,11 @@ final class StripCard {
     }
 
     var isGroup: Bool { members.count > 1 }
+    /// What This Session allows, in words, when the card offers it: one chat's permission whose agent offers to stop
+    /// asking for it (`Session.allowsForSession`). A group's card has Allow All alone.
+    var forSession: String? { isGroup ? nil : shown.allowsForSession }
+    /// The card's width: wider when its answers are three.
+    var width: CGFloat { forSession == nil ? Self.width : Metrics.codeCardWidth }
 
     private func build(armed: Bool) -> NSView {
         let kind = StripCardKind.of(shown)
@@ -89,9 +96,9 @@ final class StripCard {
         let list = isGroup ? [chats()] : []
         for part in [header(shown, position: position)] + body(shown, kind) + list + [footer(kind, armed: armed)] {
             stack.addArrangedSubview(part)
-            part.widthAnchor.constraint(equalToConstant: Self.width - 2 * Metrics.inset).isActive = true
+            part.widthAnchor.constraint(equalToConstant: width - 2 * Metrics.inset).isActive = true
         }
-        stack.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+        stack.widthAnchor.constraint(equalToConstant: width).isActive = true
         if let (index, count) = position { self.count(index, of: count) }
         return stack
     }

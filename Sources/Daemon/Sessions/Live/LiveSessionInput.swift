@@ -118,7 +118,8 @@ extension LiveSession {
         if let (key, menuID) = key { write(Data(key.utf8), menuID: menuID) }
     }
 
-    /// Answers the menu the agent shows (a permission request) from outside the terminal — a notification's Allow / Deny.
+    /// Answers the menu the agent shows (a permission request) from outside the terminal — a notification's Allow,
+    /// Deny or This Session.
     /// The cursor is walked to the option and Enter pressed only there (see `steer`). Returns nil when no such menu is
     /// on screen, or it isn't the one `question` was about, so a banner left from before never answers what came after
     /// it.
@@ -132,6 +133,9 @@ extension LiveSession {
                 switch answer {
                 case "allow": #"^(\d+\.\s*)?(Yes|Allow|Approve)\b(?!,)"#
                 case "deny": #"^(\d+\.\s*)?(No|Deny|Reject)\b"#
+                // Only an answer kept for this chat: Claude Code's "… during this session", Codex's "… for this command
+                // in this session" or "… for these files". "Don't ask again for npm test commands" is saved for good.
+                case "session": #"^(\d+\.\s*)?Yes\b.*(\b(during|in|for) this (session|conversation)|for these files)\b"#
                 // one of its answers, by its label
                 default: #"^(\d+\.\s*)?"# + NSRegularExpression.escapedPattern(for: answer) + #"\s*$"#
                 }

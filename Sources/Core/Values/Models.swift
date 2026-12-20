@@ -162,8 +162,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var tmux: String?
     /// The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.
     public var codexThread: UUID?
-    /// The /goal the agent works toward. Claude Code checks the goal after each turn and goes on until it is met. nil
-    /// when there is no goal.
+    /// The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.
     public var goal: String?
     /// Commands the agent started in the background that were still running when its turn ended, such as a test run it
     /// waits for or a dev server.
@@ -172,10 +171,11 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// command runs. A Stop hook names the command. Until then, a command sent to the background mid-turn counts,
     /// unless it looks like a server. nil when the agent waits for no command.
     public var awaiting: String?
-    /// The answers offered by the question the agent waits on (an AskUserQuestion with one question and one answer to
-    /// pick). `session.choose` picks an answer by its label, as a click on it would. nil for any other kind of wait,
-    /// and once the agent goes on.
+    /// The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label
+    /// in `session.choose`. nil for any other kind of wait, and once the agent goes on.
     public var choices: [String]?
+    /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
+    public var allowsForSession: String?
     /// True while the program waits for a password: its terminal stopped echoing what is typed, after a prompt that
     /// asks for a password or passphrase. The app types into it in Secure Keyboard Entry and shows a lock. nil
     /// otherwise, and once the line is sent.

@@ -5680,6 +5680,10 @@
           "agent" : {
             "type" : "string"
           },
+          "allowsForSession" : {
+            "description" : "What `session.choose`'s \"session\" allows for this chat, in words (\"npm test commands\"), when the agent offers.",
+            "type" : "string"
+          },
           "argv" : {
             "description" : "The launch options, kept so \"Restart\" starts the same session again.",
             "items" : {
@@ -5707,7 +5711,7 @@
             "type" : "string"
           },
           "choices" : {
-            "description" : "The answers offered by the question the agent waits on (an AskUserQuestion with one question and one answer to pick). `session.choose` picks an answer by its label, as a click on it would. nil for any other kind of wait, and once the agent goes on.",
+            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`. nil for any other kind of wait, and once the agent goes on.",
             "items" : {
               "type" : "string"
             },
@@ -5745,7 +5749,7 @@
             "type" : "integer"
           },
           "goal" : {
-            "description" : "The /goal the agent works toward. Claude Code checks the goal after each turn and goes on until it is met. nil when there is no goal.",
+            "description" : "The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.",
             "type" : "string"
           },
           "guessed" : {
@@ -15487,7 +15491,7 @@
       }
     },
     {
-      "description" : "Answers the menu on screen with `answer`: allow, deny, or one of the session's `choices` by its label. Returns false when there is no menu. `question` is what the answer was given to (the session's summary that a banner showed), and the call also returns false once the agent asks something else, or several things at once. `run` is the database run (`DatabaseRun.id`) whose change was shown: the answer goes to that change's question alone.",
+      "description" : "Answers the menu on screen with `answer`: allow, deny, session (allow and stop asking for what the session's `allowsForSession` says, in this chat only), or one of the session's `choices` by its label. Returns false when there is no menu. `question` is what the answer was given to (the session's summary that a banner showed), and the call also returns false once the agent asks something else, or several things at once. `run` is the database run (`DatabaseRun.id`) whose change was shown: the answer goes to that change's question alone.",
       "name" : "session.choose",
       "paramStructure" : "by-name",
       "params" : [
