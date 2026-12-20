@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Testing
 
 @testable import BuiltinGit
@@ -109,4 +110,53 @@ import Testing
         let light = fill(.aqua)
         #expect(light != nil && light != fill(.darkAqua))
     }
+}
+
+/// A file's band draws its icon on the column its hunks' "@@" starts on, and both stand where the code's rows do: the
+/// band's sides were typed in by hand, 10 where the hunk's are 8, and its icon stood 4 pt right of the "@@".
+@MainActor @Test func aFilesBandLinesUpWithItsHunks() throws {
+    let (vc, window) = diffInAWindow()
+    defer { withExtendedLifetime(window) {} }
+    @MainActor func laidOut(_ view: NSView) -> NSView {
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 28)
+        view.layoutSubtreeIfNeeded()
+        return view
+    }
+    let band = laidOut(vc.fileBand("f.txt", added: 1, removed: 0))
+    let hunk = laidOut(vc.hunkRow(file: 0, hunk: 0, header: "@@ -0,0 +1 @@"))
+    // The icon's image is drawn in the middle of its slot; the hunk's words start at the label's text. "@" stands about
+    // a point in from where its words start, which is where a snapshot shows both drawn on the same pixel.
+    let icon = try #require(band.allSubviews(of: NSImageView.self).first { $0.image != nil })
+    let image = try #require(icon.image)
+    let glyph = band.convert(icon.bounds, from: icon).minX + (icon.bounds.width - image.size.width) / 2
+    let header = try #require(hunk.allSubviews(of: NSTextField.self).first { $0.stringValue.hasPrefix("@@") })
+    let words = hunk.convert(header.alignmentRect(forFrame: header.frame), from: header.superview).minX
+    // A symbol's width differs by a point between macOS releases (14 here, 15 on CI), which moves it half a point in
+    // its slot. The old sides put it 2.5–3 pt off.
+    #expect(abs(glyph - words) <= 1.5, "the icon is drawn at \(glyph), the @@ at \(words)")
+}
+
+/// A file's letter in a past diff is what git's header for it says.
+@Test(arguments: [
+    ("diff --git a/f b/f\nnew file mode 100644\nindex 0000000..8214c7e", "A"),
+    ("diff --git a/f b/f\ndeleted file mode 100644\nindex 8214c7e..0000000", "D"),
+    ("diff --git a/f b/g\nsimilarity index 90%\nrename from f\nrename to g", "R"),
+    ("diff --git a/f b/g\nsimilarity index 100%\ncopy from f\ncopy to g", "C"),
+    ("diff --git a/f b/f\nindex 8214c7e..9f2b1a0 100644", "M")
+])
+func aPastFilesLetterIsWhatGitsHeaderSays(header: String, letter: String) {
+    #expect(FileDiff(path: "f", header: header, hunks: [], binary: false).letter == letter)
+}
+
+/// A commit's file list shows each file's letter in that commit, not what the working tree says of it now: a commit's
+/// list stood behind an empty column, or showed a later change's letter.
+@MainActor @Test(arguments: [(DiffSource.commit, "A"), (.uncommitted, "M")])
+func aFileRowsLetterComesFromWhatTheDiffShows(source: DiffSource, letter: String) throws {
+    let (vc, window) = diffInAWindow()
+    defer { withExtendedLifetime(window) {} }
+    vc.sourcePicked = source
+    vc.diffs = [FileDiff(path: "f", header: "diff --git a/f b/f\nnew file mode 100644", hunks: [], binary: false)]
+    vc.changes = [FileChange(path: "f", index: " ", worktree: "M")]
+    let shown = try #require(vc.fileRow(0).allSubviews(of: GitLetter.self).first)
+    #expect(shown.letter == letter)
 }

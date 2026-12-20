@@ -3,6 +3,7 @@ import AppKit
 import Testing
 
 @testable import BuiltinGit
+@testable import KelpKit
 
 extension OneAtATime {
     @Test func commitWriterRemembersEachModelWithoutStartingAnAgent() async throws {
@@ -45,4 +46,39 @@ extension OneAtATime {
         #expect(source.model(for: writer) == nil)
         #expect(source.agentCommits.isEmpty)
     }
+}
+
+/// The message's placeholder draws its word where the same word lands once typed, so the first key doesn't move it.
+/// It stood a point lower, on a top typed in by hand.
+@MainActor @Test func typingIntoTheMessageLeavesThePlaceholdersWordWhereItWas() throws {
+    let source = SourceControlController(app: AppModel(builtins: []))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 320, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
+    defer { withExtendedLifetime(window) {} }
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.contentView = source.view
+    let box = try #require(source.message.enclosingScrollView?.superview)
+    /// The top-left corner, in points, of the bright ink in the field: the word, placeholder or typed.
+    @MainActor func word() throws -> NSPoint {
+        box.layoutSubtreeIfNeeded()
+        let rep = try #require(box.bitmapImageRepForCachingDisplay(in: box.bounds))
+        box.cacheDisplay(in: box.bounds, to: rep)
+        var corner = (x: Int.max, y: Int.max)
+        for y in 0..<rep.pixelsHigh {
+            for x in 0..<rep.pixelsWide / 2 {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5,
+                    c.redComponent + c.greenComponent + c.blueComponent > 1.1
+                else { continue }
+                corner = (min(corner.x, x), min(corner.y, y))
+            }
+        }
+        let scale = CGFloat(rep.pixelsWide) / box.bounds.width
+        return NSPoint(x: CGFloat(corner.x) / scale, y: CGFloat(corner.y) / scale)
+    }
+    source.placeholder.stringValue = "Message"
+    source.placeholder.isHidden = false
+    let waiting = try word()
+    source.message.string = "Message"
+    source.placeholder.isHidden = true
+    #expect(try word() == waiting)
 }

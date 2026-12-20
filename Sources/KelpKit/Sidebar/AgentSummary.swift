@@ -12,7 +12,8 @@ import WorkbenchKit
 @MainActor
 final class AgentSummary: NSView {
     private let capsule = Pressable()
-    private static let height: CGFloat = 24, lead: CGFloat = 10, trail: CGFloat = 12   // the pill: height, sides
+    // The pill's height, and its content one inset in from either round end.
+    private static let height: CGFloat = 24, side = Metrics.inset
     private let mark = StatusMark(.row)
     private let title = NSTextField(labelWithString: "")
     private let segments = SummaryKind.allCases.map { SummarySegment($0) }
@@ -83,8 +84,8 @@ final class AgentSummary: NSView {
             row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.gap),
             capsuleHeight,
             content.centerYAnchor.constraint(equalTo: capsule.centerYAnchor),
-            content.leadingAnchor.constraint(equalTo: capsule.leadingAnchor, constant: Self.lead),
-            content.trailingAnchor.constraint(equalTo: capsule.trailingAnchor, constant: -Self.trail)
+            content.leadingAnchor.constraint(equalTo: capsule.leadingAnchor, constant: Self.side),
+            content.trailingAnchor.constraint(equalTo: capsule.trailingAnchor, constant: -Self.side)
         ])
         // The row, its words and its counts grow with Text size.
         track(owner: self) { [app] in

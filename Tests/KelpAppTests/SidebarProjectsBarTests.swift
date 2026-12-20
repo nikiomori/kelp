@@ -176,4 +176,24 @@ extension OneAtATime {
         app.sessions = [chat]
         await mainActorTurns()
     }
+
+    /// The agents pill holds its ring and words one inset from either round end. Its sides were typed in by hand, 10
+    /// before and 12 after, which left the words off its middle.
+    @Test func theAgentsPillStandsItsContentEvenlyInside() throws {
+        let working = Session(worktreeId: screens[0].id, cwd: "/", command: "claude", agent: "claude", status: .working)
+        let (vc, _, window) = try makeSidebar(repos: [repos[0]], worktrees: [screens[0]], sessions: [working])
+        try withExtendedLifetime(window) {
+            let summary = vc.summary
+            window.contentView?.addSubview(summary)
+            summary.frame = NSRect(x: 0, y: 0, width: 260, height: 30)
+            summary.update()
+            summary.layoutSubtreeIfNeeded()
+            // The summary's row starts with the pill, whose one view is its content.
+            let pill = try #require(summary.allSubviews(of: NSStackView.self).first?.arrangedSubviews.first)
+            let content = try #require(pill.subviews.first as? NSStackView)
+            let frame = content.frame
+            #expect(frame.width > 0)
+            #expect(frame.minX == Metrics.inset && pill.bounds.maxX - frame.maxX == Metrics.inset)
+        }
+    }
 }
