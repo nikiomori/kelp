@@ -80,7 +80,9 @@ final class ServerHeader: NSTableCellView, SidebarRow {
             // The same columns as a project's row (SidebarCell): the icon over the guide down to its projects.
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),   // the word ends on the edge
-            nameTop ?? row.centerYAnchor.constraint(equalTo: centerYAnchor)
+            nameTop ?? row.centerYAnchor.constraint(equalTo: centerYAnchor),
+            // As a project's row: as tall as its "+" when it's away too, so the + coming in moves nothing up or down.
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: Metrics.iconButton)
         ])
         addTrackingArea(
             NSTrackingArea(
@@ -128,7 +130,8 @@ final class ServerHeader: NSTableCellView, SidebarRow {
         fold.superview?.crossfade()   // the icon and the fold fade into each other, as on a project's row
         fold.isHidden = !on
         glyph.alphaValue = on ? 0 : 1
-        update()
+        // The bars, word and logos glide out of the +'s way, as a project's badges do.
+        stepAside(showing: add, on) { update() }
     }
 
     func update() {

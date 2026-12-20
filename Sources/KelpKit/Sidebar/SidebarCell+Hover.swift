@@ -21,28 +21,12 @@ extension SidebarCell {
             reveal.cancel()
             showAction()
         }
-        // The + fades in where it stands. When it moved with the rest, it flew in from where it last was, over the
-        // badges.
-        let coming = on && add?.isHidden == true
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.duration(Motion.fast)
-            ctx.allowsImplicitAnimation = true
-            add?.isHidden = !on
+        stepAside(showing: add, on) { [self] in
             if case .agent(let id) = node.kind, let session = app.session(id) {
                 showMarkButton(id)
                 showChip(session)
             }
             fitBadges()
-            layoutSubtreeIfNeeded()
-            guard coming, let add else { return }
-            add.layer?.removeAllAnimations()
-            guard !Motion.reduced else { return }
-            let fade = CABasicAnimation(keyPath: "opacity")   // faint while the badges still move out of the +'s way
-            fade.fromValue = 0
-            fade.toValue = 1
-            fade.duration = Motion.fast
-            fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            add.layer?.add(fade, forKey: "fadeIn")
         }
     }
 

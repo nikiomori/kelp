@@ -144,6 +144,8 @@ extension OneAtATime {
         await mainActorTurns()   // the heading follows the server by itself
         #expect(o.rect(ofRow: head).height == before)
         let heading = try #require(o.view(atColumn: 0, row: head, makeIfNecessary: true) as? ServerHeader)
+        Motion.pinned = true   // the + comes in at once, so the row is where it ends
+        defer { Motion.pinned = nil }
         if pointer { heading.showHover(true) }
         heading.update()
         heading.layoutSubtreeIfNeeded()
@@ -176,6 +178,31 @@ extension OneAtATime {
             let plus = rowView.convert(heading.add.bounds, from: heading.add)
             #expect(!rowView.clipsToBounds || rowView.bounds.contains(plus))
         }
+    }
+
+    /// Under the pointer a server's "+" comes in as a project's does: it fades in where it stands while the bars glide
+    /// out of its way, and nothing moves up or down. They jumped 28 pt in one frame; gliding, the taller + would have
+    /// carried the line 3 pt down and back.
+    @Test func aServersPlusComesInAsAProjectsDoes() async throws {
+        let (vc, window) = try cardsSidebar("icon", coloured: false)
+        defer { withExtendedLifetime(window) {} }
+        await mainActorTurns()
+        var stats = HostStats(host: "kale", connected: true)
+        (stats.cpu, stats.disk, stats.diskTotal) = (12, 93, 100)
+        vc.app.land(HostEvent(stats: stats))
+        await mainActorTurns()
+        let row = vc.outline.row(forItem: try #require(vc.node("h:kale")))
+        let heading = try #require(vc.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? ServerHeader)
+        heading.update()
+        heading.layoutSubtreeIfNeeded()
+        heading.load.wantsLayer = true
+        let level = heading.convert(heading.load.bounds, from: heading.load).midY
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        heading.showHover(true)
+        #expect(heading.add.layer?.animation(forKey: "fadeIn") != nil)
+        #expect(heading.load.layer?.animationKeys()?.isEmpty == false)
+        #expect(heading.convert(heading.load.bounds, from: heading.load).midY == level)
     }
 
     /// A folded machine's heading shows the logos of its chats that have something going on; open, it shows none.
