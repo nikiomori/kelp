@@ -160,7 +160,8 @@ extension SessionHook {
         case "PermissionRequest":   // The dialog's tool input says more than any notice text.
             .obj([
                 "notification_type": "permission_request", "tool_name": payload["tool_name"] ?? .null,
-                "tool_input": payload["tool_input"] ?? .null, "cwd": payload["cwd"] ?? .null
+                "tool_input": payload["tool_input"] ?? .null, "cwd": payload["cwd"] ?? .null,
+                "permission_suggestions": payload["permission_suggestions"] ?? .null
             ])
         case "StopFailure":   // An API error ended the turn: the text names it, and `error` is its kind.
             .obj([

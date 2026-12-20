@@ -277,6 +277,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
             try db.alter(table: "session") { t in   // the record now has them
                 t.add(column: "typed", .text)
                 t.add(column: "plan", .text)
+                t.add(column: "allowsForSession", .text)
             }
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
                 try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
@@ -284,6 +285,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
             try db.alter(table: "session") { t in
                 t.drop(column: "typed")
                 t.drop(column: "plan")
+                t.drop(column: "allowsForSession")
             }
         }
     }

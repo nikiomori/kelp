@@ -63,7 +63,10 @@ extension SessionHook: Handled {
                 event, trigger: trigger,
                 message: notification.flatMap { Hooks.message($0, alreadyWaiting: ls.snapshot.status == .waiting) },
                 asker: hookName == "PermissionRequest" ? agentId ?? "" : nil, question: hookName == "PreToolUse",
-                answered: hookName == "PostToolUse", goal: goal, choices: notification.flatMap(Hooks.choices), at: at)
+                answered: hookName == "PostToolUse", goal: goal, choices: notification.flatMap(Hooks.choices),
+                allows: notification.flatMap {
+                    Hooks.allowsForSession($0, codex: ls.snapshot.agent == Session.codexAgent)
+                }, at: at)
             return Done()
         }
         // The turn is over, and so is every command of it, so a question Kelp asked for one of them goes unanswered.

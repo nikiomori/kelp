@@ -186,8 +186,9 @@ extension SessionChoose: Handled {
                 sessions.permissions.questionId(ls, for: question) == token
             else { return false }
         }
-        // Not Allow or Deny but one of a question's answers (`Session.choices`): picked in its menu, by its label.
-        guard answer == "allow" || answer == "deny" else {
+        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): picked in its menu, by
+        // its label.
+        guard ["allow", "deny", "session"].contains(answer) else {
             guard ls.choose(answer, to: question) != nil else { return false }
             sessions.publish(ls)
             return true
@@ -195,7 +196,9 @@ extension SessionChoose: Handled {
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
         // answer shown for one run's change goes to that change alone.
         if let run { return sessions.permissions.answerKelp(id, question: nil, answer, only: token, run: run) }
-        if sessions.permissions.answerKelp(id, question: question, answer, only: token) { return true }
+        if answer != "session", sessions.permissions.answerKelp(id, question: question, answer, only: token) {
+            return true
+        }
         // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
         if let question, !Hooks.shownWhole(question) { return false }
         // The session's hook waits for the answer (`session.permissionWait`), so the answer goes there, not into the

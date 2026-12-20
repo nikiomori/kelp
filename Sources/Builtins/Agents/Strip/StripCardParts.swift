@@ -19,8 +19,20 @@ final class CardButton: NSButton {
         target = self
         action = #selector(fire)
     }
+    /// A key it answers without showing it as its own, such as This Session's ⌥↩: a Return key equivalent would draw
+    /// the button as the card's default answer.
+    var quietKey: (key: String, modifiers: NSEvent.ModifierFlags)?
     @objc private func fire() { run?() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let quietKey, isEnabled, event.charactersIgnoringModifiers == quietKey.key,
+            event.modifierFlags.intersection([.command, .option, .control, .shift]) == quietKey.modifiers
+        {
+            fire()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// A text button, such as Later or Open in Kelp. It looks quieter than the answers, and it too takes the first click
@@ -101,7 +113,8 @@ extension StripCard {
         switch kind {
         case .permission:
             let (title, detail) = StripModel.permission(session.summary)
-            return [heading(title, red: false)] + (detail.map { [code($0)] } ?? [])
+            let kept = forSession.map { [note(String(localized: "This Session allows \($0) until this chat ends."))] }
+            return [heading(title, red: false)] + (detail.map { [code($0)] } ?? []) + (kept ?? [])
         case .choices(let labels):
             return [heading(session.summary, red: false), answers(labels)]
         case .reply, .look:
@@ -120,7 +133,16 @@ extension StripCard {
         label.textColor = red ? .textRed : .labelColor
         label.maximumNumberOfLines = 4
         label.cell?.truncatesLastVisibleLine = true   // .byTruncatingTail would keep it to one line
-        label.preferredMaxLayoutWidth = Self.width - 2 * Metrics.inset
+        label.preferredMaxLayoutWidth = width - 2 * Metrics.inset
+        return label
+    }
+
+    /// A quiet line under what the agent asks, such as what This Session allows.
+    private func note(_ text: String) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .ui(TextSize.caption)
+        label.textColor = .secondaryLabelColor
+        label.preferredMaxLayoutWidth = width - 2 * Metrics.inset
         return label
     }
 
@@ -130,7 +152,7 @@ extension StripCard {
         label.font = .uiMono(TextSize.caption)
         label.maximumNumberOfLines = 8
         label.lineBreakMode = .byCharWrapping
-        let inner = Self.width - 2 * Metrics.inset - 2 * Metrics.gapWide
+        let inner = width - 2 * Metrics.inset - 2 * Metrics.gapWide
         label.preferredMaxLayoutWidth = inner
         let box = NSView()
         box.wantsLayer = true
@@ -187,7 +209,8 @@ extension StripCard {
     }
 
     /// Builds the footer, with the quiet Later and Open in Kelp on the left and the answers on the right. The answers
-    /// are Deny and Allow (which fills in as it arms), or the quick reply and Send. A group's card has One by One in
+    /// are Deny, This Session when the agent offers it, and Allow (both fill in as they arm), or the quick reply and
+    /// Send. A group's card has One by One in
     /// place of Open in Kelp, and its answers go to every chat in it.
     func footer(_ kind: StripCardKind, armed: Bool = false) -> NSView {
         // With Kelp in front (a card over its window), the chat is a tab away rather than in another app.
@@ -202,10 +225,21 @@ extension StripCard {
         switch kind {
         case .permission:
             let deny = isGroup ? String(localized: "Deny All") : String(localized: "Deny")
-            views += [
-                CardButton(deny, key: "\u{8}", modifiers: .command) { [weak self] in self?.answer("deny") },
-                allowButton(armed: armed)
-            ]
+            views.append(CardButton(deny, key: "\u{8}", modifiers: .command) { [weak self] in self?.answer("deny") })
+            var yes: [NSButton] = []
+            if forSession != nil {
+                let kept = CardButton(String(localized: "This Session")) { [weak self] in self?.answer("session") }
+                kept.quietKey = ("\r", .option)
+                thisSession = kept
+                yes.append(kept)
+            }
+            let title = isGroup ? String(localized: "Allow All") : String(localized: "Allow")
+            let allow = CardButton(title, key: "\r") { [weak self] in self?.answer("allow") }
+            NSButton.primary(allow)
+            self.allow = allow
+            yes.append(allow)
+            if !armed { arming(yes) }
+            views += yes
         case .reply:
             let goOn = QuickReply.goOn
             views.append(CardButton(goOn.title) { [weak self] in self?.say(goOn.text) })
@@ -219,26 +253,24 @@ extension StripCard {
         return bar
     }
 
-    /// Makes the Allow button. It takes clicks only once it has filled in, so a click meant for something else can't
-    /// allow a card that came up under it.
-    private func allowButton(armed: Bool) -> NSButton {
-        let title = isGroup ? String(localized: "Allow All") : String(localized: "Allow")
-        let allow = CardButton(title, key: "\r") { [weak self] in self?.answer("allow") }
-        NSButton.primary(allow)
-        self.allow = allow
-        if armed { return allow }
-        allow.isEnabled = false
-        allow.alphaValue = Metrics.paneDim
+    /// Lets the answers that allow take clicks only once they have filled in, so a click meant for something else
+    /// can't allow a card that came up under it.
+    private func arming(_ buttons: [NSButton]) {
+        for button in buttons {
+            button.isEnabled = false
+            button.alphaValue = Metrics.paneDim
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.duration(Self.arming)
             context.timingFunction = CAMediaTimingFunction(name: .linear)
-            allow.animator().alphaValue = 1
+            for button in buttons { button.animator().alphaValue = 1 }
         }
-        arm = Task { [weak allow] in
+        arm = Task { [weak self] in
             do { try await Task.sleep(for: Self.armAfter) } catch { return }
-            allow?.alphaValue = 1
-            allow?.isEnabled = true
+            for button in [self?.thisSession, self?.allow].compactMap(\.self) {
+                button.alphaValue = 1
+                button.isEnabled = true
+            }
         }
-        return allow
     }
 }
