@@ -63,7 +63,7 @@ import Testing
     // All: the open tasks, by project and place; the step under the grown page is its page's.
     let all = TaskViews.sections(model.rows, .all, projectName: model.projectName, day: { _ in "" })
     #expect(all.flatMap(\.rows).count == 6)
-    #expect(all.map(\.title).contains { $0.hasSuffix("› Search the chats' history › Plan") })
+    #expect(all.map(\.title).contains { $0 == "Search the chats' history › Plan" })
     // Now: the question first, then the work.
     model.source = .now
     let now = TaskViews.sections(model.rows, .now, day: { _ in "" })

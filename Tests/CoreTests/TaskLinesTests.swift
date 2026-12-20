@@ -163,3 +163,16 @@ func aPastedListGivesOneTaskALine(lines: [String], items: [String]) {
 func aPageIsAGroupByItsMark(text: String, group: Bool) {
     #expect(TaskLines.isGroup(text) == group)
 }
+
+/// A page's notes are the words under its title before its first heading or task, without its goal line, its group
+/// mark or Kelp's comments.
+@Test(arguments: [
+    ("# Call\n<!-- k:group -->\n\nAgreed: a page per task.\nLater: dates.\n\n## Tasks\n- [ ] A", "Agreed: a page per task.\nLater: dates."),
+    ("# Attach files\n\n**Done when:** a file is kept\n\nFrom the call: ⌘V too.\n\n## Plan\n- [ ] Copy", "From the call: ⌘V too."),
+    ("# Task\n- [ ] Step one\nnot notes", nil),
+    ("# Task\n\n**Done when:** it works\n", nil),
+    ("no title at all", nil)
+] as [(String, String?)])
+func aPagesNotesAreTheWordsUnderItsTitle(text: String, notes: String?) {
+    #expect(TaskLines.notes(text) == notes)
+}

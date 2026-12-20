@@ -70,6 +70,7 @@ public enum Metrics {
     public static let dotState: CGFloat = 8   // Settings' state dot (`StateDot`)
     public static let tileRow: CGFloat = 16   // an icon tile in a row, a tab or a card
     public static let tilePage: CGFloat = 36   // the icon beside a page's title
+    public static let tileFile: CGFloat = 88   // a file kept with a task: its picture's square on the task's page
     public static let meter: CGFloat = 4   // a meter bar's thickness
     public static let meterThin: CGFloat = 3   // an upright meter's in a row's line: a machine's readings
     public static let letterColumn: CGFloat = 12   // a file's git letter (M, A, D) beside its name

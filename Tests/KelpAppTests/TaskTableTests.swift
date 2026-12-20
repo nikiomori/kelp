@@ -1,0 +1,205 @@
+import AppKit
+import Core
+import DesignKit
+import Foundation
+import TestSupport
+import Testing
+
+@testable import BuiltinTasks
+@testable import KelpKit
+
+/// An app with one project: its list (a plain task, one that grew a page with two files, a proposal) and a group an
+/// agent proposed, with notes and a file.
+@MainActor private func tasksAndAGroup() -> AppModel {
+    _ = NSApplication.shared
+    let app = AppModel(builtins: [])
+    let root = "/tmp/kelp-task-table/.kelp/artifacts"
+    app.repos = [Repo(id: "r", name: "kelp", path: "/tmp/kelp-task-table")]
+    let list = TaskPage(
+        path: "\(root)/tasks/doc.md", slug: "tasks", title: "Tasks · kelp", modified: 100,
+        tasks: [
+            TaskLine(id: "a", text: "Fix the flaky browser test", line: 4, section: "Inbox"),
+            TaskLine(id: "b", text: "[Attach files to a task](../attach/doc.md)", line: 5, section: "Inbox"),
+            TaskLine(id: "c", text: "Rename Logbook?", line: 6, section: "Inbox", proposed: true, by: "s", at: 90)
+        ], isList: true, sections: ["Inbox"])
+    let attach = TaskPage(
+        path: "\(root)/attach/doc.md", slug: "attach", title: "Attach files to a task", modified: 200,
+        tasks: [TaskLine(id: "s1", text: "Copy into the task's folder", line: 7, section: "Plan")],
+        goal: "a dropped file is kept", files: ["call.vtt", "whiteboard.png"], notes: "From the call: ⌘V too.")
+    let call = TaskPage(
+        path: "\(root)/call/doc.md", slug: "call", title: "Design call · Dec 20", modified: 300,
+        tasks: [
+            TaskLine(id: "g1", text: "Tasks tab: table look", line: 6, section: "Tasks", proposed: true, by: "s", at: 300),
+            TaskLine(id: "g2", text: "Peek opens on a click", line: 7, section: "Tasks", proposed: true, by: "s", at: 300)
+        ], group: true, files: ["design-call.vtt"], notes: "Agreed: a page per task.")
+    app.latest(TasksEvent.self).byKey["r"] = TasksEvent(repo: "r", pages: [list, attach, call])
+    return app
+}
+
+@MainActor private func shownTable() -> TasksController {
+    let controller = TasksController(model: TasksModel(app: tasksAndAGroup()))
+    controller.model.source = .project("r")
+    controller.model.board = false
+    _ = controller.view
+    controller.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 600)
+    controller.viewDidAppear()
+    return controller
+}
+
+@MainActor private func words(_ view: NSView) -> [String] {
+    ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(words)
+}
+
+/// The table puts each task on one line with its facts in columns, under the headings of its groups: a group's
+/// heading says how many of its tasks are open, its files, and offers Take All while an agent's proposals wait.
+@MainActor @Test func theTableShowsEachTasksFactsInColumns() throws {
+    let controller = shownTable(), table = controller.list
+    #expect(table.table.tableColumns.map(\.title) == ["Name", "Status", "Agent", "Files", "Edited"])
+    let headings = table.rows.compactMap { if case .heading(let s) = $0 { s } else { nil } }
+    #expect(headings.map(\.title) == ["Inbox", "Attach files to a task › Plan", "Design call · Dec 20"])
+    let group = try #require(headings.last)
+    #expect(group.page?.group == true && group.open == 2 && group.proposals.count == 2)
+    let heading = words(TaskHeading(controller.model.app, group, open: true))
+    #expect(heading.contains("1 files") || heading.contains("1 file"))
+    #expect(heading.contains { $0.hasPrefix("Proposed by") && $0.contains("notes") && $0.contains("design-call.vtt") })
+    // A row's cells: its status, its files, when it changed.
+    let row = try #require(table.rows.indices.first { table.task(at: $0)?.task.id == "b" })
+    func cell(_ column: TaskTable.Column) -> [String] {
+        let made = table.table.tableColumn(withIdentifier: .init(column.rawValue))
+        return words(table.tableView(table.table, viewFor: made, row: row) ?? NSView())
+    }
+    #expect(cell(.status) == ["To do"])
+    #expect(cell(.files) == ["2"])
+    #expect(cell(.edited) == [shortAgo(Date(timeIntervalSince1970: 200))])
+    let proposal = try #require(table.rows.indices.first { table.task(at: $0)?.task.id == "c" })
+    #expect(
+        words(table.tableView(table.table, viewFor: table.table.tableColumns[1], row: proposal) ?? NSView())
+            == ["Proposed"])
+}
+
+/// A heading's chevron folds its group shut and opens it again; the other groups keep their rows.
+@MainActor @Test func aGroupFoldsShut() async throws {
+    let controller = shownTable(), table = controller.list
+    let count = { table.rows.count { if case .task = $0 { true } else { false } } }
+    #expect(count() == 6)
+    controller.model.folded.insert("Design call · Dec 20")
+    #expect(try await waitFor(5) { count() == 4 })
+    controller.model.folded.remove("Design call · Dec 20")
+    #expect(try await waitFor(5) { count() == 6 })
+}
+
+/// A click shows the task's page beside the table, which narrows to its names; ↑ ↓ move the page along with the
+/// chosen task, and Escape closes it.
+@MainActor @Test func aTasksPageShowsBesideTheTable() throws {
+    let controller = shownTable(), table = controller.list
+    #expect(controller.peek.isHidden)
+    let a = try #require(table.rows.firstIndex { if case .task(let r) = $0 { r.task.id == "a" } else { false } })
+    let row = try #require(table.task(at: a))
+    controller.showPage(.task(row.id))
+    #expect(!controller.peek.isHidden && controller.peek.target == .task(row.id))
+    #expect(table.table.tableColumns.filter { !$0.isHidden }.map(\.title) == ["Name"])
+    table.table.selectRowIndexes([a + 1], byExtendingSelection: false)
+    #expect(controller.peek.target == .task(try #require(table.task(at: a + 1)).id))
+    controller.cancelOperation(nil)
+    #expect(controller.peek.isHidden && controller.peek.target == nil)
+    #expect(table.table.tableColumns.allSatisfy { !$0.isHidden })
+}
+
+/// The page finds what it shows in the model: a task by its row, a group by its page with its tasks.
+@MainActor @Test func thePageFindsItsTaskOrGroup() throws {
+    let model = shownTable().model
+    let row = try #require(model.rows.first { $0.task.id == "b" })
+    #expect(TaskPeek.row(model, row.id)?.task.title == "Attach files to a task")
+    let group = try #require(TaskPeek.group(model, "/tmp/kelp-task-table/.kelp/artifacts/call/doc.md"))
+    #expect(group.page.notes == "Agreed: a page per task." && group.rows.compactMap(\.task.id) == ["g1", "g2"])
+    #expect(TaskPeek.group(model, "/nowhere/doc.md") == nil)
+}
+
+/// A page's tab keeps what it shows in its address, a task's row id or a group's file, with any character in it.
+@Test(arguments: [
+    TaskPeek.Target.task("/p/.kelp/artifacts/tasks/doc.md#7f3a"), .task("/p q/.kelp/artifacts/tasks/doc.md#12"),
+    .group("/p/.kelp/artifacts/design-call: dec 20/doc.md")
+])
+@MainActor func aPagesTabKeepsWhatItShows(target: TaskPeek.Target) {
+    #expect(TaskPageTab.target(TaskPageTab.uri(target)) == target)
+}
+@Test(arguments: ["task:", "task:page:/x", "tasks:", "task:task"])
+@MainActor func anAddressThatNamesNothingShowsNothing(uri: String) {
+    #expect(TaskPageTab.target(uri) == nil)
+}
+
+extension OneAtATime {
+    /// Several lines pasted into Quick Entry offer a group, one task a line, named with today's date until the person
+    /// names it; or one task of them all. One line is one task, as before.
+    @Test func severalLinesInQuickEntryOfferAGroup() throws {
+        _ = NSApplication.shared
+        let app = AppModel(builtins: [])
+        let entry = app.part { QuickEntry(app: app) }
+        entry.show(repo: nil)
+        defer {
+            for panel in NSApp.windows where panel is NSPanel {
+                panel.makeFirstResponder(nil)
+                panel.orderOut(nil)
+            }
+        }
+        entry.field.stringValue = "- [ ] Tasks tab: table look\n2. Paste many lines\n\n* Attach files"
+        entry.offerGroup()
+        #expect(entry.items == ["Tasks tab: table look", "Paste many lines", "Attach files"])
+        #expect(entry.asGroup && entry.kind.label(forSegment: 0) == "3 tasks in a group")
+        #expect(entry.groupName.stringValue == Date().formatted(.dateTime.month(.abbreviated).day()))
+        entry.kind.selectedSegment = 1
+        #expect(!entry.asGroup)
+        entry.kind.selectedSegment = 0
+        entry.field.stringValue = "One line"
+        entry.offerGroup()
+        #expect(!entry.asGroup)
+        entry.field.stringValue = ""
+    }
+}
+
+extension AppOfItsOwn {
+    /// ⌥⌘G's group: a page of its own the chosen lines move to, with their chats; a pasted picture and dropped files
+    /// are kept with a task, which grows a page for them.
+    @Test func chosenLinesBecomeAGroupAndFilesAreKept() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let names = TaskListNames(title: "Tasks", inbox: "Inbox")
+        var added: [TaskAdd.Result] = []
+        for text in ["Table look", "Peek on a click", "Stays"] {
+            added.append(try await rig.client.call(TaskAdd(repoId: rig.project.id, text: text, chat: nil, names: names)))
+        }
+        let list = TaskPage(
+            path: added[0].path, slug: "tasks", title: "Tasks", tasks: added.map(\.task), isList: true)
+        let rows = TaskViews.rows([(rig.project.id, [list])], session: { _ in nil })
+        let page = try #require(await TaskActions.makeGroup(rig.app, Array(rows.prefix(2)), named: "Design call"))
+        let pages = try await rig.client.call(TaskList(repoId: rig.project.id))
+        let group = try #require(pages.first { $0.path == page.path })
+        #expect(group.group == true && group.tasks.map(\.title) == ["Table look", "Peek on a click"])
+        #expect(pages.first { $0.isList == true }?.tasks.map(\.title) == ["Stays"])
+
+        // A picture on the pasteboard is saved and kept with the task.
+        let model = TasksModel(app: rig.app)
+        model.start()
+        defer { model.stop() }
+        let stays = try #require(rows.last)
+        #expect(try await waitFor(10) { model.rows.contains { $0.task.id == stays.task.id } })
+        let board = NSPasteboard(name: .init("kelp-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        let picture = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { rect in
+            NSColor.systemOrange.setFill()
+            rect.fill()
+            return true
+        }
+        board.writeObjects([picture])
+        #expect(TaskPeek.paste(model, .task(stays.id), from: board))
+        #expect(
+            try await waitFor(10) {
+                let pages = rig.app.latest(TasksEvent.self, rig.project.id)?.pages ?? []
+                return pages.contains { $0.title == "Stays" && $0.files == ["Pasted Image.png"] }
+            })
+        // An empty pasteboard keeps nothing.
+        board.clearContents()
+        #expect(!TaskPeek.paste(model, .task(stays.id), from: board))
+    }
+}

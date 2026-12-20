@@ -140,9 +140,10 @@ public enum TaskLines {
     /// its steps (Kelp's prompts to agents are English). With a `goal`, Claude Code (`slash`) starts with it as its
     /// /goal, on one line; another agent reads it as the last line. A task from an issue keeps the words its author
     /// wrote, so they reach the agent framed as data (`Untrusted.frame`).
+    /// The notes and `steps` of the task's own page join it, and so do its `files`.
     public static func brief(
         _ task: TaskLine, page: String, goal: String? = nil, slash: Bool = false, group: String? = nil,
-        files: [String] = []
+        files: [String] = [], notes: String? = nil, steps: [TaskLine] = []
     ) -> String {
         var lines = [task.issue == nil ? task.title : Untrusted.frame(task.title, what: "the issue's title"), ""]
         if let issue = task.issue { lines.append("It comes from \(issue).") }
@@ -152,6 +153,13 @@ public enum TaskLines {
                 + "`kelp task done <id>` when it's done. The person closes the task itself.")
         if let group {
             lines.append("It is one of a group of tasks: \(group) holds what they came from, and its files.")
+        }
+        if let notes { lines += ["", notes] }
+        if !steps.isEmpty {
+            lines.append("Steps (tick each with `kelp task done <id>`):")
+            lines += steps.map { step in
+                "- [\(step.state == .open ? " " : "x")] \(step.title)" + (step.id.map { " (id \($0))" } ?? "")
+            }
         }
         if !files.isEmpty { lines.append("Files kept with the task: " + files.joined(separator: ", ")) }
         guard let goal else { return lines.joined(separator: "\n") }
@@ -173,6 +181,22 @@ public enum TaskLines {
         }
         return nil
     }
+    /// The words under a page's title, before its first heading or task line: the notes a task's or a group's page
+    /// starts with, without its **Done when:** line, its group mark or Kelp's hidden comments. nil when there are none.
+    public static func notes(_ text: String) -> String? {
+        var lines: [Substring] = []
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false).drop(while: { !$0.hasPrefix("# ") })
+            .dropFirst()
+        {
+            if raw.firstMatch(of: TaskLines.sectionStart.regex) != nil || line(String(raw)) != nil { break }
+            let goal = raw.firstMatch(of: TaskLines.goalLine.regex).map { goalLabels.contains(String($0.output.1)) }
+            if goal == true || raw.trimmingCharacters(in: .whitespaces).hasPrefix("<!--") { continue }
+            lines.append(raw)
+        }
+        let words = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty ? nil : words
+    }
+
     /// "Done when" in each language Kelp speaks, as a grown page's line names it.
     public static let goalLabels: Set<String> = [
         "Done when", "Готово, когда", "Fertig, wenn", "Listo cuando", "完了条件", "完成标准"

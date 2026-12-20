@@ -33,15 +33,18 @@ private func file(_ folder: URL, _ name: String, _ text: String = "x") throws ->
     )
     #expect(try String(contentsOfFile: made.filePaths[1], encoding: .utf8) == "WEBVTT")
     #expect(try TaskList(repoId: p.repo.id).handle(p.store).contains { $0.path == made.path && $0.group == true })
-    // Nothing is made of a group with no name, no tasks or a file that isn't there.
+    // Nothing is made of a group with no name or a file that isn't there.
     for wrong in [
-        TaskGroup(repoId: p.repo.id, title: " ", lines: ["a"]), TaskGroup(repoId: p.repo.id, title: "C", lines: [" "]),
+        TaskGroup(repoId: p.repo.id, title: " ", lines: ["a"]),
         TaskGroup(repoId: p.repo.id, title: "C", lines: ["a"], files: [downloads.appendingPathComponent("no").path]),
         TaskGroup(repoId: p.repo.id, title: "C", lines: ["a"], files: [downloads.path])
     ] {
         #expect(throws: RPCError.self) { try wrong.handle(p.store) }
     }
     #expect(try TaskList(repoId: p.repo.id).handle(p.store).count { $0.group == true } == 1)
+    // The person's group may start with no tasks, for chosen lines to move into (⌥⌘G).
+    let empty = try TaskGroup(repoId: p.repo.id, title: "Empty", lines: [" "], heading: "Tasks").handle(p.store)
+    #expect(empty.group == true && empty.tasks.isEmpty)
 }
 
 /// An agent's group is one proposal of its three a turn, whatever its size, and holds twenty tasks at most; its lines
@@ -51,6 +54,8 @@ private func file(_ folder: URL, _ name: String, _ text: String = "x") throws ->
     defer { try? FileManager.default.removeItem(at: p.root) }
     try Sessions.$asker.withValue(p.agent.id) { () throws in
         let lines = (1...TaskGroup.most).map { "Point \($0)" }
+        // An agent's group holds its tasks: none is no group, more than the most is two.
+        #expect(throws: RPCError.self) { try TaskGroup(repoId: p.repo.id, title: "Empty", lines: []).handle(p.store) }
         #expect(throws: RPCError.self) {
             try TaskGroup(repoId: p.repo.id, title: "Too big", lines: lines + ["One more"]).handle(p.store)
         }

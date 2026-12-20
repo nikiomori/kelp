@@ -11,9 +11,12 @@ extension TaskGroup: Handled {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
         guard !title.isEmpty else { throw RPCError.invalidParams("a group needs a name") }
         let items = TaskLines.items(lines)
-        guard !items.isEmpty else { throw RPCError.invalidParams("a group needs its tasks, one a line") }
-        let repo = try TaskStore.repo(store, repoId: repoId, cwd: cwd)
         let agent = try TaskStore.agent(store)
+        // The person's group may start empty: the chosen lines move into it (⌥⌘G).
+        guard !items.isEmpty || agent == nil else {
+            throw RPCError.invalidParams("a group needs its tasks, one a line")
+        }
+        let repo = try TaskStore.repo(store, repoId: repoId, cwd: cwd)
         let pages = TaskStore.pages(root: repo.path)
         var at: Double?
         if let agent {

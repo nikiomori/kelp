@@ -32,11 +32,14 @@ public enum TaskWork: Int, Comparable, Sendable {
 public struct TaskRow: Equatable, Sendable {
     public var task: TaskLine, page: TaskPage, repo: String
     public var work: TaskWork
-    public var id: String { "\(page.path)#\(task.id ?? String(task.line))" }
-    /// The section the line is under, or the page when it's not the project's list.
+    public var id: String { Self.id(page.path, task) }
+    /// The id of the row of `task` on the page `path`: its own id, or its line while it has none.
+    public static func id(_ path: String, _ task: TaskLine) -> String { "\(path)#\(task.id ?? String(task.line))" }
+    /// The section the line is under on the project's list, the group it is one of, or else its page and section.
     public var place: String {
-        page.isList == true
-            ? (task.section ?? page.title) : [page.title, task.section].compactMap { $0 }.joined(separator: " › ")
+        if page.isList == true { return task.section ?? page.title }
+        if page.group == true { return page.title }
+        return [page.title, task.section].compactMap { $0 }.joined(separator: " › ")
     }
     /// The `#words` in the line, as tags.
     public var tags: [String] {
@@ -122,9 +125,11 @@ public enum TaskViews {
             }
             return out
         default:
+            // The project's name only when the list holds several.
+            let several = Set(shown.map(\.repo)).count > 1
             var out: [(title: String, rows: [TaskRow])] = []
             for row in shown {
-                let title = "\(projectName(row.repo)) › \(row.place)"
+                let title = several ? "\(projectName(row.repo)) › \(row.place)" : row.place
                 if let at = out.firstIndex(where: { $0.title == title }) {
                     out[at].rows.append(row)
                 } else {
@@ -176,6 +181,54 @@ extension TaskRow {
 
     /// The page that shows the task: the one it grew into, or the one it is on.
     public var pageFile: String { grownPage ?? page.path }
+}
+
+/// What the table's Status column says of a task: worked out from its line and its chats, never picked.
+public enum TaskStatus: Equatable, Sendable {
+    case toDo, proposed, working, asks, failed, review, inPR, done, cancelled
+
+    public var word: String {
+        switch self {
+        case .toDo: String(localized: "To do")
+        case .proposed: String(localized: "Proposed")
+        case .working: String(localized: "Agent working")
+        case .asks: String(localized: "Asks")
+        case .failed: String(localized: "Failed")
+        case .review: String(localized: "To review")
+        case .inPR: String(localized: "In PR")
+        case .done: String(localized: "Done")
+        case .cancelled: String(localized: "Cancelled")
+        }
+    }
+    /// The person's turn, in orange: an agent asks, or proposed the task.
+    public var needsYou: Bool { self == .asks || self == .proposed }
+}
+
+extension TaskRow {
+    /// The task's status; `inPR` says whether a chat of it has its branch's pull request open.
+    public func status(inPR: Bool) -> TaskStatus {
+        switch task.state {
+        case .done: return .done
+        case .cancelled: return .cancelled
+        case .open: break
+        }
+        if task.proposed == true { return .proposed }
+        switch work {
+        case .asks: return .asks
+        case .failed: return .failed
+        case _ where inPR: return .inPR
+        case .working: return .working
+        case .review: return .review
+        case .none: return .toDo
+        }
+    }
+
+    /// The page the task grew into, among its project's `pages`.
+    public func grown(in pages: [TaskPage]) -> TaskPage? { grownPage.flatMap { p in pages.first { $0.path == p } } }
+
+    /// When the task last changed: its own page's save once it grew one, else when it was proposed or closed, else
+    /// its page's save.
+    public func edited(grown: TaskPage?) -> Double? { grown?.modified ?? task.at ?? page.modified }
 }
 
 extension TaskViews {
