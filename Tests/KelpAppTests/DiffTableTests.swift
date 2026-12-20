@@ -130,5 +130,7 @@ import Testing
     let glyph = band.convert(icon.bounds, from: icon).minX + (icon.bounds.width - image.size.width) / 2
     let header = try #require(hunk.allSubviews(of: NSTextField.self).first { $0.stringValue.hasPrefix("@@") })
     let words = hunk.convert(header.alignmentRect(forFrame: header.frame), from: header.superview).minX
-    #expect(abs(glyph - words) <= 1, "the icon is drawn at \(glyph), the @@ at \(words)")
+    // A symbol's width differs by a point between macOS releases (14 here, 15 on CI), which moves it half a point in
+    // its slot. The old sides put it 2.5–3 pt off.
+    #expect(abs(glyph - words) <= 1.5, "the icon is drawn at \(glyph), the @@ at \(words)")
 }
