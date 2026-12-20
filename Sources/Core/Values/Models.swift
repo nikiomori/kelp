@@ -176,9 +176,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var choices: [String]?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
-    /// True while the program waits for a password: its terminal stopped echoing what is typed, after a prompt that
-    /// asks for a password or passphrase. The app types into it in Secure Keyboard Entry and shows a lock. nil
-    /// otherwise, and once the line is sent.
+    /// True while the program waits for a password: its terminal reads without echoing what is typed, as sudo, ssh and
+    /// `read -s` do, in any language. The app types into it in Secure Keyboard Entry and shows a lock. nil otherwise,
+    /// and once the line is sent.
     public var passwordPrompt: Bool?
     /// The command the agent's shell tool runs now (`AgentCommand`, from its hooks). nil between commands.
     public var running: String?

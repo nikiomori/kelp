@@ -284,14 +284,27 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
             }
         }
     }
-    /// Whether the terminal reads whole lines without echoing them, as at a password prompt (sudo, ssh): its program
-    /// turned echo off and left line editing on. Ghostty reads the same two flags for its own lock.
+    /// Whether the terminal reads a password now (`readsPassword`). Ghostty reads two of those flags for its lock.
     var hidesTyping: Bool {
         phase.withLock {
             var mode = termios()
             guard $0.open, tcgetattr(primaryFD, &mode) == 0 else { return false }
-            return mode.c_lflag & tcflag_t(ECHO) == 0 && mode.c_lflag & tcflag_t(ICANON) != 0
+            return Self.readsPassword(mode)
         }
+    }
+    /// Whether terminal `mode` is a password read's, by its flags alone, in any language (Tern's rule): echo off, and
+    /// either whole lines (`ICANON`: `read -s`, ssh, getpass) or sudo's half-cooked mode, a key at a time (`ICANON` and
+    /// `IEXTEN` off, `ISIG` on, input and output as the shell left them: `ICRNL` and `OPOST` on, `INLCR` off). Line
+    /// editors and full-screen programs read keys without echo too, but each changes one of those: zsh keeps `IEXTEN`;
+    /// readline, fish and irb turn `ICRNL` off; libedit turns `INLCR` on; Python's REPL since 3.13 turns `OPOST` off;
+    /// node, vim, tmux and ssh turn `ISIG` off.
+    /// Limit: a password read in raw mode looks like any full-screen program and isn't seen.
+    static func readsPassword(_ mode: termios) -> Bool {
+        let (local, input, output) = (mode.c_lflag, mode.c_iflag, mode.c_oflag)
+        guard local & tcflag_t(ECHO) == 0 else { return false }
+        return local & tcflag_t(ICANON) != 0
+            || local & tcflag_t(ISIG | IEXTEN) == tcflag_t(ISIG)
+                && input & tcflag_t(ICRNL | INLCR) == tcflag_t(ICRNL) && output & tcflag_t(OPOST) != 0
     }
     /// Its size now; nil once closed.
     var size: (cols: UInt16, rows: UInt16)? {
