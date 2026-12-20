@@ -300,3 +300,22 @@ func aLapsedPairingCodeStays(link: String?, shown: String?, lapses: Double, kept
     let shown = views(NSTextField.self, in: page).filter { $0.isEditable && $0.placeholderString == "Git’s own" }
     #expect(shown.map(\.stringValue) == ["Ada", ""])
 }
+
+/// A changed setting's dot turns into Reset under the pointer without the row growing, so the rows under it stay. In a
+/// form, with words beside it, the row grew about 5.5 pt.
+@MainActor @Test func aChangedRowsResetTakesNoMoreHeightThanItsDot() {
+    func height(_ reset: String?) -> CGFloat {
+        let form = Form {
+            Toggle(isOn: .constant(true)) {
+                HStack(spacing: Metrics.gap) {
+                    Text("Show agent icons")
+                    SettingRow.changedMark(reset: reset) {}
+                }
+            }
+        }.formStyle(.grouped)
+        let host = NSHostingView(rootView: form.frame(width: 420))
+        host.layoutSubtreeIfNeeded()
+        return host.fittingSize.height
+    }
+    #expect(height("Reset to Default") == height(nil))
+}
