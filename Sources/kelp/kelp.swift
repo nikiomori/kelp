@@ -22,6 +22,9 @@ func become(_ argv: [String]) -> Never {
     exit(127)
 }
 
+/// What `wait` exits with when its --timeout runs out, as `timeout(1)` does: a script tells it from a failed command.
+let timedOut: Int32 = 124
+
 func fail(_ message: String, code: Int32 = 1) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(code)
