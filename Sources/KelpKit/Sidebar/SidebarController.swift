@@ -170,7 +170,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.rowSizeStyle = .custom
         outline.selectionHighlightStyle = .none   // SidebarRowView draws the selection as a pill
         outline.floatsGroupRows = false
-        outline.indentationPerLevel = 14
+        outline.indentationPerLevel = Metrics.indentStep
         outline.onRight = { [weak self] row in
             guard let self, let node = outline.item(atRow: row) as? Node, Self.isHeader(node),
                 collapsed.contains(node.key)

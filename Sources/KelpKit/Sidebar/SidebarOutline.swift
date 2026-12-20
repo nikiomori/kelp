@@ -8,7 +8,7 @@ final class SidebarOutline: NSOutlineView {
     /// Where a project's icon starts (with the cell's own `SidebarCell.lead`), how much further in each level is, and
     /// where a row's content ends before the sidebar's right edge. The blocks under the list (Machines, the plan
     /// limits) stand on the same columns.
-    static let lead: CGFloat = 14, step: CGFloat = 14, trail: CGFloat = 8
+    static let lead: CGFloat = 14, step = Metrics.indentStep, trail: CGFloat = 8
     /// A card's own edge is at `trail`, so what is in a card ends as far in from that edge again.
     static func trail(inCard: Bool) -> CGFloat { inCard ? trail * 2 : trail }
     /// Whether the row is in a card (`SidebarController.cardInset`).

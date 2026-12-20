@@ -28,7 +28,7 @@ final class InspectorController: NSViewController {
     /// For each panel, the key of the dot it had when the user saw the panel. The dot stays off until that key changes.
     private var seen: [String: String] = [:]
     private var polls: [Task<Void, Never>] = []
-    private let host = NSView()   // clips the panel (see showSelected)
+    let host = NSView()   // clips the panel (see showSelected)
     /// What holds the shown panel, for the picture of it a switch leaves (`MainWindowController.showWorkspace`).
     var panel: NSView { host }
     var panels: [PanelSpec] = []
