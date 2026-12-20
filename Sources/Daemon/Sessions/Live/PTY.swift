@@ -284,7 +284,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
             }
         }
     }
-    /// Whether the terminal reads a password now (`readsPassword`). Ghostty reads two of the same flags for its own lock.
+    /// Whether the terminal reads a password now (`readsPassword`). Ghostty reads two of those flags for its lock.
     var hidesTyping: Bool {
         phase.withLock {
             var mode = termios()
