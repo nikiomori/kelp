@@ -76,7 +76,9 @@ final class TaskBoard {
 
     private func show(_ row: TaskRow, on card: TaskCard) {
         let app = model.app
-        card.task.show(app, row, place: [model.projectName(row.repo), row.place].joined(separator: " › "))
+        let files = row.grown(in: app.latest(TasksEvent.self, row.repo)?.pages ?? [])?.files?.count ?? 0
+        let place = [model.projectName(row.repo), row.place].joined(separator: " › ")
+        card.task.show(app, row, place: files == 0 ? place : place + " · " + String(localized: "\(files) files"))
         card.asks = row.work == .asks
         card.onOpen = { TaskActions.open(app, row) }
         card.menuFor = {

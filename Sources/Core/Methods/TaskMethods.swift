@@ -31,9 +31,15 @@ public struct TaskPage: Codable, Equatable, Sendable {
     public var group: Bool?
     /// The files kept with the page (`TaskAttach`), in its folder's `files`, by name.
     public var files: [String]?
+    /// The person's words under the title, before the first heading (`TaskLines.notes`): what the task or the group is
+    /// about.
+    public var notes: String?
+    /// The chat that made the page (its artifact's session), as a group says who made it.
+    public var chat: String?
     public init(
         path: String, slug: String, title: String, modified: Double? = nil, tasks: [TaskLine], isList: Bool? = nil,
-        sections: [String]? = nil, goal: String? = nil, group: Bool? = nil, files: [String]? = nil
+        sections: [String]? = nil, goal: String? = nil, group: Bool? = nil, files: [String]? = nil,
+        notes: String? = nil, chat: String? = nil
     ) {
         self.path = path
         self.slug = slug
@@ -45,6 +51,8 @@ public struct TaskPage: Codable, Equatable, Sendable {
         self.goal = goal
         self.group = group
         self.files = files
+        self.notes = notes
+        self.chat = chat
     }
 }
 
@@ -158,7 +166,7 @@ public struct TaskChange: RPCMethod {
 /// call's summary) and `lines` as tasks under the heading `heading`, and `files` copied into its folder (`TaskAttach`).
 /// The project is `repoId`, or the one that holds `cwd`. An agent's group is a proposal the person takes line by line
 /// or whole; it counts as one of the agent's `TaskAdd.proposalsPerTurn` and holds at most `TaskGroup.most` lines.
-/// Returns the page as `task.list` reads it.
+/// The person's group may have no lines yet, for tasks to move into. Returns the page as `task.list` reads it.
 public struct TaskGroup: RPCMethod {
     public static let name = "task.group"
     public static let most = 20

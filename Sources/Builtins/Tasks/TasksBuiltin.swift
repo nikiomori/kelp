@@ -20,13 +20,16 @@ extension Builtins {
                 cmd("tasks.show", "Tasks") { app.workbench.open(TasksTab.uri) },
                 cmd("tasks.new", "New Task…") { entry.show(repo: nil) },
                 CommandSpec(
-                    id: "tasks.group", title: "Tasks: Make One Task of the Chosen", key: "opt+cmd+g",
+                    id: "tasks.group", title: "Tasks: Make a Group of the Chosen…", key: "opt+cmd+g",
                     enabled: { (app.workbench.focusedContent as? TasksTab)?.canGroup ?? false }
                 ) { _ in (app.workbench.focusedContent as? TasksTab)?.group() }
             ],
             tabs: [
                 TabProvider(
                     schemes: ["tasks"], make: { TasksTab(uri: $0, app: app) },
+                    placeholder: { _ in (TasksTab.title, .symbol("checklist"), nil) }),
+                TabProvider(
+                    schemes: ["task"], make: { TaskPageTab(uri: $0, app: app) },
                     placeholder: { _ in (TasksTab.title, .symbol("checklist"), nil) })
             ],
             skills: [tasksSkill],

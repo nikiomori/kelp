@@ -43,9 +43,17 @@ enum TaskActions {
         if row.task.proposed == true { return take(app, row) }
         set(app, row, row.task.state == .open ? .done : .open)
     }
-    static func take(_ app: AppModel, _ row: TaskRow) {
-        Task { _ = await app.call(TaskChange(path: row.page.path, task: TaskRef(row.task), accept: true)) }
+    static func take(_ app: AppModel, _ row: TaskRow) { take(app, [row]) }
+    /// Takes the agent's proposals `rows` (a group's Take All).
+    static func take(_ app: AppModel, _ rows: [TaskRow]) {
+        Task {
+            for row in rows {
+                _ = await app.call(TaskChange(path: row.page.path, task: TaskRef(row.task), accept: true))
+            }
+        }
     }
+    /// Whether the person can take the line off its page: a proposal, or a task no chat was started on.
+    static func removable(_ row: TaskRow) -> Bool { row.task.proposed == true || (row.task.chats ?? []).isEmpty }
     /// Takes the lines off their pages once the person says so: a removal has no Undo. `question` names what goes,
     /// the task's title when nil. Returns false when the person keeps them.
     @discardableResult
@@ -60,21 +68,6 @@ enum TaskActions {
         return true
     }
 
-    /// Makes the task a page of its own, with a Plan heading for its steps, and opens it.
-    static func grow(_ app: AppModel, _ row: TaskRow) {
-        Task { if let grown = await Self.grown(app, row) { open(app, grown) } }
-    }
-    /// The row once its task grew into a page with a Plan heading; nil when it didn't.
-    private static func grown(_ app: AppModel, _ row: TaskRow) async -> TaskRow? {
-        let change = TaskChange(
-            path: row.page.path, task: TaskRef(row.task), grow: String(localized: "Plan"),
-            goalLabel: String(localized: "Done when"))
-        guard let line = await app.call(change) ?? nil else { return nil }
-        var grown = row
-        grown.task = line
-        return grown
-    }
-
     /// Takes the task, with its chats, under `heading` of the page `path`.
     static func move(_ app: AppModel, _ row: TaskRow, to path: String, under heading: String?) {
         Task {
@@ -84,19 +77,54 @@ enum TaskActions {
         }
     }
 
-    /// Several lines become one task: the first grows into a page, the others go under its Plan, as Craft groups
-    /// blocks into a page (⌥⌘G).
+    /// A new group's name until the person gives it one: today's date, "Dec 20".
+    static var today: String { Date().formatted(.dateTime.month(.abbreviated).day()) }
+
+    /// ⌥⌘G: the chosen lines of one project become a group named by the person, a page of its own they move to.
     static func group(_ app: AppModel, _ rows: [TaskRow]) {
-        guard let first = rows.first, rows.count > 1 else { return NSSound.beep() }
-        Task {
-            guard let grown = await Self.grown(app, first), let page = grown.grownPage else { return }
-            for row in rows.dropFirst() {
-                _ = await app.call(
-                    TaskChange(
-                        path: row.page.path, task: TaskRef(row.task), move: page, under: String(localized: "Plan")))
-            }
-            open(app, grown)
+        guard let repo = rows.first?.repo, rows.count > 1, rows.allSatisfy({ $0.repo == repo }) else {
+            return NSSound.beep()
         }
+        Task {
+            guard
+                let name = await prompt(
+                    String(localized: "Make a Group of \(rows.count) Tasks"),
+                    String(
+                        localized: "The group is a page of its own, for its notes and its files, the tasks under it."),
+                    initial: today,
+                    action: String(localized: "Make Group")),
+                !name.trimmingCharacters(in: .whitespaces).isEmpty
+            else { return }
+            await makeGroup(app, rows, named: name)
+        }
+    }
+    /// Makes the group `name` of the project's `rows`, which move under its heading with their chats. Returns its page.
+    @discardableResult
+    static func makeGroup(_ app: AppModel, _ rows: [TaskRow], named name: String) async -> TaskPage? {
+        guard let repo = rows.first?.repo else { return nil }
+        let heading = TaskListNames.localized.title
+        guard let page = await app.call(TaskGroup(repoId: repo, title: name, lines: [], heading: heading)) else {
+            return nil
+        }
+        for row in rows {
+            let move = TaskChange(path: row.page.path, task: TaskRef(row.task), move: page.path, under: heading)
+            _ = await app.call(move)
+        }
+        return page
+    }
+
+    /// Keeps the files `paths` with the task `row`, which grows a page for them if it has none.
+    static func attach(_ app: AppModel, to row: TaskRow, _ paths: [String]) {
+        Task {
+            _ = await app.call(
+                TaskAttach(
+                    path: row.page.path, task: TaskRef(row.task), files: paths, grow: String(localized: "Plan"),
+                    goalLabel: String(localized: "Done when")))
+        }
+    }
+    /// Keeps the files `paths` with the page `path` (a group's).
+    static func attach(_ app: AppModel, toPage path: String, _ paths: [String]) {
+        Task { _ = await app.call(TaskAttach(path: path, files: paths)) }
     }
 
     /// The places a task can move to in its project: the list's headings, then the pages tasks grew into.
@@ -110,8 +138,11 @@ enum TaskActions {
         return (headings + grown).filter { !($0.path == row.page.path && $0.under == row.task.section) }
     }
 
-    /// The page the task grew into, or the page it is on, at its line.
-    static func open(_ app: AppModel, _ row: TaskRow) {
+    /// The task's page in a tab of its own (`TaskPageTab`).
+    static func open(_ app: AppModel, _ row: TaskRow) { app.workbench.open(TaskPageTab.uri(.task(row.id))) }
+
+    /// The Markdown the task is written in: the page it grew into, or the page it is on, at its line.
+    static func showMarkdown(_ app: AppModel, _ row: TaskRow) {
         if let path = row.grownPage {
             app.workbench.open(TabURI.file(path))
         } else {
@@ -122,33 +153,56 @@ enum TaskActions {
     /// Starts `agent` (the last one used when nil) on the task in its project's own screen, and links the chat to the
     /// line, which gets an id first if it has none. `plan` starts Claude Code in its plan mode: it writes the plan and
     /// asks, and changes no code.
-    static func run(_ app: AppModel, _ row: TaskRow, agent: String? = nil, plan: Bool = false) {
+    /// With `branch`, it starts in a new branch of that name, in its own folder, as ⌃⌘N makes one.
+    static func run(
+        _ app: AppModel, _ row: TaskRow, agent: String? = nil, plan: Bool = false, branch: String? = nil
+    ) {
         let agent = agent ?? lastAgent(app)
         Task { _ = await app.uiState.save(lastAgentKey, .string(agent)) }
         Task {
             guard let line = await app.call(TaskChange(path: row.page.path, task: TaskRef(row.task))) ?? nil,
                 let id = line.id
             else { return }
-            if app.worktree(app.workbench.workspaceId)?.repoId != row.repo, let screen = screen(app, row.repo) {
+            if let branch {
+                guard let made = await app.call(WorktreeCreate(repoId: row.repo, branch: branch)) else { return }
+                app.workbench.show(workspace: made.worktree.id)
+                if made.setupNeedsTrust == true { await KelpFile(app: app).setup(made.worktree.id, pullRequest: nil) }
+            } else if app.worktree(app.workbench.workspaceId)?.repoId != row.repo, let screen = screen(app, row.repo) {
                 app.workbench.show(workspace: screen)
             }
             guard let starter = app.workbench.starter else { return NSSound.beep() }
             let path = row.page.path
             // A grown page's "Done when" is the chat's goal: Claude Code's /goal, which Kelp follows; others read it.
             let pages = app.latest(TasksEvent.self, row.repo)?.pages ?? []
-            let grown = row.grownPage.flatMap { page in pages.first { $0.path == page } }
+            let grown = row.grown(in: pages)
             let group = row.page.group == true ? path : nil
             // A task from an issue carries someone else's words: the brief waits on the line for the person's Return.
             starter.newAgent(
                 agent,
                 prompt: TaskLines.brief(
                     line, page: path, goal: grown?.goal, slash: agent == Session.claudeAgent, group: group,
-                    files: grown?.filePaths ?? []),
+                    files: grown?.filePaths ?? [], notes: grown?.notes, steps: grown?.tasks ?? []),
                 draft: line.issue != nil, env: ["KELP_TASK": id],
                 args: plan && agent == Session.claudeAgent ? ["--permission-mode", "plan"] : nil
             ) { session in
                 Task { _ = await app.call(TaskChange(path: path, task: TaskRef(id: id), chat: session.id)) }
             }
+        }
+    }
+
+    /// "In a New Branch…": asks the branch's name (the task's words, as a branch is named) and starts the last agent
+    /// there.
+    static func runInBranch(_ app: AppModel, _ row: TaskRow) {
+        Task {
+            let words = row.task.title.lowercased().split { !$0.isLetter && !$0.isNumber }.prefix(6)
+            guard
+                let branch = await prompt(
+                    String(localized: "Start in a New Branch"),
+                    String(localized: "The agent works on the task in a branch of its own, in its own folder."),
+                    initial: words.joined(separator: "-"), action: String(localized: "Start")),
+                !branch.trimmingCharacters(in: .whitespaces).isEmpty
+            else { return }
+            run(app, row, branch: branch.trimmingCharacters(in: .whitespaces))
         }
     }
 
@@ -182,14 +236,11 @@ enum TaskActions {
                     run(app, row, agent: Session.claudeAgent, plan: true)
                 }
             }
+            menu.add(String(localized: "In a New Branch…")) { runInBranch(app, row) }
             menu.addItem(.separator())
         }
-        if isOpen, row.task.page == nil, row.task.proposed != true {
-            menu.add(String(localized: "Open as Page")) { grow(app, row) }
-        }
-        menu.add(row.task.page == nil ? String(localized: "Show on Its Page") : String(localized: "Open Page")) {
-            open(app, row)
-        }
+        menu.add(String(localized: "Open Page")) { open(app, row) }
+        menu.add(String(localized: "Show in Markdown")) { showMarkdown(app, row) }
         let places = places(app, row)
         if isOpen, !places.isEmpty {
             let sub = NSMenu()
@@ -209,6 +260,21 @@ enum TaskActions {
         if isOpen { menu.add(String(localized: "Cancel Task")) { set(app, row, .cancelled) } }
         if row.task.proposed != true, (row.task.chats ?? []).isEmpty {
             menu.add(String(localized: "Remove")) { Task { await remove(app, [row]) } }
+        }
+    }
+
+    /// A group's menu, on its heading: its page, and for what an agent proposed, taking it all or removing what's left.
+    static func fill(_ menu: NSMenu, _ app: AppModel, _ section: TaskTable.Section) {
+        let proposals = section.proposals
+        if let page = section.page {
+            menu.add(String(localized: "Open Group")) { app.workbench.open(TaskPageTab.uri(.group(page.path))) }
+            menu.add(String(localized: "Show in Markdown")) { app.workbench.open(TabURI.file(page.path)) }
+        }
+        guard !proposals.isEmpty else { return }
+        menu.addItem(.separator())
+        menu.add(String(localized: "Take All")) { take(app, proposals) }
+        menu.add(String(localized: "Remove \(proposals.count) Proposals")) {
+            Task { await remove(app, proposals, question: String(localized: "Remove \(proposals.count) proposals?")) }
         }
     }
 }

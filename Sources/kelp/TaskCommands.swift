@@ -58,6 +58,7 @@ extension Main {
             }
             guard isatty(0) == 0 else { fail("task group reads its tasks from stdin, one a line") }
             let lines = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+            guard !TaskLines.items([lines]).isEmpty else { fail("a group needs its tasks, one a line") }
             var text: String?
             if let notes {
                 guard let data = FileManager.default.contents(atPath: Self.absolute(notes, cwd)) else {

@@ -43,7 +43,8 @@ enum TaskStore {
                 TaskPage(
                     path: path, slug: slug, title: record.title, modified: modified, tasks: tasks,
                     isList: isList ? true : nil, sections: isList ? TaskLines.sections(text) : nil, goal: goal,
-                    group: group ? true : nil, files: files.isEmpty ? nil : files))
+                    group: group ? true : nil, files: files.isEmpty ? nil : files, notes: TaskLines.notes(text),
+                    chat: record.session))
         }
         return pages.sorted { a, b in
             a.isList != b.isList ? a.isList == true : (a.modified ?? 0) > (b.modified ?? 0)

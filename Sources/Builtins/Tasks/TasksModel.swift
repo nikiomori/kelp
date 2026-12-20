@@ -29,6 +29,8 @@ final class TasksModel {
         restoring = false
     }
     var find = ""
+    /// The headings of the table folded shut, by title: for as long as the tab is open.
+    var folded: Set<String> = []
     /// True when the rows show as the board. Kept as the list is, in the window's state.
     var board: Bool {
         didSet {

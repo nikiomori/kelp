@@ -68,7 +68,12 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     #expect(log.map(\.title) == ["Recent", "Earlier"])
 
     let all = TaskViews.sections(rows, .all, projectName: { $0.uppercased() }, day: { _ in "" })
-    #expect(all.map(\.title) == ["KELP › Inbox", "KELP › Now", "KELP › Search chats › Plan"])
+    #expect(all.map(\.title) == ["Inbox", "Now", "Search chats › Plan"])
+    // The project's name heads a group only when the list holds several projects.
+    var web = rows[0]
+    web.repo = "web"
+    let mixed = TaskViews.sections(rows + [web], .all, projectName: { $0.uppercased() }, day: { _ in "" })
+    #expect(mixed.map(\.title) == ["KELP › Inbox", "KELP › Now", "KELP › Search chats › Plan", "WEB › Inbox"])
     #expect(
         TaskViews.sections(rows, .all, find: "#design", day: { _ in "" }).flatMap(\.rows).compactMap(\.task.id) == ["a"]
     )
@@ -103,6 +108,56 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     #expect(ids[.done] == ["f"])
 }
 
+/// The table's Status is worked out from the line and its chats, never picked: the person's turn (a question, a
+/// proposal) in orange, a failure in red, an open pull request before work and review.
+@Test(arguments: [
+    ("a", false, TaskStatus.toDo), ("b", false, .working), ("b", true, .inPR), ("d", false, .review),
+    ("d", true, .inPR), ("e", false, .proposed), ("f", false, .done), ("g", false, .cancelled), ("h", true, .asks)
+])
+func aTasksStatusIsWorkedOut(id: String, inPR: Bool, status: TaskStatus) throws {
+    let row = try #require(rows.first { $0.task.id == id })
+    #expect(row.status(inPR: inPR) == status)
+    #expect(status.needsYou == [.asks, .proposed].contains(status))
+}
+
+/// A task's Files and Edited come from the page it grew into once it has one; else Edited is when it was proposed or
+/// closed, or its page's save.
+@Test func aTasksFilesAndTimeComeFromItsOwnPage() throws {
+    let grown = TaskPage(
+        path: "/p/.kelp/artifacts/s/doc.md", slug: "s", title: "Search", modified: 300, tasks: [],
+        files: ["shot.png"])
+    let line = TaskPage(
+        path: list.path, slug: "tasks", title: "Tasks", modified: 100,
+        tasks: [
+            TaskLine(id: "p", text: "[Search](../s/doc.md)", line: 3), TaskLine(id: "q", text: "Plain", line: 4),
+            TaskLine(id: "r", text: "Proposed", line: 5, proposed: true, at: 200)
+        ], isList: true)
+    let rows = TaskViews.rows([("kelp", [line, grown])], session: { _ in nil })
+    let pages = [line, grown]
+    let row = { (id: String) in try #require(rows.first { $0.task.id == id }) }
+    #expect(try row("p").grown(in: pages)?.files == ["shot.png"])
+    #expect(try row("p").edited(grown: row("p").grown(in: pages)) == 300)
+    #expect(try row("q").grown(in: pages) == nil && row("q").edited(grown: nil) == 100)
+    #expect(try row("r").edited(grown: nil) == 200)
+    // A project under /private/tmp, as the daemon spells it: the link reads /tmp once the file is there, and the
+    // page is still found by its folder.
+    let root = "/private/tmp/kelp-grown-\(UUID().uuidString)/.kelp/artifacts"
+    defer {
+        try? FileManager.default.removeItem(
+            atPath: URL(fileURLWithPath: root).deletingLastPathComponent().deletingLastPathComponent().path)
+    }
+    for slug in ["tasks", "s"] {
+        try FileManager.default.createDirectory(atPath: "\(root)/\(slug)", withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: "\(root)/\(slug)/doc.md", contents: Data())
+    }
+    let inTmp = TaskPage(
+        path: "\(root)/tasks/doc.md", slug: "tasks", title: "Tasks",
+        tasks: [TaskLine(id: "t", text: "[Search](../s/doc.md)", line: 3)], isList: true)
+    let tmpPage = TaskPage(path: "\(root)/s/doc.md", slug: "s", title: "Search", tasks: [])
+    let tmpRow = try #require(TaskViews.rows([("kelp", [inTmp, tmpPage])], session: { _ in nil }).first)
+    #expect(tmpRow.grown(in: [inTmp, tmpPage])?.path == tmpPage.path)
+}
+
 /// The agent is told the task, where it is and how to tick its steps, its group's page and its files; a grown page's
 /// goal becomes Claude Code's /goal, on one line, and is said in words to another agent.
 @MainActor @Test func anAgentIsBriefedOnItsTask() {
@@ -124,6 +179,14 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     #expect(more.contains("one of a group of tasks: /p/.kelp/artifacts/call/doc.md holds what they came from"))
     #expect(more.hasSuffix("Files kept with the task: " + files.joined(separator: ", ")))
     #expect(!plain.contains("group") && !plain.contains("Files"))
+    // The notes and steps of the task's own page join it, each step with the id that ticks it.
+    let steps = [
+        TaskLine(id: "s1", text: "Copy the files", line: 6), TaskLine(text: "List them", state: .done, line: 7)
+    ]
+    let page = TaskLines.brief(task, page: list.path, notes: "From the call: paste with ⌘V.", steps: steps)
+    #expect(page.contains("\n\nFrom the call: paste with ⌘V.\n"))
+    #expect(
+        page.contains("Steps (tick each with `kelp task done <id>`):\n- [ ] Copy the files (id s1)\n- [x] List them"))
 }
 
 /// The list kept in the window's state is the tab's until the person picks another, even when the state comes after

@@ -32,10 +32,14 @@ final class TasksTab: KelpKit.TabContent {
 final class TasksController: NSViewController {
     let model: TasksModel
     let sources: TaskSourceList
-    let list: TaskRows
+    let list: TaskTable
     let board: TaskBoard
+    /// The page of the chosen task or group, beside the table (`TaskPeek`); hidden until a click.
+    let peek: TaskPeek
+    /// The page's width beside the table: none while it's closed, three fifths of the room while it shows.
+    private var pageWidth: NSLayoutConstraint?, pageShare: NSLayoutConstraint?
     private lazy var views = CapsuleSegments(
-        labels: [String(localized: "List"), String(localized: "Board")], name: String(localized: "View"), target: self,
+        labels: [String(localized: "Table"), String(localized: "Board")], name: String(localized: "View"), target: self,
         action: #selector(viewChosen))
     private let facts = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let search = NSSearchField.filter(placeholder: String(localized: "Search"))
@@ -52,10 +56,17 @@ final class TasksController: NSViewController {
     init(model: TasksModel) {
         self.model = model
         sources = TaskSourceList(model: model)
-        list = TaskRows(model: model)
+        list = TaskTable(model: model)
         board = TaskBoard(model: model)
+        peek = TaskPeek(model: model, expands: true)
         super.init(nibName: nil, bundle: nil)
         list.table.onSpace = { [weak self] in self?.togglePreview() }
+        list.onOpen = { [weak self] in self?.showPage($0) }
+        list.onChoose = { [weak self] row in
+            guard let self, !peek.isHidden, let row else { return }
+            peek.target = .task(row.id)
+        }
+        peek.onOpen = { [weak self] in self?.showPage($0) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -83,7 +94,71 @@ final class TasksController: NSViewController {
         let bars = DesignKit.bars(failureBar, proposals)
         // With both bars hidden it takes no height, so the rows start at the top.
         bars.setHuggingPriority(.required, for: .vertical)
-        view = sourceLayout(bar: bar, sources: sources.table.plainList("s"), bars: bars, content: content)
+        // The page comes in beside the rows, as Notion's side peek does, a line between them.
+        let area = NSView(), rule = NSBox()
+        rule.boxType = .separator
+        for part in [content, rule, peek] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            area.addSubview(part)
+        }
+        let closed = peek.widthAnchor.constraint(equalToConstant: 0)
+        pageWidth = closed
+        pageShare = peek.widthAnchor.constraint(equalTo: area.widthAnchor, multiplier: 3 / 5)
+        NSLayoutConstraint.activate([
+            closed,
+            content.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+            content.topAnchor.constraint(equalTo: area.topAnchor),
+            content.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            rule.leadingAnchor.constraint(equalTo: content.trailingAnchor),
+            rule.widthAnchor.constraint(equalToConstant: Metrics.hairline),
+            rule.topAnchor.constraint(equalTo: area.topAnchor),
+            rule.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            peek.leadingAnchor.constraint(equalTo: rule.trailingAnchor),
+            peek.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+            peek.topAnchor.constraint(equalTo: area.topAnchor),
+            peek.bottomAnchor.constraint(equalTo: area.bottomAnchor)
+        ])
+        peek.isHidden = true
+        rule.isHidden = true
+        self.rule = rule
+        view = sourceLayout(bar: bar, sources: sources.table.plainList("s"), bars: bars, content: area)
+    }
+
+    /// Shows `target`'s page beside the table, which narrows to the names. The page takes three fifths of the room.
+    func showPage(_ target: TaskPeek.Target) {
+        guard !asBoard else {
+            if case .task(let id) = target, let row = model.rows.first(where: { $0.id == id }) {
+                TaskActions.open(model.app, row)
+            }
+            return
+        }
+        peek.target = target
+        guard peek.isHidden else { return }
+        open(true)
+    }
+    /// Esc: the page beside the table goes, and the table shows its columns again.
+    func closePage() {
+        guard !peek.isHidden else { return }
+        peek.target = nil
+        open(false)
+        view.window?.makeFirstResponder(list.table)
+    }
+    override func cancelOperation(_ sender: Any?) { closePage() }
+    private var rule: NSView?
+    private func open(_ on: Bool) {
+        peek.isHidden = !on
+        rule?.isHidden = !on
+        list.namesOnly = on
+        pageWidth?.isActive = !on
+        pageShare?.isActive = on
+    }
+
+    /// ⌘V in the table: the files or the picture on the pasteboard are kept with the page beside it, or the chosen
+    /// task.
+    @objc func paste(_ sender: Any?) {
+        guard let target = peek.target ?? list.chosen.map({ .task($0.id) }), TaskPeek.paste(model, target) else {
+            return NSSound.beep()
+        }
     }
 
     override func viewDidLoad() {
@@ -96,7 +171,7 @@ final class TasksController: NSViewController {
             model.restore($0)
         }
         track(owner: self) { [model] in
-            Values(model.rows, model.source, model.find, model.failures, model.waiting, model.board)
+            Values(model.rows, model.source, model.find, model.failures, model.waiting, model.board, model.folded)
         } changed: { [weak self] _ in
             self?.reload()
         }
@@ -118,14 +193,15 @@ final class TasksController: NSViewController {
 
     func focus() { view.window?.makeFirstResponder(list.table) }
 
-    /// ⌥⌘G: the chosen lines become one task, the first growing into a page with the others as its plan.
+    /// ⌥⌘G: the chosen lines become a group, named by the person.
     func groupChosen() { TaskActions.group(model.app, list.selected) }
 
     private func reload() {
         let rows = model.rows
         let open = rows.count { $0.task.state == .open && $0.task.depth == 0 }
-        let projects = Set(rows.map(\.repo)).count
-        facts.stringValue = open == 0 ? "" : String(localized: "\(open) open · \(projects) projects")
+        let groups = Set(rows.filter { $0.page.group == true }.map(\.page.path)).count
+        let counts = [String(localized: "\(open) open"), groups == 0 ? nil : String(localized: "\(groups) groups")]
+        facts.stringValue = open == 0 ? "" : counts.compactMap { $0 }.joined(separator: " · ")
         sources.show(rows)
         let sections = TaskViews.sections(
             rows, model.source, find: model.find, projectName: model.projectName,
@@ -135,6 +211,7 @@ final class TasksController: NSViewController {
         views.selectedSegment = model.board ? 1 : 0
         views.setEnabled(model.source != .journal, forSegment: 1)
         list.scroll.isHidden = asBoard
+        if asBoard { closePage() }
         board.scroll.isHidden = !asBoard || waiting   // its empty columns would say there are no tasks
         let columns =
             asBoard
