@@ -1,22 +1,42 @@
 import Foundation
 import os
 
-/// The PATH agents need. A daemon started from Finder only has /usr/bin:/bin, while agent CLIs live where the user's
-/// shell profile points (~/.local/bin, Homebrew, npm…). It is read once from a login shell, plus well-known dirs.
-/// Only the daemon reads it, starting at launch in the background, and the app asks the daemon (`process.which`).
+/// The PATH agents need, and what else the user's shell profile exports. A daemon started from Finder only has
+/// /usr/bin:/bin and launchd's few variables, while agent CLIs live where the profile points (~/.local/bin, Homebrew,
+/// npm…) and read what it exports (an API key, a proxy, JAVA_HOME). Both are read once from a login shell, plus
+/// well-known dirs for the PATH. Only the daemon reads them, starting at launch in the background, and the app asks the
+/// daemon (`process.which`).
 public enum LoginPath {
     /// When KELP_LOGIN_PATH is set (in tests, where the user's profile must not run), it is the PATH and no shell runs.
-    static let shared = Once { ProcessInfo.processInfo.environment["KELP_LOGIN_PATH"] ?? shellPath().map(path) }
+    static let shared = Once { ProcessInfo.processInfo.environment["KELP_LOGIN_PATH"] ?? readShell() }
+    /// What the last read found the login shell exports (`exports`).
+    static let exported = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
 
     /// The PATH. The first read waits for the login shell, which can take seconds with a slow profile.
     public static var value: String { shared.value }
+
+    /// What the login shell exports that the daemon's own environment lacks or has otherwise (`exports`). The first
+    /// read waits for the login shell, as `value` does.
+    public static var environment: [String: String] {
+        _ = shared.value
+        return exported.withLock { $0 }
+    }
+
+    /// Reads the login shell: keeps what it exports and returns the PATH. nil where no program may start here.
+    private static func readShell() -> String? {
+        guard let shell = shellEnvironment() else { return nil }
+        exported.withLock { $0 = exports(shell, daemon: ProcessInfo.processInfo.environment) }
+        return path(shell["PATH"] ?? "")
+    }
 
     /// Asks the login shell for the PATH again, after an installer has just added its folder to the profile (opencode,
     /// Grok and Kimi do), because the PATH read at launch doesn't have that folder. A read that fails or comes back
     /// empty keeps the old PATH.
     public static func reread() {
         guard ProcessInfo.processInfo.environment["KELP_LOGIN_PATH"] == nil else { return }   // Set: nothing to read.
-        reread(shared, from: shellPath())
+        guard let shell = shellEnvironment(), shell["PATH"]?.isEmpty == false else { return }
+        exported.withLock { $0 = exports(shell, daemon: ProcessInfo.processInfo.environment) }
+        reread(shared, from: shell["PATH"])
     }
 
     static func reread(_ once: Once, from shell: String?) {
@@ -65,23 +85,42 @@ public enum LoginPath {
         return dirs.filter { !$0.isEmpty && seen.insert($0).inserted }.joined(separator: ":")
     }
 
-    /// Returns the PATH the user's terminal would have, printed by `$SHELL -ilc`. The shell is interactive too, because
-    /// many people set PATH in .zshrc. Returns "" when the shell fails or takes over 8 s, because a slow or prompting
-    /// profile must not hold up agents. Returns nil when it couldn't start here (an in-order call,
-    /// `Subprocess.quickOnly`), which is not an answer to keep.
-    static func shellPath(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") -> String? {
+    /// Returns the environment the user's terminal would have, printed by `$SHELL -ilc` (`env -0`, between markers, so
+    /// what the profile prints itself is left out). The shell is interactive too, because many people set PATH and
+    /// export keys in .zshrc. Returns [:] when the shell fails or takes over 8 s, because a slow or prompting profile
+    /// must not hold up agents. Returns nil when it couldn't start here (an in-order call, `Subprocess.quickOnly`),
+    /// which is not an answer to keep.
+    static func shellEnvironment(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")
+        -> [String: String]?
+    {
         let result: Subprocess.Output
         do {
             result = try Subprocess.run(
-                [shell, "-ilc", "printf '__KELP__%s__KELP__' \"$PATH\""], cwd: NSHomeDirectory(),
+                [shell, "-ilc", "printf __KELP__; env -0; printf __KELP__"], cwd: NSHomeDirectory(),
                 env: ProcessInfo.processInfo.environment, timeLimit: 8)
-        } catch is RPCError { return nil } catch { return "" }   // Refused here, or no such shell.
+        } catch is RPCError { return nil } catch { return [:] }   // Refused here, or no such shell.
         let output = String(decoding: result.stdout, as: UTF8.self)
         guard !result.timedOut, let start = output.range(of: "__KELP__"),
             let end = output.range(of: "__KELP__", range: start.upperBound..<output.endIndex)
-        else { return "" }
-        return String(output[start.upperBound..<end.lowerBound])
+        else { return [:] }
+        var env: [String: String] = [:]
+        for entry in output[start.upperBound..<end.lowerBound].split(separator: "\0") {
+            guard let equals = entry.firstIndex(of: "="), equals != entry.startIndex else { continue }
+            env[String(entry[..<equals])] = String(entry[entry.index(after: equals)...])
+        }
+        return env
     }
+
+    /// What the login shell exports beyond the daemon's own environment: what the profile set or changed. Left out is
+    /// what belongs to that one shell (its folder, depth, last command and tty), PATH, which is built on its own
+    /// (`path`), and a new ssh agent's socket when the daemon has one, because a profile that starts an ssh agent
+    /// would otherwise point every agent at a new one.
+    static func exports(_ shell: [String: String], daemon: [String: String]) -> [String: String] {
+        shell.filter { key, value in
+            daemon[key] != value && !shellOwn.contains(key) && !(key == "SSH_AUTH_SOCK" && daemon[key] != nil)
+        }
+    }
+    private static let shellOwn: Set = ["PATH", "PWD", "OLDPWD", "SHLVL", "_", "GPG_TTY", "TTY"]
 
     /// A value read once, by the first caller that needs it. Other callers wait for that read meanwhile, unless they
     /// use `ifRead`. A read that gives nil isn't kept, so the next caller reads again, and until then the PATH lacks

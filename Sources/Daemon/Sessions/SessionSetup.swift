@@ -225,12 +225,19 @@ final class SessionSetup: Sendable {
 
     /// One place for a session's environment, used to start it and to wake it: the account profile it was started with
     /// comes back with it (it used to be dropped on wake and restart, so the session returned on the default login).
+    /// Under them all, an agent started here gets what the login shell exports (`LoginPath.environment`), as in a
+    /// terminal. The shell reads the profile itself, and what runs on a host, in a dev container or in a machine is
+    /// another computer, where this Mac's keys don't go.
     func launchEnv(_ manifest: AgentManifest, _ rec: Session) -> [String: String] {
         var env = hookedEnv(manifest, rec)
+        let here = remotes.of(rec.cwd) == nil
+        if here, manifest.id != Session.shellAgent, devContainer(rec.cwd) == nil, machine(rec.cwd) == nil {
+            env = LoginPath.environment.merging(env) { $1 }
+        }
         env["PATH"] = Sessions.childPath
         // What Kelp's servers sign in with, by the names Codex's command line gives them. A variable the person set
         // themselves keeps their value.
-        if manifest.id == Session.codexAgent, remotes.of(rec.cwd) == nil {
+        if manifest.id == Session.codexAgent, here {
             env.merge(codexEnvironment(worktreeId: rec.worktreeId)) { theirs, _ in theirs }
         }
         return env
