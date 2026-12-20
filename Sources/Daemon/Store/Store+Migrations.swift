@@ -355,6 +355,9 @@ extension Store {
         migrator.registerMigration("session.typed") { db in   // an agent typed into a terminal (`Session.typed`)
             try db.alter(table: "session") { t in t.add(column: "typed", .text) }
         }
+        migrator.registerMigration("session.plan") { db in   // the plan its agent keeps (`Session.plan`)
+            try db.alter(table: "session") { t in t.add(column: "plan", .text) }
+        }
         migrator.registerMigration("turn.endTree") { db in   // the folder as a turn left it (`Mark.endTree`)
             try db.alter(table: "turn") { t in t.add(column: "endTree", .text) }
         }

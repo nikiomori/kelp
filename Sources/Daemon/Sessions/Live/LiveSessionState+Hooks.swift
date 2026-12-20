@@ -156,12 +156,16 @@ extension LiveSession.State {
     /// that changed.
     /// Limit: when the dialog is answered outside Kelp, a long command reads Needs You until it ends.
     @discardableResult
-    mutating func tool(_ hook: String?, agent: String?, step: SessionStep? = nil) -> Bool {
+    mutating func tool(_ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil) -> Bool {
         lastLifeUp = ProcessInfo.processInfo.systemUptime
         switch hook {
         case "PreToolUse":
-            guard agent == nil else { return false }
-            let stepped = took(step)
+            guard agent == nil else { return false }   // a subagent's plan is its own
+            var stepped = took(step)
+            if let plan, plan != record.plan {
+                record.plan = plan.items.isEmpty ? nil : plan
+                stepped = true
+            }
             if [.done, .idle, .error].contains(detector.status) {
                 detector.override(.working, because: "a tool started after its turn ended")
             }

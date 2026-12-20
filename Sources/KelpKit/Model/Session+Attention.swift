@@ -58,6 +58,18 @@ extension Session {
         let title = displayTitle.lowercased()
         return [words, step.what].contains { $0.lowercased() == title } ? nil : words
     }
+    /// The plan a working agent keeps (`plan`), while it works and isn't waiting for its command. nil otherwise.
+    var shownPlan: SessionPlan? {
+        guard let plan, status == .working, !waitsForCommand, !plan.items.isEmpty else { return nil }
+        return plan
+    }
+    /// "3/7 · Running tests": how far a working agent is through its plan, then the step it is on in the plan's words.
+    /// nil without a plan.
+    var planWords: String? {
+        guard let plan = shownPlan else { return nil }
+        let count = "\(plan.done)/\(plan.items.count)"
+        return plan.now.map { "\(count) · \($0.text)" } ?? count
+    }
     /// "Reported by codex": the program that says itself how the session is doing (`reportedBy`), on its hover card.
     var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.
@@ -128,9 +140,11 @@ extension Session {
     /// Returns the second line on an agent's row, or nil for none. It is "Limit: resets 3:40 PM" when a plan limit
     /// stopped the agent. For an agent that needs you, it is what the agent wants in its own words (its summary), such
     /// as "Asks: may I run npm test?" or "Failed: rate limit until 14:00". With `always`, every agent says what it is
-    /// working on: the step its tool takes when its hooks say (`stepWords`), else its status.
+    /// working on: how far through its plan (`planWords`), else the step its tool takes when its hooks say
+    /// (`stepWords`), else its status.
     @MainActor func askLine(mode: String, plans: PlanWords? = nil) -> (prefix: (String, NSColor)?, text: String)? {
-        let st = shownStatus, text = summary.isEmpty ? (st == .working ? stepWords : nil) ?? statusWords : summary
+        let st = shownStatus
+        let text = summary.isEmpty ? (st == .working ? planWords ?? stepWords : nil) ?? statusWords : summary
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil

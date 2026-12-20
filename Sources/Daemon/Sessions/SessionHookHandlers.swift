@@ -52,7 +52,7 @@ extension SessionHook: Handled {
             return Done()
         }
         if event == .command {   // a tool started or ended, which says something of its turn
-            ls.tool(hookName, agent: agentId, step: step)
+            ls.tool(hookName, agent: agentId, step: step, plan: plan)
             notePage(ls, sessions)
             return Done()
         }

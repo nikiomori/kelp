@@ -675,6 +675,37 @@ private func onHost() -> LiveSession.State {
     #expect(s.record.status == .done && s.record.step == nil)
 }
 
+/// The chat keeps the plan its main thread last sent whole: the same list changes nothing, a subagent's is its own,
+/// another tool keeps it, an empty list clears it. A plan left unfinished stays when the turn ends; one with every step
+/// done goes.
+@Test func aPlanToolPutsThePlanOnTheChat() {
+    var s = hooked()
+    s.hook(.working)
+    _ = s.sync()
+    let plan = SessionPlan([.init("Read the test", .done), .init("Running tests", .now), .init("Ship it", .todo)])
+    let sent = s.tool("PreToolUse", agent: nil, plan: plan)
+    #expect(sent && s.record.plan == plan)
+    let again = s.tool("PreToolUse", agent: nil, plan: plan)
+    let subagents = s.tool("PreToolUse", agent: "a1", plan: SessionPlan([.init("Its own", .now)]))
+    #expect(!again && !subagents && s.record.plan == plan)
+    s.tool("PreToolUse", agent: nil, step: .init(.running, "npm test"))
+    s.hook(.done)
+    _ = s.sync()
+    #expect(s.record.plan == plan)
+    s.hook(.working)
+    _ = s.sync()
+    let finished = SessionPlan(plan.items.map { .init($0.text, .done) })
+    s.tool("PreToolUse", agent: nil, plan: finished)
+    s.hook(.done)
+    _ = s.sync()
+    #expect(s.record.status == .done && s.record.plan == nil)
+    s.hook(.working)
+    _ = s.sync()
+    s.tool("PreToolUse", agent: nil, plan: plan)
+    s.tool("PreToolUse", agent: nil, plan: SessionPlan([]))
+    #expect(s.record.plan == nil)
+}
+
 private func shellReporting() -> LiveSession.State {
     LiveSession.State(
         record: Session(cwd: "/", command: "zsh", agent: Session.shellAgent),

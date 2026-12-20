@@ -5798,6 +5798,9 @@
           "pid" : {
             "type" : "integer"
           },
+          "plan" : {
+            "$ref" : "#/components/schemas/SessionPlan"
+          },
           "profile" : {
             "description" : "The account profile the session started with (Settings › Accounts). nil means the agent's own default login. It is kept so that a woken or restarted session comes back on the same account.",
             "type" : "string"
@@ -5847,7 +5850,7 @@
           },
           "step" : {
             "$ref" : "#/components/schemas/SessionStep",
-            "description" : "What the agent's tool does now (`SessionStep`), from its hooks: the last tool of its own that started, kept until the next one. nil before its first tool, for a tool Kelp has no words for, and once it stops working."
+            "description" : "From its hooks: what its last tool does (`SessionStep`; nil before one, for one without words, once it stops), and the plan its agent keeps (`SessionPlan`, the whole list as last sent; all done, it goes with its turn)."
           },
           "subagentRuns" : {
             "description" : "This turn's subagents in the order they started, finished ones included. It follows the two fields above and is cleared when the turn ends.",
@@ -6199,6 +6202,45 @@
           "editing",
           "reading",
           "answering"
+        ],
+        "type" : "string"
+      },
+      "SessionPlan" : {
+        "description" : "The plan an agent keeps while it works, from its own list: Claude Code's TodoWrite or Codex's update_plan, which send the whole list with every change. Nothing of it is read from the screen.",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionPlan.Item"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "items"
+        ],
+        "type" : "object"
+      },
+      "SessionPlan.Item" : {
+        "properties" : {
+          "state" : {
+            "$ref" : "#/components/schemas/SessionPlan.State"
+          },
+          "text" : {
+            "description" : "The step in the plan's words: the one under way as the agent says it is doing it (\"Running tests\").",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "state",
+          "text"
+        ],
+        "type" : "object"
+      },
+      "SessionPlan.State" : {
+        "enum" : [
+          "done",
+          "now",
+          "todo"
         ],
         "type" : "string"
       },
@@ -16115,6 +16157,14 @@
           "required" : false,
           "schema" : {
             "$ref" : "#/components/schemas/SessionHook.PageTouch"
+          }
+        },
+        {
+          "description" : "For `command` from PreToolUse of a plan tool (TodoWrite, update_plan), the agent's whole plan.",
+          "name" : "plan",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionPlan"
           }
         },
         {

@@ -105,7 +105,10 @@ package final class StatusMark: NSView {
         compacting = session.compacting
         waitsForCommand = session.waitsForCommand
         guessed = session.guessed == true
-        progress = session.progress.map { Double($0) / 100 }
+        // A program's own report wins; else how much of its plan the agent has done.
+        progress =
+            session.progress.map { Double($0) / 100 }
+            ?? session.shownPlan.map { Double($0.done) / Double($0.items.count) }
     }
 
     package init(_ role: Role = .row) {
