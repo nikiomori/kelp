@@ -371,7 +371,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
     }
     override func mouseMoved(with event: NSEvent) {
-        let mine = windowUnderPointer() == view.window?.windowNumber
+        // A row scrolled out of the list, under the foot (Machines, the plan limits), is not under the pointer.
+        let inList = scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
+        let mine = inList && windowUnderPointer() == view.window?.windowNumber
         let row = mine ? outline.row(at: outline.convert(event.locationInWindow, from: nil)) : -1
         glowing = row >= 0 && renaming == nil ? project(atRow: row) : nil
         let cell = row >= 0 ? outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell : nil
@@ -394,5 +396,4 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             card.open(node.cardKind, rect: outline.rect(ofRow: row), in: outline)
         }
     }
-
 }
