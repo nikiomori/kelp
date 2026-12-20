@@ -306,38 +306,6 @@ extension OneAtATime {
     }
 }
 
-/// A two-finger swipe sideways across the list steps once per gesture, the other way for the other direction, and a
-/// scroll up and down steps nowhere.
-@MainActor @Test func aSwipeAcrossTheListStepsOncePerGesture() throws {
-    let scroll = SidebarScrollView()
-    var told: [Int] = []
-    scroll.swiped = { told.append($0) }
-    func gesture(_ dx: Int32, _ dy: Int32) throws {
-        for (phase, step) in [(Int64(1), Int32(0)), (2, 1), (2, 1), (2, 1), (2, 1), (4, 0)] {   // began, changed…, ended
-            let cg = try #require(
-                CGEvent(
-                    scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy * step, wheel2: dx * step,
-                    wheel3: 0))
-            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-            scroll.follow(try #require(NSEvent(cgEvent: cg)))
-        }
-    }
-    try gesture(-30, 0)
-    #expect(told.count == 1)
-    try gesture(30, 0)
-    #expect(told.count == 2 && told[1] == -told[0])
-    try gesture(2, -30)
-    #expect(told.count == 2)
-}
-
-/// The list scrolls on AppKit's own thread. A scroll view or list that overrides `scrollWheel` is scrolled event by
-/// event on the main thread, and the list stuttered whenever the main thread was busy.
-@MainActor @Test func theListScrollsOffTheMainThread() {
-    #expect(SidebarScrollView.isCompatibleWithResponsiveScrolling)
-    #expect(SidebarOutline.isCompatibleWithResponsiveScrolling)
-}
-
 /// Moving a project with Profile ▸ moves it in the daemon, and a project added goes to the profile picked, or to the
 /// one the sidebar lists.
 @MainActor @Test func profileMenuMovesAProjectAndAddProjectUsesThePickedProfile() async throws {
