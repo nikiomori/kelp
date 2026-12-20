@@ -119,10 +119,10 @@ extension MainWindowController {
             }
         }
         // The sidebar's cards run to the column's edge, and the gap before the editor card is their margin there. In
-        // the floater that edge is the floater's border, so a margin goes inside it, as wide as the cards stand from
-        // the left (8), and the scroller's knob runs in it.
+        // the floater that edge is the floater's border, so a margin goes inside it: the sidebar's as wide as the
+        // cards stand from the left (8), for the scroller's knob to run in, the inspector's as its other sides (6).
         sidebar.gutter = hides(left) ? Metrics.gapWide : 0
-        inspector.gutter = hides(right) ? Metrics.gapWide : 0
+        inspector.gutter = hides(right) ? Card.gap : 0
         followLights()
     }
 

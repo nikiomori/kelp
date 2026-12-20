@@ -106,4 +106,63 @@ extension StripPlaceTests {
                 return main.inspector.view.frame.width == main.right.column.frame.width
             })
     }
+
+    /// The window's cards stand one gap from each other as from the window's edges, its two panel buttons stand as far
+    /// in from the card under each, and a floating inspector's card is as far in from the panel's border on every
+    /// side. The sidebar and the editor stood 7 pt apart (the split's divider took 1 pt of its own), the inspector's
+    /// button 4 pt in where the sidebar's stood at its card's edge, and the floating inspector's card 8 pt in on the
+    /// left and 6 on the right.
+    @Test func theWindowsCardsStandOneGapApartAndItsCornersMirror() async throws {
+        _ = testHome
+        let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
+        try await settled(main)
+        let window = try #require(main.window)
+        window.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)   // room for both panels
+        let split = try #require(window.contentView?.subviews.first { !($0 is Backdrop) })
+        let was = app.settings[SettingKeys.inspectorAutoHide]
+        defer { app.settings.set(SettingKeys.inspectorAutoHide, was) }
+        if was { main.toggleInspectorPanel() }
+        main.left.item.isCollapsed = false
+        main.right.item.isCollapsed = false   // open, whatever this Mac's tests left in the split's autosave
+        #expect(try await waitFor(5) { main.inspector.view.isDescendant(of: split) })
+        main.toggleInspectorPanel()   // away at the edge: the editor card runs to the window's
+        #expect(try await waitFor(5) { !main.inspector.view.isDescendant(of: split) })
+        window.contentView?.layoutSubtreeIfNeeded()
+        func inWindow(_ view: NSView?) -> NSRect { view.map { $0.convert($0.bounds, to: nil) } ?? .null }
+        func cards(in view: NSView) -> [Card] { ((view as? Card).map { [$0] } ?? []) + view.subviews.flatMap(cards) }
+        let sidebar = inWindow(main.sidebar.listCard), editor = inWindow(cards(in: main.editors.view).first)
+        #expect(editor.minX - sidebar.maxX == Card.gap)
+        #expect(window.frame.width - editor.maxX == Card.gap)
+        // The divider takes no room, and still takes a drag across the whole gap.
+        let dividers = try #require(split as? NSSplitView ?? split.subviews.first as? NSSplitView)
+        let drawn = NSRect(x: sidebar.maxX, y: 0, width: dividers.dividerThickness, height: 100)
+        let grip = try #require(dividers.delegate)
+            .splitView?(dividers, effectiveRect: drawn, forDrawnRect: drawn, ofDividerAt: 0)
+        #expect(dividers.dividerThickness == 0 && grip?.width == Card.gap)
+        #expect(
+            dividers.hitTest(dividers.convert(NSPoint(x: sidebar.maxX + Card.gap / 2, y: 50), to: dividers.superview))
+                === dividers)
+        #expect(sidebar.maxX - inWindow(main.sidebarToggle).maxX == editor.maxX - inWindow(main.inspectorToggle).maxX)
+        // The inspector slides in over the editor in its floater.
+        main.peek(main.right)
+        let panel = main.inspector.view
+        #expect(try await waitFor(5) { !panel.isHiddenOrHasHiddenAncestor })
+        panel.layoutSubtreeIfNeeded()
+        let host = main.inspector.host.convert(main.inspector.host.bounds, to: panel)
+        #expect(host.minX == panel.bounds.maxX - host.maxX, "\(host) in \(panel.bounds)")
+        #expect(host.minX == host.minY, "\(host) in \(panel.bounds)")
+        main.toggleInspectorPanel()   // back in its column, as the next test expects to find it
+        #expect(try await waitFor(5) { main.inspector.view.isDescendant(of: split) })
+    }
+}
+
+/// A group stands one indent step in from its project, the design system's step (decision 126).
+@MainActor @Test func aGroupStandsOneIndentStepInFromItsProject() throws {
+    let repo = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-indent-atlas")
+    let groups = ["w1", "w2"].map { Worktree(id: $0, repoId: "r1", branch: $0, path: "/tmp/kelp-indent-atlas/" + $0) }
+    let (_, o, window) = try makeSidebar(repos: [repo], worktrees: groups, sessions: [])
+    withExtendedLifetime(window) {
+        #expect(o.numberOfRows == 3)
+        #expect(o.frameOfCell(atColumn: 0, row: 1).minX - o.frameOfCell(atColumn: 0, row: 0).minX == Metrics.indentStep)
+    }
 }

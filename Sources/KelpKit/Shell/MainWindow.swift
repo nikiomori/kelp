@@ -53,7 +53,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// The panel toggles stay fixed in the window bar's corners, whichever panels are open.
     let sidebarToggle = NSButton.titlebar(
         "sidebar.left", String(localized: "Sidebar"), tip: String(localized: "Show or hide the sidebar"))
-    private let inspectorToggle = NSButton.titlebar(
+    let inspectorToggle = NSButton.titlebar(
         "sidebar.right", String(localized: "Inspector"), tip: String(localized: "Show or hide the inspector"))
 
     init(app: AppModel) {
@@ -143,7 +143,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 .withPriority(700),
             sidebar.summary.trailingAnchor.constraint(equalTo: sidebarToggle.leadingAnchor, constant: -Metrics.gap)
                 .withPriority(650),
-            inspectorToggle.trailingAnchor.constraint(equalTo: root.view.trailingAnchor, constant: -10),
+            // At the editor card's right edge, as the sidebar's toggle is at its card's: the corners mirror.
+            inspectorToggle.trailingAnchor.constraint(equalTo: root.view.trailingAnchor, constant: -Card.gap),
             inspectorToggle.centerYAnchor.constraint(equalTo: sidebarToggle.centerYAnchor),
             left.edge.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
             left.edge.widthAnchor.constraint(equalToConstant: Self.edge),

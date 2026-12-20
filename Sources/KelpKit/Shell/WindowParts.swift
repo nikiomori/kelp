@@ -23,7 +23,12 @@ final class ShellSplit: NSSplitViewController {
         if index > 0 { rect.origin.x -= Card.gap }   // reaches into the gap, which is on the editor area's side
         return rect
     }
-    private final class Seamless: NSSplitView { override var dividerColor: NSColor { .clear } }
+    /// Its dividers take no room either: the editor card's own gap is the room between it and a panel, 6 pt as at the
+    /// window's edges (a 1 pt divider made it 7).
+    private final class Seamless: NSSplitView {
+        override var dividerColor: NSColor { .clear }
+        override var dividerThickness: CGFloat { 0 }
+    }
 }
 
 /// The place that holds a hiding panel (auto-hide, focus mode). It keeps the panel while the panel is away and, when
