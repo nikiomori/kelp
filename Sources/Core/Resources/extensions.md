@@ -285,4 +285,5 @@ which commands the extension can run.
 ## Tips for agents writing extensions
 - Start from `kelp ext new <id>`; keep everything in that folder.
 - Test the list `command` in a terminal first: it must print JSON.
-- `kelp ext reload` reloads all extensions; errors show in Settings → Extensions.
+- `kelp ext reload` reloads all extensions and waits for them: an extension that fails to load is printed with its
+  error and the command exits 1; one that waits for the user to allow it is printed too. Both show in Settings → Extensions.

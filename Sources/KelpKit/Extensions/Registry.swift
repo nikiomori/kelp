@@ -52,7 +52,7 @@ package final class ExtensionRegistry {
     @ObservationIgnored private(set) var tools: [String: Bool] = [:]
     @ObservationIgnored private var askingTools = false
     /// The extension versions (`extensionDigest`) already asked about since Kelp started, and the wait before asking.
-    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored var asked: Set<String> = []
     @ObservationIgnored private let trustAsk = Debounce()
     /// View definitions keyed by "extension/view", for `ext:` tabs. Only enabled extensions have entries, and a reload
     /// starts the map over.

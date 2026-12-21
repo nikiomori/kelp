@@ -7,7 +7,8 @@ extension Main {
         case "list":
             for ext in try await ExtensionFiles.extensions(client: rpc, dir: Paths.extensions) {
                 let tags = [
-                    ext.builtin ? "(built-in)" : nil, ext.enabled ? nil : "(disabled)", ext.error.map { "error: \($0)" }
+                    ext.builtin ? "(built-in)" : nil, ext.enabled ? nil : "(disabled)",
+                    ext.waiting == true ? "(waiting to be allowed)" : nil, ext.error.map { "error: \($0)" }
                 ].compactMap { $0 }
                 print(([ext.id, ext.name] + tags).joined(separator: "\t"))
             }
@@ -22,7 +23,7 @@ extension Main {
         case "enable", "disable":
             guard let id = args.first else { fail("ext enable|disable <id>") }
             try await ExtensionFiles.setExtension(id, enabled: sub == "enable", client: rpc)
-        case "reload": show(try .from(try await rpc.call(UICommand(id: "extensions.reload"))))
+        case "reload": reported(try await ExtensionFiles.reload(client: rpc))
         case "path": print(Paths.extensions.path)
         case "search":
             for ext in try await rpc.call(ExtensionLibrary()) where ext.matches(args.joined(separator: " ")) {
@@ -78,6 +79,17 @@ extension Main {
             }
         default: misuse("ext", sub)
         }
+    }
+
+    /// Says which extensions didn't load (exiting 1) and which wait for the user to allow them in Kelp.
+    private static func reported(_ extensions: [ShownUI.Extension]) {
+        let on = extensions.filter(\.enabled)
+        for ext in on where ext.waiting == true {
+            print("\(ext.id)\twaits for the user to allow it in Kelp (Settings › Extensions)")
+        }
+        let failed = on.filter { $0.error != nil }
+        guard !failed.isEmpty else { return }
+        fail(failed.map { "\($0.id)\terror: \($0.error ?? "")" }.joined(separator: "\n"))
     }
 
     /// Downloads an extension through the daemon and moves it in as `name` (or else its id). With `review`, what it can

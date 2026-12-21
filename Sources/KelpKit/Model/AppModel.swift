@@ -246,10 +246,11 @@ package final class AppModel {
             extensions: reg.extensions.map {
                 ShownUI.Extension(
                     id: $0.id, name: $0.name, enabled: $0.enabled, builtin: $0.builtin, path: $0.path?.path,
-                    error: $0.error)
+                    error: $0.error, waiting: $0.waitsToBeAllowed ? true : nil)
             },
             commands: reg.all.commands.map { ShownUI.Item(id: $0.id, title: $0.title) },
-            panels: reg.all.panels.map { ShownUI.Item(id: $0.id, title: $0.title) }, away: away ? true : nil)
+            panels: reg.all.panels.map { ShownUI.Item(id: $0.id, title: $0.title) }, away: away ? true : nil,
+            extensionLoads: reg.revision)
         declare(reg)
         guard state != published else { return }
         published = state
