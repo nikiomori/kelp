@@ -43,3 +43,34 @@ import WorkbenchKit
     // Nothing listens on the forwarded port in the test, so the load reaches the port and finds nobody.
     #expect(try await !failure("http://localhost:3001/").contains("content blocker"))
 }
+
+/// A file: address is the Mac's, which a program on the host must not read: such a page loads none, asked for by its
+/// address or as the window a page opens. A page of an agent on this Mac still does.
+@MainActor @Test(.timeLimit(minutes: 1), arguments: [true, false])
+func aPageDrivenFromAHostLoadsNoFile(fromHost: Bool) async throws {
+    let file = tmp().appendingPathComponent("a.html")
+    try Data("<title>secret</title>".utf8).write(to: file)
+    let owner = (fromHost ? AgentPages.remotePrefix : "") + UUID().uuidString
+    let tab = BrowserTab(uri: TabURI.agentPage("about:blank", session: owner), app: AppModel())
+    if fromHost { try await tab.onHost(.object(["host": "box", "proxy": .int(1), "ports": .array([])])) }
+    let blocked = { (tab.drive?.logs ?? []).count { $0.contains("[blocked] file://") } }
+    let loads: [@MainActor () -> Void] = [
+        { tab.load(file.absoluteString) },
+        {
+            _ = tab.webView(
+                tab.web, createWebViewWith: WKWebViewConfiguration(), for: Asked(file), windowFeatures: .init())
+        }
+    ]
+    for (index, load) in loads.enumerated() {
+        load()
+        #expect(try await waitFor { fromHost ? blocked() == index + 1 : tab.web.title == "secret" })
+        #expect(tab.web.url?.isFileURL == (fromHost ? nil : true))
+    }
+}
+
+/// A page asking for a window at `url`.
+private final class Asked: WKNavigationAction {
+    private let asked: URLRequest
+    init(_ url: URL) { asked = URLRequest(url: url) }
+    override var request: URLRequest { asked }
+}
