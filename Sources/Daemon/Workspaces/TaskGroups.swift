@@ -97,7 +97,13 @@ extension TaskAttach: Handled {
         } else if TaskStore.isList(path) {
             throw RPCError.invalidParams("attach files to a task or a group, not to the list")
         }
-        return try Self.copy(sources, into: URL(fileURLWithPath: page).deletingLastPathComponent())
+        let folder = URL(fileURLWithPath: page).deletingLastPathComponent()
+        // A task's link is text an agent can write, and may lead to another project; so may a link in place of `files`.
+        if let agent {
+            let kept = folder.appendingPathComponent(TaskLines.filesFolder)
+            try TaskStore.ensureOwn(store, agent: agent, path: kept.path)
+        }
+        return try Self.copy(sources, into: folder)
     }
 
     /// The files to copy, as they really are. Each must be a file; an agent's must be inside the project it works in

@@ -136,3 +136,56 @@ private func file(_ folder: URL, _ name: String, _ text: String = "x") throws ->
     }
     #expect(try TaskList(repoId: p.repo.id).handle(p.store).count { $0.title == "Mine" } == 0)
 }
+
+/// Where an agent's files go is held to its project as the files are: a task's link to a page of another project, a
+/// link in place of the page's own `files`, and the same for a line added to a list that links there.
+@Test func anAgentsFilesAndLinesStayInItsProject() throws {
+    let p = try project(), other = try project(), fm = FileManager.default
+    defer { [p.root, other.root].forEach { try? fm.removeItem(at: $0) } }
+    let note = try file(p.root.appendingPathComponent("docs"), "note.txt")
+    let theirs = URL(
+        fileURLWithPath: try TaskGroup(repoId: other.repo.id, title: "Theirs", lines: ["a"]).handle(other.store).path)
+    let base = p.root.appendingPathComponent(Artifacts.folder)
+    let slug = theirs.deletingLastPathComponent().lastPathComponent
+    let up = "../../../../\(other.root.lastPathComponent)/\(Artifacts.folder)/\(slug)"
+    let group = try TaskGroup(repoId: p.repo.id, title: "Mine", lines: ["[x](\(up)/doc.md)", "b"]).handle(p.store)
+    #expect(group.tasks.first?.page == up + "/doc.md")
+    let linked = try TaskGroup(repoId: p.repo.id, title: "Linked", lines: ["c"]).handle(p.store)
+    let outside = theirs.deletingLastPathComponent().appendingPathComponent("files")
+    try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+    try fm.createSymbolicLink(
+        at: URL(fileURLWithPath: linked.path).deletingLastPathComponent().appendingPathComponent("files"),
+        withDestinationURL: outside)
+    try fm.createSymbolicLink(
+        at: base.appendingPathComponent("tasks"), withDestinationURL: theirs.deletingLastPathComponent())
+    let was = try String(contentsOf: theirs, encoding: .utf8)
+    try Sessions.$asker.withValue(p.agent.id) { () throws in
+        #expect(throws: RPCError.self) {
+            try TaskAttach(path: group.path, task: TaskRef(group.tasks[0]), files: [note]).handle(p.store)
+        }
+        #expect(throws: RPCError.self) { try TaskAttach(path: linked.path, files: [note]).handle(p.store) }
+        #expect(throws: RPCError.self) { try TaskAdd(repoId: p.repo.id, text: "Found").handle(p.store) }
+        #expect(try TaskAttach(path: group.path, files: [note]).handle(p.store).count == 1)
+    }
+    #expect(try fm.contentsOfDirectory(atPath: outside.path).isEmpty)
+    #expect(try String(contentsOf: theirs, encoding: .utf8) == was)
+}
+
+/// A chat joins an issue's line only on a page of its own project: a page there may be a link out of it.
+@Test func anAgentJoinsAnIssueOnlyInItsProject() throws {
+    let p = try project(), other = try project(), fm = FileManager.default
+    defer { [p.root, other.root].forEach { try? fm.removeItem(at: $0) } }
+    let issue = "https://github.com/a/b/issues/1"
+    let theirs = try TaskAdd(repoId: other.repo.id, text: "Theirs", issue: issue).handle(other.store).path
+    _ = try TaskAdd(repoId: p.repo.id, text: "Mine").handle(p.store)
+    let list = p.root.appendingPathComponent(Artifacts.folder + "/tasks/doc.md")
+    try fm.removeItem(at: list)
+    try fm.createSymbolicLink(at: list, withDestinationURL: URL(fileURLWithPath: theirs))
+    let was = try String(contentsOfFile: theirs, encoding: .utf8)
+    try Sessions.$asker.withValue(p.agent.id) { () throws in
+        #expect(throws: RPCError.self) {
+            try TaskAdd(repoId: p.repo.id, text: "x", issue: issue, chat: p.agent.id).handle(p.store)
+        }
+    }
+    #expect(try String(contentsOfFile: theirs, encoding: .utf8) == was)
+}

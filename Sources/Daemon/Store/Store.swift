@@ -49,6 +49,7 @@ final class Store: Sendable {
         // WAL: every status, summary and UI-state change is a write, and the rollback journal fsynced each one twice.
         var config = Configuration()
         config.journalMode = .wal
+        config.busyMode = .timeout(5)   // another connection's lock is waited for, not an error at once
         if let path { db = try DatabasePool(path: path, configuration: config) } else { db = try DatabaseQueue() }
         try Self.migrator.migrate(db)
     }
