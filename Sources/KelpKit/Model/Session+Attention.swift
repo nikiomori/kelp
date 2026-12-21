@@ -161,6 +161,13 @@ extension Session {
         return isChat && (st == .waiting || st == .error || (st == .done && unread))
     }
 
+    /// Whether looking at the chat reads it: a result not looked at, including one whose agent was paused since
+    /// (`shownStatus`), a terminal's command that passed, or a program that ended by itself without an error. A
+    /// question, a failure and a turn cut short stay until they are dealt with.
+    var readOnSight: Bool {
+        unread && (shownStatus == .done || commandMark == .done || (status == .exited && !endedWithError))
+    }
+
     /// Whether there is something to look at: finished, asking or cut short, and not opened since (shown bold, like
     /// unread mail).
     var isNews: Bool { unread && [.done, .waiting, .error].contains(shownStatus) || showsInterrupted }

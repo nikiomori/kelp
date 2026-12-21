@@ -39,3 +39,32 @@ import Testing
     #expect(AttentionQueue.next(in: counts[.working], after: nil)?.id == long.id)
     #expect(AttentionQueue.next(in: counts[.quiet], after: quiet.id) == nil)
 }
+
+/// Looking at a chat reads its result, also after its agent was paused since (a restart): otherwise it stays under
+/// "Done, not looked at" however often it's opened. A question, a failure and a turn cut short stay.
+@Test func lookingReadsAResult() {
+    func chat(_ status: AgentStatus, exit: Int? = nil, cut: Bool = false) -> Session {
+        var s = Session(cwd: "/", command: "claude", agent: "claude", status: status)
+        s.unread = true
+        s.exitCode = exit
+        if cut { s.interruptedAt = Date() }
+        return s
+    }
+    let rows: [(String, Session, Bool)] = [
+        ("done", chat(.done), true),
+        ("paused with its result", chat(.paused), true),
+        ("paused after a failed exit", chat(.paused, exit: 1), true),
+        ("ended cleanly", chat(.exited, exit: 0), true),
+        ("asks", chat(.waiting), false),
+        ("failed", chat(.error), false),
+        ("ended with an error", chat(.exited, exit: 1), false),
+        ("cut short", chat(.paused, cut: true), false),
+        ("working", chat(.working), false)
+    ]
+    for (name, session, reads) in rows {
+        #expect(session.readOnSight == reads, "\(name)")
+        var read = session
+        read.unread = false
+        #expect(!read.readOnSight, "\(name), read")
+    }
+}
