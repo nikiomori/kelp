@@ -337,3 +337,19 @@ private func boundPort() throws -> (fd: Int32, port: Int) {
     #expect(try await waitFor { try await c.call(PhoneStatus()).via == nil })
     await #expect(throws: (any Error).self) { _ = try await session.data(from: try #require(URL(string: base + "/"))) }
 }
+
+/// The phone draws each agent's logo from its own copy, because the relay serves only the page's folder: the copies
+/// stay the ones Kelp's window draws.
+@Test func thePhonesAgentLogosAreKelps() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appending(path: "Sources")
+    let kelp = root.appending(path: "KelpKit/Resources/AgentLogos"),
+        phone = root.appending(path: "Daemon/Resources/phone/icons/agents")
+    let names = try FileManager.default.contentsOfDirectory(atPath: kelp.path).sorted()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: phone.path).sorted() == names)
+    for name in names {
+        #expect(
+            try Data(contentsOf: kelp.appending(path: name)) == Data(contentsOf: phone.appending(path: name)), "\(name)"
+        )
+    }
+}

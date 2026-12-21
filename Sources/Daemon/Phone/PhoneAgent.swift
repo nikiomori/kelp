@@ -25,6 +25,8 @@ enum PhoneAgent {
         } else if let questionId, session.asksPermission {
             ask["kind"] = .string("permission")
             ask["id"] = .string(questionId.uuidString)
+            // What This Session would allow, in words ("npm test commands"), where the agent offers it.
+            if let words = session.allowsForSession { ask["session"] = .string(words) }
         }
         return [
             "id": .string(session.id), "title": .string(session.displayTitle),
@@ -41,7 +43,12 @@ enum PhoneAgent {
             "limit": session.limitHit.map {
                 .object(["kind": .string($0.kind), "resets": $0.resets.map(JSONValue.string) ?? .null])
             } ?? .null,
-            "continueAt": iso(session.continueAt)
+            "continueAt": iso(session.continueAt),
+            // The working agent's plan, as the Mac's hover card lists it: each step's words and whether it is done,
+            // under way or still to do.
+            "plan": session.plan.map { plan in
+                .array(plan.items.map { .object(["text": .string($0.text), "state": .string($0.state.rawValue)]) })
+            } ?? .null
         ]
     }
 

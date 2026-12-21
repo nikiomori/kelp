@@ -93,6 +93,26 @@ extension PhoneBridge {
         ]
     }
 
+    /// Returns the `limits` field of the agents list: each agent's fullest plan limit, as the Mac's sidebar shows it
+    /// at its foot and by its settings. None while Kelp doesn't read the plans, or when the Mac can't say.
+    func limits() async -> [JSONValue] {
+        guard settings[SettingKeys.readPlans] else { return [] }
+        let usage: UsageGet.Result
+        do { usage = try await call(UsageGet(cachedTokens: true)) } catch {
+            Log.session.error("reading the plan limits for a phone: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
+        return PhoneLimits.shares(
+            usage, hidden: settings[SettingKeys.usageHiddenAgents],
+            fullestOnly: settings[SettingKeys.usageLimits] == "fullest"
+        ) { id in
+            let name = Log.session.attempt("reading a manifest") {
+                try setup.manifest(id, command: nil, fallbackArgv: []).name
+            }
+            return PhoneLimits.short(name ?? id)
+        }
+    }
+
     /// Finds each project's icon file where the sidebar finds it (`IconSearch`, or for a remote project the copy kept
     /// in its folder on this Mac). It looks again after five minutes. Limit: an SVG can't be used here, since nothing
     /// in kelpd draws it.
