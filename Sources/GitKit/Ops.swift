@@ -151,7 +151,7 @@ extension Git {
     public static func log(_ path: String, base: String? = nil, limit: Int = 50, remotes: Remotes) throws -> [(
         hash: String, subject: String
     )] {
-        let range = try base.map { ["\(try rev($0))..HEAD"] } ?? []
+        let range = try base.map { ["HEAD", "--not"] + (try baseRefs($0, cwd: path, remotes: remotes)) } ?? []
         return try run(["log", "--format=%h%x09%s", "-n\(limit)"] + range, cwd: path, remotes: remotes)
             .split(separator: "\n").compactMap { line in
                 let parts = line.split(separator: "\t", maxSplits: 1)

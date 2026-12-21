@@ -6,7 +6,7 @@ public enum DiffSource: Sendable {
     case unstaged   // worktree vs index
     case staged   // index vs HEAD
     case allUncommitted   // worktree vs HEAD
-    case branch(base: String)   // HEAD vs merge-base(base)
+    case branch(base: String)   // HEAD vs where it left base (`sinceBase`)
     case commit(String)
     case since(tree: String)   // the working tree now vs a snapshot taken earlier (`snapshotTree`)
     case between(String, String)   // a snapshot (or commit) vs a later one, for a turn that ended before the next began
@@ -190,7 +190,7 @@ extension Git {
         case .unstaged: break
         case .staged: args.append("--cached")
         case .allUncommitted: args.append("HEAD")
-        case .branch(let base): args.append("\(try rev(base))...HEAD")
+        case .branch(let base): args += try sinceBase(base, cwd: path, remotes: remotes)
         case .commit(let commit):
             args = ["show", "--format=", "-M", "-m", "--first-parent"] + common + [try rev(commit)]
         case .since(let tree): args += [try rev(tree), try snapshotTree(path, remotes: remotes)]   // two trees: new files included, nothing staged

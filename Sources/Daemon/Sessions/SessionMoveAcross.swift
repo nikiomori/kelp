@@ -58,7 +58,8 @@ enum ChatMove {
             try Git.run(["branch", branch, head], cwd: to, remotes: remotes)
             return branch
         }
-        let since = try Git.line(["merge-base", "HEAD", base], cwd: from, ok: [0, 1], remotes: remotes)
+        let refs = try Git.baseRefs(base, cwd: from, remotes: remotes)
+        let since = try Git.line(["merge-base", "HEAD"] + refs, cwd: from, ok: [0, 1], remotes: remotes)
         // `to` may not have fetched what `from` started from, so it fetches once, but doesn't require it.
         if !since.isEmpty, !has(to, since, remotes) {
             _ = Git.succeeds(["fetch", "-q", "origin"], cwd: to, remotes: remotes)

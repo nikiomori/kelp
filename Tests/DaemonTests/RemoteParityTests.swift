@@ -310,6 +310,24 @@ func remoteProject(_ c: RPCClient, host: String = "box") async throws -> (
     #expect(try await c.call(WorktreeList(repoId: repo.id)).count == 1)
 }
 
+/// On a host too, a new branch starts from origin's `main` as last fetched there when the host's own is only behind it.
+@Test func aRemoteProjectsBranchStartsFromTheNewerBase() async throws {
+    _ = localSSH
+    let (d, c, _) = try daemon()
+    defer { d.stop() }
+    let (repo, _, there) = try await remoteProject(c)
+    func git(_ args: [String]) throws -> String { try Git.line(args, cwd: there, remotes: .none) }
+    let newer = try git(["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "theirs"])
+    for args in [
+        ["update-ref", "refs/remotes/origin/main", newer], ["config", "remote.origin.url", "/nowhere"],
+        ["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"],
+        ["config", "branch.main.remote", "origin"], ["config", "branch.main.merge", "refs/heads/main"]
+    ] { _ = try git(args) }
+    let made = try await c.call(WorktreeCreate(repoId: repo.id, branch: "fresh"))
+    #expect(try Git.line(["rev-parse", "HEAD"], cwd: made.worktree.path, remotes: d.remotes) == newer)
+    #expect(try git(["for-each-ref", "--format=%(upstream)", "refs/heads/fresh"]).isEmpty)
+}
+
 /// A chat moved to its project's copy on a server and back: each time its branch's commits, its uncommitted changes and
 /// new files go into a new worktree there, an agent there goes on from a brief, and the chat it came from pauses. A
 /// project that isn't a copy is refused.
