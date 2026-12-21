@@ -34,6 +34,18 @@ func stopWaitsForWhatEndsButNotForAServer(command: String, listening: Bool, awai
                 "tail -f ci.log | grep -m1 done"))
 }
 
+/// Publishing a page starts a monitor of Claude Code's own that follows the page for the rest of the session. It runs
+/// no command and wakes the agent only if someone comments, so the turn is over.
+@Test func stopDoesNotWaitForAPagesLiveUpdates() {
+    var t = TurnEnd()
+    let follows: JSONValue = .obj([
+        "id": "snsium201", "type": "monitor", "status": "running",
+        "description":
+            "live updates for artifact https://claude.ai/artifact/Abc123 (auto-armed on publish)"
+    ])
+    #expect(t.stop([follows], goal: nil).0 == .done)
+}
+
 /// A command still running at the next Stop, after a prompt typed meanwhile, is still waited for.
 @Test func aCommandStillRunningAfterAWholeTurnIsStillAwaited() {
     var t = TurnEnd()

@@ -32,8 +32,10 @@ public struct TurnEnd: Codable, Sendable {
     /// `tasks` are the Stop hook's `background_tasks`; `goal` is the transcript's last goal_status; `serving` are the
     /// background commands that listen on a port now (`LiveSession.serving`). Also returns the commands still running
     /// in the background, for the row.
-    /// The agent waits for every background shell that isn't a server, and for a Monitor, which wakes it on each
-    /// event. A shell still running from an earlier turn is waited for too: a prompt typed meanwhile doesn't end it.
+    /// The agent waits for every background shell that isn't a server, and for a Monitor it started, which wakes it on
+    /// each event. A monitor with no command is Claude Code's own (a published page's live updates, for the rest of
+    /// the session), and isn't waited for. A shell still running from an earlier turn is waited for too: a prompt
+    /// typed meanwhile doesn't end it.
     public mutating func stop(_ tasks: [JSONValue], goal: GoalStatus?, serving: Set<String> = [])
         -> (Verdict, [String])
     {
@@ -47,7 +49,7 @@ public struct TurnEnd: Codable, Sendable {
         if let goal, !goal.met { return (.goal(goal.condition), running) }
         let awaited =
             shells.compactMap { $0["command"]?.string }.first { !Self.isServer($0, listening: serving.contains($0)) }
-            ?? live.first { $0["type"]?.string == "monitor" }.map { $0["command"]?.string ?? "" }
+            ?? live.lazy.filter { $0["type"]?.string == "monitor" }.compactMap { $0["command"]?.string }.first
         if let awaited { return (.command(awaited), running) }
         return (.done, running)
     }
