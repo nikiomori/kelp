@@ -39,7 +39,7 @@ enum SameFile {
             }
             let our = side(ours, &ourShift), their = side(theirs, &theirShift)
             let pieces = open.filter { within($0.base, base) }.map(\.piece)
-            guard their.changed || !pieces.isEmpty else { continue }
+            guard their.changed else { continue }
             let disk = diskLines[their.lines].joined(), kept = buffer.kept(our.lines, pieces)
             let settled = (pieces.isEmpty && !our.changed) || FileSync.same(kept, disk)
             let text = settled ? disk : MergeConflict.piece(mine: kept, disk: disk, agent: agent)
@@ -89,8 +89,10 @@ enum SameFile {
         func range(_ range: Range<Int>, _ pieces: [Piece]) -> NSRange {
             let whole = lines[range] + pieces.map(\.conflict.whole)
             guard let start = whole.map(\.location).min(), let end = whole.map(NSMaxRange).max() else {
-                let next = range.lowerBound < lines.count ? lines[range.lowerBound].location : string.length
-                return NSRange(location: next, length: 0)
+                // Before the piece that starts there, not between its marker lines.
+                let next = open.first { $0.lines.lowerBound == range.lowerBound && !$0.lines.isEmpty }
+                let line = range.lowerBound < lines.count ? lines[range.lowerBound].location : string.length
+                return NSRange(location: next?.conflict.whole.location ?? line, length: 0)
             }
             return NSRange(location: start, length: end - start)
         }

@@ -49,6 +49,19 @@ func twoVersionsArePutTogether(_ name: String, _ mine: String, _ disk: String, _
     #expect(together("e\u{301}\nb\n", "e\u{301}\nB\n", "\u{e9}\nb\n").utf8.elementsEqual("\u{e9}\nB\n".utf8))
 }
 
+@Test func aPieceAtTheEndLeavesNoLineBreakThatNeitherSideHad() {
+    let text = together(base, "a\nb\nc\nd\nE", "a\nb\nc\nd\n5")
+    let left = MergeConflict.all(in: text)[0]
+    #expect(left.resolving(text, keeping: .current) == "a\nb\nc\nd\nE")
+    #expect(left.resolving(text, keeping: .both) == "a\nb\nc\nd\nE\n5")
+}
+
+/// The lines before an open piece, taken out here and changed on disk: a piece of their own before it, not inside it.
+@Test func aChangeBeforeAnOpenPieceStaysOutOfIt() {
+    let open = piece("B\n", "2\n")
+    #expect(together("a\n2\nc\n", "\(open)c\n", "0\n2\nc\n") == "\(piece("", "0\n"))\(open)c\n")
+}
+
 private let laterVersions: [(String, String, String)] = [
     ("elsewhere", "a\n2\nc\nd\nE\n", "a\n\(piece("B\n", "2\n"))c\nd\nE\n"),
     ("in the piece", "a\n3\nc\nd\ne\n", "a\n\(piece("B\n", "3\n"))c\nd\ne\n"),
@@ -101,6 +114,13 @@ func anOpenPieceFollowsTheDisk(_ name: String, _ disk: String, _ result: String)
         #expect(together(text(lines), text(mine), text(lines)) == text(mine))
         // The same version again changes nothing, open pieces or not.
         #expect(together(text(disk), once, text(disk)) == once, "\(mine) \(disk)")
+        // Another version, changed anywhere: every piece stays whole, and the disk's sides are what the disk has now.
+        let next = changed(disk), twice = together(text(disk), once, text(next))
+        let markers = twice.split(separator: "\n").count { ["<<<<<<<", "=======", ">>>>>>>"].contains($0.prefix(7)) }
+        #expect(markers == 3 * MergeConflict.all(in: twice).count, "\(mine) \(disk) \(next)")
+        if settled(once, .incoming) == text(disk) {
+            #expect(settled(twice, .incoming) == text(next), "\(mine) \(disk) \(next)")
+        }
         // Either order meets at the same places.
         let turned = together(text(lines), text(disk), text(mine))
         #expect(settled(once, .current) == settled(turned, .incoming), "\(mine) \(disk)")

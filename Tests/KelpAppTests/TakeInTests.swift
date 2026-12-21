@@ -13,7 +13,6 @@ import WorkbenchKit
 /// Someone else saves a file that has unsaved edits here.
 extension AppOfItsOwn {
     private func edited(_ rig: AppRig, _ mine: String) async throws -> FileTab {
-        _ = NSApplication.shared   // banners look for its windows
         try rig.write("cart.txt", "a\nb\nc\nd\n")
         let tab = FileTab(uri: TabURI.file(rig.workspace.path + "/cart.txt"), app: rig.app)
         await tab.loading?.value
