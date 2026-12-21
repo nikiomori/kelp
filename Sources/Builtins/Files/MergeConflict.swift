@@ -6,6 +6,28 @@ struct MergeConflict: Equatable {
     /// The whole block, from the start of the `<<<<<<<` line to the end of the `>>>>>>>` line, with its line break.
     let whole: NSRange
     let current: NSRange, incoming: NSRange
+    /// True for a piece Kelp made of unsaved edits and the version on disk (`SameFile`), and then the agent that saved
+    /// that version, if known.
+    var unsaved = false, agent: String?
+
+    // The marker lines of such a piece, in English like git's.
+    private static let mineMark = "<<<<<<< Yours, not saved", diskMark = ">>>>>>> On disk", byMark = ", saved by "
+
+    /// Both versions of lines that the user and someone else changed, as one block.
+    static func piece(mine: String, disk: String, agent: String?) -> String {
+        let end = (mine + disk).utf8.contains(13) ? "\r\n" : "\n"
+        let whole = [mine, disk].allSatisfy { $0.isEmpty || $0.last?.isNewline == true }
+        func closed(_ text: String) -> String { text.isEmpty || text.last?.isNewline == true ? text : text + end }
+        return mineMark + end + closed(mine) + "=======" + end + closed(disk) + diskMark
+            + (agent.map { byMark + $0 } ?? "") + (whole ? end : "")
+    }
+
+    /// How many pieces of unsaved edits are left to settle. Marker lines left by a half deleted one count as one.
+    static func unsettled(in text: String) -> Int {
+        let marks = "(?m)^(\(mineMark)|\(diskMark))"
+        guard (text as NSString).range(of: marks, options: .regularExpression).location != NSNotFound else { return 0 }
+        return max(1, all(in: text).count(where: \.unsaved))
+    }
 
     enum Keep { case current, incoming, both }
 
@@ -30,11 +52,16 @@ struct MergeConflict: Equatable {
                 incomingStart = at
             case ">":
                 if let start, let currentEnd, let incomingStart {
+                    let head = string.substring(with: string.lineRange(for: NSRange(location: start, length: 0)))
+                    let tail = string.substring(with: line).trimmingCharacters(in: .newlines)
                     found.append(
                         MergeConflict(
                             whole: NSRange(location: start, length: at - start),
                             current: NSRange(location: currentStart, length: currentEnd - currentStart),
-                            incoming: NSRange(location: incomingStart, length: line.location - incomingStart)))
+                            incoming: NSRange(location: incomingStart, length: line.location - incomingStart),
+                            unsaved: head.hasPrefix(mineMark),
+                            agent: tail.hasPrefix(diskMark + byMark)
+                                ? String(tail.dropFirst((diskMark + byMark).count)) : nil))
                 }
                 start = nil
             default: break
@@ -43,15 +70,18 @@ struct MergeConflict: Equatable {
         return found
     }
 
-    /// What replaces the whole block when `keep` is picked.
+    /// What replaces the whole block when `keep` is picked. A block that ends the file with no line break leaves none.
     func resolved(in text: String, keeping keep: Keep) -> String {
         let string = text as NSString
         let mine = string.substring(with: current), theirs = string.substring(with: incoming)
-        switch keep {
-        case .current: return mine
-        case .incoming: return theirs
-        case .both: return mine + theirs
-        }
+        let kept =
+            switch keep {
+            case .current: mine
+            case .incoming: theirs
+            case .both: mine + theirs
+            }
+        let ended = string.substring(with: whole).last?.isNewline == true
+        return ended || kept.last?.isNewline != true ? kept : String(kept.dropLast())
     }
 
     /// The text with this conflict resolved.

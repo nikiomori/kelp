@@ -14,11 +14,13 @@ extension FileTab {
     func close() async -> Bool {
         autosaving.cancel()
         _ = await saving?.value   // a save on its way finishes first, so the check sees what it wrote
+        await taking?.value
         guard let editor, isEdited else { return true }
         // Keep the version this check is made against, because the write may replace only that version on disk,
         // whatever is read meanwhile.
         let action = FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk), checked = known?.stamp
-        if autosave, action == .write, await writeAndClose(over: checked) { return true }
+        let settled = MergeConflict.unsettled(in: editor.text) == 0
+        if autosave, settled, action == .write, await writeAndClose(over: checked) { return true }
         let alert = NSAlert()
         alert.messageText = String(localized: "Do you want to save the changes you made to “\(title)”?")
         alert.informativeText =
@@ -84,7 +86,7 @@ extension FileTab {
                 return gone ? await askToWriteBack() : false
             case .conflict:
                 apply(disk)
-                return false   // don't write over an agent's edit; ask instead
+                return false   // don't write over an agent's edit; take it in instead
             case .missing: return await askToWriteBack()
             default: return true
             }
@@ -94,9 +96,10 @@ extension FileTab {
     /// Tidies the text before a save the user asks for: trailing spaces, the final newline, and Format on Save.
     /// Autosave skips this, because it would move the line being typed.
     func tidy() async {
+        guard let editor, MergeConflict.unsettled(in: editor.text) == 0 else { return }   // it isn't saved yet
         rules?.cleanUpForSave()
         // A remote file isn't formatted, because its formatter would run on this Mac, not on the host (`format`).
-        if app.settings[SettingKeys.formatOnSave, language: editor?.languageId], language?.format != nil, !remote {
+        if app.settings[SettingKeys.formatOnSave, language: editor.languageId], language?.format != nil, !remote {
             await format()
         }
     }
@@ -113,11 +116,11 @@ extension FileTab {
         return await write(overAnything: true)
     }
 
-    /// Autosaves the file, only when writing is safe. A conflict asks the user (if the tab is on screen), and a missing
-    /// file waits for ⌘S.
+    /// Autosaves the file, only when writing is safe. Another version on disk is taken in first, a piece still open
+    /// waits for the user, and a missing file for ⌘S.
     private func autosaveNow() async {
         _ = await serially { [self] in
-            guard let editor else { return true }
+            guard let editor, MergeConflict.unsettled(in: editor.text) == 0 else { return true }
             switch FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk) {
             case .write: return await write()
             case .conflict:
@@ -147,6 +150,7 @@ extension FileTab {
     /// version a caller checked before a wait of its own (closing); without it, the version known now is used.
     private func write(overAnything: Bool = false, touched: Bool = false, checked: FileStamp? = nil) async -> Bool {
         guard let editor else { return true }
+        guard !waitsForPieces() else { return false }
         // Make a native Swift string off the main thread (5 MB took 400 ms on it). The buffer is compared against this
         // text on every keystroke, and that is fast only with a Swift string on this side (`FileSync.same`). Take the
         // version the save was checked against before the wait, because an agent's version read meanwhile isn't it.
@@ -180,7 +184,7 @@ extension FileTab {
         guard let conflict = written.conflict else { return false }
         known = (conflict.stamp, conflict.text)
         if !touched, let now = conflict.text, FileSync.same(now, lastSaved) { return await write(touched: true) }
-        apply(.present(conflict.text))   // an agent's edit, so the user is asked
+        apply(.present(conflict.text))   // an agent's edit, taken in or asked about
         return false
     }
 
@@ -269,7 +273,7 @@ extension FileTab {
         }
     }
 
-    private func apply(_ onDisk: FileSync.Disk) {
+    func apply(_ onDisk: FileSync.Disk) {
         guard let editor else { return }
         let wasGone = gone
         gone = onDisk == .missing
@@ -279,7 +283,7 @@ extension FileTab {
             saved(text, at: edits)
             markdown?.textChanged()
             conflicts?.refresh()
-        case .conflict(let text): askKeepMine(disk: text)
+        case .conflict: if case .present(let text?) = onDisk { takeIn(text) } else { askKeepMine() }
         case .missing where !wasGone && isEdited:
             Banner.show(goneNote(title))
         default: break
@@ -293,36 +297,26 @@ extension FileTab {
         return String(localized: "\(name) was moved or deleted. \(save) asks before writing it there again.")
     }
 
-    private func askKeepMine(disk: String) {
-        guard let editor, let window = view.window, window.attachedSheet == nil else { return }   // asked again on the next change or ⌘S
+    /// Asks about unsaved edits to a file that is no longer text on disk (another encoding, or binary), so there is
+    /// nothing to take in. Keep Mine writes the edits, and Cancel leaves the tab and the file as they are. With a sheet
+    /// already up, it is asked on the next change or ⌘S.
+    private func askKeepMine() {
+        guard let window = view.window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = String(localized: "\(title) changed on disk")
-        alert.informativeText = String(localized: "An agent edited this file while you had unsaved changes.")
-        // When the file is no longer text (another encoding, or binary), there is no disk version to show, and an empty
-        // one would throw the edits away. Keep Mine writes the edits, and Cancel leaves the tab and the file as they
-        // are.
-        let notText: Bool = if case .present(nil) = self.disk { true } else { false }
-        if notText {
-            alert.informativeText = String(
-                localized:
-                    "The file on disk is no longer text (another encoding, or binary). Keep Mine writes your version over it."
-            )
-        }
+        alert.informativeText = String(
+            localized:
+                "The file on disk is no longer text (another encoding, or binary). Keep Mine writes your version over it."
+        )
         // Keep Mine writes over the version shown now, not over one an agent saves while the sheet is up.
         let checked = known?.stamp
         alert.addButton(withTitle: String(localized: "Keep Mine"))
-        alert.addButton(withTitle: notText ? String(localized: "Cancel") : String(localized: "Use Disk Version"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         // The task holds the tab until the user answers, so closing the tab meanwhile can't lose the choice (or the
         // edits). The sheet goes on the tab's own window, which may not be the front one.
         Task {
-            if await runSheet(alert, on: window) == .alertFirstButtonReturn {
-                lastSaved = disk
-                _ = await serially { await self.write(checked: checked) }
-            } else if !notText {
-                editor.setText(disk)
-                saved(disk, at: edits)
-                markdown?.textChanged()
-            }
+            guard await runSheet(alert, on: window) == .alertFirstButtonReturn else { return }
+            _ = await serially { await self.write(checked: checked) }
         }
     }
 }
