@@ -7,7 +7,7 @@ import os
 final class ChildReports: Sendable {
     private struct State {
         var told: [String: AgentStatus] = [:], replies: [String: String] = [:], said: [String: String] = [:],
-            restarting: Set<String> = []
+            restarting: Set<String> = [], stoppedByParent: Set<String> = []
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
     /// When this daemon started. A status from before then was told by an earlier daemon, or will be found by asking.
@@ -44,6 +44,7 @@ final class ChildReports: Sendable {
         state.withLock {
             $0.told[id] = nil
             $0.replies[id] = nil
+            $0.stoppedByParent.remove(id)
         }
         ended(id)
     }
@@ -61,6 +62,10 @@ final class ChildReports: Sendable {
     func isNews(_ session: Session) -> Bool {
         state.withLock { st in
             if session.status == .working { st.told[session.id] = nil }
+            if session.status == .exited, st.stoppedByParent.remove(session.id) != nil {
+                st.told[session.id] = .exited
+                return false
+            }
             guard [.done, .error, .waiting, .exited].contains(session.status),
                 (session.statusAt ?? .distantPast) >= started,
                 st.told[session.id] != session.status, !(session.status == .exited && st.told[session.id] == .done)
@@ -69,6 +74,11 @@ final class ChildReports: Sendable {
             return true
         }
     }
+
+    /// Takes the exit of a child its parent stopped as told: the parent asked for it, and the report would reach the
+    /// parent's chat as if the user had typed it. It's kept apart from `told`, which a "working" saved late (after the
+    /// stop) clears.
+    func stoppedByParent(_ id: String) { state.withLock { _ = $0.stoppedByParent.insert(id) } }
 
     /// What a Stop hook says the turn ended with, for the report that follows it.
     func said(_ reply: String, by id: String) { state.withLock { $0.said[id] = reply } }
