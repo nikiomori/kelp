@@ -5776,6 +5776,9 @@
             "$ref" : "#/components/schemas/LimitHit",
             "description" : "The plan limit that stopped the agent. It goes back to nil once the agent does anything else."
           },
+          "lineSent" : {
+            "type" : "boolean"
+          },
           "origin" : {
             "description" : "The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it started and nothing more.",
             "type" : "string"
@@ -5796,7 +5799,7 @@
             "type" : "string"
           },
           "passwordPrompt" : {
-            "description" : "True while the program waits for a password: its terminal reads without echoing what is typed, as sudo, ssh and `read -s` do, in any language. The app types into it in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.",
+            "description" : "True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do): the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.",
             "type" : "boolean"
           },
           "pid" : {
@@ -5838,7 +5841,7 @@
           },
           "shellCommand" : {
             "$ref" : "#/components/schemas/ShellCommand",
-            "description" : "The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session, and for a shell that doesn't mark its commands."
+            "description" : "The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session, and for a shell that doesn't mark its commands. `lineSent`: a line went to the shell (Return) and its next prompt hasn't come, so what it started hasn't ended, though `shellCommand` may not show it started yet."
           },
           "startedBy" : {
             "description" : "The agent this command belongs to (`kelp session new --cmd` run inside the agent). The command shows on the line under that agent's terminal instead of in its own tab and sidebar row. Unlike a child agent, the command goes on when the agent ends, and then it gets a tab.",

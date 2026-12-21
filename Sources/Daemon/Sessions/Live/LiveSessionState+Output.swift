@@ -69,13 +69,16 @@ extension LiveSession.State {
     @discardableResult
     mutating func readMarks(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
         guard data.range(of: Data(ShellMarks.prefix.utf8)) != nil || !marksCarry.isEmpty else { return false }
-        let before = (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+        let before = (
+            record.shellCommand, record.lineSent, record.unread, record.progress, record.subagents, record.title
+        )
         for (mark, aid) in ShellMarks.scan(text, carry: &marksCarry) {
             let kelp = aid != nil && aid == marksTag
             switch mark {
             case .prompt:
                 promptBack()
                 if kelp { shellFolder = PTY.folder(of: record.pid) }
+                if kelp, pendingPrompts.isEmpty { record.lineSent = nil }   // a line still queued is still to run
             case .command(let line, let dir) where kelp && record.isTerminal:
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
                 if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
@@ -92,7 +95,17 @@ extension LiveSession.State {
             }
         }
         nameAfterShell(at: now)
-        return before != (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+        return before != (
+            record.shellCommand, record.lineSent, record.unread, record.progress, record.subagents, record.title
+        )
+    }
+
+    /// A line went to a terminal's shell (`Session.lineSent`), typed or sent. Returns whether that changed the record.
+    @discardableResult
+    mutating func sentLine() -> Bool {
+        guard record.isTerminal, record.lineSent != true else { return false }
+        record.lineSent = true
+        return true
     }
 
     /// Names a terminal after what runs in it (`shellName`), unless it was named by hand. Returns whether that changed

@@ -64,8 +64,8 @@ private func kelp(
 /// long. A chat has no shell prompt to wait for.
 @Test(.timeLimit(minutes: 2)) func kelpWaitForPromptExitsWithTheCommandsCode() async throws {
     let home = tmp()
-    // Each command starts 0.3 s after its line is read, as with a slow preexec: the wait's first look comes before.
-    try "PS1='$ '\npreexec() { sleep 0.3 }\n".write(
+    // Each command starts a second after its line is read, as with a slow preexec: the wait looks before that.
+    try "PS1='$ '\npreexec() { sleep 1 }\n".write(
         to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
     let shell = AgentManifest(
         id: Session.shellAgent, name: "Shell", command: "/bin/zsh", args: ["-l"],

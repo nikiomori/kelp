@@ -145,7 +145,7 @@ extension Main {
         }
         let states = want.filter { $0 != "url" && $0 != "prompt" && !$0.hasPrefix("quiet") }
         let id = try await session(c, target)
-        var reached: String?, ended: ShellCommand?, tail: (text: String, since: Date)?
+        var reached: String?, tail: (text: String, since: Date)?
         guard
             let session = try await waitFor(
                 c, id, timeout: timeout,
@@ -160,14 +160,12 @@ extension Main {
                         guard s.isTerminal, s.tmux == nil else {
                             fail("--for prompt: only a terminal on this Mac marks its prompt; try --for quiet=5s")
                         }
-                        // The same finished command on two looks half a second apart: a line just sent has
-                        // started by then, so its wait doesn't end on the command before it.
-                        // Limit: a line the shell starts later than that (typed ahead behind a command) can.
-                        if let last = s.shellCommand, last.ended != nil, last == ended {
+                        // A line sent is done once the shell's next prompt came back (`lineSent`), not before it
+                        // started. Limit: a line typed ahead behind a running command ends at that command's prompt.
+                        if s.lineSent != true, s.shellCommand.map({ $0.ended != nil }) ?? true {
                             reached = "prompt"
                             return true
                         }
-                        ended = s.shellCommand
                     }
                     if let quiet {
                         let text = try await c.call(SessionRead(id: s.id, bytes: 4096))
