@@ -184,6 +184,30 @@ public struct SessionContext: RPCMethod {
         self.bytes = bytes
     }
 }
+/// Returns the chat's conversation as text: what the user asked, what the agent said, and a line for the tools between.
+/// It holds the last 24 KB, or with `all` as much as Kelp reads (256 KB). For an agent whose conversation Kelp can't
+/// read, it is the end of its terminal. An agent reads its own chat, those it started and those given to it
+/// (`session.give`).
+public struct SessionConversation: RPCMethod {
+    public static let name = "session.conversation"
+    public typealias Result = String
+    public var id: String, all: Bool?
+    public init(id: String, all: Bool? = nil) {
+        self.id = id
+        self.all = all
+    }
+}
+/// Lets the agent in `to` read the chat `id` (`session.conversation`) until either is closed: the user pasted the
+/// chat's link there.
+public struct SessionGive: InternalMethod {
+    public static let name = "session.give"
+    public typealias Result = Done
+    public var id: String, to: String
+    public init(id: String, to: String) {
+        self.id = id
+        self.to = to
+    }
+}
 /// Clears the session's unread mark.
 public struct SessionMarkRead: RPCMethod {
     public static let name = "session.markRead"

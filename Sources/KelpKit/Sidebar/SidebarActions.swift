@@ -212,6 +212,7 @@ extension SidebarController {
             menu.add(String(localized: "Hand Off to"), submenu: AgentActions(app).handoffMenu(sid))
             AgentActions(app).addFork(to: menu, sid)
             AgentActions(app).addMove(to: menu, sid)
+            menu.add(String(localized: "Copy Link")) { AgentActions(app).copyLink(sid) }
             menu.add(String(localized: "Copy Context")) { AgentActions(app).copyContext(sid) }
             // The chat's group, as ⌥-click on the row does (SidebarController+Outline), which the tip tells.
             app.workbench.addWindowItems(

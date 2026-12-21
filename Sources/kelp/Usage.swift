@@ -174,6 +174,8 @@ let usage = """
                                            elsewhere --split opens its tab beside yours
                                            --wait prints its id, then exits with its command's exit code when it ends
       session list [--all]                 the sessions of this workspace (--all: of every one)
+      session read <link|session> [--all]  a chat's prompts and answers, its last 24 KB (--all: up to 256 KB). An agent
+                                           reads its own, those it started and those whose link the user pasted to it
       session stop <session>…              ends them; each is found first, so a wrong one stops none
       wait <session> [--for done,waiting,idle,exited,url,prompt,quiet=5s] [--timeout 10m]   until it stops working (or
                                            reaches one of those); url: until it prints a local address (a dev

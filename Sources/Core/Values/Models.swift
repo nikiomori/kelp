@@ -222,16 +222,16 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// skills.
     public var browser: String?
     /// Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an
-    /// agent without hooks). The sidebar then says "quiet 34m" instead of showing a working ring that tells nothing.
-    /// nil while news keeps coming.
+    /// agent without hooks). The sidebar then says "quiet 34m", not a working ring. nil while news keeps coming.
     public var quietSince: Date?
     /// The artifact page the agent works with in this turn (`SessionPage`), from its hooks: Artifacts Overview shows
     /// its face on that page. nil between turns, and while the turn touched no page.
     public var page: SessionPage?
     /// The pages the chat and its subagents edited, read or answered on so far, by what opens them
     /// (`ArtifactItem.target`), latest last. The Artifacts panel keeps them in full ink while the chat is in front. A
-    /// page the chat made names it itself (`ArtifactItem.session`).
-    public var pages: [String]?
+    /// page the chat made names it itself (`ArtifactItem.session`). `given`: the chats it may read (`session.give`).
+    /// `was`: the ids it had before each restart, latest last, by which older links still find it (`ChatLink`).
+    public var pages: [String]?, given: [String]?, was: [String]?
     /// True when the status is a guess read off the screen (an agent without hooks, or one whose hooks went silent). A
     /// guessed status never turns to Done on its own and never sends a notification for Done. nil means the agent
     /// itself reported the status.

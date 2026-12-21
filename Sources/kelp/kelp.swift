@@ -269,12 +269,14 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
     }
 
     /// Returns a session's full id, given the id, its title (`kelp wait tests`, any case) or a unique prefix of its id
-    /// (as `kelp status` prints it). A title is looked for first among the running sessions of the caller's workspace,
-    /// then among all; one several have there is one to name by id, and they are listed. Never a position, which
-    /// changes under you.
+    /// (as `kelp status` prints it), or the chat's link (`ChatLink`). A title is looked for first among the running
+    /// sessions of the caller's workspace, then among all; one several have there is one to name by id, and they are
+    /// listed. Never a position, which changes under you.
     static func session(_ client: RPCClient, _ target: String) async throws -> String {
         guard !target.isEmpty else { fail("id required") }
-        let all = try await client.call(SessionList())
+        let all = try await client.call(SessionList()), link = ChatLink.target(target)
+        let linked = link.map { start in all.filter { $0.goes(by: start) } } ?? [], target = link ?? target
+        if linked.count == 1 { return linked[0].id }
         func row(_ id: String) -> String {
             all.first { $0.id == id }.map { "\($0.displayTitle) · \($0.status.rawValue)" } ?? ""
         }

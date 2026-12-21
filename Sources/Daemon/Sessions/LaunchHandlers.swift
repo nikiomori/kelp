@@ -123,6 +123,8 @@ extension SessionRestart: Handled {
         // dropped connection, that's all a restart is), so there's still one copy. Starting afresh ends it.
         if resume != false {
             launch.tmux = old.tmux
+            launch.given = old.given   // its conversation still holds their links
+            launch.was = ((old.was ?? []) + [old.id]).suffix(20)   // and others hold links to it
             launch.pages = try sessions.pagesUsed(by: old)
         }
         // The new session pins an id of its own, never the old one's.

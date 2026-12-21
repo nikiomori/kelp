@@ -100,23 +100,15 @@ extension AgentAddons: DaemonService {
     static func of(_ daemon: Daemon) -> AgentAddons { .init(setup: daemon.sessions.setup, live: daemon.sessions.live) }
 }
 extension SessionSetup: DaemonService { static func of(_ daemon: Daemon) -> SessionSetup { daemon.sessions.setup } }
-extension SessionProcesses: DaemonService {
-    static func of(_ daemon: Daemon) -> SessionProcesses { daemon.sessions.processes }
-}
+extension SessionProcesses: DaemonService { static func of(_ d: Daemon) -> SessionProcesses { d.sessions.processes } }
 extension Turns: DaemonService { static func of(_ daemon: Daemon) -> Turns { daemon.sessions.turns } }
 extension SessionTable: DaemonService { static func of(_ daemon: Daemon) -> SessionTable { daemon.sessions.live } }
-extension PermissionWaits: DaemonService {
-    static func of(_ daemon: Daemon) -> PermissionWaits { daemon.sessions.permissions }
-}
+extension PermissionWaits: DaemonService { static func of(_ d: Daemon) -> PermissionWaits { d.sessions.permissions } }
 extension Workspaces: DaemonService { static func of(_ daemon: Daemon) -> Workspaces { daemon.workspaces } }
 extension Routines: DaemonService { static func of(_ daemon: Daemon) -> Routines { daemon.workspaces.routines } }
-extension CommitPlans: DaemonService {
-    static func of(_ daemon: Daemon) -> CommitPlans { daemon.workspaces.commitPlans }
-}
+extension CommitPlans: DaemonService { static func of(_ d: Daemon) -> CommitPlans { d.workspaces.commitPlans } }
 extension Store: DaemonService { static func of(_ daemon: Daemon) -> Store { daemon.store } }
-extension DiskUsage: DaemonService {
-    static func of(_ daemon: Daemon) -> DiskUsage { DiskUsage(workspaces: daemon.workspaces) }
-}
+extension DiskUsage: DaemonService { static func of(_ d: Daemon) -> Self { .init(workspaces: d.workspaces) } }
 extension SourceControl: DaemonService { static func of(_ daemon: Daemon) -> SourceControl { daemon.sourceControl } }
 extension WorkReader: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions.live, d.agentUsage) } }
 extension Forges: DaemonService { static func of(_ daemon: Daemon) -> Forges { daemon.forges } }
@@ -131,6 +123,13 @@ extension PhoneBridge: DaemonService { static func of(_ daemon: Daemon) -> Phone
 extension Clients: DaemonService { static func of(_ daemon: Daemon) -> Clients { daemon.clients } }
 extension ClientGrants: DaemonService { static func of(_ daemon: Daemon) -> ClientGrants { daemon.callers.grants } }
 extension Holding: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions.live, d.store, d.clients) } }
+extension ChatReading: DaemonService {
+    static func of(_ d: Daemon) -> ChatReading {
+        .init(
+            store: d.store, live: d.sessions.live, conversations: d.agentUsage.conversations,
+            printed: d.sessions.printed, edit: d.sessions.edit)
+    }
+}
 extension LSPHost: DaemonService { static func of(_ daemon: Daemon) -> LSPHost { daemon.lsp } }
 extension SettingsEvents: DaemonService { static func of(_ daemon: Daemon) -> SettingsEvents { daemon.settingsEvents } }
 extension UIStore: DaemonService {
@@ -298,7 +297,8 @@ extension Daemon {
             + Methods.remoteMethods + Methods.routineMethods + Methods.runMethods + Methods.scriptMethods
             + Methods.artifactMethods + Methods.sessionEditMethods + Methods.sessionMethods + Methods.hookMethods
             + Methods.skillMethods + Methods.settingsMethods + Methods.tmuxMethods + Methods.trackerMethods
-            + Methods.transcriptMethods + Methods.turnMethods + Methods.uiMethods + Methods.usageMethods
+            + Methods.transcriptMethods + Methods.chatReadingMethods + Methods.turnMethods + Methods.uiMethods
+            + Methods.usageMethods
             + Methods.vmConfigureMethods + Methods.vmMethods + Methods.watchMethods + Methods.workspaceMethods
         return Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     }()
