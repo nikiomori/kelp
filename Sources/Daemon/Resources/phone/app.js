@@ -43,11 +43,11 @@ const EN = {
   allow: 'Allow',
   deny: 'Deny',
   changed: 'The question changed. Check it and answer again.',
-  asks: 'Asks:',
-  // What a permission is for, from Kelp's question ("Allow rm -rf node_modules?", "Allow editing App.swift?").
-  asksTo: {
-    run: 'Asks to run', edit: 'Asks to edit', write: 'Asks to write', read: 'Asks to read', fetch: 'Asks to open',
-    search: 'Asks to search the web for', use: 'Asks to use',
+  // What a permission asks, as the Mac's card titles it, from Kelp's question ("Allow rm -rf node_modules?",
+  // "Allow editing App.swift?"). A tool's bare name keeps the question as it is.
+  allowTo: {
+    run: 'Allow this command?', edit: 'Allow editing?', write: 'Allow writing?', read: 'Allow reading?',
+    fetch: 'Allow fetching?', search: 'Allow a web search?',
   },
   answer: 'Answer', orType: 'Or type an answer',
   answerTo: name => `Your answer goes to ${name || 'the agent'}`,
@@ -63,6 +63,8 @@ const EN = {
   limitShort: (kind, resets) => kind + (resets ? `, resets ${resets}` : ''),
   limitWord: kind => `Hit its ${kind} limit`,
   counts: { waiting: n => (n === 1 ? 'needs you' : 'need you'), working: () => 'working' },
+  // A limit's window beside its meter, as the sidebar's foot says it.
+  windows: { 18000: '5h', 86400: 'day', 604800: 'wk', 2592000: 'mo' },
   chats: 'Chats',
   session: 'This Session',
   sessionHint: words => `This Session allows ${words} until this chat ends.`,
@@ -132,10 +134,9 @@ const RU = {
   allow: 'Разрешить',
   deny: 'Запретить',
   changed: 'Вопрос изменился. Посмотрите его и ответьте ещё раз.',
-  asks: 'Спрашивает:',
-  asksTo: {
-    run: 'Хочет выполнить', edit: 'Хочет изменить', write: 'Хочет записать', read: 'Хочет прочитать', fetch: 'Хочет открыть',
-    search: 'Хочет найти в интернете', use: 'Хочет использовать',
+  allowTo: {
+    run: 'Разрешить эту команду?', edit: 'Разрешить правку?', write: 'Разрешить запись?', read: 'Разрешить чтение?',
+    fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
   },
   answer: 'Ответить', orType: 'Или напишите ответ',
   answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
@@ -151,6 +152,7 @@ const RU = {
   limitShort: (kind, resets) => kind + (resets ? `, сбросится ${resets}` : ''),
   limitWord: kind => `Упёрся в лимит: ${kind}`,
   counts: { waiting: n => (one(n) ? 'ждёт вас' : 'ждут вас'), working: n => (one(n) ? 'работает' : 'работают') },
+  windows: { 18000: '5ч', 86400: 'день', 604800: 'нед', 2592000: 'мес' },
   chats: 'Чаты',
   session: 'На этот чат',
   sessionHint: words => `«На этот чат» разрешает ${words} до конца этого чата.`,
@@ -219,8 +221,10 @@ const LOGOS = {
   kilo: 'kilo-mono.svg', kimi: 'kimi-mono.svg', kiro: 'kiro.svg', opencode: 'opencode-mono.svg', openrouter: 'openrouter-mono.svg',
   qwen: 'qwen.svg',
 };
-/** An agent's logo, else its name's first letter on a plate; with the corner mark of its state where it has one. */
-function logoNode(agent, name, ink = '') {
+/** An agent's logo, else its name's first letter on a plate; with the corner mark of its state where it has one, as
+    the sidebar draws them: a dot in a ring while it asks, ! on red when it failed, ✓ in a ring when it finished and you
+    haven't looked, and a plan's pie while it works through one. */
+function logoNode(agent, name, ink = '', plan = null) {
   const logo = el('span', 'logo'), file = LOGOS[agent];
   if (file?.includes('-mono')) {
     const mark = el('span', 'ink');
@@ -232,12 +236,20 @@ function logoNode(agent, name, ink = '') {
     image.alt = '';
     logo.append(image);
   } else logo.append(el('span', 'letter', (name || agent || '?').slice(0, 1).toUpperCase()));
-  const path = { asks: 'M5.5 5.5h.01', failed: 'M5.5 3.4v2.4M5.5 7.6h.01', news: 'M3.6 5.6l1.3 1.3 2.5-2.6' }[ink];
-  if (path) {
-    const corner = svgNode('svg', { class: 'corner', viewBox: '0 0 11 11', 'aria-hidden': 'true' });
-    corner.append(svgNode('circle', { cx: 5.5, cy: 5.5, r: 5.5 }), svgNode('circle', { cx: 5.5, cy: 5.5, r: 4 }), svgNode('path', { d: path }));
-    logo.append(corner);
+  const corner = svgNode('svg', { class: 'corner', viewBox: '0 0 11 11', 'aria-hidden': 'true' });
+  corner.append(svgNode('circle', { class: 'cut', cx: 5.5, cy: 5.5, r: 5.5 }));
+  if (ink === 'asks') corner.append(svgNode('circle', { class: 'ring', cx: 5.5, cy: 5.5, r: 3.9 }), svgNode('circle', { class: 'dot', cx: 5.5, cy: 5.5, r: 1.9 }));
+  else if (ink === 'failed') corner.append(svgNode('circle', { class: 'dot', cx: 5.5, cy: 5.5, r: 4.3 }), svgNode('path', { d: 'M5.5 3.4v2.4M5.5 7.6h.01' }));
+  else if (ink === 'news') corner.append(svgNode('circle', { class: 'ring', cx: 5.5, cy: 5.5, r: 4 }), svgNode('path', { d: 'M3.7 5.6l1.2 1.2 2.4-2.6' }));
+  else if (plan) {
+    const pie = pieNode(plan.filter(step => step.state === 'done').length, plan.length);
+    pie.setAttribute('x', 0.9);
+    pie.setAttribute('y', 0.9);
+    pie.setAttribute('width', 9.2);
+    pie.setAttribute('height', 9.2);
+    corner.append(pie);
   }
+  if (corner.childNodes.length > 1) logo.append(corner);
   return logo;
 }
 function svgNode(tag, attributes) {
@@ -263,20 +275,18 @@ const planLine = plan => {
   return [`${done}/${plan.length}`, now?.text].filter(Boolean).join(' · ');
 };
 const planOf = a => (Array.isArray(a?.plan) && a.plan.length && a.status === 'working' ? a.plan : null);
-/** The branch, where it says something: the main one, where most work, goes without saying (in the list). */
-const branch = a => (a.workspace && !/^(main|master)$/.test(a.workspace) ? a.workspace : '');
 
 const VERBS = { editing: 'edit', writing: 'write', reading: 'read', fetching: 'fetch', 'searching the web for': 'search' };
-/** A permission as [what it asks to do, on what, the verb]: the command whole, so you see what you allow. Null if
+/** A permission as [the Mac card's title, on what (the command whole, so you see what you allow), the verb]. A tool's
+    bare name ("Bash", "github: create_issue") keeps its question as the title, with nothing under it. Null if
     unread. */
 function permit(ask) {
   const body = ask?.kind === 'permission' && ask.text.match(/^Allow (.+)\?$/s)?.[1];
   if (!body) return null;
   const verb = Object.keys(VERBS).find(v => body.startsWith(v + ' '));
-  if (verb) return [S.asksTo[VERBS[verb]], body.slice(verb.length + 1), VERBS[verb]];
-  // A tool's bare name ("Bash", "github: create_issue") is the tool it would use; anything else is a command.
-  const kind = /^[\w-]+(: [\w-]+)?$/.test(body) ? 'use' : 'run';
-  return [S.asksTo[kind], body, kind];
+  if (verb) return [S.allowTo[VERBS[verb]], body.slice(verb.length + 1).replace(/^“(.*)”$/s, '$1'), VERBS[verb]];
+  if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [ask.text, null, 'use'];
+  return [S.allowTo.run, body, 'run'];
 }
 /** A project's tile: its icon where the Mac has one, else its first letter on its colour. */
 function tileNode(name, project) {
@@ -757,34 +767,31 @@ function answerButton(agent, answer, label, cls = '') {
   return button;
 }
 
-/** The line under a chat's name, as the sidebar's second line: what it asks, its plan, the command it runs, why it
-    stopped, or what it says; then its branch. */
+/** The line under a chat's name, where the sidebar has one: what it asks, why it stopped; and, as the phone has no
+    hover card, its plan while it works. Any other chat is its name alone. */
 function lineOf(a) {
   const asked = permit(a.ask), plan = planOf(a);
-  const what = asked ? el('span', 'says', asked[0])
-    : a.ask ? el('span', 'says', a.ask.text)
-    : a.limit ? el('span', 'says', `${S.limitLead} ${S.limitShort(a.limit.kind, a.limit.resets)}`)
-    : plan ? el('span', 'says', planLine(plan))
-    : a.running ? el('span', 'chip', a.running)
-    : a.summary ? el('span', 'says', a.summary) : null;
-  const where = branch(a);
-  if (!what && !where) return null;
-  return el('p', 'line' + (a.ask?.kind === 'question' ? ' question' : ''),
-    plan && !a.ask && pieNode(plan.filter(step => step.state === 'done').length, plan.length),
-    what, where && el('span', 'where', what ? `· ${where}` : where));
+  const what = asked ? asked[0]
+    : a.ask ? a.ask.text
+    : a.limit ? `${S.limitLead} ${S.limitShort(a.limit.kind, a.limit.resets)}`
+    : a.status === 'error' ? a.summary
+    : plan ? planLine(plan) : null;
+  return what ? el('p', 'line' + (a.ask?.kind === 'question' ? ' question' : ''), el('span', 'says', what)) : null;
 }
+/** Whether a chat's row says how long ago: only while it waits on you or has stopped, as in the sidebar. */
+const timed = a => !!a.ask || a.status === 'waiting' || a.status === 'error' || !!a.limit;
 
 function row(a) {
   let li = rowEls.get(a.id);
   if (!li) rowEls.set(a.id, li = el('li', 'row'));
-  const time = ago(a.statusAt), note = notes.get(a.id);
+  const time = timed(a) ? ago(a.statusAt) : '', note = notes.get(a.id);
   const sig = JSON.stringify([a, time, note, busy.has(a.id), online]);
   if (li.sig === sig) return li;
   li.sig = sig;
 
   const ink = inkOf(a), asked = permit(a.ask), name = a.title || a.agentName || '';
   const link = el('a', 'open',
-    logoNode(a.agent, a.agentName, ink),
+    logoNode(a.agent, a.agentName, ink, planOf(a)),
     el('span', 'name', name),
     el('span', 'time', time),
     lineOf(a),
@@ -798,7 +805,7 @@ function row(a) {
   // A permission is answered in place: what it would run, then Deny, This Session where the agent offers it, Allow.
   if (a.ask?.kind === 'permission') {
     li.append(el('div', 'inline',
-      asked && el('code', 'command', asked[1]),
+      asked?.[1] && el('code', 'command', asked[1]),
       el('div', 'answer', answerButton(a, 'deny', S.deny),
         a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', S.allow, 'primary')),
       a.ask.session && el('p', 'hint', S.sessionHint(a.ask.session)),
@@ -833,7 +840,7 @@ function sameCard(key, its) {
   apartButton.onclick = () => { apart.add(key); renderList(); };
   li.replaceChildren(
     el('p', 'lead', S.same(its.length, asked[2])),
-    el('code', 'command', asked[1]),
+    asked[1] && el('code', 'command', asked[1]),
     el('ul', '', ...its.map(a => {
       const link = el('a', '', logoNode(a.agent, a.agentName), el('span', '', a.title || a.agentName || ''));
       link.href = '#' + encodeURIComponent(a.id);
@@ -848,11 +855,10 @@ const sameEls = new Map();   // question → its card
 function renderList() {
   for (const [id, li] of rowEls) li.classList.toggle('current', open?.id === id);   // the one beside the list
   set($('mac'), mac || 'Kelp');
-  set($('mac-inline'), mac || 'Kelp');
   $('offline').hidden = online;
   set($('offline-text'), phoneOff ? S.phoneOffline : S.cantReach(mac));
   $('list').classList.toggle('stale', !online);
-  // Under the name only what wants you: how many need you, and how many work. Done is no count.
+  // At the top only what wants you, as the sidebar's top: how many need you, and how many work. Done is no count.
   const all = [...agents.values()];
   const counts = [['waiting', 'asks'], ['working', 'ring']]
     .map(([kind, icon]) => [kind, icon, all.filter(a => a.status === kind).length]).filter(([, , n]) => n);
@@ -860,7 +866,9 @@ function renderList() {
   if ($('counts').sig !== sig) {
     $('counts').sig = sig;
     $('counts').replaceChildren(...counts.map(([kind, icon, n]) => {
-      const one = el('span', '', iconNode(icon), `${n} ${S.counts[kind](n)}`);
+      // The working ones are a ring and a number, as on the Mac; the words stay for VoiceOver.
+      const one = el('span', '', iconNode(icon), kind === 'waiting' ? `${n} ${S.counts[kind](n)}` : String(n));
+      if (kind !== 'waiting') one.setAttribute('aria-label', `${n} ${S.counts[kind](n)}`);
       one.dataset.kind = kind;
       return one;
     }));
@@ -926,18 +934,19 @@ function renderList() {
   if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
-/** The plans' limits at the foot, as Kelp's sidebar shows them: the share in the text's shades at 70% and 90%. */
+/** The plans' limits at the foot, as Kelp's sidebar shows them, one line an agent: its logo and name, the window, a
+    thin meter and the share, in the text's shades at 70% and 90%. */
 function renderLimits() {
   const foot = $('limits'), sig = JSON.stringify(limits);
   foot.hidden = !limits.length;
   if (foot.sig === sig) return;
   foot.sig = sig;
-  foot.replaceChildren(...limits.map(({ agent, name, share }) => {
+  foot.replaceChildren(...limits.map(({ agent, name, share, window }) => {
     const meter = el('span');
     meter.style.width = `${Math.max(0, Math.min(100, share))}%`;
-    const one = el('div', 'limit' + (share >= 90 ? ' full' : share >= 70 ? ' high' : ''),
-      el('div', '', logoNode(agent, name), el('span', 'named', name), el('span', 'share', `${share}%`)), el('div', 'meter', meter));
-    return one;
+    return el('div', 'limit' + (share >= 90 ? ' full' : share >= 70 ? ' high' : ''),
+      logoNode(agent, name), el('span', 'named', name), S.windows[window] && el('span', 'window', S.windows[window]),
+      el('span', 'meter', meter), el('span', 'share', `${share}%`));
   }));
 }
 
@@ -1095,17 +1104,23 @@ function renderAgent() {
   const ended = open.gone || a?.status === 'exited';
   const off = !online || busy.has(open.id);
 
+  // Its tab, as on the Mac: the logo with its state's mark, the name in its state's ink (the word for VoiceOver), then
+  // the project and the branch.
   set($('a-title'), a?.title || a?.agentName || '');
-  // Under the title: the agent's logo and its state's word, then the project and the branch.
-  $('a-where').dataset.ink = a ? inkOf(a) : '';
-  const logo = JSON.stringify([a?.agent, a?.agentName]);
+  const ink = a ? inkOf(a) : '';
+  document.querySelector('#agent .who').dataset.ink = ink;
+  const logo = JSON.stringify([a?.agent, a?.agentName, ink, planOf(a)]);
   if ($('a-logo').sig !== logo) {
     $('a-logo').sig = logo;
-    $('a-logo').replaceChildren(...(a ? logoNode(a.agent, a.agentName).childNodes : []));
+    $('a-logo').replaceChildren(...(a ? logoNode(a.agent, a.agentName, ink, planOf(a)).childNodes : []));
   }
   set($('a-word'), !a ? '' : a.limit ? S.limitWord(a.limit.kind) : S.status[a.status]);
-  const where = a ? [a.project, a.workspace].filter(Boolean) : [];
-  set($('a-place'), where.length ? '· ' + where.join(' · ') : '');
+  const where = JSON.stringify([a?.project, a?.workspace]);
+  if ($('a-where').sig !== where) {
+    $('a-where').sig = where;
+    $('a-where').replaceChildren(...(a?.project ? [el('span', '', a.project)] : []),
+      ...(a?.workspace ? [iconNode('branch'), el('span', '', a.workspace)] : []));
+  }
   const calls = !!a?.ask && !ended;
   $('agent').classList.toggle('calls', calls);
   const working = a?.status === 'working' && !ended;
@@ -1127,10 +1142,20 @@ function renderAgent() {
   // A permission: what it would do, whole, with Allow and Deny. A question: the terminal's last line, the prompt answers.
   const asked = permit(a?.ask), question = calls && a.ask.kind === 'question';
   $('a-ask').hidden = !calls || question;
-  set($('a-ask-lead'), asked ? asked[0] : S.asks);
-  set($('a-ask-text'), asked ? asked[1] : a?.ask?.text ?? '');
+  // Whose question, as the Mac's card heads it: the project's tile and name, then the agent.
+  const from = JSON.stringify([a?.project, a?.projectId, a?.agentName]);
+  if (calls && $('a-ask-from').sig !== from) {
+    $('a-ask-from').sig = from;
+    const project = projects.find(p => p.id === a.projectId);
+    $('a-ask-tile').replaceChildren(...(a.project ? [tileNode(a.project, project)] : []));
+    set($('a-ask-project'), a.project ?? '');
+    set($('a-ask-agent'), a.agentName ?? '');
+  }
+  set($('a-ask-lead'), asked ? asked[0] : a?.ask?.text ?? '');
+  set($('a-ask-text'), asked?.[1] ?? '');
+  $('a-ask-text').parentNode.hidden = !asked?.[1];
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
-  $('a-ask-copy').hidden = !asked;
+  $('a-ask-copy').hidden = !asked?.[1];
   $('a-allow').onclick = () => a && choose(a, 'allow');
   $('a-deny').onclick = () => a && choose(a, 'deny');
   // This Session, where the agent offers it, and what it would allow.
@@ -1295,11 +1320,8 @@ seen?.addEventListener('scroll', fit);
 
 // ---- iOS motion
 
-// The large title: once it scrolls under the bar, the bar shows the name small, in its middle.
-$('list').addEventListener('scroll', () => {
-  const under = $('mac').getBoundingClientRect().bottom <= document.querySelector('#list .bar').getBoundingClientRect().bottom;
-  $('list').classList.toggle('scrolled', under);
-}, { passive: true });
+// A hairline under the bar once the list scrolls under it.
+$('list').addEventListener('scroll', () => $('list').classList.toggle('scrolled', $('list').scrollTop > 0), { passive: true });
 
 // Back from the screen's left edge, as a pushed view goes back. Safari has its own edge swipe (it goes back through
 // the hash), so only the Home Screen app, which has none, gets this one.

@@ -51,7 +51,7 @@ async function run() {
   window.reads = [];
   window.chosen = [];
   window.projects = [{ id: 'p1', name: 'webshop' }, { id: 'p2', name: 'docs' }];
-  window.limits = [{ agent: 'claude', name: 'Claude', share: 42 }, { agent: 'codex', name: 'Codex', share: 75 }, { agent: 'pi', name: 'pi', share: 95 }];
+  window.limits = [{ agent: 'claude', name: 'Claude', share: 42, window: 604800 }, { agent: 'codex', name: 'Codex', share: 75, window: 18000 }, { agent: 'pi', name: 'pi', share: 95 }];
   window.rows = [
     agent('s1', { status: 'waiting', ask: permission('q1', 'Allow npm test?', 'npm test commands') }),
     agent('s2', { status: 'waiting', agent: 'codex', ask: permission('q2', 'Allow  NPM test?') }),
@@ -69,8 +69,10 @@ async function run() {
   await settle();
   await settle();
 
-  // Under the Mac's name only what wants you: who needs you and who works; a finished chat is no count.
-  check($('counts').textContent === (ru ? '3 ждут вас1 работает' : '3 need you1 working'), `Counts: ${$('counts').textContent}`);
+  // At the top only what wants you, as the sidebar's top: who needs you, and a ring with how many work (in words for
+  // VoiceOver); a finished chat is no count.
+  check($('counts').textContent === (ru ? '3 ждут вас1' : '3 need you1'), `Counts: ${$('counts').textContent}`);
+  check($('counts').lastChild.getAttribute('aria-label') === (ru ? '1 работает' : '1 working'), 'The ring says its count in words');
 
   // Two chats of a project asking the same, case and spacing aside: one card, and not their rows.
   const card = () => document.querySelector('.same');
@@ -107,10 +109,16 @@ async function run() {
   rows[0] = { ...rows[0], ask: { ...rows[0].ask, id: 'q1c' } };   // it asks again
   window.stream.agent({ data: JSON.stringify(rows[0]) });
 
-  // The state in the name's ink; the plan in the second line.
+  // The state in the name's ink; the plan in the second line, its pie on the logo's corner.
   check(['s1', 's4', 's5', 's6'].map(id => row(id)?.dataset.ink ?? 'folded').join() === 'asks,working,quiet,news', 'Each chat has its ink');
-  check(row('s4').querySelector('.line').textContent.startsWith('3/7 · Run the tests') && row('s4').querySelector('.line .pie'),
+  check(row('s4').querySelector('.line').textContent === '3/7 · Run the tests' && row('s4').querySelector('.logo .corner .pie'),
     `The plan's share and step: ${row('s4').querySelector('.line').textContent}`);
+  // As the sidebar's rows: a second line only for a question, a failure or a plan; the time only while it waits.
+  check(!row('s6').querySelector('.line') && row('s6').querySelector('.time').textContent === '', 'A finished chat is its name alone');
+  check(row('s4').querySelector('.time').textContent === '' && row('s1').querySelector('.time').textContent !== '',
+    'The time only while it asks');
+  check(row('s1').querySelector('.line').textContent === (ru ? 'Разрешить эту команду?' : 'Allow this command?'),
+    `The Mac card's title: ${row('s1').querySelector('.line').textContent}`);
   // Chats of no project under Chats, after the projects; a project with none is grey and stays to start one in.
   const groups = [...document.querySelectorAll('#rows > .group')];
   check(groups.map(g => g.querySelector('.label').textContent).join() === (ru ? 'webshop,docs,Чаты' : 'webshop,docs,Chats')
@@ -118,8 +126,8 @@ async function run() {
 
   // The limits at the foot: each agent's share, in orange from 70% and red from 90%.
   const foot = [...document.querySelectorAll('#limits .limit')];
-  const said = foot.map(l => l.querySelector('.named').textContent + ' ' + l.querySelector('.share').textContent).join();
-  check(!$('limits').hidden && said === 'Claude 42%,Codex 75%,pi 95%', `Limits: ${said}`);
+  const said = foot.map(l => [...l.querySelectorAll('.named, .window, .share')].map(e => e.textContent).join(' ')).join();
+  check(!$('limits').hidden && said === (ru ? 'Claude нед 42%,Codex 5ч 75%,pi 95%' : 'Claude wk 42%,Codex 5h 75%,pi 95%'), `Limits: ${said}`);
   check(foot[0].querySelector('.logo img')?.getAttribute('src') === '/icons/agents/claude.svg'
     && foot[2].querySelector('.logo .letter')?.textContent === 'P', 'Kelp\'s logo where it ships one, else the name\'s letter');
   check(foot.map(l => l.className).join() === 'limit,limit high,limit full', 'The share takes the sidebar\'s shades');

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kelp</title>
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eaeced">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#363a3c">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e1e22">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kelp">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -32,19 +32,17 @@
   <p id="pair-note" class="note" role="status"></p>
 </main>
 
-<!-- The list, as Kelp's sidebar lays it out: the Mac's name as the title, how many need you and work under it, each
-     project with its chats, the chats of no project under Chats, and the plans' limits at the foot. The name moves
-     into the bar once it scrolls away. -->
+<!-- The list, as Kelp's sidebar lays it out: how many need you and work at its top, each project with its chats, the
+     chats of no project under Chats, and the plans' limits at the foot. The Mac's name is the ⋯ sheet's title. -->
 <main id="list" class="screen">
   <header class="bar">
-    <span class="spacer"></span>
-    <p id="mac-inline" class="inline-title" aria-hidden="true"></p>
+    <h1 id="mac" class="sr"></h1>
+    <p id="counts" hidden></p>
+    <span class="fill"></span>
     <button id="menu-open" class="icon" type="button" aria-haspopup="dialog">
       <svg aria-hidden="true"><use href="/icons/marks.svg#more"/></svg>
     </button>
   </header>
-  <h1 id="mac"></h1>
-  <p id="counts" hidden></p>
   <p id="offline" class="strip warn" role="status" hidden>
     <svg aria-hidden="true"><use href="/icons/marks.svg#warn"/></svg>
     <span id="offline-text"></span>
@@ -62,18 +60,16 @@
   <footer id="limits" hidden></footer>
 </main>
 
-<!-- An agent: its state in the bar, the conversation under it, its plan or its question and the field at its foot. -->
+<!-- An agent, as its pane is on the Mac: its tab in the bar (logo, name in its state's ink, project and branch), its
+     terminal under it, its plan or its question at the foot, the field as the prompt's line. -->
 <main id="agent" class="screen">
   <header class="bar">
     <button id="back" class="icon" type="button">
       <svg aria-hidden="true"><use href="/icons/marks.svg#back"/></svg>
     </button>
     <div class="who">
-      <h1 id="a-title"></h1>
-      <p id="a-where">
-        <span id="a-state"><span id="a-logo" class="logo"></span><span id="a-word" aria-live="polite"></span></span>
-        <span id="a-place"></span>
-      </p>
+      <h1><span id="a-logo" class="logo"></span><span id="a-title" class="name"></span><span id="a-word" class="sr" aria-live="polite"></span></h1>
+      <p id="a-where"></p>
     </div>
     <button id="stop" class="icon" type="button" hidden>
       <svg aria-hidden="true"><use href="/icons/marks.svg#stop"/></svg>
@@ -84,58 +80,64 @@
     <span id="a-offline-text"></span>
     <button id="a-retry" type="button" hidden></button>
   </p>
-  <section id="a-card">
-    <div id="a-body">
-      <p id="a-limit" class="dim" hidden></p>
-      <article id="a-reply"></article>
-      <!-- What it asks you, as the last line of the terminal: answered in the prompt below. -->
-      <p id="a-question" hidden><span aria-hidden="true">?</span><span id="a-question-text"></span></p>
-      <div id="a-choices" hidden></div>
-      <p id="a-ended" class="dim" hidden></p>
+  <div id="pane">
+    <section id="a-card">
+      <div id="a-body">
+        <p id="a-limit" class="dim" hidden></p>
+        <article id="a-reply"></article>
+        <!-- What it asks you, as the last line of the terminal: answered in the prompt below. -->
+        <p id="a-question" hidden><span aria-hidden="true">?</span><span id="a-question-text"></span></p>
+        <div id="a-choices" hidden></div>
+        <p id="a-ended" class="dim" hidden></p>
+      </div>
+      <!-- New turns below the place the reader scrolled up to; a tap goes down to them. -->
+      <button id="a-new" type="button" hidden></button>
+    </section>
+    <div id="dock">
+      <!-- While it works: its plan (the share done, the step under way, how long), the steps, what it runs now. -->
+      <section id="a-live" hidden>
+        <p id="a-live-head"><span id="a-pie"></span><span id="a-live-text"></span><time id="a-live-time"></time></p>
+        <ul id="a-steps"></ul>
+        <p id="a-run" hidden></p>
+      </section>
+      <!-- Its question, as the Mac's card asks it: the project and the agent, what it asks, the command, the answers. -->
+      <section id="a-ask" hidden>
+        <p id="a-ask-from"><span id="a-ask-tile"></span><span id="a-ask-project"></span><span id="a-ask-agent"></span></p>
+        <p id="a-ask-lead"></p>
+        <div class="code"><code id="a-ask-text"></code><button id="a-ask-copy" class="copy" type="button" hidden></button></div>
+        <p id="a-ask-hint" class="hint" hidden></p>
+        <div id="a-ask-buttons" class="answer">
+          <button id="a-deny" type="button"></button>
+          <button id="a-session" type="button" class="session" hidden></button>
+          <button id="a-allow" type="button" class="primary"></button>
+        </div>
+        <p id="a-ask-note" class="note" role="status"></p>
+      </section>
     </div>
-    <!-- New turns below the place the reader scrolled up to; a tap goes down to them. -->
-    <button id="a-new" type="button" hidden></button>
-  </section>
-  <div id="dock">
-    <!-- While it works: its plan (the share done, the step under way, how long), the steps, what it runs now. -->
-    <section id="a-live" hidden>
-      <p id="a-live-head"><span id="a-pie"></span><span id="a-live-text"></span><time id="a-live-time"></time></p>
-      <ul id="a-steps"></ul>
-      <p id="a-run" hidden></p>
-    </section>
-    <section id="a-ask" hidden>
-      <p id="a-ask-lead"></p>
-      <div class="code"><code id="a-ask-text"></code><button id="a-ask-copy" class="copy" type="button" hidden></button></div>
-      <div id="a-ask-buttons" class="answer">
-        <button id="a-deny" type="button"></button>
-        <button id="a-session" type="button" class="session" hidden></button>
-        <button id="a-allow" type="button" class="primary"></button>
-      </div>
-      <p id="a-ask-hint" class="hint" hidden></p>
-      <p id="a-ask-note" class="note" role="status"></p>
-    </section>
-    <footer id="composer">
-      <div id="quick" hidden>
-        <button id="quick-continue" type="button"></button>
-        <button id="quick-good" type="button"></button>
-      </div>
-      <p id="answer-lead" hidden>
-        <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg><span id="answer-lead-text"></span>
-      </p>
-      <form id="send-form">
-        <!-- Library, Camera and Files, as iOS offers them for a picture. -->
-        <button id="photo" type="button">
-          <svg aria-hidden="true"><use href="/icons/marks.svg#photo"/></svg>
-        </button>
-        <input id="photo-file" type="file" accept="image/*" hidden>
-        <textarea id="text" rows="1" enterkeyhint="enter" autocapitalize="sentences" placeholder=" "></textarea>
-        <button id="send" type="submit" class="primary">
-          <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
-        </button>
-      </form>
-      <p id="send-error" class="note" role="alert"></p>
-    </footer>
   </div>
+  <footer id="composer">
+    <div id="quick" hidden>
+      <button id="quick-continue" type="button"></button>
+      <button id="quick-good" type="button"></button>
+    </div>
+    <p id="answer-lead" hidden>
+      <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg><span id="answer-lead-text"></span>
+    </p>
+    <!-- The terminal's prompt line: ❯, what you type, a picture, Send. -->
+    <form id="send-form">
+      <span class="prompt" aria-hidden="true">❯</span>
+      <textarea id="text" rows="1" enterkeyhint="enter" autocapitalize="sentences" placeholder=" "></textarea>
+      <!-- Library, Camera and Files, as iOS offers them for a picture. -->
+      <button id="photo" type="button">
+        <svg aria-hidden="true"><use href="/icons/marks.svg#photo"/></svg>
+      </button>
+      <input id="photo-file" type="file" accept="image/*" hidden>
+      <button id="send" type="submit" class="primary">
+        <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
+      </button>
+    </form>
+    <p id="send-error" class="note" role="alert"></p>
+  </footer>
 </main>
 
 <!-- On a wide screen, where the agent goes until one is chosen. -->
