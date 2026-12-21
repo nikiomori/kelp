@@ -111,6 +111,7 @@ extension LiveSession.State {
         // A prompt after a Stop held for its command (yours, or the <task-notification> that it ended) starts a new
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
+        if event == .working { record.answered = nil }
         kept.holding = false
         let compacting = Session.compactingSummary
         switch event {
@@ -166,6 +167,10 @@ extension LiveSession.State {
         case "PreToolUse":
             guard agent == nil else { return false }   // a subagent's plan is its own
             var stepped = took(step)
+            if record.answered == true {   // woken with no prompt
+                record.answered = nil
+                stepped = true
+            }
             if let plan, plan != record.plan {
                 record.plan = plan.items.isEmpty ? nil : plan
                 stepped = true

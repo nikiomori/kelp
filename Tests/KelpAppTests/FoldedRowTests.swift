@@ -159,6 +159,23 @@ extension OneAtATime {
         }
     }
 
+    /// A chat that has answered while its work runs turns a folded project's name blue, unless another one works or
+    /// asks.
+    @Test(arguments: [(AgentStatus.idle, "answered", false), (.working, "full", true), (.waiting, "asks", false)])
+    func aFoldedProjectIsBlueWhenItsChatHasAnswered(_ other: AgentStatus, ink: String, shimmers: Bool) throws {
+        var sessions = chats([.working, other])
+        sessions[0].answered = true
+        sessions[0].unread = true
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: sessions) { vc, o in
+            vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
+            let cell = try foldedRow(vc, o, width: 280)
+            let inks = ["full": cell.ink(.full), "asks": SidebarInk.asks, "answered": SidebarInk.answered]
+            #expect(cell.nameInk == inks[ink])
+            #expect((cell.title.layer?.mask != nil) == shimmers)
+            #expect((cell.title.font == cell.ink.bold) == (ink == "answered"))
+        }
+    }
+
     /// A folded project's name takes the ink of its most pressing chat: orange while one asks, red when one failed,
     /// the shimmer while one works (and none asks). "+N" counts the other chats with something going on.
     @Test(

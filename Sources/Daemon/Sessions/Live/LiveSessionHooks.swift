@@ -33,13 +33,14 @@ extension LiveSession {
         state.withLock { st in
             if let at, at < st.newestHook { return }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
-            let allowed = st.record.allowsForSession
+            let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
                 goal: goal, choices: choices, allows: allows)
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed
+                || st.record.answered != over
             let snapshot = st.sync() ?? (changed ? st.record : nil)
             if event == .waiting, asker != nil { st.permissionHookAt = at }
             emit(snapshot)
@@ -138,6 +139,12 @@ extension LiveSession {
             st.kept.parked = !tasks.isEmpty || !crons.isEmpty
             st.record.background = running.isEmpty ? nil : running
             if case .command(let command) = verdict { st.record.awaiting = command } else { st.record.awaiting = nil }
+            // A goal's check goes on by itself, and a turn an error ended answered nothing.
+            switch verdict {
+            case .command, .working: st.record.answered = failure == nil ? true : nil
+            case .goal, .done: st.record.answered = nil
+            }
+            if st.record.answered == true { st.record.unread = true }
             if case .goal(let goalText) = verdict {
                 st.record.goal = goalText
             } else if goal?.met != false {

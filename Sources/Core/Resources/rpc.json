@@ -5684,6 +5684,10 @@
             "description" : "What `session.choose`'s \"session\" allows for this chat, in words (\"npm test commands\"), when the agent offers.",
             "type" : "string"
           },
+          "answered" : {
+            "description" : "True once the agent's turn is over with an answer while work it started goes on and will wake it (a test run, a Monitor, a subagent). Its status stays working; nil as soon as the agent goes on.",
+            "type" : "boolean"
+          },
           "argv" : {
             "description" : "The launch options, kept so \"Restart\" starts the same session again.",
             "items" : {

@@ -52,7 +52,8 @@ struct AgentCard: View {
     /// "Working · 9m · no news for 7m" on the left; the last turn's files and the context's pie on the right.
     private var footer: some View {
         HStack(spacing: Metrics.gapWide) {
-            (Text(agent.statusWords).fontWeight(.semibold).foregroundColor(Self.stateColor(agent.markStatus))
+            (Text(agent.statusWords).fontWeight(.semibold).foregroundColor(
+                agent.answeredAtWork ? Color(nsColor: SidebarInk.answered) : Self.stateColor(agent.markStatus))
                 + Text(" · \(shortAgo(agent.statusAt ?? agent.createdAt))")
                 + Text(Self.quiet(agent).map { " · \($0)" } ?? ""))
                 .lineLimit(1)
