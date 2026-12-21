@@ -265,7 +265,7 @@ extension SessionBusy: Handled {
 extension SessionCommands: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
-    func handle(_ sessions: Sessions) throws -> [AgentCommand] { sessions.existing(id)?.commands ?? [] }
+    func handle(_ live: SessionTable) throws -> [AgentCommand] { live[id]?.commands ?? [] }
 }
 extension SessionWhy: Handled {
     static let agents = AgentAccess.reads

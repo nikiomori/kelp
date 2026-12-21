@@ -6252,9 +6252,10 @@
         "type" : "string"
       },
       "SessionRole" : {
-        "description" : "The job Kelp started a session for (`Session.role`). A `reviewer` session reviews another agent's work (Review with…, a pull request's review) and leaves findings, so findings and other text meant for \"the agent\" never go to it.",
+        "description" : "The job Kelp started a session for (`Session.role`). A `reviewer` session reviews another agent's work (Review with…, a pull request's review) and leaves findings, so findings and other text meant for \"the agent\" never go to it. The `overview` session is the chat Agents Overview talks through (`overview.send`): kelpd starts it, one at a time, and lets it reach every project within its own rules (`OverviewRules`).",
         "enum" : [
-          "reviewer"
+          "reviewer",
+          "overview"
         ],
         "type" : "string"
       },
@@ -14335,6 +14336,55 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
+      "name" : "overview.notes",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Sends what the user typed to the chat Agents Overview talks through, started if none runs, and returns that chat. It is refused while the user hasn't turned the talking on (`SettingKeys.overviewTalk`), and to agents.",
+      "name" : "overview.send",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "cols",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "rows",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "text",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/Session"
+        }
+      }
     },
     {
       "description" : "herdr's agent report, which fx sends to `HERDR_SOCKET_PATH` (kelpd's socket for it). `pane_id` names the session, and `state` is idle, working or blocked. herdr's other calls (`pane.rename`…) aren't Kelp's, so they are refused.",

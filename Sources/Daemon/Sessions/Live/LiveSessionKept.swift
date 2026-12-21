@@ -39,6 +39,8 @@ extension LiveSession {
         var typing = ""
         /// Whether a hook or a report came, which shows the agent has hooks and they run.
         var hooksSpoke = false
+        /// Whose turn runs, which decides what Agents Overview's agent may do in it (`OverviewRules`).
+        var turnRights = TurnRights()
 
         init() {}
 
@@ -58,6 +60,7 @@ extension LiveSession {
             draftWaiting = try container.decodeIfPresent(Bool.self, forKey: .draftWaiting) ?? kept.draftWaiting
             typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing
             hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
+            turnRights = try container.decodeIfPresent(TurnRights.self, forKey: .turnRights) ?? kept.turnRights
         }
     }
 
