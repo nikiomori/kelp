@@ -146,7 +146,7 @@ func aShortOrStoppedCommandIsNoNews(end: String, after: Double) {
 }
 
 /// A real zsh and bash, started as Kelp starts a terminal's shell: the user's own startup files still run, and each
-/// command is marked with its line and exit code.
+/// command is marked with its line and exit code, one that runs only a subshell too.
 @Test(.timeLimit(minutes: 1), arguments: ["/bin/zsh", "/bin/bash"])
 func aRealShellMarksItsCommands(shell: String) async throws {
     let home = tmp()
@@ -172,6 +172,9 @@ func aRealShellMarksItsCommands(shell: String) async throws {
     ls.write(Data("echo h\u{E9}llo | cat\r".utf8))
     #expect(try await waitFor(20) { command()?.exit == 0 })
     #expect(command()?.line == "echo h\u{E9}llo | cat")
+    ls.write(Data("(exit 5)\r".utf8))   // only a subshell: bash's DEBUG trap sees nothing run in the shell itself
+    #expect(try await waitFor(20) { command()?.exit == 5 })
+    #expect(command()?.line == "(exit 5)")
     ls.write(Data("cd /usr\r".utf8))   // waiting, the terminal is named after the shell's folder
     #expect(try await waitFor(20) { ls.snapshot.title == "usr" })
     ls.write(Data("sleep 30\r".utf8))   // the ticker names it after its command once it has run a second

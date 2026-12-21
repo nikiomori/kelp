@@ -60,18 +60,12 @@ private func kelp(
 }
 
 /// `kelp wait --for prompt` in a terminal: once the command sent there ended, with its exit code, never the code of the
-/// one before, though the shell starts it only after the wait began; `--for quiet` once nothing was printed for that
-/// long. A chat has no shell prompt to wait for.
+/// one before (a prompt read late doesn't end it: `aSentLineIsPendingUntilThePromptAfterItsCommand`); `--for quiet`
+/// once nothing was printed for that long. A chat has no shell prompt to wait for.
 @Test(.timeLimit(minutes: 5)) func kelpWaitForPromptExitsWithTheCommandsCode() async throws {
-    let home = tmp()
-    // Each command starts a second after its line is read, as with a slow preexec: the wait looks before that.
-    try "PS1='$ '\npreexec() { sleep 1 }\n".write(
-        to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-    let shell = AgentManifest(
-        id: Session.shellAgent, name: "Shell", command: "/bin/zsh", args: ["-l"],
-        env: ["HOME": home.path, "ZDOTDIR": home.path, "PATH": "/usr/bin:/bin"])
+    let home = tmp()   // the terminal runs the daemon's $SHELL, zsh or bash, as Kelp's terminals do
     let chat = AgentManifest(id: "chat", name: "Chat", command: "/bin/cat")
-    let w = try await world(agents: [shell, chat])
+    let w = try await world(agents: [chat])
     defer { w.d.stop() }
     let t = try await w.c.call(SessionCreate(cwd: home.path, agent: Session.shellAgent)), id = String(t.id.prefix(8))
     // What the session showed after a wait, for a run that ends otherwise than expected.
