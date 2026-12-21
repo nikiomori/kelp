@@ -278,9 +278,12 @@ extension LiveSession.State {
     }
 
     /// Ends the open commands, because the turn or the program ended: a command whose end wasn't told (a denied
-    /// permission, an interrupt) runs no more.
-    mutating func endCommands(at now: Date) {
-        let open = commands.indices.filter { commands[$0].outcome == nil }
+    /// permission, an interrupt) runs no more. The commands in the background outlive a turn, but not the program
+    /// (`withBackground`), which takes its shells with it.
+    mutating func endCommands(at now: Date, withBackground: Bool = false) {
+        let open = commands.indices.filter {
+            commands[$0].outcome == nil || (withBackground && commands[$0].outcome == .background)
+        }
         for index in open {
             commands[index].outcome = .stopped
             commands[index].ended = now

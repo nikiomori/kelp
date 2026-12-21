@@ -26,6 +26,8 @@ public struct SessionHook: InternalMethod {
     public var goal: String?
     /// The background shells that a `<task-notification>` prompt says ended, by task id and tool call id.
     public var endedTasks: [String]?
+    /// The exit code of each of those shells that the prompt gives one for, by the same ids.
+    public var endedExits: [String: Int]?
     /// The file an agent's tool just changed (Claude Code's Edit, Write, MultiEdit or NotebookEdit, from PostToolUse).
     public var edited: String?
     /// The artifact page a tool starts on (`SessionHook.page(of:)`): a file in `.kelp/artifacts`, or a page on
@@ -41,6 +43,7 @@ public struct SessionHook: InternalMethod {
     enum CodingKeys: String, CodingKey {
         case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page, step, plan
         case backgroundTasks = "background_tasks", sessionCrons = "session_crons", endedTasks = "ended_tasks"
+        case endedExits = "ended_exits"
         case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type"
     }
     public init(
@@ -66,6 +69,7 @@ extension SessionHook {
     // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
     static let artifactCommand = HeldRegex(/\bkelp artifact (?:reply|ask|suggest) ([A-Za-z0-9._-]+)/)
     static let taskId = HeldRegex(/<(?:task|tool-use)-id>([^<]+)</)
+    static let exitCode = HeldRegex(/<summary>[^<]*\(exit code (\d+)\)/)
 
     /// How long an agent waits for its hook's reply. A kelpd that hasn't answered by then is stopped or being replaced.
     /// The hook's message is already in the socket for that kelpd or the next one to read, and the agent has work to go
@@ -151,6 +155,19 @@ extension SessionHook {
             prompt.hasPrefix("<task-notification>")
         else { return nil }
         return prompt.matches(of: Self.taskId.regex).map { String($0.1) }
+    }
+
+    /// Returns the exit code of each ended shell in a `<task-notification>` prompt, by its task id and tool call id. A
+    /// notice reads "<summary>Background command "…" completed (exit code 0)</summary>"; one without a code (a shell
+    /// that was stopped) is left out.
+    public static func endedExits(of payload: JSONValue) -> [String: Int]? {
+        guard endedTasks(of: payload) != nil, let prompt = payload["prompt"]?.string else { return nil }
+        var exits: [String: Int] = [:]
+        for notice in prompt.components(separatedBy: "</task-notification>") {
+            guard let code = notice.firstMatch(of: Self.exitCode.regex).flatMap({ Int($0.1) }) else { continue }
+            for id in notice.matches(of: Self.taskId.regex) { exits[String(id.1)] = code }
+        }
+        return exits.isEmpty ? nil : exits
     }
 
     /// Returns what a Claude Code hook's JSON says beyond its event name, for the session's row or for how the turn

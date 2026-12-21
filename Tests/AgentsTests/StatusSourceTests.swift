@@ -65,7 +65,7 @@ import Testing
 /// What ends with no hook to say so doesn't hold a turn open: a memory save running at a Stop read as working for half an hour.
 @Test func onlyWorkThatWakesTheAgentHoldsItsTurn() {
     var end = TurnEnd()
-    for type in ["memory save", "dream", "auto-mode scan", "MCP task", "cloud session", "monitor", "something new"] {
+    for type in ["memory save", "dream", "auto-mode scan", "MCP task", "cloud session", "something new"] {
         #expect(end.stop([.obj(["type": .string(type), "status": "running"])], goal: nil).0 == .done)
     }
     for type in ["subagent", "workflow", "teammate"] {

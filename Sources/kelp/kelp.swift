@@ -202,6 +202,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                     hook.notification = SessionHook.notification(of: payload)
                     hook.goal = SessionHook.goal(of: payload)
                     hook.endedTasks = SessionHook.endedTasks(of: payload)
+                    hook.endedExits = SessionHook.endedExits(of: payload)
                     hook.edited = SessionHook.edited(of: payload)
                     hook.page = SessionHook.page(of: payload)
                     if hook.hookName == "Stop" { hook.reply = payload["last_assistant_message"]?.string }

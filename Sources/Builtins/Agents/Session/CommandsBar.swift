@@ -286,7 +286,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
 
     /// Updates the times while a command runs, and the last line of each run along with them.
     private func tick() {
-        let running = commands.contains { $0.outcome == nil } || runs.contains { $0.status != .exited }
+        let running = commands.contains(where: \.runs) || runs.contains { $0.status != .exited }
         if running, clock == nil, window != nil {
             clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in   // main run loop
                 MainActor.assumeIsolated { self?.tick() }
@@ -307,7 +307,7 @@ final class CommandsBar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSM
             switch item {
             case .run(let run) where run.status != .exited:
                 row.show(run: run, tail: tails[run.id], page: port(of: run), now: now)
-            case .command(let command) where command.outcome == nil: row.show(command, now: now)
+            case .command(let command) where command.runs: row.show(command, now: now)
             default: break
             }
         }

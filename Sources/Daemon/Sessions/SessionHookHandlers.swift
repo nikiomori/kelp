@@ -37,7 +37,7 @@ extension SessionHook: Handled {
             if ls.ran(command, by: agentId) != nil { sessions.publish(ls) }
             sessions.touchCommands(ls)
         }
-        if let endedTasks, ls.tasksEnded(endedTasks) { sessions.publish(ls) }
+        noteEndedTasks(ls, sessions)
         if let edited {   // for whoever follows its edits
             ls.edited(edited)
             sessions.touchEdits(ls)
@@ -69,8 +69,9 @@ extension SessionHook: Handled {
                 }, at: at)
             return Done()
         }
-        // The turn is over, and so is every command of it, so a question Kelp asked for one of them goes unanswered.
-        sessions.permissions.endKelpQuestions(id)
+        // The turn is over, and so is every command of it, so a question Kelp asked for one of them goes unanswered. A
+        // command in the background goes on, and may be what asks (`kelp browser ask`); its question ends with it.
+        if backgroundTasks?.isEmpty != false { sessions.permissions.endKelpQuestions(id) }
         let limit = notification.flatMap(Hooks.limitHit)
         if let limit { ls.hitLimit(limit) }
         let path = ls.transcriptPath
@@ -79,7 +80,8 @@ extension SessionHook: Handled {
         let failure = limit == nil ? notification.flatMap(Hooks.failure) : nil
         guard
             let (verdict, stoppedAt) = ls.stop(
-                backgroundTasks ?? [], crons: sessionCrons ?? [], goal: asked ?? last, failure: failure,
+                backgroundTasks ?? [], crons: sessionCrons ?? [], goal: asked ?? last,
+                serving: ls.serving(backgroundTasks ?? []), failure: failure,
                 passes: notification.map(Hooks.passes) ?? false, at: at)
         else {
             return Done()
@@ -91,10 +93,18 @@ extension SessionHook: Handled {
                 break
             }
             Self.watchGoal(ls, path: path, after: after, stoppedAt: stoppedAt)
-        case .command: DispatchQueue.global().asyncAfter(deadline: .now() + Self.commandWait) { ls.release(stoppedAt) }
+        case .command: Self.watchCommand(ls, stoppedAt: stoppedAt)
         case .done, .working: break
         }
         return Done()
+    }
+
+    /// Takes the background shells a `<task-notification>` prompt says ended off the record, and ends their commands.
+    private func noteEndedTasks(_ ls: LiveSession, _ sessions: Sessions) {
+        guard let endedTasks else { return }
+        let (changed, commands) = ls.tasksEnded(endedTasks, exits: endedExits ?? [:])
+        if changed { sessions.publish(ls) }
+        if commands { sessions.touchCommands(ls) }
     }
 
     /// What the hook said, as a line for the session's trail.
@@ -103,8 +113,11 @@ extension SessionHook: Handled {
             separator: " ")
     }
 
-    /// How long a command the agent waits for may run before its row says done anyway (a server TurnEnd took for a test).
-    static let commandWait: TimeInterval = 600
+    /// How long a command the agent waits for may run before its row says done anyway: a watcher that serves nothing
+    /// never ends. It is the wait `releaseStale` gives a held row with no sign of life.
+    static let commandWait: TimeInterval = 1800
+    /// How often a held row looks whether the command it waits for has opened a port since (a slow server).
+    static let serverLook: TimeInterval = 5
 
     /// Waits again for what a held Stop waits for, in the kelpd that took the session over, because the wait ended with
     /// the kelpd before.
@@ -114,7 +127,18 @@ extension SessionHook: Handled {
         if held.goal != nil, let path = ls.transcriptPath, let goal = GoalStatus.last(inFile: path) {
             watchGoal(ls, path: path, after: goal, stoppedAt: at)
         } else if held.awaiting != nil {
-            DispatchQueue.global().asyncAfter(deadline: .now() + commandWait) { ls.release(at) }
+            watchCommand(ls, stoppedAt: at)
+        }
+    }
+
+    /// Holds the row working while the agent waits for its command, which wakes it when it ends. A command that opens
+    /// a port meanwhile is a server after all, and the turn was over at its Stop. The wait ends with a newer hook
+    /// (`release` checks the Stop's time), or after `commandWait`.
+    static func watchCommand(_ ls: LiveSession, stoppedAt: Date, left: TimeInterval = commandWait) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + min(serverLook, left)) {
+            guard ls.snapshot.awaiting != nil else { return }   // a newer turn took its place
+            if left <= serverLook || ls.awaitedServes() { return ls.release(stoppedAt) }
+            watchCommand(ls, stoppedAt: stoppedAt, left: left - serverLook)
         }
     }
 

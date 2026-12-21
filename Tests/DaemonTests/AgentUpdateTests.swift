@@ -78,7 +78,7 @@ private func finished(
 @Test func anAgentWithSomethingToWakeItIsLeftAlone() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let server: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "npm run dev"])
+    let server: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "tail -f app.log"])
     let cron: JSONValue = .obj(["id": "c1", "schedule": "*/5 * * * *", "recurring": true, "prompt": "go on"])
     let (tasks, crons) = (try await started(w), try await started(w))
     #expect(!(try await finished(w, tasks, tasks: [server]).1.restartAgent(into: "v2", quiet: 0)))
