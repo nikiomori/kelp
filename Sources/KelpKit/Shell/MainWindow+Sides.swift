@@ -19,6 +19,42 @@ extension MainWindowController {
         }
     }
 
+    /// The inspector is about the project on screen, so a screen that belongs to none (Agents Overview) goes without it
+    /// and its button. This isn't saved, and it comes back with the workspace.
+    func followScreen(_ app: AppModel) {
+        track(owner: self) {
+            app.workbench.page.map { app.extensions.ownScreen($0) != nil } ?? false
+        } changed: { [weak self] in
+            self?.setOwnScreen($0)
+        }
+    }
+    func setOwnScreen(_ on: Bool) {
+        guard on != onOwnScreen else { return }
+        onOwnScreen = on
+        if on {
+            if peeking === right { endPeek() }
+            inspectorWaits = inFocusMode ? !right.closedBefore : !right.item.isCollapsed
+            if inFocusMode { right.closedBefore = true } else { slide([(right, true)]) }
+        } else if inspectorWaits {
+            inspectorWaits = false
+            if inFocusMode { right.closedBefore = false } else { slide([(right, false)]) }
+        }
+        right.edge.isHidden = on || !hides(right)
+        fade(inspectorToggle, hidden: on || inFocusMode)
+    }
+
+    /// Over a screen of its own, which has no inspector, the workspace behind it comes back with the panel.
+    func showInspector(panel: String, keys: Bool = false) {
+        if onOwnScreen, let id = app.workbench.mainWorkspaceId {
+            app.workbench.show(workspace: id)
+            setOwnScreen(false)
+        }
+        if right.item.isCollapsed, peeking !== right {
+            if hides(right) { peek(right) } else { toggleInspectorPanel() }
+        }
+        inspector.show(panel: panel, keys: keys)
+    }
+
     func setAutoHide(_ side: Side, _ on: Bool) {
         guard on != side.autoHide else { return }   // so the first read, before loading, keeps the saved layout
         side.autoHide = on
@@ -110,7 +146,7 @@ extension MainWindowController {
     func place() {
         for side in sides {
             let hide = hides(side), floating = side.floater, column = side.column, panel = side.panel
-            side.edge.isHidden = !hide
+            side.edge.isHidden = !hide || side === right && onOwnScreen
             if hide, panel.superview !== floating.box {
                 if !side.item.isCollapsed, column.frame.width >= side.item.minimumThickness {
                     floating.width = column.frame.width

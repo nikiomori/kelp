@@ -12,7 +12,7 @@ package struct TabProvider {
         schemes: [String], make: @escaping @MainActor (String) -> TabContent?,
         placeholder: (@MainActor (_ uri: String) -> (title: String, icon: NSImage?, toolTip: String?))? = nil,
         badge: (@MainActor (_ uri: String) -> TabBadge?)? = nil, releasable: Bool = false,
-        isPage: Bool = false,
+        isPage: Bool = false, ownScreen: Bool = false,
         closeUnbuilt: (@MainActor (_ uri: String) async -> Bool)? = nil,
         menu: (
             @MainActor (
@@ -30,6 +30,7 @@ package struct TabProvider {
         self.badge = badge
         self.releasable = releasable
         self.isPage = isPage
+        self.ownScreen = ownScreen
         self.closeUnbuilt = closeUnbuilt
         self.menu = menu
         self.driven = driven
@@ -51,6 +52,10 @@ package struct TabProvider {
     let releasable: Bool
     /// Whether this provider's tabs are web pages, which the sidebar lists under their screen.
     let isPage: Bool
+    /// Whether this provider's page is about every project, so it is a screen of its own and never a tab of one
+    /// project's (Agents Overview). There is one of it, with a row over the projects while it's open
+    /// (`Workbench.screens`), named and drawn by `placeholder`.
+    let ownScreen: Bool
     /// Closes a tab of this provider that was never built (in the background since launch). Returning false keeps the
     /// tab.
     var closeUnbuilt: (@MainActor (_ uri: String) async -> Bool)?

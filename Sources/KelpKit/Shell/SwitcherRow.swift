@@ -78,6 +78,16 @@ struct SwitcherRow {
         return row
     }
 
+    /// The row for a screen that belongs to no project (Agents Overview): its icon and its name.
+    static func screen(_ uri: String, app: AppModel) -> SwitcherRow? {
+        guard let look = app.extensions.ownScreen(uri) else { return nil }
+        var row = SwitcherRow(name: Self.name(look.title, place: [], badges: []))
+        row.icon.image = look.icon
+        row.icon.contentTintColor = .secondaryLabelColor
+        row.spoken = [look.title]
+        return row
+    }
+
     /// "Kelp · main · +3 −1": the name, then where it is and what's changed, quieter.
     private static func name(_ title: String, place: [String], badges: [NSAttributedString]) -> NSAttributedString {
         let text = NSMutableAttributedString(

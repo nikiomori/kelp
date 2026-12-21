@@ -16,10 +16,11 @@ public struct SidebarItem: Equatable, Sendable {
     /// id, the tab's URI). `pages` folds its open web pages the same way, and `page` is one of them (the screen's id,
     /// the tab's id, because a page's address changes as you browse). `older` is the row near the end of the list that
     /// folds the projects not opened lately (`SidebarTree.recent`): it holds their ids, and when it's open they follow
-    /// it as rows of their own.
+    /// it as rows of their own. `screen` is a screen that belongs to no project, by its page's URI (Agents Overview):
+    /// the sidebar puts it over everything the tree lists.
     public enum Kind: Equatable, Sendable {
         case project(String), workspace(String), agent(String), host(String), parked, files(String),
-            file(String, String), pages(String), page(String, String), older
+            file(String, String), pages(String), page(String, String), older, screen(String)
     }
     public var kind: Kind
     public var children: [SidebarItem] = []

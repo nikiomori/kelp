@@ -199,8 +199,8 @@ final class WindowBar: NSView {
         // A branch switched anywhere (in a terminal too) moves the workspace's refs, and the daemon pushes the change.
         track(owner: self) { [weak self] in
             Values(
-                app.workbench.page == nil ? app.worktree(app.workbench.mainWorkspaceId) : nil,
-                app.arrangement.projectLook, self?.info, self?.dirty ?? false, self?.syncing, self?.prMark?.tip,
+                app.workbench.page, app.worktree(app.workbench.mainWorkspaceId), app.arrangement.projectLook,
+                self?.info, self?.dirty ?? false, self?.syncing, self?.prMark?.tip,
                 [self?.fetchTrouble?.said, self?.fetchTrouble?.mark],
                 self.map { ["\($0.ci?.state.rawValue ?? -1)", "\($0.ci?.atEnd ?? false)", $0.ciLine ?? ""] } ?? [])
         } changed: { [weak self] _ in
@@ -237,11 +237,11 @@ final class WindowBar: NSView {
     }
 
     private func update() {
-        guard let worktree else {
-            context.isHidden = true
-            return
-        }
-        context.isHidden = false
+        let screen = app.workbench.page.flatMap(app.extensions.ownScreen)
+        context.isHidden = worktree == nil && screen == nil
+        folder.isHidden = screen != nil
+        if let screen { showScreen(screen) }
+        guard let worktree else { return }
         let up = showIcon(switchingTo: worktree)   // after a switch the names roll in from the way it went
         let group = app.groupName(worktree) ?? ""   // a project's own screen has no name; the folder says it
         if let up, !name.isHidden, !group.isEmpty, group != name.stringValue { name.roll(up: up, switching: true) }
