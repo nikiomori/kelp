@@ -1,63 +1,79 @@
-/* Kelp on the phone, in Kelp's own look: the window's grey ground under the list, the white card under a
-   conversation, plain plates for controls (no glass), the system font, mono where it means something (commands, the
-   prompt). State is said by a chat's name, as Kelp's sidebar says it: orange while it asks, red when it failed, bold
-   when it finished and you haven't looked, a light passing over it while it works, grey when it rests. */
+/* Kelp on the phone, in the Mac's look: the terminal's ground under the list and the chat, words in its ink steps,
+   the sidebar's rows and top, the agent's pane as its terminal shows it, the Mac's card for a question. iOS keeps its
+   own sheets, switch and keyboard. State is said by a chat's name, as Kelp's sidebar says it: orange while it asks,
+   red when it failed, bold when it finished and you haven't looked, a light passing over it while it works, grey
+   when it rests. */
 :root {
   color-scheme: light dark;
-  --ground: #eaeced;           /* the window under the list */
-  --card: #fff;                /* the card under a conversation, a sheet's cells */
-  --label: rgb(0 0 0 / 0.85);
-  --sec: rgb(0 0 0 / 0.5);     /* secondary label */
-  --faint: rgb(0 0 0 / 0.25);
+  --ground: #fff;              /* the terminal's ground (Kelp Light), under the list and a conversation */
+  --raised: #f5f5f7;           /* a card on it: the Mac's question card */
+  --sheet: #f2f2f7;            /* an iOS sheet, and its cells */
+  --cell: #fff;
+  --label: #1d1d1f;            /* the terminal's ink, and its steps */
+  --line: rgb(29 29 31 / 0.72);
+  --sec: rgb(29 29 31 / 0.56);
+  --other: rgb(29 29 31 / 0.45);
+  --faint: rgb(29 29 31 / 0.32);
+  --rest: rgb(29 29 31 / 0.44);   /* a working name between its lights */
   --sep: rgb(0 0 0 / 0.1);
-  --fill: rgb(0 0 0 / 0.05);   /* a plate: a button, a field, a command */
+  --fill: rgb(0 0 0 / 0.05);   /* a plate: a field, a command */
   --press: rgb(0 0 0 / 0.08);
   --selected: rgb(0 0 0 / 0.12);
-  --track: rgb(0 0 0 / 0.1);
+  --track: rgb(29 29 31 / 0.14);
+  --push: #fff;                /* a push button, as the Mac draws one */
+  --push-edge: 0 0 0 0.5px rgb(0 0 0 / 0.18), 0 1px 1.5px rgb(0 0 0 / 0.1);
   --accent: #007aff;
   --orange: #ff9500;
   --orange-text: #9a5000;
   --red: #ff3b30;
   --red-text: #cc0014;
   --green: #34c759;
-  --ring: rgb(255 149 0 / 0.7);
-  --glow: rgb(255 149 0 / 0.22);
-  --shine: linear-gradient(90deg, var(--sec) 35%, rgb(0 0 0 / 0.95) 50%, var(--sec) 65%);
+  --code: #0b5cad;
+  --ring: rgb(255 149 0 / 0.8);
+  --glow: rgb(255 149 0 / 0.18);
   --scrim: rgb(0 0 0 / 0.25);
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --tap: 2.75rem;              /* 44 pt */
   --fast: 120ms;
   --base: 180ms;
-  --push: 420ms cubic-bezier(0.32, 0.72, 0, 1);   /* iOS's push and sheet curve */
+  --push-in: 420ms cubic-bezier(0.32, 0.72, 0, 1);   /* iOS's push and sheet curve */
   --seen: 100dvh;              /* app.js keeps it at the height above the keyboard */
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ground: #363a3c;
-    --card: #282828;
-    --label: rgb(255 255 255 / 0.85);
-    --sec: rgb(255 255 255 / 0.55);
-    --faint: rgb(255 255 255 / 0.25);
+    --ground: #1e1e22;
+    --raised: #2a2a2f;
+    --sheet: #28282c;
+    --cell: #36363b;
+    --label: #e5e5ea;
+    --line: rgb(229 229 234 / 0.72);
+    --sec: rgb(229 229 234 / 0.56);
+    --other: rgb(229 229 234 / 0.45);
+    --faint: rgb(229 229 234 / 0.32);
+    --rest: rgb(229 229 234 / 0.44);
     --sep: rgb(255 255 255 / 0.1);
-    --fill: rgb(255 255 255 / 0.08);
+    --fill: rgb(255 255 255 / 0.07);
     --press: rgb(255 255 255 / 0.12);
     --selected: rgb(255 255 255 / 0.16);
-    --track: rgb(255 255 255 / 0.1);
+    --track: rgb(229 229 234 / 0.14);
+    --push: rgb(255 255 255 / 0.14);
+    --push-edge: none;
     --accent: #0a84ff;
     --orange: #ff9f0a;
-    --orange-text: #ff9f0a;
+    --orange-text: #ffa914;
     --red: #ff453a;
     --red-text: #ff6961;
     --green: #30d158;
-    --ring: rgb(255 159 10 / 0.75);
-    --glow: rgb(255 159 10 / 0.28);
-    --shine: linear-gradient(90deg, var(--sec) 35%, #fff 50%, var(--sec) 65%);
+    --code: #6cb6ff;
+    --ring: rgb(255 159 10 / 0.85);
+    --glow: rgb(255 159 10 / 0.22);
     --scrim: rgb(0 0 0 / 0.45);
   }
 }
 
 html { font: 100%/1.3 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
-/* iOS only: the body text style, so every rem follows the phone's text size (17 pt at the default). */
+/* iOS only: the body text style, so every rem follows the phone's text size (17 pt at the default). The Mac's sizes
+   are taken × 1.25 from it: a row's name 15 pt (0.875rem), its second line 13 pt (0.765rem). */
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -70,47 +86,48 @@ body {
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 .quiet { color: var(--sec); }
 .mono { font-family: var(--mono); letter-spacing: 0; }
+/* Said to VoiceOver, not shown. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The icons come from icons/marks.svg by <use>, and take their paint from here. */
 svg {
   display: block; width: 1rem; height: 1rem; flex: none;
   fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* Buttons: plain plates; the accent for the one that matters. */
+/* Buttons: the Mac's push buttons; the accent for the one that matters. */
 button {
   min-height: 2.75rem; min-width: var(--tap); padding: 0 1rem;
-  border: 0; border-radius: 0.625rem; background: var(--fill); color: var(--label);
-  font: inherit; font-size: 0.9375rem; font-weight: 600; touch-action: manipulation;
+  border: 0; border-radius: 0.5rem; background: var(--push); box-shadow: var(--push-edge); color: var(--label);
+  font: inherit; font-size: 0.875rem; font-weight: 500; touch-action: manipulation;
   transition: opacity var(--fast), background-color var(--fast);
 }
-button.primary { background: var(--accent); color: #fff; }
+button.primary { background: var(--accent); box-shadow: none; color: #fff; }
 button.danger { color: var(--red-text); }
 button:active:not(:disabled) { background-color: var(--press); }
 button.primary:active:not(:disabled) { opacity: 0.8; background-color: var(--accent); }
 button:disabled { opacity: 0.4; }
-/* A round plate in a bar: ⋯, back, stop. */
+/* A bare mark in a bar or a row: ⋯, back, Stop, +. A plate only under a finger. */
 button.icon {
-  display: grid; place-items: center; width: 2.25rem; height: 2.25rem; min-width: 0; min-height: 0; padding: 0;
-  border-radius: 50%; background: var(--fill); color: var(--label);
+  display: grid; place-items: center; width: var(--tap); height: var(--tap); min-width: 0; min-height: 0; padding: 0;
+  border-radius: 0.5rem; background: none; box-shadow: none; color: var(--sec);
 }
 button.icon svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.8; }
-button.icon.primary { background: var(--accent); color: #fff; }
-button.icon.bare { background: none; color: var(--sec); }
+button.icon:active:not(:disabled) { background-color: var(--fill); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* A line over the list or the conversation: offline, or the Home Screen hint. */
 .strip {
   display: flex; align-items: center; gap: 0.625rem;
   margin: 0 1rem 0.75rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem;
-  background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); font-size: 0.9375rem;
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--sep); font-size: 0.875rem;
 }
 .strip > svg { color: var(--sec); }
 .strip.warn > svg { color: var(--orange); }
 .strip span { flex: 1; }
-.strip button { min-height: 2rem; padding: 0 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; }
-.strip button.icon { width: 2rem; height: 2rem; background: none; color: var(--sec); }
+.strip button { min-height: 2rem; padding: 0 0.75rem; font-size: 0.8125rem; }
+.strip button.icon { width: 2rem; height: 2rem; }
 .strip button.icon svg { width: 0.875rem; height: 0.875rem; }
-.note { color: var(--red-text); font-size: 0.8125rem; }
+.note { color: var(--red-text); font-size: 0.765rem; }
 .note:empty { display: none; }
 
 /* ---- screens, and the push between them */
@@ -123,11 +140,11 @@ button.icon.bare { background: none; color: var(--sec); }
 [data-screen="pair"] #pair, [data-screen="list"] #list,
 [data-screen="agent"] #list, [data-screen="agent"] #agent, .popping #agent { display: flex; }
 /* Pushed, the list slides a third of the way under the agent; popped, the agent slides back out. */
-#list { transition: transform var(--push); }
+#list { transition: transform var(--push-in); }
 [data-screen="agent"] #list { transform: translateX(-30%); }
-#agent { z-index: 1; background: var(--card); box-shadow: -1px 0 0 var(--sep), -12px 0 32px rgb(0 0 0 / 0.08); transition: transform var(--push); }
-[data-screen="agent"] #agent { animation: arrive var(--push); }
-.popping #agent { animation: leave var(--push) forwards; pointer-events: none; }
+#agent { z-index: 1; box-shadow: -1px 0 0 var(--sep), -12px 0 32px rgb(0 0 0 / 0.08); transition: transform var(--push-in); }
+[data-screen="agent"] #agent { animation: arrive var(--push-in); }
+.popping #agent { animation: leave var(--push-in) forwards; pointer-events: none; }
 @keyframes arrive { from { transform: translateX(100%); } }
 @keyframes leave { to { transform: translateX(100%); } }
 
@@ -135,48 +152,57 @@ button.icon.bare { background: none; color: var(--sec); }
 #pair img { border-radius: 22.5%; }
 #pair h1 { margin-top: 0.5rem; font-size: 1.75rem; font-weight: 600; }
 #pair p { color: var(--sec); line-height: 1.4; }
-#pair ol { margin: 0.25rem 0 0.5rem; padding: 0.875rem 1rem 0.875rem 2.25rem; display: grid; gap: 0.5rem; border-radius: 0.75rem; background: var(--card); text-align: left; line-height: 1.35; }
-#pair button { align-self: stretch; min-height: 3rem; border-radius: 0.75rem; font-size: 1.0625rem; }
+#pair ol { margin: 0.25rem 0 0.5rem; padding: 0.875rem 1rem 0.875rem 2.25rem; display: grid; gap: 0.5rem; border-radius: 0.75rem; background: var(--fill); text-align: left; line-height: 1.35; }
+#pair button { align-self: stretch; min-height: 3rem; border-radius: 0.75rem; font-size: 1rem; }
 #pair form { align-self: stretch; display: grid; gap: 0.625rem; }
-#pair input { min-height: 3rem; padding: 0 1rem; border: 0; border-radius: 0.75rem; background: var(--card); color: inherit; font: inherit; font-size: max(1rem, 16px); }
+#pair input { min-height: 3rem; padding: 0 1rem; border: 0; border-radius: 0.75rem; background: var(--fill); color: inherit; font: inherit; font-size: max(1rem, 16px); }
 #pair .note { color: var(--sec); overflow-wrap: anywhere; }
 
 /* ---- an agent's logo, as Kelp's sidebar draws it; a one-colour one takes the text's colour */
 
-.logo { position: relative; display: block; flex: none; width: 1.25rem; height: 1.25rem; }
+.logo { position: relative; display: block; flex: none; width: 1rem; height: 1rem; }
 .logo > img, .logo > .ink { display: block; width: 100%; height: 100%; }
 .logo > .ink { background: currentColor; -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
 /* No logo Kelp ships: its first letter on a plate. */
 .logo > .letter {
   display: grid; place-items: center; width: 100%; height: 100%; border-radius: 22%;
-  background: var(--selected); color: var(--label); font-size: 0.6875rem; font-weight: 700; line-height: 1;
+  background: var(--selected); color: var(--label); font-size: 0.625rem; font-weight: 700; line-height: 1;
 }
-/* The corner mark, cut out of the ground: orange dot asks, red ! failed, ✓ done and not looked at. */
-.corner { position: absolute; right: -0.25rem; bottom: -0.1875rem; width: 0.6875rem; height: 0.6875rem; }
-.corner circle:first-child { fill: var(--ground); stroke: none; }
-.corner circle + circle { stroke: none; }
-.corner path { stroke-width: 1.3; }
-[data-ink="asks"] .corner circle + circle { fill: var(--orange); }
-[data-ink="failed"] .corner circle + circle { fill: var(--red); }
-[data-ink="news"] .corner circle + circle { fill: var(--label); }
-[data-ink="asks"] .corner path, [data-ink="failed"] .corner path { stroke: #fff; }
-[data-ink="news"] .corner path { stroke: var(--ground); }
+/* The corner mark, cut out of the ground: a dot in a ring asks, ! on red failed, ✓ in a ring is done and not looked
+   at, a pie is a plan's share done. */
+.corner { position: absolute; right: -0.1875rem; bottom: -0.125rem; width: 0.625rem; height: 0.625rem; overflow: visible; }
+.corner .cut { fill: var(--ground); stroke: none; }
+.corner .ring { fill: none; stroke-width: 1.2; }
+.corner .dot { stroke: none; }
+.corner path { stroke-width: 1.2; }
+[data-ink="asks"] .corner .ring { stroke: var(--orange); }
+[data-ink="asks"] .corner .dot { fill: var(--orange); }
+[data-ink="failed"] .corner .dot { fill: var(--red); }
+[data-ink="failed"] .corner path { stroke: #fff; }
+[data-ink="news"] .corner :is(.ring, path) { stroke: var(--label); }
 /* A plan's share done, as a pie. */
 .pie { width: 0.8125rem; height: 0.8125rem; }
 .pie circle { stroke: var(--sep); stroke-width: 1.4; }
 .pie :is(path, .whole) { fill: var(--sec); stroke: none; }
+.corner .pie circle:not(.whole) { stroke: var(--sec); stroke-width: 1.2; }
 
-/* A name in its state's ink. Working: a light passes over it. */
+/* A name in its state's ink. Working: it rests at 44 % and a light crosses it at the sidebar's pace (90 pt/s), the
+   lights 240 pt apart whatever the name's length. */
 [data-ink="asks"] .name { color: var(--orange-text); }
 [data-ink="failed"] .name { color: var(--red-text); }
 [data-ink="news"] .name { font-weight: 600; }
 [data-ink="quiet"] .name { color: var(--sec); }
 [data-ink="quiet"] .logo > img, [data-ink="quiet"] .logo > .ink { opacity: 0.5; filter: grayscale(1); }
 [data-ink="working"] .name {
-  background-image: var(--shine); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text;
-  color: transparent; animation: shine 2.4s linear infinite;
+  background-image: linear-gradient(90deg, var(--rest) 90px,
+    color-mix(in srgb, var(--label) 59%, transparent) 102px, color-mix(in srgb, var(--label) 86%, transparent) 112px,
+    var(--label) 120px,
+    color-mix(in srgb, var(--label) 86%, transparent) 128px, color-mix(in srgb, var(--label) 59%, transparent) 138px,
+    var(--rest) 150px);
+  background-size: 240px 100%; background-repeat: repeat-x; -webkit-background-clip: text; background-clip: text;
+  color: transparent; animation: shine 2.667s linear infinite;
 }
-@keyframes shine { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+@keyframes shine { from { background-position: 0 0; } to { background-position: 240px 0; } }
 
 /* ---- the list */
 
@@ -184,122 +210,122 @@ button.icon.bare { background: none; color: var(--sec); }
 #list > * { flex: none; }
 .bar {
   position: sticky; top: 0; z-index: 2; flex: none;
-  display: flex; align-items: center; gap: 0.625rem; min-height: 2.5rem;
-  padding: calc(env(safe-area-inset-top) + 0.25rem) 1rem 0.25rem;
+  display: flex; align-items: center; gap: 0.25rem; min-height: var(--tap);
+  padding: env(safe-area-inset-top) 0.25rem 0 1rem;
   background: var(--ground);
 }
-/* Once the title scrolls away, the bar shows the name small and a hairline under it. */
+/* Once the list scrolls under it, a hairline under the bar. */
 #list .bar { box-shadow: 0 1px 0 transparent; transition: box-shadow var(--base); }
 .scrolled .bar { box-shadow: 0 1px 0 var(--sep); }
-.spacer { width: 2.25rem; flex: none; }
-.inline-title {
-  flex: 1; min-width: 0; text-align: center; font-size: 1.0625rem; font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  opacity: 0; transition: opacity var(--base);
-}
-.scrolled .inline-title { opacity: 1; }
-#mac { padding: 0 1rem; font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Under it only what wants you: how many need you, and how many work. */
-#counts { display: flex; flex-wrap: wrap; gap: 0.125rem 0.875rem; padding: 0.25rem 1rem 0; color: var(--sec); font-size: 0.9375rem; }
+.fill { flex: 1; }
+/* The sidebar's top: how many need you (orange), and a ring with how many work. */
+#counts { display: flex; align-items: center; gap: 1rem; font-size: 0.875rem; color: var(--sec); font-variant-numeric: tabular-nums; }
 #counts span { display: inline-flex; align-items: center; gap: 0.375rem; }
-#counts [data-kind="waiting"] { color: var(--orange-text); font-weight: 600; }
+#counts [data-kind="waiting"] { color: var(--orange-text); font-weight: 500; }
 #counts svg { width: 0.875rem; height: 0.875rem; stroke-width: 1.4; }
 #counts [data-kind="waiting"] svg { stroke: var(--orange); }
 #counts [data-kind="waiting"] svg circle + circle { fill: var(--orange); stroke: none; }
-#counts [data-kind="working"] svg { stroke-dasharray: 2 2.4; }
-#list > .strip { margin-top: 0.75rem; }
+#counts [data-kind="working"] svg { stroke-dasharray: 26.4 8.8; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#list > .strip { margin-top: 0.5rem; }
 
-#scroll { padding: 0.875rem 0 1.5rem; transition: opacity var(--base); }
+#scroll { padding: 0.25rem 0 1.5rem; transition: opacity var(--base); }
 .stale #scroll { opacity: 0.45; }
 #rows { list-style: none; }
 #rows:empty { display: none; }
 #rows ul { list-style: none; }
 #empty { padding: 3rem 2rem; text-align: center; }
-.group + .group { margin-top: 0.875rem; }
+.group + .group { margin-top: 0.5rem; }
 
 /* A project: its tile, its name, + to start a chat. Grey while it has none. */
-.project { display: flex; align-items: center; gap: 0.625rem; min-height: var(--tap); padding: 0 0.625rem 0 1rem; font-size: 1.0625rem; font-weight: 400; }
+.project { display: flex; align-items: center; gap: 0.5rem; min-height: var(--tap); padding: 0 0.25rem 0 1rem; font-size: 0.875rem; font-weight: 400; }
 .project .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project > svg { width: 1.375rem; height: 1.375rem; color: var(--sec); stroke-width: 1.4; }
-.project button.icon { background: none; color: var(--sec); }
+.project > svg { width: 1.0625rem; height: 1.0625rem; color: var(--sec); stroke-width: 1.4; }
 .project button.icon svg { width: 1rem; height: 1rem; }
 .idle .project .label { color: var(--sec); }
 .idle .project .tile { opacity: 0.5; }
+/* The sidebar's tile: initials in the project's colour on a pale tint of it. */
 .tile {
-  display: grid; place-items: center; flex: none; width: 1.375rem; height: 1.375rem; border-radius: 0.375rem;
-  background: var(--project-light, hsl(var(--hue, 210) 55% 50%)); color: #fff; font-size: 0.6875rem; font-weight: 700; line-height: 1;
+  --tint: var(--project-light, hsl(var(--hue, 210) 60% 45%));
+  display: grid; place-items: center; flex: none; width: 1.0625rem; height: 1.0625rem; border-radius: 22%;
+  background: color-mix(in srgb, var(--tint) 14%, transparent); color: color-mix(in srgb, var(--tint) 80%, #000);
+  font-size: 0.5625rem; font-weight: 700; line-height: 1;
 }
-@media (prefers-color-scheme: dark) { .tile { background: var(--project-dark, hsl(var(--hue, 210) 55% 55%)); } }
+@media (prefers-color-scheme: dark) {
+  .tile {
+    --tint: var(--project-dark, hsl(var(--hue, 210) 60% 62%));
+    background: color-mix(in srgb, var(--tint) 18%, transparent); color: var(--tint);
+  }
+}
 .tile.icon { background: none; }
 .tile img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 
-/* A chat: its logo, its name and time; under them what it does, then an answer where it asks. */
+/* A chat, as the sidebar's row: its logo, its name, the time while it waits or failed; a second line only where the
+   sidebar has one, then an answer where it asks. */
 .row { transition: background-color var(--fast); }
 .open {
-  display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; column-gap: 0.625rem; row-gap: 0.1875rem; align-items: baseline;
-  padding: 0.6875rem 1rem 0.6875rem 1.75rem; color: inherit; text-decoration: none;
+  display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; column-gap: 0.5rem; row-gap: 0.125rem; align-items: center;
+  min-height: var(--tap); padding: 0.6875rem 1rem 0.6875rem 1.8rem; color: inherit; text-decoration: none;
 }
 .open:active { background: var(--fill); }
-.open .logo { grid-row: span 3; align-self: start; margin-top: 0.0625rem; }
-.open .name { font-size: 1.0625rem; line-height: 1.375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.time { color: var(--sec); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-/* What it does: the plan or the command, what it says, where it works. */
+.open .name { font-size: 0.875rem; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time { color: var(--other); font-size: 0.765rem; font-variant-numeric: tabular-nums; }
+/* The second line: what it asks, why it stopped, its plan. */
 .line {
   grid-column: 2 / -1; display: flex; align-items: center; gap: 0.375rem; min-width: 0;
-  color: var(--sec); font-size: 0.9375rem; line-height: 1.25rem;
+  color: var(--line); font-size: 0.765rem; line-height: 1.125rem;
 }
 .line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.line > .says { flex: 0 1 auto; }
-.line > .where { flex: none; max-width: 40%; }
-.chip { font-family: var(--mono); font-size: 0.875rem; letter-spacing: 0; }
 /* A question: its words whole, then where to answer it. */
 .line.question > .says { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.go { grid-column: 2 / -1; color: var(--accent); font-size: 0.9375rem; font-weight: 600; }
+.go { grid-column: 2 / -1; color: var(--accent); font-size: 0.765rem; font-weight: 600; }
 .go::after { content: " ›"; }
-/* A permission, answered in place: what it would run, Deny · This Session · Allow, and what This Session allows. */
-.inline { display: grid; gap: 0.625rem; padding: 0.125rem 1rem 0.875rem 3.625rem; }
+/* A permission, answered in place: what it would run, Deny · This Session · Allow at the right, and what This Session
+   allows. */
+.inline { display: grid; gap: 0.5rem; padding: 0 1rem 0.75rem 3.3rem; }
 .command {
-  padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: var(--fill); color: var(--label);
-  font: 0.9375rem/1.25rem var(--mono); letter-spacing: 0; white-space: pre-wrap;
+  padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: var(--fill); color: var(--label);
+  font: 0.765rem/1.125rem var(--mono); letter-spacing: 0; white-space: pre-wrap;
 }
-.answer { display: flex; gap: 0.5rem; }
-.answer button { flex: 1; min-height: 2.375rem; padding: 0 0.5rem; }
-.answer button.session { flex: 1.25; }
-.hint { color: var(--sec); font-size: 0.8125rem; line-height: 1.0625rem; }
-.inline .note, .row > .note { padding: 0 1rem 0.75rem 3.625rem; }
+/* Answers stand at the right, the Mac's push buttons; each still takes a 44 pt tap. */
+.answer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.answer button { position: relative; flex: none; min-height: 2.125rem; padding: 0 0.875rem; }
+.answer button::before { content: ""; position: absolute; inset: -0.3125rem 0; }
+.hint { color: var(--sec); font-size: 0.765rem; line-height: 1.0625rem; }
+.inline .note, .row > .note { padding: 0 1rem 0.75rem 3.3rem; }
 .inline .note { padding: 0; }
 /* The quiet chats of a project, folded into one line. */
 .more button {
-  display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.5rem; padding: 0 1rem 0 1.75rem;
-  border-radius: 0; background: none; color: var(--sec); font-size: 0.9375rem; font-weight: 400; text-align: left;
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: var(--tap); padding: 0 1rem 0 1.8rem;
+  border-radius: 0; background: none; box-shadow: none; color: var(--sec); font-size: 0.875rem; font-weight: 400; text-align: left;
 }
-.more svg { width: 1.25rem; height: 0.875rem; transform: rotate(-90deg); transition: transform var(--base); }
+.more svg { width: 1rem; height: 0.875rem; transform: rotate(-90deg); transition: transform var(--base); }
 .more [aria-expanded="true"] svg { transform: rotate(90deg); }
 
 /* Two or more chats asking the same: one card for all of them. */
 .same {
-  display: grid; gap: 0.625rem; margin: 0.25rem 1rem 0.375rem 1.75rem; padding: 0.875rem; border-radius: 0.75rem;
-  background: var(--card); box-shadow: inset 0 0 0 1px var(--ring), 0 0 0.875rem var(--glow);
+  display: grid; gap: 0.625rem; margin: 0.25rem 1rem 0.375rem 1.8rem; padding: 0.75rem; border-radius: 0.75rem;
+  background: var(--raised); box-shadow: inset 0 0 0 1px var(--ring), 0 0 0.875rem var(--glow);
 }
-.same .lead { color: var(--orange-text); font-size: 0.9375rem; font-weight: 600; }
+.same .lead { color: var(--orange-text); font-size: 0.875rem; font-weight: 600; }
 .same ul { display: grid; gap: 0.375rem; }
-.same li a { display: flex; align-items: center; gap: 0.5rem; color: inherit; font-size: 0.9375rem; text-decoration: none; }
-.same li .logo { width: 1rem; height: 1rem; }
+.same li a { display: flex; align-items: center; gap: 0.5rem; color: inherit; font-size: 0.875rem; text-decoration: none; }
+.same li .logo { width: 0.9375rem; height: 0.9375rem; }
 .same li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The plans' limits at the list's foot, as Kelp's sidebar shows them: each agent's share and a thin meter. */
+/* The plans' limits at the list's foot, as Kelp's sidebar shows them: one line an agent, its window, a thin meter and
+   its share. */
 #limits {
   position: sticky; z-index: 2; bottom: 0; margin-top: auto;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 0.625rem 1.375rem;
-  padding: 0.625rem 1rem max(env(safe-area-inset-bottom), 0.75rem);
-  background: var(--ground); border-top: 1px solid var(--sep); font-size: 0.8125rem;
+  display: grid; gap: 0.125rem; padding: 0.5rem 1rem max(env(safe-area-inset-bottom), 0.75rem);
+  background: var(--ground); border-top: 1px solid var(--sep); font-size: 0.8235rem;
 }
-.limit { display: grid; gap: 0.3125rem; }
-.limit > div { display: flex; align-items: center; gap: 0.375rem; }
-.limit .logo { width: 0.875rem; height: 0.875rem; }
+.limit { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; }
+.limit .logo { width: 0.9375rem; height: 0.9375rem; }
 .limit .named { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.limit .share { font-variant-numeric: tabular-nums; }
-.meter { height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.limit .window { color: var(--sec); font-size: 0.7rem; }
+.limit .share { width: 2.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.meter { flex: none; width: 3.5rem; height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--sec); }
 .limit.high .share { color: var(--orange-text); }
 .limit.high .meter > span { background: var(--orange); }
@@ -308,32 +334,40 @@ button.icon.bare { background: none; color: var(--sec); }
 
 /* ---- the agent */
 
-#agent .bar { gap: 0.625rem; padding: calc(env(safe-area-inset-top) + 0.5rem) 0.75rem 0.625rem; background: var(--card); border-bottom: 1px solid var(--sep); }
-.who { flex: 1; min-width: 0; display: grid; justify-items: center; text-align: center; }
-.who > * { max-width: 100%; }
-.who h1 { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Its logo, its state's word, then where: "Asks · webshop · main". */
-#a-where { display: flex; align-items: center; gap: 0.3125rem; color: var(--sec); font-size: 0.8125rem; line-height: 1.125rem; white-space: nowrap; overflow: hidden; }
-#a-state { display: inline-flex; align-items: center; gap: 0.3125rem; flex: none; }
-#a-where .logo { width: 0.8125rem; height: 0.8125rem; }
-#a-place { overflow: hidden; text-overflow: ellipsis; }
-[data-ink="asks"] #a-word { color: var(--orange-text); font-weight: 600; }
-[data-ink="failed"] #a-word { color: var(--red-text); font-weight: 600; }
+/* Its tab, as on the Mac: back, the logo and the name in its state's ink over the underline, project and branch
+   under them; Stop while it works. */
+#agent .bar { gap: 0.25rem; padding: calc(env(safe-area-inset-top) + 0.25rem) 0.25rem 0.5rem 0; border-bottom: 1px solid var(--sep); }
+.who { flex: 1; min-width: 0; display: grid; gap: 0.1875rem; }
+.who h1 { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.94rem; line-height: 1.3; font-weight: 500; }
+.who .name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-decoration: underline 1.5px; text-underline-offset: 0.25rem; padding-bottom: 0.25rem; margin-bottom: -0.25rem;
+}
+.who[data-ink="working"] .name { text-decoration-color: var(--sec); }
+#a-where { display: flex; align-items: center; gap: 0.375rem; min-width: 0; padding-left: 1.5rem; color: var(--sec); font-size: 0.765rem; line-height: 1.125rem; white-space: nowrap; overflow: hidden; }
+#a-where svg { width: 0.75rem; height: 0.75rem; stroke-width: 1.3; }
+#a-where span { overflow: hidden; text-overflow: ellipsis; }
 #stop svg { width: 0.75rem; height: 0.75rem; fill: currentColor; stroke: none; }
 #a-offline { margin: 0.625rem 1rem 0; }
 
-#a-card { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--card); }
+/* The pane: the conversation, then its plan or its question. While it asks, its edge glows as the Mac's pane does. */
+#pane { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.calls #pane::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px var(--ring), inset 0 0 0.875rem var(--glow);
+}
+#a-card { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
-/* The conversation as the agent's terminal has it: your prompt on a faint band, the agent's steps as grey mono lines,
-   what it says as plain text. */
+/* The conversation as the agent's terminal has it, in its one mono font: your prompt on the ❯ band, ● before what it
+   says, its steps as grey lines. */
 #a-body {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 0.875rem;
-  padding: 1rem 0; font-size: 1rem; line-height: 1.4375rem;
+  padding: 0.875rem 0; font: 0.82rem/1.25rem var(--mono); letter-spacing: 0;
 }
 #a-body > * { flex: none; margin: 0 1rem; }
 #a-body > #a-reply.talk { margin: 0; }
-.dim { color: var(--sec); font-size: 0.9375rem; }
+.dim { color: var(--sec); }
 #a-reply:empty { display: none; }
 #a-reply, .said { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 0.625rem; }
 :is(#a-reply, .said) > * { margin: 0; }
@@ -341,85 +375,95 @@ button.icon.bare { background: none; color: var(--sec); }
 #a-reply.talk > * { margin: 0 1rem; }
 #a-reply.talk > .asked { margin: 0; }
 #a-reply.talk > :is(.asked + .asked, .did + .did) { margin-top: -0.875rem; }
-.asked { display: flex; gap: 0.625rem; padding: 0.625rem 1rem; background: var(--fill); line-height: 1.375rem; white-space: pre-wrap; }
-.asked::before { content: "❯"; color: var(--sec); font-family: var(--mono); }
-.did { color: var(--sec); font: 0.8125rem/1.1875rem var(--mono); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#a-reply :is(h2, h3, h4, h5, h6) { margin-top: 0.375rem; font-size: 1rem; font-weight: 600; }
-#a-reply :is(ul, ol) { padding-left: 1.375rem; }
-#a-reply li + li { margin-top: 0.25rem; }
+.asked { display: flex; gap: 0.625rem; padding: 0.5rem 1rem; background: var(--fill); white-space: pre-wrap; }
+.asked::before { content: "❯"; color: var(--sec); }
+#a-reply.talk > .said { position: relative; padding-left: 2ch; }
+#a-reply.talk > .said::before { content: "●"; position: absolute; left: 0; top: 0; }
+.did { color: var(--sec); font-size: 0.765rem; line-height: 1.1875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#a-reply :is(h2, h3, h4, h5, h6) { margin-top: 0.375rem; font-size: 1em; font-weight: 600; }
+#a-reply :is(ul, ol) { padding-left: 2ch; }
+#a-reply ul { list-style-type: "- "; }
+#a-reply li + li { margin-top: 0.125rem; }
 #a-reply li > p + p { margin-top: 0.625rem; }
 #a-reply li::marker { color: var(--sec); }
 #a-reply a { color: var(--accent); }
-#a-reply code { font: 0.9375em var(--mono); letter-spacing: 0; }
+#a-reply code { font: inherit; color: var(--code); }
 #a-reply pre {
-  overflow-x: auto; padding: 0.75rem; border-radius: 0.5rem; background: var(--fill);
-  font: 0.8125rem/1.5 var(--mono); letter-spacing: 0; overflow-wrap: normal;
+  overflow-x: auto; padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: var(--fill);
+  font: 0.765rem/1.5 var(--mono); letter-spacing: 0; overflow-wrap: normal;
 }
-#a-reply pre code { font-size: inherit; white-space: pre; }
+#a-reply pre code { color: var(--label); white-space: pre; }
 #a-reply .table { overflow-x: auto; margin: 0 -1rem; padding: 0 1rem; }
-#a-reply table { border-collapse: collapse; font-size: 0.875rem; }
+#a-reply table { border-collapse: collapse; font-size: 0.765rem; }
 #a-reply :is(th, td) { padding: 0.375rem 1rem 0.375rem 0; border-bottom: 1px solid var(--sep); text-align: left; white-space: nowrap; }
 #a-reply th { color: var(--sec); font-weight: 600; }
 /* What it asks, as the terminal's last line. */
 #a-question { display: flex; gap: 0.5rem; font-weight: 600; }
-#a-question > span:first-child { color: var(--orange-text); font-family: var(--mono); }
+#a-question > span:first-child { color: var(--orange-text); }
 /* Its answers, when it lists them: one tap each, the first in the accent. */
-#a-choices { display: grid; gap: 0.5rem; }
-#a-choices button { min-height: 2.625rem; border-radius: 0.6875rem; }
+#a-choices { display: grid; gap: 0.5rem; font-family: system-ui, sans-serif; }
+#a-choices button { min-height: 2.625rem; }
 /* Copy, on a code block. */
 .code { position: relative; }
 .code > pre + button.copy { position: absolute; top: 0.375rem; right: 0.375rem; }
-button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-radius: 0.4375rem; font-size: 0.8125rem; font-weight: 500; }
+button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-radius: 0.375rem; font: 500 0.765rem system-ui, sans-serif; }
 /* New turns below where the reader scrolled up to. */
 #a-new {
   position: absolute; z-index: 1; left: 0; right: 0; bottom: 0.625rem;
   width: max-content; margin: 0 auto; min-height: 2.25rem; padding: 0 0.875rem; border-radius: 1.125rem;
-  background: var(--card); box-shadow: inset 0 0 0 1px var(--sep), 0 4px 12px rgb(0 0 0 / 0.12); color: var(--accent); font-size: 0.8125rem; white-space: nowrap;
+  background: var(--ground); box-shadow: inset 0 0 0 1px var(--sep), 0 4px 12px rgb(0 0 0 / 0.12); color: var(--accent); font-size: 0.765rem; white-space: nowrap;
 }
 
-/* The foot: the plan or the question, then the field. */
-#dock { flex: none; position: relative; display: grid; gap: 0.625rem; padding: 0.625rem 0.75rem max(env(safe-area-inset-bottom), 0.75rem); background: var(--card); }
-/* The plan: its share done, the step under way, how long it has worked; its steps; what it runs now. */
-#a-live { display: grid; gap: 0.375rem; padding: 0.75rem 0.875rem; border-radius: 0.875rem; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); font-size: 0.9375rem; line-height: 1.25rem; }
+/* Under the conversation: the plan or the question. */
+#dock { flex: none; display: grid; }
+/* The plan, as the Mac's hover card has it: its share done, the step under way, how long it has worked; its steps,
+   done grey and the one under way bold; what it runs now. */
+#a-live { display: grid; gap: 0.3125rem; padding: 0.625rem 1rem 0.5rem; border-top: 1px solid var(--sep); font-size: 0.875rem; line-height: 1.25rem; }
 #a-live-head { display: flex; align-items: center; gap: 0.5rem; }
 #a-live-head .pie { width: 0.875rem; height: 0.875rem; }
 #a-live-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #a-live.plan #a-live-text { font-weight: 600; }
 #a-live:not(.plan) #a-live-text { color: var(--sec); }
-#a-live.running:not(.plan) #a-live-text { color: var(--label); font: 0.8125rem/1.25rem var(--mono); letter-spacing: 0; }
-#a-live-time { color: var(--sec); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-#a-steps { list-style: none; display: grid; gap: 0.375rem; }
+#a-live.running:not(.plan) #a-live-text { color: var(--label); font: 0.765rem/1.25rem var(--mono); letter-spacing: 0; }
+#a-live-time { color: var(--sec); font-size: 0.765rem; font-variant-numeric: tabular-nums; }
+#a-steps { list-style: none; display: grid; gap: 0.3125rem; }
 #a-steps li { display: flex; gap: 0.5rem; align-items: baseline; color: var(--sec); }
-#a-steps li::before { content: "○"; width: 0.875rem; flex: none; text-align: center; font-size: 0.8125rem; }
+#a-steps li::before { content: "○"; width: 0.875rem; flex: none; text-align: center; font-size: 0.765rem; }
 #a-steps li.done::before { content: "✓"; }
 #a-steps li.now { color: var(--label); font-weight: 600; }
 #a-steps li.now::before { content: "●"; }
 #a-steps li.rest::before { content: ""; }
 #a-steps li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#a-run { margin-top: 0.25rem; color: var(--sec); font: 0.8125rem/1.25rem var(--mono); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#a-run { margin-top: 0.125rem; color: var(--sec); font: 0.765rem/1.25rem var(--mono); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #a-run::before { content: "❯ "; }
-/* The one orange thing on screen while it asks: this card's ring. */
-#a-ask { display: grid; gap: 0.625rem; padding: 0.875rem; border-radius: 0.875rem; background: var(--card); box-shadow: inset 0 0 0 1px var(--ring), 0 0 1rem var(--glow); }
-#a-ask-lead { color: var(--orange-text); font-size: 0.9375rem; font-weight: 600; }
-#a-ask .code { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--fill); }
-#a-ask-text { flex: 1; min-width: 0; display: block; max-height: 9rem; overflow-y: auto; font: 0.9375rem/1.25rem var(--mono); letter-spacing: 0; white-space: pre-wrap; }
-#a-ask .answer button { min-height: 2.625rem; border-radius: 0.6875rem; font-size: 1rem; }
+/* The question, as the Mac's card asks it: whose it is, what it asks, the command, This Session's reach, the answers. */
+#a-ask { display: grid; gap: 0.5rem; margin: 0 0.75rem 0.75rem; padding: 0.75rem; border-radius: 0.75rem; background: var(--raised); box-shadow: inset 0 0 0 1px var(--sep); }
+#a-ask-from { display: flex; align-items: center; gap: 0.375rem; min-width: 0; font-size: 0.765rem; white-space: nowrap; }
+#a-ask-from .tile { width: 0.9375rem; height: 0.9375rem; font-size: 0.5rem; }
+#a-ask-project:empty + #a-ask-agent::before, #a-ask-agent:empty { display: none; }
+#a-ask-agent { color: var(--sec); overflow: hidden; text-overflow: ellipsis; }
+#a-ask-agent::before { content: "· "; }
+#a-ask-lead { font-size: 0.94rem; line-height: 1.25rem; font-weight: 600; }
+#a-ask .code { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.625rem; border-radius: 0.5rem; background: var(--fill); }
+#a-ask-text { flex: 1; min-width: 0; display: block; max-height: 9rem; overflow-y: auto; font: 0.765rem/1.125rem var(--mono); letter-spacing: 0; white-space: pre-wrap; }
 
-/* The field. */
-#quick { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-bottom: 0.625rem; }
-#quick button { min-height: 2.25rem; padding: 0 0.875rem; border-radius: 1.125rem; font-weight: 500; }
-#send-form { display: flex; align-items: flex-end; gap: 0.5rem; padding: 0.375rem; border-radius: 1.375rem; background: var(--fill); }
+/* The field, as the terminal's prompt line between two rules: ❯, what you type, a picture, Send. */
+#composer { flex: none; padding: 0 0.75rem max(env(safe-area-inset-bottom), 0.75rem); background: var(--ground); }
+#quick { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0 0.625rem; }
+#quick button { min-height: 2.25rem; padding: 0 0.875rem; }
+#send-form { display: flex; align-items: flex-end; gap: 0.625rem; padding: 0.375rem 0.25rem; border-top: 1px solid var(--sep); border-bottom: 1px solid var(--sep); }
+.prompt { align-self: center; color: var(--sec); font-family: var(--mono); }
 /* Answering a question: the field takes the call's ring, and says whom the answer goes to. */
-#answer-lead { display: flex; align-items: center; gap: 0.375rem; padding: 0 0.5rem 0.5rem; color: var(--orange-text); font-size: 0.8125rem; font-weight: 600; }
+#answer-lead { display: flex; align-items: center; gap: 0.375rem; padding: 0.5rem 0.25rem; color: var(--orange-text); font-size: 0.765rem; font-weight: 600; }
 #answer-lead svg { width: 0.8125rem; height: 0.8125rem; }
-.answering #send-form { box-shadow: inset 0 0 0 1px var(--ring), 0 0 1rem var(--glow); }
+.answering #send-form { border-radius: 0.5rem; box-shadow: inset 0 0 0 1px var(--ring), 0 0 1rem var(--glow); }
 #text {
   flex: 1; min-height: 2rem; max-height: 8rem; resize: none; padding: 0.3125rem 0;
   border: 0; outline: 0; background: none; color: inherit;
-  font: max(1rem, 16px)/1.375rem system-ui, -apple-system, sans-serif;   /* under 16 px iOS zooms on focus */
+  font: max(1rem, 16px)/1.375rem var(--mono);   /* under 16 px iOS zooms on focus */
 }
-#text::placeholder { color: var(--sec); }
-#photo, #send { display: grid; place-items: center; width: 2rem; min-width: 2rem; min-height: 2rem; padding: 0; border-radius: 50%; }
+#text::placeholder { color: var(--sec); font-size: 0.82rem; }   /* the mono hint fits a phone's width */
+#photo, #send { display: grid; place-items: center; width: 2rem; min-width: 2rem; min-height: 2rem; padding: 0; border-radius: 50%; box-shadow: none; }
 #photo { background: none; color: var(--sec); }
 #photo svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.4; }
 #send svg { width: 0.875rem; height: 0.875rem; stroke-width: 1.7; }
@@ -427,7 +471,7 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
 #send-form:has(#text:placeholder-shown) #send { background: var(--fill); color: var(--sec); }
 #send-error { padding: 0.375rem 1rem 0; }
 
-/* ---- sheets: they rise from the foot, float clear of the edges, and close by a tap outside */
+/* ---- sheets: iOS's own. They rise from the foot, float clear of the edges, and close by a tap outside */
 
 /* A sheet stands on what is seen: above the keyboard when one is up, and no taller than the room over it. */
 .sheet {
@@ -435,19 +479,24 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
   margin: auto auto calc(100dvh - var(--seen) + max(env(safe-area-inset-bottom), 0.5rem));
   max-height: calc(var(--seen) - env(safe-area-inset-top) - 1rem); overflow-y: auto;
   padding: 0.5rem 1rem 1.25rem; border: 0; border-radius: 1.25rem;
-  background: var(--ground); color: inherit; box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);
+  background: var(--sheet); color: inherit; box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);
 }
-.sheet[open] { display: grid; gap: 0; animation: rise var(--push); }
+.sheet[open] { display: grid; gap: 0; animation: rise var(--push-in); }
 .sheet::before { content: ""; justify-self: center; width: 2.25rem; height: 0.3125rem; margin-bottom: 0.375rem; border-radius: 1rem; background: var(--faint); }
-.sheet::backdrop { background: var(--scrim); animation: fade var(--push); }
+.sheet::backdrop { background: var(--scrim); animation: fade var(--push-in); }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
 .sheet h2 { font-size: 1.0625rem; font-weight: 600; }
 .sheet h3 { font-size: 1.0625rem; font-weight: 400; }
+.sheet button { box-shadow: none; background: var(--cell); }
+.sheet button.primary { background: var(--accent); }
 .sheet-head { display: flex; align-items: center; gap: 0.5rem; margin: 0 -0.375rem 0.875rem; }
 .sheet-head h2 { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its round buttons: close, check, send. */
+.sheet-head button.icon { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--fill); color: var(--label); }
+.sheet-head button.icon.primary { background: var(--accent); color: #fff; }
 /* A cell: the Mac, notifications, leaving. */
-.cell { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0.625rem 1rem; border-radius: 0.75rem; background: var(--card); }
+.cell { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0.625rem 1rem; border-radius: 0.75rem; background: var(--cell); }
 .cell + .cell { margin-top: 1rem; }
 .cell > div { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
 .cell p { font-size: 0.8125rem; }
@@ -474,13 +523,13 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
 .caption { margin: 1.25rem 1rem 0.4375rem; color: var(--sec); font-size: 0.8125rem; }
 #start-text {
   min-height: 8rem; padding: 0.75rem 1rem; border: 0; border-radius: 0.75rem; resize: none;
-  background: var(--card); color: inherit; font: inherit; font-size: max(1.0625rem, 16px);
+  background: var(--cell); color: inherit; font: inherit; font-size: max(1.0625rem, 16px);
 }
 #start-text:focus { outline: 0; box-shadow: inset 0 0 0 1.5px var(--accent); }
-#start-task { margin-top: 0.625rem; justify-self: start; background: var(--card); }
+#start-task { margin-top: 0.625rem; justify-self: start; }
 #start-error { padding: 0.5rem 1rem 0; }
 /* The project's tasks: words, what the agent does, ▶. */
-.tasks { list-style: none; margin: 0; padding: 0 0 0 1rem; border-radius: 0.75rem; background: var(--card); }
+.tasks { list-style: none; margin: 0; padding: 0 0 0 1rem; border-radius: 0.75rem; background: var(--cell); }
 .tasks:empty { display: none; }
 .task { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding-right: 0.5rem; }
 .task + .task { box-shadow: 0 -1px 0 var(--sep); }
@@ -495,7 +544,7 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
 #confirm-text { padding: 0 0.5rem 1rem; color: var(--sec); font-size: 0.9375rem; text-align: center; }
 #confirm-error { padding: 0 0.5rem 0.75rem; text-align: center; }
 .ends { display: grid; gap: 0.625rem; }
-.ends button { min-height: 3.25rem; border-radius: 0.75rem; background: var(--card); font-size: 1.0625rem; }
+.ends button { min-height: 3.25rem; border-radius: 0.75rem; background: var(--cell); font-size: 1.0625rem; }
 #confirm .ends { grid-template-areas: "yes" "no"; }
 #confirm-yes { grid-area: yes; }
 #confirm-no { grid-area: no; font-weight: 600; }
@@ -517,14 +566,16 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
   .popping #agent { display: none; }
   [data-screen="list"] #pick {
     display: grid; place-items: center; position: fixed; inset: 0 0 0 var(--side);
-    background: var(--card); color: var(--sec);
+    background: var(--ground); color: var(--sec);
   }
-  #back { visibility: hidden; }   /* the list is right there; it keeps its place so the title stays centred */
-  .row.current { background-color: var(--selected); }
+  #back { visibility: hidden; }   /* the list is right there; it keeps its place so the title stays put */
+  /* The chosen chat, as the sidebar marks it: the underline under its name, no plate. */
+  .row.current .name { text-decoration: underline 1.5px; text-underline-offset: 0.25rem; }
+  .row.current[data-ink="working"] .name { text-decoration-color: var(--sec); }
   /* The conversation and the foot read at a line's length, not the window's. */
   #a-body > :not(.talk), #a-reply.talk > :not(.asked) { width: calc(100% - 2rem); max-width: 46rem; margin-left: auto; margin-right: auto; }
   .asked { padding-left: max(1rem, calc(50% - 23rem)); padding-right: max(1rem, calc(50% - 23rem)); }
-  #dock > * { width: min(46rem, 100%); margin-inline: auto; }
+  #dock > *, #composer > * { width: min(46rem, 100%); margin-inline: auto; }
   #pair { padding-left: max(2rem, calc(50% - 14rem)); padding-right: max(2rem, calc(50% - 14rem)); }
   /* A sheet stands in the middle, as a Mac's or an iPad's does, without the grabber. */
   .sheet { margin: auto; max-height: calc(var(--seen) - 4rem); }
@@ -532,5 +583,3 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
   .sheet[open] { animation: settle var(--base) ease-out; }
 }
 @keyframes settle { from { opacity: 0; transform: scale(0.96); } }
-/* A pointer shows what a click would open. */
-@media (hover: hover) { .row:not(.current):hover { background-color: var(--fill); } }

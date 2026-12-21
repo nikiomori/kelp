@@ -179,8 +179,8 @@ async function run() {
   const running = { ...renamed, running: 'swift test' };
   event(running);
   advance(5);
-  check(document.querySelector('.row a[href="#first"] .chip')?.textContent === running.running && reads.length === 1,
-    'A command-only change should update the agent row without fetching detail');
+  check(document.getElementById('a-live-text').textContent === running.running && reads.length === 1,
+    'A command-only change should update what it runs without fetching detail');
   const progressing = { ...running, progress: 37 };
   event(progressing);
   check(reads.length === 2, 'A numeric progress change alone should fetch detail once');

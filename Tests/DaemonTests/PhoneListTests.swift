@@ -66,13 +66,14 @@ import Testing
     #expect(try await waitFor(10) { try await p.c.call(SessionRead(id: s.id)).contains("PICKED 2") })
 }
 
-/// The list's foot: each agent's fullest limit, the fullest first, as the sidebar's foot shows it by its settings.
+/// The list's foot: each agent's fullest limit, the fullest first, as the sidebar's foot shows it by its settings, with
+/// that limit's window in hours where Kelp can tell it.
 @Test(
     arguments: [
-        ([String](), false, "codex 80|claude 41|gemini 7"),
-        (["codex"], false, "claude 41|gemini 7"),
-        (["claude", "codex", "gemini"], false, "codex 80|claude 41|gemini 7"),
-        ([], true, "codex 80")
+        ([String](), false, "codex 80 168h|claude 41 168h|gemini 7 24h|cursor 3"),
+        (["codex"], false, "claude 41 168h|gemini 7 24h|cursor 3"),
+        (["claude", "codex", "cursor", "gemini"], false, "codex 80 168h|claude 41 168h|gemini 7 24h|cursor 3"),
+        ([], true, "codex 80 168h")
     ] as [([String], Bool, String)])
 func thePhonesFootShowsEachAgentsFullestLimit(hidden: [String], fullestOnly: Bool, shown: String) {
     let now = 1_800_000_000.0
@@ -85,10 +86,16 @@ func thePhonesFootShowsEachAgentsFullestLimit(hidden: [String], fullestOnly: Boo
         ])
     usage.plans = [
         "claude": [.init(kind: "session", percent: 12, resets: nil), .init(kind: "week", percent: 40.6, resets: nil)],
-        "gemini": [.init(kind: "day", percent: 7, resets: nil)], "kiro": [.init(kind: "month", percent: 0, resets: nil)]
+        "gemini": [.init(kind: "day", percent: 7, resets: nil)],
+        "kiro": [.init(kind: "month", percent: 0, resets: nil)],
+        "cursor": [.init(kind: "Auto", percent: 3, resets: nil)]   // no window Kelp can tell: none sent
     ]
     let rows = PhoneLimits.shares(usage, hidden: hidden, fullestOnly: fullestOnly, name: { $0 }, now: now)
-    #expect(rows.map { "\($0["agent"]?.string ?? "") \($0["share"]?.int ?? -1)" }.joined(separator: "|") == shown)
+    let said = rows.map { row in
+        let window = row["window"]?.int.map { " \($0 / 3600)h" } ?? ""
+        return "\(row["agent"]?.string ?? "") \(row["share"]?.int ?? -1)\(window)"
+    }
+    #expect(said.joined(separator: "|") == shown)
 }
 
 @Test(arguments: [("Claude Code", "Claude"), ("GitHub Copilot CLI", "Copilot"), ("Amp", "Amp")])
