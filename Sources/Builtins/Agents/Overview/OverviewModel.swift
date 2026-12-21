@@ -57,7 +57,7 @@ final class OverviewModel {
     /// commands and the agents another agent started (their parent's card stands for them) are left out.
     func chats(since start: Date) -> [Session] {
         app.sessions.filter { session in
-            session.isChat && session.isAgent && session.parent == nil
+            session.isChat && session.isAgent && session.parent == nil && session.role != .overview
                 && ([.working, .waiting, .error].contains(session.status)
                     || (session.statusAt ?? session.createdAt) >= start
                     || history[session.id]?.contains { $0.at >= start } == true)
@@ -97,7 +97,8 @@ final class OverviewModel {
 
     /// The project of a session, for the week's table.
     func project(of id: String) -> String? {
-        guard let session = app.session(id), session.isChat, session.isAgent else { return nil }
+        guard let session = app.session(id), session.isChat, session.isAgent, session.role != .overview
+        else { return nil }
         return app.repo(app.worktree(session.worktreeId)?.repoId)?.name ?? String(localized: "Chats")
     }
 

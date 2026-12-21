@@ -90,11 +90,7 @@ extension Builtins {
                     placeholder: { _ in (String(localized: "Usage"), .symbol("chart.bar"), nil) }),
                 TabProvider(
                     schemes: ["overview"],
-                    make: {
-                        HostedTabContent(
-                            uri: $0, title: String(localized: "Agents Overview"), icon: "rectangle.3.group", app: app,
-                            OverviewView(app: app))
-                    },
+                    make: { OverviewTab(uri: $0, app: app) },
                     placeholder: { _ in (String(localized: "Agents Overview"), .symbol("rectangle.3.group"), nil) },
                     ownScreen: true),
                 TabProvider(

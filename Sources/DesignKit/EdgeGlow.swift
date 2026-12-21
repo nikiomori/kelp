@@ -46,6 +46,11 @@ public final class EdgeGlow: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// A pane's ring.
+    public static func pane() -> EdgeGlow {
+        EdgeGlow(radius: Metrics.radiusSM, spread: 6, strength: 0.35, line: 0.9, width: 1.5)
+    }
+
     override public func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Shows a colour, or none for nil. It fades in and out, and eases into and out of breathing, rather than

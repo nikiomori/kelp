@@ -107,6 +107,7 @@ extension SidebarController {
             for id in [session.id, session.parent].compactMap({ $0 }) {
                 if let found = node("a:" + id) { nodes.insert(found) }
             }
+            if session.role == .overview, let row = node("s:" + TabURI.overview) { nodes.insert(row) }
             var above = session.worktreeId.flatMap(workspaceNode)
             while let parent = above {
                 nodes.insert(parent)
@@ -239,7 +240,10 @@ extension SidebarController {
             menu.add(String(localized: "Close Chat")) { app.workbench.closeChat(session: sid) }
         case .host:
             builtinItems(menu, node.kind)
-        case .screen(let uri): menu.add(String(localized: "Close")) { app.workbench.close(screen: uri) }
+        case .screen(let uri):
+            if app.workbench.closes(screen: uri) {
+                menu.add(String(localized: "Close")) { app.workbench.close(screen: uri) }
+            }
         case .parked, .files, .file, .pages, .page, .older: break
         }
     }

@@ -240,10 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func trackGlances() {
         // Use the editor area of the window in front (the main one or a group's own), and only while someone is at the
         // Mac, because a front window in an empty room reads nothing (`Presence`).
-        let editor = NSApp.isActive && Presence.here() ? app.workbench.editorInFront() : nil
+        let shown = NSApp.isActive && Presence.here() ? app.workbench.attendedInFront() : nil
         let app = app
         let mark = glances.tick(
-            front: editor != nil, shown: editor?.attendedSessions ?? [],
+            front: shown != nil, shown: shown ?? [],
             readable: { app.session($0)?.readOnSight == true },
             unread: { app.session($0)?.unread == true }, now: Date())
         for sid in mark {
