@@ -64,6 +64,16 @@ public struct TurnEnd: Codable, Sendable {
     }
     private static let testRun = #"(?i)\b(test|tests|spec|pytest|jest|vitest|playwright|cypress)\b"#
     private static let endless = #"(?i)tail -[a-z]*f|--follow\b|\blogs -f\b|compose up(?!.*\s-d\b)"#
+
+    /// Whether the words a turn ended with ask the user something: a sentence of their last paragraph, code blocks
+    /// aside, ends in a question mark. The agent then needs an answer, whatever it left running.
+    /// Limit: a request with no question mark ("pick one on the canvas") isn't seen.
+    public static func asks(_ reply: String) -> Bool {
+        let words = reply.replacingOccurrences(of: "(?s)```.*?(```|$)", with: "\n\n", options: .regularExpression)
+        let last = words.replacingOccurrences(of: #"\n\s*\n"#, with: "\n\n", options: .regularExpression)
+            .components(separatedBy: "\n\n").last { !$0.allSatisfy(\.isWhitespace) }
+        return last?.range(of: #"[?？؟][*_"'”’»)\]`]*(\s|$)"#, options: .regularExpression) != nil
+    }
 }
 
 /// A /goal's state as Claude Code writes it into its transcript (a `goal_status` attachment, after each check).

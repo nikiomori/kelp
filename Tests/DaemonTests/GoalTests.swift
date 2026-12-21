@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import TestSupport
@@ -155,6 +156,50 @@ import Testing
         #expect(try await record()?.status == .working)
     }
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// A turn that ends with a question to the user is over though its command or subagent still runs: the row says so, and
+/// lists the command. The command's end wakes the agent as ever, and a Stop that asks nothing is held again.
+@Test(arguments: ["shell", "subagent"])
+func aStopThatAsksTheUserIsDoneWhileItsWorkRuns(type: String) async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    func record() -> Session? { p.d.sessions.existing(s.id)?.snapshot }
+    let work: JSONValue = .obj(["id": "b1", "type": .string(type), "status": "running", "command": "npm test"])
+    for (reply, status) in [
+        ("The tests are running.", AgentStatus.working), ("The tests are running. Which do you pick, 1A or 1B?", .done),
+        ("1A it is; the tests still run.", .working)
+    ] {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+        #expect(record()?.status == .working)
+        var stop = SessionHook(id: s.id, event: "done", backgroundTasks: [work], hookName: "Stop")
+        stop.reply = reply
+        _ = try await p.c.call(stop)
+        #expect(record()?.status == status)
+        #expect(record()?.background == (type == "shell" ? ["npm test"] : nil))
+        #expect(record()?.awaiting == (type == "shell" && status == .working ? "npm test" : nil))
+    }
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// An agent that asked while its subagent works isn't paused, because a pause would end the subagent; once that work is
+/// done it is like any other.
+@Test func anAgentThatAskedWhileItsSubagentWorksIsNotPaused() async throws {
+    let agent = AgentManifest(
+        id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"], resumeArgs: ["--resume"])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "sleepy"))
+    let live = try #require(w.d.sessions.existing(s.id))
+    for (tasks, pausable) in [([JSONValue.obj(["id": "a1", "type": "subagent"])], false), ([], true)] {
+        _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
+        var stop = SessionHook(id: s.id, event: "done", backgroundTasks: tasks, hookName: "Stop")
+        stop.reply = "Which do you pick, 1A or 1B?"
+        _ = try await w.c.call(stop)
+        #expect(live.snapshot.status == .done)
+        #expect(live.losesNothing(live.snapshot, parents: []) == pausable)
+    }
 }
 
 /// A Kelp question a background command asks (`kelp browser ask`) still asks after the turn's Stop.
