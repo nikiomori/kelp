@@ -240,7 +240,7 @@ final class SkeletonRows: NSView {
         let sweep = CABasicAnimation(keyPath: "locations")
         sweep.fromValue = Self.before
         sweep.toValue = [1, 1.2, 1.4]
-        sweep.duration = Motion.shimmer   // the light that crosses a working chat's name
+        sweep.duration = Motion.shimmer
         sweep.repeatCount = .infinity
         sweep.beginTime = Motion.beat(Motion.shimmer)   // so every list's light moves in step
         light.add(sweep, forKey: "shimmer")

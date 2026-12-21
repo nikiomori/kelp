@@ -25,7 +25,8 @@ import Testing
 @MainActor private func lightsAt(_ phase: Double, _ lights: CAGradientLayer) -> [CGFloat] {
     let pass = lights.animation(forKey: "shimmer") as? CABasicAnimation
     let moved = (pass?.toValue as? CGFloat ?? 0) * phase + lights.transform.m41
-    let peaks = (lights.locations ?? []).enumerated().filter { $0.offset % 3 == 0 }.map {
+    let full = (lights.colors as? [CGColor] ?? []).map { $0.alpha == 1 }
+    let peaks = (lights.locations ?? []).enumerated().filter { full[$0.offset] }.map {
         CGFloat($0.element.doubleValue)
     }
     let start = lights.position.x - lights.bounds.width * lights.anchorPoint.x   // untransformed
@@ -61,12 +62,25 @@ extension OneAtATime {
         let width = { (name: String) throws -> CGFloat in
             let (_, lights) = try #require(lit(name))
             let stops = (lights.locations ?? []).map { CGFloat($0.doubleValue) }
-            return (stops[1] - stops[0]) * lights.frame.width * 2
+            let dark = try #require((lights.colors as? [CGColor])?.firstIndex { $0.alpha == 0 })
+            return (stops[dark] - stops[0]) * lights.frame.width * 2
         }
         let short = try width("Fix"), long = try width("Fix login redirect"),
             longer = try width("Sidebar status column")
         #expect(abs(long - longer) < 0.01)
         #expect(short < long && short <= "Fix".size(withAttributes: [.font: NSFont.ui(TextSize.row)]).width)
+    }
+
+    /// The light crosses a short name and a long one at one pace: a pass per name made a long name race and a short
+    /// one crawl.
+    @Test(arguments: ["Fix", "Fix login redirect", "Sidebar status column for every chat"])
+    func theLightMovesAtOnePaceOnAnyName(_ name: String) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let (_, lights) = try #require(lit(name))
+        let pass = try #require(lights.animation(forKey: "shimmer") as? CABasicAnimation)
+        let distance = try #require(pass.toValue as? CGFloat)
+        #expect(abs(distance / CGFloat(pass.duration) - Motion.lightPace) < 0.001)
     }
 
     /// Under Reduce Motion nothing moves, and the light stands on the left part of the name.

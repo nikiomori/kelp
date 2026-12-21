@@ -159,10 +159,11 @@ public enum Motion {
     // `appear`, and the new one draws in from the left (in `appear`) once the old is half gone.
     public static let runOut: TimeInterval = 0.16
     public static let drawInAfter: TimeInterval = 0.08
-    // How often a band of full ink crosses a working chat's name.
+    // How often a loading list's light crosses it, and the beat of the lights that keep time with it.
     public static let shimmer: TimeInterval = 1.6
-    // A chat that works but has said nothing for minutes: its band crosses three times slower.
-    public static let quietShimmer: TimeInterval = shimmer * 3
+    // How fast the light crosses a working chat's name, in points a second: the same on a short name and a long one
+    // (a pass per name read as a long name racing and a short one crawling).
+    public static let lightPace: CGFloat = 90
     // A coloured project's group lighting up under the pointer, and going out. It is slow both ways and eased at both
     // ends, a glow that swells and fades rather than switches (at 240 / 160 ms it read as a flash).
     public static let glowIn: TimeInterval = 0.45
