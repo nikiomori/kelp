@@ -175,9 +175,10 @@ let usage = """
                                            --wait prints its id, then exits with its command's exit code when it ends
       session list [--all]                 the sessions of this workspace (--all: of every one)
       session stop <session>…              ends them; each is found first, so a wrong one stops none
-      wait <session> [--for done,waiting,idle,exited,url] [--timeout 10m]   until it stops working (or reaches one of
-                                           those); url: until it prints a local address (a dev server's), printed then;
-                                           exits 124 when the timeout runs out
+      wait <session> [--for done,waiting,idle,exited,url,prompt,quiet=5s] [--timeout 10m]   until it stops working (or
+                                           reaches one of those); url: until it prints a local address (a dev
+                                           server's), printed then; prompt: a terminal's last command ended, exits with
+                                           its code; quiet=5s: nothing printed for 5s; exits 124 when the timeout ends
       wait --children all|any [--timeout 10m]   inside an agent: until its children stopped
       why <session> [--all]                its status, where that came from (a hook, the program, the screen)
                                            and the last changes and hooks that led there

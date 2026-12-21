@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import TestSupport
@@ -56,6 +57,39 @@ private func kelp(
     let late = try await kelp(
         w.root, ["wait", String(tail.id.prefix(8)), "--for", "exited", "--timeout", "1s"], cwd: "/")
     #expect(late.code == 124 && late.out.contains("timed out"), "\(late.out)")
+}
+
+/// `kelp wait --for prompt` in a terminal: once the command sent there ended, with its exit code, never the code of the
+/// one before, though the shell starts it only after the wait began; `--for quiet` once nothing was printed for that
+/// long. A chat has no shell prompt to wait for.
+@Test(.timeLimit(minutes: 2)) func kelpWaitForPromptExitsWithTheCommandsCode() async throws {
+    let home = tmp()
+    // Each command starts 0.3 s after its line is read, as with a slow preexec: the wait's first look comes before.
+    try "PS1='$ '\npreexec() { sleep 0.3 }\n".write(
+        to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+    let shell = AgentManifest(
+        id: Session.shellAgent, name: "Shell", command: "/bin/zsh", args: ["-l"],
+        env: ["HOME": home.path, "ZDOTDIR": home.path, "PATH": "/usr/bin:/bin"])
+    let chat = AgentManifest(id: "chat", name: "Chat", command: "/bin/cat")
+    let w = try await world(agents: [shell, chat])
+    defer { w.d.stop() }
+    let t = try await w.c.call(SessionCreate(cwd: home.path, agent: Session.shellAgent)), id = String(t.id.prefix(8))
+    func run(_ line: String) async throws -> (code: Int32, out: String) {
+        _ = try await w.c.call(SessionSend(id: t.id, text: line, enter: true))
+        return try await kelp(w.root, ["wait", id, "--for", "prompt", "--timeout", "30s"], cwd: "/")
+    }
+    let failed = try await run("sleep 1; (exit 3)")
+    #expect(failed.code == 3 && failed.out.contains("prompt"), "\(failed.out)")
+    let next = try await run("(exit 5)")   // not 3, the code of the one before, still the last when the wait began
+    #expect(next.code == 5, "\(next.out)")
+    _ = try await w.c.call(SessionSend(id: t.id, text: "echo a; sleep 1; echo b; sleep 30", enter: true))
+    let started = Date()
+    let quiet = try await kelp(w.root, ["wait", id, "--for", "quiet=2s", "--timeout", "30s"], cwd: "/")
+    #expect(quiet.code == 0 && quiet.out.contains("quiet"), "\(quiet.out)")
+    #expect(Date().timeIntervalSince(started) >= 3)   // "b" a second in, then two quiet seconds
+    let c = try await w.c.call(SessionCreate(cwd: home.path, agent: "chat"))
+    let none = try await kelp(w.root, ["wait", String(c.id.prefix(8)), "--for", "prompt", "--timeout", "5s"], cwd: "/")
+    #expect(none.code != 0 && none.out.contains("only a terminal"), "\(none.out)")
 }
 
 /// `kelp client`: lets a program into the project named, or the one here, and prints its token; the program's own `kelp`

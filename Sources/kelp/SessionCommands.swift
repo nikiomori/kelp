@@ -14,24 +14,8 @@ extension Main {
             var ids: [String] = []
             for target in args { ids.append(try await session(c, target)) }
             for id in ids { _ = try await c.call(SessionKill(id: id)) }
-        case ("wait", let target?):   // Waits for the session to stop working or reach a --for state; prints it.
-            let want = flag("--for").map { Set($0.split(separator: ",").map(String.init)) },
-                timeout = flag("--timeout").map(duration)
-            let id = try await session(c, target)
-            var url: String?
-            guard
-                let session = try await waitFor(
-                    c, id, timeout: timeout,
-                    until: {
-                        if want?.contains("url") == true {
-                            url = LocalURL.first(in: try await c.call(SessionRead(id: $0.id, bytes: 65536)))
-                            if url != nil { return true }
-                        }
-                        return want?.contains($0.status.rawValue) ?? ($0.status != .working)
-                    })
-            else { fail("timed out", code: timedOut) }
-            print(url ?? session.status.rawValue)
-            if session.status == .exited { exit(Int32(session.exitCode ?? 0)) }   // The command's exit code.
+        case ("wait", let target?):
+            try await wait(c, target)
         case ("wait", nil):
             guard let how = flag("--children"), ["all", "any"].contains(how),
                 let me = ProcessInfo.processInfo.environment["KELP_SESSION"]
@@ -149,6 +133,57 @@ extension Main {
         }
         print(id)   // For `kelp terminal read`, once it ends.
         exit(Int32(try await waitFor(c, id, timeout: nil) { $0.status == .exited }?.exitCode ?? 1))
+    }
+
+    /// `kelp wait <session>`: until the session stops working or reaches a --for state; prints which. A command that
+    /// ended exits with its code.
+    static func wait(_ c: RPCClient, _ target: String) async throws {
+        let want = flag("--for").map { Set($0.split(separator: ",").map(String.init)) } ?? [],
+            timeout = flag("--timeout").map(duration)
+        let quiet = want.first { $0 == "quiet" || $0.hasPrefix("quiet=") }.map {
+            duration($0.dropFirst(6).isEmpty ? "5" : String($0.dropFirst(6)))
+        }
+        let states = want.filter { $0 != "url" && $0 != "prompt" && !$0.hasPrefix("quiet") }
+        let id = try await session(c, target)
+        var reached: String?, ended: ShellCommand?, tail: (text: String, since: Date)?
+        guard
+            let session = try await waitFor(
+                c, id, timeout: timeout,
+                until: { s in
+                    if want.contains("url"),
+                        let url = LocalURL.first(in: try await c.call(SessionRead(id: s.id, bytes: 65536)))
+                    {
+                        reached = url
+                        return true
+                    }
+                    if want.contains("prompt") {
+                        guard s.isTerminal, s.tmux == nil else {
+                            fail("--for prompt: only a terminal on this Mac marks its prompt; try --for quiet=5s")
+                        }
+                        // The same finished command on two looks half a second apart: a line just sent has
+                        // started by then, so its wait doesn't end on the command before it.
+                        // Limit: a line the shell starts later than that (typed ahead behind a command) can.
+                        if let last = s.shellCommand, last.ended != nil, last == ended {
+                            reached = "prompt"
+                            return true
+                        }
+                        ended = s.shellCommand
+                    }
+                    if let quiet {
+                        let text = try await c.call(SessionRead(id: s.id, bytes: 4096))
+                        if text != tail?.text {
+                            tail = (text, Date())
+                        } else if let tail, Date().timeIntervalSince(tail.since) >= quiet {
+                            reached = "quiet"
+                            return true
+                        }
+                    }
+                    return want.isEmpty ? s.status != .working : states.contains(s.status.rawValue)
+                })
+        else { fail("timed out", code: timedOut) }
+        print(reached ?? session.status.rawValue)
+        if reached == "prompt" { exit(Int32(session.shellCommand?.exit ?? 0)) }   // The command's exit code.
+        if session.status == .exited { exit(Int32(session.exitCode ?? 0)) }
     }
 
     /// Checks the session twice a second until `done` returns true, or the session ended or was paused, because it
