@@ -212,12 +212,10 @@ extension SourceControlController {
 
     func pullPressed() { remote([.pull], done: String(localized: "Pulled")) }
     func fetchPressed() { remote([.fetch], done: nil) }
-    /// Pushes, or publishes a branch with no upstream, or a repository with no remote.
+    /// Pushes, or publishes a branch with no upstream, or a repository with no remote. A folder of repositories has no
+    /// `info` of its own: each one with something to send is pushed.
     func pushPressed() {
-        if info?.upstream == nil {
-            sync()
-            return
-        }
+        if let info, info.upstream == nil { return sync() }
         remote([.push], done: String(localized: "Pushed"))
     }
 

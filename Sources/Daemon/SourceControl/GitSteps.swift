@@ -21,11 +21,14 @@ struct GitStep: Kept {
 extension SourceControl {
     /// Runs `step` in `path` and, when the caller named it, keeps how to take it back. A step whose Undo couldn't be
     /// kept still happened: its Undo then says there's nothing to undo. Before the first commit there's nothing to go
-    /// back to, so nothing is kept.
+    /// back to, and after the commit that ends a merge there's no merge to go back to (committing again would make an
+    /// ordinary commit), so nothing is kept.
     func undoable<T>(
         _ path: String, _ name: String?, _ kind: GitStep.Kind, made: String? = nil, _ step: () throws -> T
     ) throws -> T {
-        guard let name, let was = try Git.head(path, remotes: remotes) else { return try step() }
+        guard let name, !Git.isMerging(path, remotes: remotes), let was = try Git.head(path, remotes: remotes) else {
+            return try step()
+        }
         let from = try branch(path)
         let result = try step()
         keepStep(path, name) {
@@ -81,19 +84,29 @@ extension SourceControl {
             guard head == step.after else {
                 throw RPCError.invalidParams("Other commits came since; nothing was undone.")
             }
-            guard try Git.line(["branch", "-r", "--contains", step.after], cwd: path, remotes: remotes).isEmpty else {
-                throw RPCError.invalidParams("It was pushed since; nothing was undone.")
-            }
-            // A commit's changes come back staged; a cherry-pick or a revert goes, and changes not committed stay
-            // (git refuses when one of them is in a file the step changed).
-            try git(["reset", "-q", step.kind == .commit ? "--soft" : "--keep", step.before])
+            try Git.refusePushed(step.after, in: path, remotes: remotes)
+            // A commit's changes come back staged; a cherry-pick or a revert goes.
+            try Git.takeBack(
+                path, from: step.after, to: step.before, staged: step.kind == .commit, remotes: remotes)
         case .branch, .checkout:
             guard head == step.after, on == step.made else {
                 throw RPCError.invalidParams("You moved on since; nothing was undone.")
             }
+            // Limit: a commit made on no branch between the check and the switch is left in the reflog only, as git
+            // leaves it on any switch away.
             try git(step.from.map { ["switch", "-q", $0] } ?? ["switch", "-q", "--detach", step.before])
-            // Its tip is still where it was made, so it has nothing of its own.
-            if let made = step.made { try git(["branch", "-q", "-D", made]) }
+            if let made = step.made { try drop(made, at: step.after, in: path) }
+        }
+    }
+
+    /// Deletes the branch a step made, just switched away from. When a commit landed on it at that moment, it stays,
+    /// and is checked out again.
+    private func drop(_ made: String, at tip: String, in path: String) throws {
+        do { try Git.deleteBranch(made, at: tip, in: path, remotes: remotes) } catch {
+            let now = try Git.resolve("refs/heads/" + made, cwd: path, remotes: remotes)
+            guard let now, now != tip else { throw error }
+            try Git.run(["switch", "-q", made], cwd: path, remotes: remotes)
+            throw RPCError.invalidParams("You moved on since; nothing was undone.")
         }
     }
 }
