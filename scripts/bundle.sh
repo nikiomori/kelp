@@ -77,11 +77,11 @@ if [ "$CH" = beta ]; then
     -c "Set :CFBundleVersion $(git rev-list --count HEAD)" -c "Add :KelpCommit string $(git rev-parse HEAD)" \
     -c "Set :CFBundleShortVersionString ${V%%.*}.$(( ${${V#*.}%%.*} + 1 )).0-beta.$(date -u +%Y%m%d)"
 fi
-ICON=Resources/AppIcon${CH:+Dev}.icns   # from AppIcon(Dev).svg: scripts/icon.sh; Beta and Dev share the blueprint
+ICON=Resources/AppIcon${CH:+Dev}.icns   # scripts/icon.sh; Beta and Dev share the blueprint
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
 # macOS 26 draws an icon in the style chosen in System Settings › Appearance (Default, Dark, Clear, Tinted) only from
 # Assets.car (CFBundleIconName): actool compiles it from Resources/AppIcon.icon, the same drawing in layers
-# (scripts/icon-layers.py); Beta and Dev's from AppIconDev.icon. actool's own AppIcon.icns stops at 256 px, so the
+# (scripts/icon/build.py); Beta and Dev's from AppIconDev.icon. actool's own AppIcon.icns stops at 256 px, so the
 # bundle keeps ours, which macOS 14 and 15 draw. actool names the icon after its file, hence the copy.
 T=$(mktemp -d); cp -R "${ICON%.icns}.icon" "$T/AppIcon.icon"
 xcrun actool "$T/AppIcon.icon" --compile "$T" --platform macosx --minimum-deployment-target 14.0 \
