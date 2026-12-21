@@ -104,25 +104,61 @@ public enum ProgramStatus {
         }
     }
 
-    /// What starts a program's desktop notification: iTerm2's OSC 9, and urxvt's OSC 777, also Ghostty's.
-    public static let notificationStarts = ["\u{1B}]9;", "\u{1B}]777;notify;"]
-    /// The line of each desktop notification in a chunk: OSC 9's text, or OSC 777's body (its title when it has none).
-    /// ConEmu's OSC 9 commands (`9;4;…`, a progress bar) aren't notifications, and a line with control characters is
-    /// dropped. `carry` keeps one cut off at the end of a read for the next.
-    public static func notifications(_ chunk: String, carry: inout String) -> [String] {
+    /// What starts a program's desktop notification: iTerm2's OSC 9, urxvt's OSC 777, also Ghostty's, and kitty's
+    /// OSC 99.
+    public static let notificationStarts = ["\u{1B}]9;", "\u{1B}]777;notify;", "\u{1B}]99;"]
+    /// kitty's notifications not finished yet (OSC 99 parts with `d=0`), by their id: the title and body so far.
+    public typealias NotificationParts = [String: (title: String, body: String)]
+
+    /// The line of each desktop notification in a chunk: OSC 9's text, or OSC 777's and OSC 99's body (its title when
+    /// it has none). ConEmu's OSC 9 commands (`9;4;…`, a progress bar) aren't notifications, and a line with control
+    /// characters is dropped. `carry` keeps one cut off at the end of a read for the next, `parts` the kitty ones sent
+    /// in parts until their last.
+    public static func notifications(_ chunk: String, carry: inout String, parts: inout NotificationParts) -> [String] {
         oscMessages(chunk, starts: notificationStarts, limit: 4096, carry: &carry).compactMap { start, body in
             let text: Substring
-            if start == notificationStarts[0] {
+            switch start {
+            case notificationStarts[0]:
                 guard body.prefixMatch(of: #/\d+(;|$)/#) == nil else { return nil }
                 text = body[...]
-            } else {
-                let parts = body.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
-                text = parts.count > 1 && !parts[1].isEmpty ? parts[1] : parts[0]
+            case notificationStarts[1]:
+                let fields = body.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+                text = fields.count > 1 && !fields[1].isEmpty ? fields[1] : fields[0]
+            default:
+                guard let done = kittyPart(body, &parts) else { return nil }
+                text = done.body.isEmpty ? done.title[...] : done.body[...]
             }
             let line = text.trimmingCharacters(in: .whitespaces)
             let control = line.unicodeScalars.contains { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) }
             return line.isEmpty || control ? nil : line
         }
+    }
+
+    /// One OSC 99 part, `<key=value:…>;<payload>`: adds its payload to the title (`p=title`, the default) or body
+    /// (`p=body`) of notification `i`, base64 when `e=1`. Returns the notification once this part is its last (no
+    /// `d=0`). Other kinds of part (an icon, buttons, a query) add nothing.
+    static func kittyPart(_ body: String, _ parts: inout NotificationParts) -> (title: String, body: String)? {
+        let fields = body.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+        var keys: [Substring: Substring] = [:]
+        for pair in fields[0].split(separator: ":") {
+            let kv = pair.split(separator: "=", maxSplits: 1)
+            if kv.count == 2 { keys[kv[0]] = kv[1] }
+        }
+        let id = String(keys["i"] ?? "")
+        var payload = fields.count > 1 ? String(fields[1]) : ""
+        if keys["e"] == "1" {
+            payload = Data(base64Encoded: padded(payload)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        }
+        var note = parts.removeValue(forKey: id) ?? ("", "")
+        switch keys["p"] ?? "title" {
+        case "title": note.title = String((note.title + payload).prefix(4096))
+        case "body": note.body = String((note.body + payload).prefix(4096))
+        default: break
+        }
+        guard keys["d"] == "0" else { return note }
+        if parts.count >= 16 { parts.removeAll() }   // ids a program never finished
+        parts[id] = note
+        return nil
     }
 
     public static let conEmuPrefix = "\u{1B}]9;4;"

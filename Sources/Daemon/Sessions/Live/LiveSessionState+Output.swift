@@ -43,18 +43,19 @@ extension LiveSession.State {
         return attached.isEmpty ? TerminalReplies.answers(to: chunk, keyboard: keyboard()) : Data()
     }
 
-    /// A desktop notification from a program in a terminal or a command (OSC 9, OSC 777) is its news: a done report
+    /// A desktop notification from a program in a terminal or a command (OSC 9, 777 or 99) is its news: a done report
     /// with the notification's text as its line, so the rules for a program's reports apply. One in 10 s at most, so
     /// a chatty program can't ring on. An agent's own aren't read: its hooks or reports say more. Returns whether it
     /// told.
     @discardableResult
     mutating func readNotifications(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
         guard !record.isAgent,
-            data.range(of: Data("\u{1B}]9;".utf8)) != nil || data.range(of: Data("\u{1B}]777;".utf8)) != nil
+            data.range(of: Data("\u{1B}]9".utf8)) != nil || data.range(of: Data("\u{1B}]777;".utf8)) != nil
                 || !notifyCarry.isEmpty
         else { return false }
         var told = false
-        for line in ProgramStatus.notifications(text, carry: &notifyCarry) where now >= notifiedAt + 10 {
+        for line in ProgramStatus.notifications(text, carry: &notifyCarry, parts: &notifyParts)
+        where now >= notifiedAt + 10 {
             notifiedAt = now
             apply(.init(state: "done", msg: line))
             record.unread = true   // news again, even when it was done before

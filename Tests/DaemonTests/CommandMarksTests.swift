@@ -239,8 +239,8 @@ func aHostTerminalsShellMarksItsCommandsAndFindsKelp(shell: String, bashrcReads:
     #expect(mac == (shell == "/bin/bash" ? bash : [shell, "-l"]) && here[ShellMarks.tagVariable] != nil)
 }
 
-/// A program's desktop notification (OSC 9, OSC 777) in a terminal is its news: a done report with its line, unread.
-/// One in 10 s at most; an agent's are left to its hooks and reports.
+/// A program's desktop notification (OSC 9, 777 or 99) in a terminal is its news: a done report with its line, unread.
+/// One in 10 s at most; an agent's are left to its hooks and reports. kitty's may come in parts, in reads of their own.
 @Test func aProgramsNotificationIsATerminalsNews() {
     var s = terminal()
     let first = "\u{1B}]9;Build finished\u{07}", next = "\u{1B}]777;notify;Tests;All passed\u{1B}\\"
@@ -252,6 +252,10 @@ func aHostTerminalsShellMarksItsCommandsAndFindsKelp(shell: String, bashrcReads:
     s.record.unread = false   // seen
     let again = s.readNotifications(next, Data(next.utf8), at: t0 + 10)
     #expect(again && s.record.summary == "All passed" && s.record.unread)
+    let part = "\u{1B}]99;i=1:d=0;Deploy\u{1B}\\", last = "\u{1B}]99;i=1:p=body;Deployed to staging\u{1B}\\"
+    let partTold = s.readNotifications(part, Data(part.utf8), at: t0 + 20)
+    let lastTold = s.readNotifications(last, Data(last.utf8), at: t0 + 20)
+    #expect(!partTold && lastTold && s.record.summary == "Deployed to staging")
     var agent = LiveSession.State(
         record: Session(cwd: "/", command: "claude", agent: Session.claudeAgent),
         manifest: AgentManifest(id: Session.claudeAgent, name: "Claude Code", command: "claude"), logSize: 0,
