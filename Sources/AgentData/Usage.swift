@@ -28,17 +28,21 @@ public struct Pricing: Sendable, Equatable {
             + Double(tokens.cacheRead) * cacheRead) / 1_000_000
     }
 
-    /// ESTIMATE: list prices as of Nov 2026, copied by hand, so they drift. The cache write price is the rate for a
+    /// ESTIMATE: list prices as of Dec 2026, copied by hand, so they drift. The cache write price is the rate for a
     /// 5-minute cache. `hourWrites` says how many of a call's writes are kept for an hour instead.
     /// Limit: OpenAI's higher rates past 272K of input aren't here; a Codex call that long reads low.
     /// First substring match wins, so specific ids precede their family fallback.
     public static let table: [(match: String, price: Pricing)] = [
+        ("fable-5-2", .init(input: 8, output: 40, cacheWrite: 10, cacheRead: 0.2)),
+        ("mythos-5-2", .init(input: 8, output: 40, cacheWrite: 10, cacheRead: 0.2)),
         ("fable-5-1", .init(input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25)),
         ("mythos-5-1", .init(input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25)),
         ("fable", .init(input: 10, output: 50, cacheWrite: 12.5, cacheRead: 1)),
         ("mythos", .init(input: 10, output: 50, cacheWrite: 12.5, cacheRead: 1)),
+        ("opus-5-6", .init(input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2)),
         ("opus-5-5", .init(input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2)),
         ("opus", .init(input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5)),
+        ("sonnet-5-6", .init(input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1)),
         ("sonnet-5-5", .init(input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1)),
         ("sonnet-4", .init(input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3)),
         ("sonnet", .init(input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2)),
