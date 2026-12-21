@@ -8,3 +8,10 @@ struct OwedInput: Codable, FetchableRecord, PersistableRecord {
     var id: Int64?
     var session: String, text: String, draft = false, paste = false, report = false
 }
+
+extension LiveSession {
+    /// Keeps in the store what the session, being paused, was given and hasn't typed, for its wake.
+    func keepOwed(in store: Store) {
+        Log.session.attempt("keeping what \(snapshot.id) hadn't typed") { try store.owe(takeOwed()) }
+    }
+}
