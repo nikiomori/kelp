@@ -66,7 +66,7 @@ extension OneAtATime {
             let o = vc.outline
             for (key, frame) in cards {
                 #expect(frame.minX == 8 && frame.maxX == o.bounds.width - 8, "\(key): \(frame)")
-                let row = o.row(forItem: try #require(vc.node(key)))
+                let row = o.row(forItem: try #require(vc.node(key)) as SidebarController.Node)
                 #expect(o.frameOfCell(atColumn: 0, row: row).maxX < frame.maxX, "\(key)")
             }
             for key in ["p:r2", "p:r4"] {
@@ -85,7 +85,7 @@ extension OneAtATime {
     /// A look picked while the list shows moves the ends of the rows on screen with it: 8 pt further in on a card.
     @Test func aRowsEndFollowsTheLook() throws {
         try withCards("icon", coloured: false) { vc, _ in
-            let o = vc.outline, row = o.row(forItem: try #require(vc.node("p:r2")))
+            let o = vc.outline, row = o.row(forItem: try #require(vc.node("p:r2")) as SidebarController.Node)
             let cell = try #require(o.view(atColumn: 0, row: row, makeIfNecessary: true))
             let plain = cell.frame.maxX
             for (look, end) in [("card", plain - 8), ("icon", plain)] {
@@ -112,7 +112,9 @@ extension OneAtATime {
     @Test func everyMachineIsAGreyHeadingOverItsProjects() throws {
         try withCards("icon", coloured: false) { vc, _ in
             let o = vc.outline, ink = vc.ink ?? .of(vc.app)
-            @MainActor func row(_ key: String) throws -> Int { o.row(forItem: try #require(vc.node(key))) }
+            @MainActor func row(_ key: String) throws -> Int {
+                o.row(forItem: try #require(vc.node(key)) as SidebarController.Node)
+            }
             @MainActor func heading(_ key: String) throws -> ServerHeader {
                 let view = o.view(atColumn: 0, row: try row(key), makeIfNecessary: true) as? ServerHeader
                 try #require(view).update()
@@ -142,7 +144,7 @@ extension OneAtATime {
         defer { withExtendedLifetime(window) {} }
         let o = vc.outline, ink = vc.ink ?? .of(vc.app)
         await mainActorTurns()   // what the sidebar's setup left for later is done
-        let head = o.row(forItem: try #require(vc.node("h:kale")))
+        let head = o.row(forItem: try #require(vc.node("h:kale")) as SidebarController.Node)
         let before = o.rect(ofRow: head).height
         var stats = HostStats(host: "kale", connected: connected)
         (stats.cpu, stats.disk, stats.diskTotal) = (12, 93, 100)
@@ -173,7 +175,7 @@ extension OneAtATime {
     /// whole though it reaches past the row.
     @Test func thisMacsNameHangsFromTheTop() throws {
         try withCards("icon", coloured: false) { vc, _ in
-            let row = vc.outline.row(forItem: try #require(vc.node("h:")))
+            let row = vc.outline.row(forItem: try #require(vc.node("h:")) as SidebarController.Node)
             let view = vc.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? ServerHeader
             let heading = try #require(view)
             heading.showHover(true)
@@ -197,7 +199,7 @@ extension OneAtATime {
         (stats.cpu, stats.disk, stats.diskTotal) = (12, 93, 100)
         vc.app.land(HostEvent(stats: stats))
         await mainActorTurns()
-        let row = vc.outline.row(forItem: try #require(vc.node("h:kale")))
+        let row = vc.outline.row(forItem: try #require(vc.node("h:kale")) as SidebarController.Node)
         let heading = try #require(vc.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? ServerHeader)
         heading.update()
         heading.layoutSubtreeIfNeeded()
@@ -215,7 +217,7 @@ extension OneAtATime {
     @Test func aFoldedMachineShowsItsChatsLogos() throws {
         try withCards("icon", coloured: false) { vc, _ in
             @MainActor func mac() throws -> ServerHeader {
-                let row = vc.outline.row(forItem: try #require(vc.node("h:")))
+                let row = vc.outline.row(forItem: try #require(vc.node("h:")) as SidebarController.Node)
                 let view = vc.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? ServerHeader
                 try #require(view).update()
                 return try #require(view)
@@ -257,7 +259,7 @@ extension OneAtATime {
         vc.collapsed = []
         @MainActor func row(_ key: String) throws -> Int {
             let node = vc.node(key)
-            return o.row(forItem: try #require(node))
+            return o.row(forItem: try #require(node) as SidebarController.Node)
         }
         @MainActor func cell(_ key: String) throws -> SidebarCell {
             let view = o.view(atColumn: 0, row: try row(key), makeIfNecessary: true)

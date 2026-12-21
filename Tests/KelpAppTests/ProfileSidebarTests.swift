@@ -263,7 +263,7 @@ extension OneAtATime {
         await turn()
         let list = try #require(row.worktree == "wn" ? vc.chats : vc), o = list.outline
         list.view.layoutSubtreeIfNeeded()
-        let at = o.row(forItem: try #require(list.node("a:c")))
+        let at = o.row(forItem: try #require(list.node("a:c")) as SidebarController.Node)
         try #require(at >= 0)
         let cell = try #require(o.view(atColumn: 0, row: at, makeIfNecessary: true) as? SidebarCell)
         cell.update()

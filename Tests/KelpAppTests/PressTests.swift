@@ -50,7 +50,7 @@ extension OneAtATime {
         #expect(press(button)?.held == true && press(button)?.end == dip)
         #expect(fill(button) == resolved(.fillSelected, in: button))   // darker at once, with the dip
         button.highlight(false)
-        let spring = try? #require(press(button))
+        let spring = press(button)
         #expect(spring?.held == false && spring?.end == 1 && spring?.steps == 3)
         _ = button.sendAction(button.action, to: button.target)
         #expect(press(button)?.steps == 3)   // still the spring, not a second dip

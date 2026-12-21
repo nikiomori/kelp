@@ -28,7 +28,7 @@ extension OneAtATime {
             id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "One")
         try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent]) { vc, o in
             let window = try #require(o.window)
-            let index = o.row(forItem: try #require(vc.node("a:a")))
+            let index = o.row(forItem: try #require(vc.node("a:a")) as SidebarController.Node)
             let row = try #require(o.rowView(atRow: index, makeIfNecessary: true) as? SidebarRowView)
             let cell = try #require(row.subviews.compactMap { $0 as? SidebarCell }.first)
             #expect(!window.isKeyWindow)
@@ -53,7 +53,7 @@ extension OneAtATime {
         ask.statusAt = Date() - 60
         var held: (SidebarController, SidebarCell)?
         try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [ask]) { vc, o in
-            let index = o.row(forItem: try #require(vc.node("a:q")))
+            let index = o.row(forItem: try #require(vc.node("a:q")) as SidebarController.Node)
             let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
             #expect(!cell.ask.isHidden && cell.ask.alphaValue == 1)
             var answered = ask
@@ -111,7 +111,7 @@ extension OneAtATime {
             try withSidebar(
                 repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent], settings: always
             ) { vc, o in
-                let index = o.row(forItem: try #require(vc.node("a:a")))
+                let index = o.row(forItem: try #require(vc.node("a:a")) as SidebarController.Node)
                 let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
                 #expect(cell.ask.stringValue == "Reading 3 files")
                 var next = agent
@@ -127,7 +127,7 @@ extension OneAtATime {
             }
         }
         try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent]) { vc, o in
-            let index = o.row(forItem: try #require(vc.node("a:a")))
+            let index = o.row(forItem: try #require(vc.node("a:a")) as SidebarController.Node)
             let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
             #expect(cell.ask.isHidden)
         }

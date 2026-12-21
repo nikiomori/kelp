@@ -52,7 +52,7 @@ extension OneAtATime {
     @Test func aScreensOpenPagesFoldUnderOneRowAfterItsFiles() throws {
         try withPages { vc, o, tabs in
             #expect(cells(o).map(\.title.stringValue) == ["Atlas", "Fix login", "1 open files", "3 open pages"])
-            o.expandItem(try #require(vc.node("b:w1")))
+            o.expandItem(try #require(vc.node("b:w1")) as SidebarController.Node)
             #expect(vc.filesOpen == ["b:w1"])
             #expect(cells(o).suffix(3).map(\.title.stringValue) == ["localhost", "localhost", "radio.example"])
             vc.app.workbench.pageLooks[tabs[1]] = look("Northwind Coffee")
@@ -70,11 +70,11 @@ extension OneAtATime {
     @Test func thePageInFrontIsTheRowYoureOn() throws {
         try withPages { vc, o, tabs in
             vc.app.workbench.workspaceId = "w1"
-            o.expandItem(try #require(vc.node("b:w1")))
+            o.expandItem(try #require(vc.node("b:w1")) as SidebarController.Node)
             vc.app.workbench.layouts["w1"].select(tabs[1])
             vc.syncSelection()
             #expect((o.item(atRow: o.selectedRow) as? SidebarController.Node)?.key == "t:w1|" + tabs[1])
-            o.collapseItem(try #require(vc.node("b:w1")))
+            o.collapseItem(try #require(vc.node("b:w1")) as SidebarController.Node)
             #expect((o.item(atRow: o.selectedRow) as? SidebarController.Node)?.key == "b:w1")
         }
     }
@@ -95,7 +95,7 @@ extension OneAtATime {
             fold.update()
             #expect(!fold.driver.isHidden && !fold.heard.isHidden)
             #expect(fold.heard.image?.accessibilityDescription == TabSound.playing.icon?.accessibilityDescription)
-            o.expandItem(try #require(vc.node("b:w1")))
+            o.expandItem(try #require(vc.node("b:w1")) as SidebarController.Node)
             fold.update()
             #expect(fold.driver.isHidden && fold.heard.isHidden)
             let rows = cells(o).suffix(3)
@@ -113,7 +113,7 @@ extension OneAtATime {
             asleep.weight = "90 MB"
             asleep.fellAsleep()
             vc.app.workbench.pageLooks = [tabs[0]: front, tabs[1]: asleep]
-            o.expandItem(try #require(vc.node("b:w1")))
+            o.expandItem(try #require(vc.node("b:w1")) as SidebarController.Node)
             let rows = cells(o).suffix(3)
             rows.forEach { $0.update() }
             #expect(rows.map(\.title.stringValue) == ["Northwind Coffee", "Docs", "radio.example"])
@@ -130,7 +130,7 @@ extension OneAtATime {
             vc.app.extensions.reload()
             for uri in [TabURI.session("t1"), "https://radio.example/"] { vc.app.workbench.layouts["w2"].add(uri) }
             vc.refresh(moving: false)
-            let row = o.row(forItem: try #require(vc.node("w:w2")))
+            let row = o.row(forItem: try #require(vc.node("w:w2")) as SidebarController.Node)
             let screen = try #require(o.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell)
             screen.update()
             #expect(screen.detail.stringValue == String(localized: "Terminal"))

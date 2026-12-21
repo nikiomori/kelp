@@ -42,6 +42,12 @@ import Testing
     ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
 }
 
+/// How tall `spec`'s row is in a grouped form.
+@MainActor private func rowHeight(_ spec: SettingSpec, _ m: AppModel) throws -> CGFloat {
+    let form = laidOut(Form { SettingRow(spec: spec) }.formStyle(.grouped).environment(m))
+    return try #require(views(NSScrollView.self, in: form).first?.documentView).frame.height
+}
+
 /// A row whose control sits beside its title is one line: no taller than a number's row, whose field and stepper are
 /// centred on the title. Segments and a text field, aligned by baseline, hung under the title or pushed it up.
 @MainActor @Test(arguments: ["segments", "text"])
@@ -54,12 +60,8 @@ func aRowsControlSitsBesideItsTitle(kind: String) throws {
     ]
     let spec = try #require(rows[kind])
     let m = settingsModel()
-    func height(_ spec: SettingSpec) throws -> CGFloat {
-        let form = laidOut(Form { SettingRow(spec: spec) }.formStyle(.grouped).environment(m))
-        return try #require(views(NSScrollView.self, in: form).first?.documentView).frame.height
-    }
     let number = SettingSpec(key: "test.size", title: "Font size", type: .number, help: "In points.")
-    #expect(try height(spec) <= height(number))
+    #expect(try rowHeight(spec, m) <= rowHeight(number, m))
 }
 
 /// Settings › Editor's sample shows every line whole inside its card, clipped to the card's corners, with no line

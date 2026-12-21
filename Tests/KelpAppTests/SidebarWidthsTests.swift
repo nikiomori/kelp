@@ -54,7 +54,7 @@ extension OneAtATime {
                 window.setContentSize(NSSize(width: 240, height: 1600))
             }
             sidebar.view.layoutSubtreeIfNeeded()
-            let outline = try #require(sidebar.outline)
+            let outline = sidebar.outline
             let cells = (0..<outline.numberOfRows).compactMap {
                 outline.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first as? SidebarCell
             }
