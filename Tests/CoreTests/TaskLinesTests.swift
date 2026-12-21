@@ -183,3 +183,47 @@ func aPageIsAGroupByItsMark(text: String, group: Bool) {
 func aPagesNotesAreTheWordsUnderItsTitle(text: String, notes: String?) {
     #expect(TaskLines.notes(text) == notes)
 }
+
+/// What is set in under a task belongs to it, up to the next line no deeper than it: taken out with the task, it keeps
+/// how far it is set in below it; when the task is removed, it stays, and its steps take the task's place.
+@Test(
+    arguments: [
+        // Nested steps, a bullet and a note after a blank line, and the next task.
+        (
+            "- [ ] A\n  - [ ] b\n    - [x] c\n  - bullet\n\n  note\n\n- [ ] D", 1,
+            ["  - [ ] b", "    - [x] c", "  - bullet", "", "  note"], "\n- [ ] D",
+            "- [ ] b\n  - [x] c\n- bullet\n\nnote\n\n- [ ] D"
+        ),
+        // A step with steps of its own, moved out by its own depth.
+        (
+            "- [ ] A\n  - [ ] b\n    - [ ] c\n  - [ ] d", 2, ["  - [ ] c"], "- [ ] A\n  - [ ] d",
+            "- [ ] A\n  - [ ] c\n  - [ ] d"
+        ),
+        // Tabs, and a numbered task whose steps are set in by three.
+        ("- [ ] A\n\t- [ ] b\n\t\t- [ ] c", 2, ["\t- [ ] c"], "- [ ] A", "- [ ] A\n\t- [ ] c"),
+        ("1. [ ] A\n   - [ ] b\n2. [ ] C", 1, ["   - [ ] b"], "2. [ ] C", "- [ ] b\n2. [ ] C"),
+        // A step deeper than the note before it still leaves the task above.
+        ("- [ ] A\n  note\n    - [ ] b", 1, ["  note", "    - [ ] b"], "", "note\n- [ ] b"),
+        // Nothing of its own: a heading, a paragraph or a task beside it ends it.
+        ("- [ ] A\n## Next\n  - [ ] b", 1, [], "## Next\n  - [ ] b", "## Next\n  - [ ] b"),
+        ("- [ ] A\ntext\n  - [ ] b", 1, [], "text\n  - [ ] b", "text\n  - [ ] b")
+    ] as [(String, Int, [String], String, String)])
+func whatIsSetInUnderATaskBelongsToIt(text: String, line: Int, steps: [String], rest: String, removed: String) throws {
+    let taken = try TaskLines.take(text, TaskRef(line: line))
+    #expect(taken.steps == steps)
+    #expect(taken.text == rest)
+    #expect(try TaskLines.remove(text, TaskRef(line: line)) == removed)
+}
+
+/// A task's steps go right after it, before the blank line that keeps the next heading apart.
+@Test(arguments: [
+    ("Empty", "## Empty\n- [ ] New\n  - [ ] step\n\n## Now", 4), ("Now", "- [ ] Old\n- [ ] New\n  - [ ] step\n", 6),
+    ("Later", "## Later\n- [ ] New\n  - [ ] step\n", 8)
+])
+func aTasksStepsGoAfterIt(under: String, around: String, line: Int) {
+    let page = "# T\n\n## Empty\n## Now\n- [ ] Old\n"
+    let (text, at) = TaskLines.add(
+        TaskLine(text: "New"), steps: ["  - [ ] step"], under: under, to: page, newSection: "Inbox")
+    #expect(text.contains(around), "\(text)")
+    #expect(at == line)
+}

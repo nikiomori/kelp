@@ -64,7 +64,10 @@ enum TaskActions {
                 detail: String(localized: "This can’t be undone."), action: String(localized: "Remove"),
                 destructive: true)
         else { return false }
-        for row in rows { _ = await app.call(TaskChange(path: row.page.path, task: TaskRef(row.task), remove: true)) }
+        // From the bottom up: a line with no id is named by its number, which a line removed above it would change.
+        for row in rows.sorted(by: { $0.task.line > $1.task.line }) {
+            _ = await app.call(TaskChange(path: row.page.path, task: TaskRef(row.task), remove: true))
+        }
         return true
     }
 
@@ -106,11 +109,38 @@ enum TaskActions {
         guard let page = await app.call(TaskGroup(repoId: repo, title: name, lines: [], heading: heading)) else {
             return nil
         }
-        for row in rows {
-            let move = TaskChange(path: row.page.path, task: TaskRef(row.task), move: page.path, under: heading)
-            _ = await app.call(move)
+        // Every line gets its id before the first one moves: a line with none is named by its number, which changes
+        // once a line above it is gone.
+        var moving: [(path: String, task: TaskRef)] = []
+        for row in withoutOwnSteps(rows) {
+            var task = row.task
+            if task.id == nil {
+                guard let named = await app.call(TaskChange(path: row.page.path, task: TaskRef(task))) ?? nil else {
+                    continue
+                }
+                task = named
+            }
+            moving.append((row.page.path, TaskRef(task)))
+        }
+        for (path, task) in moving {
+            _ = await app.call(TaskChange(path: path, task: task, move: page.path, under: heading))
         }
         return page
+    }
+    /// `rows` without the steps of a task that is among them too: they move with it.
+    /// Limit: a step is told by its depth alone, so one cut off from its task by a paragraph stays on its page.
+    static func withoutOwnSteps(_ rows: [TaskRow]) -> [TaskRow] {
+        rows.filter { row in
+            var depth = row.task.depth
+            for above in row.page.tasks.reversed()
+            where above.line < row.task.line && above.depth < depth && above.section == row.task.section {
+                if rows.contains(where: { $0.page.path == row.page.path && $0.task.line == above.line }) {
+                    return false
+                }
+                depth = above.depth
+            }
+            return true
+        }
     }
 
     /// Keeps the files `paths` with the task `row`, which grows a page for them if it has none.

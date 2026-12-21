@@ -328,3 +328,37 @@ func aLinkedPageKeepsItsLink(change: String) throws {
     let tasks = try TaskList(repoId: p.repo.id).handle(p.store).first { $0.isList == true }?.tasks
     #expect(tasks?.map { [$0.text, $0.section] } == [["Search chats", "Later"]])
 }
+
+/// A task's steps and notes go with it to another page or heading, set in under it as they were; removing the task
+/// leaves them on the page, as tasks of their own rather than steps of the task above.
+@Test(arguments: ["page", "heading", "remove"])
+func aTasksStepsAreNeverLeftToTheTaskAbove(change: String) throws {
+    let p = try project()
+    defer { try? FileManager.default.removeItem(at: p.root) }
+    let base = p.root.appendingPathComponent(".kelp/artifacts")
+    let from = base.appendingPathComponent("from/doc.md"), other = base.appendingPathComponent("to/doc.md")
+    for file in [from, other] {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    let steps = "  - [ ] step\n    a note\n"
+    try "# P\n\n## Now\n- [ ] Above\n- [ ] Search\n\(steps)- [ ] Below\n\n## Later\n".write(
+        to: from, atomically: true, encoding: .utf8)
+    try "# T\n\n## Plan\n- [ ] First\n".write(to: other, atomically: true, encoding: .utf8)
+    let task = TaskRef(line: 5, text: "Search")
+    func text(_ file: URL) throws -> String { try String(contentsOf: file, encoding: .utf8) }
+    switch change {
+    case "page":
+        _ = try TaskChange(path: from.path, task: task, move: other.path, under: "Plan").handle(p.store)
+        #expect(try text(from) == "# P\n\n## Now\n- [ ] Above\n- [ ] Below\n\n## Later\n")
+        #expect(try text(other) == "# T\n\n## Plan\n- [ ] First\n- [ ] Search\n\(steps)")
+    case "heading":
+        let moved = try TaskChange(path: from.path, task: task, move: from.path, under: "Later").handle(p.store)
+        #expect(try text(from) == "# P\n\n## Now\n- [ ] Above\n- [ ] Below\n\n## Later\n- [ ] Search\n\(steps)")
+        #expect(moved?.line == 8)
+    default:
+        _ = try TaskChange(path: from.path, task: task, remove: true).handle(p.store)
+        #expect(
+            try text(from)
+                == "# P\n\n## Now\n- [ ] Above\n- [ ] step\n  a note\n- [ ] Below\n\n## Later\n")
+    }
+}
