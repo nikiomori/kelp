@@ -275,6 +275,17 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     }
 }
 
+/// A "working" the child saved before its parent stopped it can be heard after the stop: the exit stays no news.
+@Test func aParentsStopOutlivesAWorkingHeardLate() throws {
+    let reports = ChildReports()
+    var child = Session(id: "c", worktreeId: "w", cwd: "/", command: "fake", agent: "fake", status: .working)
+    child.parent = "p"
+    reports.stoppedByParent("c")
+    #expect(!reports.isNews(child))
+    child.status = .exited
+    #expect(!reports.isNews(child))
+}
+
 /// A turn's reply is on disk after its status: the one read before it comes is the turn's before.
 @Test func aReplyIsNewOnce() {
     let r = ChildReports()
