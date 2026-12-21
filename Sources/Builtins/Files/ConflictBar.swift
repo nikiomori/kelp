@@ -115,6 +115,15 @@ final class ConflictBar {
         }
     }
 
+    /// Says `words` in place of the label, to VoiceOver too, until the caret moves.
+    func say(_ words: String) {
+        label.stringValue = words
+        guard let window = bar.window else { return }
+        NSAccessibility.post(
+            element: window, notification: .announcementRequested,
+            userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
     /// The index of the conflict the caret is in, else of the next one after the caret, else of the first.
     private var current: Int {
         let caret = editor?.selectedRange.location ?? 0

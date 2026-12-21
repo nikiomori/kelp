@@ -41,7 +41,12 @@ extension FileTab {
     func waitsForPieces() -> Bool {
         let left = editor.map { MergeConflict.unsettled(in: $0.text) } ?? 0
         guard left > 0 else { return false }
-        Banner.show(String(localized: "\(title) can’t be saved yet. Changes left to choose: \(left)"))
+        let words = String(localized: "\(title) can’t be saved yet. Changes left to choose: \(left)")
+        if let conflicts, !conflicts.bar.isHidden, view.window != nil {
+            conflicts.say(words)   // a banner would cover the bar's buttons, which are what to press now
+        } else {
+            Banner.show(words)
+        }
         return true
     }
 }

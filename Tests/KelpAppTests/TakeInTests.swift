@@ -63,7 +63,11 @@ extension AppOfItsOwn {
         tab.editor?.select(NSRange(location: 0, length: 0))
         #expect(!bar.bar.isHidden)
         #expect(words() == ["Changed by you and on disk · 1 of 2", "Keep Mine", "Use Disk", "Keep Both"])
+        let holder = NSViewController()
+        holder.view = tab.view
+        rig.show(holder, 900, 300)
         #expect(await !tab.save())
+        #expect(words().first == "cart.txt can’t be saved yet. Changes left to choose: 2")
         #expect(await !tab.writeAndClose())
         #expect(tab.editor?.text == open)   // nor tidied, as it isn't saved yet
         rig.app.settings.set(SettingKeys.autoSave, true)
