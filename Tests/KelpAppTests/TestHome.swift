@@ -105,7 +105,6 @@ struct BareApp {
 
     init() {
         _ = testHome
-        _ = NSApplication.shared   // a banner looks for its windows
         project = Repo(name: "project", path: repo)
         workspace = Worktree(repoId: project.id, branch: "main", path: repo)
         app.repos = [project]
