@@ -105,6 +105,11 @@ extension LiveSession {
         var pendingPrompts: [(text: String, draft: Bool, paste: Bool)] = []
         /// Whether the shell started or ended a command since the last line was sent (`Session.lineSent`).
         var ranSinceLine = false
+        /// Keys typed into a new terminal before its shell's first prompt, waiting for it (`keysToSend`); nil when
+        /// nothing waits for a prompt.
+        var heldKeys: Data?
+        /// The shell's first prompt takes input: Kelp's own mark of where typing starts came.
+        var promptReady = false
         /// What its children said, for when it rests (`takesReport`).
         var reports: [String] = []
         /// Someone answered the agent's first question (the user typed, or Kelp's auto-answer pressed its key). From
@@ -236,7 +241,7 @@ extension LiveSession {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && interruptArmed == nil
                 && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil && kelpQuestions.isEmpty
                 && commandDue == nil
-                && kept.asking.isEmpty && detector.status != .working && detector.status != .waiting
+                && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited)
         }
 

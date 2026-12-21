@@ -85,6 +85,7 @@ final class LiveSession: Sendable {
             pty: try PTY(argv: argv, cwd: record.cwd, env: env, cols: cols, rows: rows),
             historyDir: historyDir, callbacks: callbacks)
         useShellKeys(env)
+        state.withLock { $0.holdKeysForPrompt() }
     }
 
     /// `pty` was started for this session, or taken over from the kelpd before this one (`Sessions.adopt`).
@@ -214,6 +215,7 @@ final class LiveSession: Sendable {
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
+        if let keys = st.releaseHeld() { write(keys) }   // under the lock: keys typed next go after them
         // The chunk without escapes, once, for the two readers that want it.
         let plain = st.interruptArmed != nil || (!st.sawURL && st.wantsURL) ? StatusDetector.stripANSI(text) : ""
         if let arm = st.interruptArmed { st.interruptArmed = (arm.at, String((arm.seen + plain).suffix(4000))) }
@@ -301,6 +303,7 @@ final class LiveSession: Sendable {
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()
+            if let keys = st.releaseHeld() { write(keys) }
             st.hooksSilent()
             if let arm = st.interruptArmed {
                 if st.lastHookAt > arm.at {

@@ -44,8 +44,12 @@ extension LiveSession {
     /// Keystrokes from a UI: the first submitted line becomes the source of the tab title.
     func userInput(_ keys: Data) {
         guard !state.withLock({ $0.letGo }) else { return }   // its program stopping or handed over: an attach's keys go nowhere
-        write(keys)
-        guard !TerminalReplies.isReply(keys) else { return }   // the terminal answering the agent, not the user typing
+        let reply = TerminalReplies.isReply(keys)   // the terminal answering the agent, not the user typing
+        state.withLock { st in   // under the lock: keys held for the first prompt go before these
+            let send = reply ? keys : st.keysToSend(keys)
+            if !send.isEmpty { write(send) }
+        }
+        guard !reply else { return }
         // The mouse over an agent that follows it isn't typing either: it counted as text in the box, so a child's
         // report was never typed, and as a look at a draft nobody had read.
         let pointer = TerminalReplies.pointer(keys)
