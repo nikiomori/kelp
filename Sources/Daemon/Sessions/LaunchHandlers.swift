@@ -157,7 +157,9 @@ extension SessionFork: Handled {
         guard let old = try sessions.store.session(id) else { throw RPCError.noSession(id) }
         let manifest = try sessions.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
         var launch = Sessions.Launch()
-        launch.argv = try Self.argv(old, manifest, sessions)
+        let whole = { try Self.argv(old, manifest, sessions) }
+        let copy = ForkCopy(old: old, live: sessions.existing(id), manifest: manifest, setup: sessions.setup)
+        launch.argv = try after.map { try copy.argv(after: $0, forking: whole) } ?? whole()
         launch.title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
         launch.profile = old.profile   // the same account: its conversations are there
         launch.env = old.env   // the same server

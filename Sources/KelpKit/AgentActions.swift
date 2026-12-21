@@ -139,11 +139,37 @@ package struct AgentActions {
     }
 
     /// Adds "Fork Chat" for an agent that can fork. It opens a new chat beside this one that goes on from a copy of its
-    /// conversation.
+    /// conversation. Under it "Fork After" lists the chat's earlier turns, to go on from one of them instead.
     func addFork(to menu: NSMenu, _ sid: String) {
         guard canFork(sid) else { return }
         menu.add(String(localized: "Fork Chat")) { fork(sid) }
+        let turns = NSMenu(), item = menu.add(String(localized: "Fork After"), submenu: turns)
+        item.isHidden = true   // until the chat turns out to have an earlier turn, which its file tells in a moment
+        Task {
+            guard let points = await app.quiet(SessionForkPoints(id: sid)), !points.isEmpty else { return }
+            addForkPoints(points, to: turns, sid)
+            item.isHidden = false
+        }
     }
+
+    /// Adds the turns a chat can be forked after, each named by the prompt that started it.
+    func addForkPoints(_ points: [SessionForkPoints.Point], to menu: NSMenu, _ sid: String) {
+        let names = points.map { "“" + ($0.prompt.count > 48 ? $0.prompt.prefix(47) + "…" : $0.prompt) + "”" }
+        let column = NSMenuItem.noteColumn(names)
+        for (point, name) in zip(points, names) {
+            let item = menu.add(name) {
+                Banner.show(String(localized: "Forking the chat…"))
+                open(SessionFork(id: sid, after: point.id), split: .right)
+            }
+            if let at = point.at {
+                let today = Calendar.current.isDateInToday(at)
+                let when = at.formatted(date: today ? .omitted : .abbreviated, time: .shortened)
+                item.attributedTitle = NSMenuItem.titleWithNote(name, note: when, column: column)
+            }
+            item.toolTip = point.prompt
+        }
+    }
+
     /// Whether the chat's agent can fork. The menu's item and the File menu's command are both offered by it.
     func canFork(_ sid: String) -> Bool { app.catalog.manifest(app.session(sid)?.agent)?.forks == true }
 

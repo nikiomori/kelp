@@ -6112,6 +6112,26 @@
         ],
         "type" : "object"
       },
+      "SessionForkPoints.Point" : {
+        "description" : "A finished turn: the prompt that started it, and when it was sent.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "prompt" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "prompt"
+        ],
+        "type" : "object"
+      },
       "SessionFound" : {
         "description" : "A session's lines with what was looked for: the newest one, cut to the part around it, and how many there are.",
         "properties" : {
@@ -15999,6 +16019,14 @@
       "paramStructure" : "by-name",
       "params" : [
         {
+          "description" : "The turn the copy ends with, answer included (`SessionForkPoints.Point.id`). nil copies the whole conversation.",
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "cols",
           "required" : false,
           "schema" : {
@@ -16024,6 +16052,29 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/Session"
+        }
+      }
+    },
+    {
+      "description" : "Returns the turns `session.fork` can go on from (`after`), newest first, without the last one, which a plain fork goes on from. Empty for an agent that can't fork, and for a chat on a server.",
+      "name" : "session.forkPoints",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/SessionForkPoints.Point"
+          },
+          "type" : "array"
         }
       }
     },
