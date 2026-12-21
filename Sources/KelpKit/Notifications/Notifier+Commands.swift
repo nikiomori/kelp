@@ -28,7 +28,7 @@ extension Notifier {
         NSApp.requestUserAttention(.informationalRequest)
     }
 
-    /// Tells a terminal's news from its program, a desktop notification (OSC 9, OSC 777) or a done report, as a
+    /// Tells a terminal's news from its program, a desktop notification (OSC 9, 777 or 99) or a done report, as a
     /// finished chat's is told: "<its name> finished", its line below. A chat's comes with its change of status.
     func programTold(_ session: Session, _ old: Session?) {
         if Self.tells(session, after: old) { tell(session, turn: nil) }

@@ -46,6 +46,8 @@ extension LiveSession {
         var againTyped: (line: String, command: ResumeCommand)?
         /// A desktop notification cut off at the end of a read, and when the last one was told (`readNotifications`).
         var notifyCarry = "", notifiedAt = Date.distantPast
+        /// kitty's notifications sent in parts, until their last one (`ProgramStatus.notifications`).
+        var notifyParts: ProgramStatus.NotificationParts = [:]
         /// When the shell's running command has run `ShellCommand.long` seconds and shows on its tab; nil once it does,
         /// or ended (`commandRanLong`).
         var commandDue: Date?

@@ -41,25 +41,42 @@ func otherTextIsNoMark(body: String) {
     #expect(carry.isEmpty)
 }
 
-/// A program's desktop notification is read as its line: OSC 9's text, OSC 777's body or else its title. ConEmu's
-/// progress bar (`9;4;…`), an empty one and one with control characters say nothing.
-@Test(arguments: [
+private let notificationRows: [(output: String, lines: [String])] = [
     ("\u{1B}]9;Build finished\u{07}", ["Build finished"]),
     ("a\u{1B}]777;notify;Tests;All 120 passed\u{1B}\\b", ["All 120 passed"]),
     ("\u{1B}]777;notify;Deploy done;\u{07}", ["Deploy done"]),
     ("\u{1B}]9;4;1;50\u{07}\u{1B}]9;4;0\u{07}", []),
     ("\u{1B}]9;  \u{07}", []),
-    ("\u{1B}]9;one\u{9B}two\u{07}\u{1B}]9;two\u{07}", ["two"])
-])
+    ("\u{1B}]9;one\u{9B}two\u{07}\u{1B}]9;two\u{07}", ["two"]),
+    ("\u{1B}]99;;Build finished\u{1B}\\", ["Build finished"]),
+    ("\u{1B}]99;i=1:d=0;Tests\u{1B}\\\u{1B}]99;i=1:p=body;All 120 passed\u{1B}\\", ["All 120 passed"]),
+    (
+        "\u{1B}]99;i=a:d=0;Dep\u{1B}\\\u{1B}]99;i=b;Other\u{1B}\\\u{1B}]99;i=a;loy done\u{1B}\\",
+        ["Other", "Deploy done"]
+    ),
+    ("\u{1B}]99;i=1:d=0:p=body;\u{1B}\\\u{1B}]99;i=1:p=title;Only a title\u{1B}\\", ["Only a title"]),
+    ("\u{1B}]99;e=1:p=body;QnVpbGQg8J+OiQ==\u{1B}\\", ["Build 🎉"]),
+    ("\u{1B}]99;i=1:p=?;\u{1B}\\\u{1B}]99;i=2:d=0;Half\u{1B}\\", [])
+]
+
+/// A program's desktop notification is read as its line: OSC 9's text, OSC 777's and OSC 99's body or else its title.
+/// ConEmu's progress bar (`9;4;…`), an empty one and one with control characters say nothing. kitty's OSC 99 may come
+/// in parts (`d=0` until the last), base64 (`e=1`), and as a query (`p=?`), which isn't one.
+@Test(arguments: notificationRows)
 func aProgramsNotificationIsReadAsItsLine(output: String, lines: [String]) {
-    var carry = ""
-    #expect(ProgramStatus.notifications(output, carry: &carry) == lines)
+    var carry = "", parts = ProgramStatus.NotificationParts()
+    #expect(ProgramStatus.notifications(output, carry: &carry, parts: &parts) == lines)
     #expect(carry.isEmpty)
 }
 
 /// One cut off at the end of a read is read with the next.
 @Test func aNotificationCutOffIsReadWithTheNextRead() {
-    var carry = ""
-    #expect(ProgramStatus.notifications("x\u{1B}]9;Build fin", carry: &carry).isEmpty)
-    #expect(ProgramStatus.notifications("ished\u{07}", carry: &carry) == ["Build finished"])
+    var carry = "", parts = ProgramStatus.NotificationParts()
+    #expect(ProgramStatus.notifications("x\u{1B}]9;Build fin", carry: &carry, parts: &parts).isEmpty)
+    #expect(ProgramStatus.notifications("ished\u{07}", carry: &carry, parts: &parts) == ["Build finished"])
+    // kitty's parts, in reads of their own.
+    #expect(ProgramStatus.notifications("\u{1B}]99;i=7:d=0;Tests\u{1B}\\", carry: &carry, parts: &parts).isEmpty)
+    #expect(
+        ProgramStatus.notifications("\u{1B}]99;i=7:p=body;passed\u{1B}\\", carry: &carry, parts: &parts) == ["passed"])
+    #expect(parts.isEmpty)
 }
