@@ -165,6 +165,8 @@ let usage = """
       worktree create <branch> [--repo id] [--base b] [--no-setup] | list [--all] | current | note <text>
              | remove <id> [--force] [--drop-commits] | archive <id>
       session new [--agent id] [--worktree id] [--cmd "..."] [--prompt text] [--title t] [--model m] [--split right|down] [--wait] [--outlive]
+                                           [--effort low|medium|high|xhigh|max]: how much Claude Code, Codex or
+                                           Antigravity thinks
                                            it runs in the folder you're in, when that's in the workspace
                                            [--env NAME=value]… [--arg word]…: on top of the agent's, kept on restart
                                            from inside an agent, --agent starts its child: its news comes to the agent as input, and it ends
