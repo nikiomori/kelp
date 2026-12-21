@@ -295,7 +295,7 @@ extension AppOfItsOwn {
         #expect(!GitCommit.takesEverything([one, FileChange(path: "b", index: "M", worktree: ".")]))
     }
 
-    /// A commit that went in with a push that didn't: not a push that worked.
+    /// A commit that went in with a push that didn't: not a push that worked, and no Undo.
     @Test func aFailedPushIsntReportedAsPushed() async throws {
         let rig = try await AppRig(files: ["kept.txt": "a\n"])
         defer { rig.done() }
@@ -304,6 +304,7 @@ extension AppOfItsOwn {
         try rig.write("kept.txt", "b\n")
         let r = await GitCommit.run(rig.app, rig.workspace.id, message: "m", push: true, amend: false)
         #expect(r.committed && !r.pushed)
+        #expect(undoButton(on: "Committed “m”") == nil)   // a commit meant to be pushed has no Undo
     }
 
     /// A narrow inspector truncates what doesn't fit (the commit message's hint with the branch in it) instead of clipping

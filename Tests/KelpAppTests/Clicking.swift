@@ -7,3 +7,17 @@ import AppKit
     if (button.cell as? NSButtonCell)?.showsStateBy.isEmpty == false { button.setNextState() }
     button.sendAction(button.action, to: button.target)
 }
+
+/// The Undo button on the banner that says `words`, in whichever window shows banners.
+@MainActor func undoButton(on words: String) -> NSButton? {
+    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+    for label in NSApp.windows.compactMap(\.contentView).flatMap(all).compactMap({ $0 as? NSTextField })
+    where label.stringValue == words {
+        var card = label.superview
+        while let view = card {
+            if let undo = all(view).compactMap({ $0 as? NSButton }).first(where: { $0.title == "Undo" }) { return undo }
+            card = view.superview
+        }
+    }
+    return nil
+}
