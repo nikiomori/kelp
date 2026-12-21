@@ -90,7 +90,30 @@ public struct SessionFork: RPCMethod {
     public static let name = "session.fork"
     public typealias Result = Session
     public var id: String, cols: Int?, rows: Int?
+    /// The turn the copy ends with, answer included (`SessionForkPoints.Point.id`). nil copies the whole conversation.
+    public var after: String?
+    public init(id: String, after: String? = nil) {
+        self.id = id
+        self.after = after
+    }
+}
+
+/// Returns the turns `session.fork` can go on from (`after`), newest first, without the last one, which a plain fork
+/// goes on from. Empty for an agent that can't fork, and for a chat on a server.
+public struct SessionForkPoints: RPCMethod {
+    public static let name = "session.forkPoints"
+    public typealias Result = [Point]
+    public var id: String
     public init(id: String) { self.id = id }
+    /// A finished turn: the prompt that started it, and when it was sent.
+    public struct Point: Codable, Sendable, Equatable, Identifiable {
+        public var id: String, prompt: String, at: Date?
+        public init(id: String, prompt: String, at: Date?) {
+            self.id = id
+            self.prompt = prompt
+            self.at = at
+        }
+    }
 }
 
 /// Starts `agent` (or else the same agent) in this workspace, briefed with this transcript (all of it with `full`).
