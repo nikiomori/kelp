@@ -28,7 +28,7 @@ extension Git {
         let path = freeFolder(branch, in: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if !existing {
-            try run(["worktree", "add", "-b", rev(branch), path, rev(base)], cwd: repo, remotes: remotes)
+            try addBranch(branch, from: base, at: path, repo: repo, remotes: remotes)
         } else if branchExists(repo, branch, remotes: remotes) {
             try run(["worktree", "add", path, rev(branch)], cwd: repo, remotes: remotes)
         } else {   // for "origin/x", use the local "x" if there is one, or make one that follows it

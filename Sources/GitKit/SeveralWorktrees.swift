@@ -19,7 +19,7 @@ extension Git {
             for name in repos {
                 let repo = project + "/" + name, worktree = path + "/" + name
                 let base = defaultBranch(repo: repo, remotes: remotes)
-                try run(["worktree", "add", "-b", rev(branch), worktree, rev(base)], cwd: repo, remotes: remotes)
+                try addBranch(branch, from: base, at: worktree, repo: repo, remotes: remotes)
                 made.append(name)
                 let files = Array(Set(copyFiles + includedIgnoredFiles(repo: repo, remotes: remotes)))
                 place(files, repo: repo, worktree: worktree) { src, dst in

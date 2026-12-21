@@ -381,8 +381,9 @@ extension Git {
 
     /// Whether a push would send anything: commits its remote branch lacks, or, with none yet, commits beyond `base`.
     public static func hasWorkToPush(_ path: String, base: String, remotes: Remotes) throws -> Bool {
-        let range = hasUpstream(path, remotes: remotes) ? "@{upstream}..HEAD" : try rev(base) + "..HEAD"
-        return try line(["rev-list", "--count", range], cwd: path, remotes: remotes) != "0"
+        let sent =
+            hasUpstream(path, remotes: remotes) ? ["@{upstream}"] : try baseRefs(base, cwd: path, remotes: remotes)
+        return try line(["rev-list", "--count", "HEAD", "--not"] + sent, cwd: path, remotes: remotes) != "0"
     }
 
     /// Pop puts staged changes back as staged when it can (`--index`), like VS Code.

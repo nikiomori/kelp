@@ -13,7 +13,10 @@ extension Workspaces {
         let name = existing && branch.hasPrefix("origin/") ? String(branch.dropFirst("origin/".count)) : branch
         let slug = name.replacingOccurrences(of: "/", with: "-")
         let there = host.path + "-worktrees/" + slug
-        let add = existing ? ["worktree", "add", there, name] : ["worktree", "add", "-b", branch, there, base]
+        let add =
+            existing
+            ? ["worktree", "add", there, name]
+            : ["worktree", "add", "-b", branch, there, try Git.startPoint(base, cwd: repo.path, remotes: remotes)]
         _ = try Git.run(add, cwd: repo.path, remotes: remotes)
         // The stand-in gets a folder of its own, beside the project's stand-in.
         let dir = URL(fileURLWithPath: repo.path).deletingLastPathComponent(),

@@ -182,10 +182,11 @@ extension Git {
 }
 
 extension Git {
-    /// Returns the files that HEAD changed since it left `base` (their merge base), counting committed changes only.
+    /// Returns the files that HEAD changed since it left `base` (`sinceBase`), counting committed changes only.
     /// `status` has the rest.
     public static func branchFiles(_ cwd: String, base: String, remotes: Remotes) throws -> [String] {
-        try run(["diff", "--name-only", "--no-renames", "-z", "\(try rev(base))...HEAD"], cwd: cwd, remotes: remotes)
+        let since = try sinceBase(base, cwd: cwd, remotes: remotes)
+        return try run(["diff", "--name-only", "--no-renames", "-z"] + since, cwd: cwd, remotes: remotes)
             .nulFields().map(String.init)
     }
 }
