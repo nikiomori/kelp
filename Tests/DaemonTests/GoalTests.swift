@@ -67,6 +67,14 @@ import Testing
         "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>completed</status>"
     let ended: [(String, [String]?)] = [(notice, ["b1", "toolu_1"]), ("run <task-id>b1</task-id>", nil)]
     for (text, tasks) in ended { #expect(SessionHook.endedTasks(of: prompt(text)) == tasks, "\(text)") }
+    let failed =
+        notice + "\n<summary>Background command \"npm test\" failed (exit code 1)</summary>\n</task-notification>"
+    let stopped = "<task-notification>\n<task-id>b2</task-id>\n<summary>Background command \"x\" was stopped</summary>"
+    let exits: [(String, [String: Int]?)] = [
+        (failed, ["b1": 1, "toolu_1": 1]), (stopped, nil), (failed + "\n" + stopped, ["b1": 1, "toolu_1": 1]),
+        ("run (exit code 1)", nil)
+    ]
+    for (text, codes) in exits { #expect(SessionHook.endedExits(of: prompt(text)) == codes, "\(text)") }
 }
 
 /// A Stop while a command it started in the background runs: working, the command on the record, until it's woken.
@@ -95,35 +103,107 @@ import Testing
 
 /// A server left from an earlier turn is listed but never waited for; tests it sends to the background mid-turn are on
 /// the record at once, while it asks too. It waits for them only once a Stop says so, and they go when told they ended.
+/// The server listens on a port, which is what makes it one: it may open the port only after the Stop.
 @Test func aServerIsNotAwaitedAndTestsAreOnceItsTurnStops() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let serve = "python3 -m http.server 0 --bind 127.0.0.1"
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "\(serve) >/dev/null 2>&1 & wait"))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
     func hook(_ event: String, _ tasks: [JSONValue]? = nil) async throws {
         _ = try await p.c.call(SessionHook(id: s.id, event: event, backgroundTasks: tasks))
     }
-    let server: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "npm run dev"])
+    let server: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": .string(serve)])
     try await hook("working")
     try await hook("done", [server])
-    #expect(try await waitFor { try await record()?.status == .done })
-    #expect(try await record()?.background == ["npm run dev"])
+    #expect(try await waitFor(20) { try await record()?.status == .done })
+    #expect(try await record()?.background == [serve])
     #expect(try await record()?.awaiting == nil)
     try await hook("working")
     let tests = AgentCommand(id: "t1", command: "npm test", started: Date(), ended: Date(), outcome: .background)
     _ = try await p.c.call(SessionHook(id: s.id, event: "command", command: tests))
     try await hook("waiting")
     #expect(try await waitFor { try await record()?.status == .waiting })
-    #expect(try await record()?.background == ["npm run dev", "npm test"])
+    #expect(try await record()?.background == [serve, "npm test"])
     let tasks: [JSONValue] = [server, .obj(["id": "b2", "type": "shell", "status": "running", "command": "npm test"])]
     try await hook("done", tasks)
     #expect(try await waitFor { try await record()?.awaiting == "npm test" })
     var ended = SessionHook(id: s.id, event: "working")
     ended.endedTasks = ["b2", "t1"]
     _ = try await p.c.call(ended)
-    #expect(try await waitFor { try await record()?.background == ["npm run dev"] })
+    #expect(try await waitFor { try await record()?.background == [serve] })
     #expect(try await record()?.awaiting == nil)
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// A prompt typed while the agent waits for its command starts a turn of its own; at that turn's Stop the command
+/// still runs, and the agent still waits for it.
+@Test func aCommandFromAnEarlierTurnIsStillAwaited() async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    func record() async throws -> Session? {
+        try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
+    }
+    let watch: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "gh run watch 7"])
+    for _ in 0..<2 {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+        _ = try await p.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: [watch]))
+        #expect(try await waitFor { try await record()?.awaiting == "gh run watch 7" })
+        #expect(try await record()?.status == .working)
+    }
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// A Kelp question a background command asks (`kelp browser ask`) still asks after the turn's Stop.
+@Test func aQuestionFromABackgroundCommandOutlivesTheStop() async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    func record() async throws -> Session? {
+        try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
+    }
+    let live = try #require(p.d.sessions.existing(s.id)), question = "Hand the page back when you're done"
+    _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+    let asked = Task { await p.d.sessions.permissions.waitForKelp(live, question: question, within: 20) }
+    #expect(try await waitFor { try await record()?.status == .waiting })
+    let ask: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "kelp browser ask \"Hand\""]
+    )
+    _ = try await p.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: [ask]))
+    #expect(try await waitFor { try await record()?.background?.isEmpty == false })   // the Stop is in
+    #expect(try await record()?.status == .waiting)
+    asked.cancel()
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// A command the agent sent to the background runs until Claude Code says it ended, and ends with the exit code its
+/// notice gives: failed for 1, stopped with none. One the program's end takes with it is stopped.
+@Test func aBackgroundCommandEndsWhenItsNoticeComes() async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    func commands() async throws -> [String: AgentCommand] {
+        Dictionary(uniqueKeysWithValues: try await p.c.call(SessionCommands(id: s.id)).map { ($0.id, $0) })
+    }
+    for id in ["t1", "t2", "t3"] {
+        let sent = AgentCommand(id: id, command: "npm test \(id)", ended: Date(), outcome: .background)
+        _ = try await p.c.call(SessionHook(id: s.id, event: "command", command: sent))
+    }
+    #expect(
+        try await waitFor {
+            let all = try await commands()
+            return all.count == 3 && all.values.allSatisfy(\.runs)
+        })
+    var ended = SessionHook(id: s.id, event: "working")
+    ended.endedTasks = ["b1", "t1", "b2", "t2"]
+    ended.endedExits = ["b1": 1, "t1": 1]
+    _ = try await p.c.call(ended)
+    #expect(try await waitFor { try await commands()["t1"]?.outcome == .failed })
+    let after = try await commands()
+    #expect(after["t1"]?.exitCode == 1 && after["t2"]?.outcome == .stopped && after["t3"]?.runs == true)
+    let live = try #require(p.d.sessions.existing(s.id))   // an ended session's commands are its own
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+    #expect(try await waitFor { live.commands.first { $0.id == "t3" }?.outcome == .stopped })
 }

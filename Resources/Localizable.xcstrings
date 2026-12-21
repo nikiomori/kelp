@@ -47776,40 +47776,6 @@
         }
       }
     },
-    "in the background": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "в фоне"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "im Hintergrund"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "en segundo plano"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バックグラウンドで"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在后台"
-          }
-        }
-      }
-    },
     "In the branch popover": {
       "extractionState": "manual",
       "localizations": {

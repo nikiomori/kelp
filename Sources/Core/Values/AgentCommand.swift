@@ -46,6 +46,18 @@ public struct AgentCommand: Codable, Sendable, Equatable, Identifiable {
 
     public static let outputLimit = 4096
 
+    /// Whether the command still runs: it hasn't ended, or it went to the background and Claude Code hasn't said it
+    /// ended there (`end(exit:at:)`).
+    public var runs: Bool { outcome == nil || outcome == .background }
+
+    /// Ends a command that ran in the background, when Claude Code says it ended: exit 0 is ok, another code failed,
+    /// and none (it was stopped) is stopped.
+    public mutating func end(exit: Int?, at now: Date = Date()) {
+        ended = now
+        exitCode = exit
+        outcome = exit.map { $0 == 0 ? .ok : .failed } ?? .stopped
+    }
+
     /// Reads a command from a Claude Code hook's payload. PreToolUse starts the command, and PostToolUse or
     /// PostToolUseFailure ends it. nil for any other tool or event.
     public init?(hook payload: JSONValue, now: Date = Date()) {

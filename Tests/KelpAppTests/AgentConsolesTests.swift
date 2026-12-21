@@ -187,6 +187,20 @@ extension OneAtATime {
     #expect(CommandsBar.lastLine("  \n") == nil)
 }
 
+/// A shell command sent to the background runs, by its mark and its time, until it ends with the code its notice gives.
+@MainActor
+@Test(
+    arguments: [
+        (nil, AgentStatus.working, "1m"), (.background, .working, "1m"), (.ok, .done, "10s"), (.failed, .error, "10s"),
+        (.stopped, .exited, "10s")
+    ] as [(AgentCommand.Outcome?, AgentStatus, String)])
+func aShellCommandRunsUntilItEnds(outcome: AgentCommand.Outcome?, mark: AgentStatus, time: String) {
+    let start = Date(timeIntervalSince1970: 0), now = start.addingTimeInterval(60)
+    let command = AgentCommand(
+        id: "t", command: "npm test", started: start, ended: start.addingTimeInterval(10), outcome: outcome)
+    #expect(CommandRow.status(command) == mark && CommandRow.time(command, now: now) == time)
+}
+
 /// A command's end, by its exit code.
 @MainActor @Test func aRunEndsFineStoppedOrFailed() {
     #expect(CommandRow.status(exit: 0) == .done)

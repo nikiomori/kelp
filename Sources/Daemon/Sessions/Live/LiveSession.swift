@@ -262,7 +262,7 @@ final class LiveSession: Sendable {
             if exitCode != 0, !st.record.isTerminal, st.record.lastReport != .error {   // the program's own words stay
                 st.record.summary = "Ended with an error (exit code \(exitCode))"
             }
-            st.endCommands(at: Date())
+            st.endCommands(at: Date(), withBackground: true)
             st.record.progress = nil
             st.record.exitCode = Int((code & 0x7f) == 0 ? (code >> 8) & 0xff : 128 + (code & 0x7f))
             emit(st.sync())

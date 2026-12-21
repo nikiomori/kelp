@@ -16110,6 +16110,16 @@
           }
         },
         {
+          "name" : "ended_exits",
+          "required" : false,
+          "schema" : {
+            "additionalProperties" : {
+              "type" : "integer"
+            },
+            "type" : "object"
+          }
+        },
+        {
           "name" : "ended_tasks",
           "required" : false,
           "schema" : {

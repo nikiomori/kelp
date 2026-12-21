@@ -168,22 +168,22 @@ final class CommandRow: NSTableCellView {
         toolTip = agentCommand.map { [$0.description, $0.command].compactMap { $0 }.joined(separator: "\n") }
     }
 
-    /// Returns the status mark of a shell command. A running command spins, one that ended well is a grey ✓, a failure
-    /// is red, and a stopped one is a grey ✕. A command moved to the background counts as started well.
+    /// Returns the status mark of a shell command. A running command spins, in the background too (Claude Code says
+    /// when it ends), one that ended well is a grey ✓, a failure is red, and a stopped one is a grey ✕.
     static func status(_ agentCommand: AgentCommand) -> AgentStatus {
         switch agentCommand.outcome {
-        case nil: .working
-        case .ok?, .background?: .done
+        case nil, .background?: .working
+        case .ok?: .done
         case .failed?: .error
         case .stopped?: .exited
         }
     }
 
-    /// Returns how long the command ran, such as "12s" or "1m 5s". A command moved to the background shows "in the
-    /// background", because nothing reports when it ends.
+    /// Returns how long the command ran, or has run so far, such as "12s" or "1m 5s".
     static func time(_ agentCommand: AgentCommand, now: Date) -> String {
-        if agentCommand.outcome == .background { return String(localized: "in the background") }
-        return shortSpan(
-            (agentCommand.ended ?? now).timeIntervalSince(agentCommand.started), units: 2, smallest: .second)
+        // A command sent to the background has an end from then, which isn't its own.
+        shortSpan(
+            (agentCommand.runs ? now : agentCommand.ended ?? now).timeIntervalSince(agentCommand.started), units: 2,
+            smallest: .second)
     }
 }

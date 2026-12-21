@@ -8,21 +8,39 @@ private func task(_ id: String, _ type: String = "shell", _ command: String = "n
     .obj(["id": .string(id), "type": .string(type), "status": "running", "command": .string(command)])
 }
 
-/// Claude Code wakes the agent when a command it started in the background ends: until then the turn isn't over.
-@Test func stopWaitsForACommandItStartedButNotForAServer() {
+/// Claude Code wakes the agent when a command it started in the background ends: until then the turn isn't over. A
+/// server it leaves running ends nothing: what listens on a port, or follows what never ends. A test run is waited for
+/// even while it serves its pages, and a watch that ends (`gh … --watch`) like any other command.
+@Test(arguments: [
+    ("npm test", false, true), ("gh pr checks 31 --watch", false, true), ("gh run watch 7", false, true),
+    ("npm run dev", true, false), ("npm run dev", false, true),   // a server before it opened its port
+    ("npx playwright test", true, true), ("make -s test", true, true),
+    ("tail -f build.log", false, false), ("kubectl logs -f api", false, false), ("docker compose up", false, false),
+    ("docker compose up -d", false, true)
+])
+func stopWaitsForWhatEndsButNotForAServer(command: String, listening: Bool, awaited: Bool) {
     var t = TurnEnd()
-    let (v, running) = t.stop([task("t1", "shell", "npm test")], goal: nil)
-    #expect(v == .command("npm test") && running == ["npm test"])
-    #expect(t.stop([task("d1", "shell", "npm run dev")], goal: nil).0 == .done)   // a dev server never ends
-    #expect(t.stop([task("m1", "monitor", "tail log")], goal: nil).0 == .done)
+    let (verdict, running) = t.stop(
+        [task("b1", "shell", command)], goal: nil, serving: listening ? [command] : [])
+    #expect(verdict == (awaited ? .command(command) : .done) && running == [command])
 }
 
-@Test func aCommandStillRunningAfterAWholeTurnIsAServer() {
+/// A Monitor wakes the agent on each event and when its command ends, so the agent waits for it.
+@Test func stopWaitsForAMonitor() {
     var t = TurnEnd()
-    #expect(t.stop([task("x", "shell", "python -m http.server")], goal: nil).0 == .done)   // server-like words
-    #expect(t.stop([task("y", "shell", "./run-forever.sh")], goal: nil).0 == .command("./run-forever.sh"))
-    let (v, running) = t.stop([task("y", "shell", "./run-forever.sh")], goal: nil)   // the next turn: still there
-    #expect(v == .done && running == ["./run-forever.sh"])
+    #expect(
+        t.stop([task("m1", "monitor", "tail -f ci.log | grep -m1 done")], goal: nil).0
+            == .command(
+                "tail -f ci.log | grep -m1 done"))
+}
+
+/// A command still running at the next Stop, after a prompt typed meanwhile, is still waited for.
+@Test func aCommandStillRunningAfterAWholeTurnIsStillAwaited() {
+    var t = TurnEnd()
+    for _ in 0..<2 {
+        let (v, running) = t.stop([task("y", "shell", "./ci-wait.sh")], goal: nil)
+        #expect(v == .command("./ci-wait.sh") && running == ["./ci-wait.sh"])
+    }
 }
 
 @Test func stopWithAnOpenGoalGoesOn() {

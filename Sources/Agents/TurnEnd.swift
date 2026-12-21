@@ -11,9 +11,6 @@ public struct TurnEnd: Codable, Sendable {
     /// a dream, a scan, an MCP task or a cloud session ends with no hook to say so, and a Stop that met one read as
     /// working for half an hour.
     private static let wakesIt: Set = ["subagent", "workflow", "teammate"]
-    /// Background shells that were running at an earlier Stop, because a shell that outlives a turn is a server, not
-    /// something awaited.
-    private var seen: Set<String> = []
     /// What each background shell runs, keyed by its task id and by the tool call that started it, because the prompt
     /// that says a shell ended names both. It is optional because a kelpd handing over from an older version doesn't
     /// have it.
@@ -32,29 +29,39 @@ public struct TurnEnd: Codable, Sendable {
         return gone.sorted()
     }
 
-    /// `tasks` are the Stop hook's `background_tasks`; `goal` is the transcript's last goal_status. Also returns the
-    /// commands still running in the background, for the row.
-    public mutating func stop(_ tasks: [JSONValue], goal: GoalStatus?) -> (Verdict, [String]) {
-        let shells = tasks.filter { $0["type"]?.string == "shell" && ($0["status"]?.string ?? "running") == "running" }
+    /// `tasks` are the Stop hook's `background_tasks`; `goal` is the transcript's last goal_status; `serving` are the
+    /// background commands that listen on a port now (`LiveSession.serving`). Also returns the commands still running
+    /// in the background, for the row.
+    /// The agent waits for every background shell that isn't a server, and for a Monitor, which wakes it on each
+    /// event. A shell still running from an earlier turn is waited for too: a prompt typed meanwhile doesn't end it.
+    public mutating func stop(_ tasks: [JSONValue], goal: GoalStatus?, serving: Set<String> = [])
+        -> (Verdict, [String])
+    {
+        let live = tasks.filter { ($0["status"]?.string ?? "running") == "running" }
+        let shells = live.filter { $0["type"]?.string == "shell" }
         let running = shells.map { $0["command"]?.string ?? $0["description"]?.string ?? "" }
-        let fresh = shells.filter { !seen.contains($0["id"]?.string ?? "") }.compactMap { $0["command"]?.string }
-        seen = Set(shells.compactMap { $0["id"]?.string })
         for shell in shells {
             if let id = shell["id"]?.string, let command = shell["command"]?.string { started(id, command: command) }
         }
         if tasks.contains(where: { Self.wakesIt.contains($0["type"]?.string ?? "") }) { return (.working, running) }
         if let goal, !goal.met { return (.goal(goal.condition), running) }
-        if let awaited = fresh.first(where: { !Self.looksLikeServer($0) }) { return (.command(awaited), running) }
+        let awaited =
+            shells.compactMap { $0["command"]?.string }.first { !Self.isServer($0, listening: serving.contains($0)) }
+            ?? live.first { $0["type"]?.string == "monitor" }.map { $0["command"]?.string ?? "" }
+        if let awaited { return (.command(awaited), running) }
         return (.done, running)
     }
 
-    /// A command that runs until stopped (a dev server, a watcher, a log tail): the agent doesn't wait for it.
-    /// Limit: a guess from the words; a server it misses holds the row "working" until the wait runs out.
-    public static func looksLikeServer(_ command: String) -> Bool {
-        command.range(
-            of: #"(?i)\b(dev|serve|server|start|watch|preview)\b|compose up|tail -f|--follow|\blogs -f"#,
-            options: .regularExpression) != nil
+    /// Whether a background command is a server the agent leaves running rather than something it waits for: it
+    /// listens on a port (`listening`), or it follows something that never ends (a log, an attached `compose up`).
+    /// A test run is waited for even while it listens, because a test runner may serve the pages it tests.
+    /// Limit: a watcher that serves nothing (`tsc --watch`) holds the row working until the wait runs out.
+    public static func isServer(_ command: String, listening: Bool) -> Bool {
+        guard command.range(of: Self.testRun, options: .regularExpression) == nil else { return false }
+        return listening || command.range(of: Self.endless, options: .regularExpression) != nil
     }
+    private static let testRun = #"(?i)\b(test|tests|spec|pytest|jest|vitest|playwright|cypress)\b"#
+    private static let endless = #"(?i)tail -[a-z]*f|--follow\b|\blogs -f\b|compose up(?!.*\s-d\b)"#
 }
 
 /// A /goal's state as Claude Code writes it into its transcript (a `goal_status` attachment, after each check).

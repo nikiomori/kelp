@@ -68,15 +68,24 @@ extension LiveSession {
         }
     }
 
-    /// Removes background shells that ended from the record now, not at the next Stop. Returns whether the record
-    /// changed.
-    func tasksEnded(_ ids: [String]) -> Bool {
+    /// Removes background shells that ended from the record now, not at the next Stop, and ends their commands in the
+    /// list with the exit code the notice gave (`exits`, by the same ids). Returns whether the record changed and
+    /// whether the commands did.
+    func tasksEnded(_ ids: [String], exits: [String: Int] = [:]) -> (record: Bool, commands: Bool) {
         state.withLock { st in
+            let now = Date()
+            var commands = false
+            for index in st.commands.indices
+            where ids.contains(st.commands[index].id) && st.commands[index].outcome == .background {
+                st.commands[index].end(exit: exits[st.commands[index].id], at: now)
+                commands = true
+            }
+            if commands { _ = st.newCommands() }
             let gone = st.kept.turnEnd.ended(ids), left = st.record.background?.filter { !gone.contains($0) }
-            guard left != st.record.background else { return false }
+            guard left != st.record.background else { return (false, commands) }
             st.record.background = left?.isEmpty == true ? nil : left
             if let awaited = st.record.awaiting, gone.contains(awaited) { st.record.awaiting = nil }
-            return true
+            return (true, commands)
         }
     }
 
@@ -102,11 +111,12 @@ extension LiveSession {
 
     /// Handles Stop: the session is done, or still working while the agent goes on by itself (TurnEnd); the record says
     /// what it works toward and what runs in the background. `failure` means an API error ended the turn, with what it
-    /// said; `passes` is a failure that goes on later (`retry`). Returns the verdict and the hook's time, which
+    /// said; `passes` is a failure that goes on later (`retry`); `serving` are the background commands that listen on a
+    /// port (`serving(_:)`). Returns the verdict and the hook's time, which
     /// `release` checks.
     func stop(
-        _ tasks: [JSONValue], crons: [JSONValue] = [], goal: GoalStatus?, failure: String? = nil, passes: Bool = false,
-        at: TimeInterval? = nil
+        _ tasks: [JSONValue], crons: [JSONValue] = [], goal: GoalStatus?, serving: Set<String> = [],
+        failure: String? = nil, passes: Bool = false, at: TimeInterval? = nil
     )
         -> (TurnEnd.Verdict, Date)?
     {
@@ -114,7 +124,7 @@ extension LiveSession {
             if let at, at < st.newestHook { return nil }   // as in `hook`
             let now = Date()
             st.heard(at: now)
-            let (verdict, running) = st.kept.turnEnd.stop(tasks, goal: goal)
+            let (verdict, running) = st.kept.turnEnd.stop(tasks, goal: goal, serving: serving)
             st.trail.add("stop: \(verdict)")
             st.nothingAsked()
             st.endCommands(at: now)
