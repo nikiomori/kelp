@@ -14,6 +14,10 @@ public enum SettingKeys {
     public static let recap = Setting("agents.recap", true)
     public static let childReports = Setting("agents.childReports", true)
     public static let keepAwake = Setting("power.keepAwake", "agents")
+    /// Whether the user talks to Agents Overview (`overview.send`): "off", or "everywhere" (the field under its board).
+    /// It and the agent that answers are only the user's to set (`SettingsSet.usersOnly`).
+    public static let overviewTalk = Setting("overview.talk", "off")
+    public static let overviewAgent = Setting("overview.agent", Session.claudeAgent)
     public static let accounts = Setting<[JSONValue]>("accounts.profiles", [])
     /// The Kelp profiles (`Profile`, Settings › Profiles), each a set of the accounts above with a commit identity, a
     /// GitHub login and variables. The default profile is there even when it isn't listed.

@@ -108,7 +108,7 @@ package struct TabBadge: Equatable {
     /// How far the program running in the session got (0…1), when it says; the status mark fills to match.
     var progress: Double?
     /// The coloured ring around the pane: an agent asking (orange), or one that failed and is unread (red).
-    var attention: NSColor?
+    package var attention: NSColor?
     /// How many commands run beside the agent, whatever it's doing (`Session.aside`), and their names in
     /// `backgroundTip`.
     var background = 0

@@ -92,7 +92,8 @@ struct AttentionQueue {
             // A chore's result is put away, not looked at; only its question or failure is for you.
             .filter { $0.shownStatus != .done || !app.isChore($0) }
             .filter { $0.parent == nil || $0.shownStatus != .done }   // a child's result goes to its parent, not you
-            .filter { app.worktree($0.worktreeId).map { !$0.archived } == true }   // in a workspace on the sidebar (an archived one isn't loaded)
+            // In a workspace on the sidebar (an archived one isn't loaded), or Agents Overview's own, which has a row.
+            .filter { $0.role == .overview || app.worktree($0.worktreeId).map { !$0.archived } == true }
             .sorted { Self.order($0) < Self.order($1) }
     }
 
@@ -156,7 +157,7 @@ extension Session {
     }
 
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.
-    var wantsYou: Bool {
+    package var wantsYou: Bool {
         let st = shownStatus
         return isChat && (st == .waiting || st == .error || (st == .done && unread))
     }

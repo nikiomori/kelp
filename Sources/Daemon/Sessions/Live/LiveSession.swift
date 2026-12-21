@@ -338,7 +338,7 @@ final class LiveSession: Sendable {
                 let report = st.reports.removeFirst()
                 type(
                     st.kept.pasteMode ? report : report.replacingOccurrences(of: "\n", with: " "), enter: true,
-                    paste: false,
+                    paste: false, report: true,
                     &st)
             }
         }
