@@ -66,6 +66,12 @@ public enum ResetTime {
             components.month = month + 1
             components.day = day
             guard let date = calendar.date(from: components) else { return nil }
+            // Today with no time is still to come, at a time not said: its last second, so there is time left until it.
+            if match.3 == nil, calendar.isDate(date, inSameDayAs: now),
+                let today = calendar.dateInterval(of: .day, for: now)
+            {
+                return (today.end - 1, false)
+            }
             return (date >= now ? date : calendar.date(byAdding: .year, value: 1, to: date)).map {
                 ($0, match.3 != nil)
             }

@@ -86,15 +86,23 @@ final class TaskPeek: NSView {
 
     /// Keeps the files `paths` with what `target` shows.
     static func attach(_ model: TasksModel, _ target: Target, _ paths: [String]) {
-        guard !paths.isEmpty else { return }
+        if !paths.isEmpty { keeper(model, target)?(paths) }
+    }
+    /// What keeps files with what `target` shows now, for files that are ready only later: by then the task's row may
+    /// go by another id.
+    private static func keeper(_ model: TasksModel, _ target: Target) -> (@MainActor ([String]) -> Void)? {
+        let app = model.app
         switch target {
-        case .task(let id): row(model, id).map { TaskActions.attach(model.app, to: $0, paths) }
-        case .group(let path): TaskActions.attach(model.app, toPage: path, paths)
+        case .task(let id):
+            guard let row = row(model, id) else { return nil }
+            return { TaskActions.attach(app, to: row, $0) }
+        case .group(let path): return { TaskActions.attach(app, toPage: path, $0) }
         }
     }
 
     /// ⌘V: the files on the pasteboard, or a picture (a screenshot) saved as a PNG first, kept with `target`.
-    /// Returns false when the pasteboard holds neither.
+    /// The pasteboard is read at once, since it may change; the picture is saved off the main thread. Returns false
+    /// when the pasteboard holds neither.
     @discardableResult
     static func paste(_ model: TasksModel, _ target: Target, from board: NSPasteboard = .general) -> Bool {
         let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
@@ -102,20 +110,29 @@ final class TaskPeek: NSView {
             attach(model, target, urls.map(\.path))
             return true
         }
-        guard let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
+        guard let image = NSImage(pasteboard: board), image.isValid else { return false }
+        let keep = keeper(model, target)
+        Task {
+            do {
+                let file = try await Task.detached(priority: .userInitiated) { try save(image) }.value
+                keep?([file.path])
+            } catch {
+                Banner.show(
+                    String(localized: "Couldn’t keep the picture: \(error.localizedDescription)"), style: .error)
+            }
+        }
+        return true
+    }
+    /// Saves a pasted picture as a PNG in a temporary folder of its own.
+    nonisolated private static func save(_ image: NSImage) throws -> URL {
+        guard let tiff = image.tiffRepresentation,
             let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-        else { return false }
+        else { throw CocoaError(.fileWriteUnknown) }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let file = folder.appendingPathComponent(String(localized: "Pasted Image") + ".png")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try png.write(to: file)
-        } catch {
-            Banner.show(String(localized: "Couldn’t keep the picture: \(error.localizedDescription)"), style: .error)
-            return true
-        }
-        attach(model, target, [file.path])
-        return true
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try png.write(to: file)
+        return file
     }
 
     override var acceptsFirstResponder: Bool { true }

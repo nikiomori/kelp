@@ -214,13 +214,13 @@ extension AppOfItsOwn {
         }
         board.writeObjects([picture])
         #expect(TaskPeek.paste(model, .task(stays.id), from: board))
+        board.clearContents()   // something else is copied before the picture is saved
         #expect(
             try await waitFor(10) {
                 let pages = rig.app.latest(TasksEvent.self, rig.project.id)?.pages ?? []
                 return pages.contains { $0.title == "Stays" && $0.files == ["Pasted Image.png"] }
             })
         // An empty pasteboard keeps nothing.
-        board.clearContents()
         #expect(!TaskPeek.paste(model, .task(stays.id), from: board))
     }
 }
