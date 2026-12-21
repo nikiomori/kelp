@@ -245,16 +245,18 @@ extension TaskChange: Handled {
             }
         }
         if let move {
-            // Out of this page, into the other (or into another heading of this one), as written, set in no further.
+            // Out of this page, into the other (or into another heading of this one), as written, set in no further,
+            // and the steps and notes under it along with it.
             var line = current
             line.depth = 0
             // The target is read and written before the line leaves the source: a target that is gone or no page
             // refuses the move with the task still where it was.
             // The same page however it is spelled (through a link, /tmp for /private/tmp).
             let samePage = Paths.realNearest(move) == Paths.realNearest(path)
-            let source = try TaskLines.remove(text, task)
+            let (source, steps) = try TaskLines.take(text, task)
             let target = samePage ? source : try TaskStore.read(move)
-            let (moved, at) = TaskLines.add(line, under: under, to: target, newSection: (names ?? .english).inbox)
+            let (moved, at) = TaskLines.add(
+                line, steps: steps, under: under, to: target, newSection: (names ?? .english).inbox)
             try TaskStore.write(moved, to: move)
             if !samePage { try TaskStore.write(source, to: path) }
             line.line = at
