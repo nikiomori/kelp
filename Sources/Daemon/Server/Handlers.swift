@@ -105,9 +105,7 @@ extension SessionProcesses: DaemonService {
 }
 extension Turns: DaemonService { static func of(_ daemon: Daemon) -> Turns { daemon.sessions.turns } }
 extension SessionTable: DaemonService { static func of(_ daemon: Daemon) -> SessionTable { daemon.sessions.live } }
-extension PermissionWaits: DaemonService {
-    static func of(_ daemon: Daemon) -> PermissionWaits { daemon.sessions.permissions }
-}
+extension PermissionWaits: DaemonService { static func of(_ d: Daemon) -> PermissionWaits { d.sessions.permissions } }
 extension Workspaces: DaemonService { static func of(_ daemon: Daemon) -> Workspaces { daemon.workspaces } }
 extension Routines: DaemonService { static func of(_ daemon: Daemon) -> Routines { daemon.workspaces.routines } }
 extension CommitPlans: DaemonService {
@@ -118,6 +116,7 @@ extension DiskUsage: DaemonService {
     static func of(_ daemon: Daemon) -> DiskUsage { DiskUsage(workspaces: daemon.workspaces) }
 }
 extension SourceControl: DaemonService { static func of(_ daemon: Daemon) -> SourceControl { daemon.sourceControl } }
+extension DiffFiles: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.files, d.sourceControl.diffPlace) } }
 extension WorkReader: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions.live, d.agentUsage) } }
 extension Forges: DaemonService { static func of(_ daemon: Daemon) -> Forges { daemon.forges } }
 extension Databases: DaemonService { static func of(_ daemon: Daemon) -> Databases { daemon.workspaces.databases } }

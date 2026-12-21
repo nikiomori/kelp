@@ -5,7 +5,7 @@ import ImageIO
 import KelpKit
 import UniformTypeIdentifiers
 
-/// The two pictures a changed image is between, as git's header for the file names them.
+/// The two versions a changed file is between, as git's header for it names them: an image's, or a lock file's.
 struct PictureSides: Equatable, Sendable {
     enum Side: Equatable, Sendable {
         case none   // a new file has no old side, a deleted one no new side
@@ -14,14 +14,21 @@ struct PictureSides: Equatable, Sendable {
     }
     var old: Side, new: Side
 
+    init(old: Side, new: Side) { (self.old, self.new) = (old, new) }
+
     /// `live` says that the diff's new side is the folder itself, not something git keeps. Nil when the file is no
-    /// image, or when its picture didn't change (a rename).
+    /// image, or when its contents didn't change (a rename).
     init?(_ diff: FileDiff, live: Bool) {
         guard UTType(filenameExtension: (diff.path as NSString).pathExtension)?.conforms(to: .image) == true else {
             return nil
         }
+        self.init(file: diff, live: live)
+    }
+
+    /// The same for a file of any kind.
+    init?(file diff: FileDiff, live: Bool) {
         let lines = diff.header.split(separator: "\n")
-        // A link's blob is a path, not a picture.
+        // A link's blob is a path, not the file's contents.
         guard !lines.contains(where: { $0.hasSuffix(" 120000") }) else { return nil }
         let added = lines.contains { $0.hasPrefix("new file mode") }
         // A file git doesn't track yet has no hashes: Kelp wrote its header.

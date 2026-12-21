@@ -253,7 +253,7 @@ enum WebApp {
 
     static func node(_ folder: URL) -> String? {
         guard let contents = text(folder, "package.json"),
-            let manifest = (try? JSONSerialization.jsonObject(with: Data(contents.utf8))) as? [String: Any]
+            let manifest = Data(contents.utf8).jsonObject
         else { return nil }
         let scripts = manifest["scripts"] as? [String: Any] ?? [:]
         guard !Set(scripts.keys).isDisjoint(with: ["dev", "start", "serve", "preview"]) else { return nil }

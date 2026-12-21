@@ -44,10 +44,10 @@ extension DiffViewController {
         // A comment covers one file and one side's numbers, because a range across two files, or from an old line
         // to a new one, names lines that aren't the ones quoted.
         let shown = table.selectedRowIndexes.compactMap { shownLine($0) }
-        if shown.isEmpty, let picture = table.selectedRowIndexes.lazy.compactMap({ self.picturePath($0) }).first {
+        if shown.isEmpty, let whole = table.selectedRowIndexes.lazy.compactMap({ self.wholeRow($0) }).first {
             return write(
-                CommentDraft(file: picture, start: 0, end: 0, quote: "", side: nil),
-                hint: String(localized: "Comment for the agent on \(picture)"))
+                CommentDraft(file: whole.path, start: 0, end: 0, quote: whole.quote, side: nil),
+                hint: String(localized: "Comment for the agent on \(whole.name)"))
         }
         guard let file = shown.first?.0 else {
             NSSound.beep()
@@ -91,7 +91,9 @@ extension DiffViewController {
         guard let draft = notes.draft else { return }
         guard
             let at = rows.indices.last(where: { row in
-                if draft.end == 0 { return picturePath(row) == draft.file }
+                if draft.end == 0 {
+                    return wholeRow(row).map { $0.path == draft.file && $0.quote == draft.quote } ?? false
+                }
                 guard let (path, l) = shownLine(row) else { return false }
                 return path == draft.file
                     && (draft.side == "old" ? l.newLine == nil && l.oldLine == draft.end : l.newLine == draft.end)
@@ -172,13 +174,22 @@ extension DiffViewController {
     }
 }
 
-/// A line of the diff, or a picture, that shows a "+" at its start under the pointer, which starts a comment on it.
+/// A line of the diff, a picture or a package. It shows a "+" at its start under the pointer, which starts a comment
+/// on it.
 final class DiffLineRowView: NSTableRowView {
     var onPlus: (() -> Void)? { didSet { plus.isHidden = true } }
     /// A picture's row is tall, so its "+" is at the top, and what's selected gets a ring rather than a fill behind it.
     var isPicture = false
+    var isPackage = false   // of a lock file
+    /// What the "+" of a package's row stands in place of: its letter.
+    var letter: NSView? {
+        subviews.lazy.compactMap { ($0 as? NSStackView)?.arrangedSubviews.first as? GitLetter }.first
+    }
     private lazy var plus: IconButton = {
-        let tip = isPicture ? String(localized: "Comment on This Picture") : String(localized: "Comment on This Line")
+        let tip =
+            isPicture
+            ? String(localized: "Comment on This Picture")
+            : isPackage ? String(localized: "Comment on This Package") : String(localized: "Comment on This Line")
         let button = IconButton(.symbol("plus"), tip: tip) { [weak self] in self?.onPlus?() }
         button.isHidden = true
         addSubview(button)
@@ -189,13 +200,20 @@ final class DiffLineRowView: NSTableRowView {
         trackPointer(.activeInActiveApp)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override func mouseEntered(with event: NSEvent) { plus.isHidden = onPlus == nil }
-    override func mouseExited(with event: NSEvent) { plus.isHidden = true }
+    override func mouseEntered(with event: NSEvent) {
+        plus.isHidden = onPlus == nil
+        letter?.alphaValue = plus.isHidden ? 1 : 0   // hidden, it would give up its place in the row
+    }
+    override func mouseExited(with event: NSEvent) {
+        plus.isHidden = true
+        letter?.alphaValue = 1
+    }
     override func layout() {
         super.layout()
         let size = Metrics.iconButton
         plus.frame = NSRect(
-            x: 0, y: isPicture ? PicturePlan.top : (bounds.height - size) / 2, width: size, height: size)
+            x: letter == nil ? 0 : Metrics.gapWide + Metrics.gapTight,
+            y: isPicture ? PicturePlan.top : (bounds.height - size) / 2, width: size, height: size)
     }
     override func drawSelection(in dirtyRect: NSRect) {
         guard isPicture else { return super.drawSelection(in: dirtyRect) }
