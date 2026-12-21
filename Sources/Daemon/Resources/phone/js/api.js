@@ -5,11 +5,14 @@ import { markdown } from './md.js';
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
-    A question may list `choices`, the labels of its answers, one of which `choose` takes. */
+    A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
+    This Session would allow (`session`). */
 export function agentFrom(raw) {
   const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
+  const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
+  const session = permission && typeof raw.ask.session === 'string' ? raw.ask.session : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: raw.ask.kind === 'permission' && typeof raw.ask.id === 'string' && raw.ask.id ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices }
+    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, session }
     : null;
   return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
 }
