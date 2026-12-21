@@ -224,3 +224,64 @@ extension AppOfItsOwn {
         #expect(!TaskPeek.paste(model, .task(stays.id), from: board))
     }
 }
+
+/// Two pages of hand-written tasks (no ids) of the rig's project, and their rows as the lists read them.
+@MainActor private func handWritten(_ rig: AppRig) async throws -> (pages: [URL], rows: (String) throws -> TaskRow) {
+    let texts = [
+        "# One\n\n## Now\n- [ ] A\n  - [ ] a step\n- [ ] B\n- [ ] C\n- [ ] Stays\n",
+        "# Two\n\n## Now\n- [ ] D\n- [ ] E\n"
+    ]
+    var files: [URL] = []
+    for (title, text) in zip(["One", "Two"], texts) {
+        let made = try await rig.client.call(TaskGroup(repoId: rig.project.id, title: title, lines: []))
+        let page = URL(fileURLWithPath: made.path)
+        try text.write(to: page, atomically: true, encoding: .utf8)
+        files.append(page)
+    }
+    let pages = try await rig.client.call(TaskList(repoId: rig.project.id))
+    let rows = TaskViews.rows([(rig.project.id, pages)], session: { _ in nil })
+    return (files, { title in try #require(rows.first { $0.task.title == title }) })
+}
+
+extension AppOfItsOwn {
+    /// Tasks with no ids, from several pages, all move into a group in the order they were chosen in, and a step chosen
+    /// with its task goes with it, once.
+    @Test func handWrittenTasksBecomeAGroupInTheirOrder() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let (files, row) = try await handWritten(rig)
+        let chosen = try ["A", "a step", "D", "B", "E", "C"].map(row)
+        let page = try #require(await TaskActions.makeGroup(rig.app, chosen, named: "Call"))
+        let group = TaskLines.parse(try String(contentsOfFile: page.path, encoding: .utf8))
+        #expect(group.map(\.title) == ["A", "a step", "D", "B", "E", "C"])
+        #expect(group.map(\.depth) == [0, 1, 0, 0, 0, 0])
+        #expect(
+            try files.map { TaskLines.parse(try String(contentsOf: $0, encoding: .utf8)).map(\.title) } == [
+                ["Stays"], []
+            ])
+    }
+}
+
+extension OneAtATime {
+    /// Several tasks with no ids are all removed at once, whichever comes first; a step that wasn't chosen stays.
+    @Test func severalHandWrittenTasksAreRemovedAtOnce() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let (files, row) = try await handWritten(rig)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.orderFrontRegardless()   // a window never on screen gets no sheet
+        defer { window.orderOut(nil) }
+        let chosen = try ["A", "D", "B", "C", "E"].map(row)
+        let removing = Task { await TaskActions.remove(rig.app, chosen, question: "Remove 5 tasks?") }
+        let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
+        #expect(try await waitFor(10) { asking() != nil })
+        let parent = try #require(asking()), sheet = try #require(parent.attachedSheet)
+        parent.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+        #expect(await removing.value)
+        let left = try files.map { TaskLines.parse(try String(contentsOf: $0, encoding: .utf8)) }
+        #expect(left.map { $0.map(\.title) } == [["a step", "Stays"], []])
+        #expect(left[0].map(\.depth) == [0, 0])
+    }
+}

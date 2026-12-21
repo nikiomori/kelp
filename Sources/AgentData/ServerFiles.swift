@@ -23,9 +23,18 @@ public enum ServerFiles {
         }
     }
 
+    /// Held while a file is read, changed and written, so of two changes at once neither is lost.
+    private static let writing = NSLock()
+
     /// Writes `entry` under `name`, or removes the server when `entry` is nil. The file's other keys and servers stay,
-    /// but the server's own entry is replaced whole, so its fields that Kelp doesn't know are dropped.
-    public static func write(_ name: String, _ entry: ServerEntry?, to file: URL) throws {
+    /// but the server's own entry is replaced whole, so its fields that Kelp doesn't know are dropped. A file that is a
+    /// link is written where it points, because an atomic write to the link would replace it with a plain file.
+    /// Limit: another program's write between the read here and the write a moment later is lost, because agents and
+    /// editors take no lock to wait on.
+    public static func write(_ name: String, _ entry: ServerEntry?, to link: URL) throws {
+        writing.lock()
+        defer { writing.unlock() }
+        let file = link.resolvingSymlinksInPath()
         var all: [String: JSONValue] = [:]
         if let data = Data(contentsIfAny: file) {
             guard case .object(let fields) = try JSONDecoder().decode(JSONValue.self, from: data) else {

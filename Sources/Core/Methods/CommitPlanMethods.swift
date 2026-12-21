@@ -50,7 +50,7 @@ public struct GitCommitPaths: RPCMethod {
 }
 
 /// Undoes the last `count` commits and keeps their changes staged (`git reset --soft`). It does so only while HEAD is
-/// still `head`.
+/// still `head`, and never once one of them was pushed.
 public struct GitUndoCommits: RPCMethod {
     public static let name = "git.undoCommits"
     public typealias Result = Done

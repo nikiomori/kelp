@@ -127,14 +127,15 @@ public struct TaskAdd: RPCMethod {
 }
 
 /// Changes the task `task` names on the page `path`: its `state`, taking an agent's proposal (`accept`), adding a
-/// `chat` started for it, or removing the line (`remove`; refused while chats are linked). Only the person closes or
+/// `chat` started for it, or removing the line (`remove`; refused while chats are linked; the steps and notes under it
+/// stay on the page, moved out to its place). Only the person closes or
 /// cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it
 /// proposed.
 /// `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:**
 /// line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it.
-/// `move` takes the line, with its id and chats, to the page of that file (the same one too), as the last line under
-/// the heading `under` (its first heading when nil); the person's alone. A page with no heading gets one named
-/// `names.inbox` (English when nil).
+/// `move` takes the line, with its id and chats and the steps and notes under it, to the page of that file (the same
+/// one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with
+/// no heading gets one named `names.inbox` (English when nil).
 /// Returns the line as written, or nil once removed.
 public struct TaskChange: RPCMethod {
     public static let name = "task.change"

@@ -132,6 +132,8 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
             "one change at a time to a page's marks file, which is one file whichever daemon writes it",
         "Sources/Core/Tasks/TaskLines.swift: lock":
             "one change at a time to a project's task pages, which are files whichever daemon writes them",
+        "Sources/AgentData/ServerFiles.swift: writing":
+            "one change at a time to a file of MCP servers, which is one file whichever daemon writes it",
         "Sources/Core/System/LoginPath.swift: exported":
             "what the user's login shell exports, the same for every daemon on this Mac, as the PATH read with it",
         "Sources/Core/System/Subprocess.swift: running":

@@ -347,10 +347,12 @@ import Testing
     #expect(try await w.c.call(SessionRecap(id: s.id)) == nil)
     #expect(try await w.c.call(SessionRecap(id: "gone")) == nil)
     let args = SessionRecap.arguments("claude", conversation: "c")
+    // Every tool is refused, but none is taken out of the request: that would miss the conversation's cache.
+    #expect(!args.contains("--tools") && !args.contains("--disallowedTools"))
     #expect(
         args.suffix(6) == [
-            "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--settings",
-            #"{"disableAllHooks":true}"#
+            "--permission-mode", "dontAsk", "--strict-mcp-config", "--no-session-persistence", "--settings",
+            #"{"disableAllHooks":true,"permissions":{"ask":["*"]}}"#
         ])
     let t = "/Users/me/.claude/projects/-Users-me-code-app-v2/abc.jsonl"   // began in the project, works in its worktree now
     #expect(

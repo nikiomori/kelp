@@ -39,6 +39,7 @@ final class AppRig {
 
     init(files: [String: String] = ["f.txt": "a\n"]) async throws {
         _ = testHome
+        _ = NSApplication.shared   // a banner looks for its windows
         app = AppModel(builtins: Builtins.all)
         root = URL(fileURLWithPath: "/tmp/kr-\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

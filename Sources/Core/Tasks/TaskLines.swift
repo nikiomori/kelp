@@ -218,8 +218,7 @@ public enum TaskLines {
             facts = comment.output.1.split(separator: " ")
             words.removeSubrange(comment.range)
         }
-        let indent = m.output.1.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-        var task = TaskLine(text: words.trimmingCharacters(in: .whitespaces), state: state, depth: indent / 2)
+        var task = TaskLine(text: words.trimmingCharacters(in: .whitespaces), state: state, depth: indent(raw) / 2)
         for fact in facts {
             let parts = fact.split(separator: ":", maxSplits: 1).map(String.init)
             switch (parts.first, parts.count > 1 ? parts[1] : nil) {
@@ -294,19 +293,64 @@ public enum TaskLines {
         return (lines.joined(separator: "\n"), task)
     }
 
-    /// `text` without the task `ref` names.
+    /// How many columns in the line `raw` starts: a tab counts as four.
+    private static func indent(_ raw: String) -> Int {
+        raw.prefix(while: \.isWhitespace).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+    }
+    /// The line `raw` moved out by `columns`, as far as it is set in.
+    private static func outdented(_ raw: String, by columns: Int) -> String {
+        var rest = raw[...], taken = 0
+        while taken < columns, let first = rest.first, first.isWhitespace {
+            taken += first == "\t" ? 4 : 1
+            rest.removeFirst()
+        }
+        return String(repeating: " ", count: max(0, taken - columns)) + rest
+    }
+
+    /// The lines that belong to the task at `at`: the steps, bullets and notes set in deeper right under it. Blank
+    /// lines among them belong too, those after the last don't.
+    private static func belonging(to at: Int, in lines: [String]) -> Range<Int> {
+        let own = indent(lines[at])
+        var end = at + 1
+        for i in end..<lines.count where !lines[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let deeper = line(lines[i]).map { $0.depth > own / 2 } ?? (indent(lines[i]) > own)
+            guard deeper else { break }
+            end = i + 1
+        }
+        return (at + 1)..<end
+    }
+
+    /// `text` without the task `ref` names and the lines that belong to it, and those lines as they go under the task
+    /// once it is set in no further (`add`).
+    public static func take(_ text: String, _ ref: TaskRef) throws -> (text: String, steps: [String]) {
+        var lines = text.components(separatedBy: "\n")
+        let at = try index(of: ref, in: lines), below = belonging(to: at, in: lines)
+        let depth = indent(lines[at]) / 2
+        let steps = lines[below].map { outdented($0, by: 2 * depth) }
+        lines.removeSubrange(at..<below.upperBound)
+        return (lines.joined(separator: "\n"), steps)
+    }
+
+    /// `text` without the task `ref` names. The lines that belong to it stay, moved out so that its steps take its
+    /// place: set in as they were, they would be steps of the task above.
     public static func remove(_ text: String, _ ref: TaskRef) throws -> String {
         var lines = text.components(separatedBy: "\n")
-        lines.remove(at: try index(of: ref, in: lines))
+        let at = try index(of: ref, in: lines), own = indent(lines[at])
+        let below = belonging(to: at, in: lines)
+        let filled = below.filter { !lines[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let steps = filled.filter { line(lines[$0]) != nil }
+        let first = (steps.isEmpty ? filled : steps).map { indent(lines[$0]) }.min() ?? own
+        for i in filled { lines[i] = outdented(lines[i], by: min(first, indent(lines[i])) - own) }
+        lines.remove(at: at)
         return lines.joined(separator: "\n")
     }
 
     /// `text` with `task` added as the last line under the heading `section` (a `##` heading), or under the first
-    /// `##` heading when `section` is nil. A heading that isn't there is added at the end. Returns the new text and the
-    /// line the task went to (1-based).
-    public static func add(_ task: TaskLine, under section: String?, to text: String, newSection: String)
-        -> (text: String, line: Int)
-    {
+    /// `##` heading when `section` is nil, and the lines `steps` that belong to it (`take`) after it. A heading that
+    /// isn't there is added at the end. Returns the new text and the line the task went to (1-based).
+    public static func add(
+        _ task: TaskLine, steps: [String] = [], under section: String?, to text: String, newSection: String
+    ) -> (text: String, line: Int) {
         var lines = text.components(separatedBy: "\n")
         let isHeading = { (s: String) in s.firstMatch(of: TaskLines.sectionStart.regex) != nil }
         let name = { (s: String) in s.firstMatch(of: TaskLines.sectionName.regex).map { String($0.output.1) } }
@@ -314,8 +358,8 @@ public enum TaskLines {
         if section == nil { start = lines.firstIndex(where: isHeading) }
         guard let start else {
             while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
-            lines += ["", "## " + (section ?? newSection), written(task), ""]
-            return (lines.joined(separator: "\n"), lines.count - 1)
+            lines += ["", "## " + (section ?? newSection), written(task)] + steps + [""]
+            return (lines.joined(separator: "\n"), lines.count - 1 - steps.count)
         }
         let end =
             lines[(start + 1)...].firstIndex(where: { $0.firstMatch(of: TaskLines.anyHeading.regex) != nil })
@@ -323,11 +367,12 @@ public enum TaskLines {
         var last = start
         for i in (start + 1)..<end where !lines[i].trimmingCharacters(in: .whitespaces).isEmpty { last = i }
         let at = last + 1
-        lines.insert(written(task), at: at)
-        if last == start, at + 1 < lines.count, !lines[at + 1].trimmingCharacters(in: .whitespaces).isEmpty,
-            lines[at + 1].firstMatch(of: TaskLines.anyHeading.regex) != nil
+        lines.insert(contentsOf: [written(task)] + steps, at: at)
+        let next = at + 1 + steps.count
+        if last == start, next < lines.count, !lines[next].trimmingCharacters(in: .whitespaces).isEmpty,
+            lines[next].firstMatch(of: TaskLines.anyHeading.regex) != nil
         {
-            lines.insert("", at: at + 1)   // a blank line before the next heading
+            lines.insert("", at: next)   // a blank line before the next heading
         }
         return (lines.joined(separator: "\n"), at + 1)
     }

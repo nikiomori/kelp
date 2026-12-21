@@ -78,7 +78,10 @@ extension SidebarController {
     func pads(_ node: Node) -> (top: CGFloat, bottom: CGFloat) {
         let root = root(of: node), pad = SidebarRowView.pad
         let index = roots.firstIndex { $0 === root } ?? 0
-        if case .host = root.kind { return (index == 0 ? 0 : SidebarRowView.ruled, 0) }   // the first: the list's inset
+        if case .screen = root.kind { return (index == 0 ? Metrics.gap : 0, 0) }
+        if case .host = root.kind {
+            return (index == 0 ? 0 : ruled(root) ? SidebarRowView.ruled : Metrics.gap, 0)   // index 0: the list's inset
+        }
         if cardInset(root) == nil, case .project = root.kind {
             let opens = { (root: Node) in self.lastRow(root) !== root }
             let gap = index == 0 ? Metrics.gap : opens(root) || opens(roots[index - 1]) ? SidebarRowView.step : 0
@@ -98,7 +101,7 @@ extension SidebarController {
     /// Whether the row is a machine's heading under another machine's rows, so a line stands over it.
     func ruled(_ node: Node) -> Bool {
         guard case .host = node.kind else { return false }
-        return roots.first !== node
+        return roots.first { if case .screen = $0.kind { false } else { true } } !== node
     }
     /// Whether every project is on a card of its own (the Filled Card look).
     var projectCards: Bool { app.arrangement.projectLook.style == .card }
@@ -125,6 +128,7 @@ extension SidebarController {
         case .parked?: String(localized: "Parked")
         case .file(_, let uri)?: SidebarCell.fileName(uri)
         case .page(let id, let tab)?: SidebarCell.pageTitle(tab, on: id, app)
+        case .screen(let uri)?: app.extensions.ownScreen(uri)?.title
         default: nil
         }
     }
@@ -262,6 +266,7 @@ extension SidebarController {
                 app.workbench.show(workspace: id)
             }
         case .host(let host): app.workbench.openServer(host)
+        case .screen(let uri): app.workbench.show(page: uri)
         case .file(let id, let uri): app.workbench.open(uri, workspace: id)
         case .page(let id, let tab): app.workbench.showPage(tab, workspace: id)
         case .parked, .files, .pages, .older: break

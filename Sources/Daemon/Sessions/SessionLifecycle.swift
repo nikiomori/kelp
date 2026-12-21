@@ -57,6 +57,7 @@ extension Sessions {
         wakeLocks.withLock(id) {
             guard live.letGo(ls, if: { $0.letGoIdle(seen: seen) }) else { return }
             defer { live.letGone(id) }
+            ls.keepOwed(in: store)   // let go, it types and takes nothing more: a report from now on goes to the store
             hangUpStreams(ls)   // the check found none; one attached just after ends too
             ls.markHibernated()
             Self.waitGone(ls.pty.terminate())   // SIGKILL after `PTY.grace` for what ignores the hangup: a wake must not start a second copy
@@ -317,9 +318,7 @@ extension Sessions {
         let comesBack = Self.resumable(ls.snapshot, manifests)
         if comesBack { ls.markHibernated() } else { ls.overrideStatus(.exited) }
         publishLast(ls)
-        if comesBack {
-            Log.session.attempt("keeping what \(ls.snapshot.id) hadn't typed") { try store.owe(ls.takeOwed()) }
-        }
+        if comesBack { ls.keepOwed(in: store) }
         return ls.pty.terminate()   // SIGKILL after `PTY.grace` for what ignores the hangup, which waitGone waits for
     }
 

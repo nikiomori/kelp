@@ -4,11 +4,12 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The "overview:" tab (Window › Agents Overview): every chat of the day at once. A summary plate says who asks now,
-/// how long the agents worked and how long they waited for the user, what changed and how much of the plan is used.
-/// Under it the board puts each chat in the stage of its work (`OverviewStage`), and the day draws each chat's work
-/// and waits over the hours. Beside them, or over them in a tab too narrow for both, Needs Attention lists what holds
-/// the work up (`Insight`). "7 Days" sums the week instead: by day, by project, and the longest waits.
+/// The "overview:" screen (Window › Agents Overview), which belongs to no project: every chat of the day at once. A
+/// summary plate says who asks now, how long the agents worked and how long they waited for the user, what changed and
+/// how much of the plan is used. Under it the board puts each chat in the stage of its work (`OverviewStage`), and the
+/// day draws each chat's work and waits over the hours. Beside them, or over them in a tab too narrow for both, Needs
+/// Attention lists what holds the work up (`Insight`). "7 Days" sums the week instead: by day, by project, and the
+/// longest waits.
 struct OverviewView: View {
     private static let insightsWidth: CGFloat = 260   // the insights' column
     let app: AppModel

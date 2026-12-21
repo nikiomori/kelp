@@ -61,13 +61,16 @@ extension Git {
     }
 
     /// Undoes the last `count` commits and leaves their changes staged. It is refused once HEAD isn't `head` any more
-    /// (another commit came since, or a branch switch), so the undo never takes someone else's commit with it.
+    /// (another commit came since, or a branch switch), so the undo never takes someone else's commit with it, and once
+    /// any of them was pushed.
     public static func undoCommits(_ path: String, head: String, count: Int, remotes: Remotes) throws {
         let now = try line(["rev-parse", "HEAD"], cwd: path, remotes: remotes)
         guard count > 0, !head.isEmpty, now.hasPrefix(head) else {
             throw GitError.refused("Other commits came since; nothing was undone.")
         }
-        try run(["reset", "-q", "--soft", "HEAD~\(count)"], cwd: path, remotes: remotes)
+        try refusePushed("\(now)~\(count - 1)", in: path, remotes: remotes)   // the oldest: a remote with any has it
+        let before = try line(["rev-parse", "\(now)~\(count)"], cwd: path, remotes: remotes)
+        try takeBack(path, from: now, to: before, staged: true, remotes: remotes)
     }
 
     /// What the graph's commit menu does to `commit` (`GitCommitAct.Kind`). Check out and branch leave the changes on

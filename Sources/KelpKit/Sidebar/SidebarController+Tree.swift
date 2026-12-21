@@ -13,6 +13,7 @@ extension SidebarController {
         // With profiles, the projects of the one shown. Narrowed to one (the bar over the list), that project alone.
         // The chats outside every project are Chats' own list (`buildChats`).
         if holdsChats { return buildChats() }
+        let screens = app.workbench.screens.map { Node(.screen($0)) }
         let projects = app.arrangement.shownProjects.filter { !NoProject.holds($0) }
         let scope = self.scope
         var tree = SidebarTree(
@@ -48,10 +49,10 @@ extension SidebarController {
                 }
                 return id
             })
-        guard let scope else { return built.map(node) }
+        guard let scope else { return screens + built.map(node) }
         tree.recent = nil
         tree.projects = projects.filter { $0.id == scope }
-        return tree.build().filter { if case .parked = $0.kind { false } else { true } }.map(node)
+        return screens + tree.build().filter { if case .parked = $0.kind { false } else { true } }.map(node)
     }
 
     /// The row a tree item makes, with rows for what's under it.
@@ -192,10 +193,12 @@ extension SidebarController {
         app.workbench.show(workspace: id)
     }
 
-    /// Selects the header row of a server whose page is open.
+    /// Selects the row of the page on screen: a server's header, or a screen's own row. It is in one list only, so the
+    /// other (the projects', Chats') picks nothing.
     private func select(page: String) {
-        guard TabURI.scheme(page) == "host", let header = node("h:" + TabURI.body(page)) else { return }
-        let row = outline.row(forItem: header)
+        let key = TabURI.scheme(page) == "host" ? "h:" + TabURI.body(page) : "s:" + page
+        guard let item = node(key) else { return deselect() }
+        let row = outline.row(forItem: item)
         guard row >= 0, outline.selectedRow != row else { return }
         syncing = true
         outline.selectRowIndexes([row], byExtendingSelection: false)

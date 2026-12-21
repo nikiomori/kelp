@@ -242,7 +242,10 @@ enum GitCommit {
     ) {
         // Without the status nothing would look staged and every change would go in, so stop with the banner instead.
         guard let changes = await app.call(GitStatus(id: wid)) else { return (false, false) }
-        let undo = push ? nil : GitStepUndo.name()   // what is pushed has no Undo
+        // What is pushed has no Undo, and the daemon keeps none for the commit that ends a merge, for a branch's first
+        // commit, or in a folder of repositories (which has no branch to read).
+        let branch = push ? nil : await app.quiet(GitBranches(id: wid))
+        let undo = branch?.head != nil && branch?.merging == false ? GitStepUndo.name() : nil
         let result = await app.tryCall(
             Core.GitCommit(id: wid, message: message, all: takesEverything(changes), amend: amend, undo: undo))
         if let error = result.error {

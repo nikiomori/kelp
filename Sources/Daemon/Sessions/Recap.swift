@@ -11,15 +11,17 @@ extension SessionRecap: AsyncHandled {
     static let prompt =
         "In one line of at most 20 words: what did you just do, and what is left for me? No preamble, no markdown."
 
-    /// The fork gets no tools, because it only says what happened. Nobody watches it, so a conversation steered by a
-    /// page it read mustn't get a turn that acts.
+    /// The fork may use no tool, because it only says what happened. Nobody watches it, so a conversation steered by a
+    /// page it read mustn't get a turn that acts. The tools are refused, not taken away (`--tools ""`): they come first
+    /// in the request, so without them the whole conversation would miss the cache and be written to it again. An ask
+    /// rule outranks the person's and the project's allow rules, and `dontAsk` refuses what would have to ask.
     static func arguments(_ claude: String, conversation: String) -> [String] {
         // No MCP tools either, and the fork leaves no conversation of its own in ~/.claude.
         // Nor hooks: a project's settings may have changed since its session began, and nobody is there to see them run.
         [
-            claude, "-p", prompt, "--resume", conversation, "--fork-session", "--tools", "", "--strict-mcp-config",
-            "--no-session-persistence",
-            "--settings", #"{"disableAllHooks":true}"#
+            claude, "-p", prompt, "--resume", conversation, "--fork-session", "--permission-mode", "dontAsk",
+            "--strict-mcp-config", "--no-session-persistence",
+            "--settings", #"{"disableAllHooks":true,"permissions":{"ask":["*"]}}"#
         ]
     }
 

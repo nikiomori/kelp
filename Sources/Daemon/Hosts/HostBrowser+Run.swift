@@ -131,12 +131,20 @@ extension HostBrowser {
                     "--shared isn't there from a host: it would hand the user's logged-in browser on the Mac to this "
                         + "host. Open the page without it.")
             }
-            let url = params["url"]?.string ?? ""
+            let url = (params["url"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if url.hasPrefix("preview:") {
                 throw BrowserWords.Wrong(
                     "preview: shows a file on the Mac. Serve the folder over http here (python3 -m http.server 8000) "
                         + "and open localhost:8000.")
             }
+            // Only the web: any other address (file:) is read on the Mac, and the host would get what it holds.
+            let scheme = url.prefix { $0 != ":" }.lowercased()
+            guard ["http", "https"].contains(scheme) || url.lowercased() == "about:blank" else {
+                throw BrowserWords.Wrong(
+                    "From a host, kelp browser opens http, https and about:blank, not \(url). For a file here, serve "
+                        + "its folder over http (python3 -m http.server 8000) and open localhost:8000.")
+            }
+            params["url"] = .string(url)
             var note: String?
             if let wid = worktree(session) {
                 if BrowserWords.isLoopback(host: URLComponents(string: url)?.host) {
@@ -198,7 +206,8 @@ extension HostBrowser {
             }
         default: break
         }
-        if let downloads = fields["downloads"]?.array {
+        // What eval returns is the page's own words, not Kelp's: a path in it names no file to copy to the host.
+        if action != .eval, let downloads = fields["downloads"]?.array {
             fields["downloads"] = .array(downloads.map { .string(downloaded($0.string ?? "", channel)) })
         }
         let ports = forwards.mapping(host: remote.host)

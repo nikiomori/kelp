@@ -76,13 +76,6 @@ extension Workbench {
         if let left, left != id, !isOnScreen(left) { WorkspaceActions(app).left(left) }
     }
 
-    /// Shows a page in place of the workspace (`page`).
-    func show(page uri: String) {
-        guard !raiseOwnWindow(uri), page != uri, window?.showPage(uri) == true else { return }
-        page = uri
-        noteShown()
-    }
-
     /// ⌃⌘← / ⌃⌘→ go to the workspace shown before / after this one (closed ones are skipped).
     /// Returns the places Back (-1) or Forward (1) can reach, nearest first: where each is in the history, and its
     /// name.
@@ -140,6 +133,7 @@ extension Workbench {
     ) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
         if raiseOwnWindow(uri) || raiseMini(uri) { return }
+        if app.extensions.ownScreen(uri) != nil { return show(page: uri) }
         if let session {
             area(workspace)?.open(uri, split: split, rightOf: session)
         } else {
@@ -149,6 +143,7 @@ extension Workbench {
 
     /// Opens a tab in a workspace that isn't on screen, without showing it (for a run started there).
     package func openInBackground(_ uri: String, workspace id: String) {
+        if open(screen: uri) { return }
         window?.editors.openInBackground(uri, workspace: id)
     }
 
@@ -156,8 +151,10 @@ extension Workbench {
     func runURI(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
         area(workspace)?.runURI(uri, split: split, focus: focus)
     }
-    /// `EditorArea.showAside`, for what an agent or a script asks to show.
+    /// `EditorArea.showAside`, for what an agent or a script asks to show. A screen of its own only gets its row, so
+    /// what the user has on screen stays.
     func showAside(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil) {
+        if open(screen: uri) { return }
         area(workspace)?.showAside(uri, split: split)
     }
 

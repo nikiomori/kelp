@@ -132,12 +132,13 @@ extension SessionHook: Handled {
     }
 
     /// Holds the row working while the agent waits for its command, which wakes it when it ends. A command that opens
-    /// a port meanwhile is a server after all, and the turn was over at its Stop. The wait ends with a newer hook
+    /// a port meanwhile is a server after all: the row waits for the Stop's next command (`awaitNext`), and with none
+    /// left the turn was over at its Stop. The wait ends with a newer hook
     /// (`release` checks the Stop's time), or after `commandWait`.
     static func watchCommand(_ ls: LiveSession, stoppedAt: Date, left: TimeInterval = commandWait) {
         DispatchQueue.global().asyncAfter(deadline: .now() + min(serverLook, left)) {
             guard ls.snapshot.awaiting != nil else { return }   // a newer turn took its place
-            if left <= serverLook || ls.awaitedServes() { return ls.release(stoppedAt) }
+            if left <= serverLook || ls.awaitedServes() && !ls.awaitNext(stoppedAt) { return ls.release(stoppedAt) }
             watchCommand(ls, stoppedAt: stoppedAt, left: left - serverLook)
         }
     }

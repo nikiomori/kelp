@@ -7,7 +7,8 @@ import WorkbenchKit
 /// the pointer work too, and 1–9 picks a row at once). Let go or click to switch, or press Esc to stay. A quick ⌃Tab
 /// flips to the previous screen without showing the switcher. The screen you're on is the first row, dimmed, so the
 /// next row is where you were before. The rows look like the sidebar's: the status, the project's icon, the name, and
-/// one line of what's there (what the agent says, or a server's load). Servers' pages are screens too.
+/// one line of what's there (what the agent says, or a server's load). Servers' pages and Agents Overview are
+/// screens too.
 @MainActor
 final class WorkspaceSwitcher {
     let app: AppModel
@@ -15,7 +16,7 @@ final class WorkspaceSwitcher {
     private var panel: NSPanel?
     private var monitor: Any?
     private var resigned: NSObjectProtocol?
-    /// Workspace ids and server pages ("host:<name>"), in the order `RecentScreens` gives them.
+    /// Workspace ids, server pages ("host:<name>") and `Workbench.screens`, in the order `RecentScreens` gives them.
     private var items: [String] = []
     private var index = 0
     private var rows: [NSView] = []
@@ -68,7 +69,7 @@ final class WorkspaceSwitcher {
         }
         items = RecentScreens.order(
             current: current, recent: wb.recentWorkspaces, stirred: stirred,
-            live: Set(workspaces.map(\.id) + servers))
+            live: Set(workspaces.map(\.id) + servers + wb.screens))
         let first = items.first == current ? 1 : 0
         guard items.count > first, let window = app.workbench.mainWindow else { return first }
         pointerFrom = NSEvent.mouseLocation
@@ -175,11 +176,7 @@ final class WorkspaceSwitcher {
         let pick = items.indices.contains(index) ? items[index] : nil
         close()
         guard let pick else { return }
-        if TabURI.scheme(pick) == "host" {
-            app.workbench.openServer(TabURI.body(pick))
-        } else {
-            app.workbench.show(workspace: pick)
-        }
+        if app.worktree(pick) != nil { app.workbench.show(workspace: pick) } else { app.workbench.show(page: pick) }
     }
 
     private func close(beep: Bool = false) {
@@ -210,12 +207,12 @@ final class WorkspaceSwitcher {
         for (offset, row) in rows.enumerated() { row.fadeBackground(to: offset == index ? .fillSelected : nil) }
     }
 
-    /// The row for one screen: a server's page or a workspace.
+    /// The row for one screen: a server's page, a workspace, or a screen of its own.
     private func row(_ id: String, number: Int, here: Bool) -> NSView {
         let parts =
             TabURI.scheme(id) == "host"
             ? SwitcherRow.server(TabURI.body(id), app: app)
-            : app.worktree(id).map { SwitcherRow.workspace($0, app: app) }
+            : app.worktree(id).map { SwitcherRow.workspace($0, app: app) } ?? SwitcherRow.screen(id, app: app)
         return (parts ?? SwitcherRow(name: NSAttributedString(string: id))).view(number: number, here: here)
     }
 }

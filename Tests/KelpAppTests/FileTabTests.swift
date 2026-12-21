@@ -246,7 +246,7 @@ extension AppOfItsOwn {
         #expect(try String(contentsOfFile: p, encoding: .utf8) == "mine\n")
         tab.editor?.setText("mine again\n")
         try "theirs\n".write(toFile: p, atomically: true, encoding: .utf8)   // the agent, before ⌘S
-        #expect(await !tab.save())   // asks (here: no window, so it just doesn't write)
+        #expect(await !tab.save())   // takes it in instead
         #expect(try String(contentsOfFile: p, encoding: .utf8) == "theirs\n")
     }
 
@@ -297,9 +297,8 @@ extension AppOfItsOwn {
         #expect(try String(contentsOfFile: p, encoding: .utf8) == "theirs\n")
     }
 
-    /// An agent's change to a file edited here, once its version is pushed: the edit stays, and ⌘S asks instead of
-    /// writing over it (here, with no window to ask in, it just doesn't write).
-    @Test func anAgentsChangeToAnEditedFileKeepsTheEditAndAsks() async throws {
+    /// An agent's change to a line edited here, once its version is pushed: both stay in the text, and ⌘S waits.
+    @Test func anAgentsChangeToAnEditedFileKeepsTheEditAndWaits() async throws {
         let rig = try await AppRig(files: [:])
         defer { rig.done() }
         let p = try file("one\n")
@@ -310,7 +309,8 @@ extension AppOfItsOwn {
         try "theirs\n".write(toFile: p, atomically: true, encoding: .utf8)
         #expect(try await waitFor { rig.app.latest(FileEvent.self, p)?.stamp != was })
         #expect(try await waitFor { tab.known?.text == "theirs\n" })   // its text read, and judged in that turn
-        #expect(tab.editor?.text == "mine\n" && tab.isEdited)
+        await tab.taking?.value
+        #expect(tab.editor?.text.contains("\nmine\n=======\ntheirs\n") == true && tab.isEdited)
         #expect(!tab.gone)   // failed once on CI by saving over the file: this and `now` say which way it got there
         #expect(await !tab.save())
         let now = try String(contentsOfFile: p, encoding: .utf8)
