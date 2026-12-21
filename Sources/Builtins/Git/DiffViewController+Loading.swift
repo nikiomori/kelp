@@ -155,6 +155,7 @@ extension DiffViewController {
         // Rows, cell tags and the hunk buttons all index `diffs`, so they change together, once every answer is in.
         guard asked == loads.asking, wid == worktreeId else { return }
         loads.builds += 1   // rows that a layout change is still building are the old diff's
+        if loads.shown != asked { forgetPictures() }
         loads.shown = asked
         if let spans {
             position.stringValue = ""

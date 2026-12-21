@@ -10,6 +10,7 @@ enum DiffRow: Equatable, Sendable {
     case gap(file: Int, from: Int, lines: Int, context: String)
     case line(file: Int, DiffLine)   // inline
     case pair(file: Int, left: DiffLine?, right: DiffLine?)   // side-by-side
+    case picture(file: Int)   // an image's old and new version (`DiffPictureView`)
     case binary(path: String)
     case tooLarge(path: String)   // a file past what one diff reply carries (`FileDiff.tooLarge`)
 }
@@ -57,12 +58,15 @@ enum DiffRows {
         var rows: [DiffRow] = []
         for (fi, f) in files.enumerated() {
             rows.append(.file(path: f.path, additions: f.additions, deletions: f.deletions))
+            // An image that is text too (an SVG) shows its pictures over its changed lines.
+            let pictured = PictureSides(f, live: false) != nil
+            if pictured { rows.append(.picture(file: fi)) }
             if f.tooLarge == true {
                 rows.append(.tooLarge(path: f.path))
                 continue
             }
             if f.binary {
-                rows.append(.binary(path: f.path))
+                if !pictured { rows.append(.binary(path: f.path)) }
                 continue
             }
             var prevEnd: Int?
@@ -163,6 +167,9 @@ extension DiffRows {
             if hideFileRows, case .file = row { continue }
             out.append(.diff(row))
             switch row {
+            case .picture(let file):   // a comment on the file as a whole
+                out += comments.filter { $0.file == diffs[file].path && $0.state != .resolved && $0.endLine == 0 }
+                    .map { .comment($0) }
             case .line(let file, let line): out += under(file, line)
             case .pair(let file, let left, let right):
                 if let line = right ?? left { out += under(file, line) }

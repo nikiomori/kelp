@@ -85,7 +85,9 @@ extension DiffViewController {
     func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         if table === files { return ListRowView() }
         let rowView = DiffLineRowView()   // a line shows a "+" under the pointer, for a comment on it
-        rowView.onPlus = shownLine(row) != nil && worktreeId != nil ? { [weak self] in self?.openDraft(at: row) } : nil
+        rowView.isPicture = picturePath(row) != nil
+        let takesComment = shownLine(row) != nil || rowView.isPicture
+        rowView.onPlus = takesComment && worktreeId != nil ? { [weak self] in self?.openDraft(at: row) } : nil
         return rowView
     }
 
@@ -100,6 +102,7 @@ extension DiffViewController {
         case .diff(let diffRow):
             switch diffRow {
             case .file(let path, let added, let removed): return fileBand(path, added: added, removed: removed)
+            case .picture(let file): return pictureRow(file)
             case .binary(let path):
                 return NSTextField.label(
                     first ? String(localized: "Binary file \(path) not shown") : "", font: font,
@@ -139,7 +142,7 @@ extension DiffViewController {
     func tableView(_ t: NSTableView, isGroupRow row: Int) -> Bool {
         guard t === table, rows.indices.contains(row) else { return false }
         switch rows[row] {
-        case .diff(.hunk), .diff(.file), .draft, .comment: return true
+        case .diff(.hunk), .diff(.file), .diff(.picture), .draft, .comment: return true
         default: return false
         }
     }

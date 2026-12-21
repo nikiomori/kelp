@@ -44,6 +44,11 @@ extension DiffViewController {
         // A comment covers one file and one side's numbers, because a range across two files, or from an old line
         // to a new one, names lines that aren't the ones quoted.
         let shown = table.selectedRowIndexes.compactMap { shownLine($0) }
+        if shown.isEmpty, let picture = table.selectedRowIndexes.lazy.compactMap({ self.picturePath($0) }).first {
+            return write(
+                CommentDraft(file: picture, start: 0, end: 0, quote: "", side: nil),
+                hint: String(localized: "Comment for the agent on \(picture)"))
+        }
         guard let file = shown.first?.0 else {
             NSSound.beep()
             return
@@ -54,18 +59,28 @@ extension DiffViewController {
             NSSound.beep()
             return
         }
+        write(
+            CommentDraft(
+                file: file, start: first, end: last, quote: lines.map(\.text).joined(separator: "\n"),
+                side: removed ? "old" : nil),
+            hint: String(
+                localized: "Comment for the agent on \(file):\(first)\(first == last ? "" : "-\(last)")"))
+    }
+
+    /// Puts `newDraft`'s card in place of the one open, ready to type in.
+    private func write(_ newDraft: CommentDraft, hint: String) {
         closeDraft()
-        let newDraft = CommentDraft(
-            file: file, start: first, end: last, quote: lines.map(\.text).joined(separator: "\n"),
-            side: removed ? "old" : nil)
         newDraft.field.isEditable = true
         newDraft.field.isBordered = true
         newDraft.field.drawsBackground = true
         newDraft.field.font = .ui(TextSize.row)
-        newDraft.field.placeholderString = String(
-            localized: "Comment for the agent on \(file):\(first)\(first == last ? "" : "-\(last)")")
+        newDraft.field.placeholderString = hint
         notes.draft = newDraft
         placeDraft()
+        table.reloadData()
+        // The field takes the keys only once it's in the window, and under a tall picture the card may be out of sight.
+        if let row = rows.firstIndex(of: .draft) { table.scrollRowToVisible(row) }
+        table.layoutSubtreeIfNeeded()
         view.window?.makeFirstResponder(newDraft.field)
     }
 
@@ -76,6 +91,7 @@ extension DiffViewController {
         guard let draft = notes.draft else { return }
         guard
             let at = rows.indices.last(where: { row in
+                if draft.end == 0 { return picturePath(row) == draft.file }
                 guard let (path, l) = shownLine(row) else { return false }
                 return path == draft.file
                     && (draft.side == "old" ? l.newLine == nil && l.oldLine == draft.end : l.newLine == draft.end)
@@ -100,15 +116,18 @@ extension DiffViewController {
             button.controlSize = .small
         }
         let buttons = NSStackView(views: [NSView(), cancel, save])
-        let card = FillStack(views: [draft.field, buttons])
-        card.orientation = .vertical
-        card.alignment = .trailing
-        card.spacing = Metrics.gap
-        card.edgeInsets = NSEdgeInsets(
-            top: Metrics.gap, left: Self.codeIndent, bottom: Metrics.gap, right: Metrics.gapWide)
+        let writing = NSStackView(views: [draft.field, buttons])
+        writing.orientation = .vertical
+        writing.spacing = Metrics.gap
+        let card = FillStack()
         card.fill = .fillRest
+        card.pin(
+            writing,
+            inset: NSEdgeInsets(
+                top: Metrics.gap, left: Self.codeIndent, bottom: Metrics.gap, right: Metrics.gapWide))
         NSLayoutConstraint.activate([
-            draft.field.widthAnchor.constraint(equalTo: card.widthAnchor, constant: -Self.codeIndent - Metrics.gapWide),
+            draft.field.widthAnchor.constraint(equalTo: writing.widthAnchor),
+            buttons.widthAnchor.constraint(equalTo: writing.widthAnchor),
             draft.field.heightAnchor.constraint(equalToConstant: Self.draftField)
         ])
         notes.draft?.card = card
@@ -132,7 +151,7 @@ extension DiffViewController {
         view.window?.makeFirstResponder(table)
     }
 
-    private func saveDraft() {
+    func saveDraft() {
         guard let wid = worktreeId, let draft = notes.draft else { return }
         let text = draft.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
@@ -153,13 +172,14 @@ extension DiffViewController {
     }
 }
 
-/// A line of the diff that shows a "+" at its start under the pointer, which starts a comment on that line.
+/// A line of the diff, or a picture, that shows a "+" at its start under the pointer, which starts a comment on it.
 final class DiffLineRowView: NSTableRowView {
     var onPlus: (() -> Void)? { didSet { plus.isHidden = true } }
+    /// A picture's row is tall, so its "+" is at the top, and what's selected gets a ring rather than a fill behind it.
+    var isPicture = false
     private lazy var plus: IconButton = {
-        let button = IconButton(.symbol("plus"), tip: String(localized: "Comment on This Line")) { [weak self] in
-            self?.onPlus?()
-        }
+        let tip = isPicture ? String(localized: "Comment on This Picture") : String(localized: "Comment on This Line")
+        let button = IconButton(.symbol("plus"), tip: tip) { [weak self] in self?.onPlus?() }
         button.isHidden = true
         addSubview(button)
         return button
@@ -174,6 +194,16 @@ final class DiffLineRowView: NSTableRowView {
     override func layout() {
         super.layout()
         let size = Metrics.iconButton
-        plus.frame = NSRect(x: 0, y: (bounds.height - size) / 2, width: size, height: size)
+        plus.frame = NSRect(
+            x: 0, y: isPicture ? PicturePlan.top : (bounds.height - size) / 2, width: size, height: size)
+    }
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard isPicture else { return super.drawSelection(in: dirtyRect) }
+        NSColor.controlAccentColor.setStroke()
+        let inset = Metrics.strokeBold
+        let ring = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: Metrics.radiusSM, yRadius: Metrics.radiusSM)
+        ring.lineWidth = Metrics.strokeBold
+        ring.stroke()
     }
 }
