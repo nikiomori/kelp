@@ -250,8 +250,9 @@ import Testing
     // +2: noting at quit whether the main window was in full screen, and reading it at launch.
     // +3: where the files on a server's page were left, by its ssh name, which is this Mac's own (~/.ssh/config).
     // +1: what a double-click on a title bar does, the system's own setting (`TitleBarWindow`).
-    #expect(app.count <= 85, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 85, "\(app.count) now: lower this")
+    // +2: the Dock icon last chosen, for the launch before the settings arrive and for the Dock while Kelp is closed.
+    #expect(app.count <= 87, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 87, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

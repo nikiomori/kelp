@@ -1,9 +1,10 @@
 """The app icon's render (scripts/icon/render.swift, 1280 px) → everything drawn from it. Run by scripts/icon.sh.
-python3 scripts/icon/build.py <render.raw> [AppIcon|AppIconDev]
+python3 scripts/icon/build.py <render.raw> [AppIcon|AppIconDev|AppIconBlack]
 
 Two kelp blades bent into { } around a lit text cursor. For each icon: the Icon Composer document (.icon), in layers, so
 macOS 26 draws it in every icon style, and the flat .icns that macOS 14 and 15 draw. From AppIcon also the README's logo
-and the phone page's icons. Dev and Beta stand in blueprint blue, with a grid."""
+and the phone page's icons. Dev and Beta stand in blueprint blue, with a grid. The icons to choose from in Settings ›
+Appearance are pictures in KelpKit: these two, one in black, and the forest, Kelp's first icon, which isn't drawn here."""
 import json, os, shutil, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -18,11 +19,15 @@ CURSOR = (np.abs(X) < .12)[..., None]   # the cursor stands alone in the middle;
 rgb = lambda *c: np.array(c, float)
 luma = lambda c: c.mean(-1, keepdims=True)
 
+CHOICES = {"AppIcon": "braces", "AppIconDev": "blueprint", "AppIconBlack": "black"}   # AppIcon in KelpKit
 LOOKS = {   # the water from floor to surface, the lamp's scatter in it, and the blades' tint (None: as rendered)
     "AppIcon": dict(water=[(.0007, .0124, .0238), (.0014, .0527, .0735), (.0105, .2232, .252)],
                     surface=(.035, .26, .252), lit=(.16, .50, .36), wide=(.16, .62, .42), tint=None, grid=0),
     "AppIconDev": dict(water=[(.002, .008, .045), (.006, .035, .16), (.03, .16, .56)],
                        surface=(.06, .20, .42), lit=(.14, .34, .62), wide=(.14, .36, .70), tint=(.62, .86, 1.25), grid=.16),
+    "AppIconBlack": dict(water=[(.0012, .0012, .0014), (.0035, .0036, .004), (.016, .0165, .018)],
+                         surface=(.022, .023, .025), lit=(.05, .05, .05), wide=(.075, .073, .068), tint="graphite", grid=0,
+                         near=(1, .94, .82)),
 }
 
 
@@ -52,7 +57,7 @@ NEAR, WIDE = np.exp(-(DISTANCE / .085) ** 1.15)[..., None], np.exp(-(DISTANCE / 
 
 
 def glow(look, dark):
-    return rgb(1, .90, .55) * .62 * NEAR + rgb(*look["wide"]) * .42 * WIDE * (1 - dark * .35)
+    return rgb(*look.get("near", (1, .90, .55))) * .62 * NEAR + rgb(*look["wide"]) * .42 * WIDE * (1 - dark * .35)
 
 
 def water(look, dark):
@@ -75,7 +80,9 @@ def water(look, dark):
 def blades(look):
     """The blades and the cursor in one straight-alpha color, graded: more color, and amber on the side facing the lamp."""
     c = LIGHT / np.maximum(ALPHA, 1e-3)
-    if look["tint"]:
+    if look["tint"] == "graphite":   # smoked glass: only the light on it, brighter where it faces the lamp
+        c = luma(c) ** 1.3 * (.55 + .75 * step(.60, .20, np.abs(X))) * rgb(1.03, 1, .95)
+    elif look["tint"]:
         c = luma(c) * .55 * rgb(*look["tint"]) + c[..., [0, 1, 1]] * rgb(.25, .40, .75)
     else:
         c = np.clip(luma(c) + (c - luma(c)) * 1.28, 0, None)
@@ -144,6 +151,10 @@ for name, look in LOOKS.items():
     objects = blades(look)
     front = picture(objects, ALPHA[..., 0])
     back = picture(water(look, 0))
+    icon = flat(back, front)
+    icon.resize((512, 512), Image.LANCZOS).save(f"Sources/KelpKit/Resources/AppIcons/{CHOICES[name]}.png", optimize=True)
+    if name == "AppIconBlack":
+        continue   # only a choice in Settings, never the app's own icon
     layers = {"cursor": picture(objects, ALPHA[..., 0] * CURSOR[..., 0]),
               "blades": picture(objects, ALPHA[..., 0] * ~CURSOR[..., 0]),
               "glow": picture(np.ones((W, W, 3)), np.clip(NEAR * .55 + WIDE * .22, 0, 1)[..., 0]),
@@ -157,7 +168,6 @@ for name, look in LOOKS.items():
         json.dump(document(look), file, indent=2)
         file.write("\n")
     print("wrote", folder)
-    icon = flat(back, front)
     icns(icon, f"Resources/{name}.icns")
     if name == "AppIcon":
         icon.resize((240, 240), Image.LANCZOS).save("docs/kelp-logo.png", optimize=True)
