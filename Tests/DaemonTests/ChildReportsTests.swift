@@ -255,6 +255,26 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     #expect(try await waitFor(10) { try await f.status(outer.id) == .exited })
 }
 
+/// A child its parent stopped (`kelp session stop`) ended as the parent asked: that's no news, and a report would reach
+/// the parent's chat as if the user had typed it. One the user stopped is reported.
+@Test(arguments: [true, false]) func aChildsExitIsNewsUnlessItsParentStoppedIt(byParent: Bool) async throws {
+    let f = try await family()
+    defer { f.w.d.stop() }
+    _ = try await f.w.c.call(SessionReport(id: f.child.id, state: "working"))
+    let typed = f.held(f.parent.id)?.typed
+    try Sessions.$asker.withValue(byParent ? f.parent.id : nil) {
+        _ = try SessionKill(id: f.child.id).handle(f.w.d.sessions)
+    }
+    #expect(try await waitFor(10) { try await f.status(f.child.id) == .exited })
+    await f.heard(f.child.id)
+    if byParent {
+        #expect(f.held(f.parent.id)?.reports == 0 && f.held(f.parent.id)?.typed == typed)
+        #expect(try await !f.read(f.parent.id).contains("<kelp from"))
+    } else {
+        #expect(try await waitFor(10) { try await f.read(f.parent.id).contains("status=\"exited\"") })
+    }
+}
+
 /// A turn's reply is on disk after its status: the one read before it comes is the turn's before.
 @Test func aReplyIsNewOnce() {
     let r = ChildReports()

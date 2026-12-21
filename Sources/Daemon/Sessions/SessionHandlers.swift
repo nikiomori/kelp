@@ -152,6 +152,7 @@ extension SessionKill: Handled {
         // A remote agent's tmux session ends with it, and its record then names none, so it reads as ended, not as an
         // agent still running on the host (`connectionLost`). The live record drops it too, before its exit is saved.
         let before = try sessions.store.session(id)
+        if let parent = before?.parent, parent == Sessions.asker { sessions.reports.stoppedByParent(id) }
         try sessions.wakeLocks.withLock(id) {
             if let ls = sessions.existing(id) {
                 _ = ls.update {

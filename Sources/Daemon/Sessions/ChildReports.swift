@@ -70,6 +70,10 @@ final class ChildReports: Sendable {
         }
     }
 
+    /// Takes the exit of a child its parent stopped as told: the parent asked for it, and the report would reach the
+    /// parent's chat as if the user had typed it.
+    func stoppedByParent(_ id: String) { state.withLock { $0.told[id] = .exited } }
+
     /// What a Stop hook says the turn ended with, for the report that follows it.
     func said(_ reply: String, by id: String) { state.withLock { $0.said[id] = reply } }
     func takeSaid(by id: String) -> String? { state.withLock { $0.said.removeValue(forKey: id) } }
