@@ -181,6 +181,7 @@ extension TaskAdd: Handled {
         if let issue, let page = pages.first(where: { $0.tasks.contains { $0.issue == issue } }),
             let known = page.tasks.first(where: { $0.issue == issue })
         {
+            if let agent { try TaskStore.ensureOwn(store, agent: agent, path: page.path) }
             let (text, task) = try TaskLines.change(try TaskStore.read(page.path), TaskRef(known)) { line in
                 if let chat, !(line.chats ?? []).contains(chat) { line.chats = (line.chats ?? []) + [chat] }
             }
@@ -207,8 +208,8 @@ extension TaskAdd: Handled {
             task.at = now.timeIntervalSince1970
         }
         let names = names ?? .english
-        if let path, let agent { try TaskStore.ensureOwn(store, agent: agent, path: path) }
         let page = try path ?? TaskStore.list(root: repo.path, names: names, project: repo.name, now: now)
+        if let agent { try TaskStore.ensureOwn(store, agent: agent, path: page) }   // the list may be a link out too
         let (text, line) = TaskLines.add(task, under: under, to: try TaskStore.read(page), newSection: names.inbox)
         try TaskStore.write(text, to: page)
         task.line = line
