@@ -29,11 +29,18 @@ enum ArtifactStart {
         }
     }
 
+    /// Asks for more care with the look of a page that is mostly looked at. Claude Opus 5.6 does more with it, for 15
+    /// to 40% more output, so a page that is mostly read goes without.
+    static func polish(_ kind: Artifacts.Kind) -> String {
+        [.design, .slides, .motion].contains(kind) ? " Make visuals look better." : ""
+    }
+
     /// What the agent is asked for a page made from `file` (kept beside `page`).
     static func brief(from file: String, page: String, kind: Artifacts.Kind) -> String {
         """
         Make the \(kind.rawValue) page \(page) from \(file), which is beside it: read it whole first, then keep its \
-        content and its order, in the way \(kind.rawValue) pages are made here (`kelp artifact guide \(kind.rawValue)`).
+        content and its order, in the way \(kind.rawValue) pages are made here (`kelp artifact guide \
+        \(kind.rawValue)`).\(polish(kind))
         Say in two lines what you took from it and what you left out.
         """
     }
@@ -60,7 +67,7 @@ enum ArtifactStart {
         var lines = [
             "Make \(page) from \(source): the same content as a \(kind.rawValue) page "
                 + "(`kelp artifact guide \(kind.rawValue)`), with the project's design system; "
-                + "leave \(source) as it is."
+                + "leave \(source) as it is." + polish(kind)
         ]
         if !decided.isEmpty { lines.append("Decisions already made on it: " + decided.joined(separator: "; ") + ".") }
         return lines.joined(separator: "\n")

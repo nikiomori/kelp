@@ -89,7 +89,7 @@ enum Recipes {
         "fixPush":
             "`git push` failed. Fix the cause (e.g. rebase on the remote branch, resolve conflicts) and push again.\n\nError:\n{error}",
         "pr":
-            "Open a pull request for branch {branch} with `gh pr create`. Write a short title and a description: problem, changes, how to test. {linkedIssue}",
+            "Open a pull request for branch {branch} with `gh pr create`. Write a short title and a description: problem, changes, how to test. Indent a code block or quote that belongs to a bullet under that bullet. {linkedIssue}",
         "resolveConflicts":
             "Merge {base} into this branch, resolve all conflicts, run the tests, and commit. The files in conflict:\n\n{files}",
         "fixCI":

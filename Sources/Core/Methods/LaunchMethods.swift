@@ -96,6 +96,11 @@ public struct SessionFork: RPCMethod {
 /// Starts `agent` (or else the same agent) in this workspace, briefed with this transcript (all of it with `full`).
 public struct SessionHandoff: RPCMethod, LaunchOptions {
     public static let name = "session.handoff"
+    /// What an agent that takes over a conversation is asked. An agent tends to take the last one's plans and warnings
+    /// for rules, and to stop at them.
+    public static let goOn =
+        "Continue the task where the previous agent left off: check what's done, then finish it. "
+        + "Its plans and warnings are things to check, not rules."
     public typealias Result = Session
     public var id: String, agent: String?, full: Bool?
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
