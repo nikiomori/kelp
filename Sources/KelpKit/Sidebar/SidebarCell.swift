@@ -293,7 +293,10 @@ final class SidebarCell: NSTableCellView {
     }
 
     func update() {
-        defer { trailing.isHidden = trailing.stringValue.isEmpty }   // an empty label would still take its spacing
+        defer {
+            trailing.isHidden = trailing.stringValue.isEmpty   // an empty label would still take its spacing
+            if hovering { fitBadges() }   // the name or a mark under the pointer changed, and with it the room
+        }
         outOfLight = outsideLight
         let mutedUntil = app.arrangement.mutedUntil(node.muteIds)
         muted.isHidden = mutedUntil == nil

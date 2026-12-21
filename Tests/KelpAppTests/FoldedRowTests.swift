@@ -36,6 +36,29 @@ private func chats(_ statuses: [AgentStatus]) -> [Session] {
 }
 
 extension OneAtATime {
+    /// The pointer on a chat whose name fills the row leaves the name whole: its chip comes only where there's room.
+    @Test(arguments: [(220.0, false), (280, true)])
+    func thePointerLeavesAChatsNameWhole(width: CGFloat, chipShows: Bool) throws {
+        var chat = chats([.working])[0]
+        chat.title = "Agent chats menu showing"
+        chat.background = ["npm run dev"]
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [chat]) { vc, o in
+            vc.view.frame.size.width = width
+            vc.view.layoutSubtreeIfNeeded()
+            let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true) as? SidebarCell)
+            cell.layoutSubtreeIfNeeded()
+            #expect(cell.title.stringValue == chat.title)   // whole at rest
+            // What the pointer brings, without its movement, so the frames are final.
+            cell.hovering = true
+            cell.showChip(try #require(vc.app.session(chat.id)))
+            cell.fitBadges()
+            cell.layoutSubtreeIfNeeded()
+            #expect(cell.title.stringValue == chat.title, "\(width) pt")
+            let row = try #require(cell.chip.superview as? NSStackView)
+            #expect((row.visibilityPriority(for: cell.chip) == .mustHold) == chipShows, "\(width) pt")
+        }
+    }
+
     /// A branch a chat made for itself, holding no chats, is no row of its own: the chat's row marks it, beside its
     /// name, and a click there opens the branch's changes.
     @Test func aChatsOwnBranchIsAMarkOnItsRow() throws {

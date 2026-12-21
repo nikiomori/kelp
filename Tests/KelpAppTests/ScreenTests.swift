@@ -224,7 +224,7 @@ extension OneAtATime {
     @Test func aBackgroundCommandTakesItsMarksRoomOnlyAndItsNameIsInTheTooltip() throws {
         var agent = Session(
             worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working,
-            title: "Структура и плотность левой панели")
+            title: "Структура панели")
         agent.background = ["cd /tmp\nnpm run dev -- --port 3000"]
         try withSidebar(repos: [project], worktrees: [own("w1")], sessions: [agent]) { _, o in
             let cell = try #require(o.view(atColumn: 0, row: 1, makeIfNecessary: true) as? SidebarCell)
