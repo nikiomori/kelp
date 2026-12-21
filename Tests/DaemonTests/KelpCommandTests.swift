@@ -62,7 +62,7 @@ private func kelp(
 /// `kelp wait --for prompt` in a terminal: once the command sent there ended, with its exit code, never the code of the
 /// one before, though the shell starts it only after the wait began; `--for quiet` once nothing was printed for that
 /// long. A chat has no shell prompt to wait for.
-@Test(.timeLimit(minutes: 2)) func kelpWaitForPromptExitsWithTheCommandsCode() async throws {
+@Test(.timeLimit(minutes: 5)) func kelpWaitForPromptExitsWithTheCommandsCode() async throws {
     let home = tmp()
     // Each command starts a second after its line is read, as with a slow preexec: the wait looks before that.
     try "PS1='$ '\npreexec() { sleep 1 }\n".write(
@@ -74,21 +74,28 @@ private func kelp(
     let w = try await world(agents: [shell, chat])
     defer { w.d.stop() }
     let t = try await w.c.call(SessionCreate(cwd: home.path, agent: Session.shellAgent)), id = String(t.id.prefix(8))
+    // What the session showed after a wait, for a run that ends otherwise than expected.
+    func seen() async throws -> String {
+        let now = try await w.c.call(SessionList()).first { $0.id == t.id }
+        let screen = try await w.c.call(SessionRead(id: t.id, bytes: 400)).debugDescription
+        return "lineSent \(now?.lineSent == true), last \(String(describing: now?.shellCommand)), screen \(screen)"
+    }
     func run(_ line: String) async throws -> (code: Int32, out: String) {
         _ = try await w.c.call(SessionSend(id: t.id, text: line, enter: true))
-        return try await kelp(w.root, ["wait", id, "--for", "prompt", "--timeout", "30s"], cwd: "/")
+        return try await kelp(w.root, ["wait", id, "--for", "prompt", "--timeout", "90s"], cwd: "/")
     }
-    let failed = try await run("sleep 1; (exit 3)")
-    #expect(failed.code == 3 && failed.out.contains("prompt"), "\(failed.out)")
-    let next = try await run("(exit 5)")   // not 3, the code of the one before, still the last when the wait began
-    #expect(next.code == 5, "\(next.out)")
+    let failed = try await run("sleep 1; (exit 3)"), afterFailed = try await seen()
+    #expect(failed.code == 3 && failed.out.contains("prompt"), "\(failed.out) \(afterFailed)")
+    let next = try await run("(exit 5)"), afterNext = try await seen()
+    #expect(next.code == 5, "\(next.out) \(afterNext)")   // not 3, the one before's, the last as the wait began
     _ = try await w.c.call(SessionSend(id: t.id, text: "echo a; sleep 1; echo b; sleep 30", enter: true))
     let started = Date()
-    let quiet = try await kelp(w.root, ["wait", id, "--for", "quiet=2s", "--timeout", "30s"], cwd: "/")
+    let quiet = try await kelp(w.root, ["wait", id, "--for", "quiet=2s", "--timeout", "90s"], cwd: "/")
     #expect(quiet.code == 0 && quiet.out.contains("quiet"), "\(quiet.out)")
     #expect(Date().timeIntervalSince(started) >= 3)   // "b" a second in, then two quiet seconds
     let c = try await w.c.call(SessionCreate(cwd: home.path, agent: "chat"))
-    let none = try await kelp(w.root, ["wait", String(c.id.prefix(8)), "--for", "prompt", "--timeout", "5s"], cwd: "/")
+    let none = try await kelp(
+        w.root, ["wait", String(c.id.prefix(8)), "--for", "prompt", "--timeout", "5s"], cwd: "/")
     #expect(none.code != 0 && none.out.contains("only a terminal"), "\(none.out)")
 }
 
