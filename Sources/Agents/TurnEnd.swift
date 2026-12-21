@@ -15,6 +15,9 @@ public struct TurnEnd: Codable, Sendable {
     /// that says a shell ended names both. It is optional because a kelpd handing over from an older version doesn't
     /// have it.
     private var shells: [String: String]?
+    /// The commands the last Stop waits for beside the one its verdict names, for when that one turns out to be a
+    /// server (`nextAwaited`). It is optional for the same reason.
+    private var alsoAwaited: [String]?
     public init() {}
 
     /// A command sent to the background, as its tool call ended.
@@ -26,7 +29,14 @@ public struct TurnEnd: Codable, Sendable {
     public mutating func ended(_ ids: [String]) -> [String] {
         let gone = Set(ids.compactMap { shells?[$0] })
         shells = shells?.filter { !gone.contains($0.value) }
+        alsoAwaited?.removeAll(where: gone.contains)
         return gone.sorted()
+    }
+
+    /// Takes the next command the last Stop waits for, once the one before it needs no waiting; nil when it was the
+    /// last.
+    public mutating func nextAwaited() -> String? {
+        alsoAwaited?.isEmpty == false ? alsoAwaited?.removeFirst() : nil
     }
 
     /// `tasks` are the Stop hook's `background_tasks`; `goal` is the transcript's last goal_status; `serving` are the
@@ -39,6 +49,7 @@ public struct TurnEnd: Codable, Sendable {
     public mutating func stop(_ tasks: [JSONValue], goal: GoalStatus?, serving: Set<String> = [])
         -> (Verdict, [String])
     {
+        alsoAwaited = nil
         let live = tasks.filter { ($0["status"]?.string ?? "running") == "running" }
         let shells = live.filter { $0["type"]?.string == "shell" }
         let running = shells.map { $0["command"]?.string ?? $0["description"]?.string ?? "" }
@@ -48,10 +59,12 @@ public struct TurnEnd: Codable, Sendable {
         if tasks.contains(where: { Self.wakesIt.contains($0["type"]?.string ?? "") }) { return (.working, running) }
         if let goal, !goal.met { return (.goal(goal.condition), running) }
         let awaited =
-            shells.compactMap { $0["command"]?.string }.first { !Self.isServer($0, listening: serving.contains($0)) }
-            ?? live.lazy.filter { $0["type"]?.string == "monitor" }.compactMap { $0["command"]?.string }.first
-        if let awaited { return (.command(awaited), running) }
-        return (.done, running)
+            shells.compactMap { $0["command"]?.string }.filter {
+                !Self.isServer($0, listening: serving.contains($0))
+            } + live.filter { $0["type"]?.string == "monitor" }.compactMap { $0["command"]?.string }
+        guard let first = awaited.first else { return (.done, running) }
+        alsoAwaited = Array(awaited.dropFirst())
+        return (.command(first), running)
     }
 
     /// Whether a background command is a server the agent leaves running rather than something it waits for: it

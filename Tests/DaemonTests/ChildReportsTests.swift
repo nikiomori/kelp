@@ -125,6 +125,32 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     #expect(try await f.w.d.store.db.read { try OwedInput.fetchCount($0) } == 0)
 }
 
+/// What an idle agent was given and hasn't typed yet waits out its idle pause too, in the order given, and is typed
+/// once when it wakes.
+@Test func anIdlePauseKeepsWhatWasNotTyped() async throws {
+    let sleepy = AgentManifest(
+        id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"], resumeArgs: ["--resume"])
+    let w = try await world(agents: [sleepy])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "fake"))
+    let ls = try #require(w.d.sessions.existing(s.id))
+    #expect(ls.report("report one"))   // within the start-up wait, so no tick types it before the pause
+    #expect(ls.report("report two"))
+    ls.queuePrompt("the prompt")
+    w.d.sessions.pauseIdle(ls, inputs: ls.inputs)
+    #expect(w.d.sessions.existing(s.id) == nil && !ls.report("late"))
+    let owed = try await w.d.store.db.read { try OwedInput.order(Column("id")).fetchAll($0) }
+    #expect(owed.map(\.text) == ["the prompt", "report one", "report two"] && owed.map(\.report) == [false, true, true])
+    let woken = try w.d.sessions.liveSession(s.id)
+    #expect(woken.state.withLock { $0.reports + $0.pendingPrompts.map(\.text) }.count == 3)
+    #expect(try await w.d.store.db.read { try OwedInput.fetchCount($0) } == 0)
+    // `cat` prints each line once and its terminal echoes it once.
+    func times(_ text: String) async throws -> Int {
+        try await w.c.call(SessionRead(id: s.id)).components(separatedBy: text).count - 1
+    }
+    #expect(try await waitFor(40) { try await times("the prompt") == 2 })
+}
+
 /// A restart that can't start the new session did end the old one, which went unheard as it was only restarting: its
 /// children would run on under a parent nobody can reach.
 @Test func aFailedRestartEndsTheChildren() async throws {
