@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMenu()
         // Glances are timed only while some finished agent is still unread, so no clock runs the rest of the time.
         track(owner: self) { [app] in
-            app.sessions.contains { Self.readOnSight($0) }
+            app.sessions.contains(where: \.readOnSight)
         } changed: { [weak self] any in
             self?.unreadToGlance = any
             self?.timeGlances()
@@ -224,11 +224,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// rest of the time.
     private var glances = Glances()
     private var glanceClock: Timer?
-    private static func readOnSight(_ session: Session) -> Bool {
-        session.unread
-            && (session.status == .done || session.commandMark == .done
-                || (session.status == .exited && !session.endedWithError))
-    }
     /// Whether some finished agent is unread. Glances are timed only while Kelp is the app in front, because none can
     /// happen while it is behind.
     private var unreadToGlance = false
@@ -249,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let app = app
         let mark = glances.tick(
             front: editor != nil, shown: editor?.attendedSessions ?? [],
-            readable: { app.session($0).map(Self.readOnSight) ?? false },
+            readable: { app.session($0)?.readOnSight == true },
             unread: { app.session($0)?.unread == true }, now: Date())
         for sid in mark {
             Task { [weak self] in if await self?.app.call(SessionMarkRead(id: sid)) == nil { self?.glances.failed(sid) }

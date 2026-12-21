@@ -227,7 +227,7 @@ extension SidebarController {
             }
             if app.session(sid)?.unread == false {
                 menu.add(String(localized: "Mark as Unread")) { AgentActions(app).markUnread(sid) }
-            } else if app.session(sid)?.status == .done {
+            } else if app.session(sid)?.shownStatus == .done {
                 // A finished chat waits to be seen. This marks it read by hand, as looking at it would.
                 menu.add(String(localized: "Mark as Read")) { [app] in Task { await app.call(SessionMarkRead(id: sid)) }
                 }
