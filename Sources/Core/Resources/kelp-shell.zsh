@@ -24,6 +24,7 @@ if [[ -o interactive ]]; then
         # On a host, Kelp's `kelp` there goes first on PATH once the login files, which may set PATH anew, have run.
         [[ -z ${KELP_BIN-} ]] || { path=($KELP_BIN $path); builtin unset KELP_BIN }
         _kelp_agents
+        _kelp_paste
         _kelp_marks
         # A theme may set the prompt anew in a hook of its own, so the marks go on last, from the next prompt.
         [[ ${precmd_functions[-1]} == _kelp_marks ]] || precmd_functions=(${precmd_functions:#_kelp_marks} _kelp_marks)
@@ -36,6 +37,12 @@ if [[ -o interactive ]]; then
             [[ -n ${commands[$name]-} && -z ${functions[$name]-} ]] && functions[$name]="_kelp_agent $name \"\$@\""
         done
         _kelp_agent_names=
+    }
+    # A URL pasted at the prompt goes in quoted, so its ? and & aren't read as shell: zsh's own
+    # bracketed-paste-url-magic. Not when your files set up pasting themselves: a paste widget of yours stays.
+    _kelp_paste() {
+        builtin zle -l bracketed-paste && return
+        builtin autoload -Uz bracketed-paste-url-magic && builtin zle -N bracketed-paste bracketed-paste-url-magic
     }
     _kelp_agent() {
         if [[ -x $_kelp_agent_bin ]]; then "$_kelp_agent_bin" __agent "$@"; else builtin command "$@"; fi
