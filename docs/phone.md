@@ -3,6 +3,10 @@
 Settings › Phone puts your agents in a phone's browser: the list, what each said, Allow and Deny, a reply, Stop, and
 a notification when one needs you. It's a web page, not an app from a store, and Kelp serves it itself.
 
+It looks like Kelp's sidebar: each project with its chats, a chat's state in its name (orange while it asks, red when it
+failed, bold when it finished and you haven't looked), its plan's progress, the chats of no project under Chats, and
+the plans' limits at the foot, as the sidebar's foot shows them by its settings.
+
 ## How a phone gets to your Mac
 
 kelpd serves the page and answers its calls on a port of localhost (47611, `phone.port` in settings.json). Nothing
@@ -52,7 +56,9 @@ The code: `Sources/Daemon/Phone/` (the Mac), `Sources/Daemon/Resources/phone/js/
 ## What a paired phone may do
 
 Read the agents and their conversations, mark one read, answer Allow or Deny to the question the phone was shown
-(the Mac checks its ID even when the next question has identical text), pick one of a question's answers where it
+(the Mac checks its ID even when the next question has identical text), or This Session where the agent offers it,
+answer several chats asking the same at once (Allow All gives each chat its own answer, checked the same way), read
+the plans' limits, pick one of a question's answers where it
 lists them (by its label, while that question is still asked), type a reply, send a photo (the Mac saves it and types
 its path into the agent, as its own paste does; agents on this Mac only), or press Esc to stop one.
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
@@ -87,9 +93,10 @@ A phone acts as you: what it does goes through the same calls Kelp's window make
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
-  with a sample chat.
-- `swift test --filter 'aPhone|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice'`: boxes sealed by another implementation
-  opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and allowing end to end.
+  with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
+- `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice'`: boxes sealed by
+  another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
+  allowing end to end, This Session, the limits.
 - Serve the repository on localhost and open `Tests/Phone/access.html` in a fresh browser profile to check interrupted pairing, live updates and push subscription recovery.
 - `curl http://127.0.0.1:47611/` with Settings › Phone on: the page, as the phone gets it.
 - `relay/README.md`: running a relay of your own.

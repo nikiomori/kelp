@@ -3,8 +3,8 @@
   "short_name": "Kelp",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#eef0f2",
-  "theme_color": "#eef0f2",
+  "background_color": "#eaeced",
+  "theme_color": "#eaeced",
   "icons": [
     {
       "src": "/icons/192.png",

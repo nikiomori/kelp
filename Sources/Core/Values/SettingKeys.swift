@@ -24,6 +24,9 @@ public enum SettingKeys {
     /// The old key of the "Show plan limits" setting. The daemon still reads it while the new key isn't set.
     public static let readClaudePlan = Setting("usage.readClaudePlan", true)
     public static let usageLimits = Setting("usage.limits", "all")
+    /// The agents whose row the person hid from the sidebar's foot, by id (`UsageView.visible`). The phone's list
+    /// leaves them out too.
+    public static let usageHiddenAgents = Setting<[String]>("usage.hiddenAgents", [])
     public static let alertAt = Setting("usage.alertAt", "80")
     /// Whether the OpenRouter account has bought $10 of credits, which lifts its free models from 50 requests a day to
     /// 1,000. Only the account can tell, and asking it would take its key, so the person says so in the limits' menu.

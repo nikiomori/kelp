@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/list.html. -->
+<meta charset="utf-8">
+<title>Phone list: This Session, the same question, plans, Chats, limits</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; this.open = open; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: window.projects, limits: window.limits });
+export const read = async () => ({});
+export const get = (id, signal, seen) => new Promise(resolve => window.reads.push({ id, resolve }));
+export const choose = (id, answer, question, questionId) => new Promise(resolve => window.chosen.push({ id, answer, question, questionId, resolve }));
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+/** Opens a chat as a tap does, and answers its read with the conversation. */
+async function visit(agent) {
+  const moved = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+  location.hash = agent.id;
+  await moved;
+  await settle();
+  window.reads.at(-1).resolve({ ...agent, turns: [{ role: 'user', text: 'Go' }] });
+  await settle();
+}
+const ru = /^ru\b/i.test(navigator.language ?? '');
+const at = '2026-01-01T00:00:00Z';
+const agent = (id, fields) => ({ id, agent: 'claude', agentName: 'Claude Code', status: 'idle', statusAt: at, title: id, project: 'webshop', projectId: 'p1', workspace: 'main', ...fields });
+const permission = (id, text, session) => ({ kind: 'permission', id, text, ...(session ? { session } : {}) });
+const steps = ['Read', 'Picker', 'Store', 'Run the tests', 'Themes', 'Shots', 'Pull request']
+  .map((text, i) => ({ text, state: i < 3 ? 'done' : i === 3 ? 'now' : 'todo' }));
+
+async function run() {
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  window.reads = [];
+  window.chosen = [];
+  window.projects = [{ id: 'p1', name: 'webshop' }, { id: 'p2', name: 'docs' }];
+  window.limits = [{ agent: 'claude', name: 'Claude', share: 42 }, { agent: 'codex', name: 'Codex', share: 75 }, { agent: 'pi', name: 'pi', share: 95 }];
+  window.rows = [
+    agent('s1', { status: 'waiting', ask: permission('q1', 'Allow npm test?', 'npm test commands') }),
+    agent('s2', { status: 'waiting', agent: 'codex', ask: permission('q2', 'Allow  NPM test?') }),
+    agent('s3', { status: 'waiting', ask: permission('q3', 'Allow rm -rf build?') }),
+    agent('s4', { status: 'working', running: 'swift test', plan: steps }),
+    agent('s5', { status: 'hibernated', project: '', projectId: null, workspace: '' }),
+    agent('s6', { status: 'done', unread: true, summary: 'Done.' }),
+  ];
+  // Seen, as a phone's open page is: a headless browser's page counts as hidden, and a hidden page reads nothing.
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const $ = id => document.getElementById(id);
+  const row = id => document.querySelector(`.row a[href="#${id}"]`)?.closest('.row');
+  await import(phone + 'app.js');
+  await settle();
+  await settle();
+
+  // Under the Mac's name only what wants you: who needs you and who works; a finished chat is no count.
+  check($('counts').textContent === (ru ? '3 ждут вас1 работает' : '3 need you1 working'), `Counts: ${$('counts').textContent}`);
+
+  // Two chats of a project asking the same, case and spacing aside: one card, and not their rows.
+  const card = () => document.querySelector('.same');
+  check(card() && !row('s1') && !row('s2') && row('s3'), 'Two chats asking the same share one card; a third question keeps its row');
+  check(card().querySelector('.lead').textContent === (ru ? '2 чата хотят выполнить' : '2 chats ask to run'), 'The card says how many ask, and what to');
+  check([...card().querySelectorAll('li a')].map(a => a.getAttribute('href')).join() === '#s1,#s2', 'The card lists its chats');
+  // Allow All answers each chat its own question.
+  [...card().querySelectorAll('.answer button')].at(-1).click();
+  await settle();
+  check(chosen.map(c => [c.id, c.answer, c.question, c.questionId].join('|')).join() === 's1|allow|Allow npm test?|q1,s2|allow|Allow  NPM test?|q2',
+    `Allow All answers each its own question (${chosen.map(c => c.id + c.answer).join()})`);
+  check([...card().querySelectorAll('button')].every(button => button.disabled), 'The card rests while its answers are on their way');
+  for (const one of chosen.splice(0)) one.resolve({ ok: true });
+  await settle();
+  // They ask again (each its event, a new question), and the card is back to answer.
+  for (const one of rows.slice(0, 2)) window.stream.agent({ data: JSON.stringify({ ...one, ask: { ...one.ask, id: one.ask.id + 'b' } }) });
+  check([...card().querySelectorAll('button')].every(button => !button.disabled), 'Their events wake the card');
+  // One by One: their own rows again.
+  card().querySelector('.answer button').click();
+  await settle();
+  check(!card() && row('s1') && row('s2'), 'One by One shows each chat again');
+
+  // This Session in a row, only where the agent offers it, with what it would allow.
+  const labels = id => [...row(id).querySelectorAll('.answer button')].map(b => b.textContent).join();
+  check(labels('s1') === (ru ? 'Запретить,На этот чат,Разрешить' : 'Deny,This Session,Allow'), `Offered: ${labels('s1')}`);
+  check(labels('s3') === (ru ? 'Запретить,Разрешить' : 'Deny,Allow'), `Not offered: ${labels('s3')}`);
+  check(row('s1').querySelector('.hint').textContent === (ru ? '«На этот чат» разрешает npm test commands до конца этого чата.'
+    : 'This Session allows npm test commands until this chat ends.'), 'The row says what This Session allows');
+  row('s1').querySelector('.answer button.session').click();
+  await settle();
+  check(chosen.length === 1 && chosen[0].answer === 'session' && chosen[0].questionId === 'q1b', 'This Session answers "session" to its question');
+  chosen.splice(0)[0].resolve({ ok: true });
+  await settle();
+  rows[0] = { ...rows[0], ask: { ...rows[0].ask, id: 'q1c' } };   // it asks again
+  window.stream.agent({ data: JSON.stringify(rows[0]) });
+
+  // The state in the name's ink; the plan in the second line.
+  check(['s1', 's4', 's5', 's6'].map(id => row(id)?.dataset.ink ?? 'folded').join() === 'asks,working,quiet,news', 'Each chat has its ink');
+  check(row('s4').querySelector('.line').textContent.startsWith('3/7 · Run the tests') && row('s4').querySelector('.line .pie'),
+    `The plan's share and step: ${row('s4').querySelector('.line').textContent}`);
+  // Chats of no project under Chats, after the projects; a project with none is grey and stays to start one in.
+  const groups = [...document.querySelectorAll('#rows > .group')];
+  check(groups.map(g => g.querySelector('.label').textContent).join() === (ru ? 'webshop,docs,Чаты' : 'webshop,docs,Chats')
+    && groups.at(-1).contains(row('s5')) && groups[1].classList.contains('idle'), 'Chats come last, under their own head');
+
+  // The limits at the foot: each agent's share, in orange from 70% and red from 90%.
+  const foot = [...document.querySelectorAll('#limits .limit')];
+  const said = foot.map(l => l.querySelector('.named').textContent + ' ' + l.querySelector('.share').textContent).join();
+  check(!$('limits').hidden && said === 'Claude 42%,Codex 75%,pi 95%', `Limits: ${said}`);
+  check(foot[0].querySelector('.logo img')?.getAttribute('src') === '/icons/agents/claude.svg'
+    && foot[2].querySelector('.logo .letter')?.textContent === 'P', 'Kelp\'s logo where it ships one, else the name\'s letter');
+  check(foot.map(l => l.className).join() === 'limit,limit high,limit full', 'The share takes the sidebar\'s shades');
+  check(foot[0].querySelector('.meter span').style.width === '42%', 'The meter fills to the share');
+
+  // The plan at the chat's foot: share and step, five steps then how many more, what it runs now.
+  await visit(rows[3]);
+  check(!$('a-live').hidden && $('a-live-text').textContent === '3/7 · Run the tests', 'The plan heads the foot');
+  check([...$('a-steps').children].map(li => li.className).join() === 'done,done,done,now,todo,rest'
+    && $('a-steps').lastChild.textContent === (ru ? 'Ещё 2' : '2 more'), 'Six lines at most: five steps, then how many more');
+  check(!$('a-run').hidden && $('a-run').textContent === 'swift test', 'What it runs now, under the plan');
+
+  // This Session in the chat's ask card.
+  await visit(rows[0]);
+  check(!$('a-session').hidden && !$('a-ask-hint').hidden && $('a-live').hidden, 'The ask card offers This Session');
+  $('a-session').click();
+  await settle();
+  check(chosen.at(-1)?.answer === 'session' && chosen.at(-1)?.id === 's1', 'The card answers This Session');
+  chosen.splice(0)[0].resolve({ ok: true });
+  await visit(rows[2]);
+  check($('a-session').hidden && $('a-ask-hint').hidden, 'No offer, no This Session');
+
+  // Kelp reads no plan limits (turned off, or none used): the next list has none, and the foot goes.
+  window.limits = [];
+  dispatchEvent(new Event('online'));
+  for (let i = 0; i < 5; i++) await settle();
+  check($('limits').hidden, 'No limits read: no foot');
+}
+try {
+  await run();
+  document.body.textContent = 'PASS';
+} catch (error) {
+  document.body.textContent = 'FAIL ' + error.stack;
+}
+</script>

@@ -116,6 +116,7 @@ extension PhoneBridge {
             // while the page stayed open) reloads.
             if server != nil, let page = PhoneHTTP.pageVersion { body["page"] = .string(page) }
             body.merge(await projectsAndKinds()) { _, new in new }
+            body["limits"] = .array(await limits())
             return Reply(status: 200, body: .object(body))
         case ("GET", "push/key"):
             guard let key = vapid() else { return .failed(503, "The Mac's keychain is locked.") }
@@ -159,10 +160,18 @@ extension PhoneBridge {
                     let chose = SessionChoose(id: id, answer: answer, question: question)
                     return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
                 }
-                guard ["allow", "deny"].contains(answer), let questionId = sent?["questionId"]?.string,
-                    UUID(uuidString: questionId) != nil
+                guard ["allow", "deny", "session"].contains(answer), let questionId = sent?["questionId"]?.string,
+                    let token = UUID(uuidString: questionId)
                 else { return no }
-                let chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
+                var chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
+                if answer == "session" {
+                    // This Session only where the agent offers it, and only to the question the phone showed: the
+                    // Mac answers it as Kelp's own card does, which names no question id.
+                    guard session.allowsForSession != nil, session.summary == question,
+                        live[id].flatMap({ permissions.questionId($0, for: question) }) == token
+                    else { return no }
+                    chose = SessionChoose(id: id, answer: answer, question: question)
+                }
                 return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
             case "photo": return await photo(sent, from: device, to: session)
             case "reply":
