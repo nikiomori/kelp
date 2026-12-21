@@ -17,8 +17,8 @@ extension Arrangement {
     }
     /// The profile of project `id`: the one it was moved to, or the default one.
     func profileId(ofProject id: String?) -> String { listed(id.flatMap { projectProfiles[$0] }) }
-    /// The profile whose projects list a session: its project's, or for a chat outside every project (No Project), the
-    /// one it was started in.
+    /// The profile a session runs as: its project's, or for a chat outside every project (No Project), the one it was
+    /// started in.
     func profileId(of session: Session) -> String {
         let repo = app.worktree(session.worktreeId)?.repoId
         return NoProject.holds(app.repo(repo)) ? listed(session.kelpProfile) : profileId(ofProject: repo)
@@ -26,19 +26,13 @@ extension Arrangement {
 
     /// The profile the sidebar lists: the one shown last while it's there, and the default one with one profile.
     var shownProfile: String { showsProfiles ? listed(profile) : Profile.defaultId }
-    /// The projects the sidebar lists: the shown profile's, and No Project, whose chats each have a profile.
+    /// The projects the sidebar lists: the shown profile's, and No Project, whose chats (Chats, under the projects) are
+    /// every profile's.
     var shownProjects: [Repo] {
         guard showsProfiles else { return app.projects }
         let shown = shownProfile
         return app.projects.filter { NoProject.holds($0) || profileId(ofProject: $0.id) == shown }
     }
-    /// The sessions the sidebar lists, of those it would: in No Project, only the shown profile's chats.
-    func shownChats(_ sessions: [Session]) -> [Session] {
-        guard showsProfiles, let loose = app.repos.first(where: NoProject.holds)?.id else { return sessions }
-        let shown = shownProfile
-        return sessions.filter { app.worktree($0.worktreeId)?.repoId != loose || listed($0.kelpProfile) == shown }
-    }
-
     /// Lists profile `id`'s projects in the sidebar. What the window shows stays.
     func showProfile(_ id: String) {
         if profile != id { profile = id }
@@ -51,10 +45,9 @@ extension Arrangement {
         showProfile(ids[at + by])
     }
     /// Lists the profile of what was just opened (from Quick Open, ⌃Tab, the next agent that needs you): the project's
-    /// of workspace `id`, or the chat's. In No Project, without a chat, the sidebar stays.
-    func followProfile(workspace id: String?, chat: Session? = nil) {
+    /// of workspace `id`. Chats outside every project are listed in every profile, so for them the sidebar stays.
+    func followProfile(workspace id: String?) {
         guard showsProfiles else { return }
-        if let chat { return showProfile(profileId(of: chat)) }
         let repo = app.worktree(id)?.repoId
         if !NoProject.holds(app.repo(repo)) { showProfile(profileId(ofProject: repo)) }
     }

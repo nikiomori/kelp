@@ -43,7 +43,9 @@ extension SidebarCell {
     func speak(_ session: Session) {
         let project = app.projectName(app.worktree(session.worktreeId)?.repoId)
         let line = askShown.isEmpty ? nil : askSpoken, quiet = muted.isHidden ? nil : muted.toolTip
-        say([title.whole ?? title.stringValue, session.shownStatus.words, line, quiet, project, trailing.stringValue])
+        let profile = profileMark.isHidden ? nil : profileMark.toolTip
+        let words = [title.whole ?? title.stringValue, session.shownStatus.words, line, quiet, project, profile]
+        say(words + [trailing.stringValue])
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
     }
 
@@ -59,6 +61,19 @@ extension SidebarCell {
     func speakGroup(onBranch: Bool) {
         let chats = node.children.isEmpty ? nil : String(localized: "\(node.children.count) chats")
         say([title.stringValue, onBranch ? String(localized: "Branch") : String(localized: "Group"), chats])
+    }
+
+    /// On a row of Chats, which lists every profile's chats, the mark of the profile the chat runs as, in its colour,
+    /// so a chat on another profile's accounts is told apart. The default profile's chats have none.
+    func showProfile(_ session: Session) {
+        let arrangement = app.arrangement, id = arrangement.profileId(of: session)
+        let profile =
+            owner?.holdsChats == true && arrangement.showsProfiles && id != Profile.defaultId
+            ? arrangement.profiles.first { $0.id == id } : nil
+        profileMark.isHidden = profile == nil
+        profileMark.image = profile?.glyph
+        profileMark.contentTintColor = profile?.hue.color
+        profileMark.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
     }
 
     /// Shows a chip for the goal the agent works toward, or else for what runs beside it (as on its tab), or else for

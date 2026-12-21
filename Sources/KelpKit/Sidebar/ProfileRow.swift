@@ -152,6 +152,15 @@ extension SidebarController {
     /// another profile), the list sliding in from the side it went to. A two-finger swipe across the list goes to the
     /// next profile or the one before.
     func followProfile() {
+        // Chats is every profile's: it stays where it is, and only its bubble follows the projects' chats.
+        guard !holdsChats else {
+            track(owner: self, now: false) { [app] in
+                app.arrangement.shownProfile
+            } changed: { [weak self] _ in
+                self?.updateVisibleCells()
+            }
+            return
+        }
         scroll.swiped = { [weak self] step in self?.app.arrangement.stepProfile(step) }
         track(owner: self) { [app] in
             app.arrangement.showsProfiles

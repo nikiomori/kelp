@@ -309,8 +309,9 @@ func aQuietLogoIsGreyOnEveryScreen(space: String) throws {
 
 /// Atlas's second profile, when the sidebar has one.
 private let work = Profile(id: "work", name: "Work")
+/// Chats' row, in Chats' own list.
 @MainActor private func chatsRow(_ vc: SidebarController) throws -> SidebarController.Node {
-    try #require(vc.roots.first { $0.key == "p:np" })
+    try #require(vc.chats?.roots.first { $0.key == "p:np" })
 }
 
 /// A chat in Chats (`wn`) or in Atlas (`w1`), started in Work or not, by `agent`.
@@ -319,9 +320,11 @@ private struct BubbleChat: Sendable {
 }
 
 extension OneAtATime {
-    /// The Chats row's bubble is filled while a chat of the profile on screen works, under Chats or in a project, folded
-    /// or not, and outlined otherwise: with no chats, with chats that rest, are paused, ask or are done, with work in
-    /// another profile, and with a terminal at work. With profiles, the sidebar shows Personal and Atlas is Work's.
+    /// The Chats row's bubble is filled while a chat works under Chats, whatever its profile (Chats lists every
+    /// profile's), or in a project of the profile on screen, folded or not, and outlined otherwise: with no chats,
+    /// with chats that rest, are paused, ask or are done, with work in another profile's project, and with a terminal
+    /// at work.
+    /// With profiles, the sidebar shows Personal and Atlas is Work's.
     @Test(
         arguments: [
             ([], false, false, "bubble.left"),
@@ -332,7 +335,7 @@ extension OneAtATime {
             ([.init(status: .working, worktree: "w1")], false, false, "bubble.left.fill"),
             ([.init(status: .working, agent: Session.shellAgent)], false, false, "bubble.left"),
             ([.init(status: .working, worktree: "w1")], false, true, "bubble.left"),
-            ([.init(status: .working, work: true)], false, true, "bubble.left"),
+            ([.init(status: .working, work: true)], false, true, "bubble.left.fill"),
             ([.init(status: .working), .init(status: .done, work: true)], false, true, "bubble.left.fill")
         ] as [([BubbleChat], Bool, Bool, String)])
     fileprivate func theChatsBubbleFillsWhileAChatWorks(_ row: ([BubbleChat], Bool, Bool, String)) throws {
@@ -346,15 +349,16 @@ extension OneAtATime {
         }
         let settings: [String: JSONValue] =
             profiles ? [SettingKeys.kelpProfiles.key: .array([try .from(Profile.personal), try .from(work)])] : [:]
-        let (vc, o, window) = try makeSidebar(
+        let (vc, _, window) = try makeSidebar(
             repos: [atlas, loose], worktrees: [home, looseHome], sessions: sessions, settings: settings)
         try withExtendedLifetime(window) {
             if profiles {
                 vc.app.arrangement.projectProfiles = ["r1": work.id]
                 vc.refresh(moving: false)
             }
+            let list = try #require(vc.chats), o = list.outline
             if folded { o.collapseItem(try chatsRow(vc)) }
-            let bubble = try cell(vc, o, o.row(forItem: try chatsRow(vc)))
+            let bubble = try cell(list, o, o.row(forItem: try chatsRow(vc)))
             bubble.update()
             #expect(bubble.icon.image === NSImage.symbol(symbol))
         }
@@ -364,12 +368,13 @@ extension OneAtATime {
     @Test func theChatsBubbleFollowsItsChats() throws {
         var session = Session(
             id: "c", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .done, title: "Chat")
-        try withSidebar(repos: [atlas, loose], worktrees: [home, looseHome], sessions: [session]) { vc, o in
-            let chats = try cell(vc, o, o.row(forItem: try chatsRow(vc)))
+        try withSidebar(repos: [atlas, loose], worktrees: [home, looseHome], sessions: [session]) { vc, _ in
+            let list = try #require(vc.chats), o = list.outline
+            let chats = try cell(list, o, o.row(forItem: try chatsRow(vc)))
             #expect(chats.icon.image === NSImage.symbol("bubble.left"))
             session.status = .working
             vc.app.sessions = [session]
-            vc.sessionsChanged([session])
+            list.sessionsChanged([session])
             #expect(chats.icon.image === NSImage.symbol("bubble.left.fill"))
         }
     }

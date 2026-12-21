@@ -46,7 +46,9 @@ extension MainWindowController {
             return
         }
         // Close the sidebar's hover card, because its row is going, and with it the pointer's way out.
-        if moves.contains(where: { $0.side === left && $0.collapsed }) { sidebar.card.close() }
+        if moves.contains(where: { $0.side === left && $0.collapsed }) {
+            for list in [sidebar, sidebar.chats].compactMap({ $0 }) { list.card.close() }
+        }
         guard !Motion.reduced else {
             moves.forEach { $0.side.item.isCollapsed = $0.collapsed }
             then?()
