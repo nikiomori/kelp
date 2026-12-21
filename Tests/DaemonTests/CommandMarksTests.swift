@@ -46,6 +46,22 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     #expect(!s.record.unread && s.record.shellCommand?.line == "ls")
 }
 
+/// A line sent to the shell is pending (`Session.lineSent`, what `kelp wait --for prompt` waits on) until the prompt
+/// after a command: a prompt the shell drew before the line arrived, read only after it was sent, doesn't end it.
+@Test func aSentLineIsPendingUntilThePromptAfterItsCommand() {
+    var s = terminal()
+    s.hear("C;aid=kelp;cmdline_url=false", "D;3;aid=kelp", at: t0)
+    s.sentLine()
+    s.hear("A;aid=kelp", "B;aid=kelp", at: t0 + 1)   // the last command's prompt, read late
+    #expect(s.record.lineSent == true)
+    s.hear("C;aid=kelp;cmdline_url=make", at: t0 + 2)
+    #expect(s.record.lineSent == true)   // started, not ended
+    s.hear("D;5;aid=kelp", "A;aid=other", at: t0 + 3)   // a prompt with another tag (ssh inside) isn't the shell's
+    #expect(s.record.lineSent == true)
+    s.hear("A;aid=kelp", at: t0 + 3)
+    #expect(s.record.lineSent == nil && s.record.shellCommand?.exit == 5)
+}
+
 /// A command that ends within 10 s marks nothing, and neither does one you stopped (⌃C), so nothing blinks.
 @Test(arguments: [("D;0;aid=kelp", 3.0), ("D;130;aid=kelp", 60)])
 func aShortOrStoppedCommandIsNoNews(end: String, after: Double) {

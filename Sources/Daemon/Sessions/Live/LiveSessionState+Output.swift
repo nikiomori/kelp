@@ -78,13 +78,16 @@ extension LiveSession.State {
             case .prompt:
                 promptBack()
                 if kelp { shellFolder = PTY.folder(of: record.pid) }
-                if kelp, pendingPrompts.isEmpty { record.lineSent = nil }   // a line still queued is still to run
+                // Only the prompt after a command: one drawn before the line arrived may be read after it was sent.
+                if kelp, ranSinceLine { record.lineSent = nil }
             case .command(let line, let dir) where kelp && record.isTerminal:
+                ranSinceLine = true
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
                 if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
                 commandDue = now + ShellCommand.long
             case .ended(let exit) where kelp:
+                ranSinceLine = true
                 guard var command = record.shellCommand, command.ended == nil else { continue }
                 command.ended = now
                 command.exit = exit
@@ -100,10 +103,14 @@ extension LiveSession.State {
         )
     }
 
-    /// A line went to a terminal's shell (`Session.lineSent`), typed or sent. Returns whether that changed the record.
+    /// A line went to a terminal's shell (`Session.lineSent`), typed or sent: pending until the prompt after a command
+    /// the shell starts or ends from now. Returns whether that changed the record.
+    /// Limit: a line that runs no command (empty, a syntax error) stays pending until the next command's prompt.
     @discardableResult
     mutating func sentLine() -> Bool {
-        guard record.isTerminal, record.lineSent != true else { return false }
+        guard record.isTerminal else { return false }
+        ranSinceLine = false
+        guard record.lineSent != true else { return false }
         record.lineSent = true
         return true
     }
