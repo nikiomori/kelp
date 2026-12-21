@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import TestSupport
 import Testing
+import os
 
 @testable import Daemon
 
@@ -98,6 +99,33 @@ private struct Shop {
     _ = try await again.value
 }
 
+/// Allow All pressed after a change was found to ask and before its question stood lets it through too: it used to ask
+/// on, and with nobody looking it ran out of time. One that asks even so is still asked.
+@Test(.timeLimit(minutes: 1), arguments: [false, true])
+func allowAllReachesAChangeAboutToAsk(always: Bool) async throws {
+    let shop = try await Shop()
+    defer { shop.w.d.stop() }
+    shop.dbs.agents.allow(shop.agent.id, true)
+    let query = DatabaseQuery(worktreeId: shop.wt.id, database: "shop", sql: "UPDATE orders SET status = 'paid'")
+    let ls = try #require(shop.w.d.sessions.existing(shop.agent.id))
+    let ended = OSAllocatedUnfairLock(initialState: false)
+    let asking = Task {
+        defer { ended.withLock { $0 = true } }
+        var run = DatabaseRun(
+            id: "r", database: "shop", sql: query.sql, session: shop.agent.id, at: Date(), state: .done,
+            alwaysAsks: always ? true : nil)
+        return await shop.dbs.answered(query, &run, ls, ("Allow it?", nil), asker: nil)
+    }
+    if always {
+        #expect(try await shop.asked().id == "r")
+        // Listed, it can be answered at once.
+        #expect(try await shop.w.c.call(SessionChoose(id: shop.agent.id, answer: "deny", run: "r")))
+    }
+    #expect(try await waitFor { ended.withLock { $0 } })
+    shop.w.d.sessions.permissions.endKelpQuestions(shop.agent.id)   // one still asked would wait ten minutes
+    #expect(await asking.value == !always)
+}
+
 /// It opens no database that is closed to agents.
 @Test func allowAllDoesntOpenAReadOnlyDatabase() async throws {
     let shop = try await Shop()
@@ -167,6 +195,9 @@ private struct Shop {
 @Test func anAskedChangeIsntRunning() async throws {
     let shop = try await Shop()
     defer { shop.w.d.stop() }
+    // In a turn: the record of a chat between turns, saved at any time, clears what it did.
+    _ = try await shop.w.c.call(SessionHook(id: shop.agent.id, event: "working"))
+    try #require(try await waitFor { try await shop.status() == .working })
     let change = shop.run("UPDATE orders SET status = 'paid' WHERE id = 1")
     _ = try await shop.asked()
     #expect(try await waitFor { shop.known?.places.first?.running == 0 })
