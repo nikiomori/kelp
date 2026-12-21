@@ -125,51 +125,55 @@ struct SourceControl: Sendable {
         return GitMerge.Result(merged: res.merged, conflicts: res.conflicts)
     }
 
-    /// The folder that keeps what discards threw away, for a minute (`git.undoDiscard`). Each discard is a file named
-    /// by its folder and the name the caller gave it, so the Undo still works after the daemon was upgraded in place,
-    /// restarted or crashed.
+    /// The folder that keeps what discards threw away and the git steps Undo takes back, for a minute
+    /// (`git.undoDiscard`, `git.undoStep`). Each is a file named by its folder and the name the caller gave it, so the
+    /// Undo still works after the daemon was upgraded in place, restarted or crashed.
     var discards: URL { Self.discards(root) }
     static func discards(_ root: URL) -> URL { root.appendingPathComponent("discarded") }
-    private func discardFile(folder: String, name: String?) -> URL {
+    private func keptFile(folder: String, name: String?) -> URL {
         discards.appendingPathComponent(Workspaces.digest(folder + "\0" + (name ?? "")) + ".json")
     }
     /// Keeps `discard` under `name` for `folder`, and drops the discards past their minute. It runs before the files
     /// change (`Git.discard`'s `keep`), so a discard whose Undo can't be kept (on a full disk, say) isn't made.
     func keepDiscard(_ discard: Discarded, folder: String, name: String?) throws {
-        Self.sweepDiscards(root)
-        do {
-            try FileManager.default.createDirectory(at: discards, withIntermediateDirectories: true)
-            try JSONEncoder().encode(discard).write(to: discardFile(folder: folder, name: name), options: .atomic)
-        } catch {
+        do { try keep(discard, folder: folder, name: name) } catch {
             throw RPCError.internalError(
                 "Nothing was discarded: its Undo couldn't be kept (\(error.localizedDescription)).")
         }
-        // The file is swept after its minute even when nothing else is discarded, because a patch can be large.
+    }
+    func keep(_ kept: some Kept, folder: String, name: String?) throws {
+        Self.sweepDiscards(root)
+        try FileManager.default.createDirectory(at: discards, withIntermediateDirectories: true)
+        try JSONEncoder().encode(kept).write(to: keptFile(folder: folder, name: name), options: .atomic)
+        // The file is swept after its minute even when nothing else is kept, because a patch can be large.
         let root = root
         DispatchQueue.global().asyncAfter(deadline: .now() + 61) { Self.sweepDiscards(root) }
     }
-    /// Hands the discard kept under `name` to `putBack`, if its minute isn't over. The file is moved aside first, so an
-    /// Undo happens once and two Undos can't both have it. If `putBack` throws, the discard is kept again for another
-    /// try within its minute. Returns false when there is no discard.
     func undoDiscard(folder: String, name: String?, _ putBack: (Discarded) throws -> Void) throws -> Bool {
-        let file = discardFile(folder: folder, name: name), taken = file.appendingPathExtension(UUID().uuidString)
+        try take(folder: folder, name: name, putBack)
+    }
+    /// Hands what is kept under `name` to `use`, if its minute isn't over. The file is moved aside first, so an Undo
+    /// happens once and two Undos can't both have it. If `use` throws, it is kept again for another try within its
+    /// minute. Returns false when nothing of that kind is kept.
+    func take<T: Kept>(folder: String, name: String?, _ use: (T) throws -> Void) throws -> Bool {
+        let file = keptFile(folder: folder, name: name), taken = file.appendingPathExtension(UUID().uuidString)
         guard rename(file.path, taken.path) == 0 else { return false }
-        let discard = Log.store.attempt("reading a discard") {
-            try JSONDecoder().decode(Discarded.self, from: Data(contentsOf: taken))
+        let kept = Log.store.attempt("reading what an Undo takes back") {
+            try JSONDecoder().decode(T.self, from: Data(contentsOf: taken))
         }
-        guard let discard, discard.at.timeIntervalSinceNow > -60 else {
+        guard let kept, kept.at.timeIntervalSinceNow > -60 else {
             unlink(taken.path)
             return false
         }
-        do { try putBack(discard) } catch {
-            // When a newer discard has taken the name, the newer one stays.
+        do { try use(kept) } catch {
+            // When a newer one has taken the name, the newer one stays.
             if renamex_np(taken.path, file.path, UInt32(RENAME_EXCL)) != 0 { unlink(taken.path) }
             throw error
         }
         unlink(taken.path)
         return true
     }
-    /// Drops the discards past their minute. It also runs at start, for what an earlier daemon kept.
+    /// Drops what is past its minute. It also runs at start, for what an earlier daemon kept.
     static func sweepDiscards(_ root: URL) {
         let old = Date().timeIntervalSince1970 - 60, discards = discards(root)
         for name in FileManager.default.enumerator(atPath: discards.path)?.allObjects as? [String] ?? [] {
@@ -177,8 +181,13 @@ struct SourceControl: Sendable {
             if let at = FileManager.default.modified(path)?.timeIntervalSince1970, at < old { unlink(path) }
         }
     }
-    struct Discarded: Codable, Sendable {
+    struct Discarded: Kept {
         var at = Date()
         var patch: Data, hunk: Bool
     }
+}
+
+/// What an Undo takes back, kept on disk for a minute from `at`.
+protocol Kept: Codable, Sendable {
+    var at: Date { get }
 }

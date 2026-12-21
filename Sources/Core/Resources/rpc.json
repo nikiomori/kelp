@@ -11541,6 +11541,14 @@
           "schema" : {
             "type" : "string"
           }
+        },
+        {
+          "description" : "A name the caller picks, so `git.undoStep` takes back this step and no other.",
+          "name" : "undo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         }
       ],
       "result" : {
@@ -11574,6 +11582,14 @@
           "required" : true,
           "schema" : {
             "$ref" : "#/components/schemas/GitCommitAct.Kind"
+          }
+        },
+        {
+          "description" : "A name the caller picks, so `git.undoStep` takes back this step and no other.",
+          "name" : "undo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         },
         {
@@ -12194,6 +12210,14 @@
           "schema" : {
             "type" : "boolean"
           }
+        },
+        {
+          "description" : "Without `pop`: a name the caller picks, so `git.undoStep` brings back this stash and no other.",
+          "name" : "undo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         }
       ],
       "result" : {
@@ -12258,6 +12282,14 @@
           "schema" : {
             "type" : "boolean"
           }
+        },
+        {
+          "description" : "With `create`: a name the caller picks, so `git.undoStep` takes back this new branch and no other.",
+          "name" : "undo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         }
       ],
       "result" : {
@@ -12317,6 +12349,34 @@
           "description" : "The `undo` name the discard was given, to put back that discard. nil puts back the last discard without a name.",
           "name" : "undo",
           "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Takes back the step of workspace `worktreeId` that was given the name `undo`: a commit or an amend (its changes come back staged), a cherry-pick or a revert, a new branch (back to the branch it was made from, and the new one deleted), a checkout of a commit, or a stash (popped). It works within a minute of the step, only while nothing has moved since, and never on what was pushed.",
+      "name" : "git.undoStep",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "undo",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : true,
           "schema" : {
             "type" : "string"
           }

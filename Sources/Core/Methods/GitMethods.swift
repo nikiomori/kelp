@@ -135,11 +135,14 @@ public struct GitCommit: RPCMethod {
     public static let name = "git.commit"
     public typealias Result = String
     public var id: String, message: String, all: Bool?, amend: Bool?
-    public init(id: String, message: String, all: Bool? = nil, amend: Bool? = nil) {
+    /// A name the caller picks, so `git.undoStep` takes back this step and no other.
+    public var undo: String?
+    public init(id: String, message: String, all: Bool? = nil, amend: Bool? = nil, undo: String? = nil) {
         self.id = id
         self.message = message
         self.all = all
         self.amend = amend
+        self.undo = undo
     }
 }
 /// Merges the workspace's branch into the project's base branch, in the main checkout.
@@ -163,11 +166,14 @@ public struct GitSwitch: RPCMethod {
     public static let name = "git.switch"
     public typealias Result = Done
     public var id: String, branch: String, create: Bool?, remote: Bool?
-    public init(id: String, branch: String, create: Bool? = nil, remote: Bool? = nil) {
+    /// With `create`: a name the caller picks, so `git.undoStep` takes back this new branch and no other.
+    public var undo: String?
+    public init(id: String, branch: String, create: Bool? = nil, remote: Bool? = nil, undo: String? = nil) {
         self.id = id
         self.branch = branch
         self.create = create
         self.remote = remote
+        self.undo = undo
     }
 }
 /// Returns the history as graph rows, at most `limit`. `more` says there are more rows. With `whole`, no line is cut
@@ -268,20 +274,6 @@ public struct GitDiscard: RPCMethod {
         self.undo = undo
     }
 }
-/// Puts back what the last discard in the folder of workspace `id` threw away (a hunk or files). It works within a
-/// minute of the discard, and only while the files are as the discard left them.
-public struct GitUndoDiscard: InternalMethod {
-    public static let name = "git.undoDiscard"
-    public typealias Result = Done
-    public var id: String
-    /// The `undo` name the discard was given, to put back that discard. nil puts back the last discard without a
-    /// name.
-    public var undo: String?
-    public init(id: String, undo: String? = nil) {
-        self.id = id
-        self.undo = undo
-    }
-}
 /// Runs a remote operation. `op` is pull, push or fetch.
 public struct GitRemoteOp: RPCMethod {
     public static let name = "git.remote"
@@ -310,11 +302,14 @@ public struct GitCommitAct: RPCMethod {
     public typealias Result = Done
     public enum Kind: String, Codable, Sendable, CaseIterable { case checkout, branch, cherryPick, revert }
     public var worktreeId: String, commit: String, op: Kind, branch: String?
-    public init(worktreeId: String, commit: String, op: Kind, branch: String? = nil) {
+    /// A name the caller picks, so `git.undoStep` takes back this step and no other.
+    public var undo: String?
+    public init(worktreeId: String, commit: String, op: Kind, branch: String? = nil, undo: String? = nil) {
         self.worktreeId = worktreeId
         self.commit = commit
         self.op = op
         self.branch = branch
+        self.undo = undo
     }
 }
 /// Stashes the changes of workspace `id`, or brings the last stash back with `pop`.
@@ -322,11 +317,15 @@ public struct GitStash: RPCMethod {
     public static let name = "git.stash"
     public typealias Result = Done
     public var id: String, pop: Bool?
-    public init(id: String, pop: Bool? = nil) {
+    /// Without `pop`: a name the caller picks, so `git.undoStep` brings back this stash and no other.
+    public var undo: String?
+    public init(id: String, pop: Bool? = nil, undo: String? = nil) {
         self.id = id
         self.pop = pop
+        self.undo = undo
     }
 }
+
 /// Returns the web address of the file at `path` on its forge at HEAD, lines `start`…`end`.
 public struct GitWebURL: RPCMethod {
     public static let name = "git.webURL"

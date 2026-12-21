@@ -1,0 +1,100 @@
+import Core
+import Foundation
+import GitKit
+
+/// A git step taken with Kelp's buttons, kept for a minute so `git.undoStep` can take it back. Undo never throws work
+/// away, and works only while nothing has moved since.
+struct GitStep: Kept {
+    enum Kind: String, Codable { case commit, pick, branch, checkout, stash }
+    var at = Date()
+    var kind: Kind
+    /// HEAD before the step; for a stash, the stash it made.
+    var before: String
+    /// HEAD after the step; for a stash, the stash it made.
+    var after: String
+    /// The branch HEAD was on before, to go back to: nil when it was on no branch.
+    var from: String?
+    /// The branch the step made, deleted by Undo.
+    var made: String?
+}
+
+extension SourceControl {
+    /// Runs `step` in `path` and, when the caller named it, keeps how to take it back. A step whose Undo couldn't be
+    /// kept still happened: its Undo then says there's nothing to undo. Before the first commit there's nothing to go
+    /// back to, so nothing is kept.
+    func undoable<T>(
+        _ path: String, _ name: String?, _ kind: GitStep.Kind, made: String? = nil, _ step: () throws -> T
+    ) throws -> T {
+        guard let name, let was = try? Git.head(path, remotes: remotes) else { return try step() }
+        let from = branch(path)
+        let result = try step()
+        if let now = try? Git.head(path, remotes: remotes) {
+            keepStep(GitStep(kind: kind, before: was, after: now, from: from, made: made), path, name)
+        }
+        return result
+    }
+
+    /// Stashes as `Git.stash` does, and keeps the new stash's Undo under `name`.
+    func stash(_ path: String, undo name: String?) throws {
+        let was = stashed(path)
+        try Git.stash(path, pop: false, remotes: remotes)
+        if let name, let now = stashed(path), now != was {
+            keepStep(GitStep(kind: .stash, before: now, after: now), path, name)
+        }
+    }
+
+    private func keepStep(_ step: GitStep, _ path: String, _ name: String) {
+        Log.store.attempt("keeping a git step's Undo") { try keep(step, folder: path, name: name) }
+    }
+
+    func stashed(_ path: String) -> String? {
+        try? Git.line(["rev-parse", "-q", "--verify", "refs/stash"], cwd: path, remotes: remotes)
+    }
+
+    /// The branch checked out, or nil on no branch.
+    func branch(_ path: String) -> String? {
+        let name = try? Git.currentBranch(path, remotes: remotes)
+        return name == "HEAD" ? nil : name
+    }
+
+    /// Takes `step` back in `path`, or says why it can't and changes nothing.
+    func takeBack(_ step: GitStep, in path: String) throws {
+        let git = { (args: [String]) in try Git.run(args, cwd: path, remotes: remotes) }
+        let head = try Git.head(path, remotes: remotes), on = branch(path)
+        switch step.kind {
+        case .stash:
+            guard stashed(path) == step.after else {
+                throw RPCError.invalidParams("Another stash came since; nothing was undone.")
+            }
+            try Git.stash(path, pop: true, remotes: remotes)
+        case .commit, .pick:
+            guard on == step.from else { throw RPCError.invalidParams("You moved on since; nothing was undone.") }
+            guard head == step.after else {
+                throw RPCError.invalidParams("Other commits came since; nothing was undone.")
+            }
+            guard try Git.line(["branch", "-r", "--contains", step.after], cwd: path, remotes: remotes).isEmpty else {
+                throw RPCError.invalidParams("It was pushed since; nothing was undone.")
+            }
+            // A commit's changes come back staged; a cherry-pick or a revert goes, and changes not committed stay
+            // (git refuses when one of them is in a file the step changed).
+            try git(["reset", "-q", step.kind == .commit ? "--soft" : "--keep", step.before])
+        case .branch, .checkout:
+            guard head == step.after, on == step.made else {
+                throw RPCError.invalidParams("You moved on since; nothing was undone.")
+            }
+            try git(step.from.map { ["switch", "-q", $0] } ?? ["switch", "-q", "--detach", step.before])
+            // Its tip is still where it was made, so it has nothing of its own.
+            if let made = step.made { try git(["branch", "-q", "-D", made]) }
+        }
+    }
+}
+
+extension GitUndoStep: Handled {
+    func handle(_ scm: SourceControl) throws -> Done {
+        let path = try scm.folder(worktreeId)
+        guard try scm.take(folder: path, name: undo, { (step: GitStep) in try scm.takeBack(step, in: path) }) else {
+            throw RPCError.invalidParams("There's nothing to undo here any more.")
+        }
+        return Done()
+    }
+}

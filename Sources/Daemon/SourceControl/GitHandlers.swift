@@ -155,9 +155,11 @@ extension GitCommit: Handled {
     func handle(_ scm: SourceControl) throws -> String {
         let folder = try scm.folder(id)
         guard let names = scm.repos(in: folder) else {
-            return try Git.commit(
-                folder, message: message, all: all == true, amend: amend == true, remotes: scm.remotes)
+            return try scm.undoable(folder, undo, .commit) {
+                try Git.commit(folder, message: message, all: all == true, amend: amend == true, remotes: scm.remotes)
+            }
         }
+        // Limit: in a folder of repositories a commit has no Undo, because it may be several commits.
         return try scm.commitInEach(folder, names, message: message, all: all == true, amend: amend == true)
     }
 }
@@ -170,16 +172,23 @@ extension GitMerge: Handled {
 
 extension GitSwitch: Handled {
     func handle(_ scm: SourceControl) throws -> Done {
-        try Git.switchBranch(
-            scm.folder(id), to: clientRef(branch) ?? "", create: create == true, remote: remote == true,
-            remotes: scm.remotes)
+        let folder = try scm.folder(id), branch = try clientRef(branch) ?? ""
+        // Only a new branch has an Undo: switching back to a branch that was there is the same one click.
+        try scm.undoable(folder, create == true ? undo : nil, .branch, made: branch) {
+            try Git.switchBranch(
+                folder, to: branch, create: create == true, remote: remote == true, remotes: scm.remotes)
+        }
         return Done()
     }
 }
 
 extension GitCommitAct: Handled {
     func handle(_ scm: SourceControl) throws -> Done {
-        try Git.act(op, on: clientRef(commit) ?? "", branch: branch, in: scm.folder(worktreeId), remotes: scm.remotes)
+        let folder = try scm.folder(worktreeId)
+        let kind: GitStep.Kind = op == .checkout ? .checkout : op == .branch ? .branch : .pick
+        try scm.undoable(folder, undo, kind, made: op == .branch ? branch : nil) {
+            try Git.act(op, on: clientRef(commit) ?? "", branch: branch, in: folder, remotes: scm.remotes)
+        }
         return Done()
     }
 }
@@ -308,7 +317,11 @@ extension GitStash: Handled {
         guard scm.repos(in: folder) == nil else {
             throw RPCError.invalidParams("Stash in one repository at a time: this folder holds several.")
         }
-        try Git.stash(folder, pop: pop == true, remotes: scm.remotes)
+        if pop == true {
+            try Git.stash(folder, pop: true, remotes: scm.remotes)
+        } else {
+            try scm.stash(folder, undo: undo)
+        }
         return Done()
     }
 }
@@ -368,6 +381,7 @@ extension Methods {
         GitCommitFiles.self, GitCommitDetails.self, GitCommitAct.self, GitLineOrigin.self, GitDiscard.self,
         GitDiscardHunk.self,
         GitUndoDiscard.self,
+        GitUndoStep.self,
         GitRemoteOp.self, GitFetchQuietly.self, GitStash.self, GitWebURL.self, GitWebPages.self, FilesList.self,
         FilesIgnored.self, FilesBig.self,
         FilesSearch.self, GitHubOwners.self, GitHubRepoCreate.self
