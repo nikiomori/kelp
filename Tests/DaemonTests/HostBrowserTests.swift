@@ -109,11 +109,42 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     #expect(told?["host"] == "box" && told?["ports"] == .array([3000]) && told?["proxy"]?.int != nil)
     let ssh = try String(contentsOfFile: (localSSH as NSString).deletingLastPathComponent + "/ssh.log", encoding: .utf8)
     #expect(ssh.contains("-O forward -L 127.0.0.1:3000:localhost:3000") && ssh.contains("-O forward -D 127.0.0.1:"))
-    let refused = [(["x.com", "--shared"], "--shared isn't there"), (["preview:/a.html"], "preview: shows a file")]
+    let web = "From a host, kelp browser opens http, https and about:blank"
+    let refused = [
+        (["x.com", "--shared"], "--shared isn't there"), (["preview:/a.html"], "preview: shows a file"),
+        (["file:///etc/hosts"], web), (["FILE:///etc/hosts"], web), ([" \tfile:///etc/hosts"], web),
+        (["PREVIEW:///etc/hosts"], web), (["agentweb://x"], web), (["about:srcdoc"], web)
+    ]
+    let before = page.asked.withLock { $0.count }
     for (words, refusal) in refused {
         let run = try page.kelp(["browser", "open"] + words)
         #expect(run.status == 1 && run.err.hasPrefix(refusal), "\(run)")
     }
+    #expect(page.asked.withLock { $0.count } == before)   // the app is asked for none of them
+    for (typed, url) in [
+        ("HTTPS://x.com/a", "HTTPS://x.com/a"), ("about:blank", "about:blank"), (" http://x.com ", "http://x.com")
+    ] {
+        #expect(try page.kelp(["browser", "open", typed]).status == 0)
+        #expect(page.asked.withLock { ($0.last?.method as? UIBrowser)?.args?["url"] } == .string(url))
+    }
+}
+
+/// What a script returns is the page's words: a line spelled as a finished download names no file on the Mac, which
+/// would be copied to the host and removed here. A download Kelp tells of is copied.
+@Test func onlyADownloadOfKelpsIsCopiedToTheHost() throws {
+    let file = tmp().appendingPathComponent("kept.txt")
+    try Data("kept".utf8).write(to: file)
+    let line = "\(file.path) (done, 4 bytes)"
+    let page = try HostPage { _ in .object(["downloads": .array([.string(line)])]) }
+    defer { page.browser.end(page.session) }
+    let dir = tmp().path, there = dir + "/downloads/kept.txt"
+    try page.browser.listen(page.session, remote: page.remote, dir: dir)   // Kelp's folder on the host
+    let said = try page.kelp(["browser", "eval", "1"])
+    #expect(said.status == 0 && said.out.contains(file.lastPathComponent), "\(said)")
+    #expect(FileManager.default.contents(atPath: file.path) == Data("kept".utf8))
+    #expect(!FileManager.default.fileExists(atPath: there))
+    #expect(try page.kelp(["browser", "click", "e1"]).out.contains(there))
+    #expect(FileManager.default.contents(atPath: there) == Data("kept".utf8))
 }
 
 /// A screenshot the app took here goes to the path the agent named on the host, and only there.
@@ -187,6 +218,9 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         ("ftp://a.example/x", .app("ftp://a.example/x")),
         ("linear://acme/issue/ENG-212", .app("linear://acme/issue/ENG-212")),
         ("kelp://open?path=/etc/passwd", .refused),
+        ("terminal://?cmd=id", .refused),
+        ("Agent://claude?prompt=hi", .refused),
+        ("preview:///etc/passwd", .refused),
         ("session:abc", .refused),
         ("https://", .refused)
     ]

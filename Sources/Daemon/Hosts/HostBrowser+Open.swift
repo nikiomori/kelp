@@ -21,6 +21,8 @@ extension HostBrowser {
 
     static func opening(_ url: String) -> Opening {
         guard let parts = URLComponents(string: url), let scheme = parts.scheme?.lowercased() else { return .refused }
+        // Kelp's own addresses, spelled as another app's link: one runs a command, one shows a file of this Mac.
+        guard !["terminal", "agent", "agentweb", "preview"].contains(scheme) else { return .refused }
         if scheme == "mailto" || !["http", "https", "file", "kelp"].contains(scheme) && url.contains("://") {
             return .app(url)
         }
