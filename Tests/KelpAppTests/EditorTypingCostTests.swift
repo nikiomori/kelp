@@ -46,7 +46,7 @@ extension OneAtATime {
         let e = shown(String(repeating: line, count: lines), "freed.swift")
         let h = try #require(e.highlighter)
         #expect(try await waitFor(10) { !h.waiting && h.tree != nil })
-        weak var old = h.tree
+        weak let old = h.tree
         var heldWhenColored: Bool?
         let colors = h.parsed
         h.parsed = {

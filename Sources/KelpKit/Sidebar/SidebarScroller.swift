@@ -30,7 +30,7 @@ final class SidebarScrollView: NSScrollView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         swipeWatch.map(NSEvent.removeMonitor)
-        swipeWatch = window.map { _ in
+        swipeWatch = window.flatMap { _ in
             NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 let held = MainActor.assumeIsolated {   // AppKit calls local monitors on the main thread
                     guard let self, event.window === self.window,

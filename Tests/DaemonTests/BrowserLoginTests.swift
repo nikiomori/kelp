@@ -148,9 +148,9 @@ func aLoginQuestionNamesItsSite(question: String, site: String?) {
     #expect(allowed.withLock { $0 } == [nil, nil, nil, ask])
 
     // Nobody to ask: a command from outside Kelp's chats, or from an ssh host.
-    let outside = await #expect(throws: RPCError.self) { try relay.mayUsePasswords((nil, nil)) }
+    let outside = #expect(throws: RPCError.self) { try relay.mayUsePasswords((nil, nil)) }
     #expect(outside?.message.contains("run in a chat of Kelp's") == true)
-    let host = await #expect(throws: RPCError.self) {
+    let host = #expect(throws: RPCError.self) {
         try HostBrowser.$page.withValue(.object(["host": "box"])) { try relay.mayUsePasswords((agent.id, nil)) }
     }
     #expect(host?.message.contains("stay on this Mac") == true)

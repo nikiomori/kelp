@@ -116,7 +116,8 @@ func usageOpensNarrowed(param: String, only: UsageNarrowing.Only) async throws {
                 guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                     m["method"] as? String == UsageAgents.name, let params = m["params"] as? [String: Any]
                 else { continue }
-                asked.withLock { $0.append(params[param] as? String ?? "") }
+                let value = params[param] as? String ?? ""
+                asked.withLock { $0.append(value) }
             }
         }
     }

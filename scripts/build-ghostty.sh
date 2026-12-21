@@ -23,7 +23,8 @@ for p in scripts/ghostty-patches/*.patch(N); do git -C "$SRC" apply "$PWD/$p"; d
 rm -rf Vendor/GhosttyKit.xcframework; mkdir -p Vendor   # a fresh clone has no Vendor/ (gitignored)
 cp -R "$SRC/macos/GhosttyKit.xcframework" Vendor/
 cp "$SRC/LICENSE" Vendor/GhosttyKit.xcframework/   # for the app's credits (scripts/bundle.sh)
-for h in Vendor/GhosttyKit.xcframework/*/Headers; do cp "$SRC/include/module.modulemap" "$h/"; done
+# A plain header, not an umbrella: GhosttyVt's headers land in the same include folder, and an umbrella warns of each.
+for h in Vendor/GhosttyKit.xcframework/*/Headers; do sed "s/umbrella header/header/" "$SRC/include/module.modulemap" > "$h/module.modulemap"; done
 # libghostty-vt from the same checkout: the terminal without a window, for the daemon (kelp terminal read --screen).
 (cd "$SRC" && "$ZIG" build -Demit-lib-vt=true -Demit-xcframework=true -Doptimize=ReleaseFast)
 rm -rf Vendor/GhosttyVt.xcframework

@@ -161,7 +161,7 @@ extension OneAtATime {
                 left + heading[1].minX - title.rect.minX, slot + SectionHeading.chevronWidth + Metrics.gap, "the title")
             near(left + heading[2].maxX + plus.size.width - plus.rect.maxX, column.end, "the +")
             // Its menu drops down from the +'s own bounds: the AppKit view it pops up in is where the glyph is.
-            func plain(_ view: NSView) -> [NSView] {
+            @MainActor func plain(_ view: NSView) -> [NSView] {
                 view.subviews.flatMap { type(of: $0) == NSView.self ? [$0] : plain($0) }
             }
             let anchor = try #require(plain(block).first)

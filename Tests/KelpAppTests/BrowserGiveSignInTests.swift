@@ -142,7 +142,7 @@ extension OneAtATime {
         try #require(try await waitFor { tab.agentLabel.stringValue == waiting })
         try await rig.press(tab)
         try #require(try await waitFor { tab.web.url?.path == "/session" && !tab.web.isLoading })
-        #expect(try await tab.signInShown() == .form)
+        #expect(await tab.signInShown() == .form)
         await #expect(throws: RPCError.self) { try await rig.run(.snapshot) }
         #expect(tab.giving.signingIn && tab.drive == nil)
     }
@@ -232,7 +232,7 @@ extension OneAtATime {
         #expect(try await look.value.string?.contains("Shop") == true)
         let refused = await #expect(throws: RPCError.self) { try await click.value }
         #expect(refused?.message.contains("nothing was done") == true)
-        #expect(try await tab.signInShown() == nil)
+        #expect(await tab.signInShown() == nil)
     }
 
     /// The form with the password comes back through what the agent did, or the user: the page is closed to the chat

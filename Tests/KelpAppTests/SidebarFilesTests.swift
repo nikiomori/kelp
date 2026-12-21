@@ -48,7 +48,7 @@ extension OneAtATime {
             vc.shape = []
             vc.refresh(moving: false)
             #expect(names(o).suffix(2) == ["App.swift", "README.md"])   // still open
-            o.collapseItem(try #require(vc.node("o:w1")))
+            o.collapseItem(try #require(vc.node("o:w1")) as SidebarController.Node)
             #expect(vc.filesOpen.isEmpty)
         }
     }
@@ -62,7 +62,7 @@ extension OneAtATime {
                 GitEvent(
                     worktree: vc.app.gitKey("w1"),
                     changes: [FileChange(path: "Sources/App.swift", index: index, worktree: worktree)]))
-            o.expandItem(try #require(vc.node("o:w1")))
+            o.expandItem(try #require(vc.node("o:w1")) as SidebarController.Node)
             let file = try cell(o, 3), other = try cell(o, 4), fold = try cell(o, 2)
             file.update()
             #expect(file.title.stringValue == "App.swift" && file.nameInk == file.ink(.full))
@@ -88,7 +88,7 @@ extension OneAtATime {
                 vc.app.workbench.layouts["w2"].add(uri)
             }
             vc.refresh(moving: false)
-            let row = o.row(forItem: try #require(vc.node("w:w2")))
+            let row = o.row(forItem: try #require(vc.node("w:w2")) as SidebarController.Node)
             let screen = try cell(o, row)
             screen.update()
             #expect(screen.detail.stringValue == "2 terminals")

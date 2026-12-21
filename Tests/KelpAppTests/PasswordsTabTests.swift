@@ -63,11 +63,10 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
 @MainActor @Test func aPasswordIsRevealedOnlyToTheMacsOwner() async throws {
     _ = TestIsolation.root
     let store = UUID(), login = try #require(Login(site: "example.test", username: "ada")), book = PasswordBook()
-    var here = false
-    book.unlock = { _ in here }
+    book.unlock = { _ in false }
     #expect(await book.change(store) { try await $0.save("secret", for: login) } && book.changes == 1)
     #expect(await book.reveal(login, in: store) == nil)
-    here = true
+    book.unlock = { _ in true }
     #expect(await book.reveal(login, in: store) == "secret")
     try await BrowserPasswords(store: store).removeAll()
 }
@@ -77,8 +76,8 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
 @MainActor @Test func passwordsAreExportedOnlyByTheMacsOwner() async throws {
     let file = URL(fileURLWithPath: TestIsolation.root).appendingPathComponent("export-\(UUID().uuidString).csv")
     let store = UUID(), login = try #require(Login(site: "example.test", username: "ada")), book = PasswordBook()
-    var here = false, asked = 0
-    book.unlock = { _ in here }
+    var asked = 0
+    book.unlock = { _ in false }
     try await BrowserPasswords(store: store).save("secret", for: login)
     func export() async -> Bool {
         await book.export(store) {
@@ -91,7 +90,7 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
     #expect(
         FileManager.default.createFile(
             atPath: file.path, contents: Data(repeating: 120, count: 9000), attributes: [.posixPermissions: 0o644]))
-    here = true
+    book.unlock = { _ in true }
     #expect(await export())
     #expect(try PasswordFile(Data(contentsOf: file)).rows.map(\.password) == ["secret"])
     #expect(try await String(contentsOf: file, encoding: .utf8) == BrowserPasswords(store: store).exported())

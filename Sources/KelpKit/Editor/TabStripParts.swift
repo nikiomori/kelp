@@ -65,7 +65,7 @@ final class StripScroll: NSScrollView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         wheelWatch.map(NSEvent.removeMonitor)
-        wheelWatch = window.map { _ in
+        wheelWatch = window.flatMap { _ in
             NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 // AppKit calls a local monitor on the main thread.
                 let turned = MainActor.assumeIsolated {
