@@ -20,8 +20,8 @@ enum CommitAction: String, CaseIterable {
         case .agent: String(localized: "Send to Agent")
         case .checkOut: String(localized: "Check Out…")
         case .branch: String(localized: "Create Branch Here…")
-        case .cherryPick: String(localized: "Cherry-Pick into \(branch)…")
-        case .revert: String(localized: "Revert…")
+        case .cherryPick: String(localized: "Cherry-Pick into \(branch)")
+        case .revert: String(localized: "Revert")
         case .copyHash: String(localized: "Copy Hash")
         case .copyMessage: String(localized: "Copy Message")
         }
@@ -35,8 +35,8 @@ enum CommitAction: String, CaseIterable {
         case .agent: "Git: Send Commit to Agent"
         case .checkOut: "Git: Check Out Commit…"
         case .branch: "Git: Create Branch at Commit…"
-        case .cherryPick: "Git: Cherry-Pick Commit…"
-        case .revert: "Git: Revert Commit…"
+        case .cherryPick: "Git: Cherry-Pick Commit"
+        case .revert: "Git: Revert Commit"
         case .copyHash: "Git: Copy Commit Hash"
         case .copyMessage: "Git: Copy Commit Message"
         }
@@ -78,9 +78,9 @@ extension SourceControlController {
     /// screen does nothing. The panel reads git again after one, as after any git action.
     var commitActions: CommitActions? {
         guard let wid = worktreeId else { return nil }
-        return CommitActions(app: app, worktreeId: wid, info: info, commits: commits) { [weak self] method in
+        return CommitActions(app: app, worktreeId: wid, info: info, commits: commits) { [weak self] method, done in
             guard let self, wid == worktreeId else { return }
-            run { _ in method }
+            run(done: done, undo: method.undo) { _ in method }
         }
     }
     func act(_ action: CommitAction, on commit: GraphCommit) { commitActions?.act(action, on: commit) }

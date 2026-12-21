@@ -11,8 +11,8 @@ import WorkbenchKit
 struct CommitActions {
     let app: AppModel, worktreeId: String
     var info: BranchInfo?, commits: [GraphCommit] = []
-    /// Runs the daemon's side of an action, once its sheet was answered.
-    let run: @MainActor (GitCommitAct) -> Void
+    /// Runs the daemon's side of an action, then says `done` in a banner with the action's Undo.
+    let run: @MainActor (_ act: GitCommitAct, _ done: String) -> Void
 
     /// Whether the commit is in the current branch's history, as far as the graph has read. The daemon refuses a
     /// cherry-pick of one the branch has beyond that.
@@ -55,27 +55,10 @@ struct CommitActions {
         case .agent: FileActions(app).sendToAgent(text: "commit \(commit.hash.prefix(10)) (\(commit.subject))")
         case .checkOut: checkOut(commit)
         case .branch: createBranch(at: commit)
+        // No question first: the banner's Undo takes it back.
         case .cherryPick:
-            let branch = info?.current ?? "HEAD"
-            Task {
-                guard
-                    await confirm(
-                        String(localized: "Cherry-pick \(short) into \(branch)?"),
-                        detail: String(localized: "Its changes go onto \(branch) as a new commit."),
-                        action: String(localized: "Cherry-Pick"))
-                else { return }
-                run(GitCommitAct(worktreeId: wid, commit: commit.hash, op: .cherryPick))
-            }
-        case .revert:
-            Task {
-                guard
-                    await confirm(
-                        String(localized: "Revert \(short)?"),
-                        detail: String(localized: "A new commit undoes its changes."),
-                        action: String(localized: "Revert"))
-                else { return }
-                run(GitCommitAct(worktreeId: wid, commit: commit.hash, op: .revert))
-            }
+            step(.cherryPick, commit, String(localized: "Cherry-picked \(short) onto \(info?.current ?? "HEAD")"))
+        case .revert: step(.revert, commit, String(localized: "Reverted \(short)"))
         case .copyHash: copyText(commit.hash)
         case .copyMessage:
             // The whole message: the graph has the subject, and the body comes with the details.
@@ -96,7 +79,8 @@ struct CommitActions {
         alert.addButton(withTitle: String(localized: "Cancel"))
         Task {
             switch await runSheet(alert) {
-            case .alertFirstButtonReturn: run(GitCommitAct(worktreeId: worktreeId, commit: commit.hash, op: .checkout))
+            case .alertFirstButtonReturn:
+                step(.checkout, commit, String(localized: "Checked out \(String(commit.hash.prefix(7)))"))
             case .alertSecondButtonReturn: createBranch(at: commit)
             default: break
             }
@@ -108,8 +92,13 @@ struct CommitActions {
         Task {
             let starts = String(localized: "Starts from \(String(commit.hash.prefix(7))) and switches to it.")
             guard let name = await prompt(String(localized: "Create Branch"), starts), !name.isEmpty else { return }
-            run(GitCommitAct(worktreeId: worktreeId, commit: commit.hash, op: .branch, branch: name))
+            step(.branch, commit, String(localized: "Created \(name) and switched to it"), branch: name)
         }
+    }
+
+    private func step(_ op: GitCommitAct.Kind, _ commit: GraphCommit, _ done: String, branch: String? = nil) {
+        let undo = GitStepUndo.name()
+        run(GitCommitAct(worktreeId: worktreeId, commit: commit.hash, op: op, branch: branch, undo: undo), done)
     }
 
     /// The buttons of a commit's card.

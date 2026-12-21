@@ -255,9 +255,9 @@ final class GitPageController: NSViewController, NSSearchFieldDelegate {
     /// What can be done to a commit, the panel's own menu. Git says by itself when an action moved something.
     var actions: CommitActions? {
         guard let folder else { return nil }
-        return CommitActions(app: app, worktreeId: folder, info: info, commits: commits) { [app] method in
+        return CommitActions(app: app, worktreeId: folder, info: info, commits: commits) { [app] method, done in
             Task {
-                await app.call(method)
+                if await app.call(method) != nil { GitStepUndo.offer(app, folder, done, undo: method.undo) }
                 app.watchAgain(.git, folder)
             }
         }

@@ -113,14 +113,19 @@ extension SyncPopover {
         guard let info = app.latest(GitEvent.self, folder)?.branches else { return }
         let menu = NSMenu(), wid = wid
         menu.addBranches(info) { [weak self] branch, create in
-            self?.switchBranch(GitSwitch(id: wid, branch: branch, create: create ? true : nil))
+            let undo = create ? GitStepUndo.name() : nil
+            self?.switchBranch(GitSwitch(id: wid, branch: branch, create: create ? true : nil, undo: undo))
         }
         name.popUpMenuBelow(menu)
     }
 
     private func switchBranch(_ request: GitSwitch) {
         Task {
-            await app.call(request)
+            if await app.call(request) != nil, request.create == true {
+                GitStepUndo.offer(
+                    app, request.id, String(localized: "Created \(request.branch) and switched to it"),
+                    undo: request.undo)
+            }
             app.watchAgain(.git, folder)   // updates the chip now, not on the next file event
         }
     }

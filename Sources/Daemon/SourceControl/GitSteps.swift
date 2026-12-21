@@ -25,45 +25,54 @@ extension SourceControl {
     func undoable<T>(
         _ path: String, _ name: String?, _ kind: GitStep.Kind, made: String? = nil, _ step: () throws -> T
     ) throws -> T {
-        guard let name, let was = try? Git.head(path, remotes: remotes) else { return try step() }
-        let from = branch(path)
+        guard let name, let was = try Git.head(path, remotes: remotes) else { return try step() }
+        let from = try branch(path)
         let result = try step()
-        if let now = try? Git.head(path, remotes: remotes) {
-            keepStep(GitStep(kind: kind, before: was, after: now, from: from, made: made), path, name)
+        keepStep(path, name) {
+            try Git.head(path, remotes: remotes).map {
+                GitStep(kind: kind, before: was, after: $0, from: from, made: made)
+            }
         }
         return result
     }
 
     /// Stashes as `Git.stash` does, and keeps the new stash's Undo under `name`.
     func stash(_ path: String, undo name: String?) throws {
-        let was = stashed(path)
+        let was = try stashed(path)
         try Git.stash(path, pop: false, remotes: remotes)
-        if let name, let now = stashed(path), now != was {
-            keepStep(GitStep(kind: .stash, before: now, after: now), path, name)
+        guard let name else { return }
+        keepStep(path, name) {
+            try stashed(path).flatMap { $0 == was ? nil : GitStep(kind: .stash, before: $0, after: $0) }
         }
     }
 
-    private func keepStep(_ step: GitStep, _ path: String, _ name: String) {
-        Log.store.attempt("keeping a git step's Undo") { try keep(step, folder: path, name: name) }
+    /// Keeps the step `made` says was taken, if any. A failure to keep it is logged: the step itself happened.
+    private func keepStep(_ path: String, _ name: String, _ made: () throws -> GitStep?) {
+        Log.store.attempt("keeping a git step's Undo") {
+            if let step = try made() { try keep(step, folder: path, name: name) }
+        }
     }
 
-    func stashed(_ path: String) -> String? {
-        try? Git.line(["rev-parse", "-q", "--verify", "refs/stash"], cwd: path, remotes: remotes)
+    /// The newest stash, or nil when there's none.
+    func stashed(_ path: String) throws -> String? {
+        let hash = try Git.line(
+            ["rev-parse", "-q", "--verify", "refs/stash"], cwd: path, ok: [0, 1], remotes: remotes)
+        return hash.isEmpty ? nil : hash
     }
 
     /// The branch checked out, or nil on no branch.
-    func branch(_ path: String) -> String? {
-        let name = try? Git.currentBranch(path, remotes: remotes)
+    func branch(_ path: String) throws -> String? {
+        let name = try Git.currentBranch(path, remotes: remotes)
         return name == "HEAD" ? nil : name
     }
 
     /// Takes `step` back in `path`, or says why it can't and changes nothing.
     func takeBack(_ step: GitStep, in path: String) throws {
         let git = { (args: [String]) in try Git.run(args, cwd: path, remotes: remotes) }
-        let head = try Git.head(path, remotes: remotes), on = branch(path)
+        let head = try Git.head(path, remotes: remotes), on = try branch(path)
         switch step.kind {
         case .stash:
-            guard stashed(path) == step.after else {
+            guard try stashed(path) == step.after else {
                 throw RPCError.invalidParams("Another stash came since; nothing was undone.")
             }
             try Git.stash(path, pop: true, remotes: remotes)

@@ -182,7 +182,8 @@ extension Builtins {
 @MainActor
 /// The Source Control panel on screen (built when first shown), for the commands that go through it. There is one per
 /// app, because `contribute` runs again on every registry reload while the panel built first stays.
-private final class LivePanel { weak var controller: SourceControlController? }
+/// The Source Control panel on screen, for what reaches it from elsewhere (a commit's Undo puts its message back).
+final class LivePanel { weak var controller: SourceControlController? }
 
 @MainActor
 private func remote(
@@ -233,13 +234,13 @@ private func commitCommands(_ panel: LivePanel) -> [CommandSpec] {
 @MainActor
 private func stash(_ app: AppModel, _ panel: LivePanel, pop: Bool) {
     guard let workspace = app.workbench.workspaceId else { return }
-    let done = pop ? nil : String(localized: "Changes stashed")
-    let method = { (id: String) in GitStash(id: id, pop: pop ? true : nil) }
+    let done = pop ? nil : String(localized: "Changes stashed"), undo = pop ? nil : GitStepUndo.name()
+    let method = { (id: String) in GitStash(id: id, pop: pop ? true : nil, undo: undo) }
     if let controller = panel.controller, controller.worktreeId == workspace {
-        return controller.run(done: done, method)
+        return controller.run(done: done, undo: undo, method)
     }
     Task {
-        if await app.call(method(workspace)) != nil, let done { Banner.show(done) }
+        if await app.call(method(workspace)) != nil, let done { GitStepUndo.offer(app, workspace, done, undo: undo) }
     }
 }
 

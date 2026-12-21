@@ -98,17 +98,3 @@ extension OneAtATime {
 @MainActor private func listed(_ rig: AppRig, _ group: Worktree) async throws -> Worktree? {
     try await rig.client.call(WorktreeList(repoId: rig.project.id, archived: true)).first { $0.id == group.id }
 }
-
-/// The Undo button on the banner that says `words`, in whichever window shows banners.
-@MainActor private func undoButton(on words: String) -> NSButton? {
-    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-    for label in NSApp.windows.compactMap(\.contentView).flatMap(all).compactMap({ $0 as? NSTextField })
-    where label.stringValue == words {
-        var card = label.superview
-        while let view = card {
-            if let undo = all(view).compactMap({ $0 as? NSButton }).first(where: { $0.title == "Undo" }) { return undo }
-            card = view.superview
-        }
-    }
-    return nil
-}

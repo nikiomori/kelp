@@ -280,3 +280,17 @@ extension SourceControlController {
         if info.merging { branchButton.title += String(localized: " (Merging)") }
     }
 }
+
+extension SourceControlController {
+    /// Puts a commit's message back in the box of workspace `wid` once Undo took the commit back, unless something new
+    /// was written there since.
+    func putBack(_ text: String, in wid: String) {
+        guard wid == worktreeId else {
+            if drafts[wid] == nil { drafts[wid] = text }
+            return
+        }
+        guard message.string.isEmpty else { return }
+        message.string = text
+        messageChanged()
+    }
+}

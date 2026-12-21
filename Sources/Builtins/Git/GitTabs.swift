@@ -242,13 +242,22 @@ enum GitCommit {
     ) {
         // Without the status nothing would look staged and every change would go in, so stop with the banner instead.
         guard let changes = await app.call(GitStatus(id: wid)) else { return (false, false) }
+        let undo = push ? nil : GitStepUndo.name()   // what is pushed has no Undo
         let result = await app.tryCall(
-            Core.GitCommit(id: wid, message: message, all: takesEverything(changes), amend: amend))   // this enum's namesake
+            Core.GitCommit(id: wid, message: message, all: takesEverything(changes), amend: amend, undo: undo))
         if let error = result.error {
             GitFix(app).offer(error, recipe: "fixCommit", worktree: wid)
             return (false, false)
         }
-        guard push else { return (true, false) }
+        guard push else {
+            let subject = String(message.prefix { $0 != "\n" })
+            let text = amend ? String(localized: "Amended “\(subject)”") : String(localized: "Committed “\(subject)”")
+            // The commit's changes come back staged, and its message back in Source Control's box.
+            GitStepUndo.offer(app, wid, text, undo: undo) {
+                app.part { LivePanel() }.controller?.putBack(message, in: wid)
+            }
+            return (true, false)
+        }
         // The app's one way to push: the branch chip says "Pushing…", and CI is looked for.
         return (true, await GitSync.push(app, wid))
     }

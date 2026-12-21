@@ -78,12 +78,12 @@ import WorkbenchKit
 @Test(arguments: [
     (
         "side",
-        "Open Changes ↩|Open in Browser|Send to Agent|-|Check Out…|Create Branch Here…|Cherry-Pick into main…|"
-            + "Revert…|-|Copy Hash ⌘c|Copy Message"
+        "Open Changes ↩|Open in Browser|Send to Agent|-|Check Out…|Create Branch Here…|Cherry-Pick into main|"
+            + "Revert|-|Copy Hash ⌘c|Copy Message"
     ),
     (
         "base",
-        "Open Changes ↩|Open in Browser|Send to Agent|-|Check Out…|Create Branch Here…|Revert…|-|Copy Hash ⌘c|"
+        "Open Changes ↩|Open in Browser|Send to Agent|-|Check Out…|Create Branch Here…|Revert|-|Copy Hash ⌘c|"
             + "Copy Message"
     )
 ])

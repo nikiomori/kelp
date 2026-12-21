@@ -10,14 +10,18 @@ extension SourceControlController {
 
     /// Runs a git method on the workspace; `make` builds it from the workspace's id. Pull, push and fetch go through
     /// `remote` instead.
-    func run<M: RPCMethod>(done: String? = nil, _ make: (String) -> M) {
+    func run<M: RPCMethod>(done: String? = nil, undo: String? = nil, _ make: (String) -> M) {
         guard let wid = worktreeId else { return }
         let method = make(wid)
         begin(wid)
         Task {
             let result = await app.tryCall(method)
             end(wid)
-            if let error = result.error { Banner.show(error, style: .error) } else if let done { Banner.show(done) }
+            if let error = result.error {
+                Banner.show(error, style: .error)
+            } else if let done {
+                GitStepUndo.offer(app, wid, done, undo: undo)
+            }
             reloadAll()
         }
     }
@@ -217,61 +221,8 @@ extension SourceControlController {
         remote([.push], done: String(localized: "Pushed"))
     }
 
-    @objc func branchMenu() {
-        if repos != nil { return repoBranchMenu() }
-        guard let info else { return }
-        let menu = NSMenu()
-        menu.addBranches(info) { [weak self] menu in
-            guard !info.remote.isEmpty else { return }
-            let sub = NSMenu()
-            for branch in info.remote {
-                sub.add(branch) { self?.run { GitSwitch(id: $0, branch: branch, remote: true) } }
-            }
-            menu.addItem(.separator())
-            menu.add(String(localized: "Remote Branches"), submenu: sub)
-        } pick: { [weak self] branch, create in
-            self?.run { GitSwitch(id: $0, branch: branch, create: create ? true : nil) }
-        }
-        branchButton.popUpMenuBelow(menu)
-    }
-
-    func showMoreMenu() {
-        let app = self.app
-        guard let wid = worktreeId else { return }
-        let menu = NSMenu()
-        menu.add(String(localized: "Pull")) { [weak self] in
-            self?.pullPressed()
-        }
-        menu.add(String(localized: "Push")) { [weak self] in
-            self?.remote([.push], done: String(localized: "Pushed"))
-        }
-        menu.add(String(localized: "Fetch")) { [weak self] in self?.fetchPressed() }
-        menu.add(String(localized: "Refresh")) { [weak self] in self?.reloadAll() }
-        // A stash, a pull request and a merge are each one repository's: in a folder of several, they're done there.
-        if repos != nil {
-            menu.addItem(.separator())
-            menu.add(String(localized: "Open All Changes")) { app.workbench.open(DiffTab.uri(wid)) }
-            let anchor: NSView = moreButton ?? view
-            anchor.popUpMenuBelow(menu)
-            return
-        }
-        menu.addItem(.separator())
-        menu.add(String(localized: "Stash Changes")) { [weak self] in
-            self?.run(done: String(localized: "Changes stashed")) { GitStash(id: $0) }
-        }
-        menu.add(String(localized: "Pop Stash")) { [weak self] in self?.run { GitStash(id: $0, pop: true) } }
-        menu.addItem(.separator())
-        menu.add(String(localized: "Open All Changes")) { app.workbench.open(DiffTab.uri(wid)) }
-        menu.add(String(localized: "Create Pull Request…")) { PRActions(app).create(worktree: wid) }
-        if let worktree = app.worktree(wid), let repo = app.repo(worktree.repoId), worktree.path != repo.path {
-            menu.add(String(localized: "Merge into \(repo.baseBranch)…")) { [weak self] in self?.mergeIntoBase() }
-        }
-        let anchor: NSView = moreButton ?? view
-        anchor.popUpMenuBelow(menu)
-    }
-
     /// Merges a workspace on its own branch (a worktree) into the project's base branch, once asked (as a PR's merge).
-    private func mergeIntoBase() {
+    func mergeIntoBase() {
         guard let wid = worktreeId, let worktree = app.worktree(wid), let repo = app.repo(worktree.repoId) else {
             return
         }
