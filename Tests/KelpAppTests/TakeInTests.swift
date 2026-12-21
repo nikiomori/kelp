@@ -137,7 +137,7 @@ extension AppOfItsOwn {
 }
 
 /// Only an edit of the last minute says who saved the file just now.
-@Test func anAgentIsNamedOnlyForAnEditJustMade() {
+@MainActor @Test func anAgentIsNamedOnlyForAnEditJustMade() {
     let now = Date(timeIntervalSince1970: 10_000)
     func edit(_ agent: String, _ ago: Double) -> FileCard.Edit { .init(agent: agent, chat: nil, at: now - ago) }
     #expect(FileCard.justNow([edit("Codex", 300), edit("Claude Code", 2)], now: now) == "Claude Code")
