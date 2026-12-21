@@ -5,7 +5,10 @@ on:
   push:
     branches: [main]
     paths-ignore: [README.md, CONTRIBUTING.md, SECURITY.md, 'docs/**']
-concurrency:   # a newer push to a pull request's branch cancels the run it makes stale; every merge to main is run whole
+# A newer push to a pull request's branch cancels the run it makes stale. On main the run that has begun ends, but only the
+# newest one waits behind it: of merges close together the ones between get no run of their own (macOS runners are scarce),
+# and the newest one's run tests them all.
+concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
@@ -40,6 +43,7 @@ jobs:
             test: |
               scripts/test-bundles.sh ArchitectureTests || failed=1
               scripts/test-bundles.sh MarkdownTests || failed=1
+              node --test Tests/Phone/*.test.mjs || failed=1   # the phone page's own code; this job runs for every change of it
               LIMIT=600 scripts/test-bundles.sh \
                 'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBl|aBo|aBu|aCI|aCe|aChe|aCo|aDa|aDe|aDi|aDu|aFe|aFi|aFo|aFr|aGe|aGl|aN|aPag|aPai|aPar|aPop|aPow|aSc|aSh|aSig|aSo|aSp|aSte|aSu|aSw|anAg|ano|ap|ar|bu|cl|cu|do|es|ex|gr|ha|he|hu|ig|le|mi|my|op|pa|pr|re|ru|sc|si|sl|so|sv|ta|te|theC|theH|theI|theL|theO|theU|theV|theZ|ti|ty|us|wr)' \
                 'KelpAppTests --no-parallel --filter KelpAppTests\.(\w+/)?(aBa|aBi|aCR|aCha|aCho|aCl|aDo|aDr|aFu|aGa|aH|aL|aM|aPD|aPan|aPas|aPe|aPoi|aQ|aRe|aRo|aSn|aTe|aTh|aTi|aTo|aTr|aTu|aU|ac|ad|ag|anAc|anE|anH|anI|anU|ba|ch|co|ev|fo|gi|hi|ho|in|is|js|la|lo|mu|na|ne|no|nu|qu|ri|ro|sa|sh|sk|sn|sp|theB|theD|theE|theK|theM|theT|tm|va|vi|vo|wo)' \

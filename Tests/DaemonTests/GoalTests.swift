@@ -10,7 +10,7 @@ import Testing
 @Test func aStopWithAGoalOpenIsDoneOnlyOnceTheGoalIsMet() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     let transcript = p.root.appendingPathComponent("\(UUID().uuidString).jsonl")
     func line(_ id: String, met: Bool) -> String {
         #"{"type":"attachment","uuid":"\#(id)","attachment":{"type":"goal_status","met":\#(met),"condition":"tests pass"}}"#
@@ -37,7 +37,7 @@ import Testing
 @Test func aGoalsFirstStopIsntDone() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     let transcript = p.root.appendingPathComponent("\(UUID().uuidString).jsonl")
     func line(_ id: String, met: Bool) -> String {
         #"{"type":"attachment","uuid":"\#(id)","attachment":{"type":"goal_status","met":\#(met),"condition":"docs built"}}"#
@@ -81,7 +81,7 @@ import Testing
 @Test func aStopWhileItsCommandRunsIsNotDone() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -143,7 +143,7 @@ import Testing
 @Test func aCommandFromAnEarlierTurnIsStillAwaited() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -161,7 +161,7 @@ import Testing
 @Test func aQuestionFromABackgroundCommandOutlivesTheStop() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -183,7 +183,7 @@ import Testing
 @Test func aBackgroundCommandEndsWhenItsNoticeComes() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func commands() async throws -> [String: AgentCommand] {
         Dictionary(uniqueKeysWithValues: try await p.c.call(SessionCommands(id: s.id)).map { ($0.id, $0) })
     }

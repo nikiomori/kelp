@@ -80,6 +80,10 @@ func restarted(_ root: URL) async throws -> Daemon {
     return try #require(started)
 }
 
+/// The command of a session that is only there to be running: it outlives every wait of a test, stretched
+/// (`testSlowness`) as they are. After `sleep 30` a slow test looked at an ended session. Closing its terminal ends it.
+let staysUp = "sleep 3600"
+
 typealias World = (d: Daemon, c: RPCClient, root: URL, repo: Repo)
 
 /// Every status change `id` made so far has been saved and sent: what a check that nothing changed reads after.

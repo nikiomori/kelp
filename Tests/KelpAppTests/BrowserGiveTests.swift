@@ -173,11 +173,16 @@ extension OneAtATime {
         defer { rig.done() }
         let passwords = BrowserPasswords(store: nil), tab = try await rig.page(at: "https://www.\(site)/cart")
         _ = try await tab.web.evaluateJavaScript("document.cookie = 'a=1'; 0")
+        // WebKit lists a cookie a moment after the page set it, and only what it lists is cleared.
+        let store = tab.web.configuration.websiteDataStore, types = WKWebsiteDataStore.allWebsiteDataTypes()
+        #expect(try await waitFor { await store.dataRecords(ofTypes: types).contains { $0.displayName == site } })
         try await passwords.signedIn("ada", at: ["https://www.\(site)", "https://id.\(site)"])
         try await passwords.signedIn("ben", at: ["https://not\(site)"])
         tab.removeSiteData("www.\(site)")
         let left = { try await passwords.signIns().map(\.origin).filter { $0.hasSuffix(site) } }
-        #expect(try await waitFor { try await left() == ["https://not\(site)"] })
+        try await waitFor { try await left() == ["https://not\(site)"] }
+        let origins = try await left()
+        #expect(origins == ["https://not\(site)"])   // says what was left
         try await passwords.signedOut { $0.hasSuffix(site) }
     }
 

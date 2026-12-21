@@ -422,7 +422,7 @@ private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.ca
 
 @Test func theScratchProjectIsMadeOnceAndReused() async throws {
     let w = try await world(agents: [
-        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"])
+        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", staysUp, "x"])
     ])
     defer { w.d.stop() }
     let a = try await w.c.call("scratch.ensure", as: Worktree.self)

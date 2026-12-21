@@ -31,7 +31,7 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 @Test func restartLeavesNoGhost() async throws {
     let (d, c, root) = try daemon()
     defer { d.stop() }
-    let s = try await c.call(SessionCreate(cwd: root.path, command: "sleep 30"))
+    let s = try await c.call(SessionCreate(cwd: root.path, command: staysUp))
     let old = try #require(d.sessions.existing(s.id))
     let r: Session = try await c.call("session.restart", .obj(["id": .string(s.id)]), as: Session.self)
     #expect(try await waitFor(10) { kill(s.pid, 0) != 0 })   // the old program is gone
@@ -48,7 +48,7 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 @Test func removingAProjectEndsItsAgents() async throws {
     let p = try await world(), (d, c) = (p.d, p.c), w = try await firstWorkspace(p)
     defer { d.stop() }
-    let s = try await c.call(SessionCreate(worktreeId: w.id, command: "sleep 30"))
+    let s = try await c.call(SessionCreate(worktreeId: w.id, command: staysUp))
     _ = try await c.call("repo.remove", .obj(["id": .string(w.repoId)]))
     #expect(try await waitFor { kill(s.pid, 0) != 0 })
     #expect(try await c.call("session.list", as: [Session].self).allSatisfy { $0.id != s.id })
@@ -319,7 +319,7 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
 /// /resume in Claude Code switches the conversation: the hooks name the new one, and the session is pinned to it, so a
 /// wake brings it back instead of the one Kelp started (an old conversation under the new one's title).
 @Test func hooksMoveThePinToTheResumedConversation() async throws {
-    var pinned = AgentManifest(id: "pinned", name: "Pinned", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var pinned = AgentManifest(id: "pinned", name: "Pinned", command: "/bin/bash", args: ["-c", staysUp, "x"])
     pinned.sessionIdFlag = "--session-id"
     pinned.resumeIdFlag = "--resume"
     let w = try daemon(agents: [pinned])
