@@ -141,6 +141,7 @@ final class EditorHost: NSViewController {
 
     private func loaded(_ id: String) -> EditorArea {
         if let area = areas[id] { return area }
+        app.workbench.dropScreens(fromTabsOf: id)
         let area = EditorArea(app: app, workspaceId: id)
         areas[id] = area
         addChild(area)
@@ -185,11 +186,14 @@ final class EditorHost: NSViewController {
     func becameKey(_ id: String?) { current = id.flatMap { own[$0] != nil ? areas[$0] : nil } ?? mainArea }
 
     /// What `showPage` shows in place of the workspace's area, which stays loaded behind it.
-    private var page: TabContent?
+    private(set) var page: TabContent?
+    var screens: [String: TabContent] = [:]   // `Workbench.screens`, as they were left; a server's page is made anew
 
     /// Shows a page made by its extension's tab provider, filling the card. Returns nil when no provider makes it.
     func showPage(_ uri: String) -> TabContent? {
-        guard let made = app.extensions.tabProvider(for: uri)?.make(uri) else { return nil }
+        guard let provider = app.extensions.tabProvider(for: uri), let made = screens[uri] ?? provider.make(uri)
+        else { return nil }
+        if provider.ownScreen { screens[uri] = made }
         page?.view.removeFromSuperview()
         mainArea?.view.removeFromSuperview()
         current = mainArea

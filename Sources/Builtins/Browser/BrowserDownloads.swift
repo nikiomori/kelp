@@ -21,6 +21,11 @@ extension BrowserTab: WKDownloadDelegate {
             noteLog("[blocked] \(url.absoluteString): another site than the one the user let the agent use")
             return (.cancel, preferences)
         }
+        // Every load of a page comes here, in any frame, a redirect and a popup's address included.
+        if requiresHostNetwork, let url = action.request.url, url.scheme?.lowercased() == "file" {
+            noteLog("[blocked] \(url.absoluteString): a file on the Mac")
+            return (.cancel, preferences)
+        }
         // For mailto:, tel: or an app's own scheme, WebKit would show its error page over the page the link was on.
         if let url = action.request.url, !Self.inPage.contains(url.scheme?.lowercased() ?? "") {
             if agentAnswers {

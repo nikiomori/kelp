@@ -2,23 +2,27 @@ import AppKit
 import DesignKit
 import EditorKit
 
-/// The bar over a file with merge conflicts. It says which conflict the caret is at, steps to the others, and offers
-/// Accept Current / Incoming / Both for it, each as one undoable edit. The bar hides once no conflict is left. Staging
-/// the file in Source Control marks it resolved.
+/// The bar over a file with merge conflicts, or with lines that the user and an agent both changed (`SameFile`). It
+/// says which one the caret is at, steps to the others, and offers Accept Current / Incoming / Both for a conflict, or
+/// Keep Mine / Use Disk / Keep Both, each as one undoable edit. The bar hides once none is left. Staging the file in
+/// Source Control marks a merge conflict resolved.
 @MainActor
 final class ConflictBar {
     private(set) lazy var bar: Bar = {
         let icon = NSImageView(image: NSImage.symbol("arrow.triangle.merge"))
         icon.symbolConfiguration = .chrome()
         icon.contentTintColor = .systemOrange
-        let buttons: [NSView] = [
-            steps,
-            TextButton(String(localized: "Accept Current")) { [weak self] in self?.accept(.current) },
-            TextButton(String(localized: "Accept Incoming")) { [weak self] in self?.accept(.incoming) },
-            TextButton(String(localized: "Accept Both")) { [weak self] in self?.accept(.both) }
-        ]
-        return Bar.content([icon, label], buttons, stretching: label)
+        return Bar.content([icon, label], [steps] + choices, stretching: label)
     }()
+    /// The three buttons, named for the conflict the caret is at (`caretMoved`).
+    private lazy var choices: [TextButton] = zip(Self.accepts, [.current, .incoming, .both] as [MergeConflict.Keep])
+        .map { title, keep in TextButton(title) { [weak self] in self?.accept(keep) } }
+    private static let accepts = [
+        String(localized: "Accept Current"), String(localized: "Accept Incoming"), String(localized: "Accept Both")
+    ]
+    private static let keeps = [
+        String(localized: "Keep Mine"), String(localized: "Use Disk"), String(localized: "Keep Both")
+    ]
     /// The bar's state, which keeps its room in a narrow pane before the buttons do.
     private let label: NSTextField = {
         let label = NSTextField.label("", font: .ui(TextSize.row))
@@ -92,10 +96,32 @@ final class ConflictBar {
         return MergeConflict.marker(text, text.lineRange(for: NSRange(location: location, length: 0))) != nil
     }
 
-    /// Updates the label to the conflict the caret is at.
+    /// Updates the label and the buttons to the conflict the caret is at, counted among its own kind.
     func caretMoved() {
         guard !conflicts.isEmpty else { return }
-        label.stringValue = String(localized: "Merge conflict \(current + 1) of \(conflicts.count)")
+        let index = current, here = conflicts[index]
+        let place = conflicts[...index].count { $0.unsaved == here.unsaved }
+        let count = conflicts.count { $0.unsaved == here.unsaved }
+        label.stringValue =
+            if !here.unsaved {
+                String(localized: "Merge conflict \(place) of \(count)")
+            } else if let agent = here.agent {
+                String(localized: "Changed by you and \(agent) · \(place) of \(count)")
+            } else {
+                String(localized: "Changed by you and on disk · \(place) of \(count)")
+            }
+        for (button, title) in zip(choices, here.unsaved ? Self.keeps : Self.accepts) where button.title != title {
+            button.title = title
+        }
+    }
+
+    /// Says `words` in place of the label, to VoiceOver too, until the caret moves.
+    func say(_ words: String) {
+        label.stringValue = words
+        guard let window = bar.window else { return }
+        NSAccessibility.post(
+            element: window, notification: .announcementRequested,
+            userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     /// The index of the conflict the caret is in, else of the next one after the caret, else of the first.

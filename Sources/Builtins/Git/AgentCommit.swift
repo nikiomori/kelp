@@ -244,43 +244,65 @@ extension SourceControlController {
         showAgentCommit()
     }
 
-    /// Makes the plan's commits one by one from the top, each taking only its own files. A failure stops at that
-    /// commit (the banner offers the agent's fix), the commits made so far stay, and the rest wait for the button
-    /// again.
+    /// Makes the plan's commits one by one from the top, each taking only its own files. Every round takes the
+    /// plan as it stands, so what the user edits, moves or removes meanwhile counts for the commits not made yet. The
+    /// one being made goes in as it was when it started. Discard Plan stops the rest, and nothing is pushed. A failure
+    /// stops at that commit (the banner offers the agent's fix), the commits made so far stay, and the rest wait for
+    /// the button again.
     func makeCommits(push: Bool) {
         guard let wid = worktreeId, let plan = plans[wid], !busy else { return NSSound.beep() }
-        if plan.commits.contains(where: { $0.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-            return Banner.show(String(localized: "Write a message for each commit first."), style: .error)
-        }
+        guard plan.commits.allSatisfy(Self.hasMessage) else { return }
+        let several = repos != nil
         begin(wid)
         Task { [self] in
-            var made: [String] = []
-            for commit in plan.commits {
-                let result = await app.tryCall(
-                    GitCommitPaths(worktreeId: wid, files: commit.files, message: commit.message))
-                guard let hash = result.value else {
-                    if let error = result.error { GitFix(app).offer(error, recipe: "fixCommit", worktree: wid) }
+            var made: [CommitPlan.Commit] = [], head = "", failed = false, discarded = false
+            while !discarded, let commit = plans[wid]?.commits.first {
+                guard Self.hasMessage(commit), let hash = await make(commit, in: wid) else {
+                    failed = true
                     break
                 }
-                made.append(hash)
-                plans[wid]?.commits.removeFirst()
-                if plans[wid]?.commits.isEmpty == true { plans[wid] = nil }
-                showAgentCommit(in: wid)
+                made.append(commit)
+                head = hash
+                discarded = plans[wid] == nil
+                leaveOut(commit.files, in: wid)
             }
-            let all = plans[wid] == nil
-            var pushed = false
-            if all, push { pushed = await GitSync.push(app, wid) }
+            let pushed = push && !failed && !discarded ? await GitSync.push(app, wid) : false
             end(wid)
             finish(
-                push ? String(localized: "Pushed") : String(localized: "Committed"), ok: push ? pushed : all,
-                quiet: true, in: wid)
+                pushed ? String(localized: "Pushed") : String(localized: "Committed"),
+                ok: !failed && (pushed || discarded || !push), quiet: true, in: wid)
             reloadAll()
-            guard let head = made.last, !pushed else { return }
-            let done = Array(plan.commits.prefix(made.count))
+            guard !made.isEmpty, !pushed else { return }
+            // In a folder of repositories each has commits of its own, which `git.undoCommits` doesn't undo together.
+            let undo: @MainActor () -> Void = { [weak self, head, made] in self?.undoCommits(wid, head: head, made) }
             Banner.show(
                 String(localized: "\(made.count) commits made"),
-                action: (String(localized: "Undo"), { [weak self] in self?.undoCommits(wid, head: head, done) }))
+                action: several ? nil : (String(localized: "Undo"), undo))
         }
+    }
+
+    /// Whether `commit` has a message to go in with; without one, a banner asks for it.
+    private static func hasMessage(_ commit: CommitPlan.Commit) -> Bool {
+        let written = !commit.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !written { Banner.show(String(localized: "Write a message for each commit first."), style: .error) }
+        return written
+    }
+
+    /// Makes one commit of the plan. Returns its hash, or nil once git's refusal was offered to the agent.
+    private func make(_ commit: CommitPlan.Commit, in wid: String) async -> String? {
+        let result = await app.tryCall(
+            GitCommitPaths(worktreeId: wid, files: commit.files, message: commit.message))
+        if let error = result.error { GitFix(app).offer(error, recipe: "fixCommit", worktree: wid) }
+        return result.value
+    }
+
+    /// Takes files just committed out of the plan, wherever they were moved meanwhile. A file moved into that commit
+    /// too late to go with it keeps the card, and goes in the next commit.
+    private func leaveOut(_ files: [String], in wid: String) {
+        guard var plan = plans[wid] else { return }
+        for file in files { plan.move(file, to: nil) }
+        plans[wid] = plan.commits.isEmpty ? nil : plan
+        showAgentCommit(in: wid)
     }
 
     /// Undoes the commits just made: their changes are staged again, and their part of the plan goes back over what's

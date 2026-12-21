@@ -91,3 +91,20 @@ func stopWaitsForWhatEndsButNotForAServer(command: String, listening: Bool, awai
 func aTurnAsksWhenItsLastParagraphDoes(reply: String, asks: Bool) {
     #expect(TurnEnd.asks(reply) == asks)
 }
+
+/// Of several commands the agent waits for, the next takes the place of one that needs no waiting: servers aren't
+/// among them, nor is one that ended meanwhile. An update hands them over; a kelpd from before had none to hand over.
+@Test func stopKeepsEveryCommandItWaitsFor() throws {
+    var t = TurnEnd()
+    let tasks = [
+        task("a", "shell", "npm run dev"), task("b", "shell", "tail -f x.log"), task("c", "shell", "make lint"),
+        task("d", "shell", "npm test"), task("m", "monitor", "watch-ci")
+    ]
+    #expect(t.stop(tasks, goal: nil).0 == .command("npm run dev"))
+    #expect(t.ended(["c"]) == ["make lint"])
+    var next = try JSONDecoder().decode(TurnEnd.self, from: JSONEncoder().encode(t))
+    #expect([next.nextAwaited(), next.nextAwaited(), next.nextAwaited()] == ["npm test", "watch-ci", nil])
+    #expect(t.stop([task("a")], goal: nil).0 == .command("npm test") && t.nextAwaited() == nil)   // a Stop says anew
+    var older = try JSONDecoder().decode(TurnEnd.self, from: Data(#"{"shells":{"a":"npm test"}}"#.utf8))
+    #expect(older.nextAwaited() == nil && older.ended(["a"]) == ["npm test"])
+}

@@ -139,6 +139,26 @@ import Testing
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
 
+/// A command that turns out to be a server after the Stop leaves the row waiting for the other one still running, not
+/// Done.
+@Test func theNextCommandIsAwaitedWhenTheFirstIsAServer() async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let serve = "python3 -m http.server 0 --bind 127.0.0.1"
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "read x; \(serve) >/dev/null 2>&1 & wait"))
+    let ls = try #require(p.d.sessions.existing(s.id))
+    let tasks: [JSONValue] = [serve, "npm test"].enumerated().map { index, command in
+        .obj(["id": .string("b\(index)"), "type": "shell", "status": "running", "command": .string(command)])
+    }
+    _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+    _ = try await p.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: tasks))
+    #expect(ls.snapshot.awaiting == serve)
+    #expect(!ls.awaitNext(.distantPast))   // an older Stop's wait moves nothing
+    _ = try await p.c.call(SessionWrite(id: s.id, text: "\n"))   // the server opens its port only now
+    #expect(try await waitFor(30) { ls.snapshot.awaiting != serve })
+    #expect(ls.snapshot.status == .working && ls.snapshot.awaiting == "npm test")
+}
+
 /// A prompt typed while the agent waits for its command starts a turn of its own; at that turn's Stop the command
 /// still runs, and the agent still waits for it.
 @Test func aCommandFromAnEarlierTurnIsStillAwaited() async throws {

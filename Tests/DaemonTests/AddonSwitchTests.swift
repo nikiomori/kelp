@@ -2,6 +2,7 @@ import AgentData
 import Core
 import Foundation
 import Testing
+import os
 
 @testable import Daemon
 
@@ -273,4 +274,21 @@ func droppingAFlagTakesItsValue(argv: [String], left: [String]) {
     try TidyRuns.undo(run, info)   // tried again
     #expect(try String(contentsOfFile: kept, encoding: .utf8) == "long\n")
     #expect(try String(contentsOfFile: run.path + "/after" + kept, encoding: .utf8) == "short\n")
+}
+
+/// Servers added at once are all kept, and a file that is a link stays one: what it points at is written.
+@Test func serversAddedAtOnceAreAllKeptThroughALink() throws {
+    let dir = tmp(), file = dir.appendingPathComponent("shared.json"), link = dir.appendingPathComponent(".mcp.json")
+    try Data(#"{"other": 1, "mcpServers": {}}"#.utf8).write(to: file)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+    let failed = OSAllocatedUnfairLock(initialState: 0)
+    DispatchQueue.concurrentPerform(iterations: 40) { index in
+        do { try ServerFiles.write("s\(index)", ServerEntry(command: "run"), to: link) } catch {
+            failed.withLock { $0 += 1 }
+        }
+    }
+    #expect(failed.withLock { $0 } == 0)
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == file.path)
+    #expect(ServerFiles.read(file).count == 40)
+    #expect(try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))["other"] == 1)
 }

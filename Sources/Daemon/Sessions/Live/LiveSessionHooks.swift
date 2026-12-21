@@ -276,6 +276,19 @@ extension LiveSession {
         }
     }
 
+    /// Makes a held Stop wait for its next command, the one before it being a server after all (`at` is the Stop's
+    /// time). Returns false when there is none, or something came after the Stop.
+    func awaitNext(_ at: Date) -> Bool {
+        state.withLock { st in
+            guard st.lastHookAt == at, st.detector.status == .working, let next = st.kept.turnEnd.nextAwaited() else {
+                return false
+            }
+            st.record.awaiting = next
+            emit(st.record)
+            return true
+        }
+    }
+
     /// Releases a Stop held as working that nothing came after (`at` is its time), because the goal was met or the wait
     /// ran out.
     func release(_ at: Date) {

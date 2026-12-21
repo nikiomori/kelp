@@ -12308,7 +12308,7 @@
       }
     },
     {
-      "description" : "Undoes the last `count` commits and keeps their changes staged (`git reset --soft`). It does so only while HEAD is still `head`.",
+      "description" : "Undoes the last `count` commits and keeps their changes staged (`git reset --soft`). It does so only while HEAD is still `head`, and never once one of them was pushed.",
       "name" : "git.undoCommits",
       "paramStructure" : "by-name",
       "params" : [

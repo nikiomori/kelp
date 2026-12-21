@@ -216,3 +216,24 @@ import os
     try s.setUIState("sidebar.order", .array([.string("session:zzz")]))
     #expect(try !s.inALayout("session:zzz"))   // only a layout's tabs
 }
+
+/// A write waits out another connection's short lock on the file instead of failing with "database is locked".
+@Test func aWriteWaitsForAnothersLock() throws {
+    let path = tmp().appendingPathComponent("kelp.db").path
+    let store = try Store(path: path), other = try DatabaseQueue(path: path)
+    let ended = DispatchSemaphore(value: 0), saved = OSAllocatedUnfairLock<Repo?>(initialState: nil)
+    var early = DispatchTimeoutResult.timedOut
+    try other.inTransaction(.immediate) { _ in
+        Thread.detachNewThread {
+            let repo = try? store.save(Repo(name: "demo", path: "/tmp/demo"))
+            saved.withLock { $0 = repo }
+            ended.signal()
+        }
+        early = ended.wait(timeout: .now() + 0.3)
+        return .commit
+    }
+    try #require(early == .timedOut)   // neither saved nor failed while the lock was held
+    ended.wait()
+    let repo = try #require(saved.withLock { $0 })
+    #expect(try store.repos() == [repo])
+}

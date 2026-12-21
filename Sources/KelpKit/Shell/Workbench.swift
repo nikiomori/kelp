@@ -69,8 +69,11 @@ package final class Workbench {
     /// A page that is a place of its own, such as a server's page ("host:<name>"). It fills the editor area, with no
     /// tabs, until a workspace is shown again. `workspaceId` stays the workspace the page was shown over.
     package internal(set) var page: String?
-    /// Workspaces and server pages by when they were last on screen, latest first, kept across launches. This is
-    /// ⌃Tab's order.
+    /// The screens of their own that are open (`TabProvider.ownScreen`), on screen or behind a workspace. Each has a
+    /// row over the projects until it's closed (`close(screen:)`).
+    var screens: [String] = []
+    /// Workspaces, server pages and `screens` by when they were last on screen, latest first, kept across launches.
+    /// This is ⌃Tab's order.
     var recentWorkspaces: [String] { app.uiState.strings("workbench.recentWorkspaces") }
     init(app: AppModel) {
         self.app = app
