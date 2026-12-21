@@ -11,8 +11,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     NSTextFieldDelegate
 {
     let app: AppModel
-    init(app: AppModel) {
-        self.app = app
+    /// Whether this is Chats' list (`chats`): the chats outside every project, which every profile shares.
+    let holdsChats: Bool
+    init(app: AppModel, holdsChats: Bool = false) {
+        (self.app, self.holdsChats) = (app, holdsChats)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -81,7 +83,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The bar over the list: All, the projects' icons, ⋯N, +.
     private(set) lazy var projectsBar = ProjectsBar(owner: self)
     /// Watches the list's frame for changes (`keepOpenInView`). It is removed with the sidebar.
-    private var frameWatch: NSObjectProtocol?
+    var frameWatch: NSObjectProtocol?
     /// The timer that moves the times on the rows forward. It stops with the sidebar.
     private(set) var clock: Timer?
     isolated deinit {
@@ -158,6 +160,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The profiles' avatars at the foot of the list, and the profile it lists, for a switch to slide the way it goes.
     lazy var profileRow = ProfileRow(app: app)
     var listsProfile = Profile.defaultId
+    /// Chats' own list, under the projects' and over the profiles' row, so it stays put when the projects slide to
+    /// another profile; and its height, that of its rows (`loadChats`).
+    var chats: SidebarController?
+    var chatsFit: NSLayoutConstraint?
 
     override func loadView() {
         let col = NSTableColumn(identifier: .init("main"))
@@ -207,6 +213,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         scroll.documentView = outline
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false   // starts under the line above projects, not the title bar
+        if holdsChats { return loadChats() }
         // When the list gets shorter (the limits below load), the selected workspace stays in view.
         scroll.postsFrameChangedNotifications = true
         frameWatch = NotificationCenter.default.addObserver(
@@ -233,7 +240,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
         }
-        for part in [bar, scroll, machines] as [NSView] {
+        let chats = placeChats()
+        for part in [bar, scroll, chats.view, machines] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(part)
         }
@@ -249,7 +257,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: machines.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: chats.view.topAnchor),
+            chats.view.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            chats.view.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            chats.view.bottomAnchor.constraint(equalTo: machines.topAnchor),
+            chats.view.heightAnchor.constraint(lessThanOrEqualTo: card.heightAnchor, multiplier: 1 / 3),
             machines.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             machines.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             machines.bottomAnchor.constraint(equalTo: card.bottomAnchor)
@@ -277,7 +289,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     /// Sets up what the rows follow: the model's projects, sessions and settings, and the clock that moves their times
     /// forward.
-    private func followModel() {
+    func followModel() {
         // What the tree is built from. Server headers and cards come and go with the built-in that makes them.
         track(owner: self) { [app] in
             Values(
@@ -364,36 +376,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         updateHeaders()
     }
 
-    // MARK: hover cards
-
     /// The window under the pointer. Moves come to the key window even under a popover; the row under it stays dark.
     var windowUnderPointer: () -> Int = {
         NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
-    }
-    override func mouseMoved(with event: NSEvent) {
-        // A row scrolled out of the list, under the foot (Machines, the plan limits), is not under the pointer.
-        let inList = scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
-        let mine = inList && windowUnderPointer() == view.window?.windowNumber
-        let row = mine ? outline.row(at: outline.convert(event.locationInWindow, from: nil)) : -1
-        glowing = row >= 0 && renaming == nil ? project(atRow: row) : nil
-        let cell = row >= 0 ? outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell : nil
-        guard row >= 0, renaming == nil, let node = outline.item(atRow: row) as? Node,
-            cell?.overAction(event.locationInWindow) != true
-        else {
-            card.hover(nil, rect: .zero, in: outline)
-            return
-        }
-        card.hover(node.cardKind, rect: outline.rect(ofRow: row), in: outline)
-    }
-    override func mouseExited(with event: NSEvent) {
-        card.hover(nil, rect: .zero, in: outline)
-        glowing = nil
-    }
-    /// Opens a row's card at once, because a click asked for it.
-    func openCard(_ node: Node) {
-        let row = outline.row(forItem: node)
-        if row >= 0 {
-            card.open(node.cardKind, rect: outline.rect(ofRow: row), in: outline)
-        }
     }
 }

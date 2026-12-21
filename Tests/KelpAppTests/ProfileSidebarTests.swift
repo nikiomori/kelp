@@ -25,6 +25,10 @@ private let work = Profile(id: "work", name: "Work")
     )
 }
 
+/// Chats: No Project and its one screen.
+@MainActor private var loose: Repo { Repo(id: "np", name: "No Project", path: NoProject.path) }
+@MainActor private var scratch: Worktree { Worktree(id: "wn", repoId: "np", branch: "", path: NoProject.path) }
+
 private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
     [SettingKeys.kelpProfiles.key: .array(try profiles.map { try JSONValue.from($0) })]
 }
@@ -213,36 +217,90 @@ extension OneAtATime {
         await turn()
         #expect(listed(vc) == ["p:r2"])
         #expect(faded() == [] && ghosts() == 0)
+        // The slide moves the projects' list; Chats, every profile's, isn't in it, so it stays where it is.
+        #expect(vc.chats?.view.isDescendant(of: list) == false)
         app.arrangement.projectProfiles = ["r1": work.id, "r2": work.id]   // Atlas comes to Work too
         await turn()
         #expect(faded() == ["p:r1"])
     }
 
     /// Opening a project of another profile (Quick Open, ⌃Tab, the next agent that needs you) lists that profile's
-    /// projects, as does a chat outside every project started in another; switching the list leaves the window as it
-    /// was. No Project lists the chats of the profile shown.
+    /// projects; switching the list leaves the window as it was. Chats, in its own list, lists every profile's
+    /// chats, so opening one of another profile leaves the list where it is.
     @Test func openingAProjectOfAnotherProfileListsItsProfile() async throws {
         let (repos, worktrees) = twoProjects()
-        let loose = Repo(id: "np", name: "No Project", path: NoProject.path)
-        let scratch = Worktree(id: "wn", repoId: loose.id, branch: "", path: NoProject.path)
         var chat = Session(id: "c", worktreeId: "wn", cwd: "/", command: "claude", agent: "claude", status: .working)
         chat.kelpProfile = work.id
         let (vc, _, window) = try sidebar(repos + [loose], worktrees + [scratch], sessions: [chat], profiles: [work])
         defer { withExtendedLifetime(window) {} }
-        let app = vc.app
+        let app = vc.app, chats = try #require(vc.chats)
         app.arrangement.projectProfiles = ["r2": work.id]
         app.workbench.show(workspace: "w1")
         await turn()
-        #expect(listed(vc) == ["p:r1", "p:np"])
-        #expect(vc.roots.last?.children.isEmpty == true)   // Work's chat isn't Personal's
+        #expect(listed(vc) == ["p:r1"] && listed(chats) == ["p:np"])
+        #expect(chats.roots.first?.children.map(\.key) == ["a:c"])   // Work's chat, with Personal shown
         app.workbench.show(workspace: "w2")
         await turn()
-        #expect(app.arrangement.shownProfile == work.id && listed(vc) == ["p:r2", "p:np"])
-        #expect(vc.roots.last?.children.map(\.key) == ["a:c"])
+        #expect(app.arrangement.shownProfile == work.id && listed(vc) == ["p:r2"])
+        #expect(chats.roots.first?.children.map(\.key) == ["a:c"])
         app.arrangement.showProfile(Profile.defaultId)
         #expect(app.workbench.workspaceId == "w2")
         app.workbench.focus(session: "c")
-        #expect(app.arrangement.shownProfile == work.id)
+        #expect(app.arrangement.shownProfile == Profile.defaultId)
+    }
+
+    /// A row in Chats carries the mark of the profile its chat runs as, unless that's the default one; a project's
+    /// chat has none, its profile being its project's.
+    @Test(arguments: [("wn", nil, false), ("wn", "work", true), ("w1", "work", false)] as [(String, String?, Bool)])
+    func aChatOfAnotherProfileCarriesItsMark(_ row: (worktree: String, profile: String?, marked: Bool)) async throws {
+        let (repos, worktrees) = twoProjects()
+        var chat = Session(
+            id: "c", worktreeId: row.worktree, cwd: "/", command: "claude", agent: "claude", status: .done)
+        chat.kelpProfile = row.profile
+        let (vc, _, window) = try sidebar(repos + [loose], worktrees + [scratch], sessions: [chat], profiles: [work])
+        defer { withExtendedLifetime(window) {} }
+        vc.app.arrangement.projectProfiles = ["r2": work.id]
+        await turn()
+        let list = try #require(row.worktree == "wn" ? vc.chats : vc), o = list.outline
+        list.view.layoutSubtreeIfNeeded()
+        let at = o.row(forItem: try #require(list.node("a:c")))
+        try #require(at >= 0)
+        let cell = try #require(o.view(atColumn: 0, row: at, makeIfNecessary: true) as? SidebarCell)
+        cell.update()
+        #expect(cell.profileMark.isHidden == !row.marked, "\(row)")
+        #expect(cell.profileMark.toolTip == (row.marked ? "Profile: Work" : nil))
+    }
+
+    /// The row you're on is picked in the list it's in, and the other list has none picked.
+    @Test func theRowYoureOnIsPickedInItsOwnList() async throws {
+        let (repos, worktrees) = twoProjects()
+        let chat = Session(id: "c", worktreeId: "wn", cwd: "/", command: "claude", agent: "claude", status: .done)
+        let (vc, o, window) = try sidebar(repos + [loose], worktrees + [scratch], sessions: [chat], profiles: [work])
+        defer { withExtendedLifetime(window) {} }
+        let app = vc.app, chats = try #require(vc.chats)
+        app.workbench.show(workspace: "w1")
+        await turn()
+        #expect(o.selectedRow >= 0 && chats.outline.selectedRow == -1)
+        app.workbench.focus(session: "c")
+        await turn()
+        #expect(o.selectedRow == -1 && chats.outline.selectedRow >= 0)
+    }
+
+    /// Chats is as tall as its rows, up to a third of the sidebar, past which it scrolls.
+    @Test(arguments: [1, 40]) func chatsIsAsTallAsItsRowsUpToAThird(count: Int) async throws {
+        let (repos, worktrees) = twoProjects()
+        let all = (0..<count).map {
+            Session(id: "c\($0)", worktreeId: "wn", cwd: "/", command: "claude", agent: "claude", status: .done)
+        }
+        let (vc, _, window) = try sidebar(repos + [loose], worktrees + [scratch], sessions: all, profiles: [work])
+        defer { withExtendedLifetime(window) {} }
+        await turn()
+        vc.view.layoutSubtreeIfNeeded()
+        let chats = try #require(vc.chats), o = chats.outline
+        let rows = o.rect(ofRow: o.numberOfRows - 1).maxY + Metrics.hairline
+        let third = try #require(chats.view.superview).frame.height / 3   // the sidebar card's
+        #expect(abs(chats.view.frame.height - min(rows, third)) < 1, "\(chats.view.frame.height)")
+        #expect((rows > third) == (count == 40), "\(rows) \(third)")
     }
 
     /// Needs You counts the agents of every profile, and going to the next one lists its profile's projects.

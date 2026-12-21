@@ -9,9 +9,9 @@ import Testing
 @testable import KelpApp
 @testable import KelpKit
 
-/// This Mac's projects under its heading: one with a chat (Atlas), one with nothing under it (Beta), and Chats; then a
-/// folded server (beet) whose project doesn't show, and a server (kale) with its project showing. `coloured` gives the
-/// projects with nothing under them a colour.
+/// This Mac's projects under its heading: one with a chat (Atlas), one with nothing under it (Beta); then a folded
+/// server (beet) whose project doesn't show, and a server (kale) with its project showing; and Chats in its own list
+/// under them. `coloured` gives the projects with nothing under them a colour.
 @MainActor private func withCards(
     _ look: String, coloured: Bool, _ check: @MainActor (SidebarController, [String: NSRect]) throws -> Void
 ) throws {
@@ -43,8 +43,10 @@ import Testing
     if coloured { for id in ["r2", "r4", "np"] { vc.app.arrangement.projectColors[id] = .blue } }
     vc.collapsed.insert("h:beet")
     vc.app.extensions.reload()   // the machines' headers are the Servers built-in's
-    vc.refresh()
-    vc.placeCards()
+    for list in [vc, vc.chats].compactMap({ $0 }) {
+        list.refresh()
+        list.placeCards()
+    }
     return (vc, window)
 }
 
@@ -67,11 +69,13 @@ extension OneAtATime {
                 let row = o.row(forItem: try #require(vc.node(key)))
                 #expect(o.frameOfCell(atColumn: 0, row: row).maxX < frame.maxX, "\(key)")
             }
-            for key in ["p:r2", "p:r4", "p:np"] {
+            for key in ["p:r2", "p:r4"] {
                 #expect(cards[key]?.height == 36, "\(key): \(String(describing: cards[key]))")
             }
+            let chats = try #require(vc.chats), own = try #require(chats.cards["p:np"]?.frame)
+            #expect(own.minX == 8 && own.maxX == chats.outline.bounds.width - 8 && own.height == 36, "\(own)")
             let order = outer(cards)
-            #expect(order.map(\.key) == ["p:r1", "p:r2", "p:np", "p:r4"])
+            #expect(order.map(\.key) == ["p:r1", "p:r2", "p:r4"])
             for (above, below) in zip(order, order.dropFirst()).dropLast() {
                 #expect(below.frame.minY - above.frame.maxY == 8, "\(above.key) → \(below.key)")
             }
@@ -95,8 +99,10 @@ extension OneAtATime {
     /// In the Filled Card look every project is a card, one with nothing under it and no colour too; a machine's
     /// heading never is.
     @Test func inTheFilledCardLookEveryProjectIsACard() throws {
-        try withCards("card", coloured: false) { _, cards in
-            #expect(Set(cards.keys) == ["p:r1", "p:r2", "p:r4", "p:np"])
+        try withCards("card", coloured: false) { vc, cards in
+            #expect(Set(cards.keys) == ["p:r1", "p:r2", "p:r4"])
+            let chats = try #require(vc.chats)
+            #expect(Set(chats.cards.keys) == ["p:np"])
         }
     }
 
@@ -112,7 +118,7 @@ extension OneAtATime {
                 try #require(view).update()
                 return try #require(view)
             }
-            #expect(vc.roots.map(\.key) == ["h:", "p:r1", "p:r2", "p:np", "h:beet", "h:kale", "p:r4"])
+            #expect(vc.roots.map(\.key) == ["h:", "p:r1", "p:r2", "h:beet", "h:kale", "p:r4"])
             let mac = try heading("h:"), kale = try heading("h:kale")
             #expect(mac.title.stringValue == "This Mac" && !mac.load.isHidden)
             #expect(kale.title.textColor == ink(.dim) && kale.title.font == ink.font && kale.load.isHidden)

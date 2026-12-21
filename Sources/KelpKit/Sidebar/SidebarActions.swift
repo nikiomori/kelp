@@ -119,7 +119,9 @@ extension SidebarController {
     /// Starts an inline rename, like Finder's, of a workspace's name, or with `project` of the project's own name.
     /// Returns false when the list has no such row (its server's header is folded).
     @discardableResult func startRename(_ id: String, project: Bool = false) -> Bool {
-        guard let node = project ? node("p:" + id) : workspaceNode(id) else { return false }
+        guard let node = project ? node("p:" + id) : workspaceNode(id) else {
+            return chats?.startRename(id, project: project) ?? false
+        }
         // The File menu's command can ask for a row that is out of sight, which the row's own menu never does. A folded
         // project opens first, as it does when its group comes on screen, and the list scrolls to the row.
         if let above = outline.parent(forItem: node) as? Node, isCollapsed(above) {

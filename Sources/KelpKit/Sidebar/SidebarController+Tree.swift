@@ -10,15 +10,15 @@ extension SidebarController {
     // MARK: model → tree
 
     private func build() -> [Node] {
-        // With profiles, the projects of the one shown, and the chats outside every project started in it. Narrowed to
-        // one (the bar over the list), that project alone.
-        let projects = app.arrangement.shownProjects
+        // With profiles, the projects of the one shown. Narrowed to one (the bar over the list), that project alone.
+        // The chats outside every project are Chats' own list (`buildChats`).
+        if holdsChats { return buildChats() }
+        let projects = app.arrangement.shownProjects.filter { !NoProject.holds($0) }
         let scope = self.scope
         var tree = SidebarTree(
             projects: projects, workspaces: projects.flatMap { app.workspaces(of: $0) },
-            sessions: app.arrangement.shownChats(app.workbench.shownSessions))
+            sessions: app.workbench.shownSessions)
         tree.activeFirst = app.settings[SettingKeys.sidebarOrder] == "active"
-        tree.pinnedLast = app.repos.first(where: NoProject.holds)?.id
         tree.parked = app.arrangement.parkedIds
         let servers = app.extensions.all.servers
         tree.hosts = Dictionary(
@@ -38,16 +38,7 @@ extension SidebarController {
         tree.openPages = Self.openPages(app)
         tree.recent = recentProjects
         tree.olderOpen = olderOpen
-        func node(_ item: SidebarItem) -> Node {
-            let built = Node(item.kind)
-            built.children = item.children.map(node)
-            built.workspace = item.workspace
-            built.under = item.under
-            built.branch = item.branch
-            built.hidden = item.hidden
-            built.older = item.older
-            return built
-        }
+        let node = Self.node
         // Every project is built, for the bar to know which have something in them; the list may show one.
         let built = tree.build()
         busyProjects = Set(
@@ -61,6 +52,18 @@ extension SidebarController {
         tree.recent = nil
         tree.projects = projects.filter { $0.id == scope }
         return tree.build().filter { if case .parked = $0.kind { false } else { true } }.map(node)
+    }
+
+    /// The row a tree item makes, with rows for what's under it.
+    static func node(_ item: SidebarItem) -> Node {
+        let built = Node(item.kind)
+        built.children = item.children.map(node)
+        built.workspace = item.workspace
+        built.under = item.under
+        built.branch = item.branch
+        built.hidden = item.hidden
+        built.older = item.older
+        return built
     }
 
     /// The ways to add a project, as the File menu shows them: a folder (new or existing), a clone, a project over SSH.
@@ -129,9 +132,9 @@ extension SidebarController {
     /// selected, they stay selected.
     func syncSelection() {
         if let page = app.workbench.page { return select(page: page) }
-        guard let id = app.workbench.workspaceId, let workspace = workspaceNode(id),
-            outline.selectedRowIndexes.count <= 1
-        else { return }
+        guard let id = app.workbench.workspaceId, outline.selectedRowIndexes.count <= 1 else { return }
+        // A workspace of the other list (the projects', Chats') leaves nothing picked in this one.
+        guard let workspace = workspaceNode(id) else { return deselect() }
         // When you reach a chat from elsewhere (⌃1, the line above the list) while its project folds it away, the
         // project opens. A folded project's screens keep their rows, so reaching a screen leaves it folded. This
         // happens only on the way in, so a project you fold while you're in it stays folded.
@@ -165,6 +168,13 @@ extension SidebarController {
         keepOpenInView()
     }
 
+    private func deselect() {
+        guard !outline.selectedRowIndexes.isEmpty else { return }
+        syncing = true
+        outline.deselectAll(nil)
+        syncing = false
+    }
+
     /// The row of an open file or page: its own row, or the row `fold` that folds it away. nil when it has neither.
     private func row(_ key: String, under fold: String) -> Int? {
         guard let item = node(key), let fold = node(fold) else { return nil }
@@ -195,6 +205,7 @@ extension SidebarController {
     /// Lights the rows of these chats as if the pointer were on them. A chat in a folded project or group lights that
     /// project's or group's row.
     func light(sessions ids: Set<String>) {
+        chats?.light(sessions: ids)
         var rows = IndexSet()
         for id in ids { if let row = shownRow("a:" + id) { rows.insert(row) } }
         outline.enumerateAvailableRowViews { view, row in (view as? SidebarRowView)?.lit = rows.contains(row) }

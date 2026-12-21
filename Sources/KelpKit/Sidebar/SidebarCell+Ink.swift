@@ -61,11 +61,14 @@ extension SidebarCell {
         icon.shadow = nil
     }
 
-    /// Whether a chat of the profile the sidebar lists works, in any project or none: every chat with one profile.
+    /// Whether a chat that the sidebar lists works: any in Chats, which lists every profile's, and in a project one of
+    /// the profile the sidebar lists (every chat with one profile).
     static func anyWorking(_ sessions: [Session], _ app: AppModel) -> Bool {
         let shown = app.arrangement.shownProfile
         return sessions.contains {
-            $0.isAgent && $0.shownStatus == .working && app.arrangement.profileId(of: $0) == shown
+            $0.isAgent && $0.shownStatus == .working
+                && (NoProject.holds(app.repo(app.worktree($0.worktreeId)?.repoId))
+                    || app.arrangement.profileId(of: $0) == shown)
         }
     }
 

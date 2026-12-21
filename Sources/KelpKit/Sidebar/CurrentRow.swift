@@ -50,7 +50,10 @@ extension SidebarController {
     /// Scrolls the row you're on to a third of the way down the list and lights it briefly (Reveal Current Group, and
     /// the capsule's click). The keyboard stays where it was.
     func revealCurrent() {
-        guard let row = currentRow else { return }
+        guard let row = currentRow else {
+            chats?.revealCurrent()   // the row you're on is in Chats' list
+            return
+        }
         let clip = scroll.contentView, height = clip.bounds.height
         let top = min(max(0, outline.rect(ofRow: row).midY - height / 3), max(0, outline.frame.height - height))
         NSAnimationContext.runAnimationGroup { ctx in

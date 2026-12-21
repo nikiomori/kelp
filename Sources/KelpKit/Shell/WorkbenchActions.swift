@@ -194,7 +194,7 @@ extension Workbench {
             open(TabURI.session(id))
         } else {
             if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }
-            app.arrangement.followProfile(workspace: session.worktreeId, chat: session)
+            app.arrangement.followProfile(workspace: session.worktreeId)
         }
         window?.editors.current?.focus(session: id)
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
