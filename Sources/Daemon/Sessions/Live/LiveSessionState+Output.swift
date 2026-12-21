@@ -80,6 +80,8 @@ extension LiveSession.State {
                 if kelp { shellFolder = PTY.folder(of: record.pid) }
                 // Only the prompt after a command: one drawn before the line arrived may be read after it was sent.
                 if kelp, ranSinceLine { record.lineSent = nil }
+            case .input where kelp:
+                promptReady = true
             case .command(let line, let dir) where kelp && record.isTerminal:
                 ranSinceLine = true
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)

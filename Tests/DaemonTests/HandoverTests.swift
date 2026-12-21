@@ -32,6 +32,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "commandDue",   // made again from the record's `shellCommand`
         "shellFolder",   // read again at the shell's next prompt; the name it gave stays in the record's title
         "ranSinceLine",   // a line pending over an update ends at the prompt after the next command: rare
+        "heldKeys", "promptReady",   // a shell taken over is past its first prompt; keys held in those seconds are lost
         "lastTopic", "utf8Carry", "pasteCarry", "notifyCarry", "notifiedAt", "sawURL", "sawBusy", "lastLimits",
         "limitSeen", "lastHookAt",
         "compactManual", "compactSummary",
