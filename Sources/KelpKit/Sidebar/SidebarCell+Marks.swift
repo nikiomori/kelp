@@ -258,7 +258,10 @@ extension SidebarCell {
     /// itself, the stack squeezes the name instead ("kdrde…  +2 −1").
     func fitBadges() {
         guard let rowStack = changes.superview as? NSStackView else { return }
-        let others = rowStack.views.filter { $0 !== changes && $0 !== pr && $0 !== ci && !$0.isHidden }
+        // The chip and a built-in's button come under the pointer as the git marks do, so they too show only beside the
+        // whole name: squeezed, the name dropped words as the pointer passed.
+        let fitted: [NSView] = [changes, pr, ci, chip, markButton]
+        let others = rowStack.views.filter { view in !view.isHidden && !fitted.contains { $0 === view } }
         var room = bounds.width - 2 - others.reduce(0) { $0 + width(of: $1) + rowStack.spacing }
         let gap = rowStack.spacing
         // A project's + counts at rest too, so the pointer changes only where the marks stand, not which of them show:
@@ -272,7 +275,10 @@ extension SidebarCell {
             if show { room -= need + gap }
             rowStack.setVisibilityPriority(show ? .mustHold : .notVisible, for: badge)
         }
-        // Room goes first to what stays longest: a failed CI, then the changes and the PR.
+        // Room goes first to the agent's own marks, then to what stays longest: a failed CI, the changes, the PR.
+        for mark in [markButton, chip] as [NSView] where !mark.isHidden && rowStack.views.contains(mark) {
+            take(mark, true, width(of: mark))
+        }
         take(ci, hasBadge.ci, ci.intrinsicContentSize.width + ciMark.overhang)
         // On a chat, its branch's mark (or its PR) is what the row is about, so it keeps its room before the dot.
         if case .agent = node.kind {
