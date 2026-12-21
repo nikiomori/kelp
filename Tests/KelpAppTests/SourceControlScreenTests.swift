@@ -276,6 +276,57 @@ extension AppOfItsOwn {
         #expect(!vc.busy && vc.syncing == nil)
     }
 
+    /// Push in the ⋯ menu is the header's: it publishes a branch the remote doesn't have yet.
+    @Test func theMoreMenusPushPublishesABranch() async throws {
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        let origin = rig.root.appendingPathComponent("origin.git").path
+        try rig.git("init", "-q", "--bare", origin)
+        try rig.git("remote", "add", "origin", origin)
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 320, 700)
+        vc.followWatches()
+        #expect(try await waitFor { vc.info != nil })
+        let menu = vc.repositoryMenu(rig.workspace.id)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Push"))
+        #expect(try await waitFor { vc.confirmed != nil })
+        #expect(vc.confirmed == "Published main")
+    }
+
+    /// In a folder of repositories Push sends each one's commits and pulls nothing: a repository behind stays there.
+    @Test func pushInAFolderOfRepositoriesDoesntPull() async throws {
+        let rig = try await AppRig(files: ["kept.txt": "a\n"])
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("several").path
+        func git(_ name: String, _ args: String...) throws -> String {
+            try Git.line(args, cwd: folder + "/" + name, remotes: .none)
+        }
+        for name in ["ahead", "behind"] {
+            let repo = folder + "/" + name, origin = rig.root.appendingPathComponent(name + ".git").path
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try rig.git("clone", "-q", "--bare", rig.repo, origin)
+            try rig.git("clone", "-q", origin, repo)
+            for setting in ["name", "email"] { _ = try git(name, "config", "user." + setting, "t") }
+            _ = try git(name, "commit", "-q", "--allow-empty", "-m", "new")
+        }
+        _ = try git("behind", "push", "-q")
+        _ = try git("behind", "reset", "-q", "--hard", "HEAD~1")
+        let project = try await rig.client.call(RepoAdd(path: folder))
+        let place = try #require(try await rig.client.call(WorktreeList(repoId: project.id)).first)
+        rig.app.repos.append(project)
+        rig.app.worktrees.append(place)
+        rig.app.workbench.workspaceId = place.id
+        let vc = SourceControlController(app: rig.app)
+        rig.show(vc, 320, 700)
+        vc.followWatches()
+        #expect(try await waitFor { vc.repos?.count == 2 })
+        vc.pushPressed()
+        #expect(try await waitFor { vc.confirmed != nil })
+        #expect(vc.confirmed == "Pushed")
+        #expect(try git("ahead", "rev-parse", "origin/main") == git("ahead", "rev-parse", "HEAD"))
+        #expect(try git("behind", "rev-parse", "origin/main~1") == git("behind", "rev-parse", "HEAD"))
+    }
+
     /// The button's glow follows its capsule wherever the button sits: it used to be moved off by the button's own place.
     @Test func theCommitButtonsGlowStaysOnIt() throws {
         let b = SplitPushButton(title: "Commit", arrowTip: ""),

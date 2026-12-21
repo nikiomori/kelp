@@ -29,14 +29,19 @@ extension SourceControlController {
     }
 
     func showMoreMenu() {
-        let app = self.app
         guard let wid = worktreeId else { return }
-        let menu = NSMenu()
+        let anchor: NSView = moreButton ?? view
+        anchor.popUpMenuBelow(repositoryMenu(wid))
+    }
+
+    /// What the ⋯ menu lists for workspace `wid`.
+    func repositoryMenu(_ wid: String) -> NSMenu {
+        let app = self.app, menu = NSMenu()
         menu.add(String(localized: "Pull")) { [weak self] in
             self?.pullPressed()
         }
         menu.add(String(localized: "Push")) { [weak self] in
-            self?.remote([.push], done: String(localized: "Pushed"))
+            self?.pushPressed()
         }
         menu.add(String(localized: "Fetch")) { [weak self] in self?.fetchPressed() }
         menu.add(String(localized: "Refresh")) { [weak self] in self?.reloadAll() }
@@ -44,9 +49,7 @@ extension SourceControlController {
         if repos != nil {
             menu.addItem(.separator())
             menu.add(String(localized: "Open All Changes")) { app.workbench.open(DiffTab.uri(wid)) }
-            let anchor: NSView = moreButton ?? view
-            anchor.popUpMenuBelow(menu)
-            return
+            return menu
         }
         menu.addItem(.separator())
         menu.add(String(localized: "Stash Changes")) { [weak self] in
@@ -60,7 +63,6 @@ extension SourceControlController {
         if let worktree = app.worktree(wid), let repo = app.repo(worktree.repoId), worktree.path != repo.path {
             menu.add(String(localized: "Merge into \(repo.baseBranch)…")) { [weak self] in self?.mergeIntoBase() }
         }
-        let anchor: NSView = moreButton ?? view
-        anchor.popUpMenuBelow(menu)
+        return menu
     }
 }

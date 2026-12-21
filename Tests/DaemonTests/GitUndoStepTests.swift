@@ -46,6 +46,8 @@ private struct Step: Sendable, CustomTestStringConvertible {
     let take: @Sendable (Place) async throws -> Void
     /// What is staged once the step is undone: a commit's changes come back staged.
     var staged = ""
+    /// What happens before the step, outside its Undo.
+    var first: @Sendable (Place) throws -> Void = { _ in }
 }
 
 private let steps: [Step] = [
@@ -74,7 +76,11 @@ private let steps: [Step] = [
     Step(
         testDescription: "check out a commit",
         take: { try await $0.call(GitCommitAct(worktreeId: $0.id, commit: "HEAD~1", op: .checkout, undo: "u")) }),
-    Step(testDescription: "stash", take: { try await $0.call(GitStash(id: $0.id, undo: "u")) })
+    Step(testDescription: "stash", take: { try await $0.call(GitStash(id: $0.id, undo: "u")) }),
+    Step(
+        testDescription: "amend of a merge",
+        take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true, amend: true, undo: "u")) },
+        staged: "a.txt", first: { _ = try $0.git("merge", "-q", "--no-edit", "other") })
 ]
 
 /// Each step Kelp's buttons take comes back with its Undo, as it was before, the edit not committed included; once.
@@ -83,6 +89,7 @@ private func undoTakesTheStepBack(_ step: Step) async throws {
     let w = try await world()
     defer { w.d.stop() }
     let p = try await place(w)
+    try step.first(p)
     let before = try p.state()
     try await step.take(p)
     #expect(try p.state() != before)
@@ -128,7 +135,14 @@ private let moves: [Moved] = [
     Moved(
         testDescription: "no Undo kept",
         take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true)) }, then: { _ in },
-        says: "nothing to undo")
+        says: "nothing to undo"),
+    // Undone, it would leave the merge's changes staged and the merge forgotten.
+    Moved(
+        testDescription: "the commit that ends a merge",
+        take: {
+            _ = try $0.git("merge", "-q", "--no-commit", "--no-ff", "other")
+            try await $0.call(GitCommit(id: $0.id, message: "m", undo: "u"))
+        }, then: { _ in }, says: "nothing to undo")
 ]
 
 /// Undo works only while nothing has moved since, and never on what was pushed: it says why and changes nothing.
@@ -147,4 +161,38 @@ private func undoRefusesOnceSomethingMoved(_ move: Moved) async throws {
         #expect(error.message.contains(move.says), "\(error.message)")
     }
     #expect(try p.state() == after)
+}
+
+/// A commit that lands on the branch while Undo runs, between its check and git's own move, stays: git's hook makes it
+/// at that moment. `hook` is the one git runs then.
+@Test(arguments: [
+    (step: steps[2], hook: "post-index-change", branch: "feat/undo", says: "Other commits came since"),
+    (step: steps[5], hook: "post-checkout", branch: "fix", says: "moved on since")
+])
+private func aCommitThatLandsWhileUndoRunsStays(_ step: Step, hook: String, branch: String, says: String) async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let p = try await place(w)
+    try await step.take(p)
+    let hooks = try p.git("rev-parse", "--path-format=absolute", "--git-path", "hooks"), file = hooks + "/" + hook
+    try FileManager.default.createDirectory(atPath: hooks, withIntermediateDirectories: true)
+    let script = """
+        #!/bin/sh
+        [ -e "$0.ran" ] && exit 0
+        touch "$0.ran"
+        git update-ref refs/heads/\(branch) $(git commit-tree -p \(branch) -m landed '\(branch)^{tree}')
+        """
+    try script.write(toFile: file, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file)
+    let files = try p.git("ls-files")
+    do {
+        try await p.undo()
+        Issue.record("undone")
+    } catch let error as RPCError {
+        #expect(error.message.contains(says), "\(error.message)")
+    }
+    #expect(FileManager.default.fileExists(atPath: file + ".ran"))
+    #expect(try p.git("log", "-1", "--format=%s", branch) == "landed")
+    #expect(try p.git("branch", "--show-current") == branch && p.git("ls-files") == files)
+    #expect(try p.git("status", "--porcelain") == "M a.txt")   // the edit not committed, and nothing else
 }
