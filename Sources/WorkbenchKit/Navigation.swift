@@ -183,8 +183,8 @@ public struct WorkspaceClosing: Equatable, Sendable {
 
 /// The list that ⌃Tab cycles through, ordered like ⌘Tab's. The screen you're on comes first, then the others by when
 /// they were last on screen, then those never on screen by their agents' last activity, newest first. Each entry is a
-/// workspace's id or a server's page ("host:<name>"). Anything not in `live` (closed, archived, a server no project is
-/// on anymore) is left out.
+/// workspace's id or a page (a server's "host:<name>", Agents Overview). Anything not in `live` (closed, archived, a
+/// server no project is on anymore) is left out.
 public enum RecentScreens {
     public static func order(
         current: String?, recent: [String], stirred: [(id: String, at: Date)], live: Set<String>

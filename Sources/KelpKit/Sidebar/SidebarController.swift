@@ -44,6 +44,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             case .host(let host): "h:" + host
             case .parked: "parked"
             case .older: "older"
+            case .screen(let uri): "s:" + uri
             case .files(let id): "o:" + id
             case .file(let id, let uri): "f:" + id + "|" + uri
             case .pages(let id): "b:" + id
@@ -296,7 +297,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
                 app.settings[SettingKeys.sidebarProjects], app.settings[SettingKeys.projectsBar],
-                Self.madeWithTabs(app), app.arrangement.projectProfiles, app.arrangement.profiles.map(\.id))
+                Self.madeWithTabs(app), app.workbench.screens, app.arrangement.projectProfiles,
+                app.arrangement.profiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()
         }

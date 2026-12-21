@@ -82,6 +82,7 @@ extension SidebarController {
         case .agent(let id): return app.session(id).flatMap { app.catalog.icon($0.agent, size: AgentFace.side) }
         case .file: return .symbol("doc")
         case .page(_, let tab): return app.workbench.pageLooks[tab]?.icon ?? .symbol("safari")
+        case .screen(let uri): return app.extensions.ownScreen(uri)?.icon
         case .host, .parked, .files, .pages, .older: return nil
         }
     }
@@ -94,6 +95,7 @@ extension SidebarController {
         case .host(let host): host
         case .file(_, let uri): SidebarCell.fileName(uri)
         case .page(let id, let tab): SidebarCell.pageTitle(tab, on: id, app)
+        case .screen(let uri): app.extensions.ownScreen(uri)?.title ?? ""
         case .parked, .files, .pages, .older: ""
         }
     }

@@ -46,6 +46,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   using one asks for that trust first, as Run does, and its commands run by name (`scripts.run`). An arranged group isn't
   tiled again. A group, or a server's or a machine's page, can also open in a window of its own (its row's menu; kept
   across launches); Kelp counts as seen while any of its windows is.
+  A page about every project is a screen of its own, never a project's tab (`TabProvider.ownScreen`: Agents Overview).
+  There is one of it, with a row over the projects while it's open and no inspector (`Workbench.screens`).
 - **Agent**: a session in a workspace (`session.*`). Status: working · needs input · done · idle · paused · ended.
   An agent can start another (`kelp session new --agent` inside it, `Session.parent`): the child's result, question or
   failure comes to the parent as its next prompt once it rests, and children end with it (`ChildReports.swift`). The CLI and the

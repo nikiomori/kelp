@@ -95,7 +95,8 @@ extension Builtins {
                             uri: $0, title: String(localized: "Agents Overview"), icon: "rectangle.3.group", app: app,
                             OverviewView(app: app))
                     },
-                    placeholder: { _ in (String(localized: "Agents Overview"), .symbol("rectangle.3.group"), nil) }),
+                    placeholder: { _ in (String(localized: "Agents Overview"), .symbol("rectangle.3.group"), nil) },
+                    ownScreen: true),
                 TabProvider(
                     schemes: ["subagent"], make: { SubagentTab(uri: $0, app: app) },
                     placeholder: { _ in (String(localized: "Subagent"), .symbol("list.bullet.rectangle"), nil) })

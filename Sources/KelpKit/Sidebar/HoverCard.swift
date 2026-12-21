@@ -222,7 +222,7 @@ final class CardModel {
             server = project.flatMap { RemoteHost.of($0.path)?.host }
             folder = app.gitFolder(of: worktree.id)?.id
             closes = WorkspaceActions(app).closesAt(worktree)
-        case .host, .parked, .files, .file, .pages, .page, .older:
+        case .host, .parked, .files, .file, .pages, .page, .older, .screen:
             return nil
         }
     }

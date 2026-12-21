@@ -218,6 +218,13 @@ package final class ExtensionRegistry {
         return all.tabs.first { $0.schemes.contains(scheme) }
     }
 
+    /// The name and icon of a page that is a screen of its own (`TabProvider.ownScreen`); nil for any other page.
+    func ownScreen(_ uri: String) -> (title: String, icon: NSImage?)? {
+        guard let provider = tabProvider(for: uri), provider.ownScreen else { return nil }
+        let look = provider.placeholder?(uri)
+        return (look?.title ?? uri, look?.icon)
+    }
+
     /// Whether a command's id is one agents may run (`UICommand.forAgents`). Built-ins come first, so their ids win
     /// (`command`). Such an id never goes to a folder extension, even when the built-in that has it is turned off,
     /// because that would hand agents whatever the extension's command runs.

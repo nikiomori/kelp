@@ -221,6 +221,7 @@ final class SidebarCell: NSTableCellView {
         case .file: layoutFile()
         case .pages: layoutPages()
         case .page: layoutPage()
+        case .screen(let uri): layoutScreen(uri)
         case .host, .parked: break   // these are a server's header (ServerCards) and the parked heading
         }
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -400,6 +401,7 @@ final class SidebarCell: NSTableCellView {
         case .file(let id, let uri): showFile(uri, on: id)
         case .pages(let id): showPages(id)
         case .page(let id, let tab): showPage(tab, on: id)
+        case .screen(let uri): showScreen(uri)
         case .host, .parked: break
         }
     }

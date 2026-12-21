@@ -52,6 +52,17 @@ extension WindowBar {
         }
     }
 
+    /// Shows a screen that belongs to no project (Agents Overview): its icon and its name, with no folder or branch.
+    func showScreen(_ look: (title: String, icon: NSImage?)) {
+        shown = nil
+        icon.image = look.icon
+        icon.shadow = nil   // a project's glow
+        name.stringValue = look.title
+        name.isHidden = false
+        context.setCustomSpacing(Metrics.gap, after: icon)
+        for chip in [branch, pr] { chip.isHidden = true }
+    }
+
     /// Shows the project's icon for `worktree`. After a switch on screen it returns which way it went: true down the
     /// sidebar, where the names roll up. Another project's icon then comes in.
     func showIcon(switchingTo worktree: Worktree) -> Bool? {

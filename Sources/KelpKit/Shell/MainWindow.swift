@@ -197,6 +197,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func watchDock() {
+        followScreen(app)
         dockWatch = right.item.observe(\.isCollapsed, options: [.initial, .new]) { [weak app] item, _ in
             let docked = !item.isCollapsed
             MainActor.assumeIsolated { app?.workbench.inspectorDocked = docked }   // AppKit sets it on the main thread
@@ -276,6 +277,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// window). This isn't saved, but opening or closing the inspector yourself is (`inspector.collapsed`). The split's
     /// own collapse-on-resize only acts on live resizes.
     private var narrowedAt: CGFloat?
+    /// Whether a screen that belongs to no project is shown (`TabProvider.ownScreen`), and whether the inspector, which
+    /// is about the project, was open when it came (`setOwnScreen`).
+    var onOwnScreen = false, inspectorWaits = false
     /// The last slide of the side columns (`slide`): only its end lets the widths it held go.
     var slideTurn = 0
 
@@ -289,7 +293,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// after ⌘S once the pointer gets there).
     var peekReached = false
     func windowDidResize(_ notification: Notification) {
-        guard !inFocusMode, !right.autoHide, let width = window?.frame.width else { return }
+        guard !inFocusMode, !right.autoHide, !onOwnScreen, let width = window?.frame.width else { return }
         if let at = narrowedAt {
             if width >= at + 20 {
                 narrowedAt = nil
@@ -306,6 +310,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// away at the window's edge, where it comes in under the pointer. One closed by an older Kelp, or by a narrow
     /// window, opens first.
     @objc func toggleInspectorPanel() {
+        guard !onOwnScreen else { return NSSound.beep() }
         narrowedAt = nil
         if inFocusMode { return togglePeek(right) }
         if !right.autoHide, right.item.isCollapsed {
@@ -313,12 +318,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return slide([(right, false)])
         }
         app.settings.set(SettingKeys.inspectorAutoHide, !right.autoHide)
-    }
-    func showInspector(panel: String, keys: Bool = false) {
-        if right.item.isCollapsed, peeking !== right {
-            if hides(right) { peek(right) } else { toggleInspectorPanel() }
-        }
-        inspector.show(panel: panel, keys: keys)
     }
     /// The sidebar button and ⌘S put the sidebar away so that it still comes in at the window's left edge, as Dia's
     /// does (decision 109): hidden and auto-hide are one state, the setting, not two ways to the same thing. A sidebar
@@ -333,15 +332,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     var sidebarShown: Bool { inFocusMode ? peeking === left : !left.autoHide && !left.item.isCollapsed }
     var inspectorShown: Bool { inFocusMode ? peeking === right : !right.autoHide && !right.item.isCollapsed }
 
-    /// Leaves focus mode when quitting, so the panels come back first. Otherwise the split's autosave would start the
-    /// next launch wrong.
+    /// Leaves focus mode when quitting, or a screen with no inspector, so the panels come back first. Otherwise the
+    /// split's autosave would start the next launch wrong.
     func leaveFocusMode() {
         endPeek(animated: false)
+        if inspectorWaits, !inFocusMode { right.item.isCollapsed = false }   // put away for Agents Overview
         guard inFocusMode else { return }
         inFocusMode = false
         place()
         sides.forEach { $0.item.isCollapsed = $0.closedBefore }
-        for toggle in [sidebarToggle, inspectorToggle] {
+        for toggle in onOwnScreen ? [sidebarToggle] : [sidebarToggle, inspectorToggle] {
             toggle.isHidden = false
             toggle.alphaValue = 1
         }
@@ -360,7 +360,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             floatWidths()
             slide(sides.map { ($0, true) }) { [weak self] in self?.place() }
         }
-        fade(inspectorToggle, hidden: inFocusMode)   // the sidebar's stays, at the window's edge (`followLights`)
+        // The sidebar's stays, at the window's edge (`followLights`).
+        fade(inspectorToggle, hidden: inFocusMode || onOwnScreen)
         followLights()
     }
     func windowDidBecomeKey(_ notification: Notification) { app.workbench.mainWindowBecameKey() }
