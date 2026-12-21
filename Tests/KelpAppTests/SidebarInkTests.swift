@@ -83,8 +83,8 @@ extension OneAtATime {
         }
     }
 
-    /// A working chat that has said nothing for minutes says for how long at the row's end, and the band crosses its
-    /// name three times slower. News takes both away.
+    /// A working chat that has said nothing for minutes says for how long at the row's end, and its light is fainter
+    /// but crosses at the same pace. News takes both away.
     @Test func aQuietChatSaysHowLongItHasBeenQuiet() throws {
         Motion.pinned = false
         defer { Motion.pinned = nil }
@@ -93,16 +93,14 @@ extension OneAtATime {
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [quiet]) { vc, o in
             let name = try cell(vc, o, 1)
             let lights = { name.title.layer?.mask?.sublayers?.first as? CAGradientLayer }
-            let band = { lights()?.animation(forKey: "shimmer")?.duration }
+            let pass = { lights()?.animation(forKey: "shimmer")?.duration }
             #expect(name.trailing.stringValue == shortSpan(7 * 60) && !name.trailing.isHidden)
-            #expect(band() == Motion.quietShimmer)
-            let start = lights()?.animation(forKey: "shimmer")?.beginTime ?? 1
-            // On the beat, with every other light.
-            #expect(start > 0 && abs(remainder(start, Motion.quietShimmer)) < 0.001)
+            let dozing = pass()
+            #expect(dozing != nil && (lights()?.opacity ?? 1) < 1)
             vc.app.sessions[0].quietSince = nil
             name.update()
             #expect(name.trailing.isHidden)
-            #expect(band() == Motion.shimmer)
+            #expect(pass() == dozing && lights()?.opacity == 1)
         }
     }
 

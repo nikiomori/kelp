@@ -5,15 +5,21 @@ extension NSTextField {
     /// How much of a working name shows between the lights, of the brighter ink it is drawn in (`lit`): about half the
     /// name's own ink, below a quiet name's, so the light is what the eye finds.
     static let shimmerRest = 0.44
-    /// How wide one light is: the same on a short name and a long one.
-    static let shimmerBand: CGFloat = 36
+    /// How far the light reaches each side of its middle, the same on a short name and a long one.
+    static let shimmerReach: CGFloat = 30
+    /// The light from its middle out: how far, and how much of it is left there. Eased, so it glides over the letters
+    /// as a reflection would; a straight ramp read as a bar.
+    private static let shimmerEdge: [(at: CGFloat, light: CGFloat)] = [(0, 1), (8, 0.75), (18, 0.26), (30, 0)]
+    /// How bright a chat's light is when it has said nothing for minutes: dozing, at the same pace.
+    static let quietLight: Float = 0.48
 
-    /// Lays a mask over the words that leaves them at `shimmerRest` but for a narrow light of full ink, which crosses
-    /// them every `period`. As one light leaves at the right, the next comes in at the left, so a glance always finds
-    /// one: a name whose agent works, in the sidebar and on its tab. Draw the words in `lit(_:)` for the light to be
-    /// brighter than the ink. Under Reduce Motion the light stands still on the left of the name. Off, it takes away
-    /// only its own mask, so a name being written in (`SidebarCell.writeIn`) keeps its.
-    func shimmer(_ on: Bool, every period: TimeInterval = Motion.shimmer) {
+    /// Lays a mask over the words that leaves them at `shimmerRest` but for a light of full ink, which crosses them at
+    /// `Motion.lightPace`, so every working name's light moves alike whatever its length. As one light leaves at the
+    /// right, the next comes in at the left, so a glance always finds one: a name whose agent works, in the sidebar
+    /// and on its tab. A `quiet` chat's light is fainter. Draw the words in `lit(_:)` for the light to be brighter than
+    /// the ink. Under Reduce Motion the light stands still on the left of the name. Off, it takes away only its own
+    /// mask, so a name being written in (`SidebarCell.writeIn`) keeps its.
+    func shimmer(_ on: Bool, quiet: Bool = false) {
         guard on else {
             if layer?.mask?.name == Self.shimmerName { layer?.mask = nil }
             return
@@ -29,34 +35,44 @@ extension NSTextField {
         let moving = lights.animation(forKey: "shimmer")
         CATransaction.still {
             mask.frame = layer.bounds
-            mask.setValue(period, forKey: "period")
+            mask.setValue(quiet, forKey: "quiet")
+            lights.opacity = quiet ? Self.quietLight : 1
             guard !fitted else { return }
             // Three lights a name's width apart, on a layer two names wide: moved one name to the right, it looks
             // as it did, so the pass repeats without a seam.
-            let half = min(Self.shimmerBand / 2, words / 2) / (2 * words)
-            lights.locations = [0, half, 0.5 - half, 0.5, 0.5 + half, 1 - half, 1].map { NSNumber(value: Double($0)) }
+            lights.locations = Self.shimmerStops(words: words).map { NSNumber(value: Double($0)) }
             lights.transform = CATransform3DIdentity   // a frame is set untransformed
             lights.frame = CGRect(x: inset - words, y: 0, width: 2 * words, height: bounds.height)
             // Still, the middle light stands on the name's left third.
             lights.transform = CATransform3DMakeTranslation(Motion.reduced ? words * 0.3 : 0, 0, 0)
         }
         guard !Motion.reduced else { return lights.removeAnimation(forKey: "shimmer") }
+        let period = TimeInterval(words / Motion.lightPace)
         guard !fitted || moving?.duration != period else { return }
         let pass = CABasicAnimation(keyPath: "transform.translation.x")
         pass.fromValue = 0
         pass.toValue = words
         pass.duration = period
         pass.repeatCount = .infinity
-        pass.beginTime = Motion.beat(period)   // so every working name's light crosses in step
+        pass.beginTime = Motion.beat(period)   // a light rebuilt carries on from where it was
         lights.add(pass, forKey: "shimmer")
     }
 
     /// Fits the light to the words again after the field changed size (the name was cut shorter or has more room).
     func refitShimmer() {
-        guard let period = layer?.mask?.value(forKey: "period") as? TimeInterval,
-            layer?.mask?.name == Self.shimmerName
-        else { return }
-        shimmer(true, every: period)
+        guard layer?.mask?.name == Self.shimmerName else { return }
+        shimmer(true, quiet: layer?.mask?.value(forKey: "quiet") as? Bool ?? false)
+    }
+
+    /// Where the lights' edges stand on a layer two names wide (0…1), a light at each end and one in the middle.
+    /// On a name narrower than two reaches the light is narrowed with it.
+    private static func shimmerStops(words: CGFloat) -> [CGFloat] {
+        let scale = min(shimmerReach, words / 2) / shimmerReach / (2 * words)
+        let side = shimmerEdge.dropFirst().map { $0.at * scale }
+        return [0, 0.5, 1].flatMap { (middle: CGFloat) -> [CGFloat] in
+            (middle > 0 ? side.reversed().map { middle - $0 } : []) + [middle]
+                + (middle < 1 ? side.map { middle + $0 } : [])
+        }
     }
 
     /// The ink a working name is drawn in: as light as the text can be on a dark ground and as dark on a light one,
@@ -80,8 +96,9 @@ extension NSTextField {
         mask.name = shimmerName
         mask.backgroundColor = NSColor.black.withAlphaComponent(shimmerRest).cgColor
         let lights = CAGradientLayer()
-        let none = NSColor.clear.cgColor, full = NSColor.black.cgColor
-        lights.colors = [full, none, none, full, none, none, full]
+        let edge = shimmerEdge.dropFirst().map { NSColor.black.withAlphaComponent($0.light).cgColor },
+            full = NSColor.black.cgColor
+        lights.colors = [full] + edge + edge.reversed() + [full] + edge + edge.reversed() + [full]
         lights.startPoint = CGPoint(x: 0, y: 0.5)
         lights.endPoint = CGPoint(x: 1, y: 0.5)
         mask.addSublayer(lights)

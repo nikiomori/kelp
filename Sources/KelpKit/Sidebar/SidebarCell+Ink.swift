@@ -78,13 +78,13 @@ extension SidebarCell {
         return !node.holds && !selected
     }
 
-    /// Sets the name's colour, and the light that crosses it while its chat works (slower while the chat has said
+    /// Sets the name's colour, and the light that crosses it while its chat works (fainter while the chat has said
     /// nothing for minutes). On the row you're on, a grey name is in full ink, as the line under it is.
     func paint(_ color: NSColor, shimmer: Bool = false, quiet: Bool = false) {
         nameInk = color
         shimmering = shimmer
         showRaised()
-        title.shimmer(shimmer, every: quiet ? Motion.quietShimmer : Motion.shimmer)
+        title.shimmer(shimmer, quiet: quiet)
         showUnderline()
     }
 

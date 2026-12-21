@@ -6,10 +6,10 @@ import DesignKit
 /// Draws over a pane the edge of the page an agent has in its chosen tab (`TabStrip.Item.hold`). It takes no clicks.
 @MainActor
 final class HoldOutline: NSView {
-    /// One lap of the light around the edge: three passes of the light over a working name, so it moves calmly.
+    /// One lap of the light around the edge: three beats of the loading light, so it moves calmly.
     static let lap: TimeInterval = Motion.shimmer * 3
-    /// How long the light is along the edge: as wide as the light over a working name.
-    static let light: CGFloat = NSTextField.shimmerBand
+    /// How long the light is along the edge: a short stretch, so it reads as a point going round.
+    static let light: CGFloat = 36
     /// How far in from the content's edge the line runs: inside the pane, as a pane's glow does.
     nonisolated static let inset: CGFloat = 1
     /// How strong the orange edge is under the light while the agent asks.
