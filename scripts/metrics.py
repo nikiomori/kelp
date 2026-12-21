@@ -3,7 +3,6 @@
 and paste its output into the review. `scripts/metrics.py` (from anywhere)."""
 import os
 import re
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -121,15 +120,6 @@ def tested_builtins():
     return {m: any(re.search(rf"\b{t}\b", tests(m)) for t in types(m)) for m in builtin_modules()}
 
 
-def fix_share(days=14):
-    # Merges are no change of their own, and a fix is one whether it says `fix(…):`, `fix:` or "Fix …".
-    out = subprocess.run(
-        ["git", "log", "--no-merges", f"--since={days}.days", "--format=%s"], capture_output=True, text=True
-    ).stdout.splitlines()
-    fixes = [s for s in out if re.match(r"fix\b", s, re.I)]
-    return len(fixes), len(out)
-
-
 def keeps_sessions(code):
     """The types whose stored properties hold all of `Sessions`, as DaemonShapeTests' `keepsSessions` finds them."""
     found = set()
@@ -155,10 +145,12 @@ def main():
     sessions_ext = grep_count(r"(?m)^extension Sessions\b", swift_files("Sources/Daemon"))
     # As ArchitectureTests counts them: a handler is a `handle(_:)` (or `handle(_:conn:)`) taking the service, counted
     # for each of the daemon's own (`daemon.sessions`) its service is handed in Handlers.swift, and for Sessions when
-    # its service keeps all of `Sessions` (`keepsSessions`).
+    # its service keeps all of `Sessions` (`keepsSessions`). The one `SessionInput` has for its methods counts once for
+    # each of them.
     daemon = "\n".join(p.read_text(errors="replace") for p in swift_files("Sources/Daemon"))
     keeping = keeps_sessions(re.sub(r"//[^\n]*", "", daemon))
     handlers = re.findall(r"func handle\(_ \w+: (\w+)(?:, conn: Int)?\)", daemon)
+    handlers += ["Sessions"] * (len(re.findall(r"(?m)^extension \w+: SessionInput\b", daemon)) - 1)
     handing, by_root = Path("Sources/Daemon/Server/Handlers.swift").read_text(), {}
     for m in re.finditer(r"extension (\w+): DaemonService \{", handing):
         depth, end = 1, m.end()
@@ -192,7 +184,6 @@ def main():
     vm_tests = grep_count(r"@Test\b", swift_files("Tests/KelpVMTests"))
     vm_loc = count_loc("Sources/KelpVM")
     tryq = grep_count(r"\btry\?", sources)
-    fixes, commits = fix_share()
 
     m = {
         "architecture": {
@@ -204,7 +195,6 @@ def main():
         "maintainability": {
             "lines_over_120": long120, "lines_over_160": long160, "one_letter_names": one_letter,
             "joined_statement_lines": joined, "files_over_400": len(big_files),
-            "fix_commits_14d": f"{fixes}/{commits}",
         },
         "tests": {
             "tests": tests, "flaky_listed": len(flaky), "sleeps_in_tests": sleeps, "inline_wait_loops": loops,

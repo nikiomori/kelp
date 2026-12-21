@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The states every interactive part shows, in one table, so a button, a chip, a row and a card answer alike:
 /// - rest: no plate (an icon button, a row), or `fillRest` (a text button, a chip, a card);
-/// - hover: a step past rest, fading in over `Motion.fast` and out over `Motion.hoverOut` (`hoverFade`);
+/// - hover: a step past rest, fading in over `Motion.fast` and out over `Motion.hoverOut`;
 /// - pressed: `fillSelected` at once, a step further on a chosen plate, and a dip while held (`pressDown`);
 /// - on: `fillSelected` as its rest, the label in `labelColor`, never the accent (that is for focus and the system's
 ///   list selection);
@@ -65,12 +65,6 @@ public final class ActiveWatch {
     private let observers: [NSObjectProtocol]
     init(_ observers: [NSObjectProtocol]) { self.observers = observers }
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
-}
-
-@MainActor
-extension Motion {
-    /// How long a hover plate takes to come (`on`) or to go: what leaves goes faster. 0 under Reduce Motion.
-    public static func hoverFade(_ on: Bool) -> TimeInterval { duration(on ? fast : hoverOut) }
 }
 
 @MainActor

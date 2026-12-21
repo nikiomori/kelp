@@ -86,7 +86,7 @@ public final class UsageIndex: Sendable {
     }
 
     /// Returns how many calls to the models `matching` picks were made since `since`, within the last day, from
-    /// transcripts under `roots` (OpenRouter's free requests today, by `AgentUsage.openRouterToday`). The calls are
+    /// transcripts under `roots` (OpenRouter's free requests today). The calls are
     /// counted by UTC hour, so `since` falls on an hour.
     /// Limit: hours read before calls were counted count none, until a day has passed.
     public func calls(roots: [URL], since: Date, matching: (String) -> Bool) -> Int {

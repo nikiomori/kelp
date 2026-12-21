@@ -390,10 +390,10 @@ extension AgentRules {
 extension DaemonInfo: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
-    func handle(_ sessions: Sessions) throws -> Result {
+    func handle(_ live: SessionTable) throws -> Result {
         Result(
             path: URL(fileURLWithPath: Daemon.executable).resolvingSymlinksInPath().path,
             binaryMTime: Daemon.binaryMTime, pid: Int(getpid()),
-            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
+            liveSessions: live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
     }
 }
