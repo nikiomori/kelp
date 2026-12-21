@@ -201,7 +201,8 @@ final class EditorArea: NSViewController {
     /// The pane tree on show (`render`).
     private var shownRoot: LayoutNode?
     func render() {
-        // A pane opened, closed or zoomed: everything in the area changes place at once, so it fades into its new shape.
+        // A pane opened or closed: everything in the area changes place at once, so it fades into its new shape. A
+        // zoomed pane moves instead (`ZoomMove`).
         let panes = Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? []).union(zoomed.map { [$0] } ?? [])
         if let shownPanes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
@@ -316,7 +317,7 @@ final class EditorArea: NSViewController {
             self?.layout.focused = gid
             self?.startAgent()
         }
-        group.strip.onUnzoom = { [weak self] in self?.toggleZoom() }
+        group.strip.onZoom = { [weak self] in self?.toggleZoom(gid) }
         group.strip.hint = { [app] in app.extensions.hint($0, $1) }
         group.strip.hoverCard = tabCard
         group.strip.tabWidth = app.settings[SettingKeys.tabWidth]
@@ -385,6 +386,7 @@ final class EditorArea: NSViewController {
         guard let group = groupViews[gid], let model = layout.groups[gid] else { return }
         group.strip.focused = layout.focused == gid || (layout.focused == nil && layout.root?.sessions.first == gid)
         group.strip.zoomed = zoomed == gid
+        group.strip.canZoom = (layout.root?.sessions.count ?? 0) > 1
         let agent = app.catalog.startable.map { _ in app.catalog.defaultAgent(in: worktree) }
         let agentIcon = agent.flatMap { app.catalog.icon($0) }
         group.strip.setNewAgent(

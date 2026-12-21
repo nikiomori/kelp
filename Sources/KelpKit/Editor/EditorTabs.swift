@@ -190,15 +190,20 @@ extension EditorArea {
         select(group.tabs[index].id)
     }
     func cycleTab(_ offset: Int) { if let id = layout.tab(cycling: offset) { select(id) } }
-    /// ⇧⌘↩: the focused group fills the editor area, or every pane comes back (like zooming a split in Terminal or
-    /// Ghostty).
-    func toggleZoom() {
-        guard let group = layout.focusedGroup, (layout.root?.sessions.count ?? 0) > 1 else {
+    /// ⇧⌘↩ or a pane's zoom button: that pane (for the key, the focused one) takes the focus and fills the editor
+    /// area, growing out of its place, or every pane comes back (like zooming a split in Terminal or Ghostty).
+    func toggleZoom(_ gid: String? = nil) {
+        guard let group = gid.flatMap({ layout.groups[$0] }) ?? layout.focusedGroup,
+            (layout.root?.sessions.count ?? 0) > 1
+        else {
             NSSound.beep()
             return
         }
+        layout.focused = group.id
+        let move = zoomMove(of: group.id, growing: zoomed == nil)
         zoomed = zoomed == nil ? group.id : nil
         render()
+        move.map(run)
         focusSelected()
     }
 

@@ -45,22 +45,23 @@ final class TabStrip: NSView {
     var onDropFile: ((NSDraggingInfo, Bool) -> Bool)?
     var addMenu: (() -> NSMenu)?
     var onNewAgent: (() -> Void)?
-    var onUnzoom: (() -> Void)?
+    var onZoom: (() -> Void)?
     /// Puts a command's key after a tooltip's words ("Close Tab (⌘W)"). The editor area sets it, because the strip has
     /// no app to ask for the keys, and until then the tooltips name none.
     var hint: ((String, String) -> String)? { didSet { showTips() } }
     /// Shows `Item.card` under a tab the pointer rests on.
     var hoverCard: HoverCard?
-    /// This group fills the editor area (⇧⌘↩); the button says so and brings the other panes back.
-    var zoomed = false {
+    /// The area has more than one pane, so this one can fill it: the zoom button shows at the strip's end.
+    var canZoom = false {
         didSet {
-            unzoom.isHidden = !zoomed
+            guard canZoom != oldValue else { return }
+            zoom.isHidden = !canZoom
             measured = nil
         }
     }
-    private let unzoom = IconButton(
-        .symbol("arrow.down.right.and.arrow.up.left", String(localized: "Show All Panes")),
-        tip: String(localized: "Show All Panes"), target: nil, action: nil)
+    /// This group fills the editor area (⇧⌘↩); the same button turns round and brings the other panes back.
+    var zoomed = false { didSet { if zoomed != oldValue { showZoom() } } }
+    let zoom = IconButton(nil, tip: "", target: nil, action: nil)
     /// The tabs of the chat in the light (`ChatTabs`): they stay bright in a dimmed pane, and keep their ink while the
     /// pointer rests on that chat (`pointing`).
     var lit: Set<String> = [] {
@@ -149,10 +150,10 @@ final class TabStrip: NSView {
         overflow.target = self
         overflow.action = #selector(overflowTapped)
         overflow.isHidden = true
-        unzoom.size = .row
-        unzoom.target = self
-        unzoom.action = #selector(unzoomTapped)
-        unzoom.isHidden = true
+        zoom.size = .row
+        zoom.target = self
+        zoom.action = #selector(zoomTapped)
+        zoom.isHidden = true
         // The one way to add a tab, in each pane (like Safari's "+"); the empty workspace offers the same choices.
         add.image = .symbol("plus", String(localized: "New Tab"))
         add.tints = (.secondaryLabelColor, .labelColor)
@@ -169,7 +170,7 @@ final class TabStrip: NSView {
         adds.spacing = 0
         adds.detachesHiddenViews = true
         adds.edgeInsets = NSEdgeInsets(top: 2, left: 2, bottom: 2, right: 2)
-        let trailing = NSStackView(views: [unzoom, overflow])
+        let trailing = NSStackView(views: [overflow, zoom])
         trailing.spacing = Metrics.iconGap
         trailing.detachesHiddenViews = true
         scroll.documentView = stack
@@ -457,12 +458,19 @@ final class TabStrip: NSView {
     private func tip(_ title: String, _ id: String) -> String { hint?(title, id) ?? title }
     /// Sets the tooltips of the buttons beside the tabs. With no title, a key comes as " (⌘T)" and no key as nothing.
     private func showTips() {
-        unzoom.toolTip = tip(String(localized: "Show All Panes"), "view.maximizePane")
+        showZoom()
         let agent = tip("", "agents.new"), terminal = tip("", "terminal.new")
         add.toolTip = String(localized: "New tab: an agent\(agent), a terminal\(terminal), a browser…")
     }
 
-    @objc private func unzoomTapped() { onUnzoom?() }
+    /// ⤢ fills the area with this pane, ⤡ brings the others back: no accent on either (design decision 91).
+    private func showZoom() {
+        let words = zoomed ? String(localized: "Show All Panes") : String(localized: "Maximize Pane")
+        zoom.image = .symbol(
+            zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", words)
+        zoom.toolTip = tip(words, "view.maximizePane")
+    }
+    @objc private func zoomTapped() { onZoom?() }
     @objc private func stripScrolled() {
         fadeEdges()
         locateChosen()
