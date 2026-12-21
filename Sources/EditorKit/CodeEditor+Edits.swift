@@ -14,6 +14,11 @@ extension CodeEditor {
         }
     }
 
+    /// Replaces each range (top to bottom) as one undoable edit. The cursors stay at their text.
+    public func replace(_ edits: [(range: NSRange, text: String)]) {
+        textView.replace(edits.map(\.range), with: edits.map(\.text), keep: true)
+    }
+
     /// ⌘D selects the word at each cursor. After that, the next occurrence of the selected text joins the selections,
     /// past the last one and then from the top.
     public func addNextOccurrence() {

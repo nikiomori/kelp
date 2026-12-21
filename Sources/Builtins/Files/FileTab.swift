@@ -75,6 +75,8 @@ final class FileTab: SavableTab {
     /// The last save and whether it wrote (each save waits for the one before it). `writing` is true while a save is on
     /// its way to disk.
     var saving: Task<Bool, Never>?
+    /// The version on disk being put together with the unsaved edits (`takeIn`).
+    var taking: Task<Void, Never>?
     var writing = false
     /// Set when the tab was focused while its text was still loading, so the editor takes focus (and shows the pending
     /// line) once the text arrives.
@@ -308,7 +310,8 @@ final class FileTab: SavableTab {
         // written here. The write is sent now, because nothing may hold the tab once it is gone (a save on its way
         // would hold it, so none is running). Either way the backup keeps the text (see the deinit in `UnsavedBackup`)
         // until a workspace that holds the file takes it back.
-        if autosave, !discarded, let editor, FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk) == .write
+        if autosave, !discarded, let editor, MergeConflict.unsettled(in: editor.text) == 0,
+            FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk) == .write
         {
             let write = FilesWrite(path: path, text: editor.text, base: known?.stamp)
             Task { [app] in await app.call(write) }

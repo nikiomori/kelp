@@ -90,18 +90,21 @@ final class FileCard {
     /// The chat that last edited the file, read from the transcripts of the chats in its folder (the Work panel's
     /// reader). Nil when none of them did: then it was a terminal, the user, or an agent Kelp can't read.
     private func editor(_ target: Target) async -> String? {
-        let own = Self.ownWorktree(target.worktree.path)
+        Self.editedBy(await Self.edits(of: target.path, in: target.worktree, app: app))
+    }
+
+    /// Each chat's last edit of `path`, a file of `worktree`.
+    static func edits(of path: String, in worktree: Worktree, app: AppModel) async -> [Edit] {
+        let own = ownWorktree(worktree.path)
         var edits: [Edit] = []
-        let chats = app.sessions.filter {
-            $0.worktreeId == target.worktree.id && $0.isChat && Session.isAgent($0.agent)
-        }
+        let chats = app.sessions.filter { $0.worktreeId == worktree.id && $0.isChat && Session.isAgent($0.agent) }
         for chat in chats {
             guard let work = await app.quiet(SessionWork(id: chat.id, whole: true)) ?? nil,
-                let at = Self.lastEdit(work, path: target.path, worktree: own)
+                let at = lastEdit(work, path: path, worktree: own)
             else { continue }
             edits.append(Edit(agent: app.catalog.name(chat.agent), chat: chat.title.isEmpty ? nil : chat.title, at: at))
         }
-        return Self.editedBy(edits)
+        return edits
     }
 
     // MARK: what the lines say
@@ -110,6 +113,11 @@ final class FileCard {
         /// `chat` is the chat's title, nil when nobody named it (Kelp's fallback, "Claude Code 2", would only repeat
         /// the agent).
         var agent: String, chat: String?, at: Date
+    }
+
+    /// The agent that edited the file in the last minute, so it is the one that saved it just now.
+    static func justNow(_ edits: [Edit], now: Date = Date()) -> String? {
+        edits.max { $0.at < $1.at }.flatMap { $0.at > now - 60 ? $0.agent : nil }
     }
 
     /// When `work` last edited `path`, or nil if it never did. A path the agent wrote in a Claude Code worktree under
