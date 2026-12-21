@@ -14,7 +14,8 @@ extension SessionForkPoints: Handled {
 
 /// A copy of a chat's conversation that ends with an earlier turn, made by the agent's own program, for a fork to go
 /// on from.
-/// Limit: not for a chat on a server.
+/// Limit: not for a chat on a server, and a Codex fork offers its own turns only: the ones before it are in the file of
+/// the chat it came from.
 struct ForkCopy {
     let old: Session, live: LiveSession?, manifest: AgentManifest, setup: SessionSetup
 
