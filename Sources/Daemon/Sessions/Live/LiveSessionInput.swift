@@ -261,6 +261,7 @@ extension LiveSession {
                     "Not sent: the prompt has text you typed and haven't sent. Send it or clear it (⌃U), then try again."
                 )
             }
+            if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if state.startedUp, state.pendingPrompts.isEmpty, state.readyForText(submits: enter) {
                 type(text, enter: enter, paste: false, &state)
             } else {

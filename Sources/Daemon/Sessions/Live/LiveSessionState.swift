@@ -103,6 +103,8 @@ extension LiveSession {
         /// Text waiting until the program is ready (drawn, quiet, no question open), first in first out: the launch
         /// prompt, then whatever was sent while it waited.
         var pendingPrompts: [(text: String, draft: Bool, paste: Bool)] = []
+        /// Whether the shell started or ended a command since the last line was sent (`Session.lineSent`).
+        var ranSinceLine = false
         /// What its children said, for when it rests (`takesReport`).
         var reports: [String] = []
         /// Someone answered the agent's first question (the user typed, or Kelp's auto-answer pressed its key). From

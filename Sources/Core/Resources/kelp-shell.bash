@@ -40,9 +40,17 @@ _kelp_status() {
     _kelp_at_prompt=0
 }
 _kelp_prompt() {
+    local line
+    line=$(HISTTIMEFORMAT= builtin history 1)
+    # A new line the DEBUG trap never saw ran nothing in this shell itself, only a subshell, `(exit 5)`: it's marked
+    # now, as it ends. Limit: one history didn't keep (HISTCONTROL) goes unmarked.
+    if [ "$_kelp_ran" = 0 ] && [ -n "${_kelp_prompted-}" ] && [ "$line" != "$_kelp_last" ]; then
+        _kelp_start "$line"
+        _kelp_ran=1
+    fi
     [ "$_kelp_ran" = 1 ] && builtin printf '\e]133;D;%s;aid=%s\a' "$_kelp_ret" "$_kelp_aid"
-    _kelp_ran=0
-    _kelp_last=$(HISTTIMEFORMAT= builtin history 1)
+    _kelp_ran=0 _kelp_prompted=1
+    _kelp_last=$line
     case $PS1 in
         *"133;A;aid=$_kelp_aid"*) ;;
         *) PS1='\[\e]133;A;aid='$_kelp_aid'\a\]'$PS1'\[\e]133;B;aid='$_kelp_aid'\a\]' ;;
@@ -79,7 +87,13 @@ _kelp_command() {
         builtin printf '\e]133;C;aid=%s;cwd_url=%s\a' "$_kelp_aid" "$cwd"
         return
     fi
-    line=${line#*[0-9] }
+    _kelp_start "$line"
+}
+# Marks the line `history 1` printed ($1) as started, in this folder.
+_kelp_start() {
+    local line=${1#*[0-9] } cwd
+    _kelp_url "$PWD"
+    cwd=$_kelp_reply
     _kelp_url "${line#"${line%%[! ]*}"}"
     builtin printf '\e]133;C;aid=%s;cmdline_url=%s;cwd_url=%s\a' "$_kelp_aid" "$_kelp_reply" "$cwd"
 }

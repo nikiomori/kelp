@@ -46,6 +46,22 @@ private let t0 = Date(timeIntervalSince1970: 1_000_000)
     #expect(!s.record.unread && s.record.shellCommand?.line == "ls")
 }
 
+/// A line sent to the shell is pending (`Session.lineSent`, what `kelp wait --for prompt` waits on) until the prompt
+/// after a command: a prompt the shell drew before the line arrived, read only after it was sent, doesn't end it.
+@Test func aSentLineIsPendingUntilThePromptAfterItsCommand() {
+    var s = terminal()
+    s.hear("C;aid=kelp;cmdline_url=false", "D;3;aid=kelp", at: t0)
+    s.sentLine()
+    s.hear("A;aid=kelp", "B;aid=kelp", at: t0 + 1)   // the last command's prompt, read late
+    #expect(s.record.lineSent == true)
+    s.hear("C;aid=kelp;cmdline_url=make", at: t0 + 2)
+    #expect(s.record.lineSent == true)   // started, not ended
+    s.hear("D;5;aid=kelp", "A;aid=other", at: t0 + 3)   // a prompt with another tag (ssh inside) isn't the shell's
+    #expect(s.record.lineSent == true)
+    s.hear("A;aid=kelp", at: t0 + 3)
+    #expect(s.record.lineSent == nil && s.record.shellCommand?.exit == 5)
+}
+
 /// A command that ends within 10 s marks nothing, and neither does one you stopped (⌃C), so nothing blinks.
 @Test(arguments: [("D;0;aid=kelp", 3.0), ("D;130;aid=kelp", 60)])
 func aShortOrStoppedCommandIsNoNews(end: String, after: Double) {
@@ -130,7 +146,7 @@ func aShortOrStoppedCommandIsNoNews(end: String, after: Double) {
 }
 
 /// A real zsh and bash, started as Kelp starts a terminal's shell: the user's own startup files still run, and each
-/// command is marked with its line and exit code.
+/// command is marked with its line and exit code, one that runs only a subshell too.
 @Test(.timeLimit(minutes: 1), arguments: ["/bin/zsh", "/bin/bash"])
 func aRealShellMarksItsCommands(shell: String) async throws {
     let home = tmp()
@@ -156,6 +172,9 @@ func aRealShellMarksItsCommands(shell: String) async throws {
     ls.write(Data("echo h\u{E9}llo | cat\r".utf8))
     #expect(try await waitFor(20) { command()?.exit == 0 })
     #expect(command()?.line == "echo h\u{E9}llo | cat")
+    ls.write(Data("(exit 5)\r".utf8))   // only a subshell: bash's DEBUG trap sees nothing run in the shell itself
+    #expect(try await waitFor(20) { command()?.exit == 5 })
+    #expect(command()?.line == "(exit 5)")
     ls.write(Data("cd /usr\r".utf8))   // waiting, the terminal is named after the shell's folder
     #expect(try await waitFor(20) { ls.snapshot.title == "usr" })
     ls.write(Data("sleep 30\r".utf8))   // the ticker names it after its command once it has run a second

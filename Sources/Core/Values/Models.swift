@@ -176,15 +176,15 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var choices: [String]?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
-    /// True while the program waits for a password: its terminal reads without echoing what is typed, as sudo, ssh and
-    /// `read -s` do, in any language. The app types into it in Secure Keyboard Entry and shows a lock. nil otherwise,
-    /// and once the line is sent.
+    /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
+    /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
     public var passwordPrompt: Bool?
     /// The command the agent's shell tool runs now (`AgentCommand`, from its hooks). nil between commands.
     public var running: String?
     /// The command a terminal's shell runs now or ran last, from Kelp's shell integration. nil for any other session,
-    /// and for a shell that doesn't mark its commands.
-    public var shellCommand: ShellCommand?
+    /// and for a shell that doesn't mark its commands. `lineSent`: a line went to the shell (Return) and its next
+    /// prompt hasn't come, so what it started hasn't ended, though `shellCommand` may not show it started yet.
+    public var shellCommand: ShellCommand?, lineSent: Bool?
     /// The command a program in the terminal said brings it back (OSC 7577), the last one accepted. nil for any other
     /// session, and once the terminal is closed on purpose.
     public var resume: ResumeCommand?

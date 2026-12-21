@@ -69,19 +69,25 @@ extension LiveSession.State {
     @discardableResult
     mutating func readMarks(_ text: String, _ data: Data, at now: Date = Date()) -> Bool {
         guard data.range(of: Data(ShellMarks.prefix.utf8)) != nil || !marksCarry.isEmpty else { return false }
-        let before = (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+        let before = (
+            record.shellCommand, record.lineSent, record.unread, record.progress, record.subagents, record.title
+        )
         for (mark, aid) in ShellMarks.scan(text, carry: &marksCarry) {
             let kelp = aid != nil && aid == marksTag
             switch mark {
             case .prompt:
                 promptBack()
                 if kelp { shellFolder = PTY.folder(of: record.pid) }
+                // Only the prompt after a command: one drawn before the line arrived may be read after it was sent.
+                if kelp, ranSinceLine { record.lineSent = nil }
             case .command(let line, let dir) where kelp && record.isTerminal:
+                ranSinceLine = true
                 record.shellCommand = ShellCommand(line: line ?? "", started: now, dir: dir)
                 if let again = againTyped, line == again.line { ranAgain(again.command, at: now) }
                 record.unread = false   // the last command's result is over
                 commandDue = now + ShellCommand.long
             case .ended(let exit) where kelp:
+                ranSinceLine = true
                 guard var command = record.shellCommand, command.ended == nil else { continue }
                 command.ended = now
                 command.exit = exit
@@ -92,7 +98,21 @@ extension LiveSession.State {
             }
         }
         nameAfterShell(at: now)
-        return before != (record.shellCommand, record.unread, record.progress, record.subagents, record.title)
+        return before != (
+            record.shellCommand, record.lineSent, record.unread, record.progress, record.subagents, record.title
+        )
+    }
+
+    /// A line went to a terminal's shell (`Session.lineSent`), typed or sent: pending until the prompt after a command
+    /// the shell starts or ends from now. Returns whether that changed the record.
+    /// Limit: a line that runs no command (empty, a syntax error) stays pending until the next command's prompt.
+    @discardableResult
+    mutating func sentLine() -> Bool {
+        guard record.isTerminal else { return false }
+        ranSinceLine = false
+        guard record.lineSent != true else { return false }
+        record.lineSent = true
+        return true
     }
 
     /// Names a terminal after what runs in it (`shellName`), unless it was named by hand. Returns whether that changed
