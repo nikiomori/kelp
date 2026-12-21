@@ -34,6 +34,9 @@ for h in Vendor/GhosttyVt.xcframework/*/Headers; do   # in a folder of its own: 
   mkdir "$h/GhosttyVt"; sed 's|"ghostty/vt.h"|"../ghostty/vt.h"|' "$h/module.modulemap" > "$h/GhosttyVt/module.modulemap"
   rm "$h/module.modulemap"
 done
+# Modules precompiled from the old headers fail every build after this one ("has been modified since the module
+# file was built"): the build folders drop them.
+find .build/ /tmp/kelp-build/ -name "Ghostty*.pcm" -delete 2>/dev/null || true
 # What it was built from (this script and the patches): bundle.sh builds it again when that changes.
 cat scripts/build-ghostty.sh scripts/ghostty-patches/*.patch(N) | shasum | cut -c1-40 > Vendor/GhosttyKit.xcframework/kelp-stamp
 echo "built Vendor/GhosttyKit.xcframework and Vendor/GhosttyVt.xcframework (ghostty $GHOSTTY_COMMIT)"
