@@ -15,8 +15,8 @@ extension SessionRecap: AsyncHandled {
     /// page it read mustn't get a turn that acts. The tools are refused, not taken away (`--tools ""`): they come first
     /// in the request, so without them the whole conversation would miss the cache and be written to it again. An ask
     /// rule outranks the person's and the project's allow rules, and `dontAsk` refuses what would have to ask.
-    /// A Claude Code from before `--permission-prompts` (2.1.90, say) can let the rule on `*` pass and run the tools. It
-    /// stops at that flag before it asks the model anything, and is asked again with its tools taken away (`older`).
+    /// A Claude Code from before `--permission-prompts` (2.1.90, say) can let the rule on `*` pass and run the tools.
+    /// It stops at that flag before it asks the model anything, and is asked again with its tools taken away (`older`).
     static func arguments(_ claude: String, conversation: String, older: Bool = false) -> [String] {
         // No MCP tools either, and the fork leaves no conversation of its own in ~/.claude.
         // Nor hooks: a project's settings may have changed since its session began, and nobody is there to see them run.
