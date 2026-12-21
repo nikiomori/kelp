@@ -404,3 +404,31 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
     #expect(controller.grid.sections.isEmpty)
     withExtendedLifetime(window) {}
 }
+
+/// A picture kept on the disk comes back as it was, in its size, without holding up the card that asks for it: asked
+/// for twice it is read once, and one whose card has gone meanwhile is kept under its own page.
+@MainActor @Test(arguments: [false, true]) func aKeptPictureIsReadOffTheMainThread(gone: Bool) async throws {
+    let folder = tmp()
+    let pictures = ArtifactPictures(app: AppModel(builtins: []), folder: folder)
+    func item(_ title: String) -> ArtifactItem {
+        var item = page(title).item
+        item.preview = "/tmp/\(title).html"
+        return item
+    }
+    let a = item("a"), b = item("b")
+    let key = try #require(ArtifactPictures.key(a, dark: false))
+    let bits = try #require(
+        CGContext(
+            data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+            .makeImage())
+    try ArtifactPictures.write(bits, size: NSSize(width: 4, height: 3), to: pictures.file(key))
+    pictures.want(a, dark: false)
+    pictures.want(b, dark: false)   // has no picture kept, and no service to draw it from
+    #expect(pictures.images.isEmpty)   // the disk hasn't been waited for
+    if gone { pictures.unwant(a, dark: false) } else { pictures.want(a, dark: false) }
+    #expect(try await waitFor(10) { pictures.images[key] != nil })
+    #expect(Array(pictures.images.keys) == [key])
+    let image = try #require(pictures.images[key])
+    #expect(abs(image.size.width - 4) < 0.01 && abs(image.size.height - 3) < 0.01)
+}

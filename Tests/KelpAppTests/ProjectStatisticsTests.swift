@@ -95,42 +95,72 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
     #expect(ProjectStatistics.lines(nil).isEmpty)
 }
 
+/// A service that takes every call and answers none, and the usage reads it was asked for, by their `param`.
+@MainActor private struct SilentService {
+    let app = AppModel(builtins: [])
+    let asked = OSAllocatedUnfairLock(initialState: [String]())
+    private let server: Int32, path: String, client: RPCClient
+
+    init(_ param: String) throws {
+        _ = testHome
+        path = tmp().path + "/kelp-narrow-\(getpid()).sock"
+        server = try Unix.listen(path)
+        Thread.detachNewThread { [server, asked] in   // until the app's client hangs up (the test's end)
+            let fd = accept(server, nil, nil)
+            defer { close(fd) }
+            var lines = LineBuffer(), buf = [UInt8](repeating: 0, count: 65536)
+            while case let n = read(fd, &buf, buf.count), n > 0 {
+                for line in lines.append(Data(buf[0..<n])) {
+                    guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                        m["method"] as? String == UsageAgents.name, let params = m["params"] as? [String: Any]
+                    else { continue }
+                    let value = params[param] as? String ?? ""
+                    asked.withLock { $0.append(value) }
+                }
+            }
+        }
+        client = try RPCClient(socket: path)
+        app.daemon.use(client)
+    }
+    func done() {
+        client.close()
+        close(server)
+        unlink(path)
+    }
+}
+
 /// Usage opens narrowed to what was clicked, a project's statistics or an agent's limits: the tab takes it and asks for
 /// that alone.
 @MainActor @Test(arguments: [("project", .project("app")), ("agent", .agent("app"))] as [(String, UsageNarrowing.Only)])
 func usageOpensNarrowed(param: String, only: UsageNarrowing.Only) async throws {
-    _ = testHome
-    let path = tmp().path + "/kelp-narrow-\(getpid()).sock"
-    let server = try Unix.listen(path)
-    defer {
-        close(server)
-        unlink(path)
-    }
-    let asked = OSAllocatedUnfairLock(initialState: [String]())
-    Thread.detachNewThread {   // until the app's client hangs up (the test's end)
-        let fd = accept(server, nil, nil)
-        defer { close(fd) }
-        var lines = LineBuffer(), buf = [UInt8](repeating: 0, count: 65536)
-        while case let n = read(fd, &buf, buf.count), n > 0 {
-            for line in lines.append(Data(buf[0..<n])) {
-                guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                    m["method"] as? String == UsageAgents.name, let params = m["params"] as? [String: Any]
-                else { continue }
-                let value = params[param] as? String ?? ""
-                asked.withLock { $0.append(value) }
-            }
-        }
-    }
-    let app = AppModel(builtins: [])
-    let client = try RPCClient(socket: path)
-    defer { client.close() }
-    app.daemon.use(client)
-    let narrowing = app.part(UsageNarrowing.init)
+    let service = try SilentService(param)
+    defer { service.done() }
+    let narrowing = service.app.part(UsageNarrowing.init)
     narrowing.only = only
-    let host = NSHostingView(rootView: UsageReportView(app: app))
+    let host = NSHostingView(rootView: UsageReportView(app: service.app))
     let window = onScreen(host)
     defer { offScreen(window) }
     host.layoutSubtreeIfNeeded()
-    #expect(try await waitFor(30) { asked.withLock { $0.contains("app") } })
+    #expect(try await waitFor(30) { service.asked.withLock { $0.contains("app") } })
     #expect(narrowing.only == nil)   // taken, so Show All isn't undone by it
+}
+
+/// Usage narrowed while it still reads: the read it gave up says nothing, so the page waits for the new one (its
+/// spinner) instead of saying there were no conversations.
+@MainActor @Test func aReadGivenUpLeavesUsageWaiting() async throws {
+    let service = try SilentService("project")
+    defer { service.done() }
+    let host = NSHostingView(rootView: UsageReportView(app: service.app))
+    let window = onScreen(host)
+    defer { offScreen(window) }
+    host.layoutSubtreeIfNeeded()
+    #expect(try await waitFor(30) { service.asked.withLock { $0 == [""] } })
+    service.app.part(UsageNarrowing.init).only = .project("app")
+    #expect(try await waitFor(30) { service.asked.withLock { $0.contains("app") } })
+    func waits(_ view: NSView) -> Bool { view is Spinner || view.subviews.contains(where: waits) }
+    #expect(
+        try await waitFor(10) {
+            host.layoutSubtreeIfNeeded()
+            return waits(host)
+        })
 }
