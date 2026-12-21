@@ -22,6 +22,8 @@ public struct ShownUI: Codable, Sendable, Equatable {
     /// True when Kelp's window can't be seen (hidden, minimized or covered), so what only the window shows isn't read
     /// meanwhile.
     public let away: Bool?
+    /// How many times the app has loaded its extensions: `kelp ext reload` waits for it to move.
+    public let extensionLoads: Int?
 
     public struct Workspace: Codable, Sendable, Equatable {
         public let id: String, name: String, path: String, branch: String
@@ -56,19 +58,27 @@ public struct ShownUI: Codable, Sendable, Equatable {
         public let path: String?
         /// Why the extension didn't load.
         public let error: String?
-        public init(id: String, name: String, enabled: Bool, builtin: Bool, path: String? = nil, error: String? = nil) {
+        /// True while the extension waits for the user to allow the commands it runs (it is new, or changed since):
+        /// it is listed but does nothing until then.
+        public let waiting: Bool?
+        public init(
+            id: String, name: String, enabled: Bool, builtin: Bool, path: String? = nil, error: String? = nil,
+            waiting: Bool? = nil
+        ) {
             self.id = id
             self.name = name
             self.enabled = enabled
             self.builtin = builtin
             self.path = path
             self.error = error
+            self.waiting = waiting
         }
     }
 
     public init(
         workspace: Workspace? = nil, focusedSession: String? = nil, focusedFile: String? = nil, editor: Editor? = nil,
-        extensions: [Extension]? = nil, commands: [Item]? = nil, panels: [Item]? = nil, away: Bool? = nil
+        extensions: [Extension]? = nil, commands: [Item]? = nil, panels: [Item]? = nil, away: Bool? = nil,
+        extensionLoads: Int? = nil
     ) {
         self.workspace = workspace
         self.focusedSession = focusedSession
@@ -78,6 +88,7 @@ public struct ShownUI: Codable, Sendable, Equatable {
         self.commands = commands
         self.panels = panels
         self.away = away
+        self.extensionLoads = extensionLoads
     }
 }
 

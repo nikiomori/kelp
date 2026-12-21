@@ -17,6 +17,20 @@ extension ExtensionFiles {
         }
     }
 
+    /// Asks the app to load its extensions again and returns them once it has (`kelp ext reload`), so what failed or
+    /// waits to be allowed is known when the command ends. Throws when the app doesn't answer within `seconds`.
+    public static func reload(client: RPCClient, seconds: Double = 15) async throws -> [ShownUI.Extension] {
+        let before = try await client.call(UIStateGet()).extensionLoads
+        _ = try await client.call(UICommand(id: "extensions.reload"))
+        let end = Date() + seconds
+        while Date() < end {
+            let shown = try await client.call(UIStateGet())
+            if let loads = shown.extensionLoads, loads != before { return shown.extensions ?? [] }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw RPCError.internalError("Kelp didn't load its extensions again within \(Int(seconds)) s")
+    }
+
     /// Enables or disables an extension through the `extensions.disabled` setting, which the app applies.
     public static func setExtension(_ id: String, enabled: Bool, client: RPCClient) async throws {
         guard isValidExtensionID(id) else { throw invalidID(id) }

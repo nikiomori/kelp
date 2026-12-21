@@ -6615,6 +6615,10 @@
             "$ref" : "#/components/schemas/ShownUI.Editor",
             "description" : "The editor area's tabs."
           },
+          "extensionLoads" : {
+            "description" : "How many times the app has loaded its extensions: `kelp ext reload` waits for it to move.",
+            "type" : "integer"
+          },
           "extensions" : {
             "items" : {
               "$ref" : "#/components/schemas/ShownUI.Extension"
@@ -6683,6 +6687,10 @@
           "path" : {
             "description" : "The extension's folder. nil for a built-in.",
             "type" : "string"
+          },
+          "waiting" : {
+            "description" : "True while the extension waits for the user to allow the commands it runs (it is new, or changed since): it is listed but does nothing until then.",
+            "type" : "boolean"
           }
         },
         "required" : [
