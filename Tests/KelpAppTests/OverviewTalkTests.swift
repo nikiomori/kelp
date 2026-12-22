@@ -10,7 +10,7 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-/// Talking to Agents Overview: the field under the board, the chat beside it, and the row that says how it's doing.
+/// Talking to Agents Overview: the field at the top of the page, the chat beside it, and the row that says how it's doing.
 
 private let overview = "overview:"
 
@@ -52,14 +52,14 @@ extension OneAtATime {
         #expect(try await waitFor(3) { t.rows == (on ? ["s:" + overview, "p:r1"] : ["p:r1"]) })
         t.wb.open(overview)
         let tab = try #require(t.tab)
-        #expect(tab.field.isHidden == !field && tab.pane == nil)
+        #expect(OverviewTab.showsField(t.app) == field && tab.pane == nil)
         #expect(t.wb.closes(screen: overview) == !on)
         t.wb.close(screen: overview)
         #expect(t.wb.page == nil)
         #expect(try await waitFor(3) { t.rows.contains("s:" + overview) == on })
     }
 
-    /// A chat begun on a phone opens on the Mac with its screen, at work or not, and closing it leaves the board alone.
+    /// A chat begun on a phone opens on the Mac with its screen, at work or not, and closing it leaves the page alone.
     @Test func aChatBegunOnAPhoneOpensWithTheScreen() async throws {
         let t = Talk(talk: "phone")
         t.chat(.working)
@@ -69,20 +69,20 @@ extension OneAtATime {
         #expect(try await waitFor(3) { tab.pane?.session.sessionId == "ov" })
         let pane = try #require(tab.pane?.session.pane)
         pane.onClose?(pane)
-        #expect(tab.pane == nil && t.wb.chatBeside == nil && tab.field.isHidden)
+        #expect(tab.pane == nil && t.wb.chatBeside == nil && !OverviewTab.showsField(t.app))
     }
 
     /// The chat opens by itself once when it asks, and closed it stays closed while it asks the same.
-    @Test func theChatOpensBesideTheBoardWhenItAsksAndCanBeClosed() async throws {
+    @Test func theChatOpensBesideThePageWhenItAsksAndCanBeClosed() async throws {
         let t = Talk()
         t.wb.open(overview)
         let tab = try #require(t.tab)
         t.chat(.working)
-        #expect(tab.pane == nil && !tab.field.isHidden)
+        #expect(tab.pane == nil && OverviewTab.showsField(t.app))
         t.chat(.waiting)
-        #expect(try await waitFor(3) { tab.pane != nil && tab.field.isHidden })
+        #expect(try await waitFor(3) { tab.pane != nil && !OverviewTab.showsField(t.app) })
         t.wb.chatBeside = nil
-        #expect(try await waitFor(3) { tab.pane == nil && !tab.field.isHidden })
+        #expect(try await waitFor(3) { tab.pane == nil && OverviewTab.showsField(t.app) })
         var heard = false
         track {
             t.wb.overviewChat?.unread == true
@@ -124,8 +124,8 @@ extension OneAtATime {
         #expect(try await waitFor(3) { cell().map { $0.nameInk == $0.ink(.full) } == true })
     }
 
-    /// The board is about the agents at work, so the chat that talks about them isn't one of its cards.
-    @Test func overviewsOwnChatIsNoCard() {
+    /// The page is about the agents at work, so the chat that talks about them isn't one of its rows.
+    @Test func overviewsOwnChatIsNoRow() {
         let t = Talk()
         t.chat(.working)
         let model = OverviewModel(app: t.app)

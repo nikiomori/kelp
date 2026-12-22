@@ -70,7 +70,7 @@ extension Session {
     }
     /// "3/7 · Running tests": how far a working agent is through its plan, then the step it is on in the plan's words.
     /// nil without a plan.
-    var planWords: String? {
+    package var planWords: String? {
         guard let plan = shownPlan else { return nil }
         let count = "\(plan.done)/\(plan.items.count)"
         return plan.now.map { "\(count) · \($0.text)" } ?? count
@@ -178,7 +178,7 @@ extension Session {
 
     /// Whether there is something to look at: finished, answered, asking or cut short, and not opened since (shown
     /// bold, like unread mail).
-    var isNews: Bool {
+    package var isNews: Bool {
         unread && ([.done, .waiting, .error].contains(shownStatus) || answeredAtWork) || showsInterrupted
     }
 }
