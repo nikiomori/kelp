@@ -132,13 +132,13 @@ extension MarkdownTab {
                     let body = ReviewPage.body(Review(text), sendTo: sendTo)
                     return (
                         MarkdownHTML.page(body: body, baseURL: base, dark: dark, page: page) + ReviewPage.style,
-                        [ReviewPage.script], nil
+                        [MarkdownHTML.cleanCopy, ReviewPage.script], nil
                     )
                 }
                 let body = MarkdownHTML.render(text, marking: true) + linked
                 var html = MarkdownHTML.page(body: body, baseURL: base, dark: dark, page: page)
                 let mermaid = MarkdownHTML.mermaid(for: text, dark: dark), math = MarkdownHTML.math(for: body)
-                var scripts = [mermaid, math, MarkdownHTML.scrollSync].compactMap { $0 }
+                var scripts = [mermaid, math, MarkdownHTML.scrollSync, MarkdownHTML.cleanCopy].compactMap { $0 }
                 if kind == .slides {
                     let system = DesignSystem.dir(root: Self.projectRoot(of: base.path)).appendingPathComponent(
                         "tokens.json")
@@ -167,7 +167,9 @@ extension MarkdownTab {
                 return (html, scripts + again, nil)
             }.value
             guard !Task.isCancelled else { return }
-            if let swap, let swappable, swap.samePage(as: swappable), !web.isLoading, await replace(swap) { return }
+            if let swap, let old = swappable, swap.samePage(as: old), !web.isLoading, await replace(old, with: swap) {
+                return
+            }
             // Keeps the reader's place and the slide shown across re-renders. Both values are numbers, so the async
             // call can't trap on nil.
             let was =
@@ -203,22 +205,21 @@ extension MarkdownTab {
         }
     }
 
-    /// Replaces the body of the page on screen with the body in `swap`, and draws its diagrams and formulas again.
+    /// Replaces the blocks of the page on screen that differ in `swap`, and draws their diagrams and formulas.
     /// Loading a new page at each pause in typing read the mermaid and KaTeX scripts again and lost the reader's place.
     /// Returns false when the page has no body to replace.
-    func replace(_ swap: Swap) async -> Bool {
+    func replace(_ old: Swap, with swap: Swap) async -> Bool {
         let place = currentMode == "split" ? "kelpToLine(\(editor.cursor?.line ?? 1));" : ""
         let js = """
             (() => {
-              const body = document.querySelector('article.markdown-body');
-              if (!body) return false;
-              body.innerHTML = \(Self.js(swap.body));
+              if (!\(MarkdownHTML.swap(from: Self.js(old.body), to: Self.js(swap.body)))) return false;
               \(swap.mermaid ? MarkdownHTML.mermaidRun : "")
               \(swap.math ? MarkdownHTML.mathRun : "")
               \(place)
               return true;
             })()
             """
+        swappable = swap   // before the wait: the next one starts from this body
         do { return try await web.evaluateJavaScript(js, contentWorld: Self.world) as? Bool == true } catch {
             return false   // so the caller loads a new page
         }
