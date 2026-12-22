@@ -8,31 +8,58 @@ struct TurnView: View, Equatable {
     let turn: ChatModel.Turn, model: ChatModel, code: NSColor
     /// What opens the page the agent works on now, when this is the turn it does so in.
     var page: String?
+    /// Set on the words a finished answer ends with.
+    var answer: ChatAnswer?
+    /// What find looks for.
+    var needle = ""
+    @State private var pointed = false
 
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
-        left.turn == right.turn && left.code == right.code && left.page == right.page
+        left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
+            && left.needle == right.needle
     }
 
     var body: some View {
-        switch turn.role {
-        case .user: PromptBand(text: turn.text)
-        case .did: RunOfTools(turn: turn, model: model, page: page)
-        case .agent:
-            AnswerText(blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code))
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            if let thought = turn.thought { ChatThought(thought: thought) }
+            switch turn.role {
+            case .user:
+                PromptBand(text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle, model: model)
+                    .id(ChatSpot(turn: turn.id, block: 0))
+            case .did: RunOfTools(turn: turn, model: model, page: page)
+            case .agent:
+                AnswerText(
+                    turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
+                    model: model
+                )
                 .contextMenu { Button(String(localized: "Copy Answer")) { copyText(turn.text) } }
+                if let answer {
+                    ChatActs(text: turn.text, answer: answer, model: model)
+                        .opacity(answer.last || pointed ? 1 : 0)
+                }
+            }
         }
+        .contentShape(Rectangle())
+        .onHover { pointed = $0 }
     }
 }
 
 struct PromptBand: View {
     let text: String
+    var pictures: [ChatPicture] = [], needle = ""
+    let model: ChatModel
     var body: some View {
-        Text(verbatim: text).font(.ui(TextSize.body, weight: .medium)).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+        VStack(alignment: .leading, spacing: Metrics.gap) {
+            if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
+            if !text.isEmpty {
+                Text(ChatWords.marked(AttributedString(text), needle)).font(.ui(TextSize.body, weight: .medium))
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
     }
 }
 
@@ -65,7 +92,8 @@ private struct RunOfTools: View {
                     }
                 }
             }
-            if let files = turn.files, !files.isEmpty {
+            let files = ChatPages.files(of: turn) { model.fullPath($0) }
+            if !files.isEmpty {
                 VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
             }
         }
@@ -108,13 +136,18 @@ private struct FileRow: View {
 /// The agent's words, block by block.
 /// Limit: text is selected one block at a time; Copy Answer takes all of it.
 struct AnswerText: View {
-    let blocks: [ChatMarkdown.Block], code: Color
+    let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
+    /// The files the words name, looked up after they are shown.
+    @State private var files: [String: URL] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in view(block) }
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(block).id(ChatSpot(turn: turn, block: index))
+            }
         }
         .textSelection(.enabled)
+        .task(id: blocks) { files = await model.files(blocks) }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -134,30 +167,22 @@ struct AnswerText: View {
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold)
                 }
-        case .code(let text): codeBlock(text)
+        case .code(let text): ChatCode(text: text, needle: needle)
         case .rule: Divider()
         case .table(let rows): table(rows)
         }
     }
 
     private func words(_ text: AttributedString, _ size: CGFloat? = nil, bold: Bool = false) -> some View {
-        var text = text
+        var text = ChatWords.linked(text, files)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
-            text[run.range].foregroundColor = code
+            if run.link == nil { text[run.range].foregroundColor = code }
             text[run.range].font = .uiMono(TextSize.row)
         }
-        return Text(text).font(.ui(size ?? TextSize.body, weight: bold ? .semibold : .regular))
-            .lineSpacing(Metrics.lineGap).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func codeBlock(_ text: String) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(verbatim: text).font(.uiMono(TextSize.row)).fixedSize().padding(Metrics.inset)
-        }
-        .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+        return Text(ChatWords.marked(text, needle)).font(
+            .ui(size ?? TextSize.body, weight: bold ? .semibold : .regular)
         )
-        .contextMenu { Button(String(localized: "Copy Code")) { copyText(text) } }
+        .lineSpacing(Metrics.lineGap).fixedSize(horizontal: false, vertical: true)
     }
 
     private func table(_ rows: [[AttributedString]]) -> some View {
@@ -169,5 +194,34 @@ struct AnswerText: View {
                 if index == 0 { Divider() }
             }
         }
+    }
+}
+
+/// A block of code. Pointing at it shows a button that copies it.
+private struct ChatCode: View {
+    let text: String, needle: String
+    @State private var pointed = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(ChatWords.marked(AttributedString(text), needle)).font(.uiMono(TextSize.row)).fixedSize()
+                .padding(Metrics.inset)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+        )
+        .overlay(alignment: .topTrailing) {
+            Button {
+                copyText(text)
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(IconButtonStyle(String(localized: "Copy Code"), size: .row))
+            .floatingCard(radius: Metrics.radiusSM)
+            .padding(Metrics.gap).opacity(pointed ? 1 : 0)
+        }
+        .onHover { pointed = $0 }
+        .contextMenu { Button(String(localized: "Copy Code")) { copyText(text) } }
     }
 }

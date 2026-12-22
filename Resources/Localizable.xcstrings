@@ -1215,6 +1215,40 @@
         }
       }
     },
+    "Fork After This Answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответвить после этого ответа"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach dieser Antwort abzweigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifurcar tras esta respuesta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この回答の後でフォーク"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此回答后分叉"
+          }
+        }
+      }
+    },
     "Hide Agents Overview": {
       "localizations": {
         "ru": {
@@ -1347,6 +1381,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kelp 无法读取此对话。"
+          }
+        }
+      }
+    },
+    "Kelp has no copy of the files from before this turn.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Kelp нет копии файлов до этого хода."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp hat keine Kopie der Dateien von vor dieser Runde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp no tiene una copia de los archivos anterior a este turno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このターンより前のファイルのコピーがKelpにありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 没有此轮之前的文件副本。"
+          }
+        }
+      }
+    },
+    "Latest": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К последнему"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo último"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新へ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新"
           }
         }
       }
@@ -2523,6 +2625,40 @@
         }
       }
     },
+    "The chat can’t be forked after this answer any more.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответвить чат после этого ответа уже нельзя."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat kann nach dieser Antwort nicht mehr abgezweigt werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El chat ya no se puede bifurcar tras esta respuesta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この回答の後ではもうフォークできません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法再从此回答后分叉聊天。"
+          }
+        }
+      }
+    },
     "The group is a page of its own, for its notes and its files, the tasks under it.": {
       "localizations": {
         "ru": {
@@ -2655,6 +2791,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "此任务已不在其页面上。"
+          }
+        }
+      }
+    },
+    "Thought for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Думал %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nachgedacht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pensó durante %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@考えました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考了 %@"
           }
         }
       }

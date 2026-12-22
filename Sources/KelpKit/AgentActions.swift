@@ -160,8 +160,7 @@ package struct AgentActions {
         let column = NSMenuItem.noteColumn(names)
         for (point, name) in zip(points, names) {
             let item = menu.add(name) {
-                Banner.show(String(localized: "Forking the chat…"))
-                open(SessionFork(id: sid, after: point.id), split: .right)
+                fork(sid, after: point.id)
             }
             if let at = point.at {
                 let today = Calendar.current.isDateInToday(at)
@@ -173,7 +172,7 @@ package struct AgentActions {
     }
 
     /// Whether the chat's agent can fork. The menu's item and the File menu's command are both offered by it.
-    func canFork(_ sid: String) -> Bool { app.catalog.manifest(app.session(sid)?.agent)?.forks == true }
+    package func canFork(_ sid: String) -> Bool { app.catalog.manifest(app.session(sid)?.agent)?.forks == true }
 
     /// Adds "Continue On ▸ box". The chat goes on in a copy of its project on another machine (a server, or this Mac),
     /// in a branch worktree there with its commits and uncommitted changes, briefed as Hand Off does. The chat here
@@ -197,7 +196,11 @@ package struct AgentActions {
         open(SessionMoveAcross(id: sid, repoId: repoId))
     }
 
-    func fork(_ sid: String) { open(SessionFork(id: sid), split: .right) }
+    /// Opens a chat that goes on from a copy of this one, whole or up to the turn `point` names (`SessionForkPoints`).
+    package func fork(_ sid: String, after point: String? = nil) {
+        if point != nil { Banner.show(String(localized: "Forking the chat…")) }   // the copy takes a moment
+        open(SessionFork(id: sid, after: point), split: .right)
+    }
 
     /// Marks a chat unread by hand, so its row asks for a look again.
     func markUnread(_ sid: String) { Task { await app.call(SessionMarkUnread(id: sid)) } }

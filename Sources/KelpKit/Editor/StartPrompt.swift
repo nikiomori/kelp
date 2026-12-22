@@ -134,7 +134,17 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
             if onPaste?(.general) != true { super.paste(sender) }
         }
         /// Plain text turns Paste off for an image alone.
+        /// ⌘F looks through what the field stands in (a chat), not through the few words typed here.
+        override func performFindPanelAction(_ sender: Any?) {
+            finder?.perform(#selector(performFindPanelAction(_:)), with: sender)
+        }
+        private var finder: NSResponder? {
+            sequence(first: self as NSResponder, next: \.nextResponder).dropFirst().first {
+                $0.responds(to: #selector(performFindPanelAction(_:)))
+            }
+        }
         override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+            if item.action == #selector(performFindPanelAction(_:)) { return finder != nil }
             if item.action == #selector(paste(_:)), onPaste != nil, NSImage.canInit(with: .general) { return true }
             return super.validateUserInterfaceItem(item)
         }

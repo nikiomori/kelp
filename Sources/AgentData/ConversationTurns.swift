@@ -162,7 +162,7 @@ public enum ConversationTurns {
             }
         }
 
-        /// Thinking belongs to the step or the words after it. Many files keep only that there was some: then it's empty.
+        /// Thinking belongs to the step or the words after it. Many files say only that there was some, with no text.
         private mutating func think(_ text: String?) {
             guard let text = text.flatMap(Self.said) else { return }
             let took = JSONL.date(at).flatMap { end in JSONL.date(before).map { max(0, end.timeIntervalSince($0)) } }

@@ -47,6 +47,14 @@ struct ChatPageRow: View {
     }
 }
 
+enum ChatPages {
+    /// The files a run changed, without the pages on this Mac, which have a row of their own.
+    static func files(of turn: SessionConversation.Turn, path: (String) -> String) -> [SessionTurn.Turn.File] {
+        let pages = Set((turn.pages ?? []).map(\.item.target))
+        return (turn.files ?? []).filter { !pages.contains(path($0.path)) }
+    }
+}
+
 /// Opens an AppKit menu on a right-click and lets every other click through.
 private struct RightClick: NSViewRepresentable {
     let menu: @MainActor () -> NSMenu?

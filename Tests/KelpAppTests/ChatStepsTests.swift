@@ -24,6 +24,18 @@ import WorkbenchKit
     #expect(ChatPicture.all(nil).isEmpty)
 }
 
+/// A page on this Mac is a file too, and shows once: as the page.
+@Test func aPageIsntListedAsAFileAsWell() {
+    var turn = SessionConversation.Turn(id: "d", role: .did, text: "Edited 2 files")
+    turn.files = [.init(path: "/p/doc.md", added: 1, removed: 0), .init(path: "a.swift", added: 1, removed: 0)]
+    let page = ArtifactItem(slug: "doc", type: "doc", title: "Doc", created: 0, target: "/p/doc.md")
+    turn.pages = [.init(item: page, doing: .editing)]
+    let path = { (file: String) in file.hasPrefix("/") ? file : "/p/" + file }
+    #expect(ChatPages.files(of: turn, path: path).map(\.path) == ["a.swift"])
+    turn.pages = nil
+    #expect(ChatPages.files(of: turn, path: path).count == 2)
+}
+
 @Test(
     arguments: [
         (.editing, true, "Editing now"), (.editing, false, "Edited"), (.reading, true, "Reading now"),

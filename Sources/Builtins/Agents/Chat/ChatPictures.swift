@@ -22,8 +22,9 @@ struct ChatPictures: View {
     let pictures: [ChatPicture], model: ChatModel
     @State private var all = false
     static let shown = 4
-    static let height = Metrics.tileFile
-    static let width = height * 5 / 3
+    /// As wide as lets four of them and the count of the rest stand in one row of the column.
+    static let width = (ChatView.column - CGFloat(shown) * Metrics.gapWide) / CGFloat(shown + 1)
+    static let height = width * 3 / 5
 
     var body: some View {
         LazyVGrid(
@@ -36,9 +37,17 @@ struct ChatPictures: View {
                 }
             }
             if !all, pictures.count > Self.shown {
-                Button("+\(pictures.count - Self.shown)") { all = true }
-                    .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
-                    .accessibilityLabel(String(localized: "Show All"))
+                Button {
+                    all = true
+                } label: {
+                    Text(verbatim: "+\(pictures.count - Self.shown)").font(.ui(TextSize.body))
+                        .foregroundStyle(.secondary).frame(width: Self.width, height: Self.height)
+                        .background(
+                            Color(nsColor: .fillRest),
+                            in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+                }
+                .buttonStyle(PointerButtonStyle(flush: true))
+                .accessibilityLabel(String(localized: "Show All"))
             }
         }
     }

@@ -1,0 +1,143 @@
+import AppKit
+import Core
+import SwiftUI
+import TestSupport
+import Testing
+
+@testable import BuiltinAgents
+@testable import KelpApp
+@testable import KelpKit
+
+// The chat view's page: what stands under an answer, what find goes to, the files an answer names, and the way back to
+// the end.
+
+private typealias Turn = SessionConversation.Turn
+private func at(_ second: Double) -> Date { Date(timeIntervalSince1970: second) }
+private func answer(_ id: String, _ text: String, _ began: Double, _ ended: Double) -> Turn {
+    var turn = Turn(id: id, role: .agent, text: text, at: at(began))
+    turn.ended = at(ended)
+    return turn
+}
+private let talk = [
+    Turn(id: "u1", role: .user, text: "Bump Info.plist", at: at(10)), answer("a1", "Looking.", 11, 12),
+    Turn(id: "d1", role: .did, text: "Read 1 file", at: at(13)), answer("a2", "Done.\n\nSee `Info.plist`.", 20, 82),
+    Turn(id: "u2", role: .user, text: "Thanks", at: at(100)), answer("a3", "Info.plist is at 2.", 101, 103)
+]
+
+/// The actions stand under the words each answer ends with, not under what it said on the way.
+@Test func eachAnswerEndsOnce() throws {
+    let done = ChatAnswer.all(talk, working: false)
+    #expect(done.keys.sorted() == ["a2", "a3"])
+    #expect(done["a2"] == .init(ended: at(82), began: at(10), after: nil))
+    #expect(done["a3"] == .init(ended: at(103), began: at(100), after: at(82), last: true))
+    #expect(ChatAnswer.all(talk, working: true).keys.sorted() == ["a2"])   // the last is still being given
+}
+
+/// A turn's snapshot and its place to fork from are found by when they were made, never a neighbour's.
+@Test(arguments: [(9.0, true), (82, true), (83, false), (100, false)])
+func anAnswerHoldsWhatHappenedInItsTurn(second: Double, holds: Bool) throws {
+    let answers = ChatAnswer.all(talk, working: false)
+    #expect(try #require(answers["a2"]).holds(at(second)) == holds)
+    #expect(try #require(answers["a3"]).holds(at(second)) == (second > 82 && second <= 103))
+}
+
+@Test(arguments: [
+    ("info.PLIST", ["a3 0", "a2 1", "u1 0"]), ("thanks", ["u2 0"]), ("Read 1", []), ("", []), ("`", [])
+])
+func findGoesFromTheNewestBlockBack(needle: String, found: [String]) {
+    #expect(ChatFound.spots(talk, needle).map { "\($0.turn) \($0.block)" } == found)
+}
+
+@Test func anAnswersPathsAreLinksToFilesThatAreThere() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chat-links-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let sources = folder.appendingPathComponent("Sources")
+    try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+    try "x".write(to: sources.appendingPathComponent("App.swift"), atomically: true, encoding: .utf8)
+    let blocks = ChatMarkdown.blocks(
+        "Fixed `Sources/App.swift:12` (Sources/App.swift), not Sources/Gone.swift. [Site](https://x.dev/a.b) e.g.")
+    let text = try #require(blocks.first?.texts.first)
+    let words = ChatWords.paths(text).map(\.word)
+    #expect(words == ["Sources/App.swift:12", "Sources/App.swift", "Sources/Gone.swift", "e.g"])
+    let files = ChatWords.files(Set(words), cwd: folder.path, elsewhere: [])
+    let links = ChatWords.linked(text, files).runs.compactMap(\.link).filter(\.isFileURL)
+    #expect(links.map(\.lastPathComponent) == ["App.swift", "App.swift"])
+    #expect(links.map(\.fragment) == ["L12", "L"])
+}
+
+@Test func findMarksEveryMatch() {
+    let marked = ChatWords.marked(AttributedString("One one ONE two"), "one")
+    #expect(marked.runs.filter { $0.backgroundColor != nil }.count == 3)
+}
+
+extension OneAtATime {
+    /// ⌘F in the field looks through the chat it stands in; a field that stands in nothing to look through offers none.
+    @Test func findInTheFieldIsPassedOn() throws {
+        final class Page: NSView {
+            var asked = 0
+            @objc func performFindPanelAction(_ sender: Any?) { asked += 1 }
+        }
+        let item = NSMenuItem(
+            title: "Find…", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "")
+        for page in [Page(), NSView()] {
+            let window = NSWindow(
+                contentRect: .init(x: 0, y: 0, width: 300, height: 100), styleMask: .titled, backing: .buffered,
+                defer: false)
+            window.isReleasedWhenClosed = false
+            let prompt = StartPrompt(placeholder: "", accessibilityLabel: "Message", size: 13)
+            page.addSubview(prompt)
+            window.contentView = page
+            prompt.focus()
+            let text = try #require(window.firstResponder as? NSTextView)
+            #expect(text.validateUserInterfaceItem(item) == (page is Page))
+            text.performFindPanelAction(item)
+            #expect((page as? Page)?.asked ?? 1 == 1)
+        }
+    }
+
+    /// What the agent says while the user reads further up doesn't move the page; at its end the page follows.
+    @Test(arguments: [true, false])
+    func newWordsMoveThePageOnlyAtItsEnd(up: Bool) async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
+        let long = (0..<60).map { answer("a\($0)", "Line \($0)", Double($0), Double($0)) }
+        model.show(.init(turns: long, more: false, known: true))
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        view.sizingOptions = []
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let scroll = try #require(
+            view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        func below() -> CGFloat {
+            view.layoutSubtreeIfNeeded()
+            return (scroll.documentView?.frame.height ?? 0) - scroll.documentVisibleRect.maxY
+        }
+        #expect(try await waitFor(5) { abs(below()) < 2 })
+        if up {
+            // As a wheel does it, which is how the page tells it from its own moves.
+            for _ in 0..<5 {
+                let wheel = CGEvent(
+                    scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 100, wheel2: 0, wheel3: 0)
+                scroll.scrollWheel(with: try #require(wheel.flatMap(NSEvent.init(cgEvent:))))
+            }
+            #expect(try await waitFor(5) { below() > 100 })
+        }
+        let before = scroll.documentVisibleRect.minY, height = scroll.documentView?.frame.height ?? 0
+        model.show(.init(turns: long + [answer("new", "More\n\nand more", 90, 91)], more: false, known: true))
+        #expect(
+            try await waitFor(5) {
+                _ = below()
+                return (scroll.documentView?.frame.height ?? 0) > height
+            })
+        if up {
+            #expect(abs(scroll.documentVisibleRect.minY - before) < 2)
+        } else {
+            #expect(try await waitFor(5) { abs(below()) < 2 })
+        }
+    }
+}

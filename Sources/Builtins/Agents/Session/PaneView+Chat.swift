@@ -7,7 +7,7 @@ import SwiftUI
 /// The chat view in a pane: what draws it, its state, and its field.
 @MainActor
 struct ChatSurface {
-    let model: ChatModel, field: ChatField.Handle, view: NSView
+    let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
     func focus() { field.focus() }
     func insert(_ text: String) { field.insert(text) }
     func attach(_ paths: [String]) {
@@ -56,9 +56,13 @@ extension PaneView {
                 view.trailingAnchor.constraint(equalTo: trailingAnchor),
                 view.bottomAnchor.constraint(equalTo: endedSlot.topAnchor)
             ])
-            chat = ChatSurface(model: model, field: field, view: view)
+            chat = ChatSurface(
+                model: model, field: field, view: view,
+                finder: ChatFinder(model: model, over: view) { [weak field] in field?.focus() })
+            if findBar?.isHidden == false { findBar?.close() }   // it looks through the terminal, now under the chat
         } else {
             chat?.model.keepDraft()
+            chat?.finder.remove()
             chat?.view.removeFromSuperview()
             chat = nil
         }
