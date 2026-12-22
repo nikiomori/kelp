@@ -29,7 +29,7 @@ extension WorkLog {
                 call.task = (args["title"] ?? args["context"]) as? String
                 if name == "edit", let patch = args["input"] as? String {
                     // oh-my-pi names the files in its patch.
-                    let files = patch.matches(of: ConversationTurns.patchFile.regex).map { String($0.1) }
+                    let files = ConversationTurns.files(ofPatch: patch)
                     if files.count == 1 {
                         call.path = files[0]
                     } else {

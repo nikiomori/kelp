@@ -67,6 +67,20 @@ private func file(_ messages: [[String: Any]]) throws -> Data {
     #expect(StepResult.read(sent, picture: 0, inTail: tail)?.picture == png)
 }
 
+/// Its two ways to write an edit; a line of the file that looks like neither names nothing.
+@Test(arguments: [
+    ("[src/a b.swift#ABCD]\nPUT 1.=1:\n+ x\n[b.swift#0123]\nDEL 1", ["src/a b.swift", "b.swift"]),
+    ("@@:open a.md\n@@:find\nold\n@@:rep\n[x#1]\n@@:open  b c.md \r\n@@:find\n1\n@@:open a.md", ["a.md", "b c.md"]),
+    ("say @@:open a.md", [])
+])
+func anOhMyPiEditNamesItsFiles(patch: String, files: [String]) throws {
+    #expect(ConversationTurns.files(ofPatch: patch) == files)
+    guard !files.isEmpty else { return }
+    let tail = try file([call("a", "edit", ["input": patch]), result("a", [text("ok")], diff: "-1|x\n+1|y")])
+    let run = try #require(ConversationTurns.chat(inTail: tail, cut: false).turns.last)
+    #expect(run.files?.map(\.path) == files && run.text.hasPrefix("Edited"))
+}
+
 /// oh-my-pi names an edit's files in its patch, and keeps a picture in a file of its own.
 @Test func anOhMyPiChatHasItsFilesAndPictures() throws {
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
