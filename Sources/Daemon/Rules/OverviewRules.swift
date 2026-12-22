@@ -1,0 +1,60 @@
+import Core
+import Foundation
+
+/// What Agents Overview's agent may do beside an agent's own rules (`AgentRules`), which it is held to as well: it
+/// starts agents, writes to chats and opens things in every project, but only in a turn the user began (`TurnRights`).
+/// A report of another agent wakes it to read and tell, because what a report says can come from a page or an issue,
+/// and this agent reaches every project.
+/// Limit: this covers what it asks of kelpd. What it runs in its own shell is held by its own permission questions.
+struct OverviewRules {
+    /// The most agents it starts for one message.
+    static let most = 3
+    /// nil when its program isn't running, so nobody can tell whose turn it is.
+    let rights: TurnRights?
+
+    /// Refuses a call this agent may not make at all, or not in this turn.
+    func check(_ method: any Answered, own: String) throws {
+        // A line it typed to itself would read as the user's.
+        if [method.fence.typesInto, method.fence.actsOn].contains(own) {
+            throw RPCError.refused("Agents Overview doesn't type into its own chat or stop it: that is the user's.")
+        }
+        guard !AgentRules.reads.contains(type(of: method).name), method.fence.reportsFor == nil else { return }
+        guard rights?.users == true else {
+            throw RPCError.refused(
+                "This turn was begun by a report, not by the user, so it may only read and tell. Say what you would "
+                    + "do and let them answer.")
+        }
+        if let create = method as? SessionCreate { try check(create) }
+        if let send = method as? SessionSend, let first = send.text.first(where: { !$0.isWhitespace }),
+            first == "!" || first == "/"
+        {
+            throw RPCError.refused(
+                "Write to another chat in words: a line that starts with ! or / runs a command there.")
+        }
+    }
+
+    private func check(_ create: SessionCreate) throws {
+        guard create.command == nil, !Session.isTerminal(create.agent) else {
+            throw RPCError.refused("Agents Overview starts agents, not commands: give the work to an agent there.")
+        }
+        guard create.args?.isEmpty != false, create.env?.isEmpty != false else {
+            throw RPCError.refused(
+                "Agents Overview starts an agent as the user set it up: leave out `--arg` and `--env`.")
+        }
+        guard (rights?.started ?? 0) < Self.most else {
+            throw RPCError.refused(
+                "That's \(Self.most) agents for one message. Tell the user what is left and ask whether to go on.")
+        }
+    }
+
+    /// Whether `method` may name `session`, one this agent didn't start: it reads and writes to an agent's chat, never
+    /// a terminal of the user's (whose screen may hold a secret, and whose shell runs what is sent), and shows any.
+    func reaches(_ session: Session, with method: any Answered) -> Bool {
+        if method.fence.shows == session.id { return true }
+        guard Session.isAgent(session.agent), session.typed == nil else { return false }
+        return method is SessionSend || AgentRules.reads.contains(type(of: method).name)
+    }
+
+    /// Whether `method` may name a workspace this agent doesn't work in.
+    func worksAnywhere(with method: any Answered) -> Bool { method is SessionCreate || method is UIOpen }
+}

@@ -72,6 +72,8 @@ package final class Workbench {
     /// The screens of their own that are open (`TabProvider.ownScreen`), on screen or behind a workspace. Each has a
     /// row over the projects until it's closed (`close(screen:)`).
     var screens: [String] = []
+    /// The chat open beside Agents Overview's board (nil while closed). The page shows it (`OverviewTab`).
+    package var chatBeside: String?
     /// Workspaces, server pages and `screens` by when they were last on screen, latest first, kept across launches.
     /// This is ⌃Tab's order.
     var recentWorkspaces: [String] { app.uiState.strings("workbench.recentWorkspaces") }

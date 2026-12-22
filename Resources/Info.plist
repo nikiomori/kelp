@@ -41,6 +41,8 @@
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>dev.kelp.app</string>
+	<key>NSDockTilePlugIn</key>
+	<string>KelpDockTile.plugin</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>

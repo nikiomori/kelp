@@ -11,11 +11,36 @@ package final class DockIcon {
     init(app: AppModel) { self.app = app }
 
     func start() {
+        if AppIcon.canChoose { followChoice() }
         track(owner: self) { [app] in
             Self.face(app)
         } changed: { [weak self] in
             self?.show($0)
         }
+    }
+
+    /// Shows the icon chosen in Settings: the last one at once, so the app's own doesn't show first, then the setting.
+    private func followChoice() {
+        show(AppIcon.last())
+        track(owner: self) { [app] in
+            Self.choice(app)
+        } changed: { [weak self] in
+            guard let icon = $0, icon != AppIcon.last() else { return }
+            icon.keep()
+            self?.show(icon)
+        }
+    }
+
+    /// The icon chosen in Settings, or nil until the settings have arrived.
+    static func choice(_ app: AppModel) -> AppIcon? {
+        guard app.settings.loaded else { return nil }
+        return AppIcon(rawValue: app.settings[SettingKeys.appIcon]) ?? .own
+    }
+
+    private func show(_ icon: AppIcon) {
+        NSApp.applicationIconImage = icon.dockImage
+        view.needsDisplay = true   // the agents and the plan are drawn over the icon
+        NSApp.dockTile.display()
     }
 
     private func show(_ face: DockFace) {

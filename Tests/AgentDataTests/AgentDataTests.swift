@@ -192,6 +192,8 @@ private func assistant(
 @Test func aModelIdFindsItsPrice() {
     func row(_ match: String) -> Pricing? { Pricing.table.first { $0.match == match }?.price }
     let rows: [(String, String?)] = [
+        ("claude-opus-5-6", "opus-5-6"), ("claude-sonnet-5-6", "sonnet-5-6"), ("claude-fable-5-2", "fable-5-2"),
+        ("claude-mythos-5-2", "mythos-5-2"),
         ("claude-opus-5-5", "opus-5-5"), ("claude-opus-5-5[1m]", "opus-5-5"), ("claude-opus-4-8", "opus"),
         ("claude-sonnet-5-5", "sonnet-5-5"), ("claude-sonnet-5", "sonnet"), ("claude-sonnet-4-6", "sonnet-4"),
         ("claude-fable-5-1", "fable-5-1"), ("claude-fable-5", "fable"), ("claude-haiku-5-5", "haiku-5"),
@@ -199,7 +201,10 @@ private func assistant(
         ("gpt-5.5", "gpt-5"), ("gpt-5.6-terra", "gpt-5.6-terra"), ("gpt-6-luna", "gpt-6-luna"),
         ("openrouter/free", nil), ("llama-3", nil)
     ]
-    for (model, match) in rows { #expect(Pricing.of(model) == match.flatMap(row), "\(model)") }
+    for (model, match) in rows {
+        #expect(match == nil || match.flatMap(row) != nil, "no price row for \(model)")
+        #expect(Pricing.of(model) == match.flatMap(row), "\(model)")
+    }
     let m = TokenCounts(input: 1_000_000, output: 1_000_000, cacheWrite: 1_000_000, cacheRead: 1_000_000)
     #expect(Pricing.cost(model: "llama-3", tokens: m) == 0)
 }

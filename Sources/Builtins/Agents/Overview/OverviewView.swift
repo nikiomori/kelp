@@ -27,6 +27,14 @@ struct OverviewView: View {
         _week = State(initialValue: week)
     }
 
+    /// The board as a view that fills the room it's given and asks for none.
+    static func hosted(_ app: AppModel) -> NSView {
+        let board = NSHostingView(
+            rootView: OverviewView(app: app).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        board.sizingOptions = []
+        return board
+    }
+
     var body: some View {
         let cards = model.cards
         VStack(spacing: 0) {

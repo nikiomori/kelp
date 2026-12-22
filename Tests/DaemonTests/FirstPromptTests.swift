@@ -57,8 +57,9 @@ func ctrlCBeforeThePromptThrowsAwayWhatWasTyped(shell sh: String) async throws {
     #expect(ls.snapshot.shellCommand?.line == "[ \"$KELP_RC\" = done ]")
     #expect(ls.snapshot.shellCommand?.exit == 0)
 
-    let hung = try shell(sh, rc: "echo hanging; sleep 30")
+    let hung = try shell(sh, rc: "/bin/sh -c 'echo hanging; exec \(staysUp)'")
     defer { _ = hung.discard() }
+    // Said by the program itself: a ^C before the shell has started it is thrown away, and the program runs on.
     #expect(try await waitFor(10) { shown(hung).contains("hanging") })
     hung.userInput(Data("\u{03}".utf8))
     // What's typed next goes in at once. Not by the marks: ^C in bash's startup files stops Kelp's script too.
@@ -81,7 +82,7 @@ func aStartupFileThatAsksOrHangsGetsTheKeys(shell sh: String) async throws {
     ls.userInput(Data("[ \"$KELP_ANS\" = y ]\r".utf8))
     #expect(try await waitFor(20) { ls.snapshot.shellCommand?.exit == 0 })
 
-    let hung = try shell(sh, rc: "echo starting; sleep 30")
+    let hung = try shell(sh, rc: "echo starting; \(staysUp)")
     defer { _ = hung.discard() }
     hung.userInput(Data("late".utf8))
     #expect(

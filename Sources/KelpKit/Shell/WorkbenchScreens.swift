@@ -1,4 +1,5 @@
 import Core
+import WorkbenchKit
 
 /// Pages that take the workspace's place: a server's, and the screens that belong to no project
 /// (`TabProvider.ownScreen`, Agents Overview).
@@ -10,6 +11,36 @@ extension Workbench {
         page = uri
         open(screen: uri)
         noteShown()
+    }
+
+    /// The screens with a row over the projects: the open ones, and Agents Overview for as long as its agent can be
+    /// talked to, because the row is where it says that it asks.
+    var screenRows: [String] {
+        let stays = app.settings[SettingKeys.overviewTalk] != "off" && app.extensions.ownScreen(TabURI.overview) != nil
+        return stays && !screens.contains(TabURI.overview) ? [TabURI.overview] + screens : screens
+    }
+    /// Whether a screen's row goes when it's closed (`screenRows`).
+    func closes(screen uri: String) -> Bool {
+        uri != TabURI.overview || app.settings[SettingKeys.overviewTalk] == "off"
+    }
+
+    /// The chat Agents Overview talks through, while there is one.
+    package var overviewChat: Session? { app.sessions.last { $0.role == .overview && $0.status != .exited } }
+
+    /// Shows Agents Overview with its chat open beside the board.
+    func show(overviewChat id: String) {
+        chatBeside = id
+        show(page: TabURI.overview)
+        window?.editors.page?.focus()
+    }
+
+    /// The chats being looked at in the window in front, or nil when it shows none.
+    func attendedInFront() -> [String]? {
+        if let editor = editorInFront() { return editor.attendedSessions }
+        guard page == TabURI.overview, let chatBeside, let front = activeWindow, front.isKeyWindow,
+            front.occlusionState.contains(.visible)
+        else { return nil }
+        return [chatBeside]
     }
 
     /// Notes that a screen of its own is open, which gives it its row, and says whether `uri` is one.

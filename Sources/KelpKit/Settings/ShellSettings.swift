@@ -9,6 +9,8 @@ extension SettingKeys {
     static let lightTheme = Setting("workbench.lightTheme", "kelp.light")
     static let darkTheme = Setting("workbench.darkTheme", "kelp.dark")
     static let textSize = Setting("workbench.textSize", "normal")
+    /// Kelp's icon in the Dock (`AppIcon`).
+    static let appIcon = Setting("workbench.appIcon", AppIcon.own.rawValue)
     static let terminalOpacity = Setting("terminal.opacity", "theme")
     /// "regular", "compact", or "auto" (compact once the tabs no longer fit).
     static let tabWidth = Setting("workbench.tabWidth", "auto")
@@ -61,6 +63,14 @@ extension Builtins {
                     name: { value in
                         ThemeGallery.name(following: value) ?? app.themes.themes.first { $0.id == value }?.name ?? value
                     }), keywords: ["dark mode", "light mode", "colors"]),
+            s(
+                SettingKeys.appIcon, "App icon", .enum,
+                "Kelp’s icon in the Dock.",
+                help:
+                    "Kelp’s icon in the Dock, also while Kelp is closed. Finder, Spotlight and notifications keep Black. The other icons look the same in every icon style of macOS.",
+                options: AppIcon.allCases.map(\.rawValue),
+                labels: Dictionary(uniqueKeysWithValues: AppIcon.allCases.map { ($0.rawValue, $0.name) }),
+                look: .pictures, hidden: !AppIcon.canChoose, keywords: ["Dock icon", "logo"]),
             s(
                 SettingKeys.textSize, "Text size", .enum,
                 "Everything but code.",

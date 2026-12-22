@@ -4,6 +4,7 @@ import Testing
 
 @testable import BuiltinAgents
 @testable import KelpApp
+@testable import KelpDockTile
 @testable import KelpKit
 
 private func session(_ status: AgentStatus, unread: Bool = false, parent: String? = nil, agent: String = "claude")
@@ -78,4 +79,38 @@ func aLongDockMenuRowIsCutWithItsWholeTextInItsTooltip(letters: Int, cut: Bool) 
     let row = try #require(DockIcon(app: app).menu().items.first)
     #expect(row.title.count == DockIcon.rowLetters && row.title.hasSuffix("…"))
     #expect(row.toolTip?.contains(question) == true && row.submenu != nil)
+}
+
+@MainActor @Test func everyAppIconHasItsPicture() {
+    for icon in AppIcon.allCases { #expect(icon.picture?.size.width ?? 0 > 0, "\(icon)") }
+    // Black is the app's own icon, which macOS draws in the icon style chosen in System Settings.
+    #expect(AppIcon.black.dockImage == nil)
+    #expect(AppIcon.braces.dockImage != nil)
+}
+
+@MainActor @Test func theChosenIconIsKeptForTheNextLaunch() throws {
+    let name = "kelp-app-icon-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(AppIcon.last(in: defaults) == .black)
+    AppIcon.forest.keep(in: defaults)
+    #expect(AppIcon.last(in: defaults) == .forest)
+    defaults.set("gone", forKey: AppIcon.key)   // an icon a later Kelp no longer has
+    #expect(AppIcon.last(in: defaults) == .black)
+}
+
+@MainActor @Test func theIconWaitsForTheSettings() {
+    #expect(DockIcon.choice(AppModel()) == nil)   // else the app's own icon would show before the chosen one
+}
+
+@MainActor @Test func theDocksPlugInFindsTheAppsPictures() throws {
+    let app = FileManager.default.temporaryDirectory.appendingPathComponent("Kelp-\(UUID().uuidString).app")
+    defer { try? FileManager.default.removeItem(at: app) }
+    let pictures = app.appendingPathComponent("Contents/Resources/Kelp_KelpKit.bundle/Contents/Resources/AppIcons")
+    try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+    try AppIcon.braces.picture?.tiffRepresentation?.write(to: pictures.appendingPathComponent("braces.png"))
+    #expect(DockTilePlugIn.picture("braces", in: app) != nil)
+    #expect(DockTilePlugIn.picture("black", in: app) == nil)   // the app's own, which the Dock draws
+    #expect(DockTilePlugIn.picture(nil, in: app) == nil)
+    #expect(DockTilePlugIn.picture("gone", in: app) == nil)
 }

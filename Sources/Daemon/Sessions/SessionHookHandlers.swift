@@ -18,7 +18,8 @@ extension SessionHook: Handled {
             ls.transcriptPath = transcript
             sessions.follow(ls, transcript: transcript)
         }
-        if let reply, ls.snapshot.parent != nil { sessions.reports.said(reply, by: id) }   // before the status its report goes out on
+        // Before the status its report goes out on.
+        if let reply, ls.snapshot.parent != nil || ls.snapshot.origin != nil { sessions.reports.said(reply, by: id) }
         if let cwd, ls.workIn(cwd) != nil { sessions.publish(ls) }
         if let notification, Hooks.isInformational(notification) {
             ls.trail.add("\(trailLine): asks nothing")

@@ -103,8 +103,10 @@ extension Builtins {
                         $0 == "off" ? String(localized: "Off") : "\($0)%"
                     },
                     group: "Plan limits", requires: SettingKeys.readPlans.key)
-            ] + skillSpecs, custom: { AnyView(AccountsSettings(app: app)) }, keywords: ["Accounts"], order: 30,
-            previews: ["Plan limits": { AnyView(LimitsSample()) }])
+            ] + overviewSpecs(app) + skillSpecs, custom: { AnyView(AccountsSettings(app: app)) },
+            keywords: ["Accounts"], order: 30,
+            previews: ["Plan limits": { AnyView(LimitsSample()) }],
+            ends: [overviewGroup: { AnyView(OverviewNotesRow(app: app)) }])
     }
 
     /// The skill settings sit under one heading with one line of help each, because three "Skill:" titles with

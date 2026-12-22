@@ -272,9 +272,8 @@ extension Daemon {
     /// `caller` is who sent the call, when that was found earlier (input queued for a session that wakes).
     func allow(_ method: any Answered, conn: Int, caller known: Caller? = nil) throws {
         if let refusal = method.fence.onlyFromKelp { try clients.requireApp(conn, refusal) }
-        try AgentRules.allow(
-            method, caller: known ?? callers.caller(conn), store: store, live: sessions.live,
-            databases: workspaces.databases)
+        let check = FenceCheck(store: store, live: sessions.live, databases: workspaces.databases, settings: settings)
+        try AgentRules.allow(method, caller: known ?? callers.caller(conn), check)
     }
 
     /// Returns `allow` for the caller on `conn` as it is now, to be asked later as that same caller. Input queued for a
@@ -295,7 +294,8 @@ extension Daemon {
             + Methods.hostStatsMethods + Methods.integrationMethods + Methods.lspMethods + Methods.launchMethods
             + Methods.cloneMethods + Methods.phoneMethods + Methods.portMethods + Methods.processMethods
             + Methods.recapMethods + Methods.suggestMethods + Methods.workMethods + Methods.historyMethods
-            + Methods.remoteMethods + Methods.routineMethods + Methods.runMethods + Methods.scriptMethods
+            + Methods.overviewMethods + Methods.remoteMethods + Methods.routineMethods + Methods.runMethods
+            + Methods.scriptMethods
             + Methods.artifactMethods + Methods.sessionEditMethods + Methods.sessionMethods + Methods.hookMethods
             + Methods.skillMethods + Methods.settingsMethods + Methods.tmuxMethods + Methods.trackerMethods
             + Methods.transcriptMethods + Methods.turnMethods + Methods.uiMethods + Methods.usageMethods
@@ -390,10 +390,10 @@ extension AgentRules {
 extension DaemonInfo: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
-    func handle(_ sessions: Sessions) throws -> Result {
+    func handle(_ live: SessionTable) throws -> Result {
         Result(
             path: URL(fileURLWithPath: Daemon.executable).resolvingSymlinksInPath().path,
             binaryMTime: Daemon.binaryMTime, pid: Int(getpid()),
-            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
+            liveSessions: live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
     }
 }

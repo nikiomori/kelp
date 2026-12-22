@@ -40,15 +40,12 @@ import Testing
 }
 
 extension OneAtATime {
-    /// A hover plate goes faster than it comes in, in AppKit and SwiftUI alike; under Reduce Motion it just
-    /// shows and goes.
+    /// A hover plate goes faster than it comes in; under Reduce Motion it just shows and goes.
     @Test func aHoverPlateGoesFasterThanItComes() {
         defer { Motion.pinned = nil }
         Motion.pinned = false
-        #expect(Motion.hoverFade(false) < Motion.hoverFade(true))
         #expect(Animation.hover(true) != nil && Animation.hover(true) != Animation.hover(false))
         Motion.pinned = true
-        #expect(Motion.hoverFade(true) == 0 && Motion.hoverFade(false) == 0)
         #expect(Animation.hover(true) == nil && Animation.hover(false) == nil)
     }
 
