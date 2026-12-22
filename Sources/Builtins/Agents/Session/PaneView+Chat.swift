@@ -1,0 +1,103 @@
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// The chat view in a pane: what draws it, its state, and its field.
+@MainActor
+struct ChatSurface {
+    let model: ChatModel, field: ChatField.Handle, view: NSView
+    func focus() { field.focus() }
+    func insert(_ text: String) { field.insert(text) }
+}
+
+/// The chat's view in its pane. A click in it puts the keys in the field, as a click on a terminal does, unless what was
+/// clicked takes them itself (the field, text being selected).
+final class ChatHost: NSHostingView<ChatView> {
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
+        rootView.field.focus()
+    }
+}
+
+/// Showing a chat as Kelp draws it. It lies over the terminal, which stays attached and keeps its size, so the agent
+/// notices nothing, and the pane's own bars and cards (ended, plan limit, database change) stay as they are.
+extension PaneView {
+    func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
+
+    /// Inserts text dropped or dictated into the prompt.
+    func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }
+
+    func showChat(_ on: Bool) {
+        guard on != (chat != nil) else { return }
+        if on {
+            let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
+            model.askedElsewhere = askCard?.isHidden == false
+            model.showTerminal = { [weak self] in self?.chooseChat(false) }
+            let view = ChatHost(
+                rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
+            view.sizingOptions = []   // it takes the terminal's place, whatever is in it
+            view.translatesAutoresizingMaskIntoConstraints = false
+            if let ghostty {
+                addSubview(view, positioned: .above, relativeTo: ghostty)
+            } else {
+                addSubview(view, positioned: .below, relativeTo: nil)
+            }
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: lines.bottomAnchor),
+                view.leadingAnchor.constraint(equalTo: leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: trailingAnchor),
+                view.bottomAnchor.constraint(equalTo: endedSlot.topAnchor)
+            ])
+            chat = ChatSurface(model: model, field: field, view: view)
+        } else {
+            chat?.view.removeFromSuperview()
+            chat = nil
+        }
+        ghostty?.isHidden = on
+        onChatShown?(on)
+    }
+
+    /// The user's choice of view, kept for this chat and for the next one opened.
+    func chooseChat(_ on: Bool) {
+        ChatViews(app: app).choose(sessionId, chat: on)
+        showChat(on)
+        focus()
+    }
+}
+
+/// Chat | Terminal at the end of a chat's tab strip, one icon where the strip is narrow.
+@MainActor
+final class ChatSwitch {
+    private let segments: CapsuleSegments
+    private let icon: IconButton
+    private weak var pane: PaneView?
+    var control: TabControl { TabControl(wide: segments, narrow: icon) }
+
+    init(pane: PaneView) {
+        self.pane = pane
+        segments = CapsuleSegments(
+            labels: [String(localized: "Chat"), String(localized: "Terminal")], name: String(localized: "Show As"))
+        segments.controlSize = .small
+        icon = IconButton(nil, tip: "", target: nil, action: nil)
+        icon.size = .row
+        segments.target = self
+        segments.action = #selector(chosen)
+        icon.target = self
+        icon.action = #selector(flipped)
+        pane.onChatShown = { [weak self] in self?.show(chat: $0) }
+        show(chat: pane.chat != nil)
+    }
+
+    private func show(chat: Bool) {
+        segments.selectedSegment = chat ? 0 : 1
+        let words = chat ? String(localized: "Show Terminal") : String(localized: "Show Chat")
+        icon.image = .symbol(chat ? "terminal" : "text.bubble", words)
+        icon.toolTip = words
+    }
+
+    @objc private func chosen() { pane?.chooseChat(segments.selectedSegment == 0) }
+    @objc private func flipped() { pane.map { $0.chooseChat($0.chat == nil) } }
+}

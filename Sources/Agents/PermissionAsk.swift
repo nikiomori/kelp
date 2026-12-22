@@ -66,6 +66,14 @@ extension Hooks {
         return labels.isEmpty || labels.contains(where: \.isEmpty) ? nil : labels
     }
 
+    /// Returns what each of `choices` means, in the agent's words, in the same order. nil when it explains none.
+    public static func choiceNotes(_ notification: JSONValue) -> [String]? {
+        guard choices(notification) != nil else { return nil }
+        let options = notification["tool_input"]?["questions"]?.array?.first?["options"]?.array ?? []
+        let notes = options.map { $0["description"]?.string.map(oneLine) ?? "" }
+        return notes.allSatisfy(\.isEmpty) ? nil : notes
+    }
+
     /// Whether a permission's question shows everything it would allow. A question cut short, or a command of several
     /// lines, doesn't, so it is answered in the agent's own dialog, never with one click on a banner or the Dock.
     public static func shownWhole(_ question: String) -> Bool { !question.hasSuffix("…?") }

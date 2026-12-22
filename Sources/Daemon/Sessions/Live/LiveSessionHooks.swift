@@ -27,7 +27,8 @@ extension LiveSession {
     func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false,
-        answered: Bool = false, goal: String? = nil, choices: [String]? = nil, allows: String? = nil,
+        answered: Bool = false, goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil,
+        allows: String? = nil,
         at: TimeInterval? = nil
     ) {
         state.withLock { st in
@@ -36,7 +37,7 @@ extension LiveSession {
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
-                goal: goal, choices: choices, allows: allows)
+                goal: goal, choices: choices, notes: notes, allows: allows)
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed
@@ -134,6 +135,7 @@ extension LiveSession {
             }
             if st.kept.askedAtWork { verdict = .done }
             st.nothingAsked()
+            st.compactionOver()
             st.endCommands(at: now)
             st.kept.holding = verdict != .done
             st.kept.parked = !tasks.isEmpty || !crons.isEmpty
@@ -172,6 +174,10 @@ extension LiveSession {
             return true
         }
     }
+
+    /// A side thread of the agent's own, which has no type, ended. While the row says it compacts, that was the one
+    /// writing the summary. Returns whether the record changed.
+    func sideThreadEnded() -> Bool { state.withLock { $0.compactionOver() } }
 
     static let commandLimit = 100
 

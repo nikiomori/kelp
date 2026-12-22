@@ -175,8 +175,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// Monitor, a subagent). Its status stays working; nil as soon as the agent goes on.
     public var answered: Bool?
     /// The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label
-    /// in `session.choose`. nil for any other kind of wait, and once the agent goes on.
-    public var choices: [String]?
+    /// in `session.choose`, and what each means ("" if unsaid). nil for any other wait, and once the agent goes on.
+    public var choices: [String]?, choiceNotes: [String]?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):

@@ -31,7 +31,7 @@ extension LiveSession.State {
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
-            record.choices = asked.flatMap(Hooks.choices)
+            (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -98,11 +98,11 @@ extension LiveSession.State {
     /// - `asker`: whose permission dialog this is, for `tool`.
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
-    /// - `choices`, `allows`: the question's answers, and what its "for this session" answer allows.
+    /// - `choices`, `notes`, `allows`: the question's answers, what each means, and what its "this session" one allows.
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
-        goal: String? = nil, choices: [String]? = nil, allows: String? = nil
+        goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, allows: String? = nil
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
@@ -119,12 +119,11 @@ extension LiveSession.State {
             compactManual = trigger == "manual"
             // Claude Code also compacts a conversation left idle (trigger "auto", nothing running): no turn follows to end
             // it, so the row keeps its status and only says what is going on.
-            compactSummary = record.summary
+            if record.summary != compacting { compactSummary = record.summary }   // one may start during another
             record.summary = compacting
             if compactManual || detector.status == .working { detector.hook(.working) }
         case .compacted:
-            if record.summary == compacting { record.summary = compactSummary ?? "" }
-            compactSummary = nil
+            compactionOver()
             if compactManual { detector.override(.idle, because: "/compact finished") }   // back at the prompt; an auto one carries on
             compactManual = false
         case .waiting:
@@ -135,7 +134,7 @@ extension LiveSession.State {
             if question { kept.questionOpen = true }
             if let message, !message.isEmpty {
                 record.summary = message
-                (record.choices, record.allowsForSession) = (choices, allows)
+                (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
             }
             detector.hook(event)
         case .working:
@@ -145,10 +144,22 @@ extension LiveSession.State {
             // (`tool`), or the turn's end.
             if answered { kept.questionOpen = false } else { kept.turnRights.began() }
             goalAsked = goal
+            compactSummary = nil
             if record.summary != compacting { record.summary = "" }   // the last turn's words, or the question just answered
             detector.hook(event)
         default: detector.hook(event)
         }
+    }
+
+    /// Takes the compaction's words off the row and puts back what it said before. Claude Code may compact beside a
+    /// turn or while idle and send no hook when that is over, so whatever shows it is over calls this too: its summary
+    /// written, a tool of the main thread, the turn's end. Returns whether the row said it.
+    @discardableResult
+    mutating func compactionOver() -> Bool {
+        defer { compactSummary = nil }
+        guard record.summary == Session.compactingSummary else { return false }
+        record.summary = compactSummary ?? ""
+        return true
     }
 
     /// Notes a tool of the agent or of a subagent (`agent`). It is a sign of life, not a hook that says what the turn
@@ -166,7 +177,8 @@ extension LiveSession.State {
         switch hook {
         case "PreToolUse":
             guard agent == nil else { return false }   // a subagent's plan is its own
-            var stepped = took(step)
+            var stepped = compactionOver()   // it works on, so any compaction goes on beside it
+            if took(step) { stepped = true }
             if record.answered == true {   // woken with no prompt
                 record.answered = nil
                 stepped = true

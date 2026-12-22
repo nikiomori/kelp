@@ -1,0 +1,178 @@
+import AppKit
+import Core
+import DesignKit
+import SwiftUI
+import TestSupport
+import Testing
+import WorkbenchKit
+import os
+
+@testable import BuiltinAgents
+@testable import KelpApp
+@testable import KelpKit
+
+// A Claude Code or Codex chat as Kelp draws it: its words laid out, which view it opens in, what it asks, and the
+// switch in its strip.
+
+/// The blocks an answer is laid out in, one line each: a kind, and its plain text.
+private func laidOut(_ markdown: String) -> [String] {
+    ChatMarkdown.blocks(markdown).map { block in
+        func plain(_ text: AttributedString) -> String { String(text.characters) }
+        return switch block {
+        case .text(let text, let heading): heading.map { "h\($0) " + plain(text) } ?? "p " + plain(text)
+        case .item(let text, let mark, let depth): "\(depth) \(mark ?? "-") " + plain(text)
+        case .quote(let text): "> " + plain(text)
+        case .code(let text): "``` " + text
+        case .rule: "---"
+        case .table(let rows): rows.map { $0.map(plain).joined(separator: "|") }.joined(separator: "/")
+        }
+    }
+}
+
+@Test(arguments: [
+    ("One **bold** and `code`.\n\nTwo.", ["p One bold and code.", "p Two."]),
+    ("## Title\ntext", ["h2 Title", "p text"]),
+    ("- a\n- b\n  1. c\n  2. d", ["1 • a", "1 • b", "2 1. c", "2 2. d"]),
+    ("1. a\n\n   more\n2. b", ["1 1. a", "1 - more", "1 2. b"]),
+    ("```swift\nlet a = 1\n\nlet b = 2\n```", ["``` let a = 1\n\nlet b = 2"]),
+    ("> said\n\n---\n\nafter", ["> said", "---", "p after"]),
+    ("|a|b|c|\n|-|-|-|\n|1||3|", ["a|b|c/1||3"]),   // an empty cell keeps its column
+    ("", [])
+])
+func anAnswerIsLaidOutInBlocks(markdown: String, blocks: [String]) { #expect(laidOut(markdown) == blocks) }
+
+private func chat(_ id: String, _ status: AgentStatus = .idle, agent: String = "claude", asks: String = "") -> Session {
+    var s = Session(id: id, worktreeId: "w", cwd: "/p", command: agent, agent: agent, status: status)
+    s.summary = asks
+    return s
+}
+
+extension OneAtATime {
+    /// Each chat keeps the view it was shown in, a new one opens in the view chosen last, and only the agents whose
+    /// conversations Kelp reads have one.
+    @Test func aChatOpensInTheViewItWasLeftIn() {
+        let app = BareApp().app, views = ChatViews(app: app)
+        app.sessions = [chat("a"), chat("b", agent: "codex"), chat("c", agent: "pi")]
+        #expect(!views.isChat(app.sessions[0]))   // a terminal until the user chooses
+        views.keep("a", chat: false)
+        views.choose("b", chat: true)
+        #expect(app.sessions.map(views.isChat) == [false, true, false])
+        app.sessions.append(chat("d"))
+        #expect(views.isChat(app.sessions[3]))
+        app.sessions.removeAll { $0.id == "b" }
+        views.keep("d", chat: true)
+        #expect(app.uiState[ChatViews.key]?["b"] == nil)   // a chat that is gone isn't kept
+    }
+
+    /// What the chat asks shows as its card, except a database change, which has a card of its own. A new question takes no click at once.
+    @Test func aQuestionTakesNoClickUntilItHasBeenSeen() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", .waiting, asks: "Which one?")]
+        #expect(model.asks == .look)   // several questions, or more than one answer: only the terminal has them
+        app.sessions = [chat("a", .waiting, asks: "Allow npm test?")]
+        #expect(model.asks == .permission && !model.isArmed)
+        await model.arm("Allow npm test?")
+        #expect(model.isArmed)
+        app.sessions[0].summary = "Allow rm -rf build?"   // another question under the pointer
+        #expect(!model.isArmed)
+        model.askedElsewhere = true
+        #expect(model.asks == nil)
+    }
+
+    /// A chat with nothing in it is new until its agent has done a turn; after that its file is one Kelp can't read.
+    @Test(arguments: [
+        (AgentStatus.idle, "", false, false), (.idle, "Version flag", false, true),
+        (.idle, "Version flag", true, false),   // named by hand before its first prompt
+        (.done, "Version flag", true, true), (.working, "Version flag", false, false)
+    ])
+    func aChatWithNothingInItIsNewOrUnreadable(status: AgentStatus, title: String, byHand: Bool, unreadable: Bool) async
+    {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        var session = chat("a", status)
+        (session.title, session.titleManual) = (title, byHand)
+        app.sessions = [session]
+        #expect(!model.unreadable)   // not looked yet
+        await model.load()
+        #expect(model.unreadable == unreadable)
+    }
+
+    /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
+    /// line of text, in a new chat, and in the scroll view of one that asks.
+    @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
+    func aClickAnywherePutsTheKeysInTheField(asks: String, height: CGFloat) async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", asks.isEmpty ? .idle : .waiting, asks: asks)]
+        let view = ChatHost(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            defer: false)
+        view.sizingOptions = []   // as in a pane
+        window.contentView = view
+        #expect(try await waitFor(5) { model.loaded })
+        view.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(nil)
+        #expect(!(window.firstResponder is NSTextView))
+        let place = NSPoint(x: 250, y: height)
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: place, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        // To the view under it, as an active app's window sends it: a window in the background keeps the first one.
+        let under = try #require(view.superview.flatMap { view.hitTest($0.convert(place, from: nil)) })
+        under.mouseDown(with: click)
+        #expect(window.firstResponder is NSTextView)
+    }
+
+    /// ↑ and ↓ go round the answers.
+    @Test func theArrowsMoveTheAnswer() {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", .waiting, asks: "Which layout?")]
+        #expect(!model.move(1))
+        app.sessions[0].choices = ["Grid", "List"]
+        #expect(model.move(-1) && model.chosen == 1)
+        #expect(model.move(1) && model.chosen == 0)
+    }
+
+    /// Words the agent didn't take aren't shown as sent, and the field gets them back.
+    @Test func wordsNotTakenComeBack() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)   // no daemon to take them
+        app.sessions = [chat("a")]
+        #expect(await !model.send("Hi"))
+        #expect(model.sent == nil)
+        #expect(await !model.send("  \n"))
+    }
+
+    /// A chat on screen follows a new theme: whoever drew with the terminals' colour hears that it changed.
+    @Test func aNewThemeReachesTheChatsColours() {
+        let shared = NSApplication.shared, was = shared.appearance
+        defer { shared.appearance = was }
+        let app = BareApp().app
+        app.settings.apply(["workbench.theme": .string("kelp.light")])
+        app.themes.apply()
+        let light = app.themes.terminalBackground
+        let heard = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = app.themes.terminalBackground
+        } onChange: {
+            heard.withLock { $0 = true }
+        }
+        app.settings.apply(["workbench.theme": .string("kelp.dark")])
+        app.themes.apply()
+        #expect(heard.withLock { $0 } && app.themes.terminalBackground != light)
+    }
+
+    /// The chosen tab's control stands in the strip, whole, or as its small form when the strip is narrow.
+    @Test func aStripShowsItsTabsControlAndMakesItSmall() {
+        let strip = TabStrip(), wide = NSView(), narrow = NSView()
+        strip.frame = NSRect(x: 0, y: 0, width: 700, height: 36)
+        strip.control = TabControl(wide: wide, narrow: narrow)
+        strip.layoutSubtreeIfNeeded()
+        #expect(wide.isDescendant(of: strip) && !wide.isHidden && narrow.isHidden)
+        strip.setFrameSize(NSSize(width: 240, height: 36))
+        strip.layoutSubtreeIfNeeded()
+        #expect(wide.isHidden && !narrow.isHidden)
+        strip.control = nil
+        #expect(wide.superview == nil && narrow.superview == nil)
+    }
+}

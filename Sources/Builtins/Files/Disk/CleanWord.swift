@@ -93,7 +93,7 @@ private struct InkedWord: View {
         let text = Text(verbatim: word.words).font(.ui(TextSize.caption, weight: .medium)).monospacedDigit()
             .foregroundStyle(Color(nsColor: .labelColor)).lineLimit(1).fixedSize()
         switch word.state {
-        case .working: text.modifier(WorkingLight())
+        case .working: text.workingLight()
         case .ready: text.overlay(alignment: .bottom) { line }
         case .none, .done, .news: text
         }
@@ -123,25 +123,6 @@ private struct InkedWord: View {
             Path {
                 $0.move(to: CGPoint(x: rect.minX, y: rect.midY))
                 $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            }
-        }
-    }
-}
-
-/// The light that crosses a word while its work goes on, as `NSTextField.shimmer` lays it over a working chat's name.
-private struct WorkingLight: ViewModifier {
-    func body(content: Content) -> some View {
-        if Motion.reduced {
-            content.opacity(InkShade.shimmer.rawValue)
-        } else {
-            content.mask {
-                TimelineView(.animation) { _ in
-                    let at = (CACurrentMediaTime() - Motion.beat(Motion.shimmer)) / Motion.shimmer * 1.7 - 0.35
-                    let rest = Color.black.opacity(InkShade.shimmer.rawValue)
-                    LinearGradient(
-                        colors: [rest, .black, rest], startPoint: UnitPoint(x: at - 0.18, y: 0.5),
-                        endPoint: UnitPoint(x: at + 0.18, y: 0.5))
-                }
             }
         }
     }
