@@ -20,28 +20,11 @@ extension AgentsModels: Handled {
             let exe = LoginPath.find(manifest.command)
         else { return [] }
         let profile = setup.profiles.of(worktree: worktreeId)
-        var overrides = manifest.resolvedEnv.merging(setup.profiles.env(profile)) { $1 }
-        if let account = setup.profiles.account(profile, agent: agent),
-            let home = setup.profile(account, agent: agent)
-        {
-            overrides[home.key] = home.dir
-        }
-        var env = PTY.environment(ProcessInfo.processInfo.environment, overrides)
-        env["PATH"] = Sessions.childPath
-        env["NO_COLOR"] = "1"
         // Never open a checkout, feed a prompt, or run hooks simply because a picker opened. In particular, don't
         // carry manifest.args here: they are for launching a conversation, not listing models.
+        let env = setup.askingEnv(manifest, profile: profile, account: setup.profiles.account(profile, agent: agent))
         func read(_ args: [String], input: String? = nil) -> Data? {
-            do {
-                let reply = try Subprocess.run(
-                    [exe] + args, cwd: "/", env: env, stdin: input.map { Data($0.utf8) },
-                    timeLimit: 8, limit: 4 << 20)
-                guard reply.status == 0, !reply.timedOut, !reply.truncated else { return nil }
-                return reply.stdout
-            } catch {
-                Log.session.debug("Could not run model discovery for \(agent): \(error)")
-                return nil
-            }
+            AgentModelDiscovery.ask(exe, args, input: input, cwd: "/", env: env)
         }
         // Kiro can start device-code login on --list-models. Don't call it without an existing login.
         if source == .kiro, read(["whoami"]) == nil { return [] }
@@ -83,6 +66,75 @@ extension AgentsModels: Handled {
     }
 }
 
+extension SessionSetup {
+    /// The environment a question to an agent's own CLI runs in: `profile`'s, with the agent's login of
+    /// `account`.
+    func askingEnv(_ manifest: AgentManifest, profile: String?, account: String?) -> [String: String] {
+        var overrides = manifest.resolvedEnv.merging(profiles.env(profile)) { $1 }
+        if let account, let home = self.profile(account, agent: manifest.id) {
+            overrides[home.key] = home.dir
+        }
+        var env = PTY.environment(ProcessInfo.processInfo.environment, overrides)
+        env["PATH"] = Sessions.childPath
+        env["NO_COLOR"] = "1"
+        return env
+    }
+}
+
+extension SessionOffers: Handled {
+    /// Claude Code lists its models and commands in answer to one request, and starts no turn. It is asked in the
+    /// chat's own folder, whose commands and skills it lists too, and with its hooks off.
+    func handle(_ addons: AgentAddons) throws -> Offers {
+        guard let session = addons.live[id]?.snapshot, session.agent == Session.claudeAgent, session.tmux == nil,
+            let manifest = addons.setup.agent(session.agent),
+            let exe = LoginPath.find(manifest.command), let args = AgentModelDiscovery.claude.args
+        else { return Offers() }
+        let env = addons.setup.askingEnv(manifest, profile: session.kelpProfile, account: session.profile)
+        let reply = AgentModelDiscovery.ask(
+            exe, args, input: AgentModelDiscovery.claude.input, cwd: session.cwd, env: env)
+        return reply.map(Self.claude) ?? Offers()
+    }
+
+    /// Reads Claude Code's answer. Its older models ("overflow") and those with a bigger window aren't rows of its
+    /// model screen that a name alone finds, so they're left out.
+    static func claude(_ data: Data) -> Offers {
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            guard let answer = catalogJSON(Data(line.utf8))?["response"]?["response"],
+                let models = answer["models"]?.array
+            else { continue }
+            var offers = Offers()
+            offers.models = models.compactMap { model in
+                guard let id = model["value"]?.string, id != "default", !id.contains("["),
+                    model["overflow"]?.bool != true
+                else { return nil }
+                return Model(
+                    id: id, name: model["displayName"]?.string ?? id,
+                    efforts: model["supportedEffortLevels"]?.array?.compactMap(\.string) ?? [])
+            }
+            let auto = models.contains { $0["supportsAutoMode"]?.bool == true }
+            offers.modes = [.manual, .acceptEdits, .plan] + (auto ? [.auto] : [])
+            offers.commands = (answer["commands"]?.array ?? []).compactMap { command in
+                guard let name = command["name"]?.string, !name.hasPrefix("_") else { return nil }
+                let about = command["description"]?.string ?? ""
+                return Command(
+                    name: name, about: String(about.split(whereSeparator: \.isNewline).first ?? ""),
+                    skill: command["builtin"]?.bool != true)
+            }
+            return offers
+        }
+        return Offers()
+    }
+}
+
+extension SessionTune: AsyncHandled {
+    static let agents = AgentAccess.none   // the user's own choice; an agent's chat is its user's to set
+    func handle(_ table: SessionTable) async throws -> Bool {
+        guard let live = table[id], live.snapshot.agent == Session.claudeAgent, live.snapshot.tmux == nil
+        else { return false }
+        return try await live.tune(self)
+    }
+}
+
 /// Only noninteractive, read-only commands. An unknown agent has its manifest's choices and its own default.
 enum AgentModelDiscovery: String {
     case omp, hermes, grok, pi, opencode, kilo, cursor, antigravity, codex, claude, copilot, fx, auggie, kiro
@@ -107,6 +159,19 @@ enum AgentModelDiscovery: String {
         case .kiro: ["chat", "--list-models", "--format", "json"]
         case .gemini, .qwen: nil   // settings.json in the agent's account home
         case .kimi: ["provider", "list", "--json"]
+        }
+    }
+
+    /// Runs an agent's CLI for its answer. nil when it failed or took too long.
+    static func ask(_ exe: String, _ args: [String], input: String?, cwd: String, env: [String: String]) -> Data? {
+        do {
+            let reply = try Subprocess.run(
+                [exe] + args, cwd: cwd, env: env, stdin: input.map { Data($0.utf8) }, timeLimit: 8, limit: 4 << 20)
+            guard reply.status == 0, !reply.timedOut, !reply.truncated else { return nil }
+            return reply.stdout
+        } catch {
+            Log.session.debug("Could not ask \((exe as NSString).lastPathComponent, privacy: .public): \(error)")
+            return nil
         }
     }
 

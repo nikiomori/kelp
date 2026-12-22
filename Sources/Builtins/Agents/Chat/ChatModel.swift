@@ -31,9 +31,28 @@ final class ChatModel {
 
     struct Sent: Equatable { var text: String, after: String? }
 
+    /// What is typed and not sent, kept half a second after it last changed.
+    var draft: ChatDraft {
+        didSet {
+            guard draft != oldValue else { return }
+            keeping?.cancel()
+            keeping = Task { if await passed(.milliseconds(500)) { keepDraft() } }
+        }
+    }
+    @ObservationIgnored private var keeping: Task<Void, Never>?
+    /// The agent's model, effort or mode is being changed on its screen.
+    private(set) var tuning = false
+    @ObservationIgnored private var asked: Task<SessionOffers.Offers?, Never>?
+
     init(id: String, app: AppModel) {
         self.id = id
         self.app = app
+        draft = ChatDraft.kept(id, in: app)
+    }
+
+    func keepDraft() {
+        keeping?.cancel()
+        draft.keep(id, in: app)
     }
 
     var session: Session? { app.session(id) }
@@ -47,6 +66,11 @@ final class ChatModel {
         else { return nil }
         return StripCardKind.of(session)
     }
+
+    /// The agent asks something the arrows and digits answer.
+    var waitsForAnswer: Bool { if case .choices? = asks { true } else { false } }
+    /// What was sent, oldest first.
+    var messages: [String] { turns.filter { $0.role == .user }.map(\.text) }
 
     /// Whether the agent said something Kelp couldn't read: it had a prompt (its title is made of the first one, and a
     /// turn has ended), yet its file holds nothing known.
@@ -113,6 +137,66 @@ final class ChatModel {
 
     /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
     func stop() async { _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString())) }
+
+    // MARK: What it runs with
+
+    /// Whether the agent's model, effort and mode can be changed from here: a Claude Code on this Mac.
+    var canTune: Bool {
+        guard let session, session.status != .exited else { return false }
+        return session.agent == Session.claudeAgent && session.tmux == nil
+            && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
+    }
+
+    /// What the agent offers, asked once for as long as the chat is shown; again when it had no answer.
+    func offers() async -> SessionOffers.Offers {
+        let task = asked ?? Task { [app, id] in await app.call(SessionOffers(id: id)) }
+        asked = task
+        guard let offers = await task.value, !offers.commands.isEmpty else {
+            asked = nil
+            return .init()
+        }
+        return offers
+    }
+
+    /// Changes one of them for this chat. The line shows what the chat's file and screen then say.
+    func tune(_ change: SessionTune) {
+        guard !tuning else { return }
+        tuning = true
+        Task {
+            defer { tuning = false }
+            if await app.call(change) == false {
+                let agent = app.catalog.name(session?.agent)
+                Banner.show(
+                    String(
+                        localized: "\(agent) didn’t take the change. Make it in the terminal, with /model or /effort."),
+                    style: .error)
+            }
+            await load()
+        }
+    }
+
+    private static func skill(_ about: String) -> String {
+        let skill = String(localized: "Skill")
+        return about.isEmpty ? skill : skill + " · " + about
+    }
+
+    /// The slash commands and skills of the agent, as the list over the field shows them.
+    func commands() async -> [ChatPick.Row] {
+        if canTune {
+            return await offers().commands.map {
+                .init(title: "/" + $0.name, note: $0.skill ? Self.skill($0.about) : $0.about, insert: "/\($0.name) ")
+            }
+        }
+        guard session?.agent == Session.codexAgent, let workspace = session?.worktreeId else { return [] }
+        let own = [
+            ("compact", String(localized: "Shorten the conversation to free room")),
+            ("init", String(localized: "Write an AGENTS.md for this project"))
+        ].map { ChatPick.Row(title: "/" + $0.0, note: $0.1, insert: "/\($0.0) ") }
+        let addons = await app.quiet(AddonsList(worktreeId: workspace, session: id))?.items ?? []
+        let skills = addons.filter { $0.kind == .skill && !$0.off && $0.agents.contains(Session.codexAgent) }
+        return own
+            + skills.map { .init(title: "$" + $0.name, note: Self.skill($0.about ?? ""), insert: "$\($0.name) ") }
+    }
 
     // MARK: Answering
 

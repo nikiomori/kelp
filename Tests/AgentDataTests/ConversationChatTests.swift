@@ -110,3 +110,39 @@ private var claude: [[String: Any]] {
     let other = ConversationTurns.chat(inTail: try data([["kind": "turn", "words": "Hi"]]), cut: false)
     #expect(other.turns.isEmpty && !other.known)
 }
+
+/// The last words on the model, effort and mode count, those after /model and /effort too, and a subagent's don't.
+@Test(
+    arguments: [
+        ([:], "claude-opus-5-6", "high", ChatSetup.Mode.plan),
+        (["say": "Set model to `Haiku 4.5` for this session only"], "Haiku 4.5", "high", .plan),
+        (["say": "Set model to `Sonnet 5.6` for this session only with `low` effort"], "Sonnet 5.6", "low", .plan),
+        (["say": "Set effort level to xhigh (this session only): more thinking"], "claude-opus-5-6", "xhigh", .plan),
+        (["say": "Kept model as Opus 5.6"], "claude-opus-5-6", "high", .plan),
+        (["side": "claude-haiku-4-5"], "claude-opus-5-6", "high", .plan),
+        (["side": "<synthetic>", "main": "yes"], "claude-opus-5-6", "high", .plan)
+    ] as [([String: String], String, String, ChatSetup.Mode)])
+func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: String, mode: ChatSetup.Mode) throws {
+    var lines = [
+        said("user", "Hi", 1, ["permissionMode": "plan"]),
+        ["type": "assistant", "effort": "high", "message": ["model": "claude-opus-5-6", "content": "Hello"]]
+    ]
+    if let say = then["say"] { lines.append(said("user", "<local-command-stdout>\(say)</local-command-stdout>", 2)) }
+    if let side = then["side"] {
+        lines.append([
+            "type": "assistant", "isSidechain": then["main"] == nil, "message": ["model": side, "content": "x"]
+        ])
+    }
+    let setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
+    #expect(setup == ChatSetup(model: model, effort: effort, mode: mode))
+}
+
+@Test func whatACodexChatRunsWithIsRead() throws {
+    let usage: [String: Any] = ["last_token_usage": ["total_tokens": 50], "model_context_window": 200]
+    let lines: [[String: Any]] = [
+        ["type": "turn_context", "payload": ["model": "gpt-5", "effort": "medium"]],
+        ["type": "event_msg", "payload": ["type": "token_count", "info": usage]]
+    ]
+    let setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
+    #expect(setup == ChatSetup(model: "gpt-5", effort: "medium", context: .init(used: 50, window: 200)))
+}

@@ -4,23 +4,43 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// Under the conversation: the step of the agent's plan, and the field for the next message.
+/// Under the conversation: the step of the agent's plan, the field for the next message with its files, and what the
+/// chat runs with. A list of commands or files opens over the field while one is typed.
 struct ChatFoot: View {
     let model: ChatModel, field: ChatField.Handle
-    @State private var empty = true
+    @State private var picker: ChatPicker
+
+    init(model: ChatModel, field: ChatField.Handle) {
+        self.model = model
+        self.field = field
+        _picker = State(initialValue: ChatPicker(model: model))
+    }
 
     var body: some View {
         VStack(spacing: Metrics.gapWide) {
             if let plan = model.session?.shownPlan { step(plan) }
-            HStack(alignment: .bottom, spacing: Metrics.gapWide) {
-                ChatField(model: model, handle: field, placeholder: placeholder, empty: $empty)
-                    .padding(.vertical, Metrics.gapTight)
-                button
+            VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                if !model.draft.files.isEmpty { ChatFiles(model: model).padding(.top, Metrics.gapTight) }
+                HStack(alignment: .bottom, spacing: Metrics.gapWide) {
+                    ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
+                        .padding(.vertical, Metrics.gapTight)
+                    button
+                }
             }
             .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gap)
             .overlay(
                 RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
-                    .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline))
+                    .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline)
+            )
+            .overlay(alignment: .top) {
+                if picker.isOpen {
+                    ChatPickList(picker: picker) { field.take($0) }
+                        .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
+                }
+            }
+            if let setup = model.conversation?.setup, setup != ChatSetup() {
+                ChatSetupLine(model: model, setup: setup).padding(.horizontal, Metrics.gapTight)
+            }
         }
         .padding(.horizontal, Metrics.pageInset).padding(.bottom, Metrics.pageTop)
     }
@@ -36,14 +56,14 @@ struct ChatFoot: View {
 
     /// Sends, or stops the agent while it works and nothing is typed.
     private var button: some View {
-        let stops = model.working && empty
+        let stops = model.working && model.draft.isEmpty
         return Button {
             if stops { Task { await model.stop() } } else { field.send() }
         } label: {
             Image(systemName: stops ? "stop.fill" : "arrow.up")
         }
         .buttonStyle(IconButtonStyle(stops ? String(localized: "Stop") : String(localized: "Send")))
-        .disabled(!stops && empty)
+        .disabled(!stops && model.draft.isEmpty)
     }
 
     private var placeholder: String {
@@ -56,15 +76,18 @@ struct ChatFoot: View {
 }
 
 /// The message field. With nothing typed, ↑ ↓ and a digit go to the answers of what the agent asks, and ↩ picks the
-/// one marked; ⎋ stops the agent, as in its terminal.
+/// one marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent, as in its terminal. While a
+/// list is open over it, the arrows, ↩, ⇥ and ⎋ are the list's.
 struct ChatField: NSViewRepresentable {
-    let model: ChatModel, handle: Handle, placeholder: String
-    @Binding var empty: Bool
+    let model: ChatModel, handle: Handle, picker: ChatPicker, placeholder: String
 
-    /// What the pane does with the field from outside SwiftUI. What is typed stays with it.
+    /// What the pane does with the field from outside SwiftUI.
     @MainActor final class Handle {
         fileprivate weak var prompt: StartPrompt?
+        fileprivate(set) weak var list: ChatPicker?
         fileprivate var wantsFocus = false
+        /// Takes files and images pasted into the field.
+        var paste: ((NSPasteboard) -> Bool)?
         func focus() {
             if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
         }
@@ -75,7 +98,16 @@ struct ChatField: NSViewRepresentable {
             prompt.focus()
         }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
+        /// Puts a row of the list in the place of the word it completes.
+        func take(_ row: ChatPick.Row) {
+            guard let prompt, let list, let pick = list.pick else { return }
+            prompt.replace(pick.range, with: row.insert)
+            list.close()
+        }
     }
+
+    @MainActor final class Coordinator { var history = ChatHistory() }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
@@ -86,34 +118,66 @@ struct ChatField: NSViewRepresentable {
             prompt?.focus()
         }
         handle.prompt = prompt
-        let model = model
-        prompt.onChange = { empty = $0.isEmpty }
-        prompt.onReturn = { [weak prompt] text in
-            guard !text.allSatisfy(\.isWhitespace) else { return model.pick(model.chosen) }
+        handle.list = picker
+        prompt.value = model.draft.text
+        prompt.onPaste = { [handle] in handle.paste?($0) ?? false }
+        prompt.onChange = { [weak prompt, model, picker] text in
+            model.draft.text = text
+            if let prompt { picker.typed(text, caret: prompt.caret) }
+        }
+        prompt.onReturn = { [weak prompt, model] _ in
+            let draft = model.draft
+            guard !draft.isEmpty else { return model.pick(model.chosen) }
             prompt?.value = ""
+            model.draft = ChatDraft()
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
-                if await !model.send(text), prompt?.value.isEmpty == true { prompt?.value = text }
+                if await !model.send(draft.message(to: model.session?.agent)), model.draft.isEmpty {
+                    prompt?.value = draft.text
+                    model.draft = draft
+                }
             }
         }
-        prompt.onCommand = { [weak prompt] command in
+        let coordinator = context.coordinator
+        prompt.onCommand = { [weak prompt, model, picker, handle] command in
             guard let prompt else { return false }
+            if picker.isOpen, Self.steer(picker, command, handle) { return true }
             switch command {
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
                 Task { await model.stop() }
                 return true
-            case #selector(NSResponder.moveUp(_:)) where prompt.value.isEmpty: return model.move(-1)
-            case #selector(NSResponder.moveDown(_:)) where prompt.value.isEmpty: return model.move(1)
+            case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
+                let by = command == #selector(NSResponder.moveUp(_:)) ? -1 : 1
+                if prompt.value.isEmpty, model.move(by) { return true }
+                guard let sent = coordinator.history.step(-by, field: prompt.value, sent: model.messages) else {
+                    return false
+                }
+                prompt.value = sent
+                prompt.focus()
+                return true
             default: return false
             }
         }
-        prompt.onFirst = { typed in
+        prompt.onFirst = { [model] typed in
             guard case .choices(let labels)? = model.asks, let number = Int(typed), (1...labels.count).contains(number)
             else { return false }
             model.pick(number - 1)
             return true
         }
         return prompt
+    }
+
+    private static func steer(_ picker: ChatPicker, _ command: Selector, _ handle: Handle) -> Bool {
+        switch command {
+        case #selector(NSResponder.moveUp(_:)): picker.move(-1)
+        case #selector(NSResponder.moveDown(_:)): picker.move(1)
+        case #selector(NSResponder.cancelOperation(_:)): picker.close()
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
+            guard picker.rows.indices.contains(picker.chosen) else { return false }
+            handle.take(picker.rows[picker.chosen])
+        default: return false
+        }
+        return true
     }
 
     func updateNSView(_ prompt: StartPrompt, context: Context) {
