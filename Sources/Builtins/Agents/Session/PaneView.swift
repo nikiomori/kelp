@@ -22,7 +22,7 @@ final class PaneView: NSView {
         NSButton(title: String(localized: "Run Again"), target: self, action: #selector(runAgainTapped)))
     private lazy var closeButton = NSButton(
         title: String(localized: "Close"), target: self, action: #selector(closeTapped))
-    private let endedSlot = NSView()
+    let endedSlot = NSView()
     private(set) lazy var endedHeight = endedSlot.heightAnchor.constraint(equalToConstant: 0)
     private var endedLeaving = false
     /// What of the user's the chat was let into, over the terminal (`PaneView+Lines.swift`).
@@ -34,6 +34,8 @@ final class PaneView: NSView {
     /// The card that also sits over the bottom of the terminal, made the first time this agent asks to change a
     /// database (`DatabaseAskCard`).
     private var askCard: DatabaseAskCard?
+    /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
+    var chat: ChatSurface?
     var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
     /// Whether `kelp attach` still streams, and which daemon it streams from (the value of `AppModel.connections` when
     /// it started).
@@ -53,6 +55,8 @@ final class PaneView: NSView {
 
     var onClose: ((PaneView) -> Void)?
     var onRestart: ((PaneView) -> Void)?
+    /// Called when the pane goes to the chat view (true) or back to the terminal.
+    var onChatShown: ((Bool) -> Void)?
 
     init(session: Session, app: AppModel, embedded: Bool = false) {
         sessionId = session.id
@@ -84,6 +88,7 @@ final class PaneView: NSView {
         } changed: { [weak self] _ in
             self?.settle()
         }
+        if !embedded, ChatViews(app: app).isChat(session) { showChat(true) }
         followHeal(session)
         if let wid = session.worktreeId {   // an agent started by typing in a terminal asks there too
             let sid = session.id
@@ -104,11 +109,16 @@ final class PaneView: NSView {
         // it if the question is about a database.
         track(owner: card) { [app, sessionId] in
             app.session(sessionId).map { $0.asksPermission ? $0.summary : "" } ?? ""
-        } changed: { [weak card, app, sessionId] question in
-            guard !question.isEmpty else { return card?.show(nil) ?? () }
-            Task { [weak card] in
+        } changed: { [weak self, weak card, app, sessionId] question in
+            guard !question.isEmpty else {
+                self?.chat?.model.askedElsewhere = false
+                return card?.show(nil) ?? ()
+            }
+            Task { [weak self, weak card] in
                 let runs = await app.quiet(DatabaseActivity(worktreeId: worktree))?.runs ?? []
-                card?.show(runs.asked(by: sessionId))
+                let run = runs.asked(by: sessionId)
+                card?.show(run)
+                self?.chat?.model.askedElsewhere = run != nil
             }
         }
         // The card in the same place for the user's login on a site: it too shows and hides itself.
@@ -143,6 +153,7 @@ final class PaneView: NSView {
         let id = session.id, terminal = shown ?? Self.terminal(session)
         ghostty = terminal
         terminal.hidesTyping = app.session(id)?.passwordPrompt == true
+        terminal.isHidden = chat != nil
         terminal.translatesAutoresizingMaskIntoConstraints = false
         addSubview(terminal, positioned: .below, relativeTo: nil)
         NSLayoutConstraint.activate([
@@ -353,7 +364,7 @@ final class PaneView: NSView {
         overlay(strip)
     }
 
-    func focus() { ghostty?.focus() }
+    func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
 
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize.height != frame.height
@@ -372,7 +383,7 @@ final class PaneView: NSView {
     }
 
     /// Inserts text dropped or dictated into the prompt.
-    func insert(_ text: String) { ghostty?.insert(text) }
+    func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }
 
     @objc private func closeTapped() { onClose?(self) }
     /// On a paused pane the button is Resume, and on a pane whose host dropped it is Reconnect. Both attach again,

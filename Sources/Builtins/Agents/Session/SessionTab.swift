@@ -6,10 +6,12 @@ import WorkbenchKit
 
 /// An agent or terminal session as a tab (libghostty via PaneView; the daemon keeps the process).
 @MainActor
-final class SessionTab: TabContent {
+final class SessionTab: SwitchingTab {
     let sessionId: String
     let app: AppModel
     let pane: PaneView
+    private var chatSwitch: ChatSwitch?
+    var control: TabControl? { chatSwitch?.control }
     var uri: String { TabURI.session(sessionId) }
     var view: NSView { pane }
 
@@ -20,6 +22,11 @@ final class SessionTab: TabContent {
         self.app = app
         pane = PaneView(session: session, app: app)
         pane.onRestart = { p in AgentActions(app).restart(p.sessionId) }
+        if ChatViews.draws(session) {
+            let made = ChatSwitch(pane: pane)
+            chatSwitch = made
+            ChatViews(app: app).keep(sid, chat: pane.chat != nil)
+        }
         pane.onClose = { p in app.workbench.closeTab(uri: TabURI.session(p.sessionId)) }
         // A terminal left with `exit` (code 0) while its tab is open closes, as Terminal's does; an agent, a failed
         // command or a tab opened onto an ended session keeps its output and the Restart / Close bar.

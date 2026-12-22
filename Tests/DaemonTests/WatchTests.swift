@@ -459,6 +459,35 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     #expect(try await waitFor(10) { heard.events(SubagentsEvent.self).last?.steps["a1"]?.step.tool == "Read" })
 }
 
+/// Whoever shows a chat hears of each line its agent writes, and reads the conversation with it.
+@Test func aChatsConversationIsPushedAsItGrows() async throws {
+    let w = try await world(agents: [
+        .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "claude"))
+    let file = tmp().appendingPathComponent(UUID().uuidString + ".jsonl")
+    defer { try? FileManager.default.removeItem(at: file) }
+    func line(_ role: String, _ text: String) -> Data {
+        Data(#"{"type":"\#(role)","timestamp":"2026-12-22T10:00:00.000Z","message":{"content":"\#(text)"}}"#.utf8)
+            + Data("\n".utf8)
+    }
+    try line("user", "Hi").write(to: file)
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working", transcript: file.path))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    #expect(try await waitFor(10) { heard.events(ConversationEvent.self).last?.version.isEmpty == false })
+    let first = heard.events(ConversationEvent.self).last?.version
+    #expect(try await w.c.call(SessionConversation(id: s.id))?.turns.map(\.text) == ["Hi"])
+    let handle = try FileHandle(forWritingTo: file)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: line("assistant", "Hello."))
+    try handle.close()
+    #expect(try await waitFor(10) { heard.events(ConversationEvent.self).last?.version != first })
+    #expect(try await w.c.call(SessionConversation(id: s.id))?.turns.map(\.text) == ["Hi", "Hello."])
+}
+
 /// A workspace's artifacts are pushed as its `.kelp/artifacts` changes; its other files don't read them again.
 @Test func aWorkspacesArtifactsArePushedAsTheyChange() async throws {
     let w = try await world()

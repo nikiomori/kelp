@@ -141,6 +141,16 @@ extension Daemon {
                 let steps = await logged(.subagents, key) { try await ask(SessionSubagentSteps(id: key)) }
                 return (steps.flatMap { line(SubagentsEvent(session: key, steps: $0)) }, 3)
             }
+        case .conversation:
+            let file = ChatFile(agentUsage.conversations)
+            return Watches.Topic { [self] _ in
+                guard let live = sessions.existing(key) else {   // ended: its file changes no more
+                    return (line(ConversationEvent(session: key, version: "ended")), nil)
+                }
+                let version = await logged(.conversation, key) { try await offload { file.version(of: live) } }
+                let next: TimeInterval = remotes.of(live.snapshot.cwd) == nil ? 0.5 : 3
+                return (version.flatMap { line(ConversationEvent(session: key, version: $0)) }, next)
+            }
         case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
                 ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
         case .phone: return Watches.Topic { [self] _ in await phoneRead() }

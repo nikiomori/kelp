@@ -31,7 +31,7 @@ extension LiveSession.State {
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
-            record.choices = asked.flatMap(Hooks.choices)
+            (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -98,11 +98,11 @@ extension LiveSession.State {
     /// - `asker`: whose permission dialog this is, for `tool`.
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
-    /// - `choices`, `allows`: the question's answers, and what its "for this session" answer allows.
+    /// - `choices`, `notes`, `allows`: the question's answers, what each means, and what its "for this session" answer allows.
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
-        goal: String? = nil, choices: [String]? = nil, allows: String? = nil
+        goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, allows: String? = nil
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
@@ -134,7 +134,7 @@ extension LiveSession.State {
             if question { kept.questionOpen = true }
             if let message, !message.isEmpty {
                 record.summary = message
-                (record.choices, record.allowsForSession) = (choices, allows)
+                (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
             }
             detector.hook(event)
         case .working:

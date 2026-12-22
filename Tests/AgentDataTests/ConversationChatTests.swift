@@ -1,0 +1,90 @@
+import Core
+import Foundation
+import TestSupport
+import Testing
+
+@testable import AgentData
+
+private func data(_ lines: [[String: Any]]) throws -> Data {
+    var out = Data()
+    for line in lines { out += try JSONSerialization.data(withJSONObject: line) + Data("\n".utf8) }
+    return out
+}
+private func at(_ second: Int) -> String { String(format: "2026-12-22T10:00:%02d.000Z", second) }
+private func said(_ role: String, _ content: Any, _ second: Int, _ more: [String: Any] = [:]) -> [String: Any] {
+    ["type": role, "timestamp": at(second), "message": ["content": content]].merging(more) { $1 }
+}
+private func tool(_ id: String, _ name: String, _ input: [String: Any], _ second: Int) -> [String: Any] {
+    said("assistant", [["type": "tool_use", "id": id, "name": name, "input": input]], second)
+}
+private func result(_ id: String, _ second: Int, failed: Bool = false, _ detail: [String: Any] = [:]) -> [String: Any] {
+    said(
+        "user", [["type": "tool_result", "tool_use_id": id, "is_error": failed, "content": "…"]], second,
+        ["toolUseResult": detail])
+}
+private func patch(_ lines: [String]) -> [String: Any] { ["structuredPatch": [["lines": lines]]] }
+
+private var claude: [[String: Any]] {
+    [
+        said("user", "Add a version command.", 1),
+        tool("g", "Grep", ["pattern": "--version"], 2), result("g", 3),
+        tool("e1", "Edit", ["file_path": "/p/kelp.swift"], 4), result("e1", 5, patch(["+a", " b", "-c"])),
+        tool("e2", "Edit", ["file_path": "/p/kelp.swift"], 6), result("e2", 7, patch(["+d"])),
+        tool("w", "Write", ["file_path": "/p/no.swift"], 8), result("w", 9, failed: true),
+        said("assistant", [["type": "text", "text": "Added."]], 10)
+    ]
+}
+
+/// A run of tools opens into its calls and the files they changed; a call that failed changed nothing.
+@Test func aRunOfToolsKeepsItsStepsAndFiles() throws {
+    let chat = ConversationTurns.chat(inTail: try data(claude), cut: false)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent])
+    #expect(chat.known && !chat.more)
+    let did = chat.turns[1]
+    #expect(did.steps?.map(\.tool) == ["Grep", "Edit", "Edit", "Write"])
+    #expect(did.steps?.map(\.detail) == ["--version", "/p/kelp.swift", "/p/kelp.swift", "/p/no.swift"])
+    #expect(did.steps?.map(\.failed) == [nil, nil, nil, true])
+    #expect(did.files == [.init(path: "/p/kelp.swift", added: 2, removed: 1)])
+    #expect(chat.turns[0].at == JSONL.date(at(1)))
+}
+
+/// Codex's patch names several files, each with its own lines.
+@Test func aCodexPatchCountsEachFilesLines() throws {
+    let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n+x\n-y\n*** Add File: b.swift\n+1\n+2\n*** End Patch"
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            [
+                "type": "response_item", "timestamp": at(1),
+                "payload": ["type": "custom_tool_call", "name": "apply_patch", "call_id": "c", "input": patch]
+            ],
+            [
+                "type": "response_item", "timestamp": at(2),
+                "payload": ["type": "custom_tool_call_output", "call_id": "c", "output": "Done"]
+            ]
+        ]), cut: false)
+    #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift")])
+    #expect(
+        chat.turns.first?.files
+            == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
+}
+
+/// A turn keeps its id as the conversation grows and as more of its start is read, so the view doesn't jump.
+@Test func turnsKeepTheirIds() throws {
+    func ids(_ lines: [[String: Any]]) throws -> [String] {
+        ConversationTurns.chat(inTail: try data(lines), cut: false).turns.map(\.id)
+    }
+    let all = try ids(claude)
+    #expect(Set(all).count == all.count)
+    #expect(try ids(Array(claude.prefix(5))) == Array(all.prefix(2)))   // still working: the run goes on
+    #expect(try ids(Array(claude.dropFirst())) == Array(all.dropFirst()))   // its start not read
+}
+
+/// Whether there is more to read, and whether the file is a conversation Kelp knows.
+@Test func aConversationSaysWhatIsLeftOfIt() throws {
+    #expect(ConversationTurns.chat(inTail: try data(claude), cut: true).more)
+    let long = [said("user", String(repeating: "a", count: 900), 1)] + claude
+    let short = ConversationTurns.chat(inTail: try data(long), cut: false, limit: 200)
+    #expect(short.more && short.turns.last?.text == "Added.")
+    let other = ConversationTurns.chat(inTail: try data([["kind": "turn", "words": "Hi"]]), cut: false)
+    #expect(other.turns.isEmpty && !other.known)
+}

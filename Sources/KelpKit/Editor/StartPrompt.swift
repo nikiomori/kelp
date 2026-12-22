@@ -1,26 +1,41 @@
 import AppKit
 import DesignKit
 
-/// The empty workspace's field for the first task: it grows with the text up to six lines and then scrolls, ↩ starts the
-/// agent and ⇧↩ goes to a new line.
+/// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to six lines and then scrolls, ↩ sends them
+/// and ⇧↩ goes to a new line.
 @MainActor
-final class StartPrompt: NSView, NSTextViewDelegate {
+package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6
     private let text = Text(usingTextLayoutManager: false)   // TextKit 1: on macOS 26 a default one leaves `usedRect` empty
     private let scroll = NSScrollView()
     private let hint = NSTextField(labelWithString: "")
     private lazy var height = scroll.heightAnchor.constraint(equalToConstant: Self.firstHeight)
     private static let firstHeight: CGFloat = 20   // before the text is first measured
-    var onReturn: ((String) -> Void)?
+    package var onReturn: ((String) -> Void)?
     /// What's typed, as it changes.
-    var onChange: ((String) -> Void)?
+    package var onChange: ((String) -> Void)?
+    /// Called when the field comes on screen: only then can it take the keyboard.
+    package var onWindow: (() -> Void)?
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onWindow?() }
+    }
+    /// Answers a key's command (↑, ⎋) before the text does; true when it did.
+    package var onCommand: ((Selector) -> Bool)?
+    /// Answers a character typed into the empty field (an answer's number); true when it did.
+    package var onFirst: ((String) -> Bool)?
+    /// The words shown while the field is empty.
+    package var placeholder: String {
+        get { hint.stringValue }
+        set { hint.stringValue = newValue }
+    }
     /// Whether the text has the keyboard (true) or lost it, for the box round it to show it as a field shows focus.
-    var onFocus: ((Bool) -> Void)? {
+    package var onFocus: ((Bool) -> Void)? {
         get { text.onFocus }
         set { text.onFocus = newValue }
     }
 
-    var value: String {
+    package var value: String {
         get { text.string }
         set {
             text.string = newValue
@@ -28,9 +43,9 @@ final class StartPrompt: NSView, NSTextViewDelegate {
         }
     }
 
-    init(placeholder: String, accessibilityLabel: String) {
+    package init(placeholder: String, accessibilityLabel: String, size: CGFloat = TextSize.heading) {
         super.init(frame: .zero)
-        let font = NSFont.ui(TextSize.heading)
+        let font = NSFont.ui(size)
         text.plain(font: font, inset: .zero)
         text.drawsBackground = false
         text.textContainer?.lineFragmentPadding = 0
@@ -57,7 +72,7 @@ final class StartPrompt: NSView, NSTextViewDelegate {
 
     /// Sets the text's width outright. Left to follow the view, the text container can stay at the zero width it was
     /// made with, and then every character takes a row.
-    override func layout() {
+    package override func layout() {
         super.layout()
         text.frame.size.width = bounds.width
         text.textContainer?.size = NSSize(width: bounds.width, height: .greatestFiniteMagnitude)
@@ -65,12 +80,12 @@ final class StartPrompt: NSView, NSTextViewDelegate {
     }
 
     /// Focuses the field with the caret at the end, after what's there.
-    func focus() {
+    package func focus() {
         window?.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
     }
 
-    func textDidChange(_ notification: Notification) { changed() }
+    package func textDidChange(_ notification: Notification) { changed() }
 
     private func changed() {
         hint.isHidden = !text.string.isEmpty
@@ -86,7 +101,13 @@ final class StartPrompt: NSView, NSTextViewDelegate {
         height.constant = min(ceil(used), ceil(line * Self.mostLines))
     }
 
-    func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
+    package func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString new: String?) -> Bool
+    {
+        !(text.string.isEmpty && new.map { onFirst?($0) == true } == true)
+    }
+
+    package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
+        if onCommand?(sel) == true { return true }
         guard sel == #selector(NSResponder.insertNewline(_:)) else { return false }
         if text.shiftHeld { view.insertNewlineIgnoringFieldEditor(nil) } else { onReturn?(view.string) }
         return true

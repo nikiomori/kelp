@@ -190,7 +190,7 @@ extension Sessions {
         if !held { notify(session) }
         turns.databases.databases?.agents.heard(session, closed: held)   // its turn's work, and Allow All
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
-        [WatchTopic.context, .work].forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
+        [WatchTopic.context, .work, .conversation].forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program
         if let agent = session.agent, [.working, .done, .waiting].contains(session.status) {
             agentUsage.planSeen(agent, working: session.status == .working)
