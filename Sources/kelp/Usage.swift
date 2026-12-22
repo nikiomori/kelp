@@ -205,8 +205,9 @@ let usage = """
       hook <working|waiting|done>          (called by agent hooks inside a session)
       report <working|blocked|done|error|idle|clear> [message] [--progress 0-100] [--kind permission|question|auth]
                                            inside a session: what you're doing, on your row and tab
-      github prs|issues [--filter mine|review] | checks [pr] | pr-create [--title t] [--draft] | pr-merge [--method squash|merge|rebase]
+      github prs|issues [--filter mine|review] | checks [pr] | pr-create [--title t] [--draft]
              | issue <n> [--agent a] [--send]
+      github pr-merge [pr] [--worktree id] [--method squash|merge|rebase]
       linear login <key> | tasks | start <ENG-123> [--agent a] [--send]
                                            issue / start: the brief is typed into the new agent, not sent (--send sends it)
       open <path[:line]|url> [--split right|down] [--focus]   open a tab in the app (relative paths are fine);

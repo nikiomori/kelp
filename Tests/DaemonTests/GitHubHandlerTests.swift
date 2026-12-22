@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import GitKit
@@ -36,6 +37,11 @@ private let fakeGh: (log: String, script: String) = {
           "project item-list") echo '{"items":[{"content":{"type":"Issue","url":"https://github.com/acme/r/issues/5"},"id":"I1","status":"In Progress","title":"Login"},\
         {"content":{"type":"DraftIssue"},"id":"I2","title":"Idea"}],"totalCount":2}';;
           "pr view") case "$*" in
+                       "pr view 8 "*baseRefName*|"pr view 9 "*baseRefName*)
+                         [ "$3" = 9 ] && draft=true || draft=false
+                         echo '{"author":{"login":"ada"},"headRefName":"mail","headRefOid":"abc","isDraft":'$draft',"number":'$3',"state":"OPEN",\
+        "title":"Order emails","url":"https://github.com/o/r/pull/8","body":"","baseRefName":"main","files":[],"comments":[],"reviews":[],\
+        "statusCheckRollup":[{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}';;
                        *baseRefName*) echo '{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,\
         "number":7,"state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","body":"Adds it","baseRefName":"main",\
         "files":[{"path":"a.swift","additions":3,"deletions":1}],\
@@ -383,4 +389,44 @@ private let fakeGlab: String = {
     #expect(create.contains(" --public --source ") && create.hasSuffix(" --remote origin --push"))
     #expect(try await r.c.call(GitBranches(id: wt.id)).unpublished == nil)
     await #expect { _ = try await r.c.call(made) } throws: { "\($0)".contains("already has a remote") }
+}
+
+/// Agents Overview merges only what the user allows on its row, and only the commit they were asked about. A Deny holds
+/// until its turn ends, and what GitHub wouldn't merge isn't asked about.
+@Test func overviewMergesOnlyWhatTheUserAllows() async throws {
+    _ = fakeGh
+    let fake = AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])
+    let r = try await world(agents: [fake])
+    defer { r.d.stop() }
+    _ = try r.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
+    _ = try r.d.settings.set(SettingKeys.overviewAgent.key, .string("fake"))
+    let wt = try await firstWorkspace(r), chat = try await r.c.call(OverviewSend(text: "merge order emails"))
+    let asking = MergeAsking(r.d.forges, r.d.sessions.asks)
+    func merge(_ number: Int) -> Task<Done, any Error> {
+        Task {
+            try await Sessions.$asker.withValue(chat.id) {
+                try await GitHubPRMerge(worktreeId: wt.id, pr: number).handle(asking, conn: -1)
+            }
+        }
+    }
+    func asks() throws -> Session? { try r.d.store.session(chat.id).flatMap { $0.asksPermission ? $0 : nil } }
+    let question = "Allow merging \(r.repo.name) #8 Order emails → main (1 of 2 checks passed)?"
+
+    await #expect { _ = try await merge(9).value } throws: { "\($0)".contains("is a draft") }
+    #expect(try asks() == nil)
+    let denied = merge(8)
+    try #require(try await waitFor(10) { try asks() != nil })
+    #expect(try asks()?.summary == question)
+    try #require(try await r.c.call(SessionChoose(id: chat.id, answer: "deny", question: question)))
+    await #expect(throws: RPCError.self) { try await denied.value }
+    await #expect(throws: RPCError.self) { try await merge(8).value }   // refused at once: nobody answers this one
+    #expect(!calls(r).contains { $0.hasPrefix("pr merge") })
+
+    r.d.sessions.permissions.endKelpQuestions(chat.id)   // its turn is over
+    let allowed = merge(8)
+    try #require(try await waitFor(10) { try asks() != nil })
+    #expect(try asks()?.summary == question)
+    try #require(try await r.c.call(SessionChoose(id: chat.id, answer: "allow", question: question)))
+    _ = try await allowed.value
+    #expect(calls(r).filter { $0.hasPrefix("pr merge") } == ["pr merge 8 --squash --match-head-commit abc"])
 }

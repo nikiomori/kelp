@@ -94,7 +94,9 @@ final class StripCard {
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
         let list = isGroup ? [chats()] : []
-        for part in [header(shown, position: position)] + body(shown, kind) + list + [footer(kind, armed: armed)] {
+        for part in [header(shown, position: position)] + body(shown, kind) + list + [
+            footer(kind, asks: shown.summary, armed: armed)
+        ] {
             stack.addArrangedSubview(part)
             part.widthAnchor.constraint(equalToConstant: width - 2 * Metrics.inset).isActive = true
         }

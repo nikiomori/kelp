@@ -100,8 +100,15 @@ extension Main {
                         GitHubPRCreate(worktreeId: wid, title: flag("--title"), draft: has("--draft") ? true : nil)
                     ).url))
         case ("github", "pr-merge"):
-            let wid = try await currentWorktreeID(client)
-            show(try .from(try await client.call(GitHubPRMerge(worktreeId: wid, method: flag("--method") ?? "squash"))))
+            var wid = flag("--worktree")
+            if let ref = wid {
+                wid = try await workspace(client, ref)
+            } else {
+                wid = try await currentWorktreeID(client)
+            }
+            let pr = args.first.flatMap { Int($0.trimmingCharacters(in: ["#"])) }
+            let merge = GitHubPRMerge(worktreeId: wid ?? "", pr: pr, method: flag("--method") ?? "squash")
+            show(try .from(try await client.call(merge)))
         case ("github", "issue"), ("linear", "start"):   // kelp github issue 123 | kelp linear start ENG-123
             let repo = try await currentRepoID(client)
             guard let ref = args.first else { fail("issue number / identifier required") }

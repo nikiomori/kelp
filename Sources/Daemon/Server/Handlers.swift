@@ -126,6 +126,7 @@ extension VMAsking: DaemonService {
         VMAsking(vms: daemon.vms, asks: daemon.sessions.asks, offloads: daemon.offloads)
     }
 }
+extension MergeAsking: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.forges, d.sessions.asks) } }
 extension PhoneBridge: DaemonService { static func of(_ daemon: Daemon) -> PhoneBridge { daemon.sessions.phone } }
 extension Clients: DaemonService { static func of(_ daemon: Daemon) -> Clients { daemon.clients } }
 extension ClientGrants: DaemonService { static func of(_ daemon: Daemon) -> ClientGrants { daemon.callers.grants } }

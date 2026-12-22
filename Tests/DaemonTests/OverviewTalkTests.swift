@@ -88,7 +88,8 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
     let acts: [any Answered] = [
         SessionCreate(worktreeId: r.workspace.id, agent: "fake", prompt: "fix it"),
         SessionSend(id: r.other.id, text: "how far are you?"),
-        WorktreeCreate(repoId: r.w.repo.id, branch: "login", setup: false)
+        WorktreeCreate(repoId: r.w.repo.id, branch: "login", setup: false),
+        GitHubPRMerge(worktreeId: r.workspace.id, pr: 8)
     ]
     let reads: [any Answered] = [SessionList(), SessionRead(id: r.other.id), RepoList()]
     try r.rights { $0.userSent() }
@@ -126,6 +127,9 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
     #expect(throws: RPCError.self) { try r.w.d.allow(send, conn: -1, caller: .session(r.other.id)) }
     #expect(throws: RPCError.self) {
         try r.w.d.allow(OverviewSend(text: "hi"), conn: -1, caller: .session(r.other.id))
+    }
+    #expect(throws: RPCError.self) {   // not even in its own workspace
+        try r.w.d.allow(GitHubPRMerge(worktreeId: r.workspace.id, pr: 8), conn: -1, caller: .session(r.other.id))
     }
     #expect(try store.session(r.other.id)?.role == nil)
 }

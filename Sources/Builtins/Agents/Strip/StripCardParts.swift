@@ -212,7 +212,7 @@ extension StripCard {
     /// are Deny, This Session when the agent offers it, and Allow (both fill in as they arm), or the quick reply and
     /// Send. A group's card has One by One in
     /// place of Open in Kelp, and its answers go to every chat in it.
-    func footer(_ kind: StripCardKind, armed: Bool = false) -> NSView {
+    func footer(_ kind: StripCardKind, asks: String = "", armed: Bool = false) -> NSView {
         // With Kelp in front (a card over its window), the chat is a tab away rather than in another app.
         let go = Self.kelpInFront() ? String(localized: "Go to Chat") : String(localized: "Open in Kelp")
         var views: [NSView] = [
@@ -233,7 +233,7 @@ extension StripCard {
                 thisSession = kept
                 yes.append(kept)
             }
-            let title = isGroup ? String(localized: "Allow All") : String(localized: "Allow")
+            let title = isGroup ? String(localized: "Allow All") : StripModel.allow(asks)
             let allow = CardButton(title, key: "\r") { [weak self] in self?.answer("allow") }
             NSButton.primary(allow)
             self.allow = allow

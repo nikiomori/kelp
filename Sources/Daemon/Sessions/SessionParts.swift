@@ -31,4 +31,28 @@ extension WorkspaceSessions {
 struct AgentAsks: Sendable {
     let store: Store, live: SessionTable, permissions: PermissionWaits, clients: Clients
     func existing(_ id: String) -> LiveSession? { live[id] }
+
+    /// Asks on the agent's row whether it may do `what`, and throws unless the user allowed it. After a Deny, or no
+    /// answer, it isn't asked again until the agent's turn ends.
+    func allow(
+        _ session: LiveSession, _ question: String, run: String, to what: String,
+        within seconds: TimeInterval = UIBrowserAsk.wait, asker: pid_t?
+    ) async throws {
+        let id = session.snapshot.id, denials = permissions.denied
+        let denied = RPCError.refused("The user didn't let you \(what): go on without it.")
+        guard denials.withLock({ $0[id]?.contains(run) != true }) else { throw denied }
+        let answer = await permissions.waitForKelp(
+            session, question: question, within: seconds, asker: asker, run: run)
+        guard answer != "allow" else { return }
+        // A command cut short (a tool's time limit) didn't hear a Deny: the chat may ask again.
+        guard answer != PermissionWaits.askerGone else {
+            throw RPCError.refused("Your command ended before the user answered whether you may \(what): ask again.")
+        }
+        _ = denials.withLock { $0[id, default: []].insert(run) }
+        guard answer == "deny" else {
+            throw RPCError.refused(
+                "Nobody answered whether you may \(what): ask them in your chat, or go on without it.")
+        }
+        throw denied
+    }
 }
