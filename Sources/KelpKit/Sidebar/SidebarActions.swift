@@ -35,21 +35,17 @@ extension SidebarController {
 
     func newChat(_ repo: String) { app.workbench.newChat(repo: repo) }
 
-    /// Adds the places a chat can move to: the screens of its folder. A chat on a branch has its own files, so it
-    /// stays.
+    /// Adds the places a chat can move to (`WorkspaceActions.places`), and a new group. A chat on a branch has its own
+    /// files, so it stays.
     func moveItems(_ menu: NSMenu, chat sid: String) {
-        let app = self.app
         guard let worktree = movable(sid), let repo = app.repo(worktree.repoId) else { return }
-        let own = mainWorkspace(of: repo, among: app.openWorkspaces), list = NSMenu()
-        list.add(String(localized: "New Group")) { Task { await WorkspaceActions(app).newGroup(from: [sid]) } }
-        if let own, own.id != worktree.id {
-            list.add(String(localized: "Back to Project")) {
-                Task { await WorkspaceActions(app).move([sid], to: own.id) }
+        let actions = WorkspaceActions(app), own = mainWorkspace(of: repo, among: app.openWorkspaces)?.id
+        let list = NSMenu()
+        list.add(String(localized: "New Group")) { Task { await actions.newGroup(from: [sid]) } }
+        for group in actions.places(for: sid) {
+            list.add(group.id == own ? String(localized: "Back to Project") : group.displayName) {
+                Task { await actions.move([sid], to: group.id) }
             }
-        }
-        for group in app.workspaces(of: repo)
-        where group.path == repo.path && group.id != worktree.id && group.id != own?.id {
-            list.add(group.displayName) { Task { await WorkspaceActions(app).move([sid], to: group.id) } }
         }
         menu.add(String(localized: "Move to"), submenu: list)
     }

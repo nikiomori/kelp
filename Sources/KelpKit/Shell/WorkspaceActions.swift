@@ -255,13 +255,6 @@ package struct WorkspaceActions {
         await move(chats, to: made.id)
     }
 
-    func move(_ chats: [String], to id: String) async {
-        let from = Set(chats.compactMap { app.session($0)?.worktreeId }).subtracting([id])
-        for sid in chats { await app.call(SessionMove(id: sid, worktreeId: id)) }
-        if let sid = chats.first { app.workbench.focus(session: sid) }
-        for wid in from { app.workbench.editors?.chatsLeft(wid) }
-    }
-
     /// Closes several workspaces at once (sidebar multi-selection) with one question; each project keeps at least one.
     /// A workspace on its own branch goes if nothing is only there, and is archived otherwise, so nothing is lost.
     func close(_ ws: [Worktree]) {
