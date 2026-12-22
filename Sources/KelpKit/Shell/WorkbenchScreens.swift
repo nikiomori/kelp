@@ -13,21 +13,28 @@ extension Workbench {
         noteShown()
     }
 
-    /// The screens with a row over the projects: the open ones, and Agents Overview for as long as its agent can be
-    /// talked to, because the row is where it says that it asks.
+    /// The screens with a row over the projects: the open ones, and Agents Overview, open or not, unless the user hid
+    /// its row. Hidden, it still comes back while its chat needs the user, because the row is where it says so.
     var screenRows: [String] {
-        let stays = app.settings[SettingKeys.overviewTalk] != "off" && app.extensions.ownScreen(TabURI.overview) != nil
+        let stays =
+            (app.settings[SettingKeys.overviewRow] || overviewChat?.wantsYou == true)
+            && app.extensions.ownScreen(TabURI.overview) != nil
         return stays && !screens.contains(TabURI.overview) ? [TabURI.overview] + screens : screens
     }
     /// Whether a screen's row goes when it's closed (`screenRows`).
     func closes(screen uri: String) -> Bool {
-        uri != TabURI.overview || app.settings[SettingKeys.overviewTalk] == "off"
+        uri != TabURI.overview || !app.settings[SettingKeys.overviewRow]
+    }
+    /// Takes Agents Overview's row out of the sidebar, its page with it, or keeps it there again.
+    func keep(overviewRow on: Bool) {
+        app.settings.set(SettingKeys.overviewRow, on)
+        if !on { close(screen: TabURI.overview) }
     }
 
     /// The chat Agents Overview talks through, while there is one.
     package var overviewChat: Session? { app.sessions.last { $0.role == .overview && $0.status != .exited } }
 
-    /// Shows Agents Overview with its chat open beside the board.
+    /// Shows Agents Overview with its chat open beside the page.
     func show(overviewChat id: String) {
         chatBeside = id
         show(page: TabURI.overview)

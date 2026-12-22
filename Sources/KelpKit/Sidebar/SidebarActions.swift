@@ -244,6 +244,12 @@ extension SidebarController {
             if app.workbench.closes(screen: uri) {
                 menu.add(String(localized: "Close")) { app.workbench.close(screen: uri) }
             }
+            if uri == TabURI.overview {
+                let kept = app.settings[SettingKeys.overviewRow]
+                menu.add(kept ? String(localized: "Hide Agents Overview") : String(localized: "Keep in Sidebar")) {
+                    app.workbench.keep(overviewRow: !kept)
+                }
+            }
         case .parked, .files, .file, .pages, .page, .older: break
         }
     }

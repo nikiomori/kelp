@@ -52,9 +52,12 @@ struct OverviewView: View {
             bar(chats)
             Divider()
             // Over the page rather than in it, so it keeps the keyboard while the page is read and as it scrolls.
-            if page == .now, talks, let field {
-                FieldBox(field: field).frame(maxWidth: OverviewNow.column)
-                    .padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.pageTop)
+            if page == .now, let field, talks || OverviewOffer.shows(app) {
+                Group {
+                    if talks { FieldBox(field: field) } else { OverviewOffer(app: app) { field.focus() } }
+                }
+                .frame(maxWidth: OverviewNow.column)
+                .padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.pageTop)
             }
             // Until the first read is in, it isn't known who worked today, and the week would show today's figures.
             LoadingPage(String(localized: "Reading the history…"), until: model.loaded) {
@@ -118,6 +121,7 @@ struct OverviewView: View {
                 }
             )
             .fixedSize()
+            OverviewMenu.Button(app: app).fixedSize()
         }
     }
 
@@ -239,14 +243,21 @@ struct FieldBox: View {
     var body: some View {
         Host(field: field).fixedSize(horizontal: false, vertical: true)
             .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gap)
-            .overlay(
-                RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
-                    .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline))
+            .fieldBox()
     }
 
     private struct Host: NSViewRepresentable {
         let field: OverviewField
         func makeNSView(context: Context) -> OverviewField { field }
         func updateNSView(_ view: OverviewField, context: Context) {}
+    }
+}
+
+extension View {
+    /// The outline of the field, and of the offer that stands in its place.
+    func fieldBox() -> some View {
+        overlay(
+            RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
+                .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline))
     }
 }

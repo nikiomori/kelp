@@ -22,7 +22,8 @@ private let title = String(localized: "Agents Overview")
     init(tabs: [String: String] = [:]) {
         _ = testHome
         app = AppModel(builtins: Builtins.all)
-        app.settings.apply([SettingKeys.inspectorAutoHide.key: false])   // whatever another test left
+        // Overview's row hidden, so it's there only while the screen is open; the panel, whatever another test left.
+        app.settings.apply([SettingKeys.inspectorAutoHide.key: false, SettingKeys.overviewRow.key: false])
         app.extensions.reload()
         app.repos = [
             Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-ov-atlas"),
