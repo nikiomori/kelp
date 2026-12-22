@@ -214,6 +214,7 @@ extension SidebarController {
             AgentActions(app).addFork(to: menu, sid)
             AgentActions(app).addMove(to: menu, sid)
             menu.add(String(localized: "Copy Link")) { AgentActions(app).copyLink(sid) }
+            ChatSharing.of(app).addItem(to: menu, sid)
             menu.add(String(localized: "Copy Context")) { AgentActions(app).copyContext(sid) }
             // The chat's group, as ⌥-click on the row does (SidebarController+Outline), which the tip tells.
             app.workbench.addWindowItems(
@@ -244,6 +245,12 @@ extension SidebarController {
         case .screen(let uri):
             if app.workbench.closes(screen: uri) {
                 menu.add(String(localized: "Close")) { app.workbench.close(screen: uri) }
+            }
+            if uri == TabURI.overview {
+                let kept = app.settings[SettingKeys.overviewRow]
+                menu.add(kept ? String(localized: "Hide Agents Overview") : String(localized: "Keep in Sidebar")) {
+                    app.workbench.keep(overviewRow: !kept)
+                }
             }
         case .parked, .files, .file, .pages, .page, .older: break
         }

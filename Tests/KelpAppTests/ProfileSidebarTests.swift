@@ -59,7 +59,7 @@ private func saved(_ profiles: [Profile]) throws -> [String: JSONValue] {
 @MainActor private func listed(_ vc: SidebarController) -> [String] { vc.roots.map(\.key) }
 
 /// The titles of the menu of the list's `row`, as a right-click opens it.
-@MainActor private func menu(_ vc: SidebarController, _ o: NSOutlineView, row: Int) throws -> NSMenu {
+@MainActor func rowMenu(_ vc: SidebarController, _ o: NSOutlineView, row: Int) throws -> NSMenu {
     let rect = o.rect(ofRow: row), at = o.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
     let click = try #require(
         NSEvent.mouseEvent(
@@ -131,7 +131,7 @@ extension OneAtATime {
             #expect(listed(vc) == ["p:r1", "p:r2"])
             #expect(vc.profileRow.isHidden)
             #expect(!vc.outline.endsAtLastRow)   // the list keeps its air over the blocks
-            let items = try menu(vc, o, row: 0)
+            let items = try rowMenu(vc, o, row: 0)
             #expect(items.item(withTitle: "Profile") == nil)
             vc.app.workbench.mainWorkspaceId = "w2"
             #expect(WindowBar(app: vc.app).profileIcon.isHidden)
@@ -175,7 +175,7 @@ extension OneAtATime {
         #expect(same(row.capsule.lineColor, work.hue.color.ink(.faint)))   // faint: the window isn't in front
         #expect(row.name.stringValue == "Work")   // the name follows the list
         #expect(places() == before)
-        let items = try menu(vc, o, row: 0)
+        let items = try rowMenu(vc, o, row: 0)
         let profiles = try #require(items.item(withTitle: "Profile")?.submenu)
         #expect(profiles.items.map(\.title) == ["Personal", "Work"])
         #expect(profiles.items.map(\.state) == [.off, .on])

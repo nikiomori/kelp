@@ -87,6 +87,7 @@ package struct AgentActions {
             addFork(to: menu, sid)
             addMove(to: menu, sid)
             menu.add(String(localized: "Copy Link")) { copyLink(sid) }
+            ChatSharing.of(app).addItem(to: menu, sid)
             menu.add(String(localized: "Copy Context")) { copyContext(sid) }
             if let lastTurn { menu.add(String(localized: "Changes in Its Last Turn"), lastTurn) }
             if lastTurn != nil, AgentFollow.can(app, sid) {

@@ -1,6 +1,7 @@
 // The contract with the Mac, in one file: the sealed envelope, paths, the shape of an Agent, how lastReply is shown.
 // The two things the brief marks as unsettled (ask.kind for other agents, lastReply's format) change here only.
 import { markdown } from './md.js';
+import { decode, encode, importKey, seal, stamp, unseal } from './seal.js';
 
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
@@ -34,27 +35,6 @@ export const on = { unpaired() {} };
 // event of a stream), and n never repeats, so nothing can be replayed, swapped or reordered.
 // The page itself still comes from the relay: this guards what passes, not against a relay that serves another page.
 
-const text = new TextEncoder(), plain = new TextDecoder();
-function encode(bytes) {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-const decode = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-
-async function seal(key, about, value) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: text.encode(about) }, key, text.encode(JSON.stringify(value)));
-  const box = new Uint8Array(12 + sealed.byteLength);
-  box.set(iv);
-  box.set(new Uint8Array(sealed), 12);
-  return encode(box);
-}
-async function unseal(key, about, box) {
-  const bytes = decode(box);
-  return JSON.parse(plain.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: text.encode(about) }, key, bytes.subarray(12))));
-}
-
 // The pairing: {mac, device, key}. The key is kept as one the page can use and cannot read back.
 function store(mode, work) {
   return new Promise((done, failed) => {
@@ -75,12 +55,6 @@ const kept = name => store('readonly', entries => entries.get(name));
 let me = await kept('pairing').catch(() => null);
 let candidate = await kept('candidate').catch(() => null);
 const pairingLock = work => navigator.locks?.request('kelp-pairing', work) ?? work();
-
-let last = 0;
-/** A number no earlier request of this phone had: the time, and 12 bits against two in one millisecond. */
-// Limit: past 2^53 in September 2039, when the Mac's Number.isSafeInteger refuses every call; then count from a
-// later epoch, with each device's newest number moved over by the Mac.
-const stamp = () => last = Math.max(last + 1, Date.now() * 4096 + crypto.getRandomValues(new Uint16Array(1))[0] % 4096);
 
 function send(phone, n, method, path, body, signal) {
   return seal(phone.key, 'q', { n, method, path, body }).then(box => fetch('/api/call', {
@@ -119,7 +93,6 @@ export async function api(method, path, body, signal) {
 export const paired = mac => !!(candidate ?? me) && (!mac || (candidate ?? me).mac === mac);
 export const recovering = () => !!candidate;
 const id = agent => encodeURIComponent(agent);
-const importKey = bytes => crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
 
 // Keep the previous pairing until the new Mac confirms the phone's own key.
 async function finishPair(phone, accepted) {

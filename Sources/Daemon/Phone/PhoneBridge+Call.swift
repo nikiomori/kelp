@@ -31,7 +31,12 @@ extension PhoneBridge {
         case refused(Int)
         case answer(String)
         case events(Stream)
-        case ask(Ask, device: String, key: SymmetricKey)
+        case ask(Ask, from: Asking, key: SymmetricKey)
+    }
+    /// Who sends a call: a paired phone, by its id, or someone who opened the link of a shared chat.
+    enum Asking: Equatable {
+        case phone(String)
+        case reader(Share)
     }
 
     /// Checks a call's envelope: which phone sent it, that its box opens, and that it is new. It then handles pairing,
@@ -39,6 +44,7 @@ extension PhoneBridge {
     func admit(_ sent: Sent) -> Admitted {
         guard way != nil else { return .refused(503) }
         guard let id = sent.device, let box = sent.box else { return .refused(401) }
+        if let share = shares[id] { return admit(box, reading: share, link: id) }
         var device: PhoneDevice
         let ask: Ask
         do {
@@ -64,7 +70,7 @@ extension PhoneBridge {
             return .answer(done)
         case ("GET", "events"):
             return .events(Stream(device: id, key: device.key, number: number))
-        default: return .ask(ask, device: id, key: device.key)
+        default: return .ask(ask, from: .phone(id), key: device.key)
         }
     }
 
@@ -97,8 +103,15 @@ extension PhoneBridge {
         return .answer(answer)
     }
 
-    /// Answers what is inside a call. Each path maps to one of the daemon's methods, which is called as the user
-    /// (`Asker`).
+    func answer(_ ask: Ask, from asking: Asking) async -> Reply {
+        switch asking {
+        case .phone(let id): await answer(ask, from: id)
+        case .reader(let share): await read(share, seen: ask.body?["seen"]?.string)
+        }
+    }
+
+    /// Answers what is inside a phone's call. Each path maps to one of the daemon's methods, which is called as the
+    /// user (`Asker`).
     func answer(_ ask: Ask, from device: String) async -> Reply {
         let method = ask.method ?? "GET", path = ask.path ?? "", sent = ask.body
         switch (method, path) {

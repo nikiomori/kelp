@@ -234,22 +234,26 @@ extension PhoneBridge {
         let reply = detail.reply.map { JSONValue.string(String($0.suffix(200_000))) }
         var fields: [String: JSONValue] = ["lastReply": reply ?? .null]
         if !detail.turns.isEmpty {
-            fields["turns"] = .array(
-                detail.turns.map { turn in
-                    var fields: [String: JSONValue] = ["role": .string(turn.role.rawValue), "text": .string(turn.text)]
-                    if let at = turn.at { fields["at"] = .string(at) }
-                    return .object(fields)
-                })
+            fields["turns"] = .array(detail.turns.map(\.shown))
         }
         // Nothing to show: the page says Kelp can't read this agent's conversation, unless it is one Kelp reads and
         // there is nothing in it yet.
         guard fields != ["lastReply": .null] else {
-            return Conversations.readsTurns(of: session.agent)
+            return Session.readsTurns(of: session.agent)
                 ? fields : ["lastReply": .null, "unreadable": .bool(true)]
         }
         let print = String(UInt(bitPattern: fields.hashValue), radix: 36)
         if print == seen { return ["conversation": .string(print), "same": .bool(true)] }
         fields["conversation"] = .string(print)
         return fields
+    }
+}
+
+extension ConversationTurns.Turn {
+    /// The turn as the page reads it.
+    var shown: JSONValue {
+        var fields: [String: JSONValue] = ["role": .string(role.rawValue), "text": .string(text)]
+        if let at { fields["at"] = .string(at) }
+        return .object(fields)
     }
 }

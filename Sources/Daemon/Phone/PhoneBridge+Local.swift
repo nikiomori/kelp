@@ -5,6 +5,29 @@ import Foundation
 // localhost port (`PhoneServer`), and Tailscale, or a tunnel the user set up, brings the phone to that port.
 
 extension PhoneBridge {
+    /// How a phone reaches this Mac (`phone.via`). It goes through a relay, or straight to the page that kelpd serves
+    /// itself, either over Tailscale or at an address the user gives.
+    enum Way: Equatable {
+        case relay(URL)
+        case tailscale(port: UInt16)
+        case address(String?, port: UInt16)
+        /// The address a link opens at, as far as the setting tells it. A link made for another one is dead.
+        var place: String {
+            switch self {
+            case .relay(let base): "relay \(base.absoluteString)"
+            case .tailscale: "tailscale"
+            case .address(let address, _): "address \(address ?? "")"
+            }
+        }
+        var name: String {
+            switch self {
+            case .relay: "relay"
+            case .tailscale: "tailscale"
+            case .address: "address"
+            }
+        }
+    }
+
     /// Retry timers and heartbeats end as soon as the transport changes.
     func waitWhileActive(_ duration: Duration) async -> Bool {
         do { try await Task.sleep(for: duration) } catch { return false }
@@ -77,8 +100,8 @@ extension PhoneBridge {
             stream.end = { _ in events.end() }
             streams[id] = stream
             return .stream
-        case .ask(let ask, let device, let key):
-            let reply = await answer(ask, from: device)
+        case .ask(let ask, let asking, let key):
+            let reply = await answer(ask, from: asking)
             let box = Self.sealed { try PhoneSeal.seal(reply, about: "r\(Int64(ask.n))", key: key) }
             return box.map(PhoneServer.Answer.box) ?? .refused(500)
         }
