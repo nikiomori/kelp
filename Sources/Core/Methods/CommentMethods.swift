@@ -3,7 +3,7 @@ import Foundation
 // Review comments on a workspace's diff (`id` is its worktree id), from the user and from reviewer agents. They are
 // kept until they are sent to an agent or resolved.
 
-/// Adds a review comment on lines `start`…`end` of `file` in workspace `id`.
+/// Adds a review comment on lines `start`…`end` of `file` in workspace `id`. Line 0 is the file as a whole (a picture).
 public struct CommentAdd: RPCMethod {
     public static let name = "comment.add"
     public typealias Result = DiffComment

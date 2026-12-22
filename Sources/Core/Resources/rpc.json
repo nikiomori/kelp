@@ -2532,6 +2532,7 @@
             "type" : "string"
           },
           "startLine" : {
+            "description" : "0, as `endLine` is then, for a comment on the file as a whole: a picture has no lines.",
             "type" : "integer"
           },
           "state" : {
@@ -3474,6 +3475,27 @@
         "required" : [
           "conflicts",
           "merged"
+        ],
+        "type" : "object"
+      },
+      "GitPicture.Missing" : {
+        "enum" : [
+          "lfs",
+          "gone"
+        ],
+        "type" : "string"
+      },
+      "GitPicture.Result" : {
+        "properties" : {
+          "missing" : {
+            "$ref" : "#/components/schemas/GitPicture.Missing"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+
         ],
         "type" : "object"
       },
@@ -9839,7 +9861,7 @@
       }
     },
     {
-      "description" : "Adds a review comment on lines `start`…`end` of `file` in workspace `id`.",
+      "description" : "Adds a review comment on lines `start`…`end` of `file` in workspace `id`. Line 0 is the file as a whole (a picture).",
       "name" : "comment.add",
       "paramStructure" : "by-name",
       "params" : [
@@ -12143,6 +12165,58 @@
           "$ref" : "#/components/schemas/GitMerge.Result"
         }
       }
+    },
+    {
+      "description" : "Finds one side of a changed picture in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. The picture is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the picture it names.",
+      "name" : "git.picture",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "The blob's hash, as the diff's `index` line has it.",
+          "name" : "blob",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The picture's path as the diff names it.",
+          "name" : "file",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The agent and the turn (`GitDiff.turn`) of a turn's diff, which may be of another folder.",
+          "name" : "session",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "turn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/GitPicture.Result"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Pushes the workspace's branch.",
@@ -17623,7 +17697,7 @@
       }
     },
     {
-      "description" : "Changes the task `task` names on the page `path`: its `state`, taking an agent's proposal (`accept`), adding a `chat` started for it, or removing the line (`remove`; refused while chats are linked). Only the person closes or cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it proposed. `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:** line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it. `move` takes the line, with its id and chats, to the page of that file (the same one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with no heading gets one named `names.inbox` (English when nil). Returns the line as written, or nil once removed.",
+      "description" : "Changes the task `task` names on the page `path`: its `state`, taking an agent's proposal (`accept`), adding a `chat` started for it, or removing the line (`remove`; refused while chats are linked; the steps and notes under it stay on the page, moved out to its place). Only the person closes or cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it proposed. `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:** line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it. `move` takes the line, with its id and chats and the steps and notes under it, to the page of that file (the same one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with no heading gets one named `names.inbox` (English when nil). Returns the line as written, or nil once removed.",
       "name" : "task.change",
       "paramStructure" : "by-name",
       "params" : [

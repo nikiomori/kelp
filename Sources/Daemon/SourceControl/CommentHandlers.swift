@@ -174,12 +174,14 @@ extension CommentSend: Handled {
             + Untrusted.frame(branch, what: "branch name") + "\n"
         for (index, comment) in comments.enumerated() {
             let range =
-                comment.startLine == comment.endLine
-                ? "\(comment.startLine)" : "\(comment.startLine)-\(comment.endLine)"
+                comment.endLine == 0
+                ? ""
+                : comment.startLine == comment.endLine
+                    ? ":\(comment.startLine)" : ":\(comment.startLine)-\(comment.endLine)"
             let removed = comment.side == "old" ? " (removed lines, numbered as in the file before this change)" : ""
             let past = comment.onCommit.map { " (in commit \($0.prefix(12)), not the current changes)" } ?? ""
             let changed = gone.contains(comment.id) ? " (these lines have changed since: they read otherwise now)" : ""
-            let head = "\(comment.file):\(range)\(removed)\(past)\(changed)\n"
+            let head = "\(comment.file)\(range)\(removed)\(past)\(changed)\n"
             let quote = comment.quote.split(separator: "\n", omittingEmptySubsequences: false).map { "   > \($0)" }
                 .joined(separator: "\n")
             let entry: String

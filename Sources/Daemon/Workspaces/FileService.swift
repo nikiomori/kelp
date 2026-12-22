@@ -22,11 +22,12 @@ struct FileService: Sendable {
     }
 
     /// Copies a remote project's file into the temporary folder on this Mac, which the system empties, and returns the
-    /// copy's path. A file on this Mac is its own copy.
-    func fetch(_ path: String) throws -> String {
+    /// copy's path. A file on this Mac is its own copy. With `other`, a full path on the machine `path` is on, that
+    /// file is fetched instead (one of the repository's own, which may be outside the project's folder).
+    func fetch(_ path: String, other: String? = nil) throws -> String {
         let path = try absolute(path)
-        guard let located = remotes.containing(path) else { return path }
-        return try fetch(located.remote, located.remotePath)
+        guard let located = remotes.containing(path) else { return other ?? path }
+        return try fetch(located.remote, other ?? located.remotePath)
     }
 
     /// Copies the file at `path` on `remote`'s host, anywhere there, as `fetch(_:)` does. The copy keeps the file's
