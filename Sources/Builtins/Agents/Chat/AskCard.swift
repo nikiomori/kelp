@@ -72,7 +72,7 @@ struct AskCard: View {
             if session.allowsForSession != nil {
                 Button(String(localized: "This Session")) { model.answer("session") }
             }
-            Button(StripModel.allow(session.summary)) { model.answer("allow") }.buttonStyle(.borderedProminent)
+            Button(String(localized: "Allow")) { model.answer("allow") }.buttonStyle(.borderedProminent)
         }
         .fixedSize().disabled(!model.isArmed)
     }

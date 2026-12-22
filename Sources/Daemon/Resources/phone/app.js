@@ -50,7 +50,7 @@ const EN = {
     fetch: 'Allow fetching?', search: 'Allow a web search?',
   },
   merge: 'Merge',
-  mergeThis: checks => `Merge this pull request? ${checks ? `${checks[0]} of ${checks[1]} checks passed.` : 'It has no checks.'}`,
+  mergeThis: checks => `Merge this pull request? ${checks ? `${checks[0]} of ${checks[1]} checks passed.` : 'No checks.'}`,
   answer: 'Answer', orType: 'Or type an answer',
   answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
@@ -145,7 +145,7 @@ const RU = {
     fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
   },
   merge: 'Влить',
-  mergeThis: checks => `Влить этот пул-реквест? ${checks ? `Проверок прошло: ${checks[0]} из ${checks[1]}.` : 'Проверок у него нет.'}`,
+  mergeThis: checks => `Влить этот пул-реквест? ${checks ? `Проверок прошло: ${checks[0]} из ${checks[1]}.` : 'Проверок нет.'}`,
   answer: 'Ответить', orType: 'Или напишите ответ',
   answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
@@ -295,9 +295,9 @@ const VERBS = { editing: 'edit', writing: 'write', reading: 'read', fetching: 'f
 function permit(ask) {
   const body = ask?.kind === 'permission' && ask.text.match(/^Allow (.+)\?$/s)?.[1];
   if (!body) return null;
-  // Agents Overview asks before it merges: "Allow merging webshop #128 Order emails → main (6 of 6 checks passed)?".
-  const merge = body.match(/^merging (.+? #\d+ .+) \((?:no checks|(\d+) of (\d+) checks passed)\)$/s);
-  if (merge) return [S.mergeThis(merge[2] && [merge[2], merge[3]]), merge[1], 'merge'];
+  // Agents Overview asks before it merges: "Allow merging webshop #128 Order emails → main (squash, 6 of 6 checks passed)?".
+  const merge = body.match(/^merging (.+?) (#\d+ .+) \((\w+), (?:no checks|(\d+) of (\d+) checks passed)\)$/s);
+  if (merge) return [S.mergeThis(merge[4] && [merge[4], merge[5]]), `${merge[2]}\n${merge[3]} · ${merge[1]}`, 'merge'];
   const verb = Object.keys(VERBS).find(v => body.startsWith(v + ' '));
   if (verb) return [S.allowTo[VERBS[verb]], body.slice(verb.length + 1).replace(/^“(.*)”$/s, '$1'), VERBS[verb]];
   if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [ask.text, null, 'use'];

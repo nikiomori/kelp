@@ -206,6 +206,13 @@ enum StripCardKind: Equatable {
 }
 
 extension StripModel {
+    static func checks(_ merge: MergeAsk) -> String {
+        guard let passed = merge.passed, let all = merge.checks else { return String(localized: "No checks") }
+        return String(localized: "\(passed) of \(all) checks passed")
+    }
+    /// The pull request, then how it lands and in which project.
+    static func detail(_ merge: MergeAsk) -> String { "\(merge.what)\n\(merge.method) · \(merge.project)" }
+
     /// The answer that lets the agent go on, on every card: "Merge" for a pull request, "Allow" for the rest.
     static func allow(_ summary: String) -> String {
         MergeAsk(summary) == nil ? String(localized: "Allow") : String(localized: "Merge")
@@ -217,11 +224,7 @@ extension StripModel {
     /// agent asks for, the detail is all of it, as the daemon wrote it.
     static func permission(_ summary: String) -> (title: String, detail: String?) {
         if let merge = MergeAsk(summary) {
-            let checks =
-                if let passed = merge.passed, let all = merge.checks {
-                    String(localized: "\(passed) of \(all) checks passed.")
-                } else { String(localized: "It has no checks.") }
-            return (String(localized: "Merge this pull request?") + " " + checks, merge.project + " " + merge.what)
+            return (String(localized: "Merge this pull request?") + " " + checks(merge) + ".", detail(merge))
         }
         guard summary.hasPrefix("Allow "), summary.hasSuffix("?") else { return (summary, nil) }
         let what = String(summary.dropFirst(6).dropLast())

@@ -9,7 +9,9 @@ struct MergeAsking: Sendable {
 
     /// Asks on the agent's row whether to merge pull request `number`, unless GitHub wouldn't. Returns the commit the
     /// user was asked about, so nothing pushed while they thought is merged with it.
-    fileprivate func allowed(_ number: Int, in workspace: Worktree, session: String, conn: Int) async throws -> String {
+    fileprivate func allowed(
+        _ number: Int, how: GitHub.MergeMethod, in workspace: Worktree, session: String, conn: Int
+    ) async throws -> String {
         guard let ls = asks.existing(session) else {
             throw RPCError.refused("Merging is the user's: only a chat of Kelp's can ask them on its row.")
         }
@@ -25,9 +27,9 @@ struct MergeAsking: Sendable {
         guard let head = pr.headRefOid, let project = try forges.store.repo(workspace.repoId)?.name else {
             throw RPCError.refused("Kelp couldn't read which commit #\(number) is at: try again.")
         }
+        let question = MergeAsk.question(view, project: project, method: how.rawValue)
         try await asks.allow(
-            ls, MergeAsk.question(view, project: project), run: "merge/\(workspace.repoId)/\(number)",
-            to: "merge #\(number)",
+            ls, question, run: MergeAsk.run(question), to: "merge #\(number)",
             within: GitHubPRMerge.answerWithin, asker: asks.clients.connection(conn)?.peerPID)
         return head
     }
@@ -42,13 +44,14 @@ extension GitHubPRMerge: AsyncHandled {
             throw RPCError.invalidParams(
                 "This workspace has no pull request: create one first (`kelp github pr-create`).")
         }
-        let how = method ?? "squash", forge = try await forges.offloads.run { forges.forge(workspace.path) }
+        let how = method ?? "squash", mergeMethod = GitHub.MergeMethod(rawValue: how) ?? .squash
+        let forge = try await forges.offloads.run { forges.forge(workspace.path) }
         var head = head
         if case .some(let session) = forges.store.agent(origin: Sessions.asker) {
             guard forge == .github, let session else {
                 throw RPCError.refused("Merging #\(number) is the user's: in Kelp's window, or where it's hosted.")
             }
-            head = try await asking.allowed(number, in: workspace, session: session, conn: conn)
+            head = try await asking.allowed(number, how: mergeMethod, in: workspace, session: session, conn: conn)
         }
         switch forge {
         case .bitbucket:
@@ -61,7 +64,6 @@ extension GitHubPRMerge: AsyncHandled {
                 try GitLab.mergeMR(cwd: workspace.path, number: number, squash: how == "squash")
             }
         case .github:
-            let mergeMethod = GitHub.MergeMethod(rawValue: how) ?? .squash
             try await forges.offloads.run { [head] in
                 try GitHub.mergePR(cwd: workspace.path, number: number, method: mergeMethod, head: head)
             }

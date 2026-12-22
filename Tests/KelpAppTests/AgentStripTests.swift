@@ -264,13 +264,13 @@ extension StripPlaceTests {
 /// A merge says how its checks went and is answered with Merge; a title that ends like the checks isn't taken for them.
 @MainActor
 @Test(arguments: [
-    ("#8 Order emails → main", " (6 of 6 checks passed)", "6 of 6 checks passed."),
-    ("#8 Order emails → main", " (no checks)", "It has no checks."),
-    ("#8 Mail (9 of 9 checks passed) → main", " (0 of 3 checks passed)", "0 of 3 checks passed.")
+    ("#8 Order emails → main", "6 of 6 checks passed", "6 of 6 checks passed."),
+    ("#8 Order emails → main", "no checks", "No checks."),
+    ("#8 Mail (9 of 9 checks passed) → main", "0 of 3 checks passed", "0 of 3 checks passed.")
 ]) func aMergeIsAskedAsAMerge(what: String, checks: String, says: String) {
-    let question = "Allow merging web shop \(what)\(checks)?"
+    let question = "Allow merging web shop \(what) (rebase, \(checks))?"
     #expect(MergeAsk(question)?.project == "web shop" && MergeAsk(question)?.what == what)
-    #expect(StripModel.permission(question) == ("Merge this pull request? \(says)", "web shop \(what)"))
+    #expect(StripModel.permission(question) == ("Merge this pull request? \(says)", "\(what)\nrebase · web shop"))
     #expect(StripModel.allow(question) == "Merge" && StripModel.allow("Allow npm test?") == "Allow")
 }
 

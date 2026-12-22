@@ -410,7 +410,7 @@ private let fakeGlab: String = {
         }
     }
     func asks() throws -> Session? { try r.d.store.session(chat.id).flatMap { $0.asksPermission ? $0 : nil } }
-    let question = "Allow merging \(r.repo.name) #8 Order emails → main (1 of 2 checks passed)?"
+    let question = "Allow merging \(r.repo.name) #8 Order emails → main (squash, 1 of 2 checks passed)?"
 
     await #expect { _ = try await merge(9).value } throws: { "\($0)".contains("is a draft") }
     #expect(try asks() == nil)

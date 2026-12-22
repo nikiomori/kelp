@@ -337,36 +337,36 @@
         }
       }
     },
-    "%lld of %lld checks passed.": {
+    "%lld of %lld checks passed": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверок прошло: %1$lld из %2$lld."
+            "value": "Проверок прошло: %1$lld из %2$lld"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld von %2$lld Prüfungen bestanden."
+            "value": "%1$lld von %2$lld Prüfungen bestanden"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comprobaciones superadas: %1$lld de %2$lld."
+            "value": "Comprobaciones superadas: %1$lld de %2$lld"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld 件中 %1$lld 件のチェックに合格しました。"
+            "value": "%2$lld 件中 %1$lld 件のチェックに合格しました"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$lld 项检查中有 %1$lld 项通过。"
+            "value": "%2$lld 项检查中有 %1$lld 项通过"
           }
         }
       }
@@ -1181,40 +1181,6 @@
         }
       }
     },
-    "It has no checks.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверок у него нет."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Er hat keine Prüfungen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No tiene comprobaciones."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "チェックはありません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "它没有检查。"
-          }
-        }
-      }
-    },
     "Keep in Sidebar": {
       "localizations": {
         "ru": {
@@ -1449,6 +1415,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "给 %@ 发消息"
+          }
+        }
+      }
+    },
+    "No checks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверок нет"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Prüfungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin comprobaciones"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックなし"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有检查"
           }
         }
       }

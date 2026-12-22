@@ -25,24 +25,29 @@ public struct MergeAsk: Equatable, Sendable {
     public let project: String
     /// The pull request and the branch it goes to: "#128 Order emails → main".
     public let what: String
+    /// How it lands: squash, merge or rebase.
+    public let method: String
     /// How many of its checks passed, or nil when it has none.
     public let passed: Int?, checks: Int?
 
     private static let start = "Allow merging "
 
-    public static func question(_ view: GitHub.PRView, project: String) -> String {
+    public static func question(_ view: GitHub.PRView, project: String, method: String) -> String {
         let pr = view.pr, all = pr.checks.passed + pr.checks.failed + pr.checks.pending
         let title = pr.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let checks = all == 0 ? "no checks" : "\(pr.checks.passed) of \(all) checks passed"
-        return "\(start)\(project) #\(pr.number) \(title) → \(view.baseRefName) (\(checks))?"
+        return "\(start)\(project) #\(pr.number) \(title) → \(view.baseRefName) (\(method), \(checks))?"
     }
+
+    /// What the answer names (`SessionChoose.run`), so it answers this question alone.
+    public static func run(_ question: String) -> String { "merge/" + question }
 
     /// Reads a question back. The checks are its last words, so a title that ends the same way can't stand for them.
     public init?(_ question: String) {
-        let form = /Allow merging (.+?) (#\d+ .+) \((?:no checks|(\d+) of (\d+) checks passed)\)\?/
+        let form = /Allow merging (.+?) (#\d+ .+) \((\w+), (?:no checks|(\d+) of (\d+) checks passed)\)\?/
         guard let match = question.wholeMatch(of: form) else { return nil }
-        (project, what) = (String(match.1), String(match.2))
-        passed = match.3.flatMap { Int($0) }
-        checks = match.4.flatMap { Int($0) }
+        (project, what, method) = (String(match.1), String(match.2), String(match.3))
+        passed = match.4.flatMap { Int($0) }
+        checks = match.5.flatMap { Int($0) }
     }
 }
