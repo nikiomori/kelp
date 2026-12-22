@@ -45,7 +45,9 @@ extension SessionHook: Handled {
         }
         if event == .subagent {   // a subagent starting or stopping says nothing of the turn; its Stop does
             ls.trail.add(trailLine)
-            if ls.subagent(agentId, kind: hookName == "SubagentStart" ? agentType ?? "" : nil) { sessions.publish(ls) }
+            let changed = ls.subagent(agentId, kind: hookName == "SubagentStart" ? agentType ?? "" : nil)
+            let own = hookName == "SubagentStop" && agentType == "" && ls.sideThreadEnded()
+            if changed || own { sessions.publish(ls) }
             return Done()
         }
         guard ls.newest(at, says: event != .command) else {
