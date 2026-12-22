@@ -44,19 +44,68 @@ private let overview = "overview:"
 }
 
 extension OneAtATime {
-    /// With the talking off there is no field, and the row is there only while the screen is open. Talked to from a phone
-    /// alone, it has the row but no field.
-    @Test(arguments: [("off", false, false), ("phone", true, false), ("everywhere", true, true)])
-    func overviewHasAFieldAndARowOfItsOwnWhileItCanBeTalkedTo(talk: String, on: Bool, field: Bool) async throws {
+    /// Its row is there however it can be talked to, open or not; the field only where it can be talked to here.
+    @Test(arguments: [("off", false), ("phone", false), ("everywhere", true)])
+    func overviewHasARowAndWhileItCanBeTalkedToHereAField(talk: String, field: Bool) async throws {
         let t = Talk(talk: talk)
-        #expect(try await waitFor(3) { t.rows == (on ? ["s:" + overview, "p:r1"] : ["p:r1"]) })
+        #expect(try await waitFor(3) { t.rows == ["s:" + overview, "p:r1"] })
         t.wb.open(overview)
         let tab = try #require(t.tab)
         #expect(OverviewTab.showsField(t.app) == field && tab.pane == nil)
-        #expect(t.wb.closes(screen: overview) == !on)
+        #expect(!t.wb.closes(screen: overview))
         t.wb.close(screen: overview)
         #expect(t.wb.page == nil)
-        #expect(try await waitFor(3) { t.rows.contains("s:" + overview) == on })
+        #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
+    }
+
+    /// The row's menu takes it out of the sidebar, its page with it. Hidden, it comes with the open page, whose menu
+    /// keeps it again, and while its chat needs the user.
+    @Test func overviewsRowHidesAndComesBack() async throws {
+        let t = Talk(talk: "off")
+        defer { t.app.settings.set(SettingKeys.overviewRow, nil) }
+        func pick(_ title: String) async throws {
+            #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
+            t.main.window?.contentView?.layoutSubtreeIfNeeded()
+            let menu = try rowMenu(t.main.sidebar, t.main.sidebar.outline, row: 0)
+            let item = try #require(menu.items.first { $0.title == title }, "\(menu.items.map(\.title))")
+            try #require(item.representedObject as? ClosureTarget).fire()
+        }
+        t.wb.open(overview)
+        try await pick("Hide Agents Overview")
+        #expect(t.wb.page == nil && t.wb.closes(screen: overview))
+        #expect(try await waitFor(3) { t.rows == ["p:r1"] })
+        t.chat(.waiting)
+        #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
+        t.chat(.idle)
+        #expect(try await waitFor(3) { t.rows == ["p:r1"] })
+        t.wb.open(overview)
+        try await pick("Keep in Sidebar")
+        t.wb.close(screen: overview)
+        #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
+    }
+
+    /// The page offers the talking while it is off, until it's turned on or the offer is put away.
+    @Test func thePageOffersToTalkUntilPutAway() {
+        let t = Talk(talk: "off")
+        #expect(OverviewOffer.shows(t.app))
+        t.app.settings.apply([SettingKeys.overviewTalk.key: "phone"])
+        #expect(!OverviewOffer.shows(t.app))
+        t.app.settings.apply([SettingKeys.overviewTalk.key: "off", SettingKeys.overviewOffer.key: false])
+        #expect(!OverviewOffer.shows(t.app))
+    }
+
+    /// The page's menu marks where it can be talked to and changes it; who answers and the notes come with it on.
+    @Test func thePagesMenuTurnsTheTalkingOnAndOff() throws {
+        let t = Talk(talk: "off")
+        defer { t.app.settings.set(SettingKeys.overviewTalk, nil) }
+        func on() -> [String] { OverviewMenu.make(t.app).items.filter { $0.state == .on }.map(\.title) }
+        func titles() -> [String] { OverviewMenu.make(t.app).items.map(\.title) }
+        #expect(on() == ["Off"] && !titles().contains("Answered by") && titles().last == "Settings…")
+        let everywhere = try #require(OverviewMenu.make(t.app).items.first { $0.title == "Everywhere" })
+        try #require(everywhere.representedObject as? ClosureTarget).fire()
+        #expect(t.app.settings[SettingKeys.overviewTalk] == "everywhere" && OverviewTab.showsField(t.app))
+        #expect(on().first == "Everywhere")
+        #expect(titles().contains("Answered by") && titles().contains("What It Should Know…"))
     }
 
     /// A chat begun on a phone opens on the Mac with its screen, at work or not, and closing it leaves the page alone.

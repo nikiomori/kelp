@@ -51,7 +51,9 @@ extension OneAtATime {
     /// too, named by its site until the page is made and by its title then.
     @Test func aScreensOpenPagesFoldUnderOneRowAfterItsFiles() throws {
         try withPages { vc, o, tabs in
-            #expect(cells(o).map(\.title.stringValue) == ["Atlas", "Fix login", "1 open files", "3 open pages"])
+            #expect(
+                cells(o).map(\.title.stringValue)
+                    == ["Agents Overview", "Atlas", "Fix login", "1 open files", "3 open pages"])
             o.expandItem(try #require(vc.node("b:w1")) as SidebarController.Node)
             #expect(vc.filesOpen == ["b:w1"])
             #expect(cells(o).suffix(3).map(\.title.stringValue) == ["localhost", "localhost", "radio.example"])
