@@ -34,7 +34,7 @@ package final class DockIcon {
     /// The icon chosen in Settings, or nil until the settings have arrived.
     static func choice(_ app: AppModel) -> AppIcon? {
         guard app.settings.loaded else { return nil }
-        return AppIcon(rawValue: app.settings[SettingKeys.appIcon]) ?? .braces
+        return AppIcon(rawValue: app.settings[SettingKeys.appIcon]) ?? .own
     }
 
     private func show(_ icon: AppIcon) {
