@@ -9,14 +9,19 @@ public enum StepResult {
         var back = 1 << 20
         while true {
             guard let tail = Data(tail: back, of: url) else { return nil }
-            if let found = read(step, picture: picture, inTail: tail) { return found }
+            // oh-my-pi keeps pictures as files of their own, beside its folder of sessions.
+            let blobs = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("blobs")
+            if let found = read(step, picture: picture, inTail: tail, blobs: blobs) { return found }
             guard tail.count == back, back < ChatTail.most else { return nil }
             back = min(back * 4, ChatTail.most)
         }
     }
 
     /// Does the same with the last bytes of a conversation that were read elsewhere.
-    public static func read(_ step: String, picture: Int?, inTail data: Data) -> SessionStepResult.Output? {
+    public static func read(
+        _ step: String, picture: Int?, inTail data: Data, blobs: URL? = nil
+    ) -> SessionStepResult.Output? {
         let id = Data("\"\(step)\"".utf8)
         var patch: String?, found: SessionStepResult.Output?
         for line in JSONL.lines(data) where line.range(of: id) != nil {
@@ -29,7 +34,11 @@ public enum StepResult {
                 }
             } else if entry["timestamp"] as? String == step, let picture {
                 let content = (entry["message"] ?? entry["payload"]) as? [String: Any]
-                if let prompt = made(content?["content"], picture: picture) { found = prompt }
+                if let prompt = made(content?["content"], picture: picture, blobs: blobs) { found = prompt }
+            } else if let message = entry["message"] as? [String: Any], message["toolCallId"] as? String == step {
+                found = made(message["content"], picture: picture, blobs: blobs)
+                let lines = WorkLog.piDiff(message)
+                if !lines.isEmpty { found?.lines = lines }
             } else if let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]],
                 let result = content.first(where: { $0["tool_use_id"] as? String == step })
             {
@@ -44,11 +53,11 @@ public enum StepResult {
         return found
     }
 
-    private static func made(_ content: Any?, picture: Int?) -> SessionStepResult.Output? {
+    private static func made(_ content: Any?, picture: Int?, blobs: URL? = nil) -> SessionStepResult.Output? {
         let blocks = content as? [[String: Any]] ?? []
         if let picture {
             let pictures = blocks.filter { ["image", "input_image"].contains($0["type"] as? String) }
-            return pictures.indices.contains(picture) ? bytes(pictures[picture]).map { .init(picture: $0) } : nil
+            return pictures.indices.contains(picture) ? bytes(pictures[picture], blobs).map { .init(picture: $0) } : nil
         }
         let words = content as? String ?? blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
         // Older rollouts wrap what a command printed in JSON.
@@ -56,10 +65,13 @@ public enum StepResult {
         return .init(text: cut(text.trimmingCharacters(in: .newlines)))
     }
 
-    /// Claude Code keeps a picture as `source.data`, Codex as a data: link.
-    private static func bytes(_ block: [String: Any]) -> Data? {
+    /// Claude Code keeps a picture as `source.data`, Codex as a data: link, pi as `data`, and oh-my-pi names a file.
+    private static func bytes(_ block: [String: Any], _ blobs: URL?) -> Data? {
         let link = (block["image_url"] as? String)?.split(separator: ",", maxSplits: 1).last.map(String.init)
-        let data = (block["source"] as? [String: Any])?["data"] as? String ?? link
+        let data = (block["source"] as? [String: Any])?["data"] as? String ?? link ?? block["data"] as? String
+        if let name = data?.wholeMatch(of: /blob:sha256:([0-9a-f]{64})/)?.1 {
+            return blobs.flatMap { FileManager.default.contents(atPath: $0.appendingPathComponent(String(name)).path) }
+        }
         return data.flatMap { Data(base64Encoded: $0) }
     }
 

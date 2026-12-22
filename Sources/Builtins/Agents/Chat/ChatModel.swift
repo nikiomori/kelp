@@ -77,7 +77,7 @@ final class ChatModel {
 
     /// What the chat asks, as its card shows it. nil while it asks nothing.
     var asks: StripCardKind? {
-        guard let session, session.status == .waiting, !askedElsewhere else { return nil }
+        guard let session, session.status == .waiting, !askedElsewhere, !asksFirst else { return nil }
         return StripCardKind.of(session)
     }
 

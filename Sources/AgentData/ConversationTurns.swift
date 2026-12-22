@@ -6,8 +6,14 @@ import Foundation
 /// files, ran 1 command"). It reads Claude Code, Codex, pi, and oh-my-pi conversation files.
 public enum ConversationTurns {
     // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
-    static let patchFile = HeldRegex(/(?m)^\[([^\r\n]+)#[0-9A-F]{4}\]\r?$/)
+    private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
     static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
+
+    /// The files an oh-my-pi's edit names, each once: "[a.swift#1A2B]" or "@@:open a.swift", by the model it runs.
+    static func files(ofPatch patch: String) -> [String] {
+        patch.matches(of: patchFile.regex).compactMap { ($0.1 ?? $0.2).map(String.init) }
+            .reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
 
     public struct Turn: Equatable, Sendable {
         public enum Role: String, Sendable { case user, did, agent }
@@ -140,6 +146,7 @@ public enum ConversationTurns {
                         if let raw = item["text"] as? String, let text = Self.said(raw) { add(text, role: .agent) }
                     case "toolCall":
                         run.usedPi(item["name"] as? String, item["arguments"])
+                        run.note(call: item["id"], at: at)
                     default: break
                     }
                 }
@@ -216,9 +223,7 @@ public enum ConversationTurns {
         mutating func usedPi(_ name: String?, _ arguments: Any?) {
             if name == "edit", let patch = (arguments as? [String: Any])?["input"] as? String {
                 // oh-my-pi's default edit mode puts the paths in the hashline patch, not in a path argument.
-                for file in patch.matches(of: ConversationTurns.patchFile.regex) {
-                    note(String(file.1), in: &edited)
-                }
+                for file in ConversationTurns.files(ofPatch: patch) { note(file, in: &edited) }
             } else {
                 used(name, arguments)
             }
@@ -235,7 +240,7 @@ public enum ConversationTurns {
             func path() -> String? { (args?["file_path"] ?? args?["notebook_path"] ?? args?["path"]) as? String }
             switch name {
             case "read": note(path(), in: &read)
-            case "grep", "glob": patterns += 1
+            case "grep", "glob", "find": patterns += 1
             case "edit", "write", "multiedit", "notebookedit": note(path(), in: &edited)
             case "apply_patch", "exec":
                 // Codex's code mode runs its tools from a script (`exec`). A patch in the script names the files it
@@ -245,7 +250,7 @@ public enum ConversationTurns {
                 for file in files { note(String(file.1), in: &edited) }
                 if files.isEmpty, name == "exec" { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
-            case "todowrite", "update_plan": break
+            case "todowrite", "update_plan", "todo", "wait": break
             default: others += 1
             }
         }

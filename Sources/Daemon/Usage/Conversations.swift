@@ -131,6 +131,9 @@ final class Conversations: Sendable {
             else { return nil }
             return readConversation(script, on: remote)
         }
+        if session.agent != Session.claudeAgent {
+            return Self.piTailScript(session, localPID: nil, then: then).flatMap { readConversation($0, on: remote) }
+        }
         return remoteConversation(of: session, on: remote, read: "tail -c \(Self.remoteTailBytes)")
     }
 
@@ -209,7 +212,10 @@ final class Conversations: Sendable {
 
     /// The conversation a running Codex has open, which is the one thing that tells whose it is when two work in a
     /// folder. The program behind Codex's node wrapper holds the file open, so every process in its group is checked.
-    static func openRollout(pid: Int32) -> URL? {
+    static func openRollout(pid: Int32) -> URL? { openFile(pid: pid) { $0.contains("/rollout-") } }
+
+    /// The .jsonl file a program of `pid`'s group has open whose path fits.
+    static func openFile(pid: Int32, _ fits: (Substring) -> Bool) -> URL? {
         func lines(_ argv: [String]) -> [Substring] {
             let out = Log.session.attempt("asking \(argv[0])") {
                 try Subprocess.run(argv, cwd: "/", env: [:], timeLimit: 5)
@@ -219,14 +225,14 @@ final class Conversations: Sendable {
         let group = lines(["/usr/bin/pgrep", "-g", String(pid)]).joined(separator: ",")
         guard !group.isEmpty else { return nil }
         return lines(["/usr/sbin/lsof", "-nP", "-Fn", "-p", group])
-            .first { $0.hasPrefix("n") && $0.contains("/rollout-") && $0.hasSuffix(".jsonl") }.map {
+            .first { $0.hasPrefix("n") && fits($0) && $0.hasSuffix(".jsonl") }.map {
                 URL(fileURLWithPath: String($0.dropFirst()))
             }
     }
 
     /// The file `session`'s agent keeps its conversation in, for the agents whose files Kelp can tell apart: Claude Code,
     /// Codex (the rollout it has open, else the newest begun here since it started), pi and oh-my-pi (the one a hand-off
-    /// opened it with, else the newest written here since it started).
+    /// opened it with, its pinned id's or the one it has open, else the newest written here since it started).
     func conversationFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case Session.claudeAgent: return live.flatMap(transcript(of:)) ?? transcript(of: session)
@@ -237,21 +243,8 @@ final class Conversations: Sendable {
             }
             .first
         case let agent?:
-            let argv = session.argv
-            if let flag = argv.firstIndex(where: { $0 == "--session" || $0 == "--resume" }), flag + 1 < argv.count,
-                argv[flag + 1].hasSuffix(".jsonl")
-            {
-                return URL(fileURLWithPath: argv[flag + 1])
-            }
-            let root = UsageFormat(rawValue: agent).flatMap(\.defaultRoot)
-            // A pinned session (pi's `--session-id`, or `--session <id>` after a wake) uses that file, not the folder's
-            // latest.
-            if let root, let flag = argv.lastIndex(where: { $0 == "--session-id" || $0 == "--session" }),
-                flag + 1 < argv.count, let file = PiHistory.file(id: argv[flag + 1], root: root)
-            {
-                return file
-            }
-            return root.flatMap { PiHistory.newest(cwd: session.cwd, since: session.createdAt, root: $0) }
+            return Self.piFile(
+                of: session, runs: live != nil, root: UsageFormat(rawValue: agent).flatMap(\.defaultRoot))
         case nil: return nil
         }
     }

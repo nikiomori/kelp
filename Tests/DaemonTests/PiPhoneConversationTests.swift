@@ -29,6 +29,8 @@ import Testing
     let session = Session(cwd: folder.path, command: "omp", agent: "omp", argv: ["omp"])
     let script = try #require(Conversations.piTailScript(session, localPID: p.processIdentifier))
     #expect(try Subprocess.output(["/bin/sh", "-c", script], cwd: folder.path) == Data("mine".utf8))
+    let running = Session(cwd: folder.path, command: "omp", agent: "omp", pid: p.processIdentifier, argv: ["omp"])
+    #expect(Conversations.piFile(of: running, runs: true, root: nil)?.lastPathComponent == name)
     #expect(p.isRunning)
     #expect(Conversations.piTailScript(session, localPID: nil) == nil)
 }
@@ -64,4 +66,23 @@ import Testing
     #expect(
         try Subprocess.output(["/bin/sh", "-c", script], cwd: "/", env: ["PI_CODING_AGENT_DIR": root.path])
             == Data("expected".utf8))
+}
+
+/// A pi that hasn't been asked anything has no file yet: the chat beside it, in the same folder, isn't its own.
+@Test func aNewPiDoesntShowTheChatBesideIt() throws {
+    let root = tmp(), cwd = tmp(), mine = UUID().uuidString.lowercased(), other = UUID().uuidString.lowercased()
+    let real = try #require(Paths.real(cwd.path))
+    let folder = root.appendingPathComponent("--" + real.dropFirst().replacing("/", with: "-") + "--")
+    try Paths.ensure(folder)
+    func write(_ id: String) throws { try Data("{}".utf8).write(to: folder.appendingPathComponent("1_\(id).jsonl")) }
+    func file(_ argv: [String]) -> String? {
+        var session = Session(cwd: cwd.path, command: "pi", agent: "pi", argv: ["pi"] + argv)
+        session.createdAt = Date(timeIntervalSinceNow: -60)
+        return Conversations.piFile(of: session, runs: true, root: root)?.lastPathComponent
+    }
+    try write(other)
+    #expect(file(["--session-id", mine]) == nil && file(["--session", mine]) == nil)
+    #expect(file([]) == "1_\(other).jsonl")   // nothing says which is its own
+    try write(mine)
+    #expect(file(["--session-id", mine]) == "1_\(mine).jsonl")
 }

@@ -68,13 +68,19 @@ public struct WorkLog: Sendable {
                 if let payload = entry["payload"] as? [String: Any], payload["type"] as? String == "user_message",
                     let text = (payload["message"] as? String).flatMap(JSONL.typed)
                 {
-                    prompts.append(Prompt(text: String(text.prefix(500)), at: at))
+                    note(prompt: text, at: at)
                 }
+            case "message": pi(entry["message"] as? [String: Any] ?? [:], at: at)
             case "response_item": codex(entry["payload"] as? [String: Any] ?? [:], at: at)
             default: break
             }
         }
     }
+
+    mutating func note(prompt text: String, at: Date) {
+        prompts.append(Prompt(text: String(text.prefix(500)), at: at))
+    }
+    mutating func change(_ id: String, _ body: (inout Call) -> Void) { if let index = byId[id] { body(&calls[index]) } }
 
     // MARK: Claude Code
 
@@ -87,7 +93,7 @@ public struct WorkLog: Sendable {
         let results = blocks.filter { $0["type"] as? String == "tool_result" }
         if results.isEmpty {
             if entry["isSidechain"] as? Bool != true, let text = JSONL.promptText(content) {
-                prompts.append(Prompt(text: String(text.prefix(500)), at: at))
+                note(prompt: text, at: at)
             }
             return
         }
@@ -242,7 +248,7 @@ public struct WorkLog: Sendable {
     /// Keeps a call as small as the map needs it, since a session's calls stay in memory while its map is shown: a
     /// command without its heredocs' text (`cat > f <<EOF` holds a whole file), a task's first words, a patch's file
     /// lines and one character of each changed line (what `WorkMap.patchFiles` counts).
-    private mutating func add(_ call: Call) {
+    mutating func add(_ call: Call) {
         var call = call
         if let command = call.command {
             call.command = String(ShellTouches.withoutHeredocs(command).prefix(Self.longest))

@@ -10,8 +10,7 @@ struct ChatViews {
 
     /// The agents whose conversations Kelp draws, Agents Overview's own chat with them.
     static func draws(_ session: Session?) -> Bool {
-        guard let session else { return false }
-        return [Session.claudeAgent, Session.codexAgent].contains(session.agent)
+        session.map { Session.readsTurns(of: $0.agent) } ?? false
     }
 
     func isChat(_ session: Session) -> Bool {
