@@ -31,6 +31,23 @@ import WorkbenchKit
     #expect(ChatSteps.detail("/q/a.swift", in: "/p") == "/q/a.swift" && ChatSteps.detail("ls /p", in: "/p") == "ls /p")
 }
 
+/// Quick Look tells what to show by a file's name, so a picture is written with the ending of what it is.
+@Test func aPictureOpensAsAFileOfItsKind() async throws {
+    let pixel = try #require(
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    let chat = UUID().uuidString, step = ChatPicture(step: "2026-12-22T10:00:00.000Z/../x", index: 1)
+    for (kind, ending) in [(NSBitmapImageRep.FileType.png, "png"), (.jpeg, "jpeg")] {
+        let data = try #require(pixel.representation(using: kind, properties: [:]))
+        let file = try #require(await ChatModel.write(data, step, chat: chat))
+        #expect(file.lastPathComponent == "20261222T100000000Zx-2." + ending)
+        #expect(try Data(contentsOf: file) == data)
+        try FileManager.default.removeItem(at: file)
+    }
+    #expect(await ChatModel.write(Data("no picture".utf8), step, chat: chat) == nil)
+}
+
 /// A page on this Mac is a file too, and shows once: as the page.
 @Test func aPageIsntListedAsAFileAsWell() {
     var turn = SessionConversation.Turn(id: "d", role: .did, text: "Edited 2 files")

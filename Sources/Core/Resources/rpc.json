@@ -6433,10 +6433,31 @@
         ],
         "type" : "object"
       },
+      "SessionConversation.Thought" : {
+        "description" : "The agent's thinking, and how long it took.",
+        "properties" : {
+          "seconds" : {
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "seconds",
+          "text"
+        ],
+        "type" : "object"
+      },
       "SessionConversation.Turn" : {
         "properties" : {
           "at" : {
             "description" : "When it began, if the file says.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "ended" : {
+            "description" : "When the last of the agent's words in it were written.",
             "format" : "seconds-since-2001",
             "type" : "number"
           },
@@ -6461,7 +6482,7 @@
             "$ref" : "#/components/schemas/SessionConversation.Role"
           },
           "steps" : {
-            "description" : "The calls a `did` turn sums up, and the files they changed.",
+            "description" : "The calls a `did` turn sums up, and the files they changed. A prompt with pictures has one step that holds them.",
             "items" : {
               "$ref" : "#/components/schemas/SessionConversation.Step"
             },
@@ -6470,6 +6491,10 @@
           "text" : {
             "description" : "Markdown from the agent; one line summing up `steps` for what it did.",
             "type" : "string"
+          },
+          "thought" : {
+            "$ref" : "#/components/schemas/SessionConversation.Thought",
+            "description" : "What the agent thought before it, when its file keeps that."
           }
         },
         "required" : [

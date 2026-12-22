@@ -22,13 +22,15 @@ struct ChatPictures: View {
     let pictures: [ChatPicture], model: ChatModel
     @State private var all = false
     static let shown = 4
-    /// As wide as lets four of them and the count of the rest stand in one row of the column.
+    /// Four of them and the count of the rest stand in one row of the column, smaller in a narrower pane.
     static let width = (ChatView.column - CGFloat(shown) * Metrics.gapWide) / CGFloat(shown + 1)
-    static let height = width * 3 / 5
+    static let shape: CGFloat = 5 / 3
 
     var body: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: Self.width, maximum: Self.width), spacing: Metrics.gapWide)],
+            columns: Array(
+                repeating: GridItem(.flexible(minimum: 0, maximum: Self.width), spacing: Metrics.gapWide),
+                count: Self.shown + 1),
             alignment: .leading, spacing: Metrics.gapWide
         ) {
             ForEach(all ? pictures : Array(pictures.prefix(Self.shown)), id: \.self) { picture in
@@ -42,7 +44,8 @@ struct ChatPictures: View {
                     all = true
                 } label: {
                     Text(verbatim: "+\(pictures.count - Self.shown)").font(.ui(TextSize.body))
-                        .foregroundStyle(.secondary).frame(width: Self.width, height: Self.height)
+                        .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .aspectRatio(Self.shape, contentMode: .fit)
                         .background(
                             Color(nsColor: .fillRest),
                             in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
@@ -61,15 +64,14 @@ private struct ChatPictureTile: View {
 
     var body: some View {
         Button(action: open) {
-            ZStack {
-                Color(nsColor: .fillRest)
+            Color(nsColor: .fillRest).overlay {
                 if let image {
                     Image(nsImage: image).resizable().scaledToFill()
                 } else if missing {
                     Image(systemName: "photo").foregroundStyle(.secondary)
                 }
             }
-            .frame(width: ChatPictures.width, height: ChatPictures.height)
+            .aspectRatio(ChatPictures.shape, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
@@ -122,7 +124,7 @@ extension ChatModel {
     }
 
     /// Quick Look shows files, so a picture goes to one in the temporary folder, which macOS empties.
-    private nonisolated static func write(_ data: Data, _ picture: ChatPicture, chat: String) async -> URL? {
+    nonisolated static func write(_ data: Data, _ picture: ChatPicture, chat: String) async -> URL? {
         await Task.detached { () -> URL? in
             let type = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType)
             guard let kind = type.flatMap({ UTType($0 as String) })?.preferredFilenameExtension else { return nil }
