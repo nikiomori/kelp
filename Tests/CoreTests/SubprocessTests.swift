@@ -1,6 +1,7 @@
 import Foundation
 import TestSupport
 import Testing
+import os
 
 @testable import Core
 
@@ -99,6 +100,28 @@ private let env = ProcessInfo.processInfo.environment
     p.waitUntilExit()
     #expect(p.terminationReason == .uncaughtSignal && p.terminationStatus == SIGKILL)
     #expect(Subprocess.started(pid) == nil)
+}
+
+/// The late SIGKILL comes though blocked work holds every thread of the global queue: on a busy Mac it didn't, and a
+/// server that ignores SIGTERM outlived its workspace.
+@Test func aLateKillComesThoughTheGlobalQueueIsFull() async throws {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    p.arguments = ["600"]
+    try p.run()
+    let pid = p.processIdentifier
+    defer { kill(pid, SIGKILL) }
+    let hold = DispatchSemaphore(value: 0), held = OSAllocatedUnfairLock(initialState: 0), blocks = 200
+    for _ in 0..<blocks {
+        DispatchQueue.global().async {
+            held.withLock { $0 += 1 }
+            hold.wait()
+        }
+    }
+    defer { for _ in 0..<blocks { hold.signal() } }
+    try #require(try await waitFor { held.withLock { $0 } >= 64 })
+    Subprocess.killLater([pid], after: 0)
+    #expect(try await waitFor(2) { Subprocess.started(pid) == nil })
 }
 
 /// A process that ignores SIGTERM is gone once `stopTreeNow` returns, also when its start time couldn't be read as the
