@@ -136,7 +136,8 @@ extension MarkdownTab {
                     )
                 }
                 let body = MarkdownHTML.render(text, marking: true) + linked
-                var html = MarkdownHTML.page(body: body, baseURL: base, dark: dark, page: page)
+                var html = MarkdownHTML.page(
+                    body: body, baseURL: base, dark: dark, page: page, reading: kind == .markdown)
                 let mermaid = MarkdownHTML.mermaid(for: text, dark: dark), math = MarkdownHTML.math(for: body)
                 var scripts = [mermaid, math, MarkdownHTML.scrollSync, MarkdownHTML.cleanCopy].compactMap { $0 }
                 if kind == .slides {

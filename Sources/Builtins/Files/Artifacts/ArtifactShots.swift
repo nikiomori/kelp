@@ -107,8 +107,11 @@ extension ArtifactShots {
         guard let text = await app.quiet(FilesRead(path: path))?.text, !Task.isCancelled else { return nil }
         let html =
             path.hasSuffix(".md")
-            ? await Task.detached { MarkdownHTML.page(body: MarkdownHTML.render(text), baseURL: base, dark: dark) }
-                .value : text
+            ? await Task.detached {
+                MarkdownHTML.page(
+                    body: MarkdownHTML.render(text), baseURL: base, dark: dark,
+                    reading: !path.hasSuffix("/" + Artifacts.Kind.slides.file))
+            }.value : text
         guard !Task.isCancelled else { return nil }
         return await picture(html: html, base: base, key: "\(path)|\(version)", dark: dark, board: board)
     }
