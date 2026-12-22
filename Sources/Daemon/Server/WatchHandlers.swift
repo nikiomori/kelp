@@ -374,8 +374,7 @@ extension Daemon {
         do { return (line(PhoneEvent(state: try await ask(PhoneStatus()))), 2) } catch { return (nil, 2) }
     }
 
-    /// What an agent's tools did, read from memory, and read again when its hooks tell more (`Sessions.touchCommands`,
-    /// `touchEdits`), and its conversation (`ChatFile`).
+    /// Its conversation (`ChatFile`), or what its tools did, in memory (`Sessions.touchCommands`, `touchEdits`).
     private func agentTools(_ watch: Watches.Key) -> Watches.Topic {
         let key = watch.key
         if watch.topic == .conversation { return ChatFile(.of(self)).topic(key, offloads) }

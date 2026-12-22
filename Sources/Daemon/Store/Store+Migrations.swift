@@ -365,11 +365,11 @@ extension Store {
         migrator.registerMigration("session.allowsForSession") { db in
             try db.alter(table: "session") { t in t.add(column: "allowsForSession", .text) }
         }
-        migrator.registerMigration("session.choiceNotes") { db in
-            try db.alter(table: "session") { t in t.add(column: "choiceNotes", .text) }
-        }
         migrator.registerMigration("session.lineSent") { db in   // `Session.lineSent`
             try db.alter(table: "session") { t in t.add(column: "lineSent", .boolean) }
+        }
+        migrator.registerMigration("session.choiceNotes") { db in   // `Session.choiceNotes`
+            try db.alter(table: "session") { t in t.add(column: "choiceNotes", .text) }
         }
         return migrator
     }

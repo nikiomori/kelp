@@ -12,6 +12,16 @@ struct ChatSurface {
     func insert(_ text: String) { field.insert(text) }
 }
 
+/// The chat's view in its pane. A click in it puts the keys in the field, as a click on a terminal does, unless what was
+/// clicked takes them itself (the field, text being selected).
+final class ChatHost: NSHostingView<ChatView> {
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
+        rootView.field.focus()
+    }
+}
+
 /// Showing a chat as Kelp draws it. It lies over the terminal, which stays attached and keeps its size, so the agent
 /// notices nothing, and the pane's own bars and cards (ended, plan limit, database change) stay as they are.
 extension PaneView {
@@ -26,7 +36,7 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.showTerminal = { [weak self] in self?.chooseChat(false) }
-            let view = NSHostingView(
+            let view = ChatHost(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
             view.sizingOptions = []   // it takes the terminal's place, whatever is in it
             view.translatesAutoresizingMaskIntoConstraints = false

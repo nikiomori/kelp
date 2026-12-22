@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import SwiftUI
 import TestSupport
 import Testing
 import WorkbenchKit
@@ -93,6 +94,34 @@ extension OneAtATime {
         #expect(!model.unreadable)   // not looked yet
         await model.load()
         #expect(model.unreadable == unreadable)
+    }
+
+    /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
+    /// line of text, in a new chat, and in the scroll view of one that asks.
+    @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
+    func aClickAnywherePutsTheKeysInTheField(asks: String, height: CGFloat) async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", asks.isEmpty ? .idle : .waiting, asks: asks)]
+        let view = ChatHost(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            defer: false)
+        view.sizingOptions = []   // as in a pane
+        window.contentView = view
+        #expect(try await waitFor(5) { model.loaded })
+        view.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(nil)
+        #expect(!(window.firstResponder is NSTextView))
+        let place = NSPoint(x: 250, y: height)
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: place, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        // To the view under it, as an active app's window sends it: a window in the background keeps the first one.
+        let under = try #require(view.superview.flatMap { view.hitTest($0.convert(place, from: nil)) })
+        under.mouseDown(with: click)
+        #expect(window.firstResponder is NSTextView)
     }
 
     /// ↑ and ↓ go round the answers.
