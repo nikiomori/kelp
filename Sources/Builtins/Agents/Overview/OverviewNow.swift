@@ -107,6 +107,8 @@ struct OverviewNow: View {
             }
             VStack(alignment: .leading, spacing: 0) { content() }
                 .groupCard()
+                // A row lit under the pointer keeps to the card's edge and corners.
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
                 .overlay {
                     if ink == .textOrange {
                         RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
