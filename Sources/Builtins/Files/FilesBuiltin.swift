@@ -274,6 +274,11 @@ extension Builtins {
                     guard let cleaned = $0 as? DiskCleanEvent else { return false }
                     disk.heard(cleaned)
                     return true
+                },
+                {
+                    guard let cleaned = $0 as? AutoCleanEvent else { return false }
+                    disk.heard(cleaned, app: app)
+                    return true
                 }
             ],
             fileView: { path in
@@ -285,11 +290,7 @@ extension Builtins {
     }
 }
 
-// How the app stores what the daemon pushes about files and artifacts. These kinds belong to Files, not to the shell.
-extension FileEvent: Pushed {
-    package var key: String { path }
-    package static var forgottenWith: WatchTopic? { .file }
-}
+// How the app stores what the daemon pushes about artifacts. The kind belongs to Files, not to the shell.
 extension ArtifactsEvent: Pushed {
     package var key: String { worktree }
     package static var forgottenWith: WatchTopic? { .artifacts }

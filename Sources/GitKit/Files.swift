@@ -254,3 +254,24 @@ extension Git {
         return Set(String(decoding: out, as: UTF8.self).nulFields().map(String.init))
     }
 }
+
+extension Git {
+    /// Returns the bytes of the blob `id` (a hash, whole or cut short), or nil when the repository doesn't have it. A
+    /// blob past `Unopenable.openLimit` is refused, as a file that big is.
+    public static func blob(_ id: String, cwd: String, remotes: Remotes) throws -> Data? {
+        // The hash goes in as a line of its own, so anything else in it could ask git for another object.
+        guard (4...64).contains(id.utf8.count), id.utf8.allSatisfy({ isxdigit(Int32($0)) != 0 }) else {
+            throw RPCError.invalidParams("Not a blob's hash: \(id)")
+        }
+        let limit = Unopenable.openLimit
+        // `--batch` answers "<hash> blob <size>", a line break and the bytes, or "<hash> missing".
+        let out = try runPart(
+            ["cat-file", "--batch"], cwd: cwd, stdin: Data((id + "\n").utf8), limit: limit + 256, remotes: remotes
+        ).data
+        guard let end = out.firstIndex(of: 0x0A) else { return nil }
+        let head = String(decoding: out[..<end], as: UTF8.self).split(separator: " ")
+        guard head.count == 3, head[1] == "blob", let size = Int(head[2]) else { return nil }
+        guard size <= limit else { throw Unopenable.tooBig(size).error }
+        return Data(out[(end + 1)...].prefix(size))
+    }
+}

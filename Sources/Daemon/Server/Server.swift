@@ -321,7 +321,8 @@ extension Daemon {
     /// what the user told Kelp to clean by itself.
     func daily() {
         sessions.pruneEnded()
-        DiskUsage(workspaces: workspaces).cleanDaily(after: settings[SettingKeys.cleanAfterDays])
+        DiskUsage(workspaces: workspaces).cleanDaily(
+            builds: settings[SettingKeys.cleanBuildsAfterDays], scratch: settings[SettingKeys.cleanScratchAfterDays])
     }
 
     /// Sends every client a project or workspace record that changed, or a record that went (clients keep their lists

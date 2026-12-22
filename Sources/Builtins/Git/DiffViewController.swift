@@ -69,6 +69,10 @@ final class DiffViewController: NSViewController, NSTableViewDataSource, NSTable
     /// How many lines each line of code wraps to (`height(of:)`).
     var wraps = WrapCounts()
     var notes = ReviewNotes()
+    /// The pictures read for changed images, and their files, followed (`DiffViewController+Pictures`).
+    var pictures = DiffPictures()
+    lazy var pictureFiles = WatchedSet(.file, in: app)
+    var locks = LockDiffs()   // what the lock files changed (`DiffViewController+Locks`)
     var changes: [FileChange] = []
     /// The changed character range of each line that has a counterpart on the other side, by "file:kind:line".
     var words: [String: NSRange] = [:]
