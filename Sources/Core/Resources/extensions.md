@@ -85,6 +85,8 @@ Both take the same view definitions; `editors` also appear in the editor area's 
 - The first action is the default (double-click / Return); all of them are in the row's context menu.
 - `toolbar`: the panel's bar shows the first one in words and the rest as icons (their `title` is the tooltip).
 - `refresh`: seconds between reloads (0 = only on open and after actions).
+- A paired phone shows list panels too, with the rows' `run` actions, each asked first with its command. `${file}` is
+  empty there, and the command has 15 seconds.
 
 ### badge — a mark on a panel's icon
 A panel (list or web) may add `"badge": { "command": "gh pr list --search review-requested:@me --json number --jq length", "refresh": 120 }`.

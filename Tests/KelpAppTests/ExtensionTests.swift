@@ -41,10 +41,10 @@ private func folder(_ files: [String: String]) throws -> URL {
 }
 
 @MainActor @Test func valuesPrintTheWayTheyRead() {
-    #expect(ExtActions.text(.double(2)) == "2")
-    #expect(ExtActions.text(.double(2.5)) == "2.5")
-    #expect(ExtActions.text(.bool(true)) == "true")
-    #expect(ExtActions.text(.null) == "")
+    #expect(JSONValue.double(2).shown == "2")
+    #expect(JSONValue.double(2.5).shown == "2.5")
+    #expect(JSONValue.bool(true).shown == "true")
+    #expect(JSONValue.null.shown == "")
 }
 
 /// A row offers an action with `if` only while that field is true or has text (a model that can call tools, a server
@@ -60,17 +60,17 @@ private func folder(_ files: [String: String]) throws -> URL {
         (.object(["tools": .bool(false)]), false), (.object(["tools": .string("")]), false),
         (.object(["tools": .int(0)]), false), (.object([:]), false)
     ] {
-        #expect(ExtActions.offered(spec, on: row) == offered, "\(row)")
+        #expect(spec.offered(on: row) == offered, "\(row)")
     }
-    #expect(ExtActions.offered(spec, on: nil))
+    #expect(spec.offered(on: nil))
     let always = try JSONDecoder().decode(ExtManifest.ActionDef.self, from: Data(#"{"title": "Go", "run": "x"}"#.utf8))
-    #expect(ExtActions.offered(always, on: .object([:])))
+    #expect(always.offered(on: .object([:])))
 }
 
 @MainActor @Test func listOutputIsAnArrayOrOneObjectPerLine() {
-    #expect(ExtListView.parse(#"[{"a":1},{"a":2}]"#).count == 2)
-    #expect(ExtListView.parse("{\"a\":1}\n{\"a\":2}\nnot json\n").count == 2)   // a line that isn't JSON is skipped, not fatal
-    #expect(ExtListView.parse("  \n").isEmpty)
+    #expect(ExtensionList.rows(#"[{"a":1},{"a":2}]"#).count == 2)
+    #expect(ExtensionList.rows("{\"a\":1}\n{\"a\":2}\nnot json\n").count == 2)   // a line that isn't JSON is skipped, not fatal
+    #expect(ExtensionList.rows("  \n").isEmpty)
 }
 
 /// A list's command runs again only after the last run ended, however slow it is, and not while the window is away.

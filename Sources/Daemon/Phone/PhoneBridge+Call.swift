@@ -117,6 +117,8 @@ extension PhoneBridge {
             if server != nil, let page = PhoneHTTP.pageVersion { body["page"] = .string(page) }
             body.merge(await projectsAndKinds()) { _, new in new }
             body["limits"] = .array(await limits())
+            body["panels"] = .array(
+                await panels().map { .object(["id": .string($0.id), "title": .string($0.title)]) })
             return Reply(status: 200, body: .object(body))
         case ("GET", "push/key"):
             guard let key = vapid() else { return .failed(503, "The Mac's keychain is locked.") }

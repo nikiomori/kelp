@@ -127,7 +127,7 @@ package final class SettingsStore {
     /// or 0). The rule can also be "key=value" or "key!=value".
     func meets(_ rule: String?) -> Bool {
         guard let rule else { return true }
-        func text(_ key: String) -> String { value(key).map(ExtActions.text) ?? "" }
+        func text(_ key: String) -> String { value(key)?.shown ?? "" }
         if let range = rule.range(of: "!=") {
             return text(String(rule[..<range.lowerBound])) != rule[range.upperBound...]
         }

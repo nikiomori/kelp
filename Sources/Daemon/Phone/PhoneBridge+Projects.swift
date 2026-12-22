@@ -18,7 +18,7 @@ extension PhoneBridge {
 
     /// Runs work that reads a disk or asks the login shell off the bridge's own thread. Returns nil once the daemon
     /// stops taking work.
-    private func offloaded<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value? {
+    func offloaded<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value? {
         do { return try await offloads.run(work) } catch { return nil }
     }
 
@@ -130,7 +130,7 @@ extension PhoneBridge {
         for (path, file) in found ?? [] { iconFiles[path] = (file, now) }
     }
 
-    /// Answers the paths `projects/<id>/icon` and `projects/<id>/agents`.
+    /// Answers the paths `projects/<id>/…`: its icon, agents, tasks and panels.
     func answer(_ method: String, project id: String, _ what: String, _ sent: JSONValue?) async -> Reply {
         guard let repo = projects().first(where: { $0.id == id }) else { return .failed(404, "No such project.") }
         switch (method, what) {
@@ -166,6 +166,8 @@ extension PhoneBridge {
                 return Reply(status: 200, body: .object(["id": .string(made.task.id ?? "")]))
             } catch { return .failed(error) }
         case ("POST", "taskrun"): return await runTask(in: repo, sent)
+        case ("GET", "panel"): return await panelRows(in: repo, sent)
+        case ("POST", "panelrun"): return await runPanelAction(in: repo, sent)
         default: return .failed(404, "No such path.")
         }
     }

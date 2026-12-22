@@ -105,6 +105,48 @@ extension SessionSetup {
             ?? ExtensionFiles.extensionDigest(Paths.extensions(in: root).appendingPathComponent(name))
         return state[name]?.string == now
     }
+
+    /// The installed extensions that are on and allowed as their files are now, with the part of the manifest that
+    /// `Part` reads, in folder order. `wanted` says whether an extension has anything of interest. The manifests are
+    /// read from disk each time, so what's installed takes effect without a reload. It blocks, so never call it on a
+    /// session's queue or a reader.
+    func allowedExtensions<Part: ExtensionPart>(
+        _ part: Part.Type, _ wanted: (Part) -> Bool
+    ) -> [(folder: URL, manifest: Part)] {
+        let off = Set(settings[SettingKeys.disabledExtensions] ?? [])
+        func manifest(_ data: Data?, _ folder: URL) -> Part? {
+            guard let data else { return nil }
+            return Log.session.attempt("reading \(folder.path)/extension.json") {
+                try JSONDecoder().decode(Part.self, from: data)
+            }
+        }
+        let folders = FileManager.default.items(in: Paths.extensions(in: root))
+        return folders.sorted { $0.path < $1.path }.compactMap { folder in
+            // A first read checks whether the extension is of interest at all. What runs then comes from the same read
+            // as the digest checked against what the user allowed, so a manifest swapped in between runs nothing
+            // unseen.
+            // Limit: a script in the folder that a command runs is read again when it runs.
+            let file = folder.appendingPathComponent("extension.json")
+            guard let first = manifest(FileManager.default.contents(atPath: file.path), folder), wanted(first) else {
+                return nil
+            }
+            let read = ExtensionFiles.extensionFiles(folder)
+            guard let manifest = manifest(read["/extension.json"], folder), wanted(manifest),
+                !off.contains(manifest.id)
+            else { return nil }
+            guard trustsExtension(folder.lastPathComponent, read: read) else {
+                Log.session.info(
+                    "\(manifest.id, privacy: .public) waits to be allowed in Settings › Extensions")
+                return nil
+            }
+            return (folder, manifest)
+        }
+    }
+}
+
+/// The part of an extension.json that one feature of the daemon reads.
+protocol ExtensionPart: Decodable {
+    var id: String { get }
 }
 
 extension Methods {

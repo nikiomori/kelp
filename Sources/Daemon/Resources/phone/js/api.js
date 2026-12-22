@@ -211,6 +211,9 @@ export const tasks = project => api('GET', `projects/${id(project)}/tasks`);
 export const addTask = (project, text) => api('POST', `projects/${id(project)}/tasks`, { text });
 export const runTask = (project, task, agent) =>
   api('POST', `projects/${id(project)}/taskrun`, { path: task.path, id: task.id || undefined, line: task.line, agent });
+// The rows of an extension's list panel, as its command prints them on the Mac now; and one of a row's actions, run there.
+export const panel = (project, panel, signal) => api('GET', `projects/${id(project)}/panel`, { panel }, signal);
+export const runInPanel = (project, panel, { at, runs }, item) => api('POST', `projects/${id(project)}/panelrun`, { panel, at, runs, item });
 export const pushKey = () => api('GET', 'push/key');
 export const subscribe = subscription => api('POST', 'push/subscribe', subscription);
 export const unsubscribe = endpoint => api('DELETE', 'push/subscribe', { endpoint });

@@ -20,7 +20,7 @@ extension ExtListView {
     private func cell(_ item: JSONValue, key: String) -> NSView {
         let actions = ExtActions(app)
         let title = NSTextField.label(
-            actions.expand(def.title ?? "${name}", item: item, quote: false), font: .ui(TextSize.row))
+            actions.expand(def.rowTitle, item: item, quote: false), font: .ui(TextSize.row))
         let texts = NSStackView(views: [title])
         texts.orientation = .vertical
         texts.alignment = .leading
@@ -86,9 +86,7 @@ extension ExtListView {
     }
 
     private func status(_ item: JSONValue) -> AgentStatus? {
-        guard let rule = def.status, let value = item[rule.field].map(ExtActions.text),
-            let mapped = rule.map[value] ?? rule.map[value.lowercased()]
-        else { return nil }
+        guard let mapped = def.status(of: item) else { return nil }
         switch mapped {
         case "working": return .working
         case "waiting": return .waiting
@@ -100,11 +98,11 @@ extension ExtListView {
 
     // MARK: Actions
 
-    /// A double-click, or Return on the selected row, runs the first action the row offers (`ExtActions.offered`).
+    /// A double-click, or Return on the selected row, runs the first action the row offers (`ExtensionAction.offered`).
     @objc func doubleClicked() { runFirst(on: table.clickedRow) }
     func runFirst(on row: Int) {
         guard items.indices.contains(row),
-            let action = def.actions?.first(where: { ExtActions.offered($0, on: items[row]) })
+            let action = def.actions?.first(where: { $0.offered(on: items[row]) })
         else { return }
         perform(action, items[row], key: rowKeys[row])
     }
@@ -146,7 +144,7 @@ extension ExtListView {
         menu.removeAllItems()
         guard items.indices.contains(table.clickedRow) else { return }
         let item = items[table.clickedRow], key = rowKeys[table.clickedRow]
-        for action in def.actions ?? [] where ExtActions.offered(action, on: item) {
+        for action in def.actions ?? [] where action.offered(on: item) {
             menu.add(action.shownTitle, symbol: action.icon) { [weak self] in self?.perform(action, item, key: key) }
         }
     }

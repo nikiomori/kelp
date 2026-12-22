@@ -54,6 +54,10 @@ const EN = {
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
   fewer: 'Show Fewer',
+  panels: 'Panels', refresh: 'Refresh', nothingHere: 'Nothing Here', listFailed: "Couldn't Run the List's Command",
+  running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
+  doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
+  stillRunning: 'Still running on your Mac.',
   stop: 'Stop',
   whileWorking: 'Message, read when it stops',
   connected: 'Connected, sealed end to end',
@@ -143,6 +147,10 @@ const RU = {
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
   fewer: 'Свернуть',
+  panels: 'Панели', refresh: 'Обновить', nothingHere: 'Здесь пусто', listFailed: 'Не удалось выполнить команду списка',
+  running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
+  doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
+  stillRunning: 'Ещё выполняется на вашем Mac.',
   stop: 'Остановить',
   whileWorking: 'Сообщение, прочитает, когда остановится',
   connected: 'Подключено, зашифровано от начала до конца',
@@ -334,6 +342,8 @@ let agents = new Map();
 let paired = false;
 let online = true;
 let phoneOff = false;     // while not online: this phone has no network, rather than the Mac being out of reach
+let panels = [];                  // the list panels of the user's extensions, the same for every project
+let panel = null;         // the panel that is open: its project, its rows, and the read under way
 let open = null;          // the current visit to an agent, including its conversation and refresh state
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
@@ -345,22 +355,22 @@ const rowEls = new Map();
 
 function screen(name) {
   const body = document.body, was = body.dataset.screen;
-  // Back to the list: the agent slides out to the right as iOS pops a view, then leaves the layout.
-  if (was === 'agent' && name === 'list' && !reduceMotion.matches && !swiped && !wide.matches) {
-    body.classList.add('popping');
-    clearTimeout(screen.popped);
-    screen.popped = setTimeout(() => body.classList.remove('popping'), 420);
-  } else {
-    body.classList.remove('popping');
+  const pushed = name => name === 'agent' || name === 'panel';
+  // Back to the list: the agent or the panel slides out to the right as iOS pops a view, then leaves the layout.
+  clearTimeout(screen.popped);
+  for (const id of ['agent', 'panel']) $(id).classList.remove('leaving');
+  if (pushed(was) && name === 'list' && !reduceMotion.matches && !swiped && !wide.matches) {
+    $(was).classList.add('leaving');
+    screen.popped = setTimeout(() => $(was).classList.remove('leaving'), 420);
   }
   body.dataset.screen = name;
-  $('list').inert = name === 'agent' && !wide.matches;
+  $('list').inert = pushed(name) && !wide.matches;
   if (swiped) {   // the swipe left both panes where it ended: they go back to their places now the agent is gone
     swiped = false;
-    $('agent').style.transform = $('list').style.transform = '';
+    $('agent').style.transform = $('panel').style.transform = $('list').style.transform = '';
   }
 }
-let swiped = false;   // the agent left by a swipe back, so it has no pop to play
+let swiped = false;   // the agent or the panel left by a swipe back, so it has no pop to play
 
 /** The screen before the agents. how: 'wait' only the words, 'install' the steps to the Home Screen, else a way to
     give this page a pairing link. */
@@ -368,6 +378,7 @@ function showPair(text, how = text === S.connecting ? 'wait' : 'ask') {
   paired = reaching = false;
   open?.detailRead?.abort();
   open = null;
+  closePanel();
   clearTimeout(retry);
   stream?.close();
   stream = null;
@@ -414,7 +425,12 @@ function route() {
   if (!paired) return;
   const id = decoded(location.hash.slice(1));
   if (open && open.id !== id) open.detailRead?.abort();
-  if (!id) {
+  const at = location.hash.match(/^#panel=([^&]+)&(.+)$/)?.slice(1).map(decoded);
+  if (!at || panel?.project !== at[0] || panel.id !== at[1]) closePanel();
+  if (at) {
+    open = null;
+    if (!panel) openPanel(...at);
+  } else if (!id) {
     open = null;
     screen('list');
   } else if (open?.id !== id) {
@@ -459,6 +475,7 @@ function refresh(data, changes) {
   mac = data.mac ?? '';
   [projects, kinds, stops] = [data.projects ?? [], data.kinds ?? [], data.stops === true];
   limits = Array.isArray(data.limits) ? data.limits : [];
+  panels = Array.isArray(data.panels) ? data.panels : [];
   if (newerPage(data.page)) return;
   const previous = open && agents.get(open.id);
   agents = new Map(data.agents.map(a => [a.id, kelp.agentFrom(a)]));
@@ -582,6 +599,7 @@ async function sync() {
       changes = null;
       delay = 1000;
       setOnline(true);
+      readPanel();
     } catch (error) { if (stream === mine) lost(error); }
   };
   mine.onerror = error => { if (stream === mine) lost(error); };
@@ -922,6 +940,7 @@ function renderList() {
       group.fold.firstChild.setAttribute('aria-expanded', String(!folded));
       rows.push(group.fold);
     }
+    if (one.project && one.its.length) rows.push(...panelLinks(group, one.project));
     group.li.classList.toggle('idle', !one.its.length);
     group.add.hidden = !(one.project && kinds.length);
     group.add.disabled = !online;
@@ -970,6 +989,147 @@ function groupOf({ key, name, project }) {
   }
   return group;
 }
+
+/** The Panels heading under a project's chats, and a row for each panel. None without panels. */
+function panelLinks(group, project) {
+  const sig = JSON.stringify(panels);
+  if (group.panelsAs !== sig) {
+    group.panelsAs = sig;
+    group.panels = panels.map(({ id, title }) => {
+      const link = el('a', '', el('span', 'label', title), iconNode('back')), li = el('li', 'to-panel', link);
+      link.href = `#panel=${encodeURIComponent(project.id)}&${encodeURIComponent(id)}`;
+      li.panel = id;
+      return li;
+    });
+    if (panels.length) group.panels.unshift(el('li', 'panels-head', S.panels));
+  }
+  for (const li of group.panels) li.classList.toggle('current', panel?.project === project.id && panel.id === li.panel);
+  return group.panels;
+}
+
+// ---- a panel
+
+function openPanel(project, id) {
+  panel = { project, id, rows: [], error: '', note: '' };
+  $('p-rows').replaceChildren();
+  $('p-rows').sig = '';
+  screen('panel');
+  $('p-body').scrollTop = 0;
+  const mine = panel;
+  // Only a wait worth a word gets one, a second in.
+  setTimeout(() => { mine.slow = true; if (panel === mine) renderPanel(); }, 1000);
+  readPanel();
+}
+function closePanel() {
+  if (!panel) return;
+  clearTimeout(panel.timer);
+  panel.reading?.abort();
+  panel = null;
+  $('act').close();
+}
+
+/** Runs the panel's command on the Mac and shows its rows, then again as often as the panel says while it is looked at.
+    Closed, or with the page in the background, it runs nothing. */
+async function readPanel() {
+  const mine = panel;
+  if (!mine || mine.reading || !online || document.hidden) return;
+  clearTimeout(mine.timer);
+  const reading = mine.reading = new AbortController();
+  try {
+    const { rows, all, error, empty, refresh } = await kelp.panel(mine.project, mine.id, reading.signal);
+    mine.error = error ?? '';
+    // A failed refresh leaves the rows that were there, under a line that says why.
+    if (!error) Object.assign(mine, { rows, all, empty });
+    mine.refresh = refresh;
+  } catch (error) {
+    mine.error = error.message || S.failed(mac);
+  }
+  mine.reading = null;
+  mine.answered = true;
+  if (panel !== mine) return;
+  // Each run goes over the network: at most one in five seconds.
+  if (mine.refresh > 0) mine.timer = setTimeout(readPanel, Math.max(mine.refresh, 5) * 1000);
+  renderPanel();
+}
+
+function renderPanel() {
+  if (!panel) return;
+  const { rows, all, error, empty, note, answered, slow } = panel;
+  set($('p-title'), panels.find(one => one.id === panel.id)?.title ?? '');
+  set($('p-project'), projects.find(one => one.id === panel.project)?.name ?? '');
+  const says = !online ? (phoneOff ? S.phoneOffline : S.cantReach(mac)) : rows.length && error ? error : note;
+  set($('p-note'), says);
+  $('p-note').hidden = !says;
+  const sig = JSON.stringify(rows);
+  if ($('p-rows').sig !== sig) {
+    $('p-rows').sig = sig;
+    $('p-rows').replaceChildren(...rows.map(row => {
+      const words = el('span', '', row.title, row.subtitle && el('small', '', row.subtitle));
+      const item = el(row.actions.length ? 'button' : 'div', 'item', row.status && el('span', 'dot ' + row.status), words);
+      if (row.actions.length) {
+        item.type = 'button';
+        item.onclick = () => pickAction(row);
+      }
+      return el('li', '', item);
+    }));
+  }
+  $('p-more').hidden = !(all > rows.length);
+  set($('p-more'), S.firstRows(rows.length, all));
+  $('p-empty').hidden = rows.length > 0 || !(answered || slow);
+  set($('p-empty-text'), !answered ? S.running : error ? S.listFailed : empty || S.nothingHere);
+  set($('p-empty-why'), answered ? error : '');
+}
+$('p-back').onclick = () => { location.hash = ''; };
+$('p-refresh').onclick = () => { if (panel) { panel.note = ''; renderPanel(); readPanel(); } };
+
+/** A row was tapped: its one action is asked at once, several are listed first. */
+function pickAction(row) {
+  $('act-error').textContent = '';
+  if (row.actions.length === 1) askAction(row, row.actions[0]);
+  else {
+    set($('act-title'), row.title);
+    set($('act-runs'), '');
+    asked = null;
+    $('act-yes').hidden = true;
+    $('act-list').replaceChildren(...row.actions.map(action => {
+      const button = el('button', '', action.title);
+      button.type = 'button';
+      button.onclick = () => askAction(row, action);
+      return button;
+    }));
+  }
+  $('act').showModal();
+}
+
+let asked = null;   // the question the sheet shows: an answer that comes after another one was asked leaves that alone
+/** Asks before anything runs, with the command it runs, also where the Mac wouldn't ask. */
+function askAction(row, action) {
+  const mine = panel, question = asked = {}, title = action.title.replace(/(…|\.\.\.)$/, '');
+  $('act-list').replaceChildren();
+  set($('act-title'), action.asks || S.doTo(title, row.title));
+  set($('act-runs'), S.runsOnMac(action.runs));
+  set($('act-yes'), title);
+  $('act-yes').hidden = $('act-yes').disabled = false;
+  $('act-yes').onclick = async () => {
+    $('act-yes').disabled = true;
+    $('act-error').textContent = '';
+    let failure = '';
+    try {
+      const { error, running } = await kelp.runInPanel(mine.project, mine.id, action, row.item);
+      failure = error ?? '';
+      mine.note = running ? S.stillRunning : '';
+    } catch (error) { failure = error.message || S.failed(mac); }
+    if (panel !== mine) return;
+    if (!$('act').open || asked !== question) mine.note = failure || mine.note;   // the sheet was put away meanwhile
+    else if (failure) {
+      $('act-error').textContent = failure;
+      $('act-yes').disabled = false;
+    } else $('act').close();
+    renderPanel();
+    readPanel();
+  };
+}
+$('act-no').onclick = () => $('act').close();
 
 // ---- starting an agent in a project
 
@@ -1248,6 +1408,7 @@ setInterval(() => { tick(); loadOpen(); }, 1000);
 function render() {
   renderList();
   renderAgent();
+  renderPanel();
   if (paired && document.visibilityState === 'visible') {
     const waiting = [...agents.values()].filter(a => a.status === 'waiting').length;
     navigator.setAppBadge?.(waiting)?.catch(() => {});
@@ -1278,7 +1439,7 @@ text.addEventListener('keydown', e => {
 });
 // Escape goes back to the list, as the back button does, unless a sheet is open (it closes that itself).
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && open && !document.querySelector('dialog[open]')) location.hash = '';
+  if (e.key === 'Escape' && (open || panel) && !document.querySelector('dialog[open]')) location.hash = '';
 });
 // The window crossed the width: the list beside the agent, or under it again.
 wide.addEventListener('change', () => screen(document.body.dataset.screen));
@@ -1325,8 +1486,8 @@ $('list').addEventListener('scroll', () => $('list').classList.toggle('scrolled'
 
 // Back from the screen's left edge, as a pushed view goes back. Safari has its own edge swipe (it goes back through
 // the hash), so only the Home Screen app, which has none, gets this one.
-if (standalone) {
-  const pane = $('agent'), under = $('list');
+if (standalone) for (const pane of [$('agent'), $('panel')]) {
+  const under = $('list');
   let from = null;
   pane.addEventListener('touchstart', e => {
     const t = e.touches[0];
@@ -1454,7 +1615,7 @@ $('menu-open').onclick = () => {
   menu.showModal();
 };
 $('menu-close').onclick = () => menu.close();
-for (const dialog of [menu, confirm, $('start')]) {
+for (const dialog of [menu, confirm, $('start'), $('act')]) {
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // a tap outside
 }
 $('disconnect').onclick = () => {
@@ -1483,12 +1644,12 @@ for (const [id, words] of Object.entries({
   'a-retry': S.retry, 'a-ask-copy': S.copy, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.notifications, 'disconnect': S.disconnect,
-  'confirm-no': S.cancel, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
+  'confirm-no': S.cancel, 'act-no': S.cancel, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
   'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
   'pair-copy': S.copy, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
-  'menu-open': S.menu, 'back': S.back, 'send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
+  'menu-open': S.menu, 'back': S.back, 'p-back': S.back, 'p-refresh': S.refresh, 'send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
   'menu-close': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;

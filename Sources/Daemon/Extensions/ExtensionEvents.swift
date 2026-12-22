@@ -101,41 +101,14 @@ final class ExtensionEvents: Sendable {
     }
 
     private func handlers(of event: String) -> [(id: String, run: String)] {
-        struct Manifest: Decodable {
+        struct Manifest: ExtensionPart {
             struct Contributes: Decodable { var events: [Handler]? }
             struct Handler: Decodable { var on: String, run: String }
             var id: String, contributes: Contributes?
+            func handlers(_ event: String) -> [Handler] { contributes?.events?.filter { $0.on == event } ?? [] }
         }
-        let dir = Paths.extensions(in: root),
-            off = Set(settings[SettingKeys.disabledExtensions] ?? [])
-        let folders = FileManager.default.items(in: dir)
-        func manifest(_ data: Data?, _ folder: URL) -> Manifest? {
-            guard let data else { return nil }
-            return Log.session.attempt("reading \(folder.path)/extension.json") {
-                try JSONDecoder().decode(Manifest.self, from: data)
-            }
-        }
-        return folders.sorted { $0.path < $1.path }.flatMap { folder -> [(id: String, run: String)] in
-            // A first read checks whether the extension handles the event at all. What runs then comes from the same
-            // read as the digest checked against what the user allowed, so a manifest swapped in between runs nothing
-            // unseen.
-            // Limit: a script in the folder that the command runs is read again when it runs.
-            let file = folder.appendingPathComponent("extension.json")
-            guard let first = manifest(FileManager.default.contents(atPath: file.path), folder),
-                first.contributes?.events?.contains(where: { $0.on == event }) == true
-            else { return [] }
-            let read = ExtensionFiles.extensionFiles(folder)
-            guard let manifest = manifest(read["/extension.json"], folder), !off.contains(manifest.id) else {
-                return []
-            }
-            let mine = (manifest.contributes?.events ?? []).filter { $0.on == event }
-            guard mine.isEmpty || setup.trustsExtension(folder.lastPathComponent, read: read) else {
-                Log.session.info(
-                    "\(manifest.id, privacy: .public)'s \(event, privacy: .public) waits to be allowed in Settings › Extensions"
-                )
-                return []
-            }
-            return mine.map { (manifest.id, $0.run) }
+        return setup.allowedExtensions(Manifest.self) { !$0.handlers(event).isEmpty }.flatMap { _, manifest in
+            manifest.handlers(event).map { (manifest.id, $0.run) }
         }
     }
 }
