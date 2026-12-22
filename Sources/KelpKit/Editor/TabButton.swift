@@ -326,8 +326,8 @@ final class TabButton: NSControl, NSDraggingSource {
             $0 + $1.fittingSize.width + row.spacing
         }
         return TabStrip.Need(
-            parts: parts, least: titleMin.constant, whole: title.wholeWidth, span: narrowest.constant...widest.constant,
-            forms: title.forms)
+            parts: parts, least: titleMin.constant + insets, whole: title.wholeWidth,
+            span: narrowest.constant...widest.constant, forms: title.forms)
     }
 
     /// How narrow the tab gets at the regular width. Automatic turns the strip compact once tabs this narrow no longer
