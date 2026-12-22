@@ -112,11 +112,12 @@ extension LiveSession {
     /// Handles Stop: the session is done, or still working while the agent goes on by itself (TurnEnd); the record says
     /// what it works toward and what runs in the background. `failure` means an API error ended the turn, with what it
     /// said; `passes` is a failure that goes on later (`retry`); `serving` are the background commands that listen on a
-    /// port (`serving(_:)`). Returns the verdict and the hook's time, which
-    /// `release` checks.
+    /// port (`serving(_:)`); `asks` means its last words ask the user something (`TurnEnd.asks`), so the turn is over
+    /// even while work it started goes on, which wakes the agent all the same. Returns the verdict and the hook's
+    /// time, which `release` checks.
     func stop(
         _ tasks: [JSONValue], crons: [JSONValue] = [], goal: GoalStatus?, serving: Set<String> = [],
-        failure: String? = nil, passes: Bool = false, at: TimeInterval? = nil
+        failure: String? = nil, passes: Bool = false, asks: Bool = false, at: TimeInterval? = nil
     )
         -> (TurnEnd.Verdict, Date)?
     {
@@ -124,8 +125,13 @@ extension LiveSession {
             if let at, at < st.newestHook { return nil }   // as in `hook`
             let now = Date()
             st.heard(at: now)
-            let (verdict, running) = st.kept.turnEnd.stop(tasks, goal: goal, serving: serving)
-            st.trail.add("stop: \(verdict)")
+            var (verdict, running) = st.kept.turnEnd.stop(tasks, goal: goal, serving: serving)
+            st.trail.add("stop: \(verdict)\(asks ? ", asks the user" : "")")
+            switch verdict {
+            case .command, .working: st.kept.askedAtWork = asks
+            case .goal, .done: st.kept.askedAtWork = false   // a goal's check goes on by itself, with no answer
+            }
+            if st.kept.askedAtWork { verdict = .done }
             st.nothingAsked()
             st.endCommands(at: now)
             st.kept.holding = verdict != .done
