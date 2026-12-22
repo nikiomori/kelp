@@ -17,7 +17,7 @@ public let rpcEvents: [any RPCEvent.Type] = [
     LandedEvent.self,
     GitEvent.self, PortsEvent.self, ActivityEvent.self, CIEvent.self, PREvent.self, ContextEvent.self,
     LimitsEvent.self, FileEvent.self, FilesEvent.self, CommandsEvent.self, SubagentsEvent.self, EditsEvent.self,
-    WorkEvent.self,
+    WorkEvent.self, ConversationEvent.self,
     HostEvent.self,
     RoutinesEvent.self, ArtifactsEvent.self, MachinesEvent.self, MachineEvent.self, DatabasesEvent.self,
     ArtifactCheckEvent.self, PhoneEvent.self, PhonePairedEvent.self, SharedChatsEvent.self, PRsEvent.self,

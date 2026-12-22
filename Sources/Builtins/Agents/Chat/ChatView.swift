@@ -1,0 +1,149 @@
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// A chat as Kelp draws it, over its agent's terminal: the conversation in one column, what the agent asks at its end,
+/// and a field for the next message.
+struct ChatView: View {
+    @Bindable var model: ChatModel
+    let watched: Watched
+    let field: ChatField.Handle
+
+    /// What triggers a new read: the file grew, or the daemon came back.
+    private struct Change: Equatable { var version: String?, connections: Int }
+    @State private var slow = false
+    @State private var reading = false   // more of the start
+
+    /// The column of text, as wide as reads well.
+    static let column: CGFloat = 720
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.session?.status != .exited {
+                ChatFoot(model: model, field: field)
+                    .frame(maxWidth: Self.column + 2 * Metrics.pageInset)
+            }
+        }
+        .background(Color(nsColor: model.app.themes.terminalBackground))
+        .onAppear { watched.key = model.id }
+        .onDisappear { watched.key = nil }
+        .task(
+            id: Change(
+                version: model.app.latest(ConversationEvent.self, model.id)?.version,
+                connections: model.app.connections)
+        ) {
+            if model.loaded { return await model.load() }
+            await whileSlow({ slow = true }, during: { await model.load() })
+            slow = false
+        }
+        .task(id: model.asks == nil ? nil : model.session?.summary) {
+            await model.arm(model.asks == nil ? nil : model.session?.summary)
+        }
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                model.open(url)
+                return .handled
+            })
+    }
+
+    @ViewBuilder private var content: some View {
+        if !model.asksFirst, !model.turns.isEmpty || model.sent != nil || model.asks != nil {
+            conversation
+        } else if let failed = model.failed {
+            EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
+                Text(failed)
+            } actions: {
+                Button(String(localized: "Try Again")) { Task { await model.load() } }
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+            }
+        } else if model.asksFirst {
+            EmptyState(
+                String(localized: "\(model.app.catalog.name(model.session?.agent)) asks something before it starts."),
+                symbol: "questionmark.bubble"
+            ) {
+                Text("Answer it in the terminal.")
+            } actions: {
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+            }
+        } else if model.unreadable {
+            EmptyState(String(localized: "Kelp can’t read this conversation."), symbol: "text.bubble") {
+                Text("The agent is still running in its terminal.")
+            } actions: {
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+            }
+        } else if model.loaded, !model.working {
+            Text("What should \(model.app.catalog.name(model.session?.agent)) do?")
+                .font(.ui(TextSize.heading, weight: .medium)).offset(y: -Metrics.emptyLift)
+        } else if model.working {
+            VStack(alignment: .leading) {
+                LiveLine(session: model.session)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: Self.column, alignment: .leading).padding(Metrics.pageInset)
+        } else if slow {
+            LoadingLine(String(localized: "Reading the conversation…")).offset(y: -Metrics.emptyLift)
+        }
+    }
+
+    private var conversation: some View {
+        GeometryReader { pane in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.inset) {
+                        if model.conversation?.more == true { earlier(scroll) }
+                        ForEach(model.turns) { turn in
+                            TurnView(turn: turn, model: model, code: model.app.themes.codeInk).equatable().id(turn.id)
+                        }
+                        if let sent = model.sent { PromptBand(text: sent.text).opacity(InkShade.line.rawValue) }
+                        if let asks = model.asks, let session = model.session {
+                            AskCard(model: model, session: session, kind: asks)
+                        } else if model.working {
+                            LiveLine(session: model.session)
+                        }
+                    }
+                    .frame(maxWidth: Self.column, alignment: .leading)
+                    .padding(Metrics.pageInset)
+                    // A short chat starts at the top, as in the terminal; a long one opens at its end.
+                    .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .top)
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+    }
+
+    /// The conversation's start isn't read yet: scrolling up to here reads more, and what was at the top stays there.
+    private func earlier(_ scroll: ScrollViewProxy) -> some View {
+        Button(String(localized: "Show Earlier")) { showEarlier(scroll) }
+            .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .background {
+                GeometryReader { place in
+                    let seen = place.frame(in: .scrollView).maxY > 0
+                    Color.clear.onChange(of: seen) { _, seen in if seen { showEarlier(scroll) } }
+                }
+            }
+    }
+
+    private func showEarlier(_ scroll: ScrollViewProxy) {
+        guard !reading else { return }
+        reading = true
+        let first = model.turns.first?.id
+        Task {
+            defer { reading = false }
+            await model.loadEarlier()
+            if let first { scroll.scrollTo(first, anchor: .top) }
+        }
+    }
+}
+
+/// What the agent does now, with the working light over it.
+private struct LiveLine: View {
+    let session: Session?
+    var body: some View {
+        Text(session?.stepWords ?? String(localized: "Working")).font(.ui(TextSize.body)).lineLimit(1)
+            .truncationMode(.middle).workingLight()
+    }
+}

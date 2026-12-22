@@ -416,6 +416,7 @@ final class EditorArea: NSViewController {
                 }, model.tabs), selected: model.selectedTab?.id)
         group.strip.lit = litTabs
         group.strip.pointing = app.workbench.pointed != nil
+        group.strip.control = (visible as? SwitchingTab)?.control
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
         // With panes side by side, the panes without focus fade, tabs included, so the one you're in is lit whatever it

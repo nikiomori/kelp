@@ -2052,6 +2052,22 @@
         ],
         "type" : "object"
       },
+      "ConversationEvent" : {
+        "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
+        "properties" : {
+          "session" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "session",
+          "version"
+        ],
+        "type" : "object"
+      },
       "DaemonDiskAccess.Result" : {
         "properties" : {
           "app" : {
@@ -5879,8 +5895,14 @@
             "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for agents without skills.",
             "type" : "string"
           },
+          "choiceNotes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "choices" : {
-            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`. nil for any other kind of wait, and once the agent goes on.",
+            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`, and what each means (\"\" if unsaid). nil for any other wait, and once the agent goes on.",
             "items" : {
               "type" : "string"
             },
@@ -6278,6 +6300,101 @@
         "required" : [
           "used",
           "window"
+        ],
+        "type" : "object"
+      },
+      "SessionConversation.Conversation" : {
+        "properties" : {
+          "asksFirst" : {
+            "description" : "Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the folder, a new MCP server). What is sent waits until that is answered.",
+            "type" : "boolean"
+          },
+          "known" : {
+            "description" : "Whether the file held anything Kelp knows. False for one with nothing said yet, and for a file written in a form Kelp can't read.",
+            "type" : "boolean"
+          },
+          "more" : {
+            "description" : "The conversation began before the first of `turns`: a bigger `limit` reads more of it.",
+            "type" : "boolean"
+          },
+          "turns" : {
+            "description" : "Oldest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Turn"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "known",
+          "more",
+          "turns"
+        ],
+        "type" : "object"
+      },
+      "SessionConversation.Role" : {
+        "enum" : [
+          "user",
+          "did",
+          "agent"
+        ],
+        "type" : "string"
+      },
+      "SessionConversation.Step" : {
+        "description" : "One tool call: the tool, and the path, command or pattern it was given.",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "failed" : {
+            "type" : "boolean"
+          },
+          "tool" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "detail",
+          "tool"
+        ],
+        "type" : "object"
+      },
+      "SessionConversation.Turn" : {
+        "properties" : {
+          "at" : {
+            "description" : "When it began, if the file says.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "files" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionTurn.Turn.File"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "description" : "Stays the same while the conversation grows, and when more of its start is read.",
+            "type" : "string"
+          },
+          "role" : {
+            "$ref" : "#/components/schemas/SessionConversation.Role"
+          },
+          "steps" : {
+            "description" : "The calls a `did` turn sums up, and the files they changed.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Step"
+            },
+            "type" : "array"
+          },
+          "text" : {
+            "description" : "Markdown from the agent; one line summing up `steps` for what it did.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "role",
+          "text"
         ],
         "type" : "object"
       },
@@ -8442,6 +8559,7 @@
           "limits",
           "commands",
           "subagents",
+          "conversation",
           "edits",
           "file",
           "files",
@@ -16201,6 +16319,35 @@
       "x-internal" : true
     },
     {
+      "description" : "Returns the end of the conversation of a Claude Code or Codex session: what was asked, what the agent said, and the steps in between with the files they changed. nil when Kelp knows no file of it.",
+      "name" : "session.conversation",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The most text to return, in bytes (64 KB when nil).",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionConversation.Conversation"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it).",
       "name" : "session.create",
       "paramStructure" : "by-name",
@@ -19364,6 +19511,13 @@
       "name" : "event.context",
       "params" : {
         "$ref" : "#/components/schemas/ContextEvent"
+      }
+    },
+    {
+      "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
+      "name" : "event.conversation",
+      "params" : {
+        "$ref" : "#/components/schemas/ConversationEvent"
       }
     },
     {

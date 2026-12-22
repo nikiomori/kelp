@@ -113,7 +113,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: Agents Overview's own chat, whether it's open beside the board, whether it has news and its pane's edge.
     // +2: the shared chats as the sidebar marks them (`Pushed` asks both of every kind the daemon pushes).
     // +2: a file's event, which its tab (Files) and a picture in a diff (Git) both follow.
-    #expect(declared == 536, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +26: the prompt field as a chat's own (`StartPrompt`), a tab's control in its strip (`SwitchingTab`), and what the
+    // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
+    #expect(declared == 562, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -181,8 +183,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 348, "lines over 120: \(over120)")
-    #expect(over120 >= 348, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 347, "lines over 120: \(over120)")
+    #expect(over120 >= 347, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -330,6 +332,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/MarkdownTab+Sound.swift": (1, "a scrubbed sound plays for an eighth of a second"),
         "Builtins/Files/MarkdownTab+Sources.swift": (
             1, "a dashboard set to update every 15 minutes or hour, while open"
+        ),
+        "Builtins/Agents/Chat/ChatModel.swift": (
+            1, "the same moment before an answer takes clicks, and how long a slash command has to start a turn"
         ),
         "Builtins/Agents/Strip/StripCardParts.swift": (
             1,
