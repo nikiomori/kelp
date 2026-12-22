@@ -135,6 +135,7 @@ extension LiveSession {
             }
             if st.kept.askedAtWork { verdict = .done }
             st.nothingAsked()
+            st.compactionOver()
             st.endCommands(at: now)
             st.kept.holding = verdict != .done
             st.kept.parked = !tasks.isEmpty || !crons.isEmpty
@@ -173,6 +174,10 @@ extension LiveSession {
             return true
         }
     }
+
+    /// A side thread of the agent's own, which has no type, ended. While the row says it compacts, that was the one
+    /// writing the summary. Returns whether the record changed.
+    func sideThreadEnded() -> Bool { state.withLock { $0.compactionOver() } }
 
     static let commandLimit = 100
 
