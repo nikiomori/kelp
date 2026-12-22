@@ -232,6 +232,8 @@ func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
         "usage.bars.hidden": "the eyes beside the limits in the plan limits' hover card",
         "usage.hiddenAgents": "the Agents checks in the plan limits' right-click menu",
         "usage.openRouterCredits": "OpenRouter's 50 or 1,000 a day in the plan limits' right-click menu",
+        "overview.offer": "the ✕ of the offer on Agents Overview's page",
+        "overview.row": "Hide Agents Overview and Keep in Sidebar in its row's right-click menu",
         "workbench.inspector.panelOrder": "the inspector's icons as they were dragged",
         "browser.agentSites": "Settings › Browser's list of sites, with Remove, and an agent row's Allow",
         "workbench.appLinks": "Settings › General's list of links to other apps, with Remove, and a link's Always",

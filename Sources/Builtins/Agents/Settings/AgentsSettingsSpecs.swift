@@ -15,7 +15,7 @@ extension Builtins {
     private static func agentsSection(_ app: AppModel) -> SettingsSection {
         SettingsSection(
             id: "agents", title: "Agents", icon: "sparkles",
-            specs: [
+            specs: overviewSpecs(app) + [
                 s(
                     SettingKeys.defaultAgent, "Default agent", .enum,
                     "Used by New Agent. More agents are in the Agent Catalog.",
@@ -103,7 +103,7 @@ extension Builtins {
                         $0 == "off" ? String(localized: "Off") : "\($0)%"
                     },
                     group: "Plan limits", requires: SettingKeys.readPlans.key)
-            ] + overviewSpecs(app) + skillSpecs, custom: { AnyView(AccountsSettings(app: app)) },
+            ] + skillSpecs, custom: { AnyView(AccountsSettings(app: app)) },
             keywords: ["Accounts"], order: 30,
             previews: ["Plan limits": { AnyView(LimitsSample()) }],
             ends: [overviewGroup: { AnyView(OverviewNotesRow(app: app)) }])

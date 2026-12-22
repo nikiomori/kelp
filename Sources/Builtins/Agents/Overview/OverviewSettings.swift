@@ -12,11 +12,8 @@ extension Builtins {
             s(
                 SettingKeys.overviewTalk, "Talk to Agents Overview", .enum,
                 "Starts and steers agents in every project when you ask.",
-                options: ["off", "phone", "everywhere"],
-                labels: [
-                    "off": String(localized: "Off"), "phone": String(localized: "On Phone"),
-                    "everywhere": String(localized: "Everywhere")
-                ],
+                options: OverviewMenu.talks.map(\.value),
+                labels: Dictionary(uniqueKeysWithValues: OverviewMenu.talks),
                 look: .segments, group: overviewGroup),
             s(
                 SettingKeys.overviewAgent, "Answered by", .enum, "The agent that reads what you type.",
@@ -35,13 +32,7 @@ struct OverviewNotesRow: View {
     var body: some View {
         if app.settings[SettingKeys.overviewTalk] != "off" {
             LabeledContent {
-                Button("Open File") {
-                    Task {
-                        guard let path = await app.call(OverviewNotes()) else { return }
-                        app.workbench.open(files: [URL(fileURLWithPath: path)])
-                        app.workbench.bringToFront()
-                    }
-                }
+                Button("Open File") { OverviewMenu.openNotes(app) }
             } label: {
                 HStack(spacing: Metrics.gap) {
                     Text("What it should know")
