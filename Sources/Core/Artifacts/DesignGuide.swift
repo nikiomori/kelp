@@ -71,7 +71,8 @@ extension Artifacts {
         """
 
     private static let dashboardStart = """
-        1. Get the numbers first (run the commands, read the files). A board per view, 1280 wide: the figures that
+        1. Get the numbers first (run the commands, read the files). Work out a sum, a share or a change with a
+           command, never in your head. A board per view, 1280 wide: the figures that
            matter, large, with a label; then charts as inline SVG coloured from the tokens; then the table they came
            from. Every figure carries where it came from and when: `<b data-value data-source="gh run list, 11 Nov
            10:00">42</b>`; the check lists one without. The user's Update asks you to run the commands again and bring
