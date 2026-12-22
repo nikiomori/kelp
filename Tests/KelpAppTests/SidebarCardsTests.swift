@@ -4,6 +4,7 @@ import DesignKit
 import Foundation
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinServers
 @testable import KelpApp
