@@ -1,0 +1,118 @@
+import AppKit
+import Core
+import DesignKit
+import Foundation
+import TestSupport
+import Testing
+import WorkbenchKit
+
+@testable import BuiltinAgents
+@testable import KelpApp
+@testable import KelpKit
+
+/// Talking to Agents Overview: the field under the board, the chat beside it, and the row that says how it's doing.
+
+private let overview = "overview:"
+
+@MainActor private final class Talk {
+    let app: AppModel, main: MainWindowController
+    var wb: Workbench { app.workbench }
+
+    init(talk: String = "everywhere") {
+        _ = testHome
+        app = AppModel(builtins: Builtins.all)
+        app.settings.apply([SettingKeys.overviewTalk.key: .string(talk)])
+        app.extensions.reload()
+        app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-ot-atlas")]
+        app.worktrees = [Worktree(id: "a", repoId: "r1", branch: "main", path: "/tmp/kelp-ot-atlas")]
+        main = MainWindowController(app: app)
+        main.window?.setFrameAutosaveName("")
+        main.window?.setContentSize(NSSize(width: 1440, height: 900))
+        wb.show(workspace: "a")
+    }
+
+    func chat(_ status: AgentStatus, id: String = "ov", unread: Bool = false) {
+        var chat = Session(
+            id: id, worktreeId: nil, cwd: "/tmp", command: "claude", agent: Session.claudeAgent, title: "Overview")
+        chat.role = .overview
+        chat.status = status
+        chat.unread = unread
+        app.upsert(chat)
+    }
+    var tab: OverviewTab? { main.editors.page as? OverviewTab }
+    var rows: [String] { main.sidebar.roots.map(\.key) }
+}
+
+extension OneAtATime {
+    /// With the talking off there is no field, and the row is there only while the screen is open.
+    @Test(arguments: [("off", false), ("everywhere", true)])
+    func overviewHasAFieldAndARowOfItsOwnWhileItCanBeTalkedTo(talk: String, on: Bool) async throws {
+        let t = Talk(talk: talk)
+        #expect(try await waitFor(3) { t.rows == (on ? ["s:" + overview, "p:r1"] : ["p:r1"]) })
+        t.wb.open(overview)
+        let tab = try #require(t.tab)
+        #expect(tab.field.isHidden == !on && tab.pane == nil)
+        #expect(t.wb.closes(screen: overview) == !on)
+        t.wb.close(screen: overview)
+        #expect(t.wb.page == nil)
+        #expect(try await waitFor(3) { t.rows.contains("s:" + overview) == on })
+    }
+
+    /// The chat opens by itself once when it asks, and closed it stays closed while it asks the same.
+    @Test func theChatOpensBesideTheBoardWhenItAsksAndCanBeClosed() async throws {
+        let t = Talk()
+        t.wb.open(overview)
+        let tab = try #require(t.tab)
+        t.chat(.working)
+        #expect(tab.pane == nil && !tab.field.isHidden)
+        t.chat(.waiting)
+        #expect(try await waitFor(3) { tab.pane != nil && tab.field.isHidden })
+        t.wb.chatBeside = nil
+        #expect(try await waitFor(3) { tab.pane == nil && !tab.field.isHidden })
+        var heard = false
+        track {
+            t.wb.overviewChat?.unread == true
+        } changed: {
+            heard = $0
+        }
+        t.chat(.waiting, unread: true)
+        #expect(try await waitFor(3) { heard })
+        #expect(tab.pane == nil)
+        // What's typed now would answer its question, so the chat opens and the words stay.
+        tab.field.text = "and the docs?"
+        tab.send(tab.field.text)
+        #expect(try await waitFor(3) { tab.pane != nil })
+        #expect(tab.field.text == "and the docs?")
+    }
+
+    /// Every way to a chat (a notification, ⇧⌘U, a link) shows Overview's on its own screen, never in a project's tab.
+    @Test func goingToOverviewsChatShowsItsScreen() async throws {
+        let t = Talk()
+        t.chat(.waiting)
+        #expect(AttentionQueue(t.app).sessions.map(\.id) == ["ov"])
+        t.wb.focus(session: "ov")
+        #expect(t.wb.page == overview && t.wb.chatBeside == "ov")
+        #expect(try await waitFor(3) { t.tab?.pane?.session.sessionId == "ov" })
+        #expect(t.wb.layouts["a"].allTabs.isEmpty)
+    }
+
+    /// Its row is orange while it asks, and in full ink once it doesn't.
+    @Test func overviewsRowTurnsOrangeWhenItAsks() async throws {
+        let t = Talk()
+        #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
+        let cell = try #require(
+            t.main.sidebar.outline.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
+        t.chat(.waiting)
+        #expect(try await waitFor(3) { cell.nameInk == SidebarInk.asks })
+        t.chat(.done)
+        #expect(try await waitFor(3) { cell.nameInk == cell.ink(.full) })
+    }
+
+    /// The board is about the agents at work, so the chat that talks about them isn't one of its cards.
+    @Test func overviewsOwnChatIsNoCard() {
+        let t = Talk()
+        t.chat(.working)
+        let model = OverviewModel(app: t.app)
+        #expect(model.cards.isEmpty && model.project(of: "ov") == nil)
+    }
+}

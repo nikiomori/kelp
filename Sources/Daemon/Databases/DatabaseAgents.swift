@@ -88,12 +88,12 @@ extension Databases {
             agents.allow(session, false)
             return true
         }
-        let waiting = asking(session)
-        guard live[session] != nil, let first = waiting.first(where: { $0.id == shown }),
+        guard live[session] != nil, let first = asking(session).first(where: { $0.id == shown }),
             permissions.answerKelp(session, question: nil, "allow", run: first.id)
         else { return false }
         agents.allow(session, true)
-        for run in waiting where run.id != first.id {
+        // Read after the switch is on: a change that isn't listed by now sees it (`answered`).
+        for run in asking(session) where run.id != first.id {
             permissions.answerKelp(session, question: nil, "allow", run: run.id)
         }
         return true

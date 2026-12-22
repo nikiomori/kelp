@@ -130,11 +130,11 @@ extension Sessions {
     /// caller's queue, which is the session's own, because these read the disk and take other sessions' locks.
     func familyHeard(_ session: Session) {
         guard !reports.isRestarting(session.id) else { return }
-        let news = session.parent != nil && settings[SettingKeys.childReports] && reports.isNews(session)
+        let listener = listener(of: session), news = listener != nil && reports.isNews(session)
         guard news || session.status == .exited else { return }
         reports.make { [weak self] in
             guard let self else { return }
-            if news, let parent = session.parent, !askedEarlier(session), let body = reportBody(session) {
+            if news, let parent = listener, !askedEarlier(session), let body = reportBody(session) {
                 tell(parent, ChildReports.text(session, body: body))
             }
             if session.status == .exited {
@@ -142,6 +142,17 @@ extension Sessions {
                 reports.ended(session.id)
             }
         }
+    }
+
+    /// The session that hears how `session` is doing: the agent whose child it is, while the setting is on, or Agents
+    /// Overview's, for a chat it started. That chat is an ordinary one, so its end is the user's doing and no news.
+    private func listener(of session: Session) -> String? {
+        if let parent = session.parent { return settings[SettingKeys.childReports] ? parent : nil }
+        guard session.status != .exited, session.isAgent, let origin = session.origin, !Caller.isMark(origin),
+            settings[SettingKeys.overviewTalk] != "off",
+            store.look("who started \(session.id)", { try $0.session(origin) })?.role == .overview
+        else { return nil }
+        return origin
     }
 
     /// Whether the session asked a question it has since moved on from. What came next reports itself, and a "needs
@@ -160,6 +171,8 @@ extension Sessions {
         Log.session.attempt("keeping a report for \(parent)") {
             guard let record = try store.session(parent), record.status != .exited else { return }
             try store.owe([OwedInput(session: parent, text: text, report: true)])
+            // Overview promised to say when it's done, so a pause doesn't keep the news until the user writes.
+            if record.role == .overview, record.status == .paused { _ = try liveSession(parent) }
         }
     }
 

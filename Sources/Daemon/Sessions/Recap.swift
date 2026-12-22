@@ -15,14 +15,28 @@ extension SessionRecap: AsyncHandled {
     /// page it read mustn't get a turn that acts. The tools are refused, not taken away (`--tools ""`): they come first
     /// in the request, so without them the whole conversation would miss the cache and be written to it again. An ask
     /// rule outranks the person's and the project's allow rules, and `dontAsk` refuses what would have to ask.
-    static func arguments(_ claude: String, conversation: String) -> [String] {
+    /// A Claude Code from before `--permission-prompts` (2.1.90, say) can let the rule on `*` pass and run the tools.
+    /// It stops at that flag before it asks the model anything, and is asked again with its tools taken away (`older`).
+    static func arguments(_ claude: String, conversation: String, older: Bool = false) -> [String] {
         // No MCP tools either, and the fork leaves no conversation of its own in ~/.claude.
         // Nor hooks: a project's settings may have changed since its session began, and nobody is there to see them run.
         [
-            claude, "-p", prompt, "--resume", conversation, "--fork-session", "--permission-mode", "dontAsk",
-            "--strict-mcp-config", "--no-session-persistence",
-            "--settings", #"{"disableAllHooks":true,"permissions":{"ask":["*"]}}"#
+            claude, "-p", prompt, "--resume", conversation, "--fork-session", "--strict-mcp-config",
+            "--no-session-persistence"
         ]
+            + (older
+                ? ["--tools", "", "--settings", #"{"disableAllHooks":true}"#]
+                : [
+                    "--permission-prompts", "none", "--permission-mode", "dontAsk",
+                    "--settings", #"{"disableAllHooks":true,"permissions":{"ask":["*"]}}"#
+                ])
+    }
+
+    /// Runs the fork with `run`, and once more the older way when this Claude Code doesn't know the newer flag.
+    static func ask(_ run: (_ older: Bool) throws -> Subprocess.Output) rethrows -> Subprocess.Output {
+        let out = try run(false)
+        let unknown = String(decoding: out.stderr, as: UTF8.self).contains("unknown option '--permission-prompts'")
+        return out.status != 0 && unknown ? try run(true) : out
     }
 
     /// Which of `folders` the transcript at `path` belongs to. Claude Code names a project's folder after its path,
@@ -66,16 +80,19 @@ extension SessionRecap: AsyncHandled {
             // shell.
             var env = env
             env["PATH"] = Sessions.childPath
-            let argv: [String]
-            if let remote {
-                let run = remote.command(Self.arguments(command, conversation: conversation))
-                argv = [remote.ssh] + remote.sshArgs(tty: false) + ["sh -c " + ShellQuote.word(run)]
-            } else {
-                argv = Self.arguments(try LoginPath.resolve(command), conversation: conversation)
+            return try Self.ask { older in
+                let argv: [String]
+                if let remote {
+                    let run = remote.command(Self.arguments(command, conversation: conversation, older: older))
+                    argv = [remote.ssh] + remote.sshArgs(tty: false) + ["sh -c " + ShellQuote.word(run)]
+                } else {
+                    argv = Self.arguments(
+                        try LoginPath.resolve(command), conversation: conversation, older: older)
+                }
+                // stdin is given, because otherwise -p waits 3 s for it
+                return try Subprocess.run(
+                    argv, cwd: remote == nil ? cwd : NSHomeDirectory(), env: env, stdin: Data(), timeLimit: 90)
             }
-            // stdin is given, because otherwise -p waits 3 s for it
-            return try Subprocess.run(
-                argv, cwd: remote == nil ? cwd : NSHomeDirectory(), env: env, stdin: Data(), timeLimit: 90)
         }
         let line =
             String(decoding: out.stdout, as: UTF8.self).split(whereSeparator: \.isNewline).first

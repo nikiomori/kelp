@@ -275,6 +275,7 @@ private struct SectionForm: View {
                         TitledSection(verbatim: loc(title)) {
                             section.previews[title]?()
                             ForEach(rows) { row($0, tiled: tiled) }
+                            section.ends[title]?()
                         }.id(title)
                     } else {
                         Section {

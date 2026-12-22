@@ -83,7 +83,7 @@ struct PlansSection: View {
         }
         // Read again when a limit reads differently, because the daemon keeps a reading as it lands.
         .task(id: Self.readings(app)) {
-            if let read = await app.quiet(UsageLimitHistory()) { history = read.limits }
+            if let read = await app.quiet(UsageLimitHistory()), !Task.isCancelled { history = read.limits }
         }
     }
 

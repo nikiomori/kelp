@@ -142,7 +142,7 @@ extension LiveSession.State {
             // session can say "working" (`kelp report`, a hook run by hand), after which an Enter typed in would answer
             // the dialog (`asked`). The dialog ends with its answer: a key, Kelp's Allow or Deny, its tools' batch
             // (`tool`), or the turn's end.
-            if answered { kept.questionOpen = false }
+            if answered { kept.questionOpen = false } else { kept.turnRights.began() }
             goalAsked = goal
             if record.summary != compacting { record.summary = "" }   // the last turn's words, or the question just answered
             detector.hook(event)

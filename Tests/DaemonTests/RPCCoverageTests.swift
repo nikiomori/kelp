@@ -422,7 +422,7 @@ private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.ca
 
 @Test func theScratchProjectIsMadeOnceAndReused() async throws {
     let w = try await world(agents: [
-        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"])
+        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", staysUp, "x"])
     ])
     defer { w.d.stop() }
     let a = try await w.c.call("scratch.ensure", as: Worktree.self)
@@ -573,10 +573,11 @@ private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.ca
     defer { d.stop() }
     let s = try await session(c, in: root.path, "true")
     #expect(try await waitFor { try await sessions(c).first { $0.id == s.id }?.status == .exited })
+    // Until it has left the live ones, a mark is saved a moment after its answer.
     _ = try await c.call("session.markUnread", .obj(["id": .string(s.id)]))
-    #expect(try await sessions(c).first { $0.id == s.id }?.unread == true)
+    #expect(try await waitFor { try await sessions(c).first { $0.id == s.id }?.unread == true })
     _ = try await c.call("session.markRead", .obj(["id": .string(s.id)]))
-    #expect(try await sessions(c).first { $0.id == s.id }?.unread == false)
+    #expect(try await waitFor { try await sessions(c).first { $0.id == s.id }?.unread == false })
 }
 
 /// Whatever a `kelp attach` sends right behind its session.stream line, in the same write, reaches the session: the

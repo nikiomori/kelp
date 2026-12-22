@@ -186,6 +186,7 @@ extension Workbench {
 
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
+        if session.role == .overview { return show(overviewChat: id) }
         // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
         if app.isChore(session) {
             open(TabURI.session(id))
@@ -201,7 +202,8 @@ extension Workbench {
 
     /// Whether the user is looking at the agent's tab, so no notification is needed for it.
     func isViewing(session id: String) -> Bool {
-        activeWindow?.isKeyWindow == true && editor?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
+        if page == TabURI.overview { return activeWindow?.isKeyWindow == true && chatBeside == id }
+        return activeWindow?.isKeyWindow == true && editor?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
     /// Workspaces in sidebar order (⌃1–9, ⌃⌘↑ / ↓).

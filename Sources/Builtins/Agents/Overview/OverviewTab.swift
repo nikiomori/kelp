@@ -1,0 +1,261 @@
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import WorkbenchKit
+
+/// The "overview:" screen: the board, and while its agent can be talked to (`SettingKeys.overviewTalk`), a field under
+/// it. What is typed there goes to one chat for every project, whose terminal opens beside the board as an ordinary
+/// pane. Closed, the chat goes on, and it opens again by itself once it asks, fails or has an answer.
+@MainActor
+final class OverviewTab: TabContent {
+    let uri: String
+    var view: NSView { split }
+    let title = String(localized: "Agents Overview")
+    let icon: NSImage? = .symbol("rectangle.3.group")
+    private let app: AppModel
+    private let split = OverviewSplit()
+    let field: OverviewField
+    private(set) var pane: OverviewPane?
+
+    init(uri: String, app: AppModel) {
+        self.uri = uri
+        self.app = app
+        field = OverviewField()
+        let column = NSStackView(views: [OverviewView.hosted(app), field])
+        column.orientation = .vertical
+        column.spacing = 0
+        column.alignment = .width
+        split.addArrangedSubview(column)
+        field.onSend = { [weak self] in self?.send($0) }
+        track(owner: self) { [app] in
+            Values(app.workbench.overviewChat, app.workbench.chatBeside, app.settings[SettingKeys.overviewTalk])
+        } changed: { [weak self] _ in
+            self?.update()
+        }
+        // It opens by itself once, as the news comes, so it can be closed while it still asks. This is apart
+        // from what shows the pane, which wouldn't see a change made in its own turn.
+        track(owner: self) { [app] in
+            app.workbench.overviewChat?.wantsYou == true
+        } changed: { [weak self] news in
+            guard let self, news, split.window != nil else { return }
+            app.workbench.chatBeside = app.workbench.overviewChat?.id
+        }
+        track(owner: self) { [app] in
+            app.catalog.name(app.settings[SettingKeys.overviewAgent])
+        } changed: { [weak self] in
+            self?.field.agent = $0
+        }
+    }
+
+    func focus() {
+        if let chat = app.workbench.overviewChat, chat.wantsYou { app.workbench.chatBeside = chat.id }
+        update()
+        if let pane { pane.focus() } else if !field.isHidden { field.focus() }
+    }
+
+    /// The pane is there while the chat is the one asked for (`Workbench.chatBeside`), and the field steps aside for
+    /// the pane's own prompt.
+    private func update() {
+        let beside = app.workbench.chatBeside.flatMap(app.session)
+        if let pane, pane.session.sessionId != beside?.id {
+            pane.removeFromSuperview()
+            self.pane = nil
+        }
+        if let beside {
+            if pane == nil { open(beside) }
+            pane?.show(beside)
+        }
+        field.isHidden = pane != nil || app.settings[SettingKeys.overviewTalk] == "off"
+    }
+
+    private func open(_ chat: Session) {
+        guard let made = OverviewPane(chat, app: app, onClose: { [weak self] in self?.closePane() }) else { return }
+        pane = made
+        split.open(made)
+    }
+
+    private func closePane() {
+        app.workbench.chatBeside = nil
+        update()
+        if !field.isHidden { field.focus() }
+    }
+
+    /// Sends what's typed. It stays in the field until the chat has it, so a refusal loses nothing. While the chat asks
+    /// something it opens instead, because the words would answer its question.
+    func send(_ text: String) {
+        guard !field.sending else { return }
+        if let chat = app.workbench.overviewChat, chat.status == .waiting {
+            app.workbench.chatBeside = chat.id
+            return
+        }
+        field.sending = true
+        Task {
+            defer { field.sending = false }
+            guard let chat = await app.call(OverviewSend(text: text)) else { return }
+            field.text = ""
+            app.upsert(chat)
+            app.workbench.chatBeside = chat.id
+            update()
+            pane?.focus()
+        }
+    }
+}
+
+/// The board and the chat beside it, with the line between them dragged to give either more room.
+private final class OverviewSplit: NSSplitView, NSSplitViewDelegate {
+    private static let pane: CGFloat = 400, narrowest: CGFloat = 280
+    /// The pane's width as the user left it, for the next time it opens.
+    private var width = OverviewSplit.pane
+    private var placing = false
+
+    init() {
+        super.init(frame: .zero)
+        isVertical = true
+        dividerStyle = .thin
+        delegate = self
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func open(_ pane: NSView) {
+        addArrangedSubview(pane)
+        setHoldingPriority(.defaultLow - 1, forSubviewAt: 0)   // the board gives way when the window changes
+        setHoldingPriority(.defaultLow + 1, forSubviewAt: 1)
+        placing = true
+        place()
+    }
+
+    override func layout() {
+        super.layout()
+        place()
+    }
+
+    /// Puts the line where the pane has its width, once there is a width to share.
+    private func place() {
+        guard placing, bounds.width > 0, arrangedSubviews.count > 1 else { return }
+        placing = false
+        setPosition(bounds.width - min(width, bounds.width / 2) - dividerThickness, ofDividerAt: 0)
+    }
+
+    func splitView(_ split: NSSplitView, constrainMinCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+        max(proposed, min(Self.narrowest, bounds.width / 2))
+    }
+    func splitView(_ split: NSSplitView, constrainMaxCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+        min(proposed, bounds.width - min(Self.narrowest, bounds.width / 2))
+    }
+    func splitViewDidResizeSubviews(_ notification: Notification) {
+        // Only a drag of the line says how wide the user wants it.
+        guard notification.userInfo?["NSSplitViewDividerIndex"] != nil, !placing, arrangedSubviews.count > 1 else {
+            return
+        }
+        width = arrangedSubviews[1].frame.width
+    }
+}
+
+/// The chat's pane beside the board: its agent's icon and "Overview" over the agent's own terminal, with a pane's
+/// orange edge while it asks.
+@MainActor
+final class OverviewPane: NSView {
+    let session: SessionTab
+    private let icon = NSImageView()
+    private let name = NSTextField(labelWithString: String(localized: "Overview"))
+    private let ring = EdgeGlow.pane()
+
+    init?(_ chat: Session, app: AppModel, onClose: @escaping () -> Void) {
+        guard let session = SessionTab(uri: TabURI.session(chat.id), app: app) else { return nil }
+        self.session = session
+        super.init(frame: .zero)
+        session.pane.onClose = { _ in onClose() }
+        session.pane.onRestart = { pane in
+            Task {
+                guard let again = await app.call(SessionRestart(id: pane.sessionId)) else { return }
+                app.upsert(again)
+                app.workbench.chatBeside = again.id
+            }
+        }
+        icon.image = session.icon
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        name.font = .ui(TextSize.body, weight: .medium)
+        let close = IconButton(.symbol("xmark"), tip: String(localized: "Close")) { onClose() }
+        let bar = Bar.content([icon, name], [close]), line = NSBox()
+        line.boxType = .separator
+        let column = NSStackView(views: [bar, line, session.view])
+        column.orientation = .vertical
+        column.spacing = 0
+        column.alignment = .width
+        pin(column)
+        pin(ring)
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func show(_ chat: Session) {
+        ring.show(session.badge?.attention, breathing: chat.status == .waiting)
+        name.textColor = chat.status == .waiting ? .textOrange : .labelColor
+    }
+    func focus() { session.focus() }
+}
+
+/// The line under the board: "❯ Ask or start something", and who reads it. ↩ sends it.
+@MainActor
+final class OverviewField: NSView, NSTextFieldDelegate {
+    private let input = NSTextField()
+    private let who = NSTextField(labelWithString: "")
+    var onSend: ((String) -> Void)?
+    var agent = "" { didSet { who.stringValue = agent } }
+    var text: String {
+        get { input.stringValue }
+        set { input.stringValue = newValue }
+    }
+    /// True while the chat is being given what was typed.
+    var sending = false { didSet { input.isEditable = !sending } }
+
+    init() {
+        super.init(frame: .zero)
+        let font = NSFont.uiMono(TextSize.body), prompt = NSTextField(labelWithString: "❯")
+        let hint = String(localized: "Ask or start something")
+        for part in [prompt, input] { part.font = font }
+        prompt.textColor = .secondaryLabelColor
+        prompt.setAccessibilityElement(false)
+        input.isBordered = false
+        input.drawsBackground = false
+        input.focusRingType = .none
+        input.placeholderAttributedString = NSAttributedString(
+            string: hint, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+        input.setAccessibilityLabel(hint)
+        input.cell?.isScrollable = true
+        input.cell?.wraps = false
+        input.delegate = self
+        input.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        who.font = .ui(TextSize.caption)
+        who.textColor = .secondaryLabelColor
+        let row = NSStackView(views: [prompt, input, who])
+        row.spacing = Metrics.gapWide
+        row.edgeInsets = NSEdgeInsets(
+            top: Metrics.inset, left: Metrics.pageInset, bottom: Metrics.inset, right: Metrics.pageInset)
+        let line = NSBox()
+        line.boxType = .separator
+        let column = NSStackView(views: [line, row])
+        column.orientation = .vertical
+        column.spacing = 0
+        column.alignment = .width
+        pin(column)
+        setContentHuggingPriority(.required, for: .vertical)
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func focus() { window?.makeFirstResponder(input) }
+
+    /// A click anywhere on the line types in it.
+    override func mouseDown(with event: NSEvent) { focus() }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard command == #selector(NSResponder.insertNewline(_:)) else { return false }
+        if !text.allSatisfy(\.isWhitespace) { onSend?(text) }
+        return true
+    }
+}

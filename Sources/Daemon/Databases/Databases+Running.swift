@@ -224,12 +224,10 @@ extension Databases {
         let always = asksAlways([sql], databaseConnection, changed: [run.changed], ls)
         if !always, agents.allowsAll(asker.session) { return (true, kept) }
         run.alwaysAsks = always ? true : nil
-        run.state = .asks
-        note(databaseQuery.worktreeId, run, result: kept)
         let question = Self.question(
             sql, database: databaseConnection.database.name, changed: trial?.changed,
             held: DatabaseEngines.runner(databaseConnection, off: offloads).holdsAllowed)
-        return (await answered(databaseQuery, &run, ls, question, asker: asker.pid), kept)
+        return (await answered(databaseQuery, &run, ls, (question, kept), asker: asker.pid), kept)
     }
 
     /// Whether one of the statements asks even after Allow All in This Chat (`SQLText.alwaysAsks`). An agent typed into
@@ -262,16 +260,23 @@ extension Databases {
         return ls
     }
 
-    /// Asks `question` on the agent's row and waits for the answer. Returns true when the user allowed it and agents
-    /// may still change the database. `asker` is the program waiting for the answer.
+    /// Asks the question on the agent's row and waits for the answer. Returns true when the user allowed it and agents
+    /// may still change the database. `trial` is what the change did when tried, listed with it, and `asker` the
+    /// program waiting for the answer.
     func answered(
-        _ databaseQuery: DatabaseQuery, _ run: inout DatabaseRun, _ ls: LiveSession, _ question: String,
-        asker: pid_t?
+        _ databaseQuery: DatabaseQuery, _ run: inout DatabaseRun, _ ls: LiveSession,
+        _ asked: (question: String, trial: QueryResult?), asker: pid_t?
     ) async -> Bool {
+        run.state = .asks
         agents.running(run, in: databaseQuery.worktreeId, -1)   // nothing runs while the user is asked
         defer { agents.running(run, in: databaseQuery.worktreeId, 1) }
         let answer = await permissions.waitForKelp(
-            ls, question: question, within: DatabaseQuery.answerWithin, asker: asker, run: run.id)
+            ls, question: asked.question, within: DatabaseQuery.answerWithin, asker: asker, run: run.id
+        ) { [run] in
+            // Allow All, pressed since this change was found to ask, sees it listed (`allowAll`) or is seen here.
+            note(databaseQuery.worktreeId, run, result: asked.trial)
+            return run.alwaysAsks != true && agents.allowsAll(ls.snapshot.id) ? "allow" : nil
+        }
         guard answer == "allow" else {
             run.state = .denied
             run.error =

@@ -36,7 +36,7 @@ func remoteProject(_ c: RPCClient, host: String = "box") async throws -> (
 /// under its id again rather than stop at "No conversation found".
 @Test func aRemoteChatResumesOnlyAConversationThere() async throws {
     _ = localSSH
-    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", staysUp, "x"])
     claude.sessionIdFlag = "--session-id"
     claude.resumeIdFlag = "--resume"
     let (d, c, _) = try daemon(agents: [claude])
@@ -141,7 +141,7 @@ func remoteProject(_ c: RPCClient, host: String = "box") async throws -> (
 /// brief the next agent reads is copied to the host.
 @Test func aRemoteChatIsForkedAndHandedOffOnItsHost() async throws {
     _ = localSSH
-    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", staysUp, "x"])
     claude.sessionIdFlag = "--session-id"
     claude.resumeIdFlag = "--resume"
     claude.transcript = .claude
@@ -206,7 +206,7 @@ func remoteProject(_ c: RPCClient, host: String = "box") async throws -> (
 /// A remote chat's context meter reads the end of its conversation on the host, over the connection its tab has open.
 @Test func aRemoteChatsContextIsReadOnItsHost() async throws {
     _ = localSSH
-    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", staysUp, "x"])
     claude.sessionIdFlag = "--session-id"
     claude.resumeIdFlag = "--resume"
     let (d, c, _) = try daemon(agents: [claude])
@@ -333,7 +333,7 @@ func remoteProject(_ c: RPCClient, host: String = "box") async throws -> (
 /// project that isn't a copy is refused.
 @Test func aChatMovesToItsProjectsCopyOnAServerAndBack() async throws {
     _ = localSSH
-    let agent = AgentManifest(id: "claude-like", name: "Agent", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    let agent = AgentManifest(id: "claude-like", name: "Agent", command: "/bin/bash", args: ["-c", staysUp, "x"])
     let (d, c, _) = try daemon(agents: [agent])
     defer { d.stop() }
     let here = try makeRepo()

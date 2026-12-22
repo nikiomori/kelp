@@ -243,6 +243,8 @@ struct UsageReportView: View {
             await app.tryCall(
                 UsageAgents(days: range, project: project, weeks: weeks, model: model, agent: selected))
         }
+        // Cancelled: the page asks something else now, and what it shows is that newer read's to say.
+        guard !Task.isCancelled else { return }
         slow = false
         failed = read.error
         if let fresh = read.value {

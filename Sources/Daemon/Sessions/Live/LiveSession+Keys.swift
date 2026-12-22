@@ -72,6 +72,7 @@ extension LiveSession {
                 read = st.record
             }   // typing into a session counts as reading it
             if keys.contains(0x0D), st.sentLine() { read = st.record }
+            if keys.contains(0x0D), !answering { st.kept.turnRights.userSent() }
             if st.record.passwordPrompt == true, keys.contains(0x0D) || keys.contains(0x0A) {
                 st.record.passwordPrompt = nil   // the line is sent: the lock goes before the program reads it
                 read = st.record

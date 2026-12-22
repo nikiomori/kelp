@@ -556,7 +556,7 @@ package final class AppModel {
     /// Whether the terminal was on screen as its long command ended, with someone at the Mac and Kelp in front: they
     /// saw it end, and the daemon is told it was read. `seen` stands for the sessions looked at now.
     func sawEnd(_ session: String, seen: [String]? = nil) -> Bool {
-        let seen = seen ?? (NSApp.isActive && Presence.here() ? workbench.editorInFront()?.attendedSessions : nil)
+        let seen = seen ?? (NSApp.isActive && Presence.here() ? workbench.attendedInFront() : nil)
         guard seen?.contains(session) == true else { return false }
         Task { await quiet(SessionMarkRead(id: session)) }
         return true

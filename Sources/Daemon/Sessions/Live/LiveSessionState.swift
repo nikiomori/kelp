@@ -273,6 +273,7 @@ extension LiveSession {
             record.status = status
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
+            if status != .working, status != .waiting { kept.turnRights.ended() }
             if status == .done || status == .waiting || status == .exited || status == .error { record.unread = true }
             if status == .done || status == .error {
                 settleLimit()

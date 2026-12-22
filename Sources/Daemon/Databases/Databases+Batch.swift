@@ -46,14 +46,12 @@ extension Databases {
                 let always = asksAlways(statements, databaseConnection, changed: tried, ls)
                 if !always, agents.allowsAll(session) { break }
                 run.alwaysAsks = always ? true : nil
-                run.state = .asks
                 var said = Self.result(run.id, statements, tried, ms: 0)
                 said.risk = await risk(databaseConnection, statements)
-                note(databaseQuery.worktreeId, run, result: said)
                 let question =
                     Self.question(statements: statements.count, database: name, changed: run.changed)
                     + (uncounted ? " Kelp can’t count the rows they change." : "")
-                guard await answered(databaseQuery, &run, ls, question, asker: asker.pid) else {
+                guard await answered(databaseQuery, &run, ls, (question, said), asker: asker.pid) else {
                     throw RPCError.refused(run.error ?? "The user didn't allow it.")
                 }
             case .free: break

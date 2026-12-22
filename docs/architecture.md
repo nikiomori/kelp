@@ -57,6 +57,12 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   its commands, and a click on a subagent opens `subagent:<session>/<id>`, a journal read from Claude Code's transcript
   (it has no terminal, and other agents keep no such file). What a child asks is the row's second line, and its result is
   the parent's to read, so a finished child neither notifies nor needs you.
+  Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is typed
+  under its board (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
+  own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), whose terminal opens beside the board. It works
+  through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message) and writes to agents'
+  chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it started wake it to read
+  and tell, since what a report says can come from a page.
   `kelp why <session>` says where its status came from and what led there (`history/<id>.trail`, kept with the session).
   Each turn starts with a snapshot of its folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>`
   while the turn is listed (the last 20), and the state before an Undo Turn under `refs/kelp/undone/<session>` (with its
@@ -123,7 +129,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | sidebarSections (built-ins only) | a block of its own under the projects (Machines), made while it's on; a `foot` one under all the rest (the plan limits) |
 | rowMarks (built-ins only) | marks on rows (`RowMark`): on an agent's row in its chip's place, the machine it runs a command in (Machines'), or a button beside its dots, the page it drives, lighting its subagents' dots (Browser's); on an agent's tile in the Dock strip, its workspace's CI (Git's) |
 | agentCards (built-ins only) | a part of an agent's hover card under what the card says of it (the page it drives, Browser's) |
+| chatLines (built-ins only) | lines over a chat about what of the user's it was let into, each with the button that ends that (the page given to it and Take Back, Browser's) |
 | quickPrefixes (built-ins only) | ⌘P's list for what's typed after a character of the built-in's ("#": the project's open pull requests, Issues', from their watch) |
+| quickSections (built-ins only) | rows under a heading of their own after ⌘P's matches, asked for again on every key ("In Terminal Output": the open terminals and agents that printed what's typed, Agents') |
 | subagentSteps (built-ins only) | a subagent's last command in the built-in's words on its agent's card ("Browser · clicks “Pay now”") |
 | events (built-ins only) | a daemon event the shell keeps nothing of, heard as it comes, the first built-in that takes it ending the round: a page a session printed, a port another program holds (Run's), an agent's `kelp browser` command (Browser's; none takes it, and the command is told the Browser is off) |
 | rowMenu (built-ins only) | items at the top of a sidebar row's menu, each ending with its separator (a merged PR's "Switch to main and Pull", a server's own) |
@@ -138,6 +146,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | dockUsage (built-ins only) | the Dock icon's Plan Usage face, the fullest limit (Agents'); none, and the plain icon |
 | runs (built-ins only) | what runs in a workspace (Run): the window bar's run chip and the page it serves, the Run menu's project commands, a run's tab (its look, port and Hide in Run Menu), the "+" menu's and the empty workspace's Run rows, the hover card's pages, a run's printed page, a new workspace's setup; none, and every session is a row and a tab |
 | statistics (built-ins only) | what went on in a project, at the foot of its empty workspace (Agents'): a view, read after the page is shown, or none when there is nothing to count; not asked for a project on a server |
+| fileView (built-ins only) | a file shown inside another built-in's page, to read and not to change, as a tab shows it (Files'; Servers' page shows a server's files with it) |
 | skills (built-ins only) | a skill for agents about the built-in's feature (`SkillSpec`: Machines' `kelp vm`, Databases' `kelp db`, Browser's, Files' artifacts, Agents' terminals and child agents), written with the shell's own two (`AgentSkills`); off with its built-in |
 | tasks (built-ins only) | what another built-in's list of tasks does with one (`ListedTasks`: the Tasks tab's row and menu, opening its page, handing it to an agent): the Issues panel's Tasks source, a page's task lines (Tasks') |
 

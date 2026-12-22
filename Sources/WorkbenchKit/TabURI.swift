@@ -3,6 +3,8 @@ import Foundation
 
 /// URI helpers: "session:ID", "file:///abs#L12", "diff:path", "https://…", "ext:id/view".
 public enum TabURI {
+    /// Agents Overview, the one screen for every project.
+    public static let overview = "overview:"
     public static func scheme(_ uri: String) -> String {
         guard let colon = uri.firstIndex(of: ":") else { return "file" }
         return uri[..<colon].lowercased()

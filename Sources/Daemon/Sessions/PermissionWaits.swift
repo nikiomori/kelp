@@ -45,9 +45,12 @@ final class PermissionWaits: Sendable {
 
     /// Waits for the answer (Allow or Deny) to Kelp's question `question` for `id`. Returns nil when nobody answered,
     /// or `askerGone` when `asker` (the program the command runs in) ended before an answer. `run` is the database run
-    /// the question is for, so an answer can name it.
+    /// the question is for, so an answer can name it. `asked` shows it elsewhere too; an answer it returns, given
+    /// meanwhile, ends the question. No answer is taken until the question shows everywhere, or what an answer clears
+    /// would be shown after it.
     func waitForKelp(
-        _ session: LiveSession, question: String, within seconds: TimeInterval, asker: pid_t? = nil, run: String? = nil
+        _ session: LiveSession, question: String, within seconds: TimeInterval, asker: pid_t? = nil,
+        run: String? = nil, asked: () -> String? = { nil }
     ) async -> String? {
         let token = UUID(), id = session.snapshot.id
         defer { session.kelpAsked(token) }
@@ -59,11 +62,13 @@ final class PermissionWaits: Sendable {
                 }
                 return source
             }
-            kelpWaits.withLock {
+            let given = kelpWaits.withLockUnchecked {
                 $0[id, default: []].append(
                     KelpWait(question: question, token: token, run: run, answer: continuation, exit: exit))
+                session.askForKelp(question, id: token)
+                return asked()
             }
-            session.askForKelp(question, id: token)
+            if let given { answerKelp(id, question: nil, given, only: token) }
             exit?.activate()
             // If the asker was gone before the watch began, its exit came before the source and won't be seen.
             if let asker, kill(asker, 0) != 0, errno == ESRCH {

@@ -66,6 +66,21 @@ if [ -n "$CH" ]; then
   /usr/libexec/PlistBuddy -c "Set :Label dev.kelp.kelpd.$CH" "$LA/dev.kelp.kelpd.$CH.plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier dev.kelp.app.$CH.machine" "$VM/Contents/Info.plist"
 fi
+if [ -z "$CH" ]; then
+  # The Dock's plug-in, which keeps the icon chosen in Settings while Kelp is closed. Beta and Dev have no such choice.
+  # SwiftPM makes no loadable bundles, so swiftc links it here from the target's one file.
+  TILE="$APP/Contents/PlugIns/KelpDockTile.plugin"; mkdir -p "$TILE/Contents/MacOS"
+  cp Resources/KelpDockTile.plist "$TILE/Contents/Info.plist"
+  T=$(mktemp -d)
+  for a in arm64 x86_64; do
+    xcrun swiftc -O -target $a-apple-macos14.0 -module-name KelpDockTile -emit-library -Xlinker -bundle \
+      Sources/KelpDockTile/DockTilePlugIn.swift -o "$T/$a"
+  done
+  lipo -create "$T/arm64" "$T/x86_64" -output "$TILE/Contents/MacOS/KelpDockTile"; rm -rf "$T"
+  strip -x "$TILE/Contents/MacOS/KelpDockTile"; codesign --force --sign - "$TILE"
+else
+  "${P[@]}" -c "Delete :NSDockTilePlugIn"
+fi
 [ "$CH" != dev ] || "${P[@]}" -c "Delete :SUFeedURL"   # updated by `make dev`
 if [ "$CH" = beta ]; then
   # Its own feed and update key (login keychain, account kelp-beta).
@@ -77,11 +92,11 @@ if [ "$CH" = beta ]; then
     -c "Set :CFBundleVersion $(git rev-list --count HEAD)" -c "Add :KelpCommit string $(git rev-parse HEAD)" \
     -c "Set :CFBundleShortVersionString ${V%%.*}.$(( ${${V#*.}%%.*} + 1 )).0-beta.$(date -u +%Y%m%d)"
 fi
-ICON=Resources/AppIcon${CH:+Dev}.icns   # from AppIcon(Dev).svg: scripts/icon.sh; Beta and Dev share the blueprint
+ICON=Resources/AppIcon${CH:+Dev}.icns   # scripts/icon.sh; Beta and Dev share the blueprint
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
 # macOS 26 draws an icon in the style chosen in System Settings › Appearance (Default, Dark, Clear, Tinted) only from
 # Assets.car (CFBundleIconName): actool compiles it from Resources/AppIcon.icon, the same drawing in layers
-# (scripts/icon-layers.py); Beta and Dev's from AppIconDev.icon. actool's own AppIcon.icns stops at 256 px, so the
+# (scripts/icon/build.py); Beta and Dev's from AppIconDev.icon. actool's own AppIcon.icns stops at 256 px, so the
 # bundle keeps ours, which macOS 14 and 15 draw. actool names the icon after its file, hence the copy.
 T=$(mktemp -d); cp -R "${ICON%.icns}.icon" "$T/AppIcon.icon"
 xcrun actool "$T/AppIcon.icon" --compile "$T" --platform macosx --minimum-deployment-target 14.0 \
@@ -110,6 +125,7 @@ if [ -n "${SIGN_ID:-}" ]; then
   "${SIGN[@]}" --entitlements Resources/Kelpd.entitlements "$APP/Contents/MacOS/kelpd"; touch -r "$BIN/kelpd" "$APP/Contents/MacOS/kelpd"
   "${SIGN[@]}" "$APP/Contents/MacOS/kelp"; "${SIGN[@]}" "$APP/Contents/MacOS/kelp-resume"
   "${SIGN[@]}" "$VM/Contents/MacOS/KelpGuest"
+  [ -n "$CH" ] || "${SIGN[@]}" "$TILE"
   "${SIGN[@]}" --entitlements Resources/KelpVM.entitlements "$VM"
   codesign --force --options runtime --timestamp --entitlements Resources/Kelp.entitlements --sign "$SIGN_ID" "$APP"
 fi

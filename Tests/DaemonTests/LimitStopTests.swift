@@ -19,7 +19,7 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
 @Test func aLimitStaysOnTheRecordUntilTheAgentWorksAgain() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -117,7 +117,7 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
 @Test func aTurnThatFailedSaysSo() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -136,7 +136,7 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
 @Test func anErrorThatPassesGoesOnTwiceInARow() async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
