@@ -15,4 +15,11 @@ package struct TabControl {
         self.wide = wide
         self.narrow = narrow
     }
+
+    /// Shows the one that has room, and says whether that changed.
+    @MainActor @discardableResult package func fit(small: Bool) -> Bool {
+        guard wide.isHidden != small || narrow.isHidden == small else { return false }
+        (wide.isHidden, narrow.isHidden) = (small, !small)
+        return true
+    }
 }
