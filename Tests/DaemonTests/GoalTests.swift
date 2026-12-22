@@ -203,6 +203,46 @@ func aStopThatAsksTheUserIsDoneWhileItsWorkRuns(type: String) async throws {
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
 
+/// A turn that ends with its command, Monitor or subagent running has answered: the row stays working, unread and not
+/// quiet, until the agent goes on, with a prompt or with a tool of its own. A subagent's tool isn't the agent going on.
+/// A goal, a failure, and a server left running answer nothing of the kind.
+@Test(
+    arguments: [
+        ("shell", "npm test", "working"), ("monitor", "gh run watch 7", "tool"), ("subagent", "", "tool")
+    ])
+func aStopWithItsWorkRunningHasAnswered(type: String, command: String, wakes: String) async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let live = try #require(p.d.sessions.existing(s.id))
+    let work: JSONValue = .obj([
+        "id": "b1", "type": .string(type), "status": "running", "command": .string(command)
+    ])
+    _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+    #expect(!live.snapshot.answeredAtWork)
+    _ = try await p.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: [work], hookName: "Stop"))
+    #expect(live.snapshot.answeredAtWork && live.snapshot.unread)
+    let quiet = live.state.withLock { $0.noteQuiet(now: Date(timeIntervalSinceNow: 900)) }
+    #expect(!quiet)   // no news is what's expected now
+    live.tool("PreToolUse", agent: "a1")
+    #expect(live.snapshot.answeredAtWork)
+    if wakes == "tool" {
+        live.tool("PreToolUse", agent: nil)
+    } else {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+    }
+    #expect(live.snapshot.status == .working && live.snapshot.answered == nil)
+    _ = live.stop([work], goal: nil, failure: "API Error: 500")
+    #expect(live.snapshot.status == .working && live.snapshot.answered == nil)
+    _ = live.stop([work], goal: nil)
+    #expect(live.snapshot.answeredAtWork)
+    _ = live.stop([], goal: nil)   // the work ended
+    #expect(live.snapshot.status == .done && live.snapshot.answered == nil)
+    _ = live.stop([], goal: GoalStatus(met: false, condition: "all pass", id: "g"))
+    #expect(live.snapshot.status == .working && live.snapshot.answered == nil)
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
 /// An agent that asked while its subagent works isn't paused, because a pause would end the subagent; once that work is
 /// done it is like any other.
 @Test func anAgentThatAskedWhileItsSubagentWorksIsNotPaused() async throws {

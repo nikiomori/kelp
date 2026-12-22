@@ -42,6 +42,23 @@ func aTabsTitleIsItsRowsName(status: AgentStatus?, unread: Bool, selected: Bool,
     #expect(color == want && isBold == bold)
 }
 
+/// A chat that has answered while its work runs has a blue title that stands still, heavier until it's read, chosen or
+/// behind. The command it waited for counts among those running beside it.
+@MainActor
+@Test(arguments: [(true, false), (true, true), (false, false)])
+func anAnswerWhileWorkRunsIsABlueTitle(unread: Bool, selected: Bool) {
+    var session = Session(cwd: "/", command: "claude", agent: "claude", status: .working, unread: unread)
+    session.answered = true
+    (session.background, session.awaiting) = (["npm test"], "npm test")
+    #expect(session.aside == ["npm test"] && session.backgroundTip == "Running in the background:\nnpm test")
+    let tab = TabButton()
+    tab.set(
+        TabStrip.Item(id: "a", title: "One", toolTip: nil, badge: .of(session, meter: nil)), selected: selected,
+        groupFocused: true)
+    #expect(tab.title.textColor == SidebarInk.answered && tab.title.layer?.mask == nil)
+    #expect((tab.title.font == .ui(TextSize.row, weight: .semibold)) == unread)
+}
+
 /// Under the pointer and at work a title keeps its ink; out of the light it's a step down, the chosen tab's too; a
 /// paused agent's is a step down but on the tab you're on.
 @Test(

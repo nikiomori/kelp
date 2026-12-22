@@ -368,6 +368,9 @@ extension Store {
         migrator.registerMigration("session.lineSent") { db in   // `Session.lineSent`
             try db.alter(table: "session") { t in t.add(column: "lineSent", .boolean) }
         }
+        migrator.registerMigration("session.answered") { db in   // `Session.answered`
+            try db.alter(table: "session") { t in t.add(column: "answered", .boolean) }
+        }
         return migrator
     }
 }
