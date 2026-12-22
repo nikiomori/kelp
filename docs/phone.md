@@ -97,6 +97,7 @@ A phone acts as you: what it does goes through the same calls Kelp's window make
 ## Check it yourself
 
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
+  `Tests/Phone/api.test.mjs` checks how it reads an agent's question.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
