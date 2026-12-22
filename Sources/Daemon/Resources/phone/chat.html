@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Kelp</title>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e1e22">
+<link rel="icon" href="/icons/192.png">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/js/chat.js"></script>
+</head>
+<body class="shared" data-screen="agent">
+
+<!-- A chat someone shared by its link, as the phone's page shows one, with nothing to answer or press. -->
+<main id="agent" class="screen">
+  <header class="bar">
+    <h1 id="title"></h1>
+    <span id="view-only" class="quiet"></span>
+  </header>
+  <div id="a-body" tabindex="0">
+    <p id="state" class="dim" role="status"></p>
+    <div id="a-reply" class="talk"></div>
+  </div>
+</main>
+
+</body>
+</html>

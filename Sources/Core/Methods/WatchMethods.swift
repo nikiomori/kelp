@@ -58,6 +58,9 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     /// The bridge to phones (`PhoneEvent`), read every 2 s while Settings › Phone is shown. No key. Agents may not
     /// watch it.
     case phone
+    /// The chats a link shows to others (`SharedChatsEvent`), read as one is shared, stopped or ends. No key. Agents
+    /// may not watch it.
+    case shares
     /// A project's open pull requests (`PRsEvent`), read every 2 minutes while watched. Key: repo id.
     case prs
     /// A project's open issues (`IssuesEvent`), read every 2 minutes while watched. Key: repo id.

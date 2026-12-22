@@ -15,6 +15,10 @@ struct PhoneDevice {
 
     /// JavaScript represents integer request numbers exactly below this limit.
     private static let limit: Int64 = 1 << 53
+    /// Whether `number` can be a request's: whole, over zero, and exact as JavaScript has it.
+    static func isNumber(_ number: Double) -> Bool {
+        number == number.rounded() && number > 0 && number < Double(limit)
+    }
 
     /// How far behind the newest a late request may be: five minutes.
     static let window: Int64 = 5 * 60_000 * 4096
@@ -40,7 +44,7 @@ struct PhoneDevice {
     /// Returns whether request `number` is new, and counts it as seen if so. It refuses a number that is not whole,
     /// was seen before, is at or under the floor, or is `window` or more behind the newest.
     mutating func admit(_ number: Double) -> Bool {
-        guard number == number.rounded(), number > 0, number < Double(Self.limit) else { return false }
+        guard Self.isNumber(number) else { return false }
         let value = Int64(number)
         guard value > floor, value > last - Self.window, !seen.contains(value) else { return false }
         seen.insert(value)

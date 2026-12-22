@@ -101,3 +101,67 @@ public struct PhoneUnpair: InternalMethod {
         self.device = device
     }
 }
+
+/// How long the link to a shared chat works.
+public enum ShareTime: String, Codable, Sendable, CaseIterable {
+    case hour, day, week
+    public var seconds: TimeInterval {
+        switch self {
+        case .hour: 3600
+        case .day: 86400
+        case .week: 7 * 86400
+        }
+    }
+}
+
+/// A chat that anyone with its link can read, until `until`.
+public struct SharedChat: Codable, Sendable, Equatable {
+    public var session: String, until: Date
+    public init(session: String, until: Date) {
+        self.session = session
+        self.until = until
+    }
+}
+
+/// The chats shared now, sent to whoever watches `shares`. It carries no links: a link is told once, to who made it.
+public struct SharedChatsEvent: RPCEvent, Equatable {
+    public static let name = "event.sharedChats"
+    public var chats: [SharedChat]
+    public init(chats: [SharedChat]) {
+        self.chats = chats
+    }
+}
+
+/// Makes a link that shows what is asked and answered in the chat `id`, to anyone who has the link, for `time`. The
+/// chat's earlier link stops working. Refused while phones have no address to reach this Mac at.
+public struct PhoneShare: InternalMethod {
+    public static let name = "phone.share"
+    public struct Result: Codable, Sendable, Equatable {
+        public var link: String, until: Date
+        public init(link: String, until: Date) {
+            self.link = link
+            self.until = until
+        }
+    }
+    public var id: String, time: ShareTime
+    public init(id: String, time: ShareTime) {
+        self.id = id
+        self.time = time
+    }
+}
+/// Stops the link of the chat `id`.
+public struct PhoneUnshare: InternalMethod {
+    public static let name = "phone.unshare"
+    public typealias Result = Done
+    public var id: String
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+extension Session {
+    /// Whether Kelp reads the turns of this agent's conversations: Claude Code, Codex, pi and oh-my-pi.
+    public static func readsTurns(of agent: String?) -> Bool {
+        [claudeAgent, codexAgent, "omp", "pi"].contains(agent)
+    }
+}

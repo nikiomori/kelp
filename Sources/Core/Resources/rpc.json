@@ -4874,6 +4874,22 @@
         ],
         "type" : "object"
       },
+      "PhoneShare.Result" : {
+        "properties" : {
+          "link" : {
+            "type" : "string"
+          },
+          "until" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "link",
+          "until"
+        ],
+        "type" : "object"
+      },
       "PhoneState" : {
         "description" : "The phone bridge as it is now. `relay` is the relay's address, nil while it is off. `connected` says the relay holds this Mac's connection, and otherwise `error` says why not. `link` is what a new phone opens to pair, until `linkUntil` or until the first phone pairs. `via` is how a phone reaches this Mac (\"relay\", \"tailscale\", \"address\"), nil while the bridge is off. `connected` then means the relay's connection, or this Mac's own server being up (and Tailscale serving it). `address` is where a phone opens the page, once known.",
         "properties" : {
@@ -6861,6 +6877,47 @@
         ],
         "type" : "object"
       },
+      "ShareTime" : {
+        "description" : "How long the link to a shared chat works.",
+        "enum" : [
+          "hour",
+          "day",
+          "week"
+        ],
+        "type" : "string"
+      },
+      "SharedChat" : {
+        "description" : "A chat that anyone with its link can read, until `until`.",
+        "properties" : {
+          "session" : {
+            "type" : "string"
+          },
+          "until" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "session",
+          "until"
+        ],
+        "type" : "object"
+      },
+      "SharedChatsEvent" : {
+        "description" : "The chats shared now, sent to whoever watches `shares`. It carries no links: a link is told once, to who made it.",
+        "properties" : {
+          "chats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SharedChat"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "chats"
+        ],
+        "type" : "object"
+      },
       "ShellCommand" : {
         "description" : "The command a terminal's shell runs now or ran last, as Kelp's shell integration marks it (OSC 133 C, then D with its exit code). A command that runs `long` seconds shows on its tab: working while it runs, then done or failed.",
         "properties" : {
@@ -8526,6 +8583,7 @@
           "databases",
           "agentDatabases",
           "phone",
+          "shares",
           "prs",
           "issues",
           "tasks",
@@ -14852,6 +14910,34 @@
       "x-internal" : true
     },
     {
+      "description" : "Makes a link that shows what is asked and answered in the chat `id`, to anyone who has the link, for `time`. The chat's earlier link stops working. Refused while phones have no address to reach this Mac at.",
+      "name" : "phone.share",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "time",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/ShareTime"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/PhoneShare.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the bridge to phones as it is now.",
       "name" : "phone.status",
       "paramStructure" : "by-name",
@@ -14883,6 +14969,27 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/PhoneState"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops the link of the chat `id`.",
+      "name" : "phone.unshare",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
         }
       },
       "x-internal" : true
@@ -19660,6 +19767,13 @@
       "name" : "event.settingsProblem",
       "params" : {
         "$ref" : "#/components/schemas/SettingsProblemEvent"
+      }
+    },
+    {
+      "description" : "The chats shared now, sent to whoever watches `shares`. It carries no links: a link is told once, to who made it.",
+      "name" : "event.sharedChats",
+      "params" : {
+        "$ref" : "#/components/schemas/SharedChatsEvent"
       }
     },
     {

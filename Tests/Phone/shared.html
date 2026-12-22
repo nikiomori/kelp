@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A shared chat</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<body>
+<script type="module">
+// The reader's page (chat.html) against a stand-in Mac: what it asks, what it shows, and what it says when the link
+// ends or the Mac is away.
+const phone = '../../Sources/Daemon/Resources/phone/';
+const { decode, encode, importKey, seal, unseal } = await import(phone + 'js/seal.js');
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
+async function run() {
+  const html = await fetch(phone + 'chat.html').then(r => r.text());
+  const page = new DOMParser().parseFromString(html, 'text/html').body;
+  document.body.replaceWith(page);
+  const bytes = crypto.getRandomValues(new Uint8Array(32)), key = await importKey(bytes);
+  const mac = 'm'.repeat(22), link = 'l'.repeat(22);
+  history.replaceState(null, '', `#${mac}.${link}.${encode(bytes)}`);
+
+  let answer = null, tick;
+  const asked = [];
+  window.setInterval = fn => { tick = fn; };
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  window.fetch = async (path, { body }) => {
+    const sent = JSON.parse(body), ask = await unseal(key, 'q', sent.box);
+    asked.push({ path, ...sent, ask });
+    if (typeof answer === 'number') return { ok: false, status: answer };
+    return { ok: true, status: 200, json: async () => ({ box: await seal(key, 'r' + ask.n, answer) }) };
+  };
+  const texts = () => [...document.querySelectorAll('#a-reply > *')].map(n => [n.className, n.textContent]);
+  const state = () => document.getElementById('state').textContent;
+  const read = async next => { answer = next; await tick(); await settle(); };
+
+  const turns = [{ role: 'user', text: '<b>Add</b> a retry' }, { role: 'agent', text: 'Waits **1 s**.' }];
+  answer = { status: 200, body: { title: 'Sync retries', turns, conversation: 'a' } };
+  await import(phone + 'js/chat.js');
+  await settle();
+  check(document.title === 'Sync retries' && document.getElementById('title').textContent === 'Sync retries', 'The title');
+  check(JSON.stringify(texts()) === JSON.stringify([['asked', '<b>Add</b> a retry'], ['said', 'Waits 1 s.']]), 'The turns: ' + JSON.stringify(texts()));
+  check(state() === '', 'Nothing to say beside a chat');
+  check(!document.querySelector('button, input, textarea, form'), 'Nothing to press or type in');
+  check(asked[0].path === '/api/call' && asked[0].mac === mac && asked[0].device === link, 'Where it asks');
+  check(asked[0].ask.method === 'GET' && asked[0].ask.path === 'chat', 'What it asks');
+  check(!JSON.stringify(asked).includes(encode(bytes)), 'The key goes nowhere');
+
+  await read({ status: 200, body: { same: true } });
+  check(asked.at(-1).ask.body.seen === 'a' && texts().length === 2, 'An unchanged chat stays');
+  await read(503);
+  check(state() && texts().length === 2, 'With the Mac away the chat stays, and the page says so');
+  const wait = window.setTimeout;
+  let again = 0;
+  await read({ status: 200, body: { same: true } });
+  window.setTimeout = (fn, ms) => ms ? (again++, 0) : wait(fn, ms);
+  await read(429);
+  window.setTimeout = wait;
+  check(again === 1 && state() === '' && texts().length === 2, 'A busy relay is asked again, quietly');
+  await read({ status: 200, body: { title: 'Sync retries', turns: [...turns, { role: 'user', text: 'And log it' }], conversation: 'b' } });
+  check(texts().length === 3 && state() === '', 'A new turn arrives');
+  await read(401);
+  const said = state(), count = asked.length;
+  check(said && !texts().length && document.title === 'Kelp', 'A link that ended shows nothing of the chat');
+  await tick();
+  check(asked.length === count, 'And asks no more');
+  document.body.textContent = 'PASS';
+}
+run().catch(error => { document.body.textContent = 'FAIL: ' + (error.stack ?? error); });
+</script>

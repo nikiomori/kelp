@@ -44,8 +44,9 @@ extension SidebarCell {
         let project = app.projectName(app.worktree(session.worktreeId)?.repoId)
         let line = askShown.isEmpty ? nil : askSpoken, quiet = muted.isHidden ? nil : muted.toolTip
         let profile = profileMark.isHidden ? nil : profileMark.toolTip
+        let shared = sharedMark.isHidden ? nil : sharedMark.toolTip
         let state = session.answeredAtWork ? Session.answeredWords : session.shownStatus.words
-        let words = [title.whole ?? title.stringValue, state, line, quiet, project, profile]
+        let words = [title.whole ?? title.stringValue, state, line, quiet, project, profile, shared]
         say(words + [trailing.stringValue])
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
     }
@@ -75,6 +76,12 @@ extension SidebarCell {
         profileMark.image = profile?.glyph
         profileMark.contentTintColor = profile?.hue.color
         profileMark.toolTip = profile.map { String(localized: "Profile: \($0.title)") }
+    }
+
+    /// The mark of a chat that a link shows to others. It stays at rest too: a chat left open must not go unnoticed.
+    func showShared(_ session: Session) {
+        sharedMark.toolTip = ChatSharing.of(app).tip(session.id)
+        sharedMark.isHidden = sharedMark.toolTip == nil
     }
 
     /// Shows a chip for the goal the agent works toward, or else for what runs beside it (as on its tab), or else for

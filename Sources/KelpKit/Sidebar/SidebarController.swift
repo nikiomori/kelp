@@ -348,6 +348,12 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         } changed: { [weak self] _ in
             self?.updateVisibleCells()
         }
+        ChatSharing.of(app).follow()
+        track(owner: self) { [app] in
+            app.latest(SharedChatsEvent.self)?.chats ?? []
+        } changed: { [weak self] _ in
+            self?.updateVisibleCells()
+        }
         track(owner: self) { [app] in
             app.extensions.all.ci?.rows() ?? [:]
         } changed: { [weak self] _ in
