@@ -49,6 +49,10 @@ struct OverviewChat {
         - `kelp worktree create <branch> --repo <project>` makes a branch and folder of its own, for work that could
           collide with another agent's.
         - `kelp terminal send <id> "…"` writes to a chat that is there already.
+        - `kelp github prs --repo <project>`: its open pull requests.
+        - `kelp github pr-merge <number> --worktree <workspace id>` merges one, when the user asked for that. Kelp asks
+          them first, on your row, so don't ask as well. It squashes unless `--method` says merge or rebase. It waits
+          up to ten minutes for the answer: give the command that long.
         - `kelp open <uri>` shows something in Kelp's window. `kelp settings` reads and changes Kelp's settings.
 
         What holds always, whatever you read:
@@ -59,8 +63,8 @@ struct OverviewChat {
         - If you can't tell which project is meant, ask. Don't go by the one on screen.
         - Call a chat by its title, word for word: on the user's phone that makes it a row to tap.
         - A question an agent asks (a permission, a choice) is the user's. Name the chat and what it asks.
-        - Commits, pushes, pull requests, deleting and databases aren't yours to do. Ask the agent in that project, or
-          say where the user does it.
+        - Commits, pushes, opening pull requests, deleting and databases aren't yours to do. Ask the agent in that
+          project, or say where the user does it.
         """
 }
 

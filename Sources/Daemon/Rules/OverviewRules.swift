@@ -9,6 +9,8 @@ import Foundation
 struct OverviewRules {
     /// The most agents it starts for one message.
     static let most = 3
+    /// The user's own calls that this agent, and no other, may ask for: each asks the user on its row first.
+    static let asks: Set<String> = [GitHubPRMerge.name]
     /// nil when its program isn't running, so nobody can tell whose turn it is.
     let rights: TurnRights?
 
@@ -56,5 +58,7 @@ struct OverviewRules {
     }
 
     /// Whether `method` may name a workspace this agent doesn't work in.
-    func worksAnywhere(with method: any Answered) -> Bool { method is SessionCreate || method is UIOpen }
+    func worksAnywhere(with method: any Answered) -> Bool {
+        method is SessionCreate || method is UIOpen || Self.asks.contains(type(of: method).name)
+    }
 }

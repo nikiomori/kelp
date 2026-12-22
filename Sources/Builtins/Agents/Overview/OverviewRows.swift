@@ -72,17 +72,20 @@ struct AskRow: View {
     private var kind: StripCardKind { StripCardKind.of(session) }
 
     var body: some View {
+        let merge = MergeAsk(session.summary)
         NowRow(session: session, app: app) {
             NowTitle(
                 name: session.role == .overview ? String(localized: "Agents Overview") : session.displayTitle,
-                weight: .semibold, ink: session.shownStatus == .error ? .textRed : .textOrange, place: project
+                weight: .semibold, ink: session.shownStatus == .error ? .textRed : .textOrange,
+                place: merge?.project ?? project
             ) {
                 Text(shortAgo(session.since)).fixedSize()
             }
-            let (says, detail) =
+            let (says, asked) =
                 kind == .permission
                 ? StripModel.permission(session.summary)
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
+            let detail = merge?.what ?? asked   // a merge names its project beside the title
             Text(verbatim: says).font(.ui(TextSize.body)).fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(verbatim: detail).font(.uiMono(TextSize.row)).fixedSize(horizontal: false, vertical: true)
@@ -123,7 +126,7 @@ struct AskRow: View {
             Button(String(localized: "This Session")) { answer("session") }.fixedSize()
                 .help(String(localized: "This Session allows \(kept) until this chat ends."))
         }
-        Button(String(localized: "Allow")) { answer("allow") }.buttonStyle(.borderedProminent).fixedSize()
+        Button(StripModel.allow(session.summary)) { answer("allow") }.buttonStyle(.borderedProminent).fixedSize()
     }
 
     private func choices(_ labels: [String]) -> some View {

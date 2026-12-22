@@ -206,11 +206,26 @@ enum StripCardKind: Equatable {
 }
 
 extension StripModel {
+    static func checks(_ merge: MergeAsk) -> String {
+        guard let passed = merge.passed, let all = merge.checks else { return String(localized: "No checks") }
+        return String(localized: "\(passed) of \(all) checks passed")
+    }
+    /// The pull request, then how it lands and in which project.
+    static func detail(_ merge: MergeAsk) -> String { "\(merge.what)\n\(merge.method) · \(merge.project)" }
+
+    /// The answer that lets the agent go on, on every card: "Merge" for a pull request, "Allow" for the rest.
+    static func allow(_ summary: String) -> String {
+        MergeAsk(summary) == nil ? String(localized: "Allow") : String(localized: "Merge")
+    }
+
     /// Splits a permission's question the way the card shows it: the kind of thing it allows, above the thing itself in
     /// full. "Allow npm test?" becomes "Allow this command?" above `npm test`, and "Allow editing App.swift?" becomes
     /// "Allow editing?" above the path. A bare tool ("Allow github: create_issue?") stays as it is. For a routine an
     /// agent asks for, the detail is all of it, as the daemon wrote it.
     static func permission(_ summary: String) -> (title: String, detail: String?) {
+        if let merge = MergeAsk(summary) {
+            return (String(localized: "Merge this pull request?") + " " + checks(merge) + ".", detail(merge))
+        }
         guard summary.hasPrefix("Allow "), summary.hasSuffix("?") else { return (summary, nil) }
         let what = String(summary.dropFirst(6).dropLast())
         let kinds = [

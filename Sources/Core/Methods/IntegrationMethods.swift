@@ -151,20 +151,6 @@ public struct GitHubPRCreate: RPCMethod {
         self.draft = draft
     }
 }
-/// Merges a PR. `method` is squash (the default), merge or rebase. `pr` defaults to the workspace's linked PR. `head`
-/// is the commit that was on screen, and GitHub merges only while it is still the PR's head.
-public struct GitHubPRMerge: RPCMethod {
-    public static let name = "github.pr-merge"
-    public typealias Result = Done
-    public var worktreeId: String, pr: Int?, method: String?, head: String?
-    public init(worktreeId: String, pr: Int? = nil, method: String? = nil, head: String? = nil) {
-        self.worktreeId = worktreeId
-        self.pr = pr
-        self.method = method
-        self.head = head
-    }
-}
-
 /// Returns the CI runs of the branch checked out in the workspace, as {branch, runs, workflows}.
 public struct CIRunsList: RPCMethod {
     public static let name = "ci.runs"

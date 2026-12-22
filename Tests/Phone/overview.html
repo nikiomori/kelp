@@ -56,6 +56,13 @@ async function run() {
   await import(phone + 'app.js');
   await settle();
 
+  // A merge Overview asks for: the checks, what goes where, and Merge for Allow.
+  await event({ ...overview, status: 'waiting', ask: { kind: 'permission', id: 'm', text: 'Allow merging webshop #128 Order emails → main (squash, 6 of 6 checks passed)?' } });
+  const mergeRow = document.querySelector('.row a[href="#ov"]').closest('.row');
+  check(mergeRow.querySelector('.command').textContent === '#128 Order emails → main\nsquash · webshop', 'A merge shows the pull request and its branch');
+  check(mergeRow.querySelector('.answer .primary').textContent === (ru ? 'Влить' : 'Merge'), 'A merge is answered with Merge');
+  await event(overview);
+
   // Off: no line, and its chat is a row as any other.
   check($('ask').hidden && document.querySelector('.row a[href="#ov"]'), 'Off: no line, and a chat left running keeps its row');
 

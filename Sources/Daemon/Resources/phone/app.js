@@ -49,6 +49,8 @@ const EN = {
     run: 'Allow this command?', edit: 'Allow editing?', write: 'Allow writing?', read: 'Allow reading?',
     fetch: 'Allow fetching?', search: 'Allow a web search?',
   },
+  merge: 'Merge',
+  mergeThis: checks => `Merge this pull request? ${checks ? `${checks[0]} of ${checks[1]} checks passed.` : 'No checks.'}`,
   answer: 'Answer', orType: 'Or type an answer',
   answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
@@ -73,7 +75,7 @@ const EN = {
   session: 'This Session',
   sessionHint: words => `This Session allows ${words} until this chat ends.`,
   // Two chats or more of a project asking the same: one card answers them all.
-  verbs: { run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use' },
+  verbs: { run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use', merge: 'merge' },
   same: (n, verb) => `${n} chats ask to ${verb}`,
   wantsTo: (verb, what) => `wants to ${verb} ${what}`,
   overview: 'Agents Overview', askOrStart: 'Ask or start something', overviewAsks: 'Agents Overview needs you',
@@ -146,6 +148,8 @@ const RU = {
     run: 'Разрешить эту команду?', edit: 'Разрешить правку?', write: 'Разрешить запись?', read: 'Разрешить чтение?',
     fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
   },
+  merge: 'Влить',
+  mergeThis: checks => `Влить этот пул-реквест? ${checks ? `Проверок прошло: ${checks[0]} из ${checks[1]}.` : 'Проверок нет.'}`,
   answer: 'Ответить', orType: 'Или напишите ответ',
   answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
@@ -168,7 +172,7 @@ const RU = {
   chats: 'Чаты',
   session: 'На этот чат',
   sessionHint: words => `«На этот чат» разрешает ${words} до конца этого чата.`,
-  verbs: { run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать' },
+  verbs: { run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать', merge: 'влить' },
   same: (n, verb) => `${n} ${few(n) ? 'чата' : 'чатов'} хотят ${verb}`,
   wantsTo: (verb, what) => `хочет ${verb} ${what}`,
   overview: 'Обзор агентов', askOrStart: 'Спросите или запустите', overviewAsks: 'Обзор агентов ждёт вас',
@@ -299,11 +303,16 @@ const VERBS = { editing: 'edit', writing: 'write', reading: 'read', fetching: 'f
 function permit(ask) {
   const body = ask?.kind === 'permission' && ask.text.match(/^Allow (.+)\?$/s)?.[1];
   if (!body) return null;
+  // Agents Overview asks before it merges: "Allow merging webshop #128 Order emails → main (squash, 6 of 6 checks passed)?".
+  const merge = body.match(/^merging (.+?) (#\d+ .+) \((\w+), (?:no checks|(\d+) of (\d+) checks passed)\)$/s);
+  if (merge) return [S.mergeThis(merge[4] && [merge[4], merge[5]]), `${merge[2]}\n${merge[3]} · ${merge[1]}`, 'merge'];
   const verb = Object.keys(VERBS).find(v => body.startsWith(v + ' '));
   if (verb) return [S.allowTo[VERBS[verb]], body.slice(verb.length + 1).replace(/^“(.*)”$/s, '$1'), VERBS[verb]];
   if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [ask.text, null, 'use'];
   return [S.allowTo.run, body, 'run'];
 }
+/** The word on the button that lets the agent go on. */
+const allowWord = asked => (asked?.[2] === 'merge' ? S.merge : S.allow);
 /** A project's tile: its icon where the Mac has one, else its first letter on its colour. */
 function tileNode(name, project) {
   const tile = el('span', 'tile', name.slice(0, 1).toUpperCase());
@@ -836,7 +845,7 @@ function row(a) {
     li.append(el('div', 'inline',
       asked?.[1] && el('code', 'command', asked[1]),
       el('div', 'answer', answerButton(a, 'deny', S.deny),
-        a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', S.allow, 'primary')),
+        a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', allowWord(asked), 'primary')),
       a.ask.session && el('p', 'hint', S.sessionHint(a.ask.session)),
       note && el('p', 'note', note)));
   } else if (note) li.append(el('p', 'note', note));
@@ -1456,6 +1465,7 @@ function renderAgent() {
   $('a-ask-text').parentNode.hidden = !asked?.[1];
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
   $('a-ask-copy').hidden = !asked?.[1];
+  set($('a-allow'), allowWord(asked));
   $('a-allow').onclick = () => a && choose(a, 'allow');
   $('a-deny').onclick = () => a && choose(a, 'deny');
   // This Session, where the agent offers it, and what it would allow.

@@ -330,38 +330,6 @@ extension GitHubPRCreate: AsyncHandled {
     }
 }
 
-extension GitHubPRMerge: AsyncHandled {
-    static var onRemote: RemoteForge? { .refused }
-    func handle(_ forges: Forges) async throws -> Done {
-        guard let workspace = try forges.store.worktree(worktreeId) else { throw RPCError.noWorkspace(worktreeId) }
-        guard let number = pr ?? workspace.prNumber else {
-            throw RPCError.invalidParams(
-                "This workspace has no pull request: create one first (`kelp github pr-create`).")
-        }
-        let how = method ?? "squash"
-        switch try await forges.offloads.run({ forges.forge(workspace.path) }) {
-        case .bitbucket:
-            // Only Bitbucket's API is used here, because gh would look for the number on whatever GitHub repository
-            // it found.
-            let (bb, slug) = try await forges.bitbucket(workspace.path)
-            try await bb.merge(workspace: slug.workspace, repo: slug.repo, id: number)
-        case .gitlab:
-            try await forges.offloads.run {
-                try GitLab.mergeMR(cwd: workspace.path, number: number, squash: how == "squash")
-            }
-        case .github:
-            let mergeMethod = GitHub.MergeMethod(rawValue: how) ?? .squash
-            try await forges.offloads.run {
-                try GitHub.mergePR(cwd: workspace.path, number: number, method: mergeMethod, head: head)
-            }
-        }
-        await forges.moveLinear(workspace, to: .done)
-        await forges.moveJira(workspace, toName: "done", category: "done")
-        forges.notify(ChangedEvent.worktree)
-        return Done()
-    }
-}
-
 extension BitbucketSetCredentials: AsyncHandled {
     func handle(_ forges: Forges) async throws -> Done {
         try await forges.keepSecret(

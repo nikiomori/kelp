@@ -30,36 +30,13 @@ extension BrowserRelay {
         let home = settings.store.url.deletingLastPathComponent()   // the agents of this home, the user's own too
         let agent = AgentManifest.load(dir: Paths.agents(in: home)).first { $0.id == ls.snapshot.agent }?.name
         let question = AgentSites.question(agent: agent ?? "the agent", site: site)
-        try await ask(ls, question, run: AgentSites.run(site), to: "use their login on \(site)", asker: asker)
+        try await asks.allow(ls, question, run: AgentSites.run(site), to: "use their login on \(site)", asker: asker)
         let chat = ls.snapshot.displayTitle   // added to the list on disk: the user may have changed it meanwhile
         _ = try settings.store.update(SettingKeys.agentSites.key) {
             .array(AgentSites.adding(site, chat: chat, to: SettingKeys.agentSites.read($0)))
         }
         settings.changedBeforeReply()   // the app hears the site is allowed before it opens the page
         return .string(site)
-    }
-
-    /// Asks on the agent's row whether it may do `what`, and throws unless the user allowed it. After a Deny, or no
-    /// answer, it isn't asked again until the agent's turn ends.
-    private func ask(_ session: LiveSession, _ question: String, run: String, to what: String, asker: pid_t?)
-        async throws
-    {
-        let id = session.snapshot.id, denials = asks.permissions.deniedLogins
-        let denied = RPCError.refused("The user didn't let you \(what): go on without it.")
-        guard denials.withLock({ $0[id]?.contains(run) != true }) else { throw denied }
-        let answer = await asks.permissions.waitForKelp(
-            session, question: question, within: UIBrowserAsk.wait, asker: asker, run: run)
-        guard answer != "allow" else { return }
-        // A command cut short (a tool's time limit) didn't hear a Deny: the chat may ask again.
-        guard answer != PermissionWaits.askerGone else {
-            throw RPCError.refused("Your command ended before the user answered whether you may \(what): ask again.")
-        }
-        _ = denials.withLock { $0[id, default: []].insert(run) }
-        guard answer == "deny" else {
-            throw RPCError.refused(
-                "Nobody answered whether you may \(what): ask them in your chat, or go on without it.")
-        }
-        throw denied
     }
 
     /// Saved passwords are for a chat of Kelp's on this Mac: its row is where the user is asked.
@@ -79,7 +56,7 @@ extension BrowserRelay {
             let user = ask["user"]?.string
         else { throw RPCError.refused("kelp browser login runs in a session of Kelp's: its row asks the user.") }
         let question = PasswordAsk.question(site: site, user: user)
-        try await self.ask(
+        try await asks.allow(
             session, question, run: PasswordAsk.run(question), to: "sign in to \(site) as \(user)", asker: asker)
     }
 }

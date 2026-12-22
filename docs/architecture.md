@@ -63,6 +63,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message) and writes to agents'
   chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it started wake it to read
   and tell, since what a report says can come from a page.
+  What is the user's own, it may ask for (`OverviewRules.asks`): `github.pr-merge` first asks on its row, with the pull
+  request and its checks (`MergeAsk`), and merges only the commit the user was asked about.
   `kelp why <session>` says where its status came from and what led there (`history/<id>.trail`, kept with the session).
   Each turn starts with a snapshot of its folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>`
   while the turn is listed (the last 20), and the state before an Undo Turn under `refs/kelp/undone/<session>` (with its

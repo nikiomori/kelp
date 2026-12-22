@@ -91,6 +91,7 @@ final class PaneView: NSView {
         }
         if !embedded, ChatViews(app: app).isChat(session) { showChat(true) }
         followHeal(session)
+        if session.role == .overview { overlay(MergeAskCard.over(app, session.id)) }
         if let wid = session.worktreeId {   // an agent started by typing in a terminal asks there too
             let sid = session.id
             track(owner: self) { [app] in
