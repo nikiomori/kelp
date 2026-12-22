@@ -4,6 +4,7 @@ import DesignKit
 import Foundation
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinServers
 @testable import KelpApp
@@ -108,7 +109,7 @@ extension OneAtATime {
 
     /// Every machine is a heading in the list's ink, this Mac's first with its readings: the name grey in the list's
     /// font, a server's load only while connected. Its projects stand level with it, with no band or guide, and a line
-    /// stands over every heading but the first, a gap's air on each side.
+    /// stands over every heading but this Mac's, a gap's air on each side.
     @Test func everyMachineIsAGreyHeadingOverItsProjects() throws {
         try withCards("icon", coloured: false) { vc, _ in
             let o = vc.outline, ink = vc.ink ?? .of(vc.app)
@@ -120,14 +121,14 @@ extension OneAtATime {
                 try #require(view).update()
                 return try #require(view)
             }
-            #expect(vc.roots.map(\.key) == ["h:", "p:r1", "p:r2", "h:beet", "h:kale", "p:r4"])
+            #expect(vc.roots.map(\.key) == ["s:" + TabURI.overview, "h:", "p:r1", "p:r2", "h:beet", "h:kale", "p:r4"])
             let mac = try heading("h:"), kale = try heading("h:kale")
             #expect(mac.title.stringValue == "This Mac" && !mac.load.isHidden)
             #expect(kale.title.textColor == ink(.dim) && kale.title.font == ink.font && kale.load.isHidden)
             let web = o.frameOfCell(atColumn: 0, row: try row("p:r4")).minX
             #expect(web == o.frameOfCell(atColumn: 0, row: try row("p:r2")).minX)
             #expect(vc.guides["h:kale"] == nil && vc.guides["h:"] == nil)
-            #expect(vc.pads(try #require(vc.node("h:"))).top == 0)   // the list's own inset is the room over it
+            #expect(vc.pads(try #require(vc.node("h:"))).top == Metrics.gap)   // under Agents Overview's row
             for (key, ruled) in [("h:", false), ("h:beet", true), ("h:kale", true), ("p:r4", false)] {
                 let view = o.rowView(atRow: try row(key), makeIfNecessary: true) as? SidebarRowView
                 #expect(view?.rule == ruled, "\(key)")

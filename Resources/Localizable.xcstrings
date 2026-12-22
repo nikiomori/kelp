@@ -671,6 +671,40 @@
         }
       }
     },
+    "Ask what’s stuck or start agents in any project. Uses your %@ plan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросите, что застряло, или запустите агентов в любом проекте. Расходует ваш план %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen Sie, was hängt, oder starten Sie Agenten in jedem Projekt. Nutzt Ihren %@-Tarif."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunte qué está atascado o inicie agentes en cualquier proyecto. Usa su plan de %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "止まっている作業を尋ねたり、どのプロジェクトでもエージェントを開始できます。%@ のプランを使います。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询问哪里卡住了，或在任意项目中启动智能体。会使用你的 %@ 套餐。"
+          }
+        }
+      }
+    },
     "Can’t Read This Conversation": {
       "localizations": {
         "ru": {
@@ -803,6 +837,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法保存图片：%@"
+          }
+        }
+      }
+    },
+    "Don’t Offer Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше не предлагать"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr anbieten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No volver a ofrecer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今後は表示しない"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再提示"
           }
         }
       }
@@ -1011,6 +1079,40 @@
         }
       }
     },
+    "Hide Agents Overview": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть обзор агентов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agentenübersicht ausblenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar resumen de agentes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの概要を隠す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏智能体概览"
+          }
+        }
+      }
+    },
     "In a New Branch…": {
       "localizations": {
         "ru": {
@@ -1041,6 +1143,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "在新分支中…"
+          }
+        }
+      }
+    },
+    "Keep in Sidebar": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить в боковой панели"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Seitenleiste behalten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener en la barra lateral"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイドバーに残す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留在边栏中"
           }
         }
       }
@@ -5808,6 +5944,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "它应该知道的内容"
+          }
+        }
+      }
+    },
+    "What It Should Know…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что ему нужно знать…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was er wissen sollte …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué debe saber…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知っておいてほしいこと…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它应该了解的内容…"
           }
         }
       }

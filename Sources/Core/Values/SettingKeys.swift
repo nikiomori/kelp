@@ -15,10 +15,14 @@ public enum SettingKeys {
     public static let childReports = Setting("agents.childReports", true)
     public static let keepAwake = Setting("power.keepAwake", "agents")
     /// Whether the user talks to Agents Overview (`overview.send`): "off", "phone" (only from a paired
-    /// phone) or "everywhere" (a phone, and the field under its board).
+    /// phone) or "everywhere" (a phone, and the field at the top of its page).
     /// It and the agent that answers are only the user's to set (`SettingsSet.usersOnly`).
     public static let overviewTalk = Setting("overview.talk", "off")
     public static let overviewAgent = Setting("overview.agent", Session.claudeAgent)
+    /// Whether its page still offers to turn the talking on, while it is off, and whether the sidebar has its row while
+    /// it's closed. The offer's ✕ and the row's menu change them, so neither has a row in Settings.
+    public static let overviewOffer = Setting("overview.offer", true)
+    public static let overviewRow = Setting("overview.row", true)
     public static let accounts = Setting<[JSONValue]>("accounts.profiles", [])
     /// The Kelp profiles (`Profile`, Settings › Profiles), each a set of the accounts above with a commit identity, a
     /// GitHub login and variables. The default profile is there even when it isn't listed.
