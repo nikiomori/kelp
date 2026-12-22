@@ -36,7 +36,7 @@ struct ChatSheet: Equatable {
             ticked[index] = [option]
         }
     }
-    /// The arrows pick in a question of one answer, starting with the first. Where several can be ticked they do nothing.
+    /// The arrows pick in a question of one answer, starting with the first. With several to tick they do nothing.
     mutating func move(_ by: Int) {
         guard !question.several else { return }
         let count = question.options.count
