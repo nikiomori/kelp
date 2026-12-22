@@ -79,5 +79,7 @@ extension OneAtATime {
         #expect(model.asks == .look)
         model.show(.init(turns: [], more: false, known: false, asksFirst: true))
         #expect(model.asks == nil && model.asksFirst)
+        app.sessions[0].status = .exited   // it was told No
+        #expect(!model.asksFirst)
     }
 }
