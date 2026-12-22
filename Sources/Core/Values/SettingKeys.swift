@@ -14,7 +14,8 @@ public enum SettingKeys {
     public static let recap = Setting("agents.recap", true)
     public static let childReports = Setting("agents.childReports", true)
     public static let keepAwake = Setting("power.keepAwake", "agents")
-    /// Whether the user talks to Agents Overview (`overview.send`): "off", or "everywhere" (the field under its board).
+    /// Whether the user talks to Agents Overview (`overview.send`): "off", "phone" (only from a paired
+    /// phone) or "everywhere" (a phone, and the field under its board).
     /// It and the agent that answers are only the user's to set (`SettingsSet.usersOnly`).
     public static let overviewTalk = Setting("overview.talk", "off")
     public static let overviewAgent = Setting("overview.agent", Session.claudeAgent)

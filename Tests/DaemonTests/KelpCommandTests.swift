@@ -59,6 +59,21 @@ private func kelp(
     #expect(late.code == 124 && late.out.contains("timed out"), "\(late.out)")
 }
 
+/// `--effort` reaches the agent as its own arguments; without it the agent gets none, so its own setting holds.
+@Test func kelpSessionNewPassesTheEffortOn() async throws {
+    let agent = AgentManifest(id: "thinker", name: "Thinker", command: "/bin/cat", effortArgs: ["low": ["-u"]])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let wt = try await workspace(w, "feat/effort")
+    for (title, words) in [("Low", ["--effort", "low"]), ("Own", [])] {
+        let made = try await kelp(
+            w.root, ["session", "new", "--agent", "thinker", "--title", title] + words, cwd: wt.path)
+        #expect(made.code == 0, "\(made.out)")
+        let session = try #require(try await w.c.call(SessionList()).first { $0.title == title }, "\(made.out)")
+        #expect(session.argv.contains("-u") == !words.isEmpty, "\(session.argv)")
+    }
+}
+
 /// `kelp wait --for prompt` in a terminal: once the command sent there ended, with its exit code, never the code of the
 /// one before (a prompt read late doesn't end it: `aSentLineIsPendingUntilThePromptAfterItsCommand`); `--for quiet`
 /// once nothing was printed for that long. A chat has no shell prompt to wait for.
@@ -181,6 +196,7 @@ private func kelp(
         (["session", "new", "--cmd", "cat", "--help"], 0, "session stop <session>"),
         (["session", "new", "--cmd", "cat", "--splt", "down"], 2, "kelp: session has no --splt"),
         (["session", "new", "--cmd", "cat", "--split", "left"], 2, "kelp: --split is right or down"),
+        (["session", "new", "--agent", "claude", "--effort", "hgih"], 2, "kelp: --effort is low, medium, high"),
         (["sesion", "new", "--cmd", "cat"], 2, "kelp: no command “sesion”\nusage:\nsession new"),
         (["session", "nwe", "--cmd", "cat"], 2, "kelp: no command “session nwe”\nusage:\nsession new")
     ]

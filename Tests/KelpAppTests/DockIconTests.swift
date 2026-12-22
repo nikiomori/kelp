@@ -83,20 +83,20 @@ func aLongDockMenuRowIsCutWithItsWholeTextInItsTooltip(letters: Int, cut: Bool) 
 
 @MainActor @Test func everyAppIconHasItsPicture() {
     for icon in AppIcon.allCases { #expect(icon.picture?.size.width ?? 0 > 0, "\(icon)") }
-    // Braces is the app's own icon, which macOS draws in the icon style chosen in System Settings.
-    #expect(AppIcon.braces.dockImage == nil)
-    #expect(AppIcon.forest.dockImage != nil)
+    // Black is the app's own icon, which macOS draws in the icon style chosen in System Settings.
+    #expect(AppIcon.black.dockImage == nil)
+    #expect(AppIcon.braces.dockImage != nil)
 }
 
 @MainActor @Test func theChosenIconIsKeptForTheNextLaunch() throws {
     let name = "kelp-app-icon-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
-    #expect(AppIcon.last(in: defaults) == .braces)
-    AppIcon.black.keep(in: defaults)
     #expect(AppIcon.last(in: defaults) == .black)
+    AppIcon.forest.keep(in: defaults)
+    #expect(AppIcon.last(in: defaults) == .forest)
     defaults.set("gone", forKey: AppIcon.key)   // an icon a later Kelp no longer has
-    #expect(AppIcon.last(in: defaults) == .braces)
+    #expect(AppIcon.last(in: defaults) == .black)
 }
 
 @MainActor @Test func theIconWaitsForTheSettings() {
@@ -108,9 +108,9 @@ func aLongDockMenuRowIsCutWithItsWholeTextInItsTooltip(letters: Int, cut: Bool) 
     defer { try? FileManager.default.removeItem(at: app) }
     let pictures = app.appendingPathComponent("Contents/Resources/Kelp_KelpKit.bundle/Contents/Resources/AppIcons")
     try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
-    try AppIcon.black.picture?.tiffRepresentation?.write(to: pictures.appendingPathComponent("black.png"))
-    #expect(DockTilePlugIn.picture("black", in: app) != nil)
-    #expect(DockTilePlugIn.picture("braces", in: app) == nil)   // the app's own, which the Dock draws
+    try AppIcon.braces.picture?.tiffRepresentation?.write(to: pictures.appendingPathComponent("braces.png"))
+    #expect(DockTilePlugIn.picture("braces", in: app) != nil)
+    #expect(DockTilePlugIn.picture("black", in: app) == nil)   // the app's own, which the Dock draws
     #expect(DockTilePlugIn.picture(nil, in: app) == nil)
     #expect(DockTilePlugIn.picture("gone", in: app) == nil)
 }

@@ -535,6 +535,40 @@
         }
       }
     },
+    "Agents Overview still starts them when you ask it to. Settings › Agents turns it off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обзор агентов всё равно запускает их, когда вы просите. Выключается в Настройки › Агенты."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Agentenübersicht startet sie weiterhin, wenn Sie darum bitten. Ausschalten unter Einstellungen › Agenten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resumen de agentes los sigue iniciando cuando se lo pide. Se desactiva en Ajustes › Agentes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの概要は、頼めば引き続きエージェントを開始します。「設定 › エージェント」でオフにできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体概览仍会按你的要求启动智能体。可在“设置 › 智能体”中关闭。"
+          }
+        }
+      }
+    },
     "Answered by": {
       "localizations": {
         "ru": {
@@ -1211,6 +1245,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "笔记"
+          }
+        }
+      }
+    },
+    "On Phone": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На телефоне"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am Telefon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el teléfono"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートフォン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅手机"
           }
         }
       }
@@ -159860,37 +159928,37 @@
         }
       }
     },
-    "Kelp’s icon in the Dock, also while Kelp is closed. Finder, Spotlight and notifications keep Braces. The other icons look the same in every icon style of macOS.": {
+    "Kelp’s icon in the Dock, also while Kelp is closed. Finder, Spotlight and notifications keep Black. The other icons look the same in every icon style of macOS.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Значок Kelp в Dock, в том числе когда Kelp закрыт. В Finder, Spotlight и уведомлениях остаются «Скобки». Остальные значки выглядят одинаково во всех стилях значков macOS."
+            "value": "Значок Kelp в Dock, в том числе когда Kelp закрыт. В Finder, Spotlight и уведомлениях остаётся «Чёрный». Остальные значки выглядят одинаково во всех стилях значков macOS."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Symbol von Kelp im Dock, auch wenn Kelp geschlossen ist. Finder, Spotlight und Mitteilungen behalten „Klammern“. Die anderen Symbole sehen in jedem Symbolstil von macOS gleich aus."
+            "value": "Das Symbol von Kelp im Dock, auch wenn Kelp geschlossen ist. Finder, Spotlight und Mitteilungen behalten „Schwarz“. Die anderen Symbole sehen in jedem Symbolstil von macOS gleich aus."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El icono de Kelp en el Dock, también con Kelp cerrado. Finder, Spotlight y las notificaciones conservan Llaves. Los demás iconos se ven igual en todos los estilos de icono de macOS."
+            "value": "El icono de Kelp en el Dock, también con Kelp cerrado. Finder, Spotlight y las notificaciones conservan Negro. Los demás iconos se ven igual en todos los estilos de icono de macOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DockのKelpアイコン。Kelpを終了しても変わりません。Finder、Spotlight、通知では「波かっこ」のままです。ほかのアイコンは、macOSのどのアイコンスタイルでも同じ見た目です。"
+            "value": "DockのKelpアイコン。Kelpを終了しても変わりません。Finder、Spotlight、通知では「ブラック」のままです。ほかのアイコンは、macOSのどのアイコンスタイルでも同じ見た目です。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp 在程序坞中的图标，Kelp 关闭时也会保留。访达、聚焦和通知仍使用“花括号”。其他图标在 macOS 的各种图标样式下外观相同。"
+            "value": "Kelp 在程序坞中的图标，Kelp 关闭时也会保留。访达、聚焦和通知仍使用“黑色”。其他图标在 macOS 的各种图标样式下外观相同。"
           }
         }
       }

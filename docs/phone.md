@@ -68,6 +68,12 @@ The phone can show turns from Claude Code, Codex, pi and oh-my-pi (OMP), includi
 other agent it says that Kelp can't show its conversation.
 For OMP it reads the conversation the process has open, not the most recently changed chat in the same folder.
 
+While Settings › Agents has "Talk to Agents Overview" On Phone or Everywhere, the line under the list writes to Agents
+Overview, the agent for every project, and shows its conversation with the chats it names as rows to tap. It is the same
+chat as on the Mac. Asked to, it starts agents, at most three for one message, even where Settings › Phone keeps starting
+agents off: talking to it is a permission of its own. A phone can't change that setting, and what Overview may do is
+held by the Mac.
+
 A phone acts as you: what it does goes through the same calls Kelp's window makes.
 
 ## What each party sees
@@ -91,9 +97,11 @@ A phone acts as you: what it does goes through the same calls Kelp's window make
 ## Check it yourself
 
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
+  `Tests/Phone/api.test.mjs` checks how it reads an agent's question.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
+  `Tests/Phone/overview.html` checks the line to Agents Overview and its conversation.
 - `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.

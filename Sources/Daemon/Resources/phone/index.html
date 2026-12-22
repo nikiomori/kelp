@@ -57,7 +57,18 @@
   </p>
   <div id="scroll"><ul id="rows"></ul></div>
   <p id="empty" class="quiet" hidden></p>
-  <footer id="limits" hidden></footer>
+  <!-- At the foot: the line to Agents Overview, while the Mac lets it be talked to, and the plans' limits. -->
+  <footer id="foot">
+    <form id="ask" hidden>
+      <span class="prompt" aria-hidden="true">❯</span>
+      <input id="ask-text" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" placeholder=" ">
+      <button id="ask-send" type="submit" class="primary">
+        <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
+      </button>
+    </form>
+    <p id="ask-error" class="note" role="alert"></p>
+    <div id="limits" hidden></div>
+  </footer>
 </main>
 
 <!-- An agent, as its pane is on the Mac: its tab in the bar (logo, name in its state's ink, project and branch), its

@@ -91,7 +91,12 @@ struct PhoneSettings: View {
                         get: { app.settings[SettingKeys.phoneStartAgents] },
                         set: { app.settings.set(SettingKeys.phoneStartAgents, $0) }))
             } footer: {
-                Text("Off: a phone reads, answers, writes to and stops the agents that run, and starts none.")
+                VStack(alignment: .leading, spacing: Metrics.gap) {
+                    Text("Off: a phone reads, answers, writes to and stops the agents that run, and starts none.")
+                    if app.settings[SettingKeys.overviewTalk] != "off" {
+                        Text("Agents Overview still starts them when you ask it to. Settings › Agents turns it off.")
+                    }
+                }
             }
         }
         if isOn, let state {

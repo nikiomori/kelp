@@ -12,8 +12,11 @@ extension Builtins {
             s(
                 SettingKeys.overviewTalk, "Talk to Agents Overview", .enum,
                 "Starts and steers agents in every project when you ask.",
-                options: ["off", "everywhere"],
-                labels: ["off": String(localized: "Off"), "everywhere": String(localized: "Everywhere")],
+                options: ["off", "phone", "everywhere"],
+                labels: [
+                    "off": String(localized: "Off"), "phone": String(localized: "On Phone"),
+                    "everywhere": String(localized: "Everywhere")
+                ],
                 look: .segments, group: overviewGroup),
             s(
                 SettingKeys.overviewAgent, "Answered by", .enum, "The agent that reads what you type.",

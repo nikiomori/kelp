@@ -21,7 +21,7 @@ import AppKit
 
     /// The chosen icon's picture in the app, or nil for the app's own icon, which the Dock draws by itself.
     static func picture(_ choice: String?, in app: URL) -> NSImage? {
-        guard let choice, choice != "braces" else { return nil }
+        guard let choice, choice != "black" else { return nil }
         let resources = Bundle(url: app.appendingPathComponent("Contents/Resources/Kelp_KelpKit.bundle"))
         return resources?.url(forResource: choice, withExtension: "png", subdirectory: "AppIcons")
             .flatMap(NSImage.init(contentsOf:))
