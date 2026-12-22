@@ -58,7 +58,17 @@ final class SidebarRowView: NSTableRowView {
         dropHint.show(pillRect, as: isTargetForDropOperation ? .over : .wash)
     }
     override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
-        if !takesGift { super.drawDraggingDestinationFeedback(in: dirtyRect) }
+        if !takesGift, faint == nil { super.drawDraggingDestinationFeedback(in: dirtyRect) }
+    }
+
+    /// Set while chats are dragged to another group (`SidebarController.dim`): whether the row steps back.
+    var faint: Bool? { didSet { if faint != oldValue { fade() } } }
+    private func fade() {
+        let alpha = faint == true ? InkShade.other.rawValue : 1
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Motion.duration(Motion.fast)
+            for case let cell as SidebarCell in subviews { cell.animator().alphaValue = alpha }
+        }
     }
 
     private func showHover() {
@@ -148,6 +158,7 @@ final class SidebarRowView: NSTableRowView {
         hovering = false
         menuTarget = false
         takesGift = false
+        faint = nil
     }
     /// Rows scrolled under a still pointer often missed "exited" events and stayed lit, so each scroll rechecks it.
     private var scrollWatch: NSObjectProtocol?
@@ -178,6 +189,7 @@ final class SidebarRowView: NSTableRowView {
         guard let cell = subview as? SidebarCell else { return }
         cell.selected = isSelected   // for a cell made for a row that was already selected
         cell.raised = hovering || menuTarget || lit
+        if cell.alphaValue != 1 || faint == true { fade() }
     }
     /// The cards are drawn as they are, not lightened by the material.
     override var allowsVibrancy: Bool { false }

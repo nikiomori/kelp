@@ -27,7 +27,7 @@ final class FileDrag: NSObject, NSDraggingInfo {
     var draggingDestinationWindow: NSWindow? { nil }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
-    var draggingSource: Any? { nil }
+    var draggingSource: Any?
     var draggingSequenceNumber: Int { 1 }
     var draggingFormation: NSDraggingFormation = .default
     var animatesToDestination = false

@@ -10,8 +10,9 @@ extension SidebarController {
 
     static let rowType = NSPasteboard.PasteboardType("dev.kelp.sidebar-row")
 
-    /// Lets projects and a project's groups be dragged.
+    /// Lets projects, a project's groups and its chats be dragged.
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
+        if let node = item as? Node, case .agent(let chat) = node.kind { return chatWriter(node, chat) }
         // A group under the chat that made it stays there, because its place is that chat's place.
         guard let node = item as? Node, node.id != nil, node.under == nil else { return nil }
         if case .project(let id) = node.kind, NoProject.holds(app.repo(id)) { return nil }   // always last
@@ -22,7 +23,14 @@ extension SidebarController {
     func outlineView(
         _ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt point: NSPoint,
         forItems items: [Any]
-    ) { card.close() }
+    ) {
+        card.close()
+        chatsLifted(items)
+    }
+    func outlineView(
+        _ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt point: NSPoint,
+        operation: NSDragOperation
+    ) { chatsDropped() }
 
     /// The dragged row and where it lands among its siblings. It lands before the block the pointer is over (the row
     /// and what's under it), or after that block once the pointer is past its middle. A workspace stays in its project.
@@ -95,6 +103,13 @@ extension SidebarController {
             outlineView.setDropItem(drop.parent, dropChildIndex: drop.index)
             return .move
         }
+        if info.draggingPasteboard.types?.contains(Self.chatType) == true {
+            let drop = chatDrop(info)
+            lightGroups(over: drop?.group)
+            guard let drop, let node = workspaceNode(drop.group) else { return [] }
+            outlineView.setDropItem(node, dropChildIndex: NSOutlineViewDropOnItemIndex)
+            return .move
+        }
         if let drop = giftDrop(info) {
             outlineView.setDropItem(drop.node, dropChildIndex: NSOutlineViewDropOnItemIndex)
             return info.draggingSourceOperationMask
@@ -116,6 +131,10 @@ extension SidebarController {
             rows.insert(drop.node, at: drop.index)
             rows.remove(at: from < drop.index ? from : from + 1)
             app.reorder(rows.compactMap(\.id))
+            return true
+        }
+        if let drop = chatDrop(info) {
+            Task { await WorkspaceActions(app).move(drop.chats, to: drop.group) }
             return true
         }
         if let drop = giftDrop(info) {

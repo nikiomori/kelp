@@ -110,6 +110,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var folds = 0
     /// Rows that just arrived. They have no height until they open out (`settle`).
     var arriving: Set<String> = []
+    /// The chats being dragged to another group (`chatsLifted`).
+    var chatDrag: ChatDrag?
     /// Each project's card, under its rows (`placeCards`).
     var cards: [String: ProjectCard] = [:]
     /// The chats on screen in the panes besides the focused one, whose names get a dotted line.
@@ -200,8 +202,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.target = self
         outline.action = #selector(clicked)
         outline.doubleAction = #selector(doubleClicked)
-        // A Finder folder becomes a project; rows reorder; a page or a part of one goes to a chat.
-        outline.registerForDraggedTypes([.fileURL, Self.rowType, .kelpTab, .chatGift])
+        // A Finder folder becomes a project; rows reorder; a chat goes to another group; a page or a
+        // part of one goes to a chat.
+        outline.registerForDraggedTypes([.fileURL, Self.rowType, Self.chatType, .kelpTab, .chatGift])
+        outline.dragLeft = { [weak self] in self?.lightGroups(over: nil) }
         followGift()
         outline.springs = { [weak self] in self?.agent(atRow: $0) != nil }   // a file held over an agent opens it
         outline.addTrackingArea(
