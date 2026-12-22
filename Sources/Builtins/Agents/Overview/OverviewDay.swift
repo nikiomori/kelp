@@ -44,20 +44,6 @@ enum DayPaint {
     }
 }
 
-/// A chat's day on its card: a thin track from midnight to now.
-struct DayBar: View {
-    let line: DayLine
-    let from: Date, to: Date
-    var body: some View {
-        Canvas { context, size in
-            let rect = CGRect(origin: .zero, size: size)
-            context.fill(Path(rect), with: .color(Color(nsColor: .fillRest)))
-            DayPaint.spans(line, from: from, to: to, in: rect, context)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// What the day's colours mean, beside its heading.
 struct DayLegend: View {
     private static let swatch = CGSize(width: 18, height: 8)   // a key's swatch

@@ -112,6 +112,15 @@ struct FenceCheck {
         }
     }
 
+    private static func notItsOwn(_ method: any Answered) -> RPCError {
+        RPCError.refused(
+            method is SessionText
+                ? "The user hasn't given you that chat, or it's closed: ask them to choose Copy Link in its menu in "
+                    + "Kelp and paste it to you."
+                : "An agent acts only on its own session and the sessions it started: start one with `kelp session "
+                    + "new`, or ask the user to do this one.")
+    }
+
     /// Whether `workspace` is in a project the user let a background client into.
     private func lets(_ grant: ClientGrant?, into workspace: String?) throws -> Bool {
         guard let grant, let workspace, let record = try store.worktree(RepoKey.parts(workspace)?.id ?? workspace)
@@ -196,11 +205,10 @@ struct FenceCheck {
         where !itsOwn(id) {
             let onlySees = AgentRules.reads.contains(name) || id == method.fence.shows
             if let session = try store.session(id), overview?.reaches(session, with: method) == true { continue }
-            guard try reaches(id) || onlySees && lets(grant, into: store.session(id)?.worktreeId) else {
-                throw RPCError.refused(
-                    "An agent acts only on its own session and the sessions it started: start one with `kelp session "
-                        + "new`, or ask the user to do this one.")
-            }
+            guard
+                try reaches(id) || onlySees && lets(grant, into: store.session(id)?.worktreeId)
+                    || method is SessionText && store.gave(id, to: own)
+            else { throw Self.notItsOwn(method) }
         }
         // This checks every workspace that an acting call names, in any field, so no method has to remember to say it.
         // `inWorkspace` is for what the walk can't see (the workspace on screen, `""`) and for a read held to the
@@ -320,6 +328,12 @@ extension Store {
     /// carry instead (`Session.origin`).
     func started(_ id: String, by own: String, mark: String?) throws -> Bool {
         try lineage(id).contains { mark == nil ? $0.id == own : $0.origin == mark }
+    }
+
+    /// Whether the user gave the chat `id` to `reader` to read (`session.give`), and it isn't closed.
+    func gave(_ id: String, to reader: String) throws -> Bool {
+        guard let given = try session(reader)?.given, let chat = try session(id) else { return false }
+        return chat.status != .exited && given.contains(where: chat.goes(by:))
     }
 
     /// The sessions that removing `target` ends: those of the workspace, or of every workspace in the project.

@@ -206,7 +206,8 @@ extension OneAtATime {
         let width = ["-", "Tab Width", "Tab Height"]
         #expect(
             titles(agent.id) == [
-                "Mute Notifications", "-", "Rename…", "Hand Off to", "Copy Context", "Changes in Its Last Turn",
+                "Mute Notifications", "-", "Rename…", "Hand Off to", "Copy Link", "Copy Context",
+                "Changes in Its Last Turn",
                 "Restart",
                 "-"
             ] + splits + ["Close Tabs to the Right"] + width)

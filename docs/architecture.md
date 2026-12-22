@@ -58,8 +58,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   (it has no terminal, and other agents keep no such file). What a child asks is the row's second line, and its result is
   the parent's to read, so a finished child neither notifies nor needs you.
   Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is typed
-  under its board (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
-  own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), whose terminal opens beside the board. It works
+  at the top of its page (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
+  own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), whose terminal opens beside the page. It works
   through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message) and writes to agents'
   chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it started wake it to read
   and tell, since what a report says can come from a page.
@@ -470,7 +470,8 @@ app runs calls Kelp as the user. Agents, `kelpd`, `unknown` and
 `detached` are held to `Daemon.allow`'s rules: they call only the methods agents use (`AgentRules.methods`, read off each
 handler's `agents`, `.reads` or `.acts`; a method that says nothing is the user's: reading, their own sessions and hooks,
 the IDE in their workspaces, what their skills use), act on their own session and
-the ones they started (any session id a call names counts), work in their own workspaces (and the ones they made,
+the ones they started (any session id a call names counts; a chat the user gave them by pasting its Copy Link,
+`Session.given`, they may only read, with `session.text`, until either is closed), work in their own workspaces (and the ones they made,
 `Worktree.madeBy`; any workspace id a call that acts names in a field of its own counts, what only reads (`.reads`) aside,
 and one named another way, by the window, a path or a tab's address (`db:<workspace>/…`, `diff:<workspace>`), says so
 with `inWorkspace`), open web pages with cookies of their own except on a site the user allowed (`kelp browser open`; a plain page tab is the

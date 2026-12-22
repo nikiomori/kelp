@@ -4,8 +4,8 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The "overview:" screen: the board, and while its agent can be talked to here (`SettingKeys.overviewTalk`), a field
-/// under it. What is typed there goes to one chat for every project, whose terminal opens beside the board as an
+/// The "overview:" screen: the page, and while its agent can be talked to here (`SettingKeys.overviewTalk`), a field at
+/// its top. What is typed there goes to one chat for every project, whose terminal opens beside the page as an
 /// ordinary pane. Closed, the chat goes on, and it opens again by itself once it asks, fails or has an answer.
 @MainActor
 final class OverviewTab: TabContent {
@@ -22,11 +22,7 @@ final class OverviewTab: TabContent {
         self.uri = uri
         self.app = app
         field = OverviewField()
-        let column = NSStackView(views: [OverviewView.hosted(app), field])
-        column.orientation = .vertical
-        column.spacing = 0
-        column.alignment = .width
-        split.addArrangedSubview(column)
+        split.addArrangedSubview(OverviewView.hosted(app, field: field))
         field.onSend = { [weak self] in self?.send($0) }
         track(owner: self) { [app] in
             Values(app.workbench.overviewChat, app.workbench.chatBeside, app.settings[SettingKeys.overviewTalk])
@@ -49,17 +45,25 @@ final class OverviewTab: TabContent {
     }
 
     /// Whether it's talked to from the Mac too, and not only from a phone.
-    private var talksHere: Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
+    private static func talksHere(_ app: AppModel) -> Bool {
+        app.settings[SettingKeys.overviewTalk] == "everywhere"
+    }
+
+    /// Whether the page has its field: it steps aside for the prompt of the chat open beside it.
+    static func showsField(_ app: AppModel) -> Bool {
+        talksHere(app) && app.workbench.chatBeside.flatMap(app.session) == nil
+    }
 
     /// Without the field, coming here is the way to a chat that a phone started.
     func focus() {
-        if let chat = app.workbench.overviewChat, chat.wantsYou || !talksHere { app.workbench.chatBeside = chat.id }
+        if let chat = app.workbench.overviewChat, chat.wantsYou || !Self.talksHere(app) {
+            app.workbench.chatBeside = chat.id
+        }
         update()
-        if let pane { pane.focus() } else if !field.isHidden { field.focus() }
+        if let pane { pane.focus() } else if Self.showsField(app) { field.focus() }
     }
 
-    /// The pane is there while the chat is the one asked for (`Workbench.chatBeside`), and the field steps aside for
-    /// the pane's own prompt.
+    /// The pane is there while the chat is the one asked for (`Workbench.chatBeside`).
     private func update() {
         let beside = app.workbench.chatBeside.flatMap(app.session)
         if let pane, pane.session.sessionId != beside?.id {
@@ -70,7 +74,6 @@ final class OverviewTab: TabContent {
             if pane == nil { open(beside) }
             pane?.show(beside)
         }
-        field.isHidden = pane != nil || !talksHere
     }
 
     private func open(_ chat: Session) {
@@ -82,7 +85,7 @@ final class OverviewTab: TabContent {
     private func closePane() {
         app.workbench.chatBeside = nil
         update()
-        if !field.isHidden { field.focus() }
+        if Self.showsField(app) { field.focus() }
     }
 
     /// Sends what's typed. It stays in the field until the chat has it, so a refusal loses nothing. While the chat asks
@@ -106,7 +109,7 @@ final class OverviewTab: TabContent {
     }
 }
 
-/// The board and the chat beside it, with the line between them dragged to give either more room.
+/// The page and the chat beside it, with the line between them dragged to give either more room.
 private final class OverviewSplit: NSSplitView, NSSplitViewDelegate {
     private static let pane: CGFloat = 400, narrowest: CGFloat = 280
     /// The pane's width as the user left it, for the next time it opens.
@@ -123,7 +126,7 @@ private final class OverviewSplit: NSSplitView, NSSplitViewDelegate {
 
     func open(_ pane: NSView) {
         addArrangedSubview(pane)
-        setHoldingPriority(.defaultLow - 1, forSubviewAt: 0)   // the board gives way when the window changes
+        setHoldingPriority(.defaultLow - 1, forSubviewAt: 0)   // the page gives way when the window changes
         setHoldingPriority(.defaultLow + 1, forSubviewAt: 1)
         placing = true
         place()
@@ -156,7 +159,7 @@ private final class OverviewSplit: NSSplitView, NSSplitViewDelegate {
     }
 }
 
-/// The chat's pane beside the board: its agent's icon and "Overview" over the agent's own terminal, with a pane's
+/// The chat's pane beside the page: its agent's icon and "Overview" over the agent's own terminal, with a pane's
 /// orange edge while it asks.
 @MainActor
 final class OverviewPane: NSView {
@@ -203,11 +206,13 @@ final class OverviewPane: NSView {
     func focus() { session.focus() }
 }
 
-/// The line under the board: "❯ Ask or start something", and who reads it. ↩ sends it.
+/// What is asked at the top of the page: "❯ Ask or start something", who reads it, and Send, which ↩ does too.
+/// `FieldBox` draws the box round it.
 @MainActor
 final class OverviewField: NSView, NSTextFieldDelegate {
     private let input = NSTextField()
     private let who = NSTextField(labelWithString: "")
+    private var wantsFocus = false
     var onSend: ((String) -> Void)?
     var agent = "" { didSet { who.stringValue = agent } }
     var text: String {
@@ -237,29 +242,32 @@ final class OverviewField: NSView, NSTextFieldDelegate {
         input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         who.font = .ui(TextSize.caption)
         who.textColor = .secondaryLabelColor
-        let row = NSStackView(views: [prompt, input, who])
+        let send = IconButton(.symbol("arrow.up"), tip: String(localized: "Send")) { [weak self] in self?.submit() }
+        let row = NSStackView(views: [prompt, input, who, send])
         row.spacing = Metrics.gapWide
-        row.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.pageInset, bottom: Metrics.inset, right: Metrics.pageInset)
-        let line = NSBox()
-        line.boxType = .separator
-        let column = NSStackView(views: [line, row])
-        column.orientation = .vertical
-        column.spacing = 0
-        column.alignment = .width
-        pin(column)
+        pin(row)
         setContentHuggingPriority(.required, for: .vertical)
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
-    func focus() { window?.makeFirstResponder(input) }
+    /// Types here, at once or as soon as the page shows the field.
+    func focus() {
+        wantsFocus = window == nil
+        window?.makeFirstResponder(input)
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, wantsFocus { focus() }
+    }
+
+    private func submit() { if !text.allSatisfy(\.isWhitespace) { onSend?(text) } }
 
     /// A click anywhere on the line types in it.
     override func mouseDown(with event: NSEvent) { focus() }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         guard command == #selector(NSResponder.insertNewline(_:)) else { return false }
-        if !text.allSatisfy(\.isWhitespace) { onSend?(text) }
+        submit()
         return true
     }
 }
