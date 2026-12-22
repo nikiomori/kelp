@@ -98,7 +98,7 @@ extension LiveSession.State {
     /// - `asker`: whose permission dialog this is, for `tool`.
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
-    /// - `choices`, `notes`, `allows`: the question's answers, what each means, and what its "for this session" answer allows.
+    /// - `choices`, `notes`, `allows`: the question's answers, what each means, and what its "this session" one allows.
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,

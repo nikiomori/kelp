@@ -49,7 +49,11 @@ public struct SessionConversation: InternalMethod {
         /// Whether the file held anything Kelp knows. False for one with nothing said yet, and for a file written in a
         /// form Kelp can't read.
         public var known: Bool
-        public init(turns: [Turn], more: Bool, known: Bool) {
+        /// Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the
+        /// folder, a new MCP server). What is sent waits until that is answered.
+        public var asksFirst: Bool?
+        public init(turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil) {
+            self.asksFirst = asksFirst
             self.turns = turns
             self.more = more
             self.known = known

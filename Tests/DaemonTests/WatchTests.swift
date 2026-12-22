@@ -488,6 +488,22 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     #expect(try await w.c.call(SessionConversation(id: s.id))?.turns.map(\.text) == ["Hi", "Hello."])
 }
 
+/// An agent that asks something before it starts has no conversation yet, and whoever shows its chat hears that it asks.
+@Test func aChatSaysItsAgentAsksBeforeItStarts() async throws {
+    let w = try await world(agents: [
+        .init(
+            id: "claude", name: "Claude", command: "/bin/sh",
+            args: ["-c", "printf 'Do you trust this folder?\\n'; exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "claude"))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    #expect(try await waitFor(10) { heard.events(ConversationEvent.self).last?.version == "asks" })
+    #expect(try await w.c.call(SessionConversation(id: s.id))?.asksFirst == true)
+}
+
 /// A workspace's artifacts are pushed as its `.kelp/artifacts` changes; its other files don't read them again.
 @Test func aWorkspacesArtifactsArePushedAsTheyChange() async throws {
     let w = try await world()

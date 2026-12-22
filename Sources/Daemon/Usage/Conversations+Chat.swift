@@ -36,15 +36,32 @@ extension Conversations {
 /// One watched chat's file. Which file a Codex has open takes a process listing, so it is asked every 10 s, while the
 /// file itself is looked at each time.
 final class ChatFile: Sendable {
-    private let conversations: Conversations
+    private let reader: WorkReader
+    private var conversations: Conversations { reader.usage.conversations }
     private let found = OSAllocatedUnfairLock<(file: URL, at: Date)?>(initialState: nil)
 
-    init(_ conversations: Conversations) { self.conversations = conversations }
+    init(_ reader: WorkReader) { self.reader = reader }
 
-    func version(of live: LiveSession) -> String {
+    /// Pushes the version of the file whenever it changes: twice a second here, every 3 s from a host.
+    func topic(_ key: String, _ offloads: Slots) -> Watches.Topic {
+        Watches.Topic { [self] _ in
+            guard let live = reader.live[key] else {   // ended: its file changes no more
+                return (Watches.line(ConversationEvent(session: key, version: "ended")), nil)
+            }
+            do {
+                let version = try await offloads.run { self.version(of: live) }
+                let next: TimeInterval = conversations.host(of: live.snapshot) == nil ? 0.5 : 3
+                return (Watches.line(ConversationEvent(session: key, version: version)), next)
+            } catch {   // the daemon is stopping
+                return (nil, nil)
+            }
+        }
+    }
+
+    private func version(of live: LiveSession) -> String {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
-        guard let file = file(of: session, live) else { return "" }
+        guard let file = file(of: session, live) else { return live.asksSomething ? "asks" : "" }
         var info = stat()
         guard stat(file.path, &info) == 0 else { return "" }
         return "\(file.lastPathComponent) \(info.st_size)"

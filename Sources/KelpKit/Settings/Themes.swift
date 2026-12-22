@@ -128,7 +128,7 @@ package final class ThemeManager {
         return hex.flatMap { NSColor(hex: $0) } ?? .textBackgroundColor
     }
 
-    /// The theme's own colour for code between words (its magenta), or the text's when Ghostty's config has the colours.
+    /// The theme's colour for code between words (its magenta), or the text's when Ghostty's config has the colours.
     package var codeInk: NSColor {
         shown?.terminal?.palette.flatMap { $0.indices.contains(5) ? NSColor(hex: $0[5]) : nil } ?? .labelColor
     }

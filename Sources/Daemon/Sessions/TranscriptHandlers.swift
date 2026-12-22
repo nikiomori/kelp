@@ -75,10 +75,12 @@ extension SessionSubagentJournal: Handled {
 
 extension SessionConversation: Handled {
     static let agents = AgentAccess.none   // the user's view of a chat; an agent asks `session.read`
-    func handle(_ sessions: Sessions) throws -> Result {
-        let live = sessions.existing(id)
-        guard let session = try live?.snapshot ?? sessions.store.session(id) else { return nil }
-        return sessions.agentUsage.conversations.chat(of: session, live: live, limit: limit)
+    func handle(_ reader: WorkReader) throws -> Result {
+        let live = reader.live[id]
+        guard let session = try reader.session(id) else { return nil }
+        let chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        guard chat?.turns.isEmpty != false, live?.asksSomething == true else { return chat }
+        return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true)
     }
 }
 

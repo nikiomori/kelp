@@ -1,8 +1,8 @@
 import AppKit
 import DesignKit
 
-/// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to six lines and then scrolls, ↩ sends them
-/// and ⇧↩ goes to a new line.
+/// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to
+/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line.
 @MainActor
 package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6

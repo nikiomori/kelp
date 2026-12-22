@@ -50,13 +50,22 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.turns.isEmpty || model.sent != nil || model.asks != nil {
+        if !model.asksFirst, !model.turns.isEmpty || model.sent != nil || model.asks != nil {
             conversation
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
             } actions: {
                 Button(String(localized: "Try Again")) { Task { await model.load() } }
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+            }
+        } else if model.asksFirst {
+            EmptyState(
+                String(localized: "\(model.app.catalog.name(model.session?.agent)) asks something before it starts."),
+                symbol: "questionmark.bubble"
+            ) {
+                Text("Answer it in the terminal.")
+            } actions: {
                 Button(String(localized: "Show Terminal")) { model.showTerminal() }
             }
         } else if model.unreadable {
@@ -80,25 +89,28 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        ScrollViewReader { scroll in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.inset) {
-                    if model.conversation?.more == true { earlier(scroll) }
-                    ForEach(model.turns) { turn in
-                        TurnView(turn: turn, model: model, code: model.app.themes.codeInk).equatable().id(turn.id)
+        GeometryReader { pane in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.inset) {
+                        if model.conversation?.more == true { earlier(scroll) }
+                        ForEach(model.turns) { turn in
+                            TurnView(turn: turn, model: model, code: model.app.themes.codeInk).equatable().id(turn.id)
+                        }
+                        if let sent = model.sent { PromptBand(text: sent.text).opacity(InkShade.line.rawValue) }
+                        if let asks = model.asks, let session = model.session {
+                            AskCard(model: model, session: session, kind: asks)
+                        } else if model.working {
+                            LiveLine(session: model.session)
+                        }
                     }
-                    if let sent = model.sent { PromptBand(text: sent.text).opacity(InkShade.line.rawValue) }
-                    if let asks = model.asks, let session = model.session {
-                        AskCard(model: model, session: session, kind: asks)
-                    } else if model.working {
-                        LiveLine(session: model.session)
-                    }
+                    .frame(maxWidth: Self.column, alignment: .leading)
+                    .padding(Metrics.pageInset)
+                    // A short chat starts at the top, as in the terminal; a long one opens at its end.
+                    .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .top)
                 }
-                .frame(maxWidth: Self.column, alignment: .leading)
-                .padding(Metrics.pageInset)
-                .frame(maxWidth: .infinity)
+                .defaultScrollAnchor(.bottom)
             }
-            .defaultScrollAnchor(.bottom)
         }
     }
 

@@ -15,10 +15,16 @@ struct ChatSurface {
 /// Showing a chat as Kelp draws it. It lies over the terminal, which stays attached and keeps its size, so the agent
 /// notices nothing, and the pane's own bars and cards (ended, plan limit, database change) stay as they are.
 extension PaneView {
+    func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
+
+    /// Inserts text dropped or dictated into the prompt.
+    func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }
+
     func showChat(_ on: Bool) {
         guard on != (chat != nil) else { return }
         if on {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
+            model.askedElsewhere = askCard?.isHidden == false
             model.showTerminal = { [weak self] in self?.chooseChat(false) }
             let view = NSHostingView(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))

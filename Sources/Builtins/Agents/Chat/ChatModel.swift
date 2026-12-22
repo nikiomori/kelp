@@ -43,8 +43,7 @@ final class ChatModel {
     /// What the chat asks, as its card shows it. nil while it asks nothing.
     var asks: StripCardKind? {
         guard let session, session.status == .waiting, !askedElsewhere else { return nil }
-        let kind = StripCardKind.of(session)
-        return kind == .reply ? nil : kind
+        return StripCardKind.of(session)
     }
 
     /// Whether the agent said something Kelp couldn't read: it had a first prompt, yet its file holds nothing known.
@@ -52,6 +51,9 @@ final class ChatModel {
         guard loaded, turns.isEmpty, let session, session.status != .working else { return false }
         return !session.title.isEmpty && !session.titleManual && conversation?.known != true
     }
+
+    /// Whether the agent asks something in its terminal before it starts, so what is sent waits.
+    var asksFirst: Bool { conversation?.asksFirst == true }
 
     // MARK: Reading
 
@@ -81,7 +83,10 @@ final class ChatModel {
         let command = text.hasPrefix("/") && !text.contains("\n")
         if !command { sent = Sent(text: text, after: turns.last { $0.role == .user }?.id) }
         switch asks {
-        case .permission?: _ = await app.call(SessionChoose(id: id, answer: "deny", question: session?.summary))
+        case .permission?:
+            if await app.call(SessionChoose(id: id, answer: "deny", question: session?.summary)) != true {
+                await stop()
+            }
         case .choices?, .look?: await stop()
         case .reply?, nil: break
         }
@@ -97,21 +102,24 @@ final class ChatModel {
     /// shows.
     /// Limit: told by the agent not working two seconds on, so one that only prints a line shows the terminal too.
     private func followCommand() async {
-        do { try await Task.sleep(for: Self.commandWait) } catch { return }
-        if !working { showTerminal() }
+        if await passed(Self.commandWait), !working { showTerminal() }
     }
     static let commandWait = Duration.seconds(2)
 
     /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
-    func stop() async { _ = await app.call(SessionWrite(id: id, text: "\u{1B}")) }
+    func stop() async { _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString())) }
 
     // MARK: Answering
 
     func arm(_ question: String?) async {
         (armed, chosen) = (nil, 0)
         guard let question else { return }
-        do { try await Task.sleep(for: StripCard.armAfter) } catch { return }
-        armed = question
+        if await passed(StripCard.armAfter) { armed = question }
+    }
+    /// Waits, and says whether the wait was let run out.
+    private func passed(_ wait: Duration) async -> Bool {
+        do { try await Task.sleep(for: wait) } catch { return false }
+        return true
     }
     var isArmed: Bool { armed != nil && armed == session?.summary }
 

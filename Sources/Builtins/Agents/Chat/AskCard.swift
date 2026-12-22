@@ -58,17 +58,23 @@ struct AskCard: View {
             Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
                 .foregroundStyle(.secondary)
         }
-        HStack(spacing: Metrics.gapWide) {
-            Spacer(minLength: 0)
-            Button(String(localized: "Deny")) { model.answer("deny") }
-            Group {
-                if session.allowsForSession != nil {
-                    Button(String(localized: "This Session")) { model.answer("session") }
-                }
-                Button(String(localized: "Allow")) { model.answer("allow") }.buttonStyle(.borderedProminent)
-            }
-            .disabled(!model.isArmed)
+        // In a narrow pane the buttons stand one under another, so no word is cut.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Metrics.gapWide) { buttons }
+            VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(String(localized: "Deny")) { model.answer("deny") }.fixedSize()
+        Group {
+            if session.allowsForSession != nil {
+                Button(String(localized: "This Session")) { model.answer("session") }
+            }
+            Button(String(localized: "Allow")) { model.answer("allow") }.buttonStyle(.borderedProminent)
+        }
+        .fixedSize().disabled(!model.isArmed)
     }
 }
 

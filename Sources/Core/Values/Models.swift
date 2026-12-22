@@ -172,10 +172,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// unless it looks like a server. nil when the agent waits for no command.
     public var awaiting: String?
     /// The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label
-    /// in `session.choose`. nil for any other kind of wait, and once the agent goes on.
-    public var choices: [String]?
-    /// What each of `choices` means, in the same order ("" for one the agent didn't explain). Set with `choices`.
-    public var choiceNotes: [String]?
+    /// in `session.choose`, and what each means ("" if unsaid). nil for any other wait, and once the agent goes on.
+    public var choices: [String]?, choiceNotes: [String]?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):

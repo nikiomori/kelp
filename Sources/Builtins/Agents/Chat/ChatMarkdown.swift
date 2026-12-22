@@ -19,8 +19,9 @@ enum ChatMarkdown {
     static func blocks(_ text: String) -> [Block] {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-        guard let parsed = try? AttributedString(markdown: text, options: options) else {
-            return [.text(AttributedString(text), heading: nil)]
+        let parsed: AttributedString
+        do { parsed = try AttributedString(markdown: text, options: options) } catch {
+            return [.text(AttributedString(text), heading: nil)]   // as it was written
         }
         var reader = Reader()
         for run in parsed.runs {

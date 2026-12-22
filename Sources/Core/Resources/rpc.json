@@ -6137,6 +6137,10 @@
       },
       "SessionConversation.Conversation" : {
         "properties" : {
+          "asksFirst" : {
+            "description" : "Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the folder, a new MCP server). What is sent waits until that is answered.",
+            "type" : "boolean"
+          },
           "known" : {
             "description" : "Whether the file held anything Kelp knows. False for one with nothing said yet, and for a file written in a form Kelp can't read.",
             "type" : "boolean"

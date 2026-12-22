@@ -33,7 +33,7 @@ final class PaneView: NSView {
     private var limitStrip: NSView?
     /// The card that also sits over the bottom of the terminal, made the first time this agent asks to change a
     /// database (`DatabaseAskCard`).
-    private var askCard: DatabaseAskCard?
+    private(set) var askCard: DatabaseAskCard?
     /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
     var chat: ChatSurface?
     var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
@@ -110,10 +110,7 @@ final class PaneView: NSView {
         track(owner: card) { [app, sessionId] in
             app.session(sessionId).map { $0.asksPermission ? $0.summary : "" } ?? ""
         } changed: { [weak self, weak card, app, sessionId] question in
-            guard !question.isEmpty else {
-                self?.chat?.model.askedElsewhere = false
-                return card?.show(nil) ?? ()
-            }
+            guard !question.isEmpty else { return card?.show(nil) ?? () }
             Task { [weak self, weak card] in
                 let runs = await app.quiet(DatabaseActivity(worktreeId: worktree))?.runs ?? []
                 let run = runs.asked(by: sessionId)
@@ -364,8 +361,6 @@ final class PaneView: NSView {
         overlay(strip)
     }
 
-    func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
-
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize.height != frame.height
         super.setFrameSize(newSize)
@@ -381,9 +376,6 @@ final class PaneView: NSView {
         }
         return nil
     }
-
-    /// Inserts text dropped or dictated into the prompt.
-    func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }
 
     @objc private func closeTapped() { onClose?(self) }
     /// On a paused pane the button is Resume, and on a pane whose host dropped it is Reconnect. Both attach again,
