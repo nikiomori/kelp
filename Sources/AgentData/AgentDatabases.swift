@@ -192,7 +192,7 @@ public enum AgentDatabases {
         while sqlite3_step(st) == SQLITE_ROW { row(st) }
         return true
     }
-    private static func text(_ st: OpaquePointer, _ column: Int32) -> String {
+    static func text(_ st: OpaquePointer, _ column: Int32) -> String {
         sqlite3_column_text(st, column).map { String(cString: $0) } ?? ""
     }
     static func int(_ st: OpaquePointer, _ column: Int32) -> Int { Int(sqlite3_column_int64(st, column)) }

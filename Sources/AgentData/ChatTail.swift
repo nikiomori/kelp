@@ -24,7 +24,7 @@ public enum ChatTail {
     /// The same words inside a string have their quotes escaped, so they never match.
     static func withoutPictures(_ data: Data) -> Data {
         var out = Data(), from = data.startIndex
-        let keys = [Data(#""data":""#.utf8), Data(#""base64":""#.utf8)]
+        let keys = [Data(#""data":""#.utf8), Data(#""base64":""#.utf8), Data(#""uri":"data:"#.utf8)]
         var next = keys.map { data.range(of: $0) }
         while let key = next.compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) {
             let end = data[key.upperBound...].firstIndex(of: UInt8(ascii: "\"")) ?? data.endIndex

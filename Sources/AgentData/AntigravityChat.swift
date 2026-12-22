@@ -23,7 +23,7 @@ public enum AntigravityChat {
             AgentDatabases.query(db, "SELECT data FROM gen_metadata ORDER BY idx DESC LIMIT 20") { st in
                 model = model ?? Proto.message(AgentDatabases.blob(st, 0), 1).flatMap { Proto.string($0, 19) }
             }
-            if let model { entries.append(["type": "model_change", "modelId": model]) }
+            entries += ChatLines.setup(model: model, effort: nil)
             return (ChatLines.data(entries), whole)
         }
     }

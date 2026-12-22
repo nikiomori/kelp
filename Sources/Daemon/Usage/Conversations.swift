@@ -119,7 +119,9 @@ final class Conversations: Sendable {
 
     private static func said(_ turns: [ConversationTurns.Turn]) -> String? { turns.last { $0.role == .agent }?.text }
     /// Whether the agent's lines are read as pi's (`ChatLines`).
-    private static func rewritten(_ session: Session) -> Bool { ["grok", "antigravity"].contains(session.agent) }
+    private static func rewritten(_ session: Session) -> Bool {
+        ["grok", "antigravity", "copilot", "opencode"].contains(session.agent)
+    }
 
     /// How much of a conversation's end is read from a host: enough for its last turns, quick over ssh.
     static let remoteTailBytes = 1 << 20

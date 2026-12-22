@@ -1,0 +1,87 @@
+import Core
+import Foundation
+
+/// Copilot's `events.jsonl`, an event a line: a prompt, a message with the calls it makes, or what became of a call.
+public enum CopilotChat {
+    public static let file = "events.jsonl"
+
+    static func messages(_ data: Data) -> Data {
+        var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
+        for line in JSONL.lines(data) {
+            // Most lines are its hooks', and long: they are told by their bytes.
+            guard line.range(of: hook) == nil, let entry = JSONL.object(line), entry["agentId"] == nil,
+                let event = entry["data"] as? [String: Any], event["parentToolCallId"] == nil,
+                let at = (entry["timestamp"] as? String).flatMap(JSONL.date)
+            else { continue }
+            switch entry["type"] as? String {
+            case "user.message":
+                effort = (event["responsesReasoning"] as? [String: Any])?["effort"] as? String ?? effort
+                // What a skill or a timer says in the person's place names its source.
+                guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
+                else { continue }
+                out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
+            case "assistant.message":
+                model = event["model"] as? String ?? model
+                out.append(ChatLines.message(["role": "assistant", "content": said(event)], at: at))
+            case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
+            case "session.binary_asset":
+                if let id = event["assetId"] as? String { assets[id] = event }
+            case "tool.execution_complete":
+                if let id = event["toolCallId"] as? String {
+                    out.append(ChatLines.message(result(id, event, assets), at: at))
+                }
+            default: break
+            }
+        }
+        return ChatLines.data(out + ChatLines.setup(model: model, effort: effort))
+    }
+
+    /// The folder a chat was started in, from its first line.
+    public static func folder(_ url: URL) -> String? {
+        guard let first = Data(head: 64 << 10, of: url).flatMap({ JSONL.lines($0).first }).flatMap(JSONL.object) else {
+            return nil
+        }
+        return ((first["data"] as? [String: Any])?["context"] as? [String: Any])?["cwd"] as? String
+    }
+
+    private static let hook = Data(#"{"type":"hook."#.utf8)
+
+    private static func said(_ event: [String: Any]) -> [[String: Any]] {
+        var blocks: [[String: Any]] = []
+        if let thought = event["reasoningText"] as? String, !thought.isEmpty {
+            blocks.append(["type": "thinking", "thinking": thought])
+        }
+        if let words = event["content"] as? String, !words.isEmpty { blocks.append(ChatLines.text(words)) }
+        for call in event["toolRequests"] as? [[String: Any]] ?? [] {
+            guard let id = call["toolCallId"] as? String, let name = call["name"] as? String else { continue }
+            // A patch is sent as it is, and not in an object.
+            let patch = (call["arguments"] as? String).map { ["input": $0] as [String: Any] }
+            blocks.append(ChatLines.call(id, name, patch ?? call["arguments"] as? [String: Any] ?? [:]))
+        }
+        return blocks
+    }
+
+    private static func result(
+        _ id: String, _ event: [String: Any], _ assets: [String: [String: Any]]
+    ) -> [String: Any] {
+        let result = event["result"] as? [String: Any]
+        let words =
+            result?["content"] as? String ?? (event["error"] as? [String: Any])?["message"] as? String ?? ""
+        let pictures = (result?["binaryResultsForLlm"] as? [[String: Any]] ?? []).filter {
+            ($0["mimeType"] as? String)?.hasPrefix("image/") == true
+        }.map { shown -> [String: Any] in
+            let kept = (shown["assetId"] as? String).flatMap { assets[$0] } ?? shown
+            return ["type": "image", "data": kept["data"] ?? "", "mimeType": shown["mimeType"] ?? ""]
+        }
+        // A file it only looked at comes as a diff too, one that changes nothing.
+        let diff = ChatLines.numbered(diff: result?["detailedContent"] as? String ?? "", from: "\ndiff --git ")
+        let code = ((event["shellExecution"] as? [String: Any])?["exitCode"] as? NSNumber)?.intValue ?? 0
+        return ChatLines.result(
+            id, [ChatLines.text(words.replacing(ending.regex, with: ""))] + pictures,
+            diff: diff.contains { !$0.hasPrefix(" ") } ? diff : [],
+            failed: event["success"] as? Bool == false || code != 0)
+    }
+
+    /// What it adds to a command's output for the model.
+    private static let ending = HeldRegex(/\n?<shellId: [^>\n]*>\s*$/)
+}

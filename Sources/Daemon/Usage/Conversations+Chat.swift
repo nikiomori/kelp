@@ -49,7 +49,7 @@ private final class ChatPages {
     }
 }
 
-/// One watched chat's file. Which file a Codex, an oh-my-pi or an Antigravity has open takes a process listing, so it
+/// One watched chat's file. Which file a Codex, an oh-my-pi, an Antigravity or a Copilot has open takes a process listing, so it
 /// is asked every 10 s (2 s while there is none), and the file itself is looked at each time.
 final class ChatFile: Sendable {
     private let reader: WorkReader
@@ -90,7 +90,7 @@ final class ChatFile: Sendable {
             return parts.count == 1
                 ? "\(info.st_size)" : "\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
         }
-        return sizes.isEmpty ? "" : ([file.lastPathComponent] + sizes).joined(separator: " ")
+        return sizes.isEmpty ? "" : ([file.lastPathComponent + (file.fragment ?? "")] + sizes).joined(separator: " ")
     }
 
     private func file(of session: Session, _ live: LiveSession) -> URL? {
