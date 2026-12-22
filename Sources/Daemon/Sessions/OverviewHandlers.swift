@@ -57,6 +57,7 @@ struct OverviewChat {
         - In a turn begun by a report you may read and tell; Kelp refuses the rest until the user writes.
         - You start at most three agents for one message. Say what is left and ask.
         - If you can't tell which project is meant, ask. Don't go by the one on screen.
+        - Call a chat by its title, word for word: on the user's phone that makes it a row to tap.
         - A question an agent asks (a permission, a choice) is the user's. Name the chat and what it asks.
         - Commits, pushes, pull requests, deleting and databases aren't yours to do. Ask the agent in that project, or
           say where the user does it.
@@ -80,6 +81,10 @@ extension OverviewChat {
     fileprivate func take(_ message: OverviewSend, _ sessions: Sessions) throws -> Session {
         try sessions.wakeLocks.withLock("overview") {
             if let now = try sessions.store.overviewSession() {
+                let live = sessions.existing(now.id)?.snapshot ?? now
+                guard live.status != .waiting else {
+                    throw RPCError.refused("Agents Overview asks you something. Open its chat and answer that first.")
+                }
                 _ = try SessionSend(id: now.id, text: message.text).handle(sessions)
                 return sessions.existing(now.id)?.snapshot ?? now
             }

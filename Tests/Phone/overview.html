@@ -1,0 +1,131 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/overview.html. -->
+<meta charset="utf-8">
+<title>Phone: the line to Agents Overview, and its conversation</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; this.open = open; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: window.projects, limits: [], overview: window.talks });
+export const read = async () => ({});
+export const get = (id, signal, seen) => new Promise(resolve => window.reads.push({ id, resolve }));
+export const overview = text => new Promise((resolve, reject) => window.sent.push({ text, resolve, reject }));
+export const replyNodes = text => (text || '').split('\n\n').map(words => { const p = document.createElement('p'); p.textContent = words; return p; });
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
+const ru = /^ru\b/i.test(navigator.language ?? '');
+const at = '2026-01-01T00:00:00Z';
+const agent = (id, fields) => ({ id, agent: 'claude', agentName: 'Claude Code', status: 'idle', statusAt: at, title: id, project: 'webshop', projectId: 'p1', workspace: 'main', role: null, origin: null, ...fields });
+
+async function run() {
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  localStorage.clear();
+  window.reads = [];
+  window.sent = [];
+  window.talks = false;
+  window.projects = [{ id: 'p1', name: 'webshop' }];
+  const overview = agent('ov', { title: 'Overview', role: 'overview', project: '', projectId: null, workspace: '' });
+  window.rows = [
+    overview,
+    agent('c1', { title: 'Fix checkout rounding', status: 'waiting', ask: { kind: 'permission', id: 'q', text: 'Allow npm test?' } }),
+    agent('c2', { title: 'Login on Safari', status: 'working', summary: 'reading the form', origin: 'ov' }),
+    agent('c3', { title: 'Footer links', origin: 'ov' }),
+  ];
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const $ = id => document.getElementById(id);
+  const again = async () => { dispatchEvent(new Event('online')); await settle(); };
+  const event = async one => { window.stream.agent({ data: JSON.stringify(one) }); await settle(); };
+  await import(phone + 'app.js');
+  await settle();
+
+  // Off: no line, and its chat is a row as any other.
+  check($('ask').hidden && document.querySelector('.row a[href="#ov"]'), 'Off: no line, and a chat left running keeps its row');
+
+  // On, with no chat yet: what's typed goes to the Mac once, and stays in the line when it's refused.
+  window.talks = true;
+  const others = window.rows.slice(1);
+  window.rows = others;
+  await again();
+  check(!$('ask').hidden && !$('ask-text').readOnly, 'On: the line takes words');
+  $('ask').requestSubmit();
+  check(!sent.length, 'Nothing typed, nothing sent');
+  $('ask-text').value = 'what is stuck?';
+  $('ask').requestSubmit();
+  $('ask').requestSubmit();
+  check(sent.length === 1 && sent[0].text === 'what is stuck?', 'Sent once');
+  sent.pop().reject({ status: 403, message: 'It is off.' });
+  await settle();
+  check($('ask-text').value === 'what is stuck?' && $('ask-error').textContent === 'It is off.', 'Refused: the words stay, with the reason');
+  $('ask').requestSubmit();
+  sent.pop().resolve({ id: 'ov' });
+  await settle();
+  check(location.hash === '#ov' && $('ask-text').value === '' && $('ask-error').textContent === '', 'Its conversation opens');
+
+  // The conversation: the chats its words name are rows under them, those it started and didn't name at the end.
+  const turns = [{ role: 'user', text: 'what is stuck?' }, { role: 'did', text: 'Read 3 chats' },
+    { role: 'agent', text: 'One waits for you: Fix checkout rounding.\n\nlogin on safari is at work.\n\nOpen Fix checkout rounding to answer.' }];
+  window.reads.at(-1).resolve({ ...overview, turns });
+  await settle();
+  const refs = () => [...document.querySelectorAll('#a-reply .chatref')];
+  const said = () => refs().map(r => `${r.getAttribute('href')} ${r.querySelector('.says').textContent}`).join('|');
+  check(said() === (ru ? '#c1 webshop · хочет выполнить npm test|#c2 webshop · reading the form|#c3 webshop · Свободен'
+    : '#c1 webshop · wants to run npm test|#c2 webshop · reading the form|#c3 webshop · Idle'), `Rows: ${said()}`);
+  check(refs()[0].previousSibling.textContent.startsWith('One waits') && refs()[2].closest('.refs'), 'A row stands under the words that name it');
+  check($('agent').classList.contains('overview') && $('a-title').textContent === (ru ? 'Обзор агентов' : 'Agents Overview')
+    && $('a-word').className === 'sr' && $('quick').hidden, 'The bar names Agents Overview');
+  // A row is as its chat is now.
+  await event({ ...others[1], status: 'done', unread: true });
+  check(refs()[1].dataset.ink === 'news' && refs()[1].querySelector('.says').textContent === (ru ? 'webshop · Готово' : 'webshop · Done'), `A row follows its chat: ${said()}`);
+  window.stream.removed({ data: JSON.stringify({ id: 'c3' }) });
+  await settle();
+  check(refs().length === 2, 'A chat that is gone has no row');
+
+  // It asks: the bar and the list's line say so; it has no row of its own in the list.
+  await event({ ...overview, status: 'waiting', ask: { kind: 'question', text: 'Which one?', choices: ['webshop', 'docs'] } });
+  check($('a-word').className === 'word' && $('a-word').textContent === (ru ? 'ждёт вас' : 'needs you'), `The word: ${$('a-word').textContent}`);
+  check($('a-choices').children.length === 2, 'Its choices are buttons');
+  $('back').click();
+  await settle();
+  check(!document.querySelector('.row a[href="#ov"]'), 'Its chat is the line, not a row');
+  check($('ask').classList.contains('asks') && $('ask-text').readOnly
+    && $('ask-text').placeholder === (ru ? 'Обзор агентов ждёт вас' : 'Agents Overview needs you'), 'The line says that it asks');
+  $('ask-text').click();
+  await settle();
+  check(location.hash === '#ov' && !sent.length, 'A tap on the line opens the conversation');
+
+  // Many chats named at once are only listed in its words, less those that ask.
+  window.rows = [overview, ...['One thing', 'Two things', 'Three things'].map((title, i) => agent('m' + i, { title })), others[0]];
+  await again();
+  $('back').click();
+  await settle();
+  $('ask-text').click();
+  await settle();
+  window.reads.at(-1).resolve({ ...overview, turns: [{ role: 'agent', text: 'One thing, Two things, Three things, Fix checkout rounding' }] });
+  await settle();
+  check(refs().map(r => r.getAttribute('href')).join() === '#c1', `More than three named: ${said()}`);
+}
+try {
+  await run();
+  document.body.textContent = 'PASS';
+} catch (error) {
+  document.body.textContent = 'FAIL ' + error.stack;
+}
+</script>
