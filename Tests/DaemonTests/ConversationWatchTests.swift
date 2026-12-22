@@ -63,3 +63,41 @@ private final class Heard: Sendable {
     #expect(try await waitFor(10) { heard.version == "asks" })
     #expect(try await w.c.call(SessionConversation(id: s.id))?.asksFirst == true)
 }
+
+/// A chat's steps lead on: to the artifact page one used, by its title, and to what one printed and showed.
+@Test func aChatsStepsLeadToTheirPagesAndResults() async throws {
+    let w = try await world(agents: [
+        .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let workspace = try await firstWorkspace(w)
+    let folder = Artifacts.dir(root: workspace.path).appendingPathComponent("notes")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var record = ArtifactRecord(type: "page", title: "Notes", created: Date(), url: "https://claude.ai/artifact/abc")
+    record.serviceId = "0d3f-uuid"
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    try encoder.encode(record).write(to: folder.appendingPathComponent("artifact.json"))
+    let s = try await w.c.call(SessionCreate(worktreeId: workspace.id, agent: "claude"))
+    let file = tmp().appendingPathComponent(UUID().uuidString + ".jsonl")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let picture = Data("PNG".utf8)
+    let call: [String: Any] = [
+        "type": "tool_use", "id": "p", "name": "mcp__claude-artifacts__read_artifact", "input": ["slug": "0d3f-uuid"]
+    ]
+    let shown: [[String: Any]] = [
+        ["type": "text", "text": "Read it"],
+        ["type": "image", "source": ["type": "base64", "data": picture.base64EncodedString()]]
+    ]
+    let result: [String: Any] = ["type": "tool_result", "tool_use_id": "p", "content": shown]
+    try [("assistant", call), ("user", result)].map { role, block in
+        try JSONSerialization.data(withJSONObject: ["type": role, "message": ["content": [block]]]) + Data("\n".utf8)
+    }.reduce(Data(), +).write(to: file)
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working", transcript: file.path))
+    let turn = try #require(try await w.c.call(SessionConversation(id: s.id))?.turns.first)
+    #expect(turn.pages == [.init(target: "https://claude.ai/artifact/abc", title: "Notes", doing: .reading)])
+    #expect(turn.steps?.first?.pictures == 1)
+    #expect(try await w.c.call(SessionStepResult(id: s.id, step: "p"))?.text == "Read it")
+    #expect(try await w.c.call(SessionStepResult(id: s.id, step: "p", picture: 0))?.picture == picture)
+    #expect(try await w.c.call(SessionStepResult(id: s.id, step: "gone")) == nil)
+}

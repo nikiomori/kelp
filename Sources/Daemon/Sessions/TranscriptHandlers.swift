@@ -102,9 +102,25 @@ extension SessionConversation: Handled {
     }
 }
 
+extension SessionStepResult: Handled {
+    static let agents = AgentAccess.none   // the user's view of a chat, as `session.conversation`
+    func handle(_ reader: WorkReader) throws -> Result {
+        guard let session = try reader.session(id) else { return nil }
+        let conversations = reader.usage.conversations, live = reader.live[id]
+        if let remote = conversations.host(of: session) {
+            return conversations.remoteTail(of: session, on: remote, live: live).flatMap {
+                StepResult.read(step, picture: picture, inTail: $0)
+            }
+        }
+        return conversations.conversationFile(of: session, live: live).flatMap {
+            StepResult.read(step, picture: picture, in: $0)
+        }
+    }
+}
+
 extension Methods {
     static let transcriptMethods: [any Answered.Type] = [
         SessionContextWindow.self, SessionContextParts.self, SessionSubagentSteps.self, SessionSubagentJournal.self,
-        SessionConversation.self
+        SessionConversation.self, SessionStepResult.self
     ]
 }
