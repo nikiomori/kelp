@@ -81,6 +81,13 @@ public struct WorkspaceLayout: Codable, Equatable {
         return ref
     }
 
+    /// Puts a tab of another layout at the end of the focused group, as it is, behind what's shown.
+    public mutating func take(_ tab: TabRef) {
+        let gid = focusedGroup?.id ?? newGroup(beside: nil, vertical: true)
+        groups[gid]?.tabs.append(tab)
+        if groups[gid]?.selected == nil { groups[gid]?.selected = tab.id }
+    }
+
     /// A new empty group next to `beside` (the right / below), or the first one.
     @discardableResult
     public mutating func newGroup(beside: String?, vertical: Bool, before: Bool = false) -> String {

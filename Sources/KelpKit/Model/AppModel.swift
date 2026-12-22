@@ -205,9 +205,14 @@ package final class AppModel {
         return xs.enumerated().sorted { (rank[$0.1.id] ?? .max, $0.0) < (rank[$1.1.id] ?? .max, $1.0) }.map(\.1)
     }
 
+    /// The group each session on its way to another one goes to, until the daemon answers. News sent before it heard
+    /// of the move still names the old group, and would put the row and the tab back for a moment.
+    @ObservationIgnored var moving: [String: String] = [:]
     /// Stores a session from a reply or an event. A copy older than the one already here (a reply that an event
     /// overtook) is dropped.
     package func upsert(_ session: Session) {
+        var session = session
+        if let to = moving[session.id] { session.worktreeId = to }
         if let index = sessionIndex(session.id) {
             if !session.isOlder(than: sessions[index]) {
                 let places = sessionAt

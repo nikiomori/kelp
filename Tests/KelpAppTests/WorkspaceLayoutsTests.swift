@@ -24,17 +24,6 @@ import WorkbenchKit
     #expect(WorkspaceLayout.load("w", from: app.uiState).allTabs.count == 2)
 }
 
-/// A chat moved to another screen leaves this one's tabs, as a loaded area's would.
-@MainActor @Test func aChatMovedAwayLeavesAWorkspaceNotLoaded() {
-    let app = AppModel(builtins: Builtins.all), host = EditorHost(app: app)
-    var saved = WorkspaceLayout()
-    saved.add("session:gone")
-    saved.add("file:///tmp/kept.txt")
-    saved.save("w", to: app.uiState)
-    host.chatsLeft("w")
-    #expect(app.workbench.layouts["w"].allTabs.map(\.uri) == ["file:///tmp/kept.txt"])
-}
-
 /// A chat closed from its row on a screen that isn't loaded: its tab goes from the layout, and ⇧⌘T can bring it back.
 @MainActor @Test func aChatClosedOnAScreenNotLoadedLeavesItsLayout() async throws {
     let app = AppModel(builtins: Builtins.all), host = EditorHost(app: app)

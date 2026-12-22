@@ -27,6 +27,12 @@ final class SidebarOutline: NSOutlineView {
     var onRight: (Int) -> Bool = { _ in false }
     /// Whether a file held over row `row` opens it: an agent's row.
     var springs: (Int) -> Bool = { _ in false }
+    /// Called when what is dragged leaves the list.
+    var dragLeft: () -> Void = {}
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        super.draggingExited(sender)
+        dragLeft()
+    }
     /// The row a file is held over now, which it would open.
     fileprivate var springing: Int?
     override func keyDown(with event: NSEvent) {

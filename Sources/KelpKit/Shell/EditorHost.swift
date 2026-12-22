@@ -148,6 +148,12 @@ final class EditorHost: NSViewController {
         return area
     }
 
+    /// Loads a workspace's area without showing it, as the one shown longest ago, so it is let go of like the others.
+    func loadedBehind(_ id: String) -> EditorArea {
+        if areas[id] == nil { recent.append(id) }
+        return loaded(id)
+    }
+
     /// Moves `id` into a window of its own, with the keys. The main window shows `next` if it showed `id`.
     func moveToOwnWindow(_ id: String, next: String?) {
         guard own[id] == nil, app.worktree(id) != nil else { return }
@@ -247,18 +253,6 @@ final class EditorHost: NSViewController {
             _ = layout.add(uri, to: layout.focusedGroup?.id)
         }
         app.workbench.layouts[id] = layout
-    }
-
-    /// Called when chats left a workspace that may not be on screen. Their tabs leave its layout, and a group left with
-    /// no tab closes a day later if nothing opens there (`WorkspaceActions.closeIdle`).
-    func chatsLeft(_ id: String) {
-        var layout = app.workbench.layouts[id]
-        for tab in layout.allTabs
-        where TabURI.scheme(tab.uri) == "session" && app.session(TabURI.body(tab.uri))?.worktreeId != id {
-            layout.remove(tab.id)
-        }
-        app.workbench.layouts[id] = layout
-        if layout.allTabs.isEmpty { WorkspaceActions(app).emptied(id) }
     }
 
     /// Closes a chat from its row, on any screen, with the questions its tab asks and with ⇧⌘T to reopen it. Where the
