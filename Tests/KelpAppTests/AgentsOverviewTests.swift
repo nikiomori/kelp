@@ -12,31 +12,6 @@ import os
 
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
-private func pr(_ state: String, failed: Int = 0) -> GitHub.PullRequest {
-    .init(
-        number: 7, title: "x", url: "", author: "", headRefName: "b", isDraft: false, state: state,
-        checks: .init(failed: failed))
-}
-
-/// A card's column says where its work stands: a live, asking or limited agent is at work whatever its branch, then
-/// the pull request decides, then whether its last turn's files are committed.
-@Test(arguments: [
-    (OverviewStage.Facts(status: .working, pr: pr("OPEN")), OverviewStage.working),
-    (.init(status: .waiting, turnFiles: ["a"], dirty: ["a"]), .working),
-    (.init(status: .done, limited: true, turnFiles: ["a"], dirty: ["a"]), .working),
-    (.init(status: .done, turnFiles: ["a"], dirty: ["a"]), .review),
-    (.init(status: .paused, turnFiles: ["a", "b"], dirty: ["b"]), .review),
-    (.init(status: .done, turnFiles: ["a"], dirty: ["c"]), .done),
-    (.init(status: .done), .working),
-    (.init(status: .idle, pr: pr("OPEN"), turnFiles: ["a"], dirty: ["a"]), .pullRequest),
-    (.init(status: .done, pr: pr("MERGED")), .done),
-    (.init(status: .done, pr: pr("CLOSED"), turnFiles: ["a"], dirty: ["a"]), .review),
-    (.init(status: .exited, turnFiles: ["a"], dirty: ["a"]), .done)
-])
-func aCardsStageFollowsItsWork(facts: OverviewStage.Facts, stage: OverviewStage) {
-    #expect(OverviewStage.of(facts) == stage)
-}
-
 /// A chat's day: worked while working, waited for the user between two turns unless away for hours, and waits now only
 /// while it asks.
 @Test func aDayLineReadsWorkAndWaits() {
@@ -77,49 +52,6 @@ func aCardsStageFollowsItsWork(facts: OverviewStage.Facts, stage: OverviewStage)
     #expect(projects.map(\.name) == ["shop", "docs"])
     #expect(DayLine.longestWaits(lines, count: 1).first?.session == "a")
     #expect(DayLine.atOnce(Array(lines.values), from: at(0), to: at(120), step: 3600) == [1, 0])
-}
-
-/// Needs Attention under the chats that need the user: each rule names its most pressing chat, and quiet rules say
-/// nothing.
-@Test func insightsFollowTheirRules() {
-    func chat(_ id: String, _ status: AgentStatus, _ stage: OverviewStage, since: Double = 0) -> Insight.Chat {
-        .init(id: id, title: id, status: status, stage: stage, since: at(since), folder: "f")
-    }
-    var asking = chat("ask", .waiting, .working, since: 10), older = chat("old", .waiting, .working, since: 5)
-    asking.uncommitted = ["Sources/A.swift", "B.swift"]
-    older.uncommitted = ["Sources/A.swift"]
-    var review = chat("rev", .done, .review, since: -100)
-    review.added = 3
-    var full = chat("full", .working, .working)
-    full.context = 0.9
-    var broken = chat("ci", .idle, .pullRequest)
-    broken.failedPR = 209
-    let lines = Insight.of(
-        [asking, older, review, full, broken], limit: .init(name: "5h", used: 0.85, resets: "3pm"), now: at(20))
-    #expect(lines.map(\.kind) == [.checks, .sameFile, .review, .context, .limit])
-    #expect(lines.first?.session == "ci")
-    #expect(lines.first { $0.kind == .sameFile }?.title.contains("A.swift") == true)
-    #expect(Insight.of([chat("calm", .done, .done)], limit: .init(name: "5h", used: 0.5, resets: nil)).isEmpty)
-}
-
-/// Each chat that needs the user has a line of its own with the sidebar's words: what it asks, or why it failed. The
-/// ones that ask come first, each kind the oldest first, and a finished chat has none.
-@Test func everyChatThatNeedsYouHasALine() {
-    func chat(_ id: String, _ status: AgentStatus, _ says: String) -> Session {
-        var session = Session(
-            id: id, worktreeId: "w", cwd: "/", command: "claude", agent: "claude", status: status, createdAt: at(0),
-            title: id, summary: says)
-        session.statusAt = at(5)
-        return session
-    }
-    let lines = Insight.needing([
-        chat("build", .error, "npm run build failed"), chat("words", .waiting, "May I run npm install?"),
-        chat("silent", .waiting, ""), chat("over", .done, "Done")
-    ])
-    #expect(lines.map(\.title) == ["words", "silent", "build"])
-    #expect(lines.map(\.kind) == [.asks, .asks, .failed])
-    #expect(lines.map(\.detail) == ["May I run npm install?", AgentStatus.waiting.words, "npm run build failed"])
-    #expect(lines.allSatisfy { $0.since == at(5) } && Set(lines.map(\.id)).count == 3)
 }
 
 /// The figures stand in one row while the widest fits its cell, else three in a row, then two; a figure is never cut.
@@ -268,25 +200,42 @@ private let dayChats = [
     return (app, model)
 }
 
-/// The board puts each chat where its work stands, an asking chat first in its column, and says what holds work up.
-/// With KELP_SHOT set it writes pictures of today and of the week.
-@MainActor @Test func theOverviewSortsADayOfChats() throws {
+/// Each chat has one place: it asks or failed, it finished today, or it is at work. Kelp's own chat asks here only while
+/// it isn't open beside the page, and a chat that only stood by finished nothing.
+/// With KELP_SHOT set it writes pictures of the three pages.
+@MainActor @Test func nowGivesEachChatOnePlace() throws {
     let (app, model) = madeUpDay()
-    let cards = model.cards
-    func stage(_ title: String) -> OverviewStage? { cards.first { $0.session.displayTitle == title }?.stage }
-    #expect(stage("Migrate orders to the new schema") == .working)
-    #expect(stage("Translate the payment page") == .working)
-    #expect(stage("Cursor pagination for /orders") == .review)
-    #expect(stage("Docker image for staging") == .pullRequest)
-    #expect(stage("Pagination in the admin") == .done)
-    #expect(stage("Typos in the docs") == .done)
-    #expect(cards.first?.session.status == .waiting)
-    #expect(model.insights(cards).map(\.kind).prefix(3) == [.asks, .asks, .checks])
+    app.sessions.append(
+        Session(
+            id: "idle", worktreeId: "w0", cwd: "/", command: "claude", agent: "claude", status: .idle, title: "Stood by"
+        ))
+    var overview = Session(
+        id: "ov", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .waiting, title: "Overview")
+    (overview.role, overview.statusAt) = (.overview, Date())
+    app.sessions.append(overview)
+    func groups(beside: String? = nil) -> NowGroups {
+        NowGroups(model.cards, needing: Session.needingYou(app), beside: beside)
+    }
+    let now = groups()
+    // The longest wait first.
+    #expect(now.needs.map(\.id) == ["s0", "s1", "ov"])
+    #expect(now.working.map(\.id) == ["s2", "s3"])
+    #expect(Set(now.finished.map(\.id)) == Set((4...10).map { "s\($0)" }))
+    #expect(Set(now.sessions.map(\.id)).count == now.sessions.count)
+    #expect(groups(beside: "ov").needs.map(\.id) == ["s0", "s1"])
+    // Not looked at yet comes before the latest.
+    let last = try #require(now.finished.last?.id)
+    app.sessions[try #require(app.sessions.firstIndex { $0.id == last })].unread = true
+    #expect(groups().finished.first?.id == last)
+    // A failure needs the user too, with the questions.
+    app.sessions[2].status = .error
+    #expect(groups().needs.map(\.id).contains("s2") && !groups().working.map(\.id).contains("s2"))
+    app.sessions[2].status = .working
 
     guard let dir = ProcessInfo.processInfo.environment["KELP_SHOT"] else { return }
-    for (name, week) in [("overview-today", false), ("overview-week", true)] {
+    for (name, page) in [("now", OverviewView.Page.now), ("today", .today), ("week", .week)] {
         let view = NSHostingView(
-            rootView: OverviewView(app: app, model: model, week: week).frame(width: 1500, height: 1250))
+            rootView: OverviewView(app: app, model: model, page: page).frame(width: 1500, height: 1250))
         view.frame = NSRect(x: 0, y: 0, width: 1500, height: 1250)
         let window = NSWindow(
             contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -312,66 +261,44 @@ private let dayChats = [
         picture.unlockFocus()
         let png = picture.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(
             using: .png, properties: [:])
-        try png?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+        try png?.write(to: URL(fileURLWithPath: "\(dir)/overview-\(name).png"))
     }
 }
 
-/// The stages keep inside the room they have: four side by side, or two columns in half a window. Four columns with a
-/// least width ran out of the tab, under Needs Attention.
-@MainActor @Test(arguments: [824, 845, 565] as [CGFloat])
-func theStagesKeepInsideTheTab(width: CGFloat) {
+/// The page keeps inside the room it has, beside an open conversation too, and its plate with it.
+@MainActor @Test(arguments: [824, 565, 300] as [CGFloat])
+func thePageKeepsInsideTheTab(width: CGFloat) {
     let (app, model) = madeUpDay()
-    let cards = model.cards, hours = model.hours(cards)
-    let board = NSHostingController(
-        rootView: OverviewBoard(cards: cards, hours: hours, app: app, width: width) { _ in })
+    let groups = NowGroups(model.cards, needing: Session.needingYou(app))
+    let now = NSHostingController(rootView: OverviewNow(groups: groups, app: app, project: model.project(of:)))
     let plate = NSHostingController(
         rootView: OverviewPlate(
             stats: (0..<6).map { .init(value: "1\($0) asking · 1 working", note: "") }, width: width))
     let room = NSSize(width: width, height: 5000)
-    #expect(board.sizeThatFits(in: room).width <= width)
+    #expect(now.sizeThatFits(in: room).width <= width)
     #expect(plate.sizeThatFits(in: room).width <= width)
 }
 
-/// Needs Attention shows five lines and folds the rest, so a busy day doesn't push the page away.
-@MainActor @Test func needsAttentionFoldsPastFiveLines() {
-    let app = AppModel(builtins: [])
-    func height(_ count: Int) -> CGFloat {
-        let lines = (0..<count).map { Insight(kind: .asks, title: "t", detail: "d", session: "\($0)", since: t0) }
-        return NSHostingView(rootView: InsightsColumn(insights: lines, app: app).frame(width: 260)).fittingSize.height
+/// More finished chats than fit fold behind a line that says how many, so what is at work stays in sight; one not
+/// looked at yet is never folded away.
+@MainActor @Test func finishedChatsFoldPastFive() {
+    let (app, model) = madeUpDay()
+    let made = model.cards[0]
+    func height(_ count: Int, unread: Int = 0) -> CGFloat {
+        let cards = (0..<count).map { i in
+            var card = made
+            card.session = Session(id: "f\(i)", cwd: "/", command: "claude", agent: "claude", status: .done, title: "t")
+            card.session.unread = i < unread
+            card.line = DayLine(spans: [], turns: 1)
+            return card
+        }
+        let view = OverviewNow(groups: NowGroups(cards, needing: []), app: app, project: { _ in nil })
+        return NSHostingView(rootView: view.frame(width: 600)).fittingSize.height
     }
-    let line = height(5) - height(4)
-    #expect(height(6) > height(5) && height(6) - height(5) < line)
+    let row = height(5) - height(4)
+    #expect(row > 0 && height(6) > height(5) && height(6) - height(5) < row)
     #expect(height(12) == height(6))
-}
-
-/// Under the pointer a card's actions take its figures' place: it is as tall as at rest, so nothing under it moves.
-@MainActor @Test func aCardKeepsItsHeightUnderThePointer() {
-    let (app, model) = madeUpDay()
-    let cards = model.cards, hours = model.hours(cards)
-    for card in cards {
-        func height(hovered: Bool) -> CGFloat {
-            NSHostingView(
-                rootView: OverviewCardView(card: card, hours: hours, app: app, hovered: hovered) { _ in }
-                    .frame(width: 300)
-            ).fittingSize.height
-        }
-        #expect(height(hovered: true) == height(hovered: false), "\(card.session.displayTitle)")
-    }
-}
-
-/// In a narrow column the words of a card's time row stay on one line, and its day's line gives way.
-@MainActor @Test func aNarrowCardKeepsItsTimesOnOneLine() throws {
-    let (app, model) = madeUpDay()
-    let cards = model.cards.filter { $0.line.waitsNow != nil }, hours = model.hours(cards)
-    #expect(!cards.isEmpty)
-    for card in cards {
-        func height(_ width: CGFloat) -> CGFloat {
-            NSHostingView(
-                rootView: OverviewCardView(card: card, hours: hours, app: app) { _ in }.frame(width: width)
-            ).fittingSize.height
-        }
-        #expect(height(200) == height(400), "\(card.session.displayTitle)")
-    }
+    #expect(height(12, unread: 7) == height(6) + 2 * row)
 }
 
 /// Today and 7 Days are read apart: switching drops what the other span read, so the page waits for its own history
@@ -386,7 +313,7 @@ func theStagesKeepInsideTheTab(width: CGFloat) {
 }
 
 /// A read cancelled by the next status change leaves the page as it was: no error, the turns and the loaded state
-/// kept. It used to show the cancellation as a failure and empty every card's last turn.
+/// kept. It used to show the cancellation as a failure and empty every chat's last turn.
 @MainActor @Test func aCancelledReadChangesNothing() async throws {
     let path = tmp().path + "/kelp-ov-\(getpid()).sock"
     let server = try Unix.listen(path)   // never accepted: nothing ever answers
@@ -471,13 +398,13 @@ func theOverviewsHeaderCountsChatsAndProjects(projects: [String], says: String) 
 
 /// A period with no chats says so in the middle of the page, as Artifacts, Tasks and History do, not pinned under the
 /// header.
-@MainActor @Test(arguments: [false, true])
-func anEmptyPeriodIsCentredInThePage(week: Bool) throws {
+@MainActor @Test(arguments: OverviewView.Page.allCases)
+func anEmptyPeriodIsCentredInThePage(page: OverviewView.Page) throws {
     let app = AppModel(builtins: [])
     let model = OverviewModel(app: app)
     model.loaded = true
     let size = NSSize(width: 800, height: 600)
-    let view = NSHostingView(rootView: OverviewView(app: app, model: model, week: week).frame(width: 800, height: 600))
+    let view = NSHostingView(rootView: OverviewView(app: app, model: model, page: page).frame(width: 800, height: 600))
     view.frame = NSRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
     window.contentView = view
@@ -494,4 +421,50 @@ func anEmptyPeriodIsCentredInThePage(week: Bool) throws {
     let top = try #require(inked.first), bottom = try #require(inked.last)
     let middle = CGFloat(top + bottom) / 2 / scale
     #expect((size.height * 0.35...size.height * 0.6).contains(middle), "the empty state's middle is at \(middle)")
+}
+
+/// Two chats of one folder with the same file changed and not committed are told apart from those that ended, or that
+/// work elsewhere.
+@MainActor @Test func aFileTwoChatsEditIsFound() {
+    let (_, model) = madeUpDay()
+    var a = model.cards[0], b = a
+    (a.uncommitted, b.uncommitted) = (["A.swift", "B.swift"], ["B.swift"])
+    #expect(OverviewModel.sharedFile([a, b]) == "B.swift")
+    b.folder = "elsewhere"
+    #expect(OverviewModel.sharedFile([a, b]) == nil)
+    b.folder = a.folder
+    b.session.status = .exited
+    #expect(OverviewModel.sharedFile([a, b]) == nil)
+}
+
+extension OneAtATime {
+    /// An answer on a row goes to its chat once, with the question it was for. A click as the rows change places answers
+    /// nothing, and a chat that didn't take the answer can be answered again.
+    @MainActor @Test func aRowsAnswerGoesOnceAndNotAsTheRowsMove() async throws {
+        let (app, model) = madeUpDay()
+        let was = StripCard.choose
+        defer { StripCard.choose = was }
+        var given: [SessionChoose] = [], takes = true
+        StripCard.choose = { _, choose in
+            given.append(choose)
+            return takes
+        }
+        let answers = NowAnswers(), chat = try #require(model.app.session("s1"))
+        answers.moved = t0
+        answers.give(chat, "allow", app: app, now: t0.addingTimeInterval(StripCard.arming / 2))
+        #expect(!answers.sent(chat))
+        let later = t0.addingTimeInterval(StripCard.arming * 2)
+        answers.give(chat, "allow", app: app, now: later)
+        answers.give(chat, "allow", app: app, now: later)
+        #expect(answers.sent(chat))
+        #expect(try await waitFor(3) { given.count == 1 })
+        #expect(given.first?.id == "s1" && given.first?.answer == "allow" && given.first?.question == chat.summary)
+        // The same words asked again are another question.
+        var again = chat
+        again.statusAt = Date()
+        #expect(!answers.sent(again))
+        takes = false
+        answers.give(again, "deny", app: app, now: later)
+        #expect(try await waitFor(3) { given.count == 2 && !answers.sent(again) })
+    }
 }
