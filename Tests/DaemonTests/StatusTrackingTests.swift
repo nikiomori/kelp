@@ -6,7 +6,7 @@ import Testing
 @testable import Daemon
 
 /// An agent that reports itself through hooks (Claude Code's), as the daemon reads them.
-private func hooked() -> LiveSession.State {
+func hooked() -> LiveSession.State {
     LiveSession.State(
         record: Session(cwd: "/", command: "claude", agent: "claude"),
         manifest: AgentManifest(
