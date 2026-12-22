@@ -5681,7 +5681,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что сделать %@?"
+            "value": "Что поручить %@?"
           }
         },
         "de": {
@@ -5699,13 +5699,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@に何をさせますか？"
+            "value": "%@に何を頼みますか？"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让 %@ 做什么？"
+            "value": "要 %@ 做什么？"
           }
         }
       }
