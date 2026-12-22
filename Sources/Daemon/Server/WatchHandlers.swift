@@ -113,8 +113,9 @@ extension Daemon {
                 }
             }
         case .ci:
-            // gh / glab ask the forge often while a run goes on, never slowed, or just after a push asked (`fast`), and
-            // otherwise every 2 minutes, to catch a run started elsewhere (a merge on the forge, another machine's push).
+            // gh / glab ask the forge often while a run goes on (or just after a push asked, `fast`), and otherwise
+            // every 2 minutes, to catch a run started elsewhere (a merge on the forge, a push from another machine). A
+            // run going on isn't slowed, because its clock is short for a reason.
             return Watches.Topic(backsOffFrom: 120) { [self] fast in
                 do {
                     let result = try await ask(CIRunsList(worktreeId: key))
@@ -140,10 +141,8 @@ extension Daemon {
                 let steps = await logged(.subagents, key) { try await ask(SessionSubagentSteps(id: key)) }
                 return (steps.flatMap { line(SubagentsEvent(session: key, steps: $0)) }, 3)
             }
-        case .work:
-            return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
-                ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2)
-            }
+        case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
+                ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
         case .phone: return Watches.Topic { [self] _ in await phoneRead() }
         case .limits:
             // Read from memory (the probes read the plans on their own clock), so cheap. Token totals are read again
@@ -236,8 +235,7 @@ extension Daemon {
         let remote = worktree.map { remotes.of($0.path) != nil } ?? false
         guard await mayRead(worktree, first: first) else { return (nil, 10) }
         let names = remote ? [] : worktree.map { Git.nestedRepos($0.path) } ?? []   // a folder of repositories
-        let event =
-            await names.isEmpty
+        let event = await names.isEmpty
             ? gitEvent(key, worktree, remote: remote, memo: memo)
             : GitEvent.sum(key, names) { await gitEvent($0, nil, remote: false, memo: memo.inner($1)) }
         return (line(event), remote ? 10 : nil)   // Limit: a remote folder is read every 10 s while watched
