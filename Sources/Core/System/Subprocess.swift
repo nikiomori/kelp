@@ -192,9 +192,8 @@ public enum Subprocess {
     public static func isRunning(_ pid: pid_t) -> Bool { running.withLock { $0.contains(pid) } }
     private static let running = OSAllocatedUnfairLock<Set<pid_t>>(initialState: [])
 
-    /// Sends SIGTERM to `pid` and everything it started, children first. The children are found before the parent goes,
-    /// while they are still its children. After 2 s it sends SIGKILL to whatever is left, because a process that
-    /// ignores SIGTERM would hold the pipes forever.
+    /// Sends SIGTERM to `pid` and everything it started, children first (found before the parent goes). After 2 s it
+    /// sends SIGKILL to whatever is left, because a process that ignores SIGTERM would hold the pipes forever.
     public static func stopTree(_ pid: pid_t) {
         let all = tree(pid)
         for child in all.reversed() { kill(child, SIGTERM) }
@@ -228,11 +227,12 @@ public enum Subprocess {
         while !left().isEmpty, Date() < killed { usleep(10_000) }
     }
 
-    /// Sends SIGKILL after `delay` to the processes in `pids` that still run. They are matched by start time, so a new
-    /// process that has since been given one of those pids is left alone.
+    /// Sends a late SIGKILL. Its own queue gets a thread even when blocked work holds all 64 of the global queue's.
+    public static let lateKills = DispatchQueue(label: "late-kills", qos: .userInitiated)
+    /// Sends SIGKILL after `delay` to those of `pids` that are still the same process, known by its start time.
     public static func killLater(_ pids: [pid_t], after delay: TimeInterval) {
         let born = pids.map { ($0, started($0)) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+        lateKills.asyncAfter(deadline: .now() + delay) {
             for (child, start) in born where start != nil && started(child) == start { kill(child, SIGKILL) }
         }
     }
