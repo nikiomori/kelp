@@ -351,13 +351,36 @@ import Testing
     #expect(!args.contains("--tools") && !args.contains("--disallowedTools"))
     #expect(
         args.suffix(6) == [
-            "--permission-mode", "dontAsk", "--strict-mcp-config", "--no-session-persistence", "--settings",
+            "--permission-prompts", "none", "--permission-mode", "dontAsk", "--settings",
             #"{"disableAllHooks":true,"permissions":{"ask":["*"]}}"#
         ])
     let t = "/Users/me/.claude/projects/-Users-me-code-app-v2/abc.jsonl"   // began in the project, works in its worktree now
     #expect(
         SessionRecap.folder(of: t, among: ["/Users/me/code/app.v2", "/Users/me/code/app.v2/.claude/worktrees/x"])
             == "/Users/me/code/app.v2")
+}
+
+/// A Claude Code that doesn't know the flag that comes with the refusing rule is asked again with no tools at all; any
+/// other failure, and an answer, are taken as they are.
+@Test func aRecapTakesTheToolsFromAnOlderClaudeCode() throws {
+    let rows: [(says: String, code: Int, asked: [Bool])] = [
+        ("error: unknown option '--permission-prompts'", 1, [false, true]),
+        ("error: unknown option '--fork-session'", 1, [false]), ("API Error: overloaded", 1, [false]),
+        ("unknown option '--permission-prompts'", 0, [false])
+    ]
+    for row in rows {
+        var asked: [Bool] = []
+        _ = try SessionRecap.ask { older in
+            asked.append(older)
+            return try Subprocess.run(
+                ["/bin/sh", "-c", "printf '%s' \"$1\" >&2; exit \(row.code)", "sh", row.says], cwd: "/", env: [:],
+                timeLimit: 10)
+        }
+        #expect(asked == row.asked, "\(row.says)")
+    }
+    let older = SessionRecap.arguments("claude", conversation: "c", older: true)
+    #expect(older.suffix(4) == ["--tools", "", "--settings", #"{"disableAllHooks":true}"#])
+    #expect(!older.contains("--permission-prompts"))
 }
 
 /// An undo that stops part way (the Trash refuses a file the turn made) puts back what it had changed: no folder is

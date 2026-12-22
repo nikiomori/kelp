@@ -110,7 +110,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let wholesale = try matches(#"\bpackage\s+extension\b"#, in: ["Sources/KelpKit"])
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
     // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
-    #expect(declared == 530, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: Agents Overview's own chat, whether it's open beside the board, whether it has news and its pane's edge.
+    #expect(declared == 534, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -178,8 +179,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 349, "lines over 120: \(over120)")
-    #expect(over120 >= 349, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 348, "lines over 120: \(over120)")
+    #expect(over120 >= 348, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -516,7 +517,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Daemon": 37, "KelpKit": 39, "Core": 27, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
-        "KelpResume": 0,
+        "KelpResume": 0, "KelpDockTile": 0,
         "WorkbenchKit": 0, "DesignKit": 0, "GrammarsLeftOut": 0
     ]
     // Every module is in it: a new one gets its count here, not none.

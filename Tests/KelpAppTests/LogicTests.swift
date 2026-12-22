@@ -642,6 +642,18 @@ extension OneAtATime {
     #expect(ResetTime.parse("7:40am", now: now, calendar: cal).map { cal.component(.minute, from: $0) } == 40)
     #expect(ResetTime.parse("Oct 20 at 5am", now: now, calendar: cal).map { cal.component(.day, from: $0) } == 20)
     #expect(ResetTime.parse("Nov 23", now: now, calendar: cal).map { cal.component(.month, from: $0) } == 11)
+    // A date with no time that is today is still to come today; one that has passed is next year's.
+    let today = ResetTime.parse("Oct 14", now: now, calendar: cal)
+    #expect(today.map { cal.isDate($0, inSameDayAs: now) && $0 > now } == true, "\(String(describing: today))")
+    let printed = DateFormatter()
+    printed.locale = Locale(identifier: "en_US_POSIX")
+    printed.dateFormat = "MMM d"
+    #expect(ResetTime.shown(printed.string(from: now), now: now) == now.formatted(.dateTime.month(.abbreviated).day()))
+    let month = UsageView.Line(label: "Month", used: 0.5, resets: "Oct 14", resetAt: today, window: 30 * 86400)
+    #expect(month.pace(now: now).map { $0 > 0.96 && $0 < 1 } == true)
+    #expect(
+        ResetTime.parse("Oct 13", now: now, calendar: cal).map { cal.dateComponents([.year, .month, .day], from: $0) }
+            == DateComponents(year: 2027, month: 10, day: 13))
     let codex = ResetTime.parse("Oct 30, 2026 3:40 PM", now: now, calendar: cal)
     #expect(
         codex.map { cal.dateComponents([.month, .day, .hour, .minute], from: $0) }

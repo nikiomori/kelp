@@ -31,23 +31,23 @@ enum AgentRules {
     /// session (`forAnAgent`). The user's own terminals, and programs under an app, drive any session.
     /// Limit (docs/architecture.md): this doesn't cover a program that has an app start a program for the user to watch
     /// (`open -a Terminal`), or files left for the user to run.
-    static func allow(
-        _ method: any Answered, caller: Caller, store: Store, live: SessionTable, databases: Databases
-    ) throws {
-        try FenceCheck(store: store, live: live, databases: databases).allow(method, caller)
+    static func allow(_ method: any Answered, caller: Caller, _ check: FenceCheck) throws {
+        try check.allow(method, caller)
     }
 }
 
 /// What `AgentRules.allow` reads: the records, the sessions running now (to see one that asks a question), and the
 /// databases an agent may use (for a database tab).
-private struct FenceCheck {
-    let store: Store, live: SessionTable, databases: Databases
+struct FenceCheck {
+    let store: Store, live: SessionTable, databases: Databases, settings: SettingsStore
+    /// Whether the user talks to Agents Overview (`SettingKeys.overviewTalk`). Off, its chat is an agent as any other.
+    var talks: Bool { settings[SettingKeys.overviewTalk] != "off" }
 
     /// A report, hook or comment that names another session than the caller's.
     static let speaksForItself =
         "A session speaks only for itself: name your own session (`$KELP_SESSION`), not another's."
 
-    func allow(_ method: any Answered, _ caller: Caller) throws {
+    fileprivate func allow(_ method: any Answered, _ caller: Caller) throws {
         if method is ClientAuth { return try allowSignIn(caller) }
         switch caller {
         case .user: return
@@ -128,39 +128,11 @@ private struct FenceCheck {
         return grant.repos.contains(record.repoId)
     }
 
-    /// Refuses what a program run by an agent (or by the daemon, when `own` is `Callers.ownProgram`) may not do.
-    /// `typed` means an agent the user typed into `own`, one of the user's terminals. Such an agent reaches only what
-    /// it started there (its lineage carries `typed:`), not everything the user started from that terminal.
-    /// `grant` is a background client's: it reaches what it started (`client:`), and in the projects the user let it
-    /// into it also starts sessions and workspaces, and reads and shows any session.
-    func allowAgent(_ method: any Answered, own: String, typed: Bool = false, grant: ClientGrant? = nil) throws {
-        // What these two started carries their mark, as it isn't in a session of their own.
-        let mark = typed ? Caller.typed + own : grant == nil ? nil : own
-        if method.fence.signs, method.fence.reportsFor == nil {
-            throw RPCError.refused(
-                "What an agent writes for others says it's an agent's: run it from the agent's terminal, which names its session."
-            )
-        }
-        func reaches(_ id: String) throws -> Bool { try store.started(id, by: own, mark: mark) }
-        if let refusal = method.fence.notForAgents { throw RPCError.refused(refusal) }
-        if method.fence.answersQuestion {
-            throw RPCError.refused(
-                "An agent's question is the user's to answer: in Kelp's window, or `kelp agents` in a terminal of theirs."
-            )
-        }
-        let name = type(of: method).name
-        guard AgentRules.methods.contains(name) else {
-            throw RPCError.refused(
-                "“\(name)” is the user's: an agent's program may call only what agents use (AgentRules.methods).")
-        }
-        if let id = method.fence.typesInto, live[id]?.asksSomething == true {
-            throw RPCError.refused(
-                "That session asks a question, the user's to answer; send again once it's answered, or tell the user "
-                    + "what you'd answer.")
-        }
+    /// Refuses what an agent may not choose for a session it starts.
+    private func checkLaunch(_ method: any Answered, by me: Session?) throws {
         // The user picks between their accounts (`accounts.*`), so what an agent starts runs under the agent's own.
         if let launch = method as? any LaunchOptions, let profile = launch.profile,
-            try profile != store.session(own)?.profile
+            profile != me?.profile
         {
             throw RPCError.refused(
                 "An agent starts sessions under its own account, not another of the user's: leave out `profile`, or "
@@ -182,6 +154,42 @@ private struct FenceCheck {
                 "A page that opens by itself (`openURLs`) is logged in as the user: leave it out, and open what the "
                     + "session serves with `kelp browser open <url>`, which gives it cookies of its own.")
         }
+    }
+
+    /// Refuses what a program run by an agent (or by the daemon, when `own` is `Callers.ownProgram`) may not do.
+    /// `typed` means an agent the user typed into `own`, one of the user's terminals. Such an agent reaches only what
+    /// it started there (its lineage carries `typed:`), not everything the user started from that terminal.
+    /// `grant` is a background client's: it reaches what it started (`client:`), and in the projects the user let it
+    /// into it also starts sessions and workspaces, and reads and shows any session.
+    func allowAgent(_ method: any Answered, own: String, typed: Bool = false, grant: ClientGrant? = nil) throws {
+        // What these two started carries their mark, as it isn't in a session of their own.
+        let mark = typed ? Caller.typed + own : grant == nil ? nil : own
+        if method.fence.signs, method.fence.reportsFor == nil {
+            throw RPCError.refused(
+                "What an agent writes for others says it's an agent's: run it from the agent's terminal, which names its session."
+            )
+        }
+        func reaches(_ id: String) throws -> Bool { try store.started(id, by: own, mark: mark) }
+        let me = try store.session(own)
+        let overview = talks && !typed && me?.role == .overview ? OverviewRules(rights: live[own]?.turnRights) : nil
+        if let refusal = method.fence.notForAgents { throw RPCError.refused(refusal) }
+        if method.fence.answersQuestion {
+            throw RPCError.refused(
+                "An agent's question is the user's to answer: in Kelp's window, or `kelp agents` in a terminal of theirs."
+            )
+        }
+        let name = type(of: method).name
+        guard AgentRules.methods.contains(name) else {
+            throw RPCError.refused(
+                "“\(name)” is the user's: an agent's program may call only what agents use (AgentRules.methods).")
+        }
+        try overview?.check(method, own: own)
+        if let id = method.fence.typesInto, live[id]?.asksSomething == true {
+            throw RPCError.refused(
+                "That session asks a question, the user's to answer; send again once it's answered, or tell the user "
+                    + "what you'd answer.")
+        }
+        try checkLaunch(method, by: me)
         // Run Again runs what the user ran, on the user's click only.
         if (method as? SessionRestart)?.runAgain == true {
             throw RPCError.refused(
@@ -196,6 +204,7 @@ private struct FenceCheck {
         for id in Set([method.fence.actsOn, method.fence.shows].compactMap { $0 } + (try store.named(by: method)))
         where !itsOwn(id) {
             let onlySees = AgentRules.reads.contains(name) || id == method.fence.shows
+            if let session = try store.session(id), overview?.reaches(session, with: method) == true { continue }
             guard
                 try reaches(id) || onlySees && lets(grant, into: store.session(id)?.worktreeId)
                     || method is SessionConversation && store.gave(id, to: own)
@@ -214,7 +223,9 @@ private struct FenceCheck {
                 + (AgentRules.reads.contains(name) ? [] : try store.workspaces(namedBy: method)))
         let startsOrShows = method is SessionCreate || method.fence.shows != nil
         for workspace in workspaces where try !store.works(own, in: workspace, mark: mark) {
-            if try startsOrShows && lets(grant, into: workspace) { continue }
+            if try startsOrShows && lets(grant, into: workspace) || overview?.worksAnywhere(with: method) == true {
+                continue
+            }
             throw RPCError.refused(
                 "An agent works only in its own workspace: make one with `kelp worktree create <branch>`, or ask the "
                     + "user to do this there.")
@@ -237,7 +248,7 @@ private struct FenceCheck {
                 throw RPCError.refused("An agent opens a tab only of a database it may use: `kelp db list` says which.")
             }
         }
-        if let repo = method.fence.makesInProject, grant?.repos.contains(repo) != true,
+        if overview == nil, let repo = method.fence.makesInProject, grant?.repos.contains(repo) != true,
             try !store.worktrees(repo: repo).contains(where: {
                 try store.works(own, in: $0.id, mark: mark)
             })

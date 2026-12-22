@@ -270,6 +270,7 @@ extension SessionTurn: Handled {
 
 extension Methods {
     static let turnMethods: [any Answered.Type] = [
-        SessionTurnUndo.self, SessionTurnRedo.self, SessionTurns.self, SessionTurn.self
+        SessionTurnUndo.self, SessionTurnRedo.self, SessionTurns.self, SessionTurn.self,
+        SessionForkPoints.self
     ]
 }

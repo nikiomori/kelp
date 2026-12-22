@@ -26,3 +26,21 @@ public struct SessionHistory: InternalMethod {
     public var since: Date
     public init(since: Date) { self.since = since }
 }
+
+/// Sends what the user typed to the chat Agents Overview talks through, started if none runs, and returns that chat.
+/// It is refused while the user hasn't turned the talking on (`SettingKeys.overviewTalk`), and to agents.
+public struct OverviewSend: RPCMethod, StartsSized {
+    public static let name = "overview.send"
+    public typealias Result = Session
+    public var text: String
+    public var cols: Int?, rows: Int?
+    public init(text: String) { self.text = text }
+}
+
+/// Returns the file where the user writes what Agents Overview's agent should know ("reviews go to Codex"), made if it
+/// isn't there.
+public struct OverviewNotes: InternalMethod {
+    public static let name = "overview.notes"
+    public typealias Result = String
+    public init() {}
+}

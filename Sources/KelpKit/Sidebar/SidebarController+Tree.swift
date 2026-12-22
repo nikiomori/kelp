@@ -13,7 +13,7 @@ extension SidebarController {
         // With profiles, the projects of the one shown. Narrowed to one (the bar over the list), that project alone.
         // The chats outside every project are Chats' own list (`buildChats`).
         if holdsChats { return buildChats() }
-        let screens = app.workbench.screens.map { Node(.screen($0)) }
+        let screens = app.workbench.screenRows.map { Node(.screen($0)) }
         let projects = app.arrangement.shownProjects.filter { !NoProject.holds($0) }
         let scope = self.scope
         var tree = SidebarTree(

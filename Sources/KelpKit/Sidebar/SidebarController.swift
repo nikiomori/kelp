@@ -297,7 +297,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
                 app.repos, app.worktrees, app.missingFolders, app.arrangement.order, app.arrangement.parked,
                 app.arrangement.parkedBack, app.extensions.all.servers != nil, app.settings[SettingKeys.sidebarOrder],
                 app.settings[SettingKeys.sidebarProjects], app.settings[SettingKeys.projectsBar],
-                Self.madeWithTabs(app), app.workbench.screens, app.arrangement.projectProfiles,
+                Self.madeWithTabs(app), app.workbench.screenRows, app.arrangement.projectProfiles,
                 app.arrangement.profiles.map(\.id))
         } changed: { [weak self] _ in
             self?.refresh()

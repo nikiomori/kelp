@@ -316,7 +316,8 @@ package struct SettingsSection: Identifiable {
         keywords: [String] = [],
         fillsPane: Bool = false,
         order: Int = 100,
-        previews: [String: @MainActor () -> AnyView] = [:]
+        previews: [String: @MainActor () -> AnyView] = [:],
+        ends: [String: @MainActor () -> AnyView] = [:]
     ) {
         self.id = id
         self.title = title
@@ -327,6 +328,7 @@ package struct SettingsSection: Identifiable {
         self.fillsPane = fillsPane
         self.order = order
         self.previews = previews
+        self.ends = ends
     }
     package let id: String, title: String, icon: String
     var specs: [SettingSpec]
@@ -360,6 +362,8 @@ package struct SettingsSection: Identifiable {
     /// Previews shown over a group of rows, keyed by the group's heading (`""` for the first, untitled group). Each
     /// shows what the rows change, as it is now (`SettingSamples`).
     var previews: [String: @MainActor () -> AnyView]
+    /// A row of the section's own at the end of a group, keyed as `previews`: a button with the settings it goes with.
+    var ends: [String: @MainActor () -> AnyView]
 }
 
 /// A skill Kelp gives agents, from the built-in whose feature the skill explains. It is written as a Claude Code plugin

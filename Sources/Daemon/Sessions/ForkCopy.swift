@@ -1,0 +1,126 @@
+import AgentData
+import Agents
+import Core
+import Foundation
+
+extension SessionForkPoints: Handled {
+    static let agents = AgentAccess.reads
+    func handle(_ turns: Turns) throws -> [Point] {
+        guard let old = try turns.store.session(id) else { throw RPCError.noSession(id) }
+        let manifest = try turns.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
+        return ForkCopy(old: old, live: turns.live[id], manifest: manifest, setup: turns.setup).points()
+    }
+}
+
+/// A copy of a chat's conversation that ends with an earlier turn, made by the agent's own program, for a fork to go
+/// on from.
+/// Limit: not for a chat on a server, and a Codex fork offers its own turns only: the ones before it are in the file of
+/// the chat it came from.
+struct ForkCopy {
+    let old: Session, live: LiveSession?, manifest: AgentManifest, setup: SessionSetup
+
+    /// The chat's conversation file, or nil when the copy can't be made from it.
+    private var file: URL? {
+        let conversations = setup.agentUsage.conversations
+        guard manifest.forks, conversations.host(of: old) == nil,
+            let file = conversations.conversationFile(of: old, live: live)
+        else { return nil }
+        // Claude Code finds a conversation by the folder it began in, and the fork starts in `cwd`.
+        if manifest.transcript == .claude,
+            file.deletingLastPathComponent().lastPathComponent != ClaudeHistory.folder(cwd: old.cwd).lastPathComponent
+        {
+            return nil
+        }
+        return file
+    }
+
+    func points() -> [SessionForkPoints.Point] { file.map(points(in:)) ?? [] }
+
+    private func points(in file: URL) -> [SessionForkPoints.Point] {
+        manifest.transcript == .codex ? ForkPoints.codex(file) : ForkPoints.claude(file)
+    }
+
+    /// Makes the copy that ends with turn `after`, and returns the command that opens it. `forking` is the command that
+    /// forks the whole chat.
+    func argv(after: String, forking: () throws -> [String]) throws -> [String] {
+        // The turn is looked up again: a /rewind or a compaction may have taken it since the menu listed it.
+        guard let file, points(in: file).contains(where: { $0.id == after }) else {
+            throw RPCError.invalidParams("That turn can't be forked from any more. Fork Chat copies the whole chat.")
+        }
+        let name = file.deletingPathExtension().lastPathComponent
+        if manifest.transcript == .codex {
+            let copy = try codexCopy(thread: String(name.suffix(36)), after: after)
+            return old.argv.prefix { $0 != "resume" && $0 != "fork" } + ["resume", copy]
+        }
+        let copy = try claudeCopy(conversation: name, after: after)
+        var argv = try forking()
+        guard let flag = argv.lastIndex(where: { $0 == manifest.resumeIdFlag }), flag + 1 < argv.count else {
+            throw RPCError.internalError("\(manifest.name)'s command names no conversation")
+        }
+        argv[flag + 1] = copy
+        // It stays a fork (`--fork-session`) of the copy, because a conversation `-p` wrote isn't listed in history.
+        return argv
+    }
+
+    /// Claude Code cuts a conversation (`--resume-session-at`) only under `-p`: its terminal ignores the flag and keeps
+    /// every turn. /rename is a command it answers itself, so the copy costs no turn, and its title is the fork's.
+    /// Limit: the copy stays in Claude Code's folder (Kelp doesn't write in ~/.claude), and the fork shows the /rename.
+    static func claudeArguments(_ claude: String, conversation: String, after: String, title: String) -> [String] {
+        let title = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return [
+            claude, "-p", "/rename " + title, "--resume", conversation, "--fork-session", "--resume-session-at", after,
+            "--output-format", "json", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#
+        ]
+    }
+
+    private func claudeCopy(conversation: String, after: String) throws -> String {
+        // Neither a child of this session (KELP_*) nor of a Claude Code that started kelpd (its marker turns the
+        // transcript off).
+        var env = ProcessInfo.processInfo.environment.filter {
+            !$0.key.hasPrefix("KELP_") && $0.key != "CLAUDE_CODE_CHILD_SESSION"
+        }
+        env.merge(old.env ?? [:]) { $1 }
+        if let account { env[account.key] = account.dir }
+        env["PATH"] = Sessions.childPath
+        let title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
+        let out = try Subprocess.run(
+            Self.claudeArguments(
+                try LoginPath.resolve(manifest.command), conversation: conversation, after: after, title: title),
+            cwd: old.cwd, env: env, stdin: Data(), timeLimit: 60)
+        guard out.status == 0,
+            let answer = Log.session.attempt(
+                "reading which copy \(manifest.name) made",
+                {
+                    try JSONDecoder().decode(JSONValue.self, from: out.stdout)
+                }), let id = answer["session_id"]?.string, UUID(uuidString: id) != nil,
+            id != conversation
+        else {
+            let why = String(decoding: out.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw RPCError.internalError(
+                "\(manifest.name) couldn't copy the chat up to that turn." + (why.isEmpty ? "" : " " + why.suffix(300)))
+        }
+        return id
+    }
+
+    private func codexCopy(thread: String, after: String) throws -> String {
+        let params = try JSONSerialization.data(
+            withJSONObject: ["threadId": thread, "lastTurnId": after, "excludeTurns": true])
+        let home = account.map { ["/usr/bin/env", "\($0.key)=\($0.dir)"] } ?? []
+        let answer = AgentUsage.askCodex(
+            argv: home + [try LoginPath.resolve(manifest.command), "app-server"], method: "thread/fork",
+            params: String(decoding: params, as: UTF8.self))
+        guard let id = ((answer?["result"] as? [String: Any])?["thread"] as? [String: Any])?["id"] as? String,
+            UUID(uuidString: id) != nil, id != thread
+        else {
+            let why = (answer?["error"] as? [String: Any])?["message"] as? String
+            throw RPCError.internalError(
+                "\(manifest.name) couldn't copy the chat up to that turn." + (why.map { " " + $0 } ?? ""))
+        }
+        return id
+    }
+
+    /// The account the chat runs on: its conversations are in that folder.
+    private var account: (key: String, dir: String)? {
+        old.profile.flatMap { setup.profile($0, agent: manifest.id) }
+    }
+}

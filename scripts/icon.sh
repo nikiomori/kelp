@@ -1,25 +1,23 @@
 #!/bin/zsh
-# Resources/AppIcon.svg → Resources/AppIcon.icns, AppIconDev.svg → AppIconDev.icns (Kelp Dev's, `make dev`),
-# Resources/DMGBackground.svg → Resources/DMGBackground.tiff (1x + 2x). Renders with Chrome (headless) for a transparent
-# background.  scripts/icon.sh AppIconDev   renders only that one.
+# The app icon, modelled and lit in 3D: two kelp blades bent into { } around a glowing cursor. Path-traces it on the GPU
+# (scripts/icon/braces.metal, about five minutes), then scripts/icon/build.py makes from that one render
+# Resources/AppIcon(Dev).icon and .icns (Dev's: `make dev`), docs/kelp-logo.png and the phone page's icons.
+# Needs Python with numpy and Pillow.
+#   scripts/icon.sh              everything, and the DMG's background
+#   scripts/icon.sh AppIconDev   only that icon
+#   KELP_ICON_RENDER=<file>      keeps the render there, and reuses it if it's there: a change of color takes seconds
+# Resources/DMGBackground.svg → Resources/DMGBackground.tiff (1x + 2x), rendered with Chrome (headless).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-for name in ${@:-AppIcon AppIconDev}; do
-  SET=$T/$name.iconset; mkdir "$SET"
-  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \
-    --default-background-color=00000000 --window-size=1024,1024 --screenshot="$T/1024.png" "file://$PWD/Resources/$name.svg" 2>/dev/null
-  for s in 16 32 128 256 512; do
-    sips -z $s $s "$T/1024.png" --out "$SET/icon_${s}x${s}.png" >/dev/null
-    sips -z $((s * 2)) $((s * 2)) "$T/1024.png" --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
-  done
-  iconutil -c icns "$SET" -o Resources/$name.icns
-  echo "wrote Resources/$name.icns"
-  # The same drawing in layers, for the icon styles of macOS 26 (scripts/bundle.sh compiles it with actool).
-  python3 scripts/icon-layers.py Resources/$name.svg Resources/$name.icon
-done
+RENDER=${KELP_ICON_RENDER:-$T/icon.raw}
+if [ ! -f "$RENDER" ]; then
+  swiftc -O scripts/icon/render.swift -o "$T/render"
+  "$T/render" scripts/icon/braces.metal "$RENDER" 1280 200
+fi
+python3 scripts/icon/build.py "$RENDER" "$@"
 [ $# -eq 0 ] || exit 0
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 for x in 1 2; do
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=$x --window-size=660,400 \
     --screenshot="$T/bg$x.png" "file://$PWD/Resources/DMGBackground.svg" 2>/dev/null

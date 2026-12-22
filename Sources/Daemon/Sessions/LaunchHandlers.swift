@@ -38,10 +38,15 @@ extension SessionCreate: Handled {
         // background client has no session, so it names one it started (`AgentRules`).
         let asker = Sessions.asker.flatMap { $0.hasPrefix(Caller.client) ? nil : $0 }
         let asked = parent.map { asker ?? $0 }
-        launch.parent = try sessions.parent(asked, of: self)
+        // What Agents Overview starts is an ordinary chat of its project, not a child that ends with it.
+        let overview = try asker.flatMap { try sessions.store.session($0) }?.role == .overview
+        launch.parent = overview ? nil : try sessions.parent(asked, of: self)
         launch.startedBy = try sessions.starter(asked, of: self)
         // A chat outside every project that an agent starts is in that agent's profile, as its own chats are.
         launch.kelpProfile = try kelpProfile ?? launch.parent.flatMap { try sessions.store.session($0) }?.kelpProfile
+        guard role != .overview else {
+            throw RPCError.invalidParams("Agents Overview's chat is started by `overview.send` alone.")
+        }
         launch.role = role
         // A command's title is "swift build", not the program's "Custom". A prompt names the session itself, and its
         // fresh workspace and branch.
@@ -65,7 +70,11 @@ extension SessionCreate: Handled {
         var manifest = try sessions.setup.manifest(
             tmux == nil ? agent : Session.shellAgent, command: tmux == nil ? command : nil)
         manifest.args += args ?? []
-        return try sessions.spawn(cwd: dir, manifest: manifest, worktreeId: worktreeId, launch)
+        let session = try sessions.spawn(cwd: dir, manifest: manifest, worktreeId: worktreeId, launch)
+        if overview, let asker {
+            sessions.existing(asker)?.state.withLock { $0.kept.turnRights.startedAgent() }
+        }
+        return session
     }
 }
 
@@ -150,7 +159,9 @@ extension SessionFork: Handled {
         guard let old = try sessions.store.session(id) else { throw RPCError.noSession(id) }
         let manifest = try sessions.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
         var launch = Sessions.Launch()
-        launch.argv = try Self.argv(old, manifest, sessions)
+        let whole = { try Self.argv(old, manifest, sessions) }
+        let copy = ForkCopy(old: old, live: sessions.existing(id), manifest: manifest, setup: sessions.setup)
+        launch.argv = try after.map { try copy.argv(after: $0, forking: whole) } ?? whole()
         launch.title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
         launch.profile = old.profile   // the same account: its conversations are there
         launch.env = old.env   // the same server

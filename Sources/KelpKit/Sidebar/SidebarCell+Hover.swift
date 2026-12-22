@@ -86,7 +86,8 @@ extension SidebarCell {
     func showAction() {
         var on = hovering && owner?.renaming == nil
         switch node.kind {
-        case .agent, .file, .page, .screen: break
+        case .agent, .file, .page: break
+        case .screen(let uri): on = on && app.workbench.closes(screen: uri)
         case .files, .pages: on = false   // the whole row folds it, and its chevron says how it is
         default:
             // A folded project has no rows under it when its chats are all on one screen, and still opens.
