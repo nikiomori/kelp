@@ -16,10 +16,10 @@ extension Conversations {
                 ConversationTurns.chat(inTail: $0, cut: false, limit: limit)
             }
         }
-        guard let file = conversationFile(of: session, live: live), let tail = Data(tail: limit * 16, of: file) else {
-            return nil
-        }
-        return ConversationTurns.chat(inTail: tail, cut: tail.count >= limit * 16, limit: limit)
+        guard let file = conversationFile(of: session, live: live),
+            let tail = ChatTail.read(file, count: limit * 16)
+        else { return nil }
+        return ConversationTurns.chat(inTail: tail.data, cut: tail.cut, limit: limit)
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
