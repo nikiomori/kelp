@@ -58,6 +58,28 @@ import WebKit
     #expect(try await waitFor(10) { await js("document.querySelector('.mermaid svg') ? 'drawn' : 'no'") == "drawn" })
 }
 
+/// A document is set to be read: a narrow column in the middle, headings without a line under them, and dots in the
+/// margins only, so none in a narrow pane. Slides and reviews keep their own page.
+@MainActor @Test(.timeLimit(minutes: 1), arguments: [(1100.0, 720.0, "72px"), (500, 468, "28px")])
+func aDocumentIsSetToBeRead(pane: Double, column: Double, above: String) async throws {
+    let body = MarkdownHTML.render("# One\n\nWords\n\n## Two\n", marking: true)
+    let web = WKWebView(frame: NSRect(x: 0, y: 0, width: pane, height: 400))
+    func page(reading: Bool) async throws -> [String] {
+        web.loadHTMLString(MarkdownHTML.page(body: body, baseURL: nil, dark: true, reading: reading), baseURL: nil)
+        #expect(try await waitFor(10) { !web.isLoading })
+        let js = """
+            (() => {
+              const css = s => getComputedStyle(document.querySelector(s));
+              return [css('p').width, css('.markdown-body').paddingTop, css('h2').borderBottomWidth,
+                String(css('body').backgroundImage.includes('radial-gradient'))];
+            })()
+            """
+        return try await web.evaluateJavaScript(js) as? [String] ?? []
+    }
+    #expect(try await page(reading: true) == ["\(Int(column))px", above, "0px", "true"])
+    #expect(try await page(reading: false).suffix(2) == ["1px", "false"])
+}
+
 /// And KaTeX's formulas, with its fonts from inside its CSS.
 @MainActor @Test(.timeLimit(minutes: 1)) func mathDrawsBesideAScriptlessPage() async throws {
     let body = MarkdownHTML.render("Euler: $e^{i\\pi} + 1 = 0$\n\n$$\\int_0^1 x\\,dx$$")
