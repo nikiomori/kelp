@@ -14,9 +14,11 @@ struct ChatView: View {
     private struct Change: Equatable { var version: String?, connections: Int }
     @State private var slow = false
     @State private var reading = false   // more of the start
+    @State private var away = false   // scrolled up from the end
 
     /// The column of text, as wide as reads well.
     static let column: CGFloat = 720
+    private static let end = "end"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -89,15 +91,22 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        GeometryReader { pane in
+        let answers = ChatAnswer.all(model.turns, working: model.working)
+        return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.inset) {
                         if model.conversation?.more == true { earlier(scroll) }
                         ForEach(model.turns) { turn in
-                            TurnView(turn: turn, model: model, code: model.app.themes.codeInk).equatable().id(turn.id)
+                            TurnView(
+                                turn: turn, model: model, code: model.app.themes.codeInk,
+                                page: turn.id == model.turns.last?.id ? model.pageNow : nil,
+                                answer: answers[turn.id], needle: model.found.needle
+                            ).equatable().id(turn.id)
                         }
-                        if let sent = model.sent { PromptBand(text: sent.text).opacity(InkShade.line.rawValue) }
+                        if let sent = model.sent {
+                            PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
+                        }
                         if let asks = model.asks, let session = model.session {
                             AskCard(model: model, session: session, kind: asks)
                         } else if model.working {
@@ -108,8 +117,28 @@ struct ChatView: View {
                     .padding(Metrics.pageInset)
                     // A short chat starts at the top, as in the terminal; a long one opens at its end.
                     .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .top)
+                    .background {
+                        GeometryReader { place in
+                            let below = place.frame(in: .scrollView).maxY - pane.size.height
+                            Color.clear.onChange(of: below > Metrics.pageInset, initial: true) {
+                                away = $1
+                                if !away { model.holds = false }
+                            }
+                        }
+                    }
+                    .id(Self.end)
                 }
-                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(model.holds ? .top : .bottom)
+                .overlay(alignment: .bottom) {
+                    if away {
+                        LatestPill { scroll.scrollTo(Self.end, anchor: .bottom) }
+                            .padding(.bottom, Metrics.gapWide).transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: away)
+                .onChange(of: model.found.steps) {
+                    if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }
+                }
             }
         }
     }
@@ -136,6 +165,22 @@ struct ChatView: View {
             await model.loadEarlier()
             if let first { scroll.scrollTo(first, anchor: .top) }
         }
+    }
+}
+
+/// Over the foot of a conversation scrolled up: back to its end.
+private struct LatestPill: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Metrics.gapTight) {
+                Image(systemName: "arrow.down").font(.symbol(Metrics.iconSmall))
+                Text("Latest").font(.ui(TextSize.row, weight: .medium))
+            }
+            .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.row))
+            .floatingCard(radius: TextSize.of(Metrics.row) / 2)
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
     }
 }
 

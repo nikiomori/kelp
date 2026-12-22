@@ -34,7 +34,7 @@ public enum ConversationTurns {
         var reader = Reader()
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
-        return fitting(reader.turns, limit: limit)
+        return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)
     }
 
     /// The last of `turns` that fit in `limit` bytes of text, long ones cut (`last`).
@@ -74,17 +74,25 @@ public enum ConversationTurns {
         var known = false
         private var run = Run()
         private var at: String?   // the entry's being read
+        private var before: String?   // the entry's before it
+        private var thought: SessionConversation.Thought?   // not followed by a step or words yet
+        /// The most of a run's thinking kept.
+        static let longestThought = 20_000
 
         struct Source {
             /// The time of the entry it began with, as the file has it.
             var at: String?
             /// The calls of a run of tools, by id, and the files it changed.
             var calls: [String] = [], edited: [String] = []
+            /// When its last words were written, and how many pictures a prompt came with.
+            var ended: String?, pictures = 0
+            var thought: SessionConversation.Thought?
         }
 
         /// Reads a Claude Code transcript entry, a pi/oh-my-pi session message, or a Codex response item.
         mutating func read(_ entry: [String: Any]) {
             let payload = entry["payload"] as? [String: Any], at = entry["timestamp"] as? String
+            before = self.at
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
             switch (entry["type"] as? String, payload?["type"] as? String) {
@@ -98,6 +106,7 @@ public enum ConversationTurns {
             case ("message", _):
                 if let message = entry["message"] as? [String: Any] { readPi(message, at: at) }
             case ("response_item", "message"?): say(payload?["role"] as? String, payload?["content"], at: at)
+            case ("response_item", "reasoning"?): think(JSONL.texts(payload?["summary"]).joined(separator: "\n\n"))
             case ("response_item", let kind?) where kind.hasSuffix("_call"):
                 let sent = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
@@ -121,11 +130,12 @@ public enum ConversationTurns {
                         guard item["type"] as? String == "text", let raw = item["text"] as? String else { return nil }
                         return JSONL.typed(raw)
                     }.joined(separator: "\n\n")
-                    add(text, role: .user, at: at)
+                    add(text, role: .user, at: at, pictures: WorkLog.pictures(items))
                 }
             case "assistant":
                 for item in content as? [[String: Any]] ?? [] {
                     switch item["type"] as? String {
+                    case "thinking": think(item["thinking"] as? String)
                     case "text":
                         if let raw = item["text"] as? String, let text = Self.said(raw) { add(text, role: .agent) }
                     case "toolCall":
@@ -140,23 +150,38 @@ public enum ConversationTurns {
         private mutating func say(_ role: String?, _ content: Any?, at: String?) {
             guard role == "user" || role == "assistant" else { return }
             let items = content as? [[String: Any]] ?? []
+            for item in items where item["type"] as? String == "thinking" { think(item["thinking"] as? String) }
             let texts = JSONL.texts(content)
             let text = texts.compactMap(role == "user" ? JSONL.typed : Self.said).joined(separator: "\n\n")
-            add(text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil)
+            add(
+                text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil,
+                pictures: role == "user" ? WorkLog.pictures(items) : 0)
             for item in items where item["type"] as? String == "tool_use" {
                 run.used(item["name"] as? String, item["input"])
                 run.note(call: item["id"], at: at)
             }
         }
 
-        private mutating func add(_ text: String, role: Turn.Role, at: String? = nil) {
-            guard !text.isEmpty else { return }
+        /// Thinking belongs to the step or the words after it. Many files say only that there was some, with no text.
+        private mutating func think(_ text: String?) {
+            guard let text = text.flatMap(Self.said) else { return }
+            let took = JSONL.date(at).flatMap { end in JSONL.date(before).map { max(0, end.timeIntervalSince($0)) } }
+            let all = [thought?.text, text].compactMap { $0 }.joined(separator: "\n\n")
+            thought = .init(
+                text: String(all.prefix(Self.longestThought)), seconds: (thought?.seconds ?? 0) + (took ?? 0))
+        }
+
+        private mutating func add(_ text: String, role: Turn.Role, at: String? = nil, pictures: Int = 0) {
+            guard !text.isEmpty || pictures > 0 else { return }
             endRun()
             if role == .agent, turns.last?.role == .agent, let last = turns.indices.last {
                 turns[last].text += "\n\n" + text
+                sources[last].ended = self.at
             } else {
                 turns.append(Turn(role: role, text: text, at: at))
-                sources.append(Source(at: self.at))
+                sources.append(
+                    Source(at: self.at, ended: self.at, pictures: pictures, thought: role == .agent ? thought : nil))
+                thought = nil
             }
         }
 
@@ -164,7 +189,8 @@ public enum ConversationTurns {
         mutating func endRun() {
             if let line = run.line {
                 turns.append(Turn(role: .did, text: line))
-                sources.append(Source(at: run.at, calls: run.calls, edited: run.edited))
+                sources.append(Source(at: run.at, calls: run.calls, edited: run.edited, thought: thought))
+                thought = nil
             }
             run = Run()
         }
@@ -178,7 +204,7 @@ public enum ConversationTurns {
     /// Counts the tools an agent used in a row, grouped by what they did.
     struct Run {
         var patterns = 0, commands = 0, others = 0
-        var read: [String] = [], edited: [String] = []
+        var read: [String] = [], edited: [String] = [], artifacts: [String] = []
         /// The ids of the calls, and when the first was made.
         var calls: [String] = [], at: String?
 
@@ -202,6 +228,9 @@ public enum ConversationTurns {
         /// apply_patch and exec. A plan or a to-do list doesn't count as work done.
         mutating func used(_ name: String?, _ sent: Any?) {
             guard let name = name?.lowercased() else { return }
+            if name.hasPrefix("mcp__claude-artifacts__"), let slug = (sent as? [String: Any])?["slug"] as? String {
+                return note(slug, in: &artifacts)
+            }
             let args = sent as? [String: Any]
             func path() -> String? { (args?["file_path"] ?? args?["notebook_path"] ?? args?["path"]) as? String }
             switch name {
@@ -236,6 +265,7 @@ public enum ConversationTurns {
                 count(read.count, "file", "files").map { "read " + $0 },
                 count(edited.count, "file", "files").map { "edited " + $0 },
                 count(commands, "command", "commands").map { "ran " + $0 },
+                count(artifacts.count, "artifact", "artifacts").map { "used " + $0 },
                 count(others, "tool", "tools").map { "used " + $0 }
             ].compactMap { $0 }
             // When a few files changed and nothing else happened, their names say more than their number.

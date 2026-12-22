@@ -14,10 +14,32 @@ public struct SessionConversation: InternalMethod {
     public struct Step: Codable, Sendable, Equatable {
         public var tool: String, detail: String
         public var failed: Bool?
-        public init(tool: String, detail: String, failed: Bool? = nil) {
+        /// The call's own id, and how many pictures it showed the agent. nil when it showed none.
+        public var id: String?, pictures: Int?
+        public init(
+            tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil
+        ) {
+            self.id = id
+            self.pictures = pictures
             self.tool = tool
             self.detail = detail
             self.failed = failed
+        }
+    }
+    /// An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.
+    public struct Page: Codable, Sendable, Equatable {
+        public var item: ArtifactItem, doing: SessionPage.Doing
+        public init(item: ArtifactItem, doing: SessionPage.Doing) {
+            self.item = item
+            self.doing = doing
+        }
+    }
+    /// The agent's thinking, and how long it took.
+    public struct Thought: Codable, Sendable, Equatable {
+        public var text: String, seconds: Double
+        public init(text: String, seconds: Double) {
+            self.text = text
+            self.seconds = seconds
         }
     }
     public struct Turn: Codable, Sendable, Equatable, Identifiable {
@@ -27,12 +49,20 @@ public struct SessionConversation: InternalMethod {
         public var text: String
         /// When it began, if the file says.
         public var at: Date?
-        /// The calls a `did` turn sums up, and the files they changed.
+        /// When the last of the agent's words in it were written.
+        public var ended: Date?
+        /// What the agent thought before it, when its file keeps that.
+        public var thought: Thought?
+        /// The calls a `did` turn sums up, and the files they changed. A prompt with pictures has one step that holds
+        /// them.
         public var steps: [Step]?, files: [SessionTurn.Turn.File]?
+        /// The artifact pages a `did` turn used, each once, in the order it reached them.
+        public var pages: [Page]?
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,
-            files: [SessionTurn.Turn.File]? = nil
+            files: [SessionTurn.Turn.File]? = nil, pages: [Page]? = nil
         ) {
+            self.pages = pages
             self.id = id
             self.role = role
             self.text = text

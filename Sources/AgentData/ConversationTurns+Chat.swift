@@ -3,9 +3,11 @@ import Foundation
 
 extension ConversationTurns {
     /// The conversation as Kelp's chat view draws it, from the last bytes of its file: the phone's turns, with each
-    /// run of tools' calls and the files they changed. `cut` says the file has more before `data`.
+    /// run of tools' calls and the files they changed. `cut` says the file has more before `data`, and `page` finds the
+    /// artifact page a call used.
     public static func chat(
-        inTail data: Data, cut: Bool, limit: Int = 64 << 10
+        inTail data: Data, cut: Bool, limit: Int = 64 << 10,
+        page: (SessionHook.PageTouch) -> SessionConversation.Page? = { _ in nil }
     ) -> SessionConversation.Conversation {
         var reader = Reader(), log = WorkLog(), setup = ChatSetupReader()
         for line in JSONL.lines(data) {
@@ -23,11 +25,18 @@ extension ConversationTurns {
             seen[base, default: 0] += 1
             let count = seen[base] ?? 1
             let steps = source.calls.compactMap { calls[$0] }
-            return SessionConversation.Turn(
+            var made = SessionConversation.Turn(
                 id: count == 1 ? base : "\(base)-\(count)", role: .init(rawValue: turn.role.rawValue) ?? .agent,
                 text: turn.text, at: JSONL.date(source.at),
                 steps: turn.role == .did ? steps.map(step) : nil,
-                files: turn.role == .did ? files(source.edited, steps) : nil)
+                files: turn.role == .did ? files(source.edited, steps) : nil,
+                pages: turn.role == .did ? pages(steps, page) : nil)
+            made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
+            made.thought = source.thought
+            if source.pictures > 0 {
+                made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
+            }
+            return made
         }
         // A long answer cut to fit has more of it to read as well.
         let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
@@ -38,7 +47,29 @@ extension ConversationTurns {
         let detail = call.command ?? call.path ?? call.pattern ?? call.query ?? call.url ?? call.task
         let patched = call.patch.map { WorkMap.Builder.patchFiles($0).map(\.0).joined(separator: ", ") }
         let line = (detail ?? patched ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        return .init(tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil)
+        return .init(
+            tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil, id: call.id,
+            pictures: call.pictures > 0 ? call.pictures : nil)
+    }
+
+    /// The pages a run used, each once with what was last done on it. A failed call used none.
+    private static func pages(
+        _ calls: [WorkLog.Call], _ find: (SessionHook.PageTouch) -> SessionConversation.Page?
+    ) -> [SessionConversation.Page]? {
+        var pages: [SessionConversation.Page] = []
+        for call in calls where !call.failed {
+            guard
+                let touch = SessionHook.page(
+                    tool: call.tool, file: call.path, slug: call.slug, command: call.command, cwd: call.cwd),
+                let page = find(touch)
+            else { continue }
+            if let index = pages.firstIndex(where: { $0.item.target == page.item.target }) {
+                pages[index].doing = page.doing
+            } else {
+                pages.append(page)
+            }
+        }
+        return pages.isEmpty ? nil : pages
     }
 
     /// The files a run changed, in the order it reached them, with the lines its calls added and removed. A failed

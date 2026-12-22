@@ -1,0 +1,84 @@
+import Core
+import Foundation
+
+/// What one tool call of a conversation came to, found by the call's id in the file its agent keeps. A prompt's
+/// pictures are found by when it was sent.
+public enum StepResult {
+    /// Reads `url` from its end, further back until the call's result is in what was read.
+    public static func read(_ step: String, picture: Int?, in url: URL) -> SessionStepResult.Output? {
+        var back = 1 << 20
+        while true {
+            guard let tail = Data(tail: back, of: url) else { return nil }
+            if let found = read(step, picture: picture, inTail: tail) { return found }
+            guard tail.count == back, back < ChatTail.most else { return nil }
+            back = min(back * 4, ChatTail.most)
+        }
+    }
+
+    /// Does the same with the last bytes of a conversation that were read elsewhere.
+    public static func read(_ step: String, picture: Int?, inTail data: Data) -> SessionStepResult.Output? {
+        let id = Data("\"\(step)\"".utf8)
+        var patch: String?, found: SessionStepResult.Output?
+        for line in JSONL.lines(data) where line.range(of: id) != nil {
+            guard let entry = JSONL.object(line) else { continue }
+            if let payload = entry["payload"] as? [String: Any], payload["call_id"] as? String == step {
+                if let output = payload["output"] {
+                    found = made(output, picture: picture)
+                } else {
+                    patch = patchText(payload)
+                }
+            } else if entry["timestamp"] as? String == step, let picture {
+                let content = (entry["message"] ?? entry["payload"]) as? [String: Any]
+                if let prompt = made(content?["content"], picture: picture) { found = prompt }
+            } else if let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]],
+                let result = content.first(where: { $0["tool_use_id"] as? String == step })
+            {
+                found = made(result["content"], picture: picture)
+                let detail = entry["toolUseResult"] as? [String: Any]
+                if let hunks = detail?["structuredPatch"] as? [[String: Any]], !hunks.isEmpty {
+                    found?.lines = hunks.flatMap { $0["lines"] as? [String] ?? [] }
+                }
+            }
+        }
+        if picture == nil, let patch, found != nil { found?.lines = lines(ofPatch: patch) }
+        return found
+    }
+
+    private static func made(_ content: Any?, picture: Int?) -> SessionStepResult.Output? {
+        let blocks = content as? [[String: Any]] ?? []
+        if let picture {
+            let pictures = blocks.filter { ["image", "input_image"].contains($0["type"] as? String) }
+            return pictures.indices.contains(picture) ? bytes(pictures[picture]).map { .init(picture: $0) } : nil
+        }
+        let words = content as? String ?? blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        // Older rollouts wrap what a command printed in JSON.
+        let text = JSONL.object(Data(words.utf8))?["output"] as? String ?? words
+        return .init(text: cut(text.trimmingCharacters(in: .newlines)))
+    }
+
+    /// Claude Code keeps a picture as `source.data`, Codex as a data: link.
+    private static func bytes(_ block: [String: Any]) -> Data? {
+        let link = (block["image_url"] as? String)?.split(separator: ",", maxSplits: 1).last.map(String.init)
+        let data = (block["source"] as? [String: Any])?["data"] as? String ?? link
+        return data.flatMap { Data(base64Encoded: $0) }
+    }
+
+    private static func patchText(_ payload: [String: Any]) -> String? {
+        let raw = payload["arguments"] ?? payload["input"]
+        let args = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) }
+        let text = args?["input"] as? String ?? args?["patch"] as? String ?? raw as? String
+        return text?.hasPrefix("*** Begin Patch") == true ? text : nil
+    }
+
+    private static func lines(ofPatch patch: String) -> [String] {
+        patch.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).filter {
+            !["*** Begin Patch", "*** End Patch", ""].contains($0) && !$0.hasPrefix("@@")
+        }
+    }
+
+    private static func cut(_ text: String) -> String {
+        guard text.count > SessionStepResult.longest else { return text }
+        let half = SessionStepResult.longest / 2
+        return text.prefix(half) + "\n…\n" + text.suffix(half)
+    }
+}

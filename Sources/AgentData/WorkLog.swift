@@ -24,6 +24,10 @@ public struct WorkLog: Sendable {
         public var path: String?, command: String?, url: String?, pattern: String?, query: String?
         /// A subagent's kind and task (Task, Agent).
         public var kind: String?, task: String?
+        /// The page of an artifact tool's call, by its id or link.
+        public var slug: String?
+        /// How many pictures its result showed the agent.
+        public var pictures = 0
         /// Codex's patch text.
         public var patch: String?
         public var failed = false, added = 0, removed = 0
@@ -91,6 +95,7 @@ public struct WorkLog: Sendable {
         for result in results {
             guard let id = result["tool_use_id"] as? String, let index = byId[id] else { continue }
             calls[index].done = at
+            calls[index].pictures = Self.pictures(result["content"])
             if result["is_error"] as? Bool == true || detail?["interrupted"] as? Bool == true {
                 calls[index].failed = true
                 calls[index].exit = Self.exitCode(result["content"])
@@ -119,6 +124,7 @@ public struct WorkLog: Sendable {
             call.pattern = input["pattern"] as? String
             call.query = (input["query"] ?? input["question"]) as? String
             call.kind = input["subagent_type"] as? String
+            call.slug = input["slug"] as? String
             call.task = (input["description"] ?? input["prompt"]) as? String
             if tool == "AskUserQuestion", let first = (input["questions"] as? [[String: Any]])?.first {
                 call.query = first["question"] as? String
@@ -127,6 +133,10 @@ public struct WorkLog: Sendable {
             call.tokensOut = usage?["output_tokens"] as? Int
             add(call)
         }
+    }
+
+    static func pictures(_ content: Any?) -> Int {
+        (content as? [[String: Any]])?.count { ["image", "input_image"].contains($0["type"] as? String) } ?? 0
     }
 
     /// A failed command's exit code from its result's text, which starts "Exit code 1".
@@ -177,6 +187,7 @@ public struct WorkLog: Sendable {
             guard let id = payload["call_id"] as? String, let index = byId[id] else { return }
             calls[index].done = at
             let output = payload["output"]
+            calls[index].pictures = Self.pictures(output)
             let meta =
                 ((output as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? output as? [String: Any])?[
                     "metadata"] as? [String: Any]

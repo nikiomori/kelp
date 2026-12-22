@@ -6387,6 +6387,22 @@
         ],
         "type" : "object"
       },
+      "SessionConversation.Page" : {
+        "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.",
+        "properties" : {
+          "doing" : {
+            "$ref" : "#/components/schemas/SessionPage.Doing"
+          },
+          "item" : {
+            "$ref" : "#/components/schemas/ArtifactItem"
+          }
+        },
+        "required" : [
+          "doing",
+          "item"
+        ],
+        "type" : "object"
+      },
       "SessionConversation.Role" : {
         "enum" : [
           "user",
@@ -6404,6 +6420,13 @@
           "failed" : {
             "type" : "boolean"
           },
+          "id" : {
+            "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
+            "type" : "string"
+          },
+          "pictures" : {
+            "type" : "integer"
+          },
           "tool" : {
             "type" : "string"
           }
@@ -6414,10 +6437,31 @@
         ],
         "type" : "object"
       },
+      "SessionConversation.Thought" : {
+        "description" : "The agent's thinking, and how long it took.",
+        "properties" : {
+          "seconds" : {
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "seconds",
+          "text"
+        ],
+        "type" : "object"
+      },
       "SessionConversation.Turn" : {
         "properties" : {
           "at" : {
             "description" : "When it began, if the file says.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "ended" : {
+            "description" : "When the last of the agent's words in it were written.",
             "format" : "seconds-since-2001",
             "type" : "number"
           },
@@ -6431,11 +6475,18 @@
             "description" : "Stays the same while the conversation grows, and when more of its start is read.",
             "type" : "string"
           },
+          "pages" : {
+            "description" : "The artifact pages a `did` turn used, each once, in the order it reached them.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Page"
+            },
+            "type" : "array"
+          },
           "role" : {
             "$ref" : "#/components/schemas/SessionConversation.Role"
           },
           "steps" : {
-            "description" : "The calls a `did` turn sums up, and the files they changed.",
+            "description" : "The calls a `did` turn sums up, and the files they changed. A prompt with pictures has one step that holds them.",
             "items" : {
               "$ref" : "#/components/schemas/SessionConversation.Step"
             },
@@ -6444,6 +6495,10 @@
           "text" : {
             "description" : "Markdown from the agent; one line summing up `steps` for what it did.",
             "type" : "string"
+          },
+          "thought" : {
+            "$ref" : "#/components/schemas/SessionConversation.Thought",
+            "description" : "What the agent thought before it, when its file keeps that."
           }
         },
         "required" : [
@@ -6722,6 +6777,30 @@
           "searching"
         ],
         "type" : "string"
+      },
+      "SessionStepResult.Output" : {
+        "properties" : {
+          "lines" : {
+            "description" : "The lines an edit changed, each with its \"+\", \"-\" or \" \".",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "picture" : {
+            "contentEncoding" : "base64",
+            "description" : "The picture asked for: a PNG, JPEG, WebP or GIF file's bytes.",
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "What the tool gave back, as text. Its start and end when it is longer than `SessionStepResult.longest`.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
       },
       "SessionSubagentJournal.Journal" : {
         "properties" : {
@@ -17731,6 +17810,42 @@
           "type" : "null"
         }
       }
+    },
+    {
+      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. nil when the conversation no longer has it.",
+      "name" : "session.stepResult",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Which of the step's pictures to return, from 0, in place of its text.",
+          "name" : "picture",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "step",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionStepResult.Output"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "The first line `kelp attach` sends. From then on the connection is the session's terminal, with raw bytes both ways (history and output going out, the user's typing coming in) and no JSON-RPC. A paused session wakes at `cols` × `rows`. An ended session shows what it last printed, and then the connection ends.",

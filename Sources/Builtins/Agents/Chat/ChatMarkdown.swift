@@ -14,6 +14,24 @@ enum ChatMarkdown {
         case rule
         /// Rows of cells, the first the header.
         case table([[AttributedString]])
+
+        /// The words it shows, for find.
+        var words: String {
+            switch self {
+            case .text(let text, _), .item(let text, _, _), .quote(let text): String(text.characters)
+            case .code(let text): text
+            case .rule: ""
+            case .table(let rows): rows.joined().map { String($0.characters) }.joined(separator: "\n")
+            }
+        }
+        /// Its pieces of text that can name a file. A block of code isn't looked at.
+        var texts: [AttributedString] {
+            switch self {
+            case .text(let text, _), .item(let text, _, _), .quote(let text): [text]
+            case .table(let rows): Array(rows.joined())
+            case .code, .rule: []
+            }
+        }
     }
 
     static func blocks(_ text: String) -> [Block] {

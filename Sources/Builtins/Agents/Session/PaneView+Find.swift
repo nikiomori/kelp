@@ -8,8 +8,10 @@ import TerminalKit
 extension PaneView {
     // MARK: find (Edit › Find reaches the pane through the responder chain)
     @objc func performFindPanelAction(_ sender: Any?) {
+        let action = NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1))
+        if let chat { return chat.finder.perform(action) }
         guard let terminal = ghostty else { return }
-        switch NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1)) {
+        switch action {
         case .next?: terminal.stepSearch(forward: true, clearOf: findBar)
         case .previous?: terminal.stepSearch(forward: false, clearOf: findBar)
         // Ghostty answers with start_search and the selected text

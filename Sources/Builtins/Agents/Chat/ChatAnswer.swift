@@ -1,0 +1,127 @@
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// The end of what the agent answered to one prompt: when it came, how long it took, and where the turn lies between
+/// the others.
+struct ChatAnswer: Equatable {
+    var ended: Date, began: Date?
+    /// When the answer before it ended.
+    var after: Date?
+    /// It is the chat's last, so its actions always show.
+    var last = false
+
+    /// The answers by the id of the turn each ends with. What the agent still works on hasn't ended.
+    static func all(_ turns: [SessionConversation.Turn], working: Bool) -> [String: ChatAnswer] {
+        var answers: [String: ChatAnswer] = [:], prompt: Date?, before: Date?, open: (String, ChatAnswer)?
+        func close() {
+            guard let (id, answer) = open else { return }
+            answers[id] = answer
+            before = answer.ended
+            open = nil
+        }
+        for turn in turns {
+            switch turn.role {
+            case .user:
+                close()
+                prompt = turn.at
+            case .agent:
+                if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
+            case .did: open = nil   // it went on after those words
+            }
+        }
+        if !working { close() }
+        if let last = turns.last?.id { answers[last]?.last = true }
+        return answers
+    }
+
+    /// Whether something that happened at `at` belongs to this turn.
+    func holds(_ at: Date) -> Bool { at <= ended && at > after ?? .distantPast }
+
+    var words: String {
+        let time = ended.formatted(date: .omitted, time: .shortened)
+        guard let began, ended > began else { return time }
+        return time + " · " + Self.took(ended.timeIntervalSince(began))
+    }
+    static func took(_ seconds: Double) -> String {
+        Duration.seconds(max(1, seconds.rounded())).formatted(
+            .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+    }
+}
+
+/// Under an answer: copy it, go on from it in another chat, put the files back as they were before it.
+struct ChatActs: View {
+    let text: String, answer: ChatAnswer, model: ChatModel
+
+    var body: some View {
+        HStack(spacing: Metrics.iconGap) {
+            act("doc.on.doc", String(localized: "Copy Answer")) { copyText(text) }
+            if AgentActions(model.app).canFork(model.id) {
+                act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
+                    Task { await model.fork(after: answer) }
+                }
+            }
+            act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
+            Text(verbatim: answer.words).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+                .padding(.leading, Metrics.gap)
+        }
+        .padding(.leading, -Metrics.gapTight)
+    }
+
+    private func act(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }.buttonStyle(IconButtonStyle(name, size: .row))
+    }
+}
+
+extension ChatModel {
+    /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
+    func fork(after answer: ChatAnswer) async {
+        let actions = AgentActions(app)
+        if answer.last { return actions.fork(id) }
+        guard let points = await app.call(SessionForkPoints(id: id)) else { return }
+        guard let point = points.first(where: { $0.at.map(answer.holds) == true }) else {   // newest first
+            return Banner.show(String(localized: "The chat can’t be forked after this answer any more."))
+        }
+        actions.fork(id, after: point.id)
+    }
+
+    /// Undoes the turn `answer` ended, after asking.
+    func undo(_ answer: ChatAnswer) async {
+        guard let marks = await app.call(SessionTurns(id: id)) else { return }
+        guard let mark = marks.first(where: { answer.holds($0.at) }) else {
+            return Banner.show(String(localized: "Kelp has no copy of the files from before this turn."))
+        }
+        if let came = await TurnUndo.ask(mark, in: app), !came.undone { Banner.show(came.words) }
+    }
+}
+
+/// The agent's thinking before a step or an answer, closed.
+struct ChatThought: View {
+    let thought: SessionConversation.Thought, model: ChatModel
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gap) {
+            Button {
+                model.holds = true
+                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+            } label: {
+                HStack(spacing: Metrics.gap) {
+                    Text("Thought for \(ChatAnswer.took(thought.seconds))")
+                    Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            }
+            .buttonStyle(PointerButtonStyle(flush: true))
+            .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+            if open {
+                Text(verbatim: thought.text).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, Metrics.inset)
+            }
+        }
+    }
+}

@@ -59,6 +59,20 @@ final class ChatModel {
     var turns: [Turn] { conversation?.turns ?? [] }
     var working: Bool { session?.status == .working }
 
+    /// What opens the artifact page the agent works on now. nil while it works on none.
+    var pageNow: String? { working ? session?.page?.target : nil }
+    /// What the rows of the pages it used do.
+    var pages: ListedPages? { app.extensions.all.pages }
+    /// Small copies of the pictures shown (`thumbnail`).
+    @ObservationIgnored var thumbnails: [ChatPicture: NSImage] = [:]
+
+    /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
+    /// pointer. Back at its end, the page follows new words again.
+    var holds = false
+
+    /// What ⌘F found (`ChatFind`).
+    var found = ChatFound()
+
     /// What the chat asks, as its card shows it. nil while it asks nothing.
     var asks: StripCardKind? {
         guard let session, session.status == .waiting, !askedElsewhere,
@@ -90,14 +104,22 @@ final class ChatModel {
         guard !Task.isCancelled else { return }
         failed = error
         // Nothing to read now (its host is away): what is shown stays.
-        if let read = value ?? nil { conversation = read }
+        if let read = value ?? nil { show(read) }
         loaded = true
+    }
+
+    func show(_ read: SessionConversation.Conversation) {
+        conversation = read
         if let sent, turns.last(where: { $0.role == .user })?.id != sent.after { self.sent = nil }
     }
 
+    /// The most the daemon reads at once.
+    static let longest = 4 << 20
+    var canLoadEarlier: Bool { conversation?.more == true && limit < Self.longest }
+
     /// Reads more of the conversation's start.
     func loadEarlier() async {
-        guard conversation?.more == true, limit < 4 << 20 else { return }
+        guard canLoadEarlier else { return }
         limit *= 4
         await load()
     }
@@ -256,6 +278,11 @@ final class ChatModel {
     /// Opens a link of the agent's as its terminal does.
     func open(_ url: URL) {
         guard let session else { return }
+        if url.isFileURL, let line = url.fragment, line.hasPrefix("L"), let workspace = session.worktreeId {
+            let file = TabURI.file(url.path(percentEncoded: false), line: Int(line.dropFirst()))
+            _ = app.workbench.openBeside(file, in: workspace)
+            return
+        }
         PaneView.openLink(
             url, cwd: session.currentDir, elsewhere: app.repos.map(\.path), workspace: session.worktreeId,
             session: id, in: app)

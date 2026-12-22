@@ -62,7 +62,7 @@ private var claude: [[String: Any]] {
                 "payload": ["type": "custom_tool_call_output", "call_id": "c", "output": "Done"]
             ]
         ]), cut: false)
-    #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift")])
+    #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift", id: "c")])
     #expect(
         chat.turns.first?.files
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
@@ -84,8 +84,8 @@ private var claude: [[String: Any]] {
         ]), cut: false)
     #expect(
         chat.turns.first?.steps == [
-            .init(tool: "exec_command", detail: #"rg -g '*.txt' "a b""#),
-            .init(tool: "apply_patch", detail: "/p/notes.txt")
+            .init(tool: "exec_command", detail: #"rg -g '*.txt' "a b""#, id: "a"),
+            .init(tool: "apply_patch", detail: "/p/notes.txt", id: "b")
         ])
     #expect(chat.turns.first?.files == [.init(path: "/p/notes.txt", added: 1, removed: 0)])
 }
@@ -145,4 +145,82 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     ]
     let setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
     #expect(setup == ChatSetup(model: "gpt-5", effort: "medium", context: .init(used: 50, window: 200)))
+}
+
+/// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
+/// name none.
+@Test func aRunNamesTheArtifactsItUsed() throws {
+    func artifact(_ id: String, _ name: String, _ slug: String, _ second: Int) -> [String: Any] {
+        tool(id, "mcp__claude-artifacts__" + name, ["slug": slug], second)
+    }
+    func page(_ target: String) -> ArtifactItem {
+        ArtifactItem(slug: "s", type: "page", title: target, created: 0, target: target)
+    }
+    let doc = "/p/.kelp/artifacts/doc/doc.md"
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            artifact("a", "list_files", "notes", 1), result("a", 2),
+            artifact("b", "publish_files", "notes", 3), result("b", 4),
+            tool("c", "Read", ["file_path": doc], 5), result("c", 6),
+            artifact("d", "publish_files", "broken", 7), result("d", 8, failed: true),
+            artifact("e", "read_artifact", "unknown", 9), result("e", 10)
+        ]), cut: false
+    ) { touch in
+        let target = touch.file ?? touch.service ?? ""
+        return target == "unknown" ? nil : .init(item: page(target), doing: touch.doing)
+    }
+    #expect(
+        chat.turns.first?.pages == [
+            .init(item: page("notes"), doing: .editing), .init(item: page(doc), doing: .reading)
+        ])
+    #expect(chat.turns.first?.text == "Read 1 file, used 3 artifacts")
+}
+
+/// A step says how many pictures it showed the agent, though their bytes aren't sent.
+@Test func aStepCountsItsPictures() throws {
+    let picture: [String: Any] = ["type": "image", "source": ["type": "base64", "data": ""]]
+    let shown = said(
+        "user",
+        [["type": "tool_result", "tool_use_id": "r", "content": [["type": "text", "text": "Two"], picture, picture]]], 2
+    )
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            tool("r", "Read", ["file_path": "/p/a.png"], 1), shown, tool("g", "Grep", ["pattern": "x"], 3),
+            result("g", 4)
+        ]), cut: false)
+    #expect(chat.turns.first?.steps?.map(\.pictures) == [2, nil])
+}
+
+/// Thinking goes with the step or the words after it, as long as the file keeps its text, and an answer says when its
+/// last words came.
+@Test func thinkingGoesWithWhatFollowsIt() throws {
+    func thought(_ text: String, _ second: Int) -> [String: Any] {
+        said("assistant", [["type": "thinking", "thinking": text]], second)
+    }
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            said("user", "Hi", 1), thought("Look first.", 5), tool("g", "Grep", ["pattern": "x"], 6), result("g", 7),
+            thought("Found it.", 9), said("assistant", [["type": "text", "text": "One."]], 10), thought("", 12),
+            said("assistant", [["type": "text", "text": "Two."]], 14)
+        ]), cut: false)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent])
+    #expect(chat.turns.map(\.thought?.text) == [nil, "Look first.\n\nFound it.", nil])
+    #expect(chat.turns[1].thought?.seconds == 6)
+    #expect(chat.turns[2].ended == JSONL.date(at(14)))
+}
+
+/// A prompt's pictures show with it, one sent without words too, and can be asked for.
+@Test func aPromptKeepsItsPictures() throws {
+    let png = Data([0x89, 0x50])
+    let picture: [String: Any] = ["type": "image", "source": ["type": "base64", "data": png.base64EncodedString()]]
+    let file = try data([
+        said("user", [["type": "text", "text": "Why?"], picture], 1), said("assistant", "Because.", 2),
+        said("user", [picture], 3)
+    ])
+    let chat = ConversationTurns.chat(inTail: file, cut: false)
+    #expect(chat.turns.map(\.text) == ["Why?", "Because.", ""])
+    #expect(chat.turns.map { $0.steps?.first?.pictures } == [1, nil, 1])
+    let step = try #require(chat.turns[0].steps?.first?.id)
+    #expect(StepResult.read(step, picture: 0, inTail: file)?.picture == png)
+    #expect(ConversationTurns.last(inTail: file).map(\.text) == ["Why?", "Because."])   // the phone shows words
 }

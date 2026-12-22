@@ -75,7 +75,7 @@ extension Artifacts {
             .sorted { ($0.modified ?? $0.created) > ($1.modified ?? $1.created) }
     }
 
-    private static func item(_ slug: String, _ artifactRecord: ArtifactRecord, root: String) -> ArtifactItem {
+    static func item(_ slug: String, _ artifactRecord: ArtifactRecord, root: String) -> ArtifactItem {
         let target = target(slug, artifactRecord, root: root)
         var item = ArtifactItem(
             slug: slug, type: artifactRecord.type, title: artifactRecord.title,

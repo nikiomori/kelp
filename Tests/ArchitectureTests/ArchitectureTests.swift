@@ -117,7 +117,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
     // +2: whether a chat has news and how far its plan is, on a row of Agents Overview.
     // +4: merging a pull request, with its question, from Issues & PRs and from Agents Overview (`PRMerging`).
-    #expect(declared == 577, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +9: what a chat's rows of artifact pages do (`ListedPages`), forking a chat, and undoing a turn (`TurnUndo`).
+    #expect(declared == 586, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -620,6 +621,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
         "Builtins/Agents/Session/HostDrop.swift": (
             2, "a file from this Mac dropped or pasted for a host's session, and a pasted image, copied there"
+        ),
+        "Builtins/Agents/Chat/ChatPictures.swift": (
+            2, "a picture from a chat, in the temporary folder, for Quick Look to show"
         ),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (

@@ -281,6 +281,7 @@ extension Builtins {
                     return true
                 }
             ],
+            pages: ArtifactActions.listed(app),
             fileView: { path in
                 let file = FileTab(uri: TabURI.file(path), app: app, inPage: true)
                 await file.loading?.value

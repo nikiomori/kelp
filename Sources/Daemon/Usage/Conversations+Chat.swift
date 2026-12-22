@@ -16,10 +16,11 @@ extension Conversations {
                 ConversationTurns.chat(inTail: $0, cut: false, limit: limit)
             }
         }
-        guard let file = conversationFile(of: session, live: live), let tail = Data(tail: limit * 16, of: file) else {
-            return nil
-        }
-        return ConversationTurns.chat(inTail: tail, cut: tail.count >= limit * 16, limit: limit)
+        guard let file = conversationFile(of: session, live: live),
+            let tail = ChatTail.read(file, count: limit * 16)
+        else { return nil }
+        let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
+        return ConversationTurns.chat(inTail: tail.data, cut: tail.cut, limit: limit, page: pages.page)
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -30,6 +31,21 @@ extension Conversations {
             ? remoteTail(of: session, on: remote, live: live, then: "cksum")
             : remoteConversation(of: session, on: remote, read: "wc -c")
         return sum.map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+    }
+}
+
+/// Finds the pages a chat used in its folders. Each is looked up once for one look at the conversation.
+private final class ChatPages {
+    private let roots: [String]
+    private var found: [String: SessionConversation.Page?] = [:]
+
+    init(roots: [String]) { self.roots = roots }
+
+    func page(_ touch: SessionHook.PageTouch) -> SessionConversation.Page? {
+        let key = touch.file ?? touch.service ?? ""
+        let known = found[key] ?? Artifacts.page(of: touch, roots: roots)
+        found[key] = .some(known)
+        return known.map { .init(item: $0.item, doing: touch.doing) }
     }
 }
 
