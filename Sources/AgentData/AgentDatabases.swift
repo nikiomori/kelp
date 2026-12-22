@@ -161,9 +161,25 @@ public enum AgentDatabases {
         return out
     }
 
+    /// Reads a copy of `db` with its WAL, gone afterwards. On the same disk it is a clone, however big it is.
+    static func copied<T>(_ db: URL, _ read: (URL) -> T) -> T? {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("kelp-chat-\(UUID().uuidString)")
+        guard fm.fileExists(atPath: db.path) else { return nil }
+        defer { probe("removing", dir.path) { try fm.removeItem(at: dir) } }
+        let copy = dir.appendingPathComponent("chat.db")
+        return probe("copying", db.path) {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            for part in ["", "-wal"] where part.isEmpty || fm.fileExists(atPath: db.path + part) {
+                try fm.copyItem(atPath: db.path + part, toPath: copy.path + part)
+            }
+            return read(copy)
+        }
+    }
+
     /// Runs `sql` and hands each row to `row`. Returns false when the statement doesn't prepare (no such table).
     @discardableResult
-    private static func query(_ db: URL, _ sql: String, _ arg: Int64? = nil, row: (OpaquePointer) -> Void) -> Bool {
+    static func query(_ db: URL, _ sql: String, _ arg: Int64? = nil, row: (OpaquePointer) -> Void) -> Bool {
         var handle: OpaquePointer?, st: OpaquePointer?
         defer {
             sqlite3_finalize(st)
@@ -179,8 +195,8 @@ public enum AgentDatabases {
     private static func text(_ st: OpaquePointer, _ column: Int32) -> String {
         sqlite3_column_text(st, column).map { String(cString: $0) } ?? ""
     }
-    private static func int(_ st: OpaquePointer, _ column: Int32) -> Int { Int(sqlite3_column_int64(st, column)) }
-    private static func blob(_ st: OpaquePointer, _ column: Int32) -> Data {
+    static func int(_ st: OpaquePointer, _ column: Int32) -> Int { Int(sqlite3_column_int64(st, column)) }
+    static func blob(_ st: OpaquePointer, _ column: Int32) -> Data {
         guard let bytes = sqlite3_column_blob(st, column) else { return Data() }
         return Data(bytes: bytes, count: Int(sqlite3_column_bytes(st, column)))
     }
@@ -195,8 +211,19 @@ enum Proto {
     static func message(_ data: Data, _ field: Int) -> Data? {
         if case .bytes(let bytes)? = first(data, field) { bytes } else { nil }
     }
+    /// The message that `path` leads to, a field at a time.
+    static func message(_ data: Data, at path: [Int]) -> Data? {
+        path.reduce(data as Data?) { inner, field in inner.flatMap { message($0, field) } }
+    }
     static func string(_ data: Data, _ field: Int) -> String? {
         message(data, field).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    /// Every value of a repeated field of messages.
+    static func messages(_ data: Data, _ field: Int) -> [Data] {
+        var found: [Data] = []
+        _ = first(data, field) { found.append($0) }
+        return found
     }
 
     /// Returns the values of a packed repeated number field.
@@ -209,7 +236,8 @@ enum Proto {
 
     private enum Value { case number(UInt64), bytes(Data) }
 
-    private static func first(_ data: Data, _ field: Int) -> Value? {
+    /// `each` takes the field's messages one after another, in place of stopping at the first.
+    private static func first(_ data: Data, _ field: Int, each: ((Data) -> Void)? = nil) -> Value? {
         let bytes = [UInt8](data)
         var offset = 0
         while offset < bytes.count, let key = varint(bytes, &offset) {
@@ -220,7 +248,11 @@ enum Proto {
                 if here { return .number(value) }
             case 2:
                 guard let len = varint(bytes, &offset), len <= UInt64(bytes.count - offset) else { return nil }
-                if here { return .bytes(Data(bytes[offset..<offset + Int(len)])) }
+                if here {
+                    let value = Data(bytes[offset..<offset + Int(len)])
+                    guard let each else { return .bytes(value) }
+                    each(value)
+                }
                 offset += Int(len)
             case 1: offset += 8
             case 5: offset += 4

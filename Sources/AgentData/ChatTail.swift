@@ -14,16 +14,10 @@ public enum ChatTail {
     public static func read(_ url: URL, count: Int, most: Int = most) -> (data: Data, cut: Bool)? {
         var back = count
         while true {
-            guard let tail = Data(tail: back, of: url) else { return nil }
-            let whole = tail.count < back
-            let slim = withoutPictures(whole ? tail : afterFirstLine(tail))
+            guard let (slim, whole) = ChatLines.read(url, count: back, slim: true) else { return nil }
             if whole || back >= most || slim.count >= count / 2 { return (slim, !whole) }
             back = min(back * 4, most)
         }
-    }
-
-    private static func afterFirstLine(_ data: Data) -> Data {
-        data.firstIndex(of: 10).map { data[($0 + 1)...] } ?? Data()
     }
 
     /// Empties each picture's base64 in the file's JSON. Its block stays, so a reader still knows a picture was there.

@@ -16,7 +16,7 @@ extension Conversations {
                 ConversationTurns.chat(inTail: $0, cut: false, limit: limit)
             }
         }
-        guard let file = conversationFile(of: session, live: live),
+        guard let file = chatFile(of: session, live: live),
             let tail = ChatTail.read(file, count: limit * 16)
         else { return nil }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
@@ -49,12 +49,12 @@ private final class ChatPages {
     }
 }
 
-/// One watched chat's file. Which file a Codex or an oh-my-pi has open takes a process listing, so it is asked every
-/// 10 s, while the file itself is looked at each time.
+/// One watched chat's file. Which file a Codex, an oh-my-pi or an Antigravity has open takes a process listing, so it
+/// is asked every 10 s (2 s while there is none), and the file itself is looked at each time.
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
-    private let found = OSAllocatedUnfairLock<(file: URL, at: Date)?>(initialState: nil)
+    private let found = OSAllocatedUnfairLock<(file: URL?, at: Date)?>(initialState: nil)
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -78,18 +78,29 @@ final class ChatFile: Sendable {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
         guard let file = file(of: session, live) else { return live.asksSomething ? "asks" : "" }
-        var info = stat()
-        guard stat(file.path, &info) == 0 else { return "" }
-        return "\(file.lastPathComponent) \(info.st_size)"
+        return Self.version(of: file)
+    }
+
+    static func version(of file: URL) -> String {
+        // A database's newest rows are in its WAL, which is written over from its start.
+        let parts = file.pathExtension == "db" ? [file.path, file.path + "-wal"] : [file.path]
+        let sizes = parts.compactMap { path -> String? in
+            var info = stat()
+            guard stat(path, &info) == 0 else { return nil }
+            return parts.count == 1
+                ? "\(info.st_size)" : "\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
+        }
+        return sizes.isEmpty ? "" : ([file.lastPathComponent] + sizes).joined(separator: " ")
     }
 
     private func file(of session: Session, _ live: LiveSession) -> URL? {
-        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }), known.at.timeIntervalSinceNow > -10
+        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }),
+            known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
         }
-        let file = conversations.conversationFile(of: session, live: live)
-        found.withLock { $0 = file.map { ($0, Date()) } }
+        let file = conversations.chatFile(of: session, live: live)
+        found.withLock { $0 = (file, Date()) }
         return file
     }
 }

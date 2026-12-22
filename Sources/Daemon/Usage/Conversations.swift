@@ -105,15 +105,21 @@ final class Conversations: Sendable {
                 }
             }
             let turns = tail.map { ConversationTurns.last(inTail: $0) } ?? []
-            return (turns, live == nil ? nil : turns.last(where: { $0.role == .agent })?.text)
+            return (turns, live == nil ? nil : Self.said(turns))
         }
         if let remote = host(of: session) {
             guard let tail = remoteTail(of: session, on: remote, live: live) else { return ([], nil) }
-            return (ConversationTurns.last(inTail: tail), live == nil ? nil : Self.lastReply(in: tail, of: session))
+            let turns = ConversationTurns.last(inTail: tail)
+            guard live != nil else { return (turns, nil) }
+            return (turns, Self.rewritten(session) ? Self.said(turns) : Self.lastReply(in: tail, of: session))
         }
-        let turns = conversationFile(of: session, live: live).map { ConversationTurns.last(in: $0) } ?? []
-        return (turns, live.flatMap(lastReply(of:)))
+        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0) } ?? []
+        return (turns, live.flatMap { Self.rewritten(session) ? Self.said(turns) : lastReply(of: $0) })
     }
+
+    private static func said(_ turns: [ConversationTurns.Turn]) -> String? { turns.last { $0.role == .agent }?.text }
+    /// Whether the agent's lines are read as pi's (`ChatLines`).
+    private static func rewritten(_ session: Session) -> Bool { ["grok", "antigravity"].contains(session.agent) }
 
     /// How much of a conversation's end is read from a host: enough for its last turns, quick over ssh.
     static let remoteTailBytes = 1 << 20
@@ -130,6 +136,10 @@ final class Conversations: Sendable {
                     session, thread: thread, transcript: live?.transcriptPath, then: then)
             else { return nil }
             return readConversation(script, on: remote)
+        }
+        if session.agent == "grok" {
+            let tail = Self.grokTailScript(session, then: then).flatMap { readConversation($0, on: remote) }
+            return then == nil ? tail.map(ChatLines.grok) : tail
         }
         if session.agent != Session.claudeAgent {
             return Self.piTailScript(session, localPID: nil, then: then).flatMap { readConversation($0, on: remote) }
@@ -216,6 +226,11 @@ final class Conversations: Sendable {
 
     /// The .jsonl file a program of `pid`'s group has open whose path fits.
     static func openFile(pid: Int32, _ fits: (Substring) -> Bool) -> URL? {
+        openFiles(pid: pid) { $0.hasSuffix(".jsonl") && fits($0) }.first
+    }
+
+    /// The files a program of `pid`'s group has open whose path fits.
+    static func openFiles(pid: Int32, _ fits: (Substring) -> Bool) -> [URL] {
         func lines(_ argv: [String]) -> [Substring] {
             let out = Log.session.attempt("asking \(argv[0])") {
                 try Subprocess.run(argv, cwd: "/", env: [:], timeLimit: 5)
@@ -223,11 +238,9 @@ final class Conversations: Sendable {
             return String(decoding: out?.stdout ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline)
         }
         let group = lines(["/usr/bin/pgrep", "-g", String(pid)]).joined(separator: ",")
-        guard !group.isEmpty else { return nil }
+        guard !group.isEmpty else { return [] }
         return lines(["/usr/sbin/lsof", "-nP", "-Fn", "-p", group])
-            .first { $0.hasPrefix("n") && fits($0) && $0.hasSuffix(".jsonl") }.map {
-                URL(fileURLWithPath: String($0.dropFirst()))
-            }
+            .filter { $0.hasPrefix("n") && fits($0) }.map { URL(fileURLWithPath: String($0.dropFirst())) }
     }
 
     /// The file `session`'s agent keeps its conversation in, for the agents whose files Kelp can tell apart: Claude Code,

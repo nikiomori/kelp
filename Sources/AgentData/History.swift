@@ -237,9 +237,29 @@ public enum PiHistory {
 
     /// Whether Grok's conversation `id` (`--session-id`) exists, as `root/<folder, percent-encoded>/<id>/`. The folder
     /// doesn't exist before the first message.
-    public static func grokHas(id: String, root: URL) -> Bool {
-        folders(root).contains {
-            FileManager.default.fileExists(atPath: $0.appendingPathComponent(id.lowercased()).path)
+    public static func grokHas(id: String, root: URL) -> Bool { grokFolder(id: id, root: root) != nil }
+
+    /// The updates of Grok's conversation `id`.
+    public static func grokFile(id: String, root: URL) -> URL? {
+        grokFolder(id: id, root: root)?.appendingPathComponent("updates.jsonl")
+    }
+
+    /// The updates written to last of Grok's conversations in `cwd`, if that was since `since`.
+    public static func newestGrok(cwd: String, since: Date, root: URL) -> URL? {
+        let allowed = CharacterSet.alphanumerics.union(.init(charactersIn: "-._~"))
+        guard let name = (Paths.real(cwd) ?? cwd).addingPercentEncoding(withAllowedCharacters: allowed) else {
+            return nil
+        }
+        let files = FileManager.default.items(in: root.appendingPathComponent(name)).map {
+            $0.appendingPathComponent("updates.jsonl")
+        }
+        return files.compactMap { file in FileManager.default.modified(file.path).map { (file, $0) } }
+            .filter { $0.1 >= since }.max { $0.1 < $1.1 }?.0
+    }
+
+    private static func grokFolder(id: String, root: URL) -> URL? {
+        folders(root).lazy.map { $0.appendingPathComponent(id.lowercased()) }.first {
+            FileManager.default.fileExists(atPath: $0.path)
         }
     }
 

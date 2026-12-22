@@ -112,7 +112,7 @@ extension SessionStepResult: Handled {
                 StepResult.read(step, picture: picture, inTail: $0)
             }
         }
-        return conversations.conversationFile(of: session, live: live).flatMap {
+        return conversations.chatFile(of: session, live: live).flatMap {
             StepResult.read(step, picture: picture, in: $0)
         }
     }
