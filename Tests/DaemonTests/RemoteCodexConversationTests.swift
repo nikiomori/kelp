@@ -105,7 +105,7 @@ private let hostTmux = try? LoginPath.resolve("tmux")
     let original = UUID(), current = UUID()
     let codex = AgentManifest(
         id: "codex", name: "Codex", command: "/bin/bash",
-        args: ["-c", "sleep 30", "codex", "resume", original.uuidString])
+        args: ["-c", staysUp, "codex", "resume", original.uuidString])
     let (d, c, _) = try daemon(agents: [codex])
     defer { d.stop() }
     let hostname = "box-" + UUID().uuidString

@@ -143,7 +143,7 @@ import os
 /// the user's an agent only checked out (`--existing`): its folder goes, the branch doesn't.
 @Test func anAgentsBranchGoesWithItsLastSession() async throws {
     let w = try await world(agents: [
-        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"])
+        AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", staysUp, "x"])
     ])
     defer { w.d.stop() }
     var clean = try await workspace(w, "helper/clean"), work = try await workspace(w, "helper/work")

@@ -77,7 +77,7 @@ private func submitted(_ screen: String) -> String {
         args: ["-c", "trap 'echo STOPPING' TERM; trap '' HUP; echo up; while :; do sleep 0.1; done", "x"],
         resumeArgs: ["--resume"])
     let sleepy = AgentManifest(
-        id: "sleepy3", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; sleep 30", "x"],
+        id: "sleepy3", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; \(staysUp)", "x"],
         resumeArgs: ["--resume"])
     let w = try daemon(agents: [stubborn, sleepy])
     defer { w.d.stop() }
