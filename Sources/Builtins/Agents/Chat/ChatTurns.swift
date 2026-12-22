@@ -6,15 +6,17 @@ import SwiftUI
 /// One turn of a chat: a prompt on its band, a run of tools as one line, or the agent's words.
 struct TurnView: View, Equatable {
     let turn: ChatModel.Turn, model: ChatModel, code: NSColor
+    /// What opens the page the agent works on now, when this is the turn it does so in.
+    var page: String?
 
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
-        left.turn == right.turn && left.code == right.code
+        left.turn == right.turn && left.code == right.code && left.page == right.page
     }
 
     var body: some View {
         switch turn.role {
         case .user: PromptBand(text: turn.text)
-        case .did: RunOfTools(turn: turn, model: model)
+        case .did: RunOfTools(turn: turn, model: model, page: page)
         case .agent:
             AnswerText(blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code))
                 .contextMenu { Button(String(localized: "Copy Answer")) { copyText(turn.text) } }
@@ -36,7 +38,7 @@ struct PromptBand: View {
 
 /// What the agent did between its words: one grey line that unfolds into every step, then the files it changed.
 private struct RunOfTools: View {
-    let turn: ChatModel.Turn, model: ChatModel
+    let turn: ChatModel.Turn, model: ChatModel, page: String?
     @State private var open = false
 
     var body: some View {
@@ -54,6 +56,15 @@ private struct RunOfTools: View {
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if open { steps }
+            let pictures = ChatPicture.all(turn.steps)
+            if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
+            if let pages = turn.pages, !pages.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(pages, id: \.item.target) {
+                        ChatPageRow(page: $0, now: $0.item.target == page, model: model)
+                    }
+                }
+            }
             if let files = turn.files, !files.isEmpty {
                 VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
             }
@@ -63,14 +74,7 @@ private struct RunOfTools: View {
     private var steps: some View {
         VStack(alignment: .leading, spacing: Metrics.gapTight) {
             ForEach(Array((turn.steps ?? []).enumerated()), id: \.offset) { _, step in
-                HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                    Text(verbatim: step.tool).font(.ui(TextSize.row)).fixedSize()
-                    Text(verbatim: step.detail).font(.uiMono(TextSize.caption)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    if step.failed == true {
-                        Text("Failed").font(.ui(TextSize.caption)).foregroundStyle(Color.textRed).fixedSize()
-                    }
-                }
+                ChatStepRow(step: step, model: model)
             }
         }
         .padding(.leading, Metrics.inset)

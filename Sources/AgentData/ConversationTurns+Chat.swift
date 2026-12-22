@@ -57,7 +57,7 @@ extension ConversationTurns {
                     tool: call.tool, file: call.path, slug: call.slug, command: call.command, cwd: call.cwd),
                 let page = find(touch)
             else { continue }
-            if let index = pages.firstIndex(where: { $0.target == page.target }) {
+            if let index = pages.firstIndex(where: { $0.item.target == page.item.target }) {
                 pages[index].doing = page.doing
             } else {
                 pages.append(page)

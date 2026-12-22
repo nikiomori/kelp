@@ -6384,22 +6384,18 @@
         "type" : "object"
       },
       "SessionConversation.Page" : {
-        "description" : "An artifact page the agent used: what opens it (`ArtifactItem.target`), its title, and what was done last.",
+        "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.",
         "properties" : {
           "doing" : {
             "$ref" : "#/components/schemas/SessionPage.Doing"
           },
-          "target" : {
-            "type" : "string"
-          },
-          "title" : {
-            "type" : "string"
+          "item" : {
+            "$ref" : "#/components/schemas/ArtifactItem"
           }
         },
         "required" : [
           "doing",
-          "target",
-          "title"
+          "item"
         ],
         "type" : "object"
       },

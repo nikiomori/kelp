@@ -228,7 +228,8 @@ package struct Contributions {
         chatLines: [@MainActor (_ session: String) -> [ChatLine]] = [],
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
-        quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, fileView: FileView? = nil,
+        quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
+        fileView: FileView? = nil,
         statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil
     ) {
         self.panels = panels
@@ -259,6 +260,7 @@ package struct Contributions {
         self.quickSections = quickSections
         self.tasks = tasks
         self.fileView = fileView
+        self.pages = pages
         self.statistics = statistics
     }
     package var panels: [PanelSpec] = []
@@ -333,6 +335,8 @@ package struct Contributions {
     package var tasks: ListedTasks?
     /// Shows a file inside another built-in's page, from one built-in (the first that has it).
     package var fileView: FileView?
+    /// What another built-in's rows of artifact pages do, from one built-in (the first that has it).
+    package var pages: ListedPages?
     /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
     /// it). Nil when there is nothing to count.
     var statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)?
@@ -366,6 +370,7 @@ package struct Contributions {
         runs = runs ?? contributions.runs
         tasks = tasks ?? contributions.tasks
         fileView = fileView ?? contributions.fileView
+        pages = pages ?? contributions.pages
         statistics = statistics ?? contributions.statistics
         skills += contributions.skills
         agentCards += contributions.agentCards

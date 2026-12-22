@@ -172,13 +172,13 @@ extension Artifacts {
     /// folder, or a page on the service by its id or link, looked for in `roots` (the agent's folders). nil when no
     /// page of Kelp's is there.
     static func target(of touch: SessionHook.PageTouch, roots: [String]) -> String? {
-        page(of: touch, roots: roots)?.target
+        page(of: touch, roots: roots)?.item.target
     }
 
-    /// The same page, with its title.
+    /// The same page, as the panel lists it.
     static func page(of touch: SessionHook.PageTouch, roots: [String]) -> SessionConversation.Page? {
         func found(_ slug: String, _ record: ArtifactRecord, _ root: String) -> SessionConversation.Page {
-            .init(target: target(slug, record, root: root), title: record.title, doing: touch.doing)
+            .init(item: item(slug, record, root: root), doing: touch.doing)
         }
         if let file = touch.file, let at = file.range(of: "/\(folder)/") {
             let root = String(file[..<at.lowerBound])

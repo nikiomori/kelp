@@ -26,12 +26,11 @@ public struct SessionConversation: InternalMethod {
             self.failed = failed
         }
     }
-    /// An artifact page the agent used: what opens it (`ArtifactItem.target`), its title, and what was done last.
+    /// An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.
     public struct Page: Codable, Sendable, Equatable {
-        public var target: String, title: String, doing: SessionPage.Doing
-        public init(target: String, title: String, doing: SessionPage.Doing) {
-            self.target = target
-            self.title = title
+        public var item: ArtifactItem, doing: SessionPage.Doing
+        public init(item: ArtifactItem, doing: SessionPage.Doing) {
+            self.item = item
             self.doing = doing
         }
     }

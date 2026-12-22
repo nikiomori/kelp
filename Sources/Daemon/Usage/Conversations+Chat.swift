@@ -45,7 +45,7 @@ private final class ChatPages {
         let key = touch.file ?? touch.service ?? ""
         let known = found[key] ?? Artifacts.page(of: touch, roots: roots)
         found[key] = .some(known)
-        return known.map { .init(target: $0.target, title: $0.title, doing: touch.doing) }
+        return known.map { .init(item: $0.item, doing: touch.doing) }
     }
 }
 

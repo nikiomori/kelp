@@ -153,6 +153,9 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     func artifact(_ id: String, _ name: String, _ slug: String, _ second: Int) -> [String: Any] {
         tool(id, "mcp__claude-artifacts__" + name, ["slug": slug], second)
     }
+    func page(_ target: String) -> ArtifactItem {
+        ArtifactItem(slug: "s", type: "page", title: target, created: 0, target: target)
+    }
     let doc = "/p/.kelp/artifacts/doc/doc.md"
     let chat = ConversationTurns.chat(
         inTail: try data([
@@ -164,11 +167,11 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
         ]), cut: false
     ) { touch in
         let target = touch.file ?? touch.service ?? ""
-        return target == "unknown" ? nil : .init(target: target, title: target, doing: touch.doing)
+        return target == "unknown" ? nil : .init(item: page(target), doing: touch.doing)
     }
     #expect(
         chat.turns.first?.pages == [
-            .init(target: "notes", title: "notes", doing: .editing), .init(target: doc, title: doc, doing: .reading)
+            .init(item: page("notes"), doing: .editing), .init(item: page(doc), doing: .reading)
         ])
     #expect(chat.turns.first?.text == "Read 1 file, used 3 artifacts")
 }

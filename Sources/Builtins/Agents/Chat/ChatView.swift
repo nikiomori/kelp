@@ -95,7 +95,10 @@ struct ChatView: View {
                     VStack(alignment: .leading, spacing: Metrics.inset) {
                         if model.conversation?.more == true { earlier(scroll) }
                         ForEach(model.turns) { turn in
-                            TurnView(turn: turn, model: model, code: model.app.themes.codeInk).equatable().id(turn.id)
+                            TurnView(
+                                turn: turn, model: model, code: model.app.themes.codeInk,
+                                page: turn.id == model.turns.last?.id ? model.pageNow : nil
+                            ).equatable().id(turn.id)
                         }
                         if let sent = model.sent { PromptBand(text: sent.text).opacity(InkShade.line.rawValue) }
                         if let asks = model.asks, let session = model.session {

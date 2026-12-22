@@ -95,7 +95,9 @@ private final class Heard: Sendable {
     }.reduce(Data(), +).write(to: file)
     _ = try await w.c.call(SessionHook(id: s.id, event: "working", transcript: file.path))
     let turn = try #require(try await w.c.call(SessionConversation(id: s.id))?.turns.first)
-    #expect(turn.pages == [.init(target: "https://claude.ai/artifact/abc", title: "Notes", doing: .reading)])
+    let page = try #require(turn.pages?.first)
+    #expect(
+        page.item.target == "https://claude.ai/artifact/abc" && page.item.title == "Notes" && page.doing == .reading)
     #expect(turn.steps?.first?.pictures == 1)
     #expect(try await w.c.call(SessionStepResult(id: s.id, step: "p"))?.text == "Read it")
     #expect(try await w.c.call(SessionStepResult(id: s.id, step: "p", picture: 0))?.picture == picture)

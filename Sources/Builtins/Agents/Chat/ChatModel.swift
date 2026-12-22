@@ -59,6 +59,13 @@ final class ChatModel {
     var turns: [Turn] { conversation?.turns ?? [] }
     var working: Bool { session?.status == .working }
 
+    /// What opens the artifact page the agent works on now. nil while it works on none.
+    var pageNow: String? { working ? session?.page?.target : nil }
+    /// What the rows of the pages it used do.
+    var pages: ListedPages? { app.extensions.all.pages }
+    /// Small copies of the pictures shown (`thumbnail`).
+    @ObservationIgnored var thumbnails: [ChatPicture: NSImage] = [:]
+
     /// What the chat asks, as its card shows it. nil while it asks nothing.
     var asks: StripCardKind? {
         guard let session, session.status == .waiting, !askedElsewhere,
