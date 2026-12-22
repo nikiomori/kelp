@@ -40,6 +40,7 @@ most tools need:
 | `session.create` | starts an agent (`worktreeId`; `agent` is a preset id such as `claude`, `codex` or `shell`, a shell when left out; `prompt`, `model`) |
 | `session.send` | types text into a session and presses Return, unless `enter` is `false`; a paused (`hibernated`) agent wakes for it |
 | `session.read` | the last bytes it printed, as text without escape codes (not a rendered screen) |
+| `session.text` | what the user asked and the agent said, as text: the last 24 KB, or with `all` up to 256 KB |
 | `session.choose` | answers its question: `allow` or `deny` |
 | `session.kill` | stops it; one already gone counts as stopped |
 | `client.auth` | signs the connection in as a background client (below) |

@@ -37,7 +37,8 @@ public enum ConversationTurns {
         return fitting(reader.turns, limit: limit)
     }
 
-    static func fitting(_ turns: [Turn], limit: Int) -> [Turn] {
+    /// The last of `turns` that fit in `limit` bytes of text, long ones cut (`last`).
+    public static func fitting(_ turns: [Turn], limit: Int) -> [Turn] {
         let perTurn = limit / 4
         guard perTurn > 0 else { return [] }
         let ellipsis = perTurn >= "…".utf8.count ? "…" : ""

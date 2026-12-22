@@ -374,6 +374,12 @@ extension Store {
         migrator.registerMigration("session.choiceNotes") { db in   // `Session.choiceNotes`
             try db.alter(table: "session") { t in t.add(column: "choiceNotes", .text) }
         }
+        migrator.registerMigration("session.given") { db in   // the chats it may read, the ids it had
+            try db.alter(table: "session") { t in
+                t.add(column: "given", .text)
+                t.add(column: "was", .text)
+            }
+        }
         return migrator
     }
 }

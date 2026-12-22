@@ -16,7 +16,8 @@ struct KelpLinks {
         let id = url.pathComponents.dropFirst().first ?? ""
         switch url.host {
         case "workspace" where app.worktree(id) != nil: app.workbench.show(workspace: id)
-        case "session" where app.session(id) != nil: app.workbench.focus(session: id)
+        case "session" where AgentActions(app).chat(linked: url.absoluteString) != nil:
+            AgentActions(app).chat(linked: url.absoluteString).map { app.workbench.focus(session: $0.id) }
         case "open":
             // The path is standardized (`..` resolved) before it's compared with the project paths, so that
             // `proj/../../x` doesn't count as inside a project.

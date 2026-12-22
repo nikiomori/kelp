@@ -52,7 +52,10 @@ extension PaneView {
     /// ⌘V in a session on a host, for files or an image (`pasteFiles`); the terminal pastes everything else itself.
     /// Limit: Edit › Paste clicked with the mouse goes to the terminal, which types an image's path on this Mac.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if Self.isPaste(event), let ghostty, window?.firstResponder === ghostty, pasteFiles(.general) { return true }
+        if Self.isPaste(event), let ghostty, window?.firstResponder === ghostty {
+            giveCopiedChat()
+            if pasteFiles(.general) { return true }
+        }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -67,8 +70,25 @@ extension PaneView {
 
     /// The right-click menu's Paste: files and an image as `pasteFiles` takes them, the rest as the terminal pastes.
     @objc func pasteHere(_ sender: Any?) {
+        giveCopiedChat()
         if !pasteFiles(.general) { ghostty?.paste(sender) }
     }
+
+    /// Edit › Paste goes past the pane to the terminal: the menu says so first, whichever window it's for.
+    func followPasteMenu() {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(menuActs), name: NSMenu.willSendActionNotification, object: nil)
+    }
+
+    @objc private func menuActs(_ note: Notification) {
+        guard (note.userInfo?["MenuItem"] as? NSMenuItem)?.action == #selector(NSText.paste(_:)), let ghostty,
+            window?.isKeyWindow == true, window?.firstResponder === ghostty
+        else { return }
+        giveCopiedChat()
+    }
+
+    /// A chat's link pasted here lets this chat's agent read that chat; the terminal pastes the link itself.
+    private func giveCopiedChat() { Task { [app, sessionId] in await AgentActions(app).giveCopiedChat(to: sessionId) } }
 
     /// In a session whose project is on a host, types the files or the image on the pasteboard by their paths there,
     /// once they are copied (`HostDrop`). Returns false for a session on this Mac, and for text, which goes as it is.

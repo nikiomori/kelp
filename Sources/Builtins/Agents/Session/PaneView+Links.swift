@@ -19,6 +19,9 @@ extension PaneView {
         _ url: URL, cwd: String, elsewhere: [String], workspace wid: String? = nil, session sid: String? = nil,
         in app: AppModel
     ) {
+        if let chat = AgentActions(app).chat(linked: url.absoluteString) {
+            return app.workbench.focus(session: chat.id)
+        }
         if url.scheme == nil {
             let path = url.path(percentEncoded: false)
             if !TerminalPaths.open(
@@ -125,6 +128,10 @@ extension PaneView {
         _ token: String, _ flags: NSEvent.ModifierFlags,
         show: @escaping @MainActor (URL) -> Void = PathQuickLook.show
     ) -> Bool {
+        if let chat = AgentActions(app).chat(linked: token) {
+            app.workbench.focus(session: chat.id)
+            return true
+        }
         if flags.contains(.shift) { return quickLook([token], show: show) }
         let session = app.session(sessionId)
         return TerminalPaths.open(

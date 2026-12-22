@@ -9,6 +9,9 @@ extension Main {
             try await newSession(c)
         case ("session", "list"), ("terminal", "list"):   // This workspace's, or every one's outside one.
             show(try await c.call(SessionList(worktreeId: has("--all") ? nil : try await worktreeHere(c)?.id)))
+        case ("session", "read"):
+            let id = try await session(c, args.first ?? "")
+            show(try await c.call(SessionText(id: id, all: has("--all") ? true : nil)))
         case ("session", "stop"):   // Every one is found before any ends, so a wrong id stops none.
             guard !args.isEmpty else { misuse(cmd, nil) }
             var ids: [String] = []
