@@ -45,7 +45,8 @@ extension SidebarCell {
         let line = askShown.isEmpty ? nil : askSpoken, quiet = muted.isHidden ? nil : muted.toolTip
         let profile = profileMark.isHidden ? nil : profileMark.toolTip
         let shared = sharedMark.isHidden ? nil : sharedMark.toolTip
-        let words = [title.whole ?? title.stringValue, session.shownStatus.words, line, quiet, project, profile, shared]
+        let state = session.answeredAtWork ? Session.answeredWords : session.shownStatus.words
+        let words = [title.whole ?? title.stringValue, state, line, quiet, project, profile, shared]
         say(words + [trailing.stringValue])
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
     }

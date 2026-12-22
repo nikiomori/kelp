@@ -387,7 +387,7 @@ final class SidebarCell: NSTableCellView {
             face.cut()
             // How long an agent has waited for you, or has worked without a word, is worth the room. How long the
             // others have been working isn't, so the name gets the room.
-            let quiet = session.shownStatus == .working ? session.quietSince : nil
+            let quiet = session.worksNow ? session.quietSince : nil
             let waited = [.waiting, .error].contains(session.shownStatus) || quiet != nil
             trailing.stringValue =
                 waited
@@ -402,7 +402,7 @@ final class SidebarCell: NSTableCellView {
             showChip(session)
             showProfile(session)
             showShared(session)
-            paint(nameColor(session), shimmer: session.shownStatus == .working, quiet: quiet != nil)
+            paint(nameColor(session), shimmer: session.worksNow, quiet: quiet != nil)
             if let before { writeIn(over: before) }
             toolTip = nil
             showAsk(session)
