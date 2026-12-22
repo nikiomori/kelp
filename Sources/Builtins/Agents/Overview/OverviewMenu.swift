@@ -76,12 +76,14 @@ struct OverviewOffer: View {
         // In a narrow page the buttons stand under the words.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Metrics.gapWide) {
+                prompt
                 words.fixedSize()
                 Spacer(minLength: 0)
                 buttons
                 close
             }
             HStack(alignment: .top, spacing: Metrics.gapWide) {
+                prompt
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     words.fixedSize(horizontal: false, vertical: true)
                     buttons
@@ -94,15 +96,16 @@ struct OverviewOffer: View {
         .fieldBox()
     }
 
+    private var prompt: some View {
+        Text(verbatim: "❯").font(.uiMono(TextSize.body)).foregroundStyle(.secondary).accessibilityHidden(true)
+    }
+
     private var words: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(verbatim: "❯").font(.uiMono(TextSize.body)).foregroundStyle(.secondary).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text("Talk to Agents Overview").font(.ui(TextSize.body, weight: .semibold))
-                let agent = app.catalog.name(app.settings[SettingKeys.overviewAgent])
-                Text("Ask what’s stuck or start agents in any project. Uses your \(agent) plan.")
-                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: Metrics.lineGap) {
+            Text("Talk to Agents Overview").font(.ui(TextSize.body, weight: .semibold))
+            let agent = app.catalog.name(app.settings[SettingKeys.overviewAgent])
+            Text("Ask what’s stuck or start agents in any project. Uses your \(agent) plan.")
+                .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
         }
     }
 
