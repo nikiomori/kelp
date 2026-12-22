@@ -1,0 +1,41 @@
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// What was sent while the agent works, over the field: it goes in once the turn ends. Until then it can be edited,
+/// sent at once, or taken back.
+struct ChatNext: View {
+    let model: ChatModel, field: ChatField.Handle
+
+    var body: some View {
+        if let next = model.session?.next {
+            VStack(spacing: Metrics.gapTight) {
+                ForEach(Array(next.enumerated()), id: \.offset) { index, text in row(text, first: index == 0) }
+            }
+        }
+    }
+
+    private func row(_ text: String, first: Bool) -> some View {
+        HStack(spacing: Metrics.gapWide) {
+            Text("Next", comment: "Before a message that waits for the agent's turn to end").foregroundStyle(.secondary)
+                .opacity(first ? 1 : 0).accessibilityHidden(!first)
+            Text(verbatim: text.split(whereSeparator: \.isNewline).joined(separator: " ")).lineLimit(1).help(text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(String(localized: "Edit")) {
+                Task { if await model.takeBack(text) { field.edit(text) } }
+            }
+            Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }.disabled(model.asks != nil)
+            Button {
+                Task { await model.takeBack(text) }
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(IconButtonStyle(String(localized: "Don’t Send")))
+        }
+        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.body))
+        .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gapTight)
+        .background(
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous))
+    }
+}

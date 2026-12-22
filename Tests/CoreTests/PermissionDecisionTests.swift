@@ -28,3 +28,15 @@ import Testing
 func thePermissionHookSaysKelpsAnswer(answer: String, offers: [JSONValue]?, decision: String) throws {
     #expect(try SessionPermissionWait.decision(answer, offers: offers) == decision)
 }
+
+/// The answers to several questions go back with what was asked, by each question's words; answers to an unknown input
+/// allow nothing.
+@Test func theQuestionHookHandsBackTheAnswers() throws {
+    let answer = try SessionPermissionWait.encoded(["Which \"one\"?": ["macOS", "Linux"], "Why?": ["{fast}"]])
+    let asked = JSONValue.obj(["questions": .array([.obj(["question": "Why?"])])])
+    #expect(
+        try SessionPermissionWait.decision(answer, offers: nil, input: asked)
+            == #"{"behavior":"allow","updatedInput":{"answers":{"Which \"one\"?":"macOS, Linux","Why?":"{fast}"},"#
+            + #""questions":[{"question":"Why?"}]}}"#)
+    #expect(try SessionPermissionWait.decision(answer, offers: nil).contains("deny"))
+}

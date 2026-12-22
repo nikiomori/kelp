@@ -28,7 +28,7 @@ extension LiveSession {
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false,
         answered: Bool = false, goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil,
-        allows: String? = nil,
+        questions: [SessionQuestion]? = nil, allows: String? = nil,
         at: TimeInterval? = nil
     ) {
         state.withLock { st in
@@ -37,7 +37,7 @@ extension LiveSession {
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
-                goal: goal, choices: choices, notes: notes, allows: allows)
+                goal: goal, choices: choices, notes: notes, questions: questions, allows: allows)
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed

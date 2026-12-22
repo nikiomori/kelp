@@ -19,6 +19,7 @@ struct ChatFoot: View {
     var body: some View {
         VStack(spacing: Metrics.gapWide) {
             if let plan = model.session?.shownPlan { step(plan) }
+            ChatNext(model: model, field: field)
             VStack(alignment: .leading, spacing: Metrics.gapWide) {
                 if !model.draft.files.isEmpty { ChatFiles(model: model).padding(.top, Metrics.gapTight) }
                 HStack(alignment: .bottom, spacing: Metrics.gapWide) {
@@ -96,6 +97,12 @@ struct ChatField: NSViewRepresentable {
             prompt.value = before.isEmpty || before.last?.isWhitespace == true ? before + text : before + " " + text
             prompt.focus()
         }
+        /// Puts a message taken back before what is typed.
+        func edit(_ text: String) {
+            guard let prompt else { return }
+            prompt.value = [text, prompt.value].filter { !$0.isEmpty }.joined(separator: "\n")
+            prompt.focus()
+        }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
         /// Puts a row of the list in the place of the word it completes.
         func take(_ row: ChatPick.Row) {
@@ -126,7 +133,7 @@ struct ChatField: NSViewRepresentable {
         }
         prompt.onReturn = { [weak prompt, model] _ in
             let draft = model.draft
-            guard !draft.isEmpty else { return model.pick(model.chosen) }
+            guard !draft.isEmpty else { return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion() }
             prompt?.value = ""
             model.draft = ChatDraft()
             Task {
@@ -158,6 +165,10 @@ struct ChatField: NSViewRepresentable {
             }
         }
         prompt.onFirst = { [model] typed in
+            if let count = model.sheet?.question.options.count, let number = Int(typed), (1...count).contains(number) {
+                model.sheet?.tick(number - 1)
+                return true
+            }
             guard case .choices(let labels)? = model.asks, let number = Int(typed), (1...labels.count).contains(number)
             else { return false }
             model.pick(number - 1)

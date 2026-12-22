@@ -1,0 +1,88 @@
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// The answers given so far to a dialog of several questions, gone through one after another and sent together.
+struct ChatSheet: Equatable {
+    let questions: [SessionQuestion]
+    private(set) var index = 0
+    /// By question: the options ticked, and an answer in the user's own words, which stands in their place.
+    private var ticked: [Int: Set<Int>] = [:]
+    private var own: [Int: String] = [:]
+
+    init(_ questions: [SessionQuestion]) { self.questions = questions }
+
+    var question: SessionQuestion { questions[index] }
+    var isLast: Bool { index == questions.count - 1 }
+    var typed: String? { own[index] }
+    func isTicked(_ option: Int) -> Bool { own[index] == nil && ticked[index]?.contains(option) == true }
+    var isAnswered: Bool { !answer(index).isEmpty }
+
+    /// The question with its place among them, when there are several.
+    var title: String {
+        guard questions.count > 1 else { return question.question }
+        return String(localized: "\(index + 1) of \(questions.count)") + " · " + question.question
+    }
+
+    /// Ticks an option. In a question of one answer it takes the place of the one before; in the others a second click
+    /// takes it off.
+    mutating func tick(_ option: Int) {
+        guard question.options.indices.contains(option) else { return }
+        own[index] = nil
+        if question.several {
+            ticked[index, default: []].formSymmetricDifference([option])
+        } else {
+            ticked[index] = [option]
+        }
+    }
+    /// The arrows pick in a question of one answer, starting with the first. Where several can be ticked they do nothing.
+    mutating func move(_ by: Int) {
+        guard !question.several else { return }
+        let count = question.options.count
+        tick(ticked[index]?.first.map { ($0 + by + count) % count } ?? 0)
+    }
+    mutating func say(_ words: String) { own[index] = words }
+
+    mutating func back() { go(to: index - 1) }
+    mutating func forward() { if isAnswered { go(to: index + 1) } }
+    private mutating func go(to next: Int) {
+        if questions.indices.contains(next) { index = next }
+    }
+
+    private func answer(_ index: Int) -> [String] {
+        own[index].map { [$0] } ?? (ticked[index] ?? []).sorted().map { questions[index].options[$0].label }
+    }
+    /// Every answer, by its question's words. nil while one is missing.
+    var answers: [String: [String]]? {
+        let all = questions.indices.map { (questions[$0].question, answer($0)) }
+        return all.contains { $0.1.isEmpty } ? nil : Dictionary(all) { $1 }
+    }
+}
+
+/// The questions in one card, one at a time, with Back and Next.
+struct QuestionsCard: View {
+    let model: ChatModel, sheet: ChatSheet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            Text(verbatim: sheet.title).font(.ui(TextSize.body, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            VStack(spacing: Metrics.lineGap) {
+                ForEach(Array(sheet.question.options.enumerated()), id: \.offset) { index, option in
+                    AnswerRow(
+                        number: index + 1, label: option.label, note: option.about, chosen: sheet.isTicked(index),
+                        ticked: sheet.question.several ? sheet.isTicked(index) : nil
+                    ) { model.sheet?.tick(index) }
+                }
+            }
+            if let typed = sheet.typed { Text(verbatim: typed).font(.ui(TextSize.body)).textSelection(.enabled) }
+            HStack(spacing: Metrics.gapWide) {
+                Spacer(minLength: 0)
+                if sheet.index > 0 { Button(String(localized: "Back")) { model.sheet?.back() } }
+                Button(sheet.isLast ? String(localized: "Send") : String(localized: "Next")) { model.nextQuestion() }
+                    .buttonStyle(.borderedProminent).disabled(!sheet.isAnswered || !model.isArmed)
+            }
+        }
+    }
+}
