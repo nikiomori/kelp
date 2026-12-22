@@ -13,9 +13,9 @@ public enum MarkdownHTML {
     }
 
     /// JavaScript that keeps a preview in step with its source. `kelpToLine(n)` scrolls to source line `n`, between the
-    /// marks around it, and scrolling or double-clicking posts the line to the `kelpSync` handler. A scroll the script
-    /// made itself doesn't echo back. It runs beside the page (`MarkdownTab.world`), as all of Kelp's preview scripts
-    /// do.
+    /// marks around it, and scrolling or ⌘-clicking posts the line to the `kelpSync` handler (a double-click selects a
+    /// word, as in any text). A scroll the script made itself doesn't echo back. It runs beside the page
+    /// (`MarkdownTab.world`), as all of Kelp's preview scripts do.
     public static let scrollSync = """
         (function () {
           const marks = () => [...document.querySelectorAll('[data-line]')].map(e => ({ l: +e.dataset.line, y: e.getBoundingClientRect().top + scrollY }));
@@ -38,7 +38,10 @@ public enum MarkdownHTML {
           };
           const post = (kind, line) => webkit.messageHandlers.kelpSync?.postMessage({ kind, line });
           addEventListener('scroll', () => { if (Date.now() > quiet) post('scroll', lineAt(scrollY)); }, { passive: true });
-          addEventListener('dblclick', e => post('open', lineAt(e.clientY + scrollY)));
+          addEventListener('click', e => {
+            if (!e.metaKey || e.target.closest?.('a, button, input, summary')) return;
+            post('open', lineAt(e.clientY + scrollY));
+          });
         })();
         """
 
@@ -79,9 +82,9 @@ public enum MarkdownHTML {
             """ + mathRun
     }
 
-    /// Draws the page's formulas again after the page's body is replaced, with KaTeX already in the page.
+    /// Draws the page's formulas not drawn yet, with KaTeX already in the page.
     public static let mathRun = """
-        document.querySelectorAll('.kelp-math').forEach(e => katex.render(e.textContent, e,
+        document.querySelectorAll('.kelp-math:not(:has(*))').forEach(e => katex.render(e.textContent, e,
           { displayMode: e.classList.contains('kelp-math-display'), throwOnError: false }));
         """
 
