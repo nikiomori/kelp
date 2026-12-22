@@ -51,7 +51,7 @@ the newest, and after a restart anything that could have been seen (the newest i
 
 Refusals go unsealed: 401 a phone that isn't paired or a box that doesn't open, 409 a number seen before.
 
-The code: `Sources/Daemon/Phone/` (the Mac), `Sources/Daemon/Resources/phone/js/api.js` (the phone).
+The code: `Sources/Daemon/Phone/` (the Mac), `Sources/Daemon/Resources/phone/js/seal.js` and `api.js` (the phone).
 
 ## What a paired phone may do
 
@@ -69,6 +69,21 @@ other agent it says that Kelp can't show its conversation.
 For OMP it reads the conversation the process has open, not the most recently changed chat in the same folder.
 
 A phone acts as you: what it does goes through the same calls Kelp's window makes.
+
+## Sharing a chat
+
+Share… in a chat's menu makes a link that anyone can open in a browser, without Kelp: `<address>/chat.html#<mac
+id>.<link id>.<key>`. It needs an address others reach, so Kelp's relay or your own; with Tailscale only people in your
+tailnet can open it. The Mac has to be awake.
+
+- **What it shows.** The chat's name, your prompts and the agent's answers, and new ones within seconds. Commands, their
+  output and files are left out; an answer can still quote one. Claude Code, Codex, pi and oh-my-pi only.
+- **What it can't do.** A call sealed with a link's key gets this one read. Every other call, a phone's included, is
+  refused, so a link opens no other chat, project or limit, and answers nothing.
+- **When it ends.** After the hour, day or week you chose, with Stop Sharing, when the chat closes or restarts, or when
+  the way phones connect changes. The Mac checks at every call. While the link works the chat's row carries a mark.
+- **Who can read it.** Whoever has the link: it carries the key. A relay sees that link's random id and how much
+  passes. Many people can read at once; the Mac reads the conversation at most every 3 seconds for all of them.
 
 ## What each party sees
 
@@ -93,8 +108,9 @@ A phone acts as you: what it does goes through the same calls Kelp's window make
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
-  with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
-- `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice'`: boxes sealed by
+  with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits. `Tests/Phone/shared.html`
+  checks the page of a shared chat.
+- `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.
 - Serve the repository on localhost and open `Tests/Phone/access.html` in a fresh browser profile to check interrupted pairing, live updates and push subscription recovery.

@@ -111,7 +111,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
     // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
     // +4: Agents Overview's own chat, whether it's open beside the board, whether it has news and its pane's edge.
-    #expect(declared == 532, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: the shared chats as the sidebar marks them (`Pushed` asks both of every kind the daemon pushes).
+    #expect(declared == 534, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

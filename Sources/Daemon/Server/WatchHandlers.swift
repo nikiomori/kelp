@@ -143,7 +143,7 @@ extension Daemon {
             }
         case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
                 ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
-        case .phone: return Watches.Topic { [self] _ in await phoneRead() }
+        case .phone, .shares: return sessions.phone.topic(watch.topic)
         case .limits:
             // Read from memory (the probes read the plans on their own clock), so cheap. Token totals are read again
             // only while Kelp's window is seen; the limits always are, for their notifications and the Dock.
@@ -367,11 +367,6 @@ extension Daemon {
             Log.session.error("reading workspace \(key) for its artifacts: \(error)")
             return line(ArtifactsEvent(worktree: key, items: [], error: error.rpcMessage))   // the panel is told
         }
-    }
-
-    /// The bridge to phones, every 2 s while Settings › Phone shows.
-    private func phoneRead() async -> (Data?, TimeInterval?) {
-        do { return (line(PhoneEvent(state: try await ask(PhoneStatus()))), 2) } catch { return (nil, 2) }
     }
 
     /// What an agent's tools did, read from memory, and read again when its hooks tell more (`Sessions.touchCommands`,

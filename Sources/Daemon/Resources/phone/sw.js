@@ -6,7 +6,7 @@ const SHELL = 'kelp-shell';
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(caches.open(SHELL).then(cache => cache.addAll([
-    '/', '/app.css', '/app.js', '/js/api.js', '/js/md.js', '/icons/marks.svg', '/icons/192.png', '/manifest.webmanifest',
+    '/', '/app.css', '/app.js', '/js/api.js', '/js/seal.js', '/js/md.js', '/icons/marks.svg', '/icons/192.png', '/manifest.webmanifest',
   ])).catch(() => {}));
 });
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
@@ -15,6 +15,8 @@ self.addEventListener('fetch', event => {
   const { request } = event, url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   // A launch from the Home Screen asks for the start address (maybe with ?query), which is the page itself.
+  // A shared chat is a page of its own: kept as '/', it would open in place of the list.
+  if (url.pathname === '/chat.html') return;
   const key = request.mode === 'navigate' ? '/' : request;
   event.respondWith(fetch(request).then(res => {
     if (res.ok) {

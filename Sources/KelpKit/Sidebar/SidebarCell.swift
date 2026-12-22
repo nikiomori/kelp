@@ -71,6 +71,14 @@ final class SidebarCell: NSTableCellView {
     }()
     /// At the end of a row in Chats, the mark of the profile the chat runs as (`showProfile`).
     lazy var profileMark = NSImageView()
+    /// The last mark of a chat that a link shows to others, for as long as the link works (`ChatSharing`).
+    lazy var sharedMark: NSImageView = {
+        let mark = NSImageView(image: .symbol("smallcircle.filled.circle"))
+        mark.symbolConfiguration = .chrome(Metrics.iconSmall)
+        mark.contentTintColor = .secondaryLabelColor
+        mark.isHidden = true
+        return mark
+    }()
     /// Shown on a project whose folder is gone: "Folder missing" in orange, because it waits for you, on the grey plate
     /// of a worded button, because words without one don't read as a button. A click asks where the folder went.
     lazy var locate: PointerButton = {
@@ -214,7 +222,9 @@ final class SidebarCell: NSTableCellView {
             action.image = .symbol("xmark", String(localized: "Close Chat"))
             action.toolTip = String(localized: "Close Chat")
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
-            layout(row: [slot, title, muted, chip, family, markButton, changes, pr, ci, trailing, profileMark])
+            layout(row: [
+                slot, title, muted, chip, family, markButton, changes, pr, ci, trailing, profileMark, sharedMark
+            ])
             addAsk()
         case .files: layoutFiles()
         case .older: layoutOlder()
@@ -391,6 +401,7 @@ final class SidebarCell: NSTableCellView {
                 app.children(of: sid), running: session.runningSubagents, finished: session.finishedSubagents)
             showChip(session)
             showProfile(session)
+            showShared(session)
             paint(nameColor(session), shimmer: session.shownStatus == .working, quiet: quiet != nil)
             if let before { writeIn(over: before) }
             toolTip = nil

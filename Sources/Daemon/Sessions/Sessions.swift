@@ -55,7 +55,8 @@ final class Sessions: Sendable, WorkspaceSessions {
             root: root, live: live, store: store, settings: settings, clients: clients, setup: setup,
             phone: PhoneBridge(
                 store: store, settings: settings, setup: setup, live: live, clients: clients,
-                conversations: agentUsage.conversations, offloads: offloads, root: root, permissions: permissions))
+                conversations: agentUsage.conversations, offloads: offloads, root: root, permissions: permissions,
+                watches: watches))
         processes = SessionProcesses(live: live, store: store, remotes: remotes, forwards: setup.hostBrowser.forwards)
         turns = Turns(live: live, store: store, remotes: remotes, root: root, offloads: offloads, setup: setup)
         updates = AgentUpdates(live: live, settings: settings)

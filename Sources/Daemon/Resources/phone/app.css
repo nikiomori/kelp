@@ -583,3 +583,9 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
   .sheet[open] { animation: settle var(--base) ease-out; }
 }
 @keyframes settle { from { opacity: 0; transform: scale(0.96); } }
+
+/* A shared chat (chat.html): the conversation alone, over the whole page. */
+.shared #agent { left: 0; animation: none; box-shadow: none; }
+.shared #agent .bar { justify-content: space-between; gap: 1rem; padding-left: 1rem; padding-right: 1rem; min-height: var(--tap); }
+#title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.94rem; line-height: 1.3; font-weight: 500; }
+#view-only { flex: none; font-size: 0.765rem; }

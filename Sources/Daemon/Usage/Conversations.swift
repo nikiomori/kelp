@@ -87,16 +87,11 @@ final class Conversations: Sendable {
         session.agent == Session.codexAgent ? CodexHistory.lastReply(tail: tail) : ClaudeHistory.lastReply(tail: tail)
     }
 
-    /// Whether Kelp reads the turns of this agent's conversation for the phone: Claude Code, Codex, pi and oh-my-pi.
-    static func readsTurns(of agent: String?) -> Bool {
-        [Session.claudeAgent, Session.codexAgent, "omp", "pi"].contains(agent)
-    }
-
     /// A phone detail request reads both fields from one remote tail. Only live sessions supply a last reply.
     func phoneConversation(of session: Session, live: LiveSession?)
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
-        guard Self.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
+        guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
         if session.agent == "omp" || session.agent == "pi" {
             let remote = host(of: session)
             guard let script = Self.piTailScript(session, localPID: remote == nil ? live?.snapshot.pid : nil)

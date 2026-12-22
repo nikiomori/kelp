@@ -56,20 +56,6 @@ actor PhoneBridge {
         var write: @Sendable (String) -> Void = { _ in }
         var end: @Sendable (_ telling: Bool) -> Void = { _ in }
     }
-    /// How a phone reaches this Mac (`phone.via`). It goes through a relay, or straight to the page that kelpd serves
-    /// itself, either over Tailscale or at an address the user gives.
-    enum Way: Equatable {
-        case relay(URL)
-        case tailscale(port: UInt16)
-        case address(String?, port: UInt16)
-        var name: String {
-            switch self {
-            case .relay: "relay"
-            case .tailscale: "tailscale"
-            case .address: "address"
-            }
-        }
-    }
     var way: Way?   // nil while Phone is off
     private var relay: Relay?
     var following: Task<Void, Never>?
@@ -95,13 +81,18 @@ actor PhoneBridge {
     var iconFiles: [String: (file: String?, found: Date)] = [:]
     /// The photo each phone is sending, by device (PhoneBridge+Photo.swift).
     var photos: [String: Photo] = [:]
+    /// The chats shared by a link, by the link's id, and the reads of them under way (PhoneBridge+Share.swift).
+    var shares: [String: Share] = [:]
+    var sharedReads: [String: SharedRead] = [:]
+    let watches: Watches?
 
     init(
         store: Store, settings: SettingsStore, setup: SessionSetup, live: SessionTable, clients: Clients? = nil,
         conversations: Conversations, offloads: Slots, root: URL, permissions: PermissionWaits,
-        tailscale: PhoneTailscale? = nil
+        watches: Watches? = nil, tailscale: PhoneTailscale? = nil
     ) {
         self.clients = clients
+        self.watches = watches
         self.tailscale = tailscale ?? PhoneTailscale(store: store)
         self.permissions = permissions
         self.conversations = conversations
@@ -165,7 +156,10 @@ actor PhoneBridge {
             await recoverPublication()
         case .session(let change):
             if way != nil, let latest = session(change.id) { tell(latest) }
-        case .removed(let id): removedAgent(id)
+            endSharesOfClosed()
+        case .removed(let id):
+            removedAgent(id)
+            endSharesOfClosed()
         case .push(let title, let body, let agent): push(title: title, body: body, agent: agent)
         case .stop:
             asker = nil
@@ -204,6 +198,7 @@ extension PhoneBridge {
         cut(streams.keys)
         (way, relay, connected, failure, pairing, shown, tailnet) = (nil, nil, false, nil, nil, [:], nil)
         tailscaleSteps = nil
+        if asker != nil { loadShares(at: want?.place) }
         // Keep the port bound until the previous publication has finished withdrawing.
         await previous?.value
         // Stopped before recovery, which keeps a route while a Kelp still answers on its port.
@@ -315,7 +310,7 @@ extension PhoneBridge {
     }
 
     /// Where a phone opens the page: the relay, this Mac's name in its tailnet, or the address the user gave.
-    private var address: String? {
+    var address: String? {
         let found: String? =
             switch way {
             case .relay(let base): base.absoluteString
