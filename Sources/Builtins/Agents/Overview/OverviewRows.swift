@@ -180,16 +180,24 @@ struct FinishedRow: View {
     }
 }
 
-/// A chat at work, in one quiet line: the step of its plan, or what it runs now.
+/// A chat at work, in one quiet line: the step of its plan, or what it runs now, and what it has cost so far when the
+/// API is paid for it.
 struct WorkingRow: View {
     let card: OverviewCard, app: AppModel
+    var dollars = 0.0
     private var s: Session { card.session }
 
     var body: some View {
         NowRow(session: s, app: app) {
             NowTitle(name: s.displayTitle, ink: .secondary, place: card.project) {
                 HStack(spacing: Metrics.gapWide) {
-                    Text(verbatim: s.planWords ?? s.running ?? s.stepWords ?? "")
+                    HStack(spacing: Metrics.gapTight) {
+                        let does = s.planWords ?? s.running ?? s.stepWords ?? ""
+                        Text(verbatim: does)
+                        if dollars > 0 {
+                            Text(verbatim: (does.isEmpty ? "" : "· ") + OverviewSpent.money(dollars)).fixedSize()
+                        }
+                    }
                     Text(shortAgo(s.since)).fixedSize()
                 }
             }

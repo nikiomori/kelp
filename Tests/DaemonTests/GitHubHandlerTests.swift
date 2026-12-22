@@ -158,6 +158,8 @@ private func rig() async throws -> World {
     #expect(calls(r).contains { $0.hasPrefix("pr list") && $0.contains("--state closed") })
     _ = try await r.c.call(GitHubPRs(repoId: r.repo.id, filter: .reviewRequested))
     #expect(calls(r).contains { $0.hasPrefix("pr list") && $0.contains("review-requested:@me") })
+    _ = try await r.c.call(GitHubPRs(repoId: r.repo.id, mergedSince: Date(timeIntervalSince1970: 1_800_000_000)))
+    #expect(calls(r).contains { $0.contains("--state merged") && $0.contains("merged:>=2027-01-15T08:00:00Z") })
     // A filter it doesn't know is refused, not read as "open".
     await #expect(throws: RPCError.self) {
         try await r.c.call("github.prs", .obj(["repoId": .string(r.repo.id), "filter": "clsoed"]))

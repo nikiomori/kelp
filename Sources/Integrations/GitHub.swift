@@ -112,6 +112,17 @@ extension GitHub {
         return try parsePullRequests(gh(["pr", "list", "-L", limit, "--json", prFields] + extra, cwd: cwd))
     }
 
+    /// The PRs merged since `date`, the latest 200. Without their checks, which GitHub is slow to gather for so many.
+    public static func mergedPullRequests(cwd: String, since date: Date) throws -> [PullRequest] {
+        try parsePullRequests(
+            gh(
+                [
+                    "pr", "list", "--state", "merged", "-L", "200", "--search",
+                    "merged:>=" + date.formatted(.iso8601), "--json",
+                    "number,title,url,author,headRefName,isDraft,state,mergedAt"
+                ], cwd: cwd))
+    }
+
     /// The newest PR whose head is `branch` (open, merged or closed), or nil.
     public static func pullRequest(cwd: String, branch: String) throws -> PullRequest? {
         try parsePullRequests(
@@ -212,7 +223,7 @@ extension GitHub {
     private struct RawPR: Decodable {
         var number: Int, title: String, url: String, author: Login, headRefName: String, headRefOid: String?
         var isDraft: Bool, state: String, reviewDecision: String?, statusCheckRollup: [RawRollup]?,
-            mergeStateStatus: String?, updatedAt: String?, reviewRequests: [Reviewer]?
+            mergeStateStatus: String?, updatedAt: String?, reviewRequests: [Reviewer]?, mergedAt: String?
 
         var pullRequest: PullRequest {
             var pr = PullRequest(
@@ -222,6 +233,7 @@ extension GitHub {
                 checks: summarize(statusCheckRollup ?? []), headRefOid: headRefOid)
             pr.mergeState = mergeStateStatus
             pr.updatedAt = updatedAt
+            pr.mergedAt = mergedAt
             pr.reviewRequests = reviewRequests?.compactMap { $0.login ?? $0.name }
             return pr
         }

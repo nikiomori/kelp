@@ -31,8 +31,7 @@ final class PaneView: NSView {
     private let commands: CommandsBar
     /// The strip over the bottom of the terminal, made the first time a plan limit stops this agent.
     private var limitStrip: NSView?
-    /// The card that also sits over the bottom of the terminal, made the first time this agent asks to change a
-    /// database (`DatabaseAskCard`).
+    /// The card that also sits there, made the first time this agent asks to change a database (`DatabaseAskCard`).
     private(set) var askCard: DatabaseAskCard?
     /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
     var chat: ChatSurface?

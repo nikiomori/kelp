@@ -62,7 +62,7 @@ enum ForgeRows {
         return ForgeRowCell(
             symbol: pr.symbol, tint: .secondaryLabelColor, title: pr.title, meta: joined(said), check: check,
             tail: tail, chat: chat, branch: worktree, news: new ? Self.new : unseen ? Self.changed : nil,
-            merge: PRWork.ready(pr) ? merge : nil)
+            merge: pr.isReady ? merge : nil)
     }
 
     /// Why a row is bold, in words.
@@ -76,7 +76,7 @@ enum ForgeRows {
         if pr.reviewDecision == "CHANGES_REQUESTED" {
             return word(String(localized: "changes requested"), .textOrange)
         }
-        if PRWork.ready(pr) { return word(String(localized: "ready (to merge)", defaultValue: "ready"), .labelColor) }
+        if pr.isReady { return word(String(localized: "ready (to merge)", defaultValue: "ready"), .labelColor) }
         return pr.reviewDecision == "APPROVED" ? word(String(localized: "approved")) : nil
     }
 

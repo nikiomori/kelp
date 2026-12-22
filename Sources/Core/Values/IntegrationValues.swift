@@ -37,6 +37,8 @@ public enum GitHub {
         public var updatedAt: String?
         /// The logins of the people asked for a review who haven't given one yet. A request to a team names the team.
         public var reviewRequests: [String]?
+        /// When it was merged, in ISO 8601. Only a list of merged pull requests (`GitHubPRs.mergedSince`) says.
+        public var mergedAt: String?
         public init(
             number: Int, title: String, url: String, author: String, headRefName: String, isDraft: Bool, state: String,
             reviewDecision: String? = nil, checks: Checks, headRefOid: String? = nil

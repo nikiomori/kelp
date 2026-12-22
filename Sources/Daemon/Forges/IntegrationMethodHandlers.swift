@@ -306,14 +306,19 @@ extension GitHubPRs: AsyncHandled {
     static var onRemote: RemoteForge? { .refused }
     func handle(_ forges: Forges) async throws -> [GitHub.PullRequest] {
         let (_, path) = try forges.store.repoPath(worktreeId: worktreeId, repoId: repoId), filter = filter
+        let mergedSince = mergedSince
         switch try await forges.offloads.run({ forges.forge(path) }) {
+        case .bitbucket where mergedSince != nil, .gitlab where mergedSince != nil: return []
         case .bitbucket:
             let (bb, slug) = try await forges.bitbucket(path)
             return try await bb.pullRequests(workspace: slug.workspace, repo: slug.repo)
         case .gitlab:
             return try await forges.offloads.run { try GitLab.mergeRequests(cwd: path, mine: filter == .mine) }
         case .github:
-            return try await forges.offloads.run { try GitHub.pullRequests(cwd: path, filter: filter ?? .open) }
+            return try await forges.offloads.run {
+                try mergedSince.map { try GitHub.mergedPullRequests(cwd: path, since: $0) }
+                    ?? GitHub.pullRequests(cwd: path, filter: filter ?? .open)
+            }
         }
     }
 }

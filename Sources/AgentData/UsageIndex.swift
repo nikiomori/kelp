@@ -14,11 +14,20 @@ public final class UsageIndex: Sendable {
         public var cost = 0.0
         /// How many calls, or nil in a tally written before calls were counted.
         public var calls: Int?
+        /// How many of the calls ended a turn (the agent answered and stopped), or nil when none is known to have.
+        public var turns: Int?
+
+        mutating func add(_ entry: UsageEntry, cost: Double) {
+            tokens += entry.tokens
+            self.cost += cost
+            calls = (calls ?? 0) + 1
+            if entry.endsTurn { turns = (turns ?? 0) + 1 }
+        }
     }
     struct FileState: Codable, Sendable {
         var offset: UInt64
         var born: Double
-        var tallies: [String: Tally] = [:]   // "day|model|cwd"
+        var tallies: [String: Tally] = [:]   // "day|model|branch|cwd"
         /// The last day's totals by UTC hour and model ("epoch|model"), for the 5-hour block. It is nil for a file
         /// indexed before this field existed, and such a file is read again.
         var hours: [String: Tally]? = [:]
@@ -32,16 +41,21 @@ public final class UsageIndex: Sendable {
         public var tally: Tally
         /// The log the calls were read from (one conversation), or "" for calls read some other way.
         public var file = ""
+        /// The git branch the agent was on, or nil when its log doesn't say.
+        public var branch: String?
+        /// The conversation of calls read some other way, where the agent's database names it.
+        public var chat: UsageEntry.Chat?
     }
 
-    /// Turns calls read some other way (such as from Copilot's database) into rows by local day, model and folder.
+    /// Turns calls read some other way (such as from Copilot's database) into rows by local day, model,
+    /// folder and conversation.
     static func rows(_ entries: [UsageEntry]) -> [Row] {
         var tallies: [String: Row] = [:]
         for entry in entries {
-            let date = day(entry.time), key = "\(date)|\(entry.model)|\(entry.cwd)"
-            tallies[key, default: Row(day: date, model: entry.model, cwd: entry.cwd, tally: Tally())].tally.tokens +=
-                entry.tokens
-            tallies[key]?.tally.cost += entry.cost ?? Pricing.cost(model: entry.model, tokens: entry.tokens)
+            let date = day(entry.time), key = "\(date)|\(entry.model)|\(entry.chat?.id ?? "")|\(entry.cwd)"
+            tallies[
+                key, default: Row(day: date, model: entry.model, cwd: entry.cwd, tally: Tally(), chat: entry.chat)
+            ].tally.add(entry, cost: entry.cost ?? Pricing.cost(model: entry.model, tokens: entry.tokens))
         }
         return Array(tallies.values)
     }
@@ -76,11 +90,13 @@ public final class UsageIndex: Sendable {
         let first = Self.day(since)
         return files.withLock { update(&$0, roots: roots, since: since) }.flatMap { path, state in
             state.tallies.compactMap { key, tally in
-                // Keys ("yyyy-MM-dd|model|cwd") sort by their day, so a key before `first` is skipped without a split.
+                // Keys ("yyyy-MM-dd|model|branch|cwd") sort by their day, so one before `first` is skipped unsplit.
                 guard key >= first else { return nil }
-                let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-                return parts.count == 3 && parts[0] >= first
-                    ? Row(day: parts[0], model: parts[1], cwd: parts[2], tally: tally, file: path) : nil
+                let parts = key.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+                guard parts.count == 4 else { return nil }
+                return Row(
+                    day: parts[0], model: parts[1], cwd: parts[3], tally: tally, file: path,
+                    branch: parts[2].isEmpty ? nil : parts[2])
             }
         }
     }
@@ -251,13 +267,11 @@ public final class UsageIndex: Sendable {
                         recent.append(id)
                     }   // one response spans several lines
                     let cost = entry.cost ?? Pricing.cost(model: entry.model, tokens: entry.tokens)
-                    func add(_ tally: inout Tally) {
-                        tally.tokens += entry.tokens
-                        tally.cost += cost
-                        tally.calls = (tally.calls ?? 0) + 1
-                    }
-                    add(&st.tallies["\(day(entry.time))|\(entry.model)|\(entry.cwd)", default: Tally()])
-                    add(&hours["\(Int(entry.time / 3600) * 3600)|\(entry.model)", default: Tally()])
+                    // Git allows "|" in a branch's name, which would split the key in the wrong place.
+                    let branch = entry.branch.flatMap { $0.contains("|") ? nil : $0 } ?? ""
+                    st.tallies["\(day(entry.time))|\(entry.model)|\(branch)|\(entry.cwd)", default: Tally()]
+                        .add(entry, cost: cost)
+                    hours["\(Int(entry.time / 3600) * 3600)|\(entry.model)", default: Tally()].add(entry, cost: cost)
                 }
             }
             st.offset += UInt64(last - data.startIndex + 1)
@@ -288,7 +302,8 @@ public final class UsageIndex: Sendable {
             ((counts["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue ?? 0
         return UsageEntry(
             time: ts, model: model, cwd: field(line, "cwd") ?? "", id: id.isEmpty ? nil : id, tokens: tokens,
-            cost: Pricing.cost(model: model, tokens: tokens, hourWrites: hourWrites))
+            cost: Pricing.cost(model: model, tokens: tokens, hourWrites: hourWrites),
+            branch: field(line, "gitBranch"), endsTurn: line.range(of: endTurn) != nil)
     }
 
     /// The first `"name":"value"` in the line (string values only).
@@ -315,6 +330,7 @@ public final class UsageIndex: Sendable {
     }
 
     static let assistant = Data("\"type\":\"assistant\"".utf8), marker = Data("\"output_tokens\"".utf8)
+    private static let endTurn = Data("\"stop_reason\":\"end_turn\"".utf8)
     static func day(_ time: TimeInterval) -> String { day(Date(timeIntervalSince1970: time)) }
     public static func day(_ date: Date) -> String {
         Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)

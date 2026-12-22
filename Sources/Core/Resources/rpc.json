@@ -3402,6 +3402,10 @@
             "description" : "GitHub's word for whether the pull request can merge: CLEAN, BLOCKED, BEHIND, DIRTY (conflicts), UNSTABLE, DRAFT or UNKNOWN.",
             "type" : "string"
           },
+          "mergedAt" : {
+            "description" : "When it was merged, in ISO 8601. Only a list of merged pull requests (`GitHubPRs.mergedSince`) says.",
+            "type" : "string"
+          },
           "number" : {
             "type" : "integer"
           },
@@ -8293,6 +8297,102 @@
           "commits",
           "days",
           "since"
+        ],
+        "type" : "object"
+      },
+      "UsageTasks.Day" : {
+        "properties" : {
+          "cost" : {
+            "type" : "number"
+          },
+          "day" : {
+            "description" : "\"yyyy-MM-dd\", in local time.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "cost",
+          "day"
+        ],
+        "type" : "object"
+      },
+      "UsageTasks.Part" : {
+        "description" : "What one conversation did on one branch.",
+        "properties" : {
+          "agent" : {
+            "type" : "string"
+          },
+          "api" : {
+            "description" : "Whether it is paid by use, at the API's price, rather than from a plan. nil when that isn't known.",
+            "type" : "boolean"
+          },
+          "branch" : {
+            "description" : "The branch, or nil on the project's main one and where it isn't known.",
+            "type" : "string"
+          },
+          "chat" : {
+            "description" : "The conversation (its log's name, or its id in the agent's database), and whose it was.",
+            "type" : "string"
+          },
+          "days" : {
+            "description" : "What it cost by day at the API's price, or by the agent's own figure, oldest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/UsageTasks.Day"
+            },
+            "type" : "array"
+          },
+          "model" : {
+            "description" : "Its dearest model, and how many turns it took (0 where the agent's log doesn't say).",
+            "type" : "string"
+          },
+          "project" : {
+            "description" : "The project it worked in: its name and, when it is one of Kelp's, its id.",
+            "type" : "string"
+          },
+          "repo" : {
+            "type" : "string"
+          },
+          "session" : {
+            "description" : "The Kelp chat that is this conversation, when one is, and the title the agent keeps.",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "turns" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "agent",
+          "chat",
+          "days",
+          "model",
+          "project",
+          "turns"
+        ],
+        "type" : "object"
+      },
+      "UsageTasks.Result" : {
+        "properties" : {
+          "committed" : {
+            "additionalProperties" : {
+              "format" : "seconds-since-2001",
+              "type" : "number"
+            },
+            "description" : "When each Kelp chat last had its work committed on its project's main checkout, by session id.",
+            "type" : "object"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageTasks.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "committed",
+          "parts"
         ],
         "type" : "object"
       },
@@ -13245,7 +13345,7 @@
       }
     },
     {
-      "description" : "Merges a PR. `method` is squash (the default), merge or rebase. `pr` defaults to the workspace's linked PR. `head` is the commit that was on screen, and GitHub merges only while it is still the PR's head.",
+      "description" : "Merges a PR. `method` is squash (the default), merge or rebase. `pr` defaults to the workspace's linked PR. `head` is the commit that was on screen, and GitHub merges only while it is still the PR's head. Agents Overview's agent may ask for a merge too: its row asks the user, for up to `answerWithin`, and only the commit they were asked about lands.",
       "name" : "github.pr-merge",
       "paramStructure" : "by-name",
       "params" : [
@@ -13373,7 +13473,7 @@
       }
     },
     {
-      "description" : "Lists pull requests. `filter` is mine, review or closed (the latest closed or merged), and open by default.",
+      "description" : "Lists pull requests. `filter` is mine, review or closed (the latest closed or merged), and open by default. With `mergedSince`, lists those merged since then instead, without their checks (GitHub only: elsewhere none).",
       "name" : "github.prs",
       "paramStructure" : "by-name",
       "params" : [
@@ -13382,6 +13482,14 @@
           "required" : false,
           "schema" : {
             "$ref" : "#/components/schemas/GitHub.PRFilter"
+          }
+        },
+        {
+          "name" : "mergedSince",
+          "required" : false,
+          "schema" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
           }
         },
         {
@@ -18907,6 +19015,21 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/UsageProject.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns what each piece of work of the last days cost, for Agents Overview: every conversation of the last eight days, split by the branch it was on, so a pull request's cost is all the work on its branch, whichever agent did it.",
+      "name" : "usage.tasks",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/UsageTasks.Result"
         }
       },
       "x-internal" : true

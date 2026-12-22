@@ -1,0 +1,180 @@
+import Core
+import Foundation
+import Testing
+
+@testable import BuiltinAgents
+@testable import KelpKit
+
+private let week = (16...22).map { "2026-12-\($0)" }
+private func day(_ name: String) -> Date {
+    (try? Date.ISO8601FormatStyle(timeZone: .current).year().month().day().parse(name)) ?? .distantPast
+}
+private let midnight = day("2026-12-22")
+
+private func part(
+    _ chat: String, _ agent: String = "claude", branch: String? = nil, project: String = "shop", api: Bool? = true,
+    on days: [String: Double]
+) -> UsageTasks.Part {
+    UsageTasks.Part(
+        chat: chat, agent: agent, session: chat, title: "Title of \(chat)", project: project, repo: project,
+        branch: branch, model: "claude-opus-5-6", turns: 3, api: api,
+        days: days.sorted { $0.key < $1.key }.map { .init(day: $0.key, cost: $0.value) })
+}
+
+private func pull(
+    _ number: Int, _ branch: String, state: String = "OPEN", merged: String? = nil, merge: String = "CLEAN"
+)
+    -> GitHub.PullRequest
+{
+    var pr = GitHub.PullRequest(
+        number: number, title: "PR \(number)", url: "", author: "ada", headRefName: branch, isDraft: false,
+        state: state,
+        checks: .init(passed: 6))
+    pr.mergedAt = merged
+    pr.mergeState = merge
+    return pr
+}
+
+private func costs(
+    _ parts: [UsageTasks.Part], committed: [String: Date] = [:], _ known: OverviewCosts.Known = .init()
+) -> OverviewCosts {
+    OverviewCosts(.init(parts: parts, committed: committed), days: week, known: known)
+}
+
+/// Everything done on a branch is one piece of work, whichever chat and agent did it, and it costs all that. A chat on
+/// two branches costs each its own part, and its work on the main branch is its own.
+@MainActor @Test func aPullRequestCostsAllTheWorkOnItsBranch() throws {
+    var known = OverviewCosts.Known()
+    known.open["shop"] = [pull(128, "emails")]
+    let made = costs(
+        [
+            part("a", branch: "emails", on: ["2026-12-01": 1, "2026-12-20": 2, "2026-12-22": 3]),
+            part("b", "opencode", branch: "emails", on: ["2026-12-22": 4]),
+            part("a", on: ["2026-12-22": 0.5])
+        ], known)
+    let emails = try #require(made.tasks.first { $0.pr?.number == 128 })
+    #expect(emails.title == "PR 128" && emails.state == .ready && emails.chats.map(\.id) == ["a", "b"])
+    #expect(emails.spent(\.all).dollars == 10 && emails.spent(\.week).dollars == 9)
+    #expect(emails.spent(\.today).dollars == 7)
+    #expect(made.tasks.first { $0.pr == nil }?.spent(\.all).dollars == 0.5)
+    #expect(made.days.map(\.cost) == [0, 0, 0, 0, 2, 0, 7.5] && made.spentToday == 7.5)
+    #expect(made.dollars(of: "a") == 6.5)
+}
+
+/// The same branch in two projects is two pieces of work.
+@MainActor @Test func aBranchIsItsProjectsOwn() {
+    let made = costs([
+        part("a", branch: "fix", on: ["2026-12-22": 1]),
+        part("b", branch: "fix", project: "docs", on: ["2026-12-22": 1])
+    ])
+    #expect(made.tasks.count == 2)
+}
+
+/// Dollars and a plan's percent never add up. The percent used is shared out by what each chat's work since the week
+/// began would cost, and an agent whose plan can't be read shows no figure at all.
+@MainActor @Test func aPlansWorkIsAShareOfItsWeek() throws {
+    var known = OverviewCosts.Known()
+    known.plans["codex"] = OverviewPlan(used: 0.3, since: "2026-12-18")
+    let made = costs(
+        [
+            part("a", branch: "x", on: ["2026-12-22": 5]),
+            part("b", "codex", branch: "x", api: false, on: ["2026-12-17": 100, "2026-12-19": 1, "2026-12-22": 1]),
+            part("c", "codex", api: false, on: ["2026-12-20": 4]), part("d", "kimi", api: nil, on: ["2026-12-22": 9]),
+            part("e", "kimi", api: false, on: ["2026-12-22": 9])
+        ], known)
+    #expect(made.groups.map(\.pay) == [.api, .plan("codex"), .unknown("kimi")])
+    #expect(made.groups[0].total == 5 && abs(made.groups[1].total - 0.3) < 1e-9)
+    #expect(made.groups[1].rows.map { OverviewSpent.percent($0.amount) } == ["20 %", "10 %"])
+    let shared = try #require(made.tasks.first { $0.chats.count == 2 })
+    #expect(shared.spent(\.all).words == "$5.00 · 10 %" && shared.spent(\.today).words == "$5.00 · 5 %")
+    #expect(made.tasks.first { $0.chats[0].agent == "kimi" }?.spent(\.all).words == nil)
+    #expect(made.spentToday == 5)
+}
+
+/// A piece of work is done once it is merged, or committed with nothing left over and no pull request.
+@MainActor @Test func workIsDoneOnceMergedOrCommitted() {
+    let at = midnight.addingTimeInterval(3600)
+    func state(
+        pr: GitHub.PullRequest? = nil, status: AgentStatus = .idle, committed: Bool = false, left: Bool = false
+    ) -> OverviewTask.State? {
+        var known = OverviewCosts.Known()
+        if let pr {
+            known.open["shop"] = pr.mergedAt == nil ? [pr] : []
+            known.merged["shop"] = [pr]
+        }
+        known.session = { Session(id: $0, cwd: "/", command: "claude", agent: "claude", status: status, title: "t") }
+        known.uncommitted = { _ in left ? (3, 1) : nil }
+        return costs(
+            [part("a", branch: pr?.headRefName, on: ["2026-12-22": 1])], committed: committed ? ["a": at] : [:], known
+        ).tasks.first?.state
+    }
+    let merged = pull(1, "x", state: "MERGED", merged: at.formatted(.iso8601))
+    #expect(state(pr: merged) == .done(at) && state(pr: merged, status: .working) == .done(at))
+    #expect(state(pr: pull(1, "x")) == .ready)
+    #expect(state(pr: pull(1, "x", merge: "BLOCKED")) == .open)
+    #expect(state(status: .waiting) == .asks && state(status: .working, committed: true) == .working)
+    #expect(state(committed: true) == .done(at) && state(committed: true, left: true) == .open)
+    #expect(state() == .open)
+}
+
+/// Today shows a project for what got done, for what waits there, or for what it spent, the busiest first; what was
+/// done before today isn't today's.
+@MainActor @Test func todayIsByProject() {
+    var known = OverviewCosts.Known()
+    let at = midnight.addingTimeInterval(3600)
+    known.merged["shop"] = [
+        pull(1, "a", state: "MERGED", merged: at.formatted(.iso8601)),
+        pull(2, "b", state: "MERGED", merged: midnight.addingTimeInterval(-3600).formatted(.iso8601))
+    ]
+    known.open["docs"] = [pull(3, "c")]
+    let made = costs(
+        [
+            part("a", branch: "a", on: ["2026-12-22": 1]), part("b", branch: "b", on: ["2026-12-21": 1]),
+            part("c", branch: "c", project: "docs", on: ["2026-12-20": 1]),
+            part("d", project: "site", on: ["2026-12-22": 2]),
+            part("e", project: "quiet", on: ["2026-12-20": 1])
+        ], known)
+    let projects = made.projects(since: midnight)
+    #expect(projects.map(\.id) == ["shop", "site", "docs"])
+    #expect(
+        projects.map { "\($0.done.count) \($0.open.count) \($0.spent.words ?? "-")" } == [
+            "1 0 $1.00", "0 0 $2.00", "0 1 -"
+        ])
+    #expect(OverviewToday.facts(made, since: midnight) == "1 done · 1 ready to merge")
+    #expect(OverviewWeek.facts(made) == "2 done · $6.00 this week")
+}
+
+/// A plan that won't last says so in orange, with how long before its reset.
+@MainActor
+@Test(arguments: [
+    (PlanOutlook.atReset(80), "lasts until its reset on Fri"),
+    (
+        .fullBefore(day("2026-12-23").addingTimeInterval(43200)),
+        "runs out on Wed, 2 days before its reset"
+    ),
+    (
+        .fullBefore(day("2026-12-24").addingTimeInterval(43200)),
+        "runs out on Thu, a day before its reset"
+    ),
+    (
+        .fullBefore(day("2026-12-25").addingTimeInterval(3600)),
+        "runs out on Fri, just before its reset"
+    ),
+    (.usedUp(back: nil), "used up until Fri"), (.unknown, "resets on Fri")
+])
+func aPlansWeekInWords(outlook: PlanOutlook, says: String) {
+    let reset = day("2026-12-25").addingTimeInterval(64800)
+    #expect(PlanWeek(outlook, reset: reset)?.text == says)
+}
+
+/// The merged pull requests are read again once an open one is gone, not when one opens or a project isn't read yet.
+@MainActor @Test func aClosedPullRequestIsNoticed() {
+    func closed(_ old: [String: [Int]], _ now: [String: [Int]]) -> [String] {
+        OverviewModel.closed(from: old, to: now)
+    }
+    #expect(closed(["a": [1, 2], "b": [3]], ["a": [2], "b": [3]]) == ["a"])
+    #expect(closed(["a": [1]], ["a": []]) == ["a"])
+    #expect(closed(["a": [1]], ["a": [1, 2]]) == [])
+    #expect(closed(["a": [1]], [:]) == [])
+    #expect(closed([:], ["a": [1]]) == [])
+}

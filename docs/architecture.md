@@ -65,6 +65,10 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   and tell, since what a report says can come from a page.
   What is the user's own, it may ask for (`OverviewRules.asks`): `github.pr-merge` first asks on its row, with the pull
   request and its checks (`MergeAsk`), and merges only the commit the user was asked about.
+  Its Today and 7 Days say what got done and what it cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch
+  with every chat that worked on it, or a chat on the main branch; it is done once its pull request is merged, or its work
+  committed where there is none. Its cost comes from the agents' logs, call by call at the API's price: dollars where the
+  API is paid (`PaidBy`: a provider's key, or no plan), a share of the week where a plan is, and the two never add up.
   `kelp why <session>` says where its status came from and what led there (`history/<id>.trail`, kept with the session).
   Each turn starts with a snapshot of its folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>`
   while the turn is listed (the last 20), and the state before an Undo Turn under `refs/kelp/undone/<session>` (with its
