@@ -110,9 +110,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let wholesale = try matches(#"\bpackage\s+extension\b"#, in: ["Sources/KelpKit"])
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
     // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
+    // +4: Agents Overview's own chat, whether it's open beside the board, whether it has news and its pane's edge.
+    // +2: a file's event, which its tab (Files) and a picture in a diff (Git) both follow.
     // +26: the prompt field as a chat's own (`StartPrompt`), a tab's control in its strip (`SwitchingTab`), and what the
     // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
-    #expect(declared == 558, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 560, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -628,6 +630,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Git/DiffViewController+Pictures.swift": (1, "a changed image's bytes, from the path kelpd gave"),
         "Builtins/Tasks/TaskPeek.swift": (
             2, "a pasted picture saved in Kelp's temporary folder, to be kept with a task"
         ),

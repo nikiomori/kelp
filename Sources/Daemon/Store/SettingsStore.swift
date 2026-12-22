@@ -161,7 +161,26 @@ final class SettingsStore: Sendable {
 
     /// Converts what older Kelps wrote into today's settings; nil when there's nothing to change. The artifacts switch
     /// and `artifacts.where` became one choice: switched off is "off", Claude Code's pages kept on this Mac is "all".
+    /// The one time after which Kelp cleaned by itself became one for builds and one for scratch folders.
     static func upgraded(_ values: [String: JSONValue]) -> [String: JSONValue]? {
+        let pages = upgradedArtifacts(values)
+        return upgradedCleaning(pages ?? values) ?? pages
+    }
+
+    /// Scratch folders were always kept for a week, so they get 7 days, or 30 when builds had longer than a week.
+    private static func upgradedCleaning(_ values: [String: JSONValue]) -> [String: JSONValue]? {
+        let old = "disk.cleanAfterDays"
+        guard let was = values[old] else { return nil }
+        var out = values
+        out[old] = nil
+        if let days = was.number, days > 0 {
+            out[SettingKeys.cleanBuildsAfterDays.key] = was
+            out[SettingKeys.cleanScratchAfterDays.key] = days > 7 ? 30 : 7
+        }
+        return out
+    }
+
+    private static func upgradedArtifacts(_ values: [String: JSONValue]) -> [String: JSONValue]? {
         let key = SettingKeys.skillArtifacts.key, place = "artifacts.where"
         var was: Bool?
         if case .bool(let on)? = values[key] { was = on }
@@ -284,7 +303,7 @@ extension SettingsSet: Handled {
     /// key the user saved for it, and whether kelpd downloads and runs a model.
     static let usersOnly = [
         "phone.", "accounts.", SettingKeys.extensionLibrary.key, SettingKeys.disabledExtensions.key,
-        SettingKeys.cleanAfterDays.key,   // deletes files in every project
+        SettingKeys.cleanBuildsAfterDays.key, SettingKeys.cleanScratchAfterDays.key,   // delete files in every project
         "overview.",   // whether, and through which agent, one chat reaches every project
         SettingKeys.tmux.key, SettingKeys.childReports.key, SettingKeys.worktreesFolder.key,
         SettingKeys.resumeAfterCrash.key,   // agents going on by themselves after a crash spend the user's plans

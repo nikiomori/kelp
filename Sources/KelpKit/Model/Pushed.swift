@@ -20,6 +20,11 @@ extension GitEvent: Pushed {
     package var key: String { worktree }
     package static var forgottenWith: WatchTopic? { .git }
 }
+/// A file as it is on disk, for its tab and for a picture in a diff.
+extension FileEvent: Pushed {
+    package var key: String { path }
+    package static var forgottenWith: WatchTopic? { .file }
+}
 /// A workspace's files, for the Files tree and for Quick Open's list while that tree is watched.
 extension FilesEvent: Pushed {
     package var key: String { worktree }

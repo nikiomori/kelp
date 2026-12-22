@@ -32,8 +32,8 @@ public func whileSlow<T>(_ show: @escaping @MainActor () -> Void, during work: (
 /// it also sees an answer that came after the sleep ended but before the task got the main thread back: else its wait
 /// came up after the answer, and the answer didn't stay under it its moment.
 @MainActor
-public func patienceRanOut() async -> Bool {
-    do { try await Task.sleep(for: .seconds(LoadingView.patience)) } catch { return false }
+public func patienceRanOut(after wait: TimeInterval = LoadingView.patience) async -> Bool {
+    do { try await Task.sleep(for: .seconds(wait)) } catch { return false }
     return !Task.isCancelled
 }
 

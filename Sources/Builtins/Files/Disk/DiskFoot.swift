@@ -15,6 +15,8 @@ struct DiskFoot: View {
     @State private var pressed = false
     /// Whether a measure of this Mac's disk has taken a second, after which its wait shows (the latency rule).
     @State private var slow = false
+    /// When the footer last looked whether what cleaning by itself did is still news.
+    @State private var looked = Date()
 
     var body: some View {
         let repoId = app.worktree(app.workbench.workspaceId)?.repoId
@@ -57,6 +59,13 @@ struct DiskFoot: View {
         }
         .animation(.easeOut(duration: Motion.duration(Motion.appear)), value: shows)   // the footer fades in and out
         .task(id: repoId) { if let repoId { sizes.measure(repoId, app: app) } }
+        .task(id: repoId.flatMap { sizes.byItself[$0]?.cleaned?.at }) {
+            looked = Date()
+            guard let at = repoId.flatMap({ sizes.byItself[$0]?.cleaned?.at }) else { return }
+            let left = at.addingTimeInterval(AutoCleanNews.lasts).timeIntervalSinceNow
+            guard left > 0, await patienceRanOut(after: left + 1) else { return }
+            looked = Date()   // the news is over
+        }
         .task(id: measuring) {
             slow = false
             guard measuring else { return }
@@ -65,13 +74,19 @@ struct DiskFoot: View {
         }
     }
 
-    /// What the word at the right says: how much can be cleaned, that it is being cleaned, or what that freed.
+    /// What the word at the right says: how much can be cleaned, that it is being cleaned, what that freed, or what
+    /// Kelp cleaned by itself since the user last looked.
     private func word(_ repoId: String, host: String?) -> CleanWord {
         if sizes.cleaning[repoId] != nil { return CleanWord(state: .working, words: String(localized: "Cleaning…")) }
         if let freed = sizes.freed[repoId] { return CleanWord(state: .done, words: freed.words) }
         let trash = host == nil ? sizes.byRepo[repoId]?.items.toClean.bytes ?? 0 : 0
-        guard trash > 0 else { return CleanWord() }
-        return CleanWord(state: .ready, words: String(localized: "Clean \(DiskNames.size(trash))"))
+        if trash > 0 {
+            return CleanWord(state: .ready, words: String(localized: "Clean \(DiskNames.size(trash))"))
+        }
+        guard host == nil, let news = AutoCleanNews.of(repoId, sizes, app: app, now: max(looked, Date())) else {
+            return CleanWord()
+        }
+        return CleanWord(state: .news, words: DiskNames.cleanedByItself(news))
     }
 
     /// The footer's line of words, and the bar under it. With no bar (one kind of space, or the first measure) the

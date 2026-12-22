@@ -7,6 +7,7 @@ public struct DiffComment: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var worktreeId: String
     public var file: String
+    /// 0, as `endLine` is then, for a comment on the file as a whole: a picture has no lines.
     public var startLine: Int
     public var endLine: Int
     public var quote: String

@@ -1168,6 +1168,94 @@
         ],
         "type" : "object"
       },
+      "AutoClean" : {
+        "description" : "What cleaning by itself last did in a project, which the Disk Usage tab and the Files footer say.",
+        "properties" : {
+          "cleaned" : {
+            "$ref" : "#/components/schemas/AutoClean.Cleaned",
+            "description" : "The last clean that took something."
+          },
+          "failed" : {
+            "$ref" : "#/components/schemas/AutoClean.Failed",
+            "description" : "Set while the last try failed."
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "AutoClean.Cleaned" : {
+        "properties" : {
+          "at" : {
+            "description" : "`bytes` is what the parts that went took, those in the Trash included.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "builds" : {
+            "type" : "integer"
+          },
+          "bytes" : {
+            "type" : "integer"
+          },
+          "inUse" : {
+            "description" : "The builds that were due and stayed because they are in use.",
+            "type" : "integer"
+          },
+          "kept" : {
+            "description" : "The parts that stayed for another reason, and the first one's reason.",
+            "type" : "integer"
+          },
+          "scratch" : {
+            "type" : "integer"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "builds",
+          "bytes",
+          "inUse",
+          "kept",
+          "scratch"
+        ],
+        "type" : "object"
+      },
+      "AutoClean.Failed" : {
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "why"
+        ],
+        "type" : "object"
+      },
+      "AutoCleanEvent" : {
+        "description" : "Sent when Kelp cleaned a project by itself, or failed to.",
+        "properties" : {
+          "clean" : {
+            "$ref" : "#/components/schemas/AutoClean"
+          },
+          "id" : {
+            "description" : "The project, and what `repo.autoClean` now says of it.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "clean",
+          "id"
+        ],
+        "type" : "object"
+      },
       "BitbucketStatus.Result" : {
         "properties" : {
           "connected" : {
@@ -2548,6 +2636,7 @@
             "type" : "string"
           },
           "startLine" : {
+            "description" : "0, as `endLine` is then, for a comment on the file as a whole: a picture has no lines.",
             "type" : "integer"
           },
           "state" : {
@@ -3490,6 +3579,42 @@
         "required" : [
           "conflicts",
           "merged"
+        ],
+        "type" : "object"
+      },
+      "GitPackages.Result" : {
+        "properties" : {
+          "changes" : {
+            "description" : "Nil when a side can't be read as a lock file (a merge conflict, an older format).",
+            "items" : {
+              "$ref" : "#/components/schemas/PackageChange"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "GitPicture.Missing" : {
+        "enum" : [
+          "lfs",
+          "gone"
+        ],
+        "type" : "string"
+      },
+      "GitPicture.Result" : {
+        "properties" : {
+          "missing" : {
+            "$ref" : "#/components/schemas/GitPicture.Missing"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+
         ],
         "type" : "object"
       },
@@ -4671,6 +4796,30 @@
         },
         "required" : [
           "repo"
+        ],
+        "type" : "object"
+      },
+      "PackageChange" : {
+        "description" : "A package that a lock file has in another version than before.",
+        "properties" : {
+          "chosen" : {
+            "description" : "Whether the project itself asks for the package, not another package. Nil where the lock file doesn't say.",
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "new" : {
+            "description" : "The version now, nil for a package that was removed. The same as `old` when only the contents changed.",
+            "type" : "string"
+          },
+          "old" : {
+            "description" : "The version before, nil for a package that was added.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "name"
         ],
         "type" : "object"
       },
@@ -9958,7 +10107,7 @@
       }
     },
     {
-      "description" : "Adds a review comment on lines `start`…`end` of `file` in workspace `id`.",
+      "description" : "Adds a review comment on lines `start`…`end` of `file` in workspace `id`. Line 0 is the file as a whole (a picture).",
       "name" : "comment.add",
       "paramStructure" : "by-name",
       "params" : [
@@ -12262,6 +12411,125 @@
           "$ref" : "#/components/schemas/GitMerge.Result"
         }
       }
+    },
+    {
+      "description" : "Compares the packages of a lock file's two sides in a diff of workspace `id`.",
+      "name" : "git.packages",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "The lock file's path as the diff names it.",
+          "name" : "file",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The new side is the file as it is now, not a blob.",
+          "name" : "live",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "new",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The blobs' hashes, as the diff's `index` line has them; nil for a side that isn't there.",
+          "name" : "old",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The agent and the turn (`GitDiff.turn`) of a turn's diff, which may be of another folder.",
+          "name" : "session",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "turn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/GitPackages.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Finds one side of a changed picture in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. The picture is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the picture it names.",
+      "name" : "git.picture",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "The blob's hash, as the diff's `index` line has it.",
+          "name" : "blob",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The picture's path as the diff names it.",
+          "name" : "file",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The agent and the turn (`GitDiff.turn`) of a turn's diff, which may be of another folder.",
+          "name" : "session",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "turn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/GitPicture.Result"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Pushes the workspace's branch.",
@@ -15062,6 +15330,27 @@
           "$ref" : "#/components/schemas/Repo"
         }
       }
+    },
+    {
+      "description" : "Returns what cleaning by itself last did in the project. Both parts are nil when it never did anything there.",
+      "name" : "repo.autoClean",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/AutoClean"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Clones `url` into a new folder in `parent` (named `folder`, or else after the repository) and returns the added project. Progress comes as `event.clone` {id, line}.",
@@ -19072,6 +19361,13 @@
       "name" : "event.artifacts",
       "params" : {
         "$ref" : "#/components/schemas/ArtifactsEvent"
+      }
+    },
+    {
+      "description" : "Sent when Kelp cleaned a project by itself, or failed to.",
+      "name" : "event.autoClean",
+      "params" : {
+        "$ref" : "#/components/schemas/AutoCleanEvent"
       }
     },
     {
