@@ -12,30 +12,10 @@ struct ChatSetupLine: View {
     var body: some View {
         HStack(spacing: Metrics.inset + Metrics.gapTight) {
             if let name = setup.model.map(UsageReportView.model) {
-                choice(name, String(localized: "Model")) { offers in
-                    offers.models.map { it in
-                        .init(title: it.name, now: it.name == name) { model.tune(.init(id: model.id, model: it.id)) }
-                    }
-                }
+                choice(name, String(localized: "Model"), rows: models)
             }
-            if let effort = setup.effort {
-                choice(Self.effort(effort), String(localized: "Effort")) { offers in
-                    let name = setup.model.map(UsageReportView.model)
-                    let levels = (offers.models.first { $0.name == name } ?? offers.models.first)?.efforts ?? []
-                    return levels.map { level in
-                        .init(title: Self.effort(level), now: level == effort) {
-                            model.tune(.init(id: model.id, effort: level))
-                        }
-                    }
-                }
-            }
-            if let mode = setup.mode {
-                choice(Self.name(mode), String(localized: "Permission Mode")) { offers in
-                    offers.modes.map { it in
-                        .init(title: Self.name(it), now: it == mode) { model.tune(.init(id: model.id, mode: it)) }
-                    }
-                }
-            }
+            if let effort = setup.effort { choice(Self.effort(effort), String(localized: "Effort"), rows: efforts) }
+            if let mode = setup.mode { choice(Self.name(mode), String(localized: "Permission Mode"), rows: modes) }
             Spacer(minLength: 0)
             if let context = setup.context, context.window > 0 { ContextShare(usage: context) }
         }
@@ -51,6 +31,28 @@ struct ChatSetupLine: View {
                 .disabled(model.tuning || model.working || model.session?.status == .waiting)
         } else {
             Text(verbatim: title).accessibilityLabel("\(what): \(title)")
+        }
+    }
+
+    // The rows of each menu, with the one the chat runs with marked.
+    func models(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
+        let name = setup.model.map(UsageReportView.model)
+        return offers.models.map { it in
+            .init(title: it.name, now: it.name == name) { model.tune(.init(id: model.id, model: it.id)) }
+        }
+    }
+    func efforts(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
+        let name = setup.model.map(UsageReportView.model)
+        let levels = (offers.models.first { $0.name == name } ?? offers.models.first)?.efforts ?? []
+        return levels.map { level in
+            .init(title: Self.effort(level), now: level == setup.effort) {
+                model.tune(.init(id: model.id, effort: level))
+            }
+        }
+    }
+    func modes(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
+        offers.modes.map { it in
+            .init(title: Self.name(it), now: it == setup.mode) { model.tune(.init(id: model.id, mode: it)) }
         }
     }
 
@@ -104,7 +106,7 @@ private struct ContextShare: View {
 }
 
 /// A word with a chevron whose menu opens over it. Its rows are asked for as it's clicked.
-private struct ChoiceMenu: View {
+struct ChoiceMenu: View {
     struct Row {
         var title: String, now: Bool, act: @MainActor () -> Void
     }

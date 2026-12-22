@@ -86,6 +86,23 @@ extension OneAtATime {
         #expect(app.uiState[ChatDraft.key] == nil)
     }
 
+    /// Each menu marks what the chat runs with, and the efforts are its own model's.
+    @Test func theMenusMarkWhatTheChatRunsWith() {
+        let model = ChatModel(id: "a", app: BareApp().app)
+        let offers = SessionOffers.Offers(
+            models: [
+                .init(id: "opus", name: "Opus 5.6", efforts: ["low", "xhigh"]),
+                .init(id: "haiku", name: "Haiku 5.5", efforts: ["low", "high"])
+            ], modes: [.manual, .plan])
+        let line = ChatSetupLine(
+            model: model, setup: ChatSetup(model: "claude-haiku-5-5", effort: "high", mode: .plan))
+        func said(_ rows: [ChoiceMenu.Row]) -> [String] { rows.map { $0.title + ($0.now ? " Now" : "") } }
+        #expect(said(line.models(offers)) == ["Opus 5.6", "Haiku 5.5 Now"])
+        #expect(said(line.efforts(offers)) == ["Low", "High Now"])
+        #expect(said(line.modes(offers)) == ["Manual mode", "Plan mode Now"])
+        #expect(line.models(.init()).isEmpty && line.efforts(.init()).isEmpty)
+    }
+
     /// Only a Claude Code on this Mac has its model, effort and mode changed from the chat.
     @Test func onlyAClaudeHereCanBeChanged() {
         let app = BareApp().app
@@ -112,6 +129,20 @@ extension OneAtATime {
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         text.insertText("i", replacementRange: NSRange(location: 1, length: 0))
         #expect(text.string == "/i" && handle.list?.isOpen == false)
+    }
+
+    /// The list stands over the field, not on it: a row is hit above the words, and the words are still hit.
+    @Test func theListStandsOverTheField() async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
+        app.sessions = [session("a", "codex")]
+        let window = field(model, handle), view = try #require(window.contentView)
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
+        #expect(try await waitFor(5) { handle.list?.isOpen == true })
+        view.layoutSubtreeIfNeeded()
+        let words = text.convert(text.bounds, to: nil)
+        let list = try #require(view.allSubviews(of: NSScrollView.self).first { !text.isDescendant(of: $0) })
+        #expect(list.convert(list.bounds, to: nil).minY >= words.maxY)
     }
 
     /// ⌘V asks the pane first, which takes files and pictures.

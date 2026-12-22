@@ -46,7 +46,8 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "turnMark", "turnEndTree",
         "lastSent", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
-        "menuID", "permissionHookAt", "kelpQuestions"   // its commands' waits end with the daemon they waited on
+        "menuID", "permissionHookAt", "kelpQuestions",   // its commands' waits end with the daemon they waited on
+        "tuning"   // a change of the model under way ends with the daemon that presses its keys
     ]
     #expect(
         Set(Mirror(reflecting: s).children.compactMap(\.label)) == carried.union(fromLaunch).union(settled).union(letGo)

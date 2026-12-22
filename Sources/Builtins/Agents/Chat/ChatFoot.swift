@@ -33,10 +33,9 @@ struct ChatFoot: View {
                     .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline)
             )
             .overlay(alignment: .top) {
-                if picker.isOpen {
-                    ChatPickList(picker: picker) { field.take($0) }
-                        .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
-                }
+                // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
+                ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
+                    .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
             }
             if let setup = model.conversation?.setup, setup != ChatSetup() {
                 ChatSetupLine(model: model, setup: setup).padding(.horizontal, Metrics.gapTight)
