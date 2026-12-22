@@ -230,7 +230,7 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 #list > .strip { margin-top: 0.5rem; }
 
 #scroll { padding: 0.25rem 0 1.5rem; transition: opacity var(--base); }
-.stale #scroll { opacity: 0.45; }
+.stale :is(#scroll, #away) { opacity: 0.45; }
 #rows { list-style: none; }
 #rows:empty { display: none; }
 #rows ul { list-style: none; }
@@ -319,6 +319,21 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 .same li a { display: flex; align-items: center; gap: 0.5rem; color: inherit; font-size: 0.875rem; text-decoration: none; }
 .same li .logo { width: 0.9375rem; height: 0.9375rem; }
 .same li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* What finished while you were away: each chat's name, bold while unread, and its recap. */
+#away { margin: 0.25rem 0.75rem 0.5rem; padding-bottom: 0.5rem; border-radius: 0.75rem; background: var(--raised); box-shadow: inset 0 0 0 1px var(--sep); --ground: var(--raised); }
+#away header { display: flex; align-items: center; min-height: var(--tap); padding-left: 1rem; }
+#away h2 { flex: 1; font-size: 0.9375rem; font-weight: 600; }
+#away-close svg { width: 0.875rem; height: 0.875rem; color: var(--sec); }
+#away a { display: grid; grid-template-columns: 1.0625rem minmax(0, 1fr); column-gap: 0.625rem; padding: 0.625rem 1rem; color: inherit; text-decoration: none; }
+#away a:active { background: var(--press); }
+#away .name { overflow: hidden; font-size: 0.9375rem; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
+#away [data-ink="news"] .name { font-weight: 600; }
+#away .says {
+  grid-column: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  color: var(--sec); font-size: 0.8125rem; line-height: 1.125rem;
+}
+#away-more { padding: 0.25rem 1rem 0.25rem 2.6875rem; color: var(--sec); font-size: 0.8125rem; }
 
 /* The list's foot stays in sight: the line to Agents Overview, then the limits. */
 #foot { position: sticky; z-index: 2; bottom: 0; margin-top: auto; background: var(--ground); }

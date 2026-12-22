@@ -271,6 +271,7 @@ extension LiveSession {
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() }
             record.status = status
+            if status != .working { record.answered = nil }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
@@ -290,7 +291,8 @@ extension LiveSession {
         mutating func noteQuiet(now: Date = Date()) -> Bool {
             let heard = hooked && kept.hooksSpoke ? lastHookAt : (lastOutputAt ?? .distantPast)
             let last = max(heard, record.statusAt ?? .distantPast)
-            let quiet = record.status == .working && now.timeIntervalSince(last) >= 300 ? last : nil
+            let quiet =
+                record.status == .working && !record.answeredAtWork && now.timeIntervalSince(last) >= 300 ? last : nil
             guard quiet != record.quietSince else { return false }
             record.quietSince = quiet
             return true

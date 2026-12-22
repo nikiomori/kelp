@@ -27,6 +27,9 @@ extension Session {
         let st = shownStatus
         return st == .waiting || st == .error || (st == .done && unread) ? st : nil
     }
+    /// Whether the agent is at work now, which its name's light says. One that has answered while its tests run isn't:
+    /// its name stands still in blue.
+    var worksNow: Bool { shownStatus == .working && !answeredAtWork }
     /// Whether the agent's turn was cut short when Kelp went down (`interruptedAt`), and it waits to go on.
     package var interrupted: Bool { status == .paused && interruptedAt != nil }
     /// Whether the row says the agent was cut short: its mark and a bold name, until it is looked at or goes on.
@@ -35,15 +38,17 @@ extension Session {
     /// A session whose connection to its host dropped says so, because "Ended" would read as finished.
     package var statusWords: String {
         if connectionLost { return String(localized: "Connection lost") }
+        if answeredAtWork { return Self.answeredWords }
         let shown = markStatus
         if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
         return shown == .working ? progress.map { "\(shown.words) · \($0) %" } ?? shown.words : shown.words
     }
+    static var answeredWords: String { String(localized: "Answered, work still runs") }
     /// What a working agent's tool does now, in words ("Editing callback.ts", "Reading 3 files"), from its hooks. nil
     /// when they don't say, while its turn is over and it waits for a command, and when the words would repeat the
     /// title.
     var stepWords: String? {
-        guard let step, status == .working, !waitsForCommand else { return nil }
+        guard let step, status == .working, !waitsForCommand, !answeredAtWork else { return nil }
         let files = (step.files ?? 1) > 1 ? step.files : nil
         let words =
             switch step.doing {
@@ -60,7 +65,7 @@ extension Session {
     }
     /// The plan a working agent keeps (`plan`), while it works and isn't waiting for its command. nil otherwise.
     var shownPlan: SessionPlan? {
-        guard let plan, status == .working, !waitsForCommand, !plan.items.isEmpty else { return nil }
+        guard let plan, status == .working, !waitsForCommand, !answeredAtWork, !plan.items.isEmpty else { return nil }
         return plan
     }
     /// "3/7 · Running tests": how far a working agent is through its plan, then the step it is on in the plan's words.
@@ -163,13 +168,17 @@ extension Session {
     }
 
     /// Whether looking at the chat reads it: a result not looked at, including one whose agent was paused since
-    /// (`shownStatus`), a terminal's command that passed, or a program that ended by itself without an error. A
-    /// question, a failure and a turn cut short stay until they are dealt with.
+    /// (`shownStatus`), an answer given while its work goes on, a terminal's command that passed, or a program that
+    /// ended by itself without an error. A question, a failure and a turn cut short stay until they are dealt with.
     var readOnSight: Bool {
-        unread && (shownStatus == .done || commandMark == .done || (status == .exited && !endedWithError))
+        unread
+            && (shownStatus == .done || answeredAtWork || commandMark == .done
+                || (status == .exited && !endedWithError))
     }
 
-    /// Whether there is something to look at: finished, asking or cut short, and not opened since (shown bold, like
-    /// unread mail).
-    var isNews: Bool { unread && [.done, .waiting, .error].contains(shownStatus) || showsInterrupted }
+    /// Whether there is something to look at: finished, answered, asking or cut short, and not opened since (shown
+    /// bold, like unread mail).
+    var isNews: Bool {
+        unread && ([.done, .waiting, .error].contains(shownStatus) || answeredAtWork) || showsInterrupted
+    }
 }

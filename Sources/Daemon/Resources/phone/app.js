@@ -77,6 +77,7 @@ const EN = {
   same: (n, verb) => `${n} chats ask to ${verb}`,
   wantsTo: (verb, what) => `wants to ${verb} ${what}`,
   overview: 'Agents Overview', askOrStart: 'Ask or start something', overviewAsks: 'Agents Overview needs you',
+  away: time => `While you were away · ${time}`,
   oneByOne: 'One by One', denyAll: 'Deny All', allowAll: 'Allow All',
   planMore: n => `${n} more`,
   newIn: project => `New agent in ${project}`, agentKind: 'Agent', whatToDo: 'What should it do?', startIt: 'Start',
@@ -171,6 +172,7 @@ const RU = {
   same: (n, verb) => `${n} ${few(n) ? 'чата' : 'чатов'} хотят ${verb}`,
   wantsTo: (verb, what) => `хочет ${verb} ${what}`,
   overview: 'Обзор агентов', askOrStart: 'Спросите или запустите', overviewAsks: 'Обзор агентов ждёт вас',
+  away: time => `Пока вас не было · ${time}`,
   oneByOne: 'По одному', denyAll: 'Запретить все', allowAll: 'Разрешить все',
   planMore: n => `Ещё ${n}`,
   newIn: project => `Новый агент в ${project}`, agentKind: 'Агент', whatToDo: 'Что ему сделать?', startIt: 'Запустить',
@@ -905,6 +907,7 @@ function renderList() {
   $('empty').hidden = listed.length > 0;
   set($('empty'), S.empty(mac));
   renderAsk(overview);
+  renderAway(listed);
   renderLimits();
 
   // Each project with its chats, the one whose chat needs you first; then the projects with none, to start one in;
@@ -963,6 +966,39 @@ function renderList() {
   if (!same(list, groups)) list.replaceChildren(...groups);
   if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
+
+/** The time you were last away for 30 minutes or more: its start, its end and how long, until closed or the next one.
+    Limit: a chat's times are the Mac's clock and these the phone's, so clocks apart shift what counts as finished then. */
+let away = null;
+function noteSeen() {
+  if (!paired || !online || document.hidden) return;   // a list the Mac didn't answer for hasn't been seen
+  const now = Date.now(), last = Number(localStorage.getItem('seen-at'));
+  if (last && now - last >= 30 * 60000) away = { from: last, to: now, time: ago(new Date(last).toISOString()) };
+  localStorage.setItem('seen-at', now);
+}
+/** What finished in that time, newest first, each with its recap or last words. It goes once you have opened them all. */
+const AWAY_ROWS = 4;
+function renderAway(chats) {
+  noteSeen();
+  const finished = away && talks ? chats.filter(a => a.status === 'done' && Date.parse(a.statusAt) > away.from && Date.parse(a.statusAt) <= away.to)
+    .sort((a, b) => Date.parse(b.statusAt) - Date.parse(a.statusAt)) : [];
+  $('away').hidden = !finished.some(a => a.unread);
+  const sig = JSON.stringify([away, finished]);
+  if ($('away').hidden || $('away').sig === sig) return;
+  $('away').sig = sig;
+  set($('away-title'), S.away(away.time));
+  $('away-close').setAttribute('aria-label', S.close);
+  $('away-rows').replaceChildren(...finished.slice(0, AWAY_ROWS).map(a => {
+    const link = el('a', '', logoNode(a.agent, a.agentName, inkOf(a)), el('span', 'name', a.title || a.agentName || ''),
+      el('span', 'says', a.summary || S.status.done));
+    link.href = '#' + encodeURIComponent(a.id);
+    link.dataset.ink = inkOf(a);
+    return link;
+  }));
+  $('away-more').hidden = finished.length <= AWAY_ROWS;
+  set($('away-more'), S.planMore(finished.length - AWAY_ROWS));
+}
+$('away-close').onclick = () => { away = null; renderList(); };
 
 /** The line to Agents Overview: what you type there starts its chat. While it has one, the line is the way into it. */
 let startingOverview = false;

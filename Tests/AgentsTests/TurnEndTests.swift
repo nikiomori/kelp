@@ -78,6 +78,20 @@ func stopWaitsForWhatEndsButNotForAServer(command: String, listening: Bool, awai
     #expect(GoalStatus.last(in: failed)?.met == true)
 }
 
+/// A turn that ends by asking the user is over, whatever still runs. Only its last paragraph counts: a question it
+/// answered itself further up, a link's query or code isn't one.
+@Test(arguments: [
+    ("The tests are running.\n\nWhich do you pick for F1? I recommend 1A 2A.", true),
+    ("Open:\n- **Should I merge #449 once CI is green?**\n", true), ("Запушить ветку в GitHub?", true),
+    ("プッシュしますか？", true), ("Shall I run this?\n\n```sh\nmake test\n```", true),
+    ("The suites are still running; screenshots come next.", false), ("", false),
+    ("Why did it fail? The port was taken.\n \nI'll go on when the build ends.", false),
+    ("It's at http://localhost:3000/?tab=1 now.", false), ("Waiting for:\n\n```\ngrep 'a? b'\n```", false)
+])
+func aTurnAsksWhenItsLastParagraphDoes(reply: String, asks: Bool) {
+    #expect(TurnEnd.asks(reply) == asks)
+}
+
 /// Of several commands the agent waits for, the next takes the place of one that needs no waiting: servers aren't
 /// among them, nor is one that ended meanwhile. An update hands them over; a kelpd from before had none to hand over.
 @Test func stopKeepsEveryCommandItWaitsFor() throws {
