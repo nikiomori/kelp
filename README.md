@@ -278,8 +278,9 @@ With Homebrew, `brew install --cask nikiomori/tap/kelp` does both: Kelp in Appli
 Settings › Phone pairs a phone by QR code and shows your agents in its browser, over Tailscale, an address of your own or
 a relay. What passes is sealed between the phone and your Mac: [docs/phone.md](docs/phone.md).
 
-Over SSH there is a terminal view. Agents go on with Kelp's window closed, and `kelp agents` shows them in any terminal: who needs you comes first, `y` or
-`n` answers a permission request, Enter opens the agent and Ctrl+\ comes back. To reach it from a phone's SSH app:
+Over SSH there is a terminal view. Agents go on with Kelp's window closed, and `kelp agents` shows them in any terminal:
+who needs you comes first, `y` or `n` answers a permission request, Enter opens the agent and Ctrl+\ comes back. To
+reach it from a phone's SSH app:
 
 1. Link `kelp` as above and turn on System Settings › General › Sharing › Remote Login.
 2. Keep Kelp allowed in Login Items, and the Mac awake while you're away from it.
