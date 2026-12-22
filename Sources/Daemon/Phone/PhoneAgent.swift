@@ -31,6 +31,9 @@ enum PhoneAgent {
         return [
             "id": .string(session.id), "title": .string(session.displayTitle),
             "agent": .string(session.agent ?? ""), "agentName": .string(name),
+            // Overview's chat is the page's field, not a row, and `origin` tells it the chats that one started.
+            "role": session.role.map { .string($0.rawValue) } ?? .null,
+            "origin": session.origin.map(JSONValue.string) ?? .null,
             "project": .string(project), "projectId": projectId.map(JSONValue.string) ?? .null,
             "workspace": .string(workspace),
             "status": .string(session.status.rawValue), "statusAt": iso(session.statusAt),

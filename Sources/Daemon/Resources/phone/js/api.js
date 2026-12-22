@@ -6,11 +6,14 @@ import { decode, encode, importKey, seal, stamp, unseal } from './seal.js';
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
-    A question may list `choices`, the labels of its answers, one of which `choose` takes. */
+    A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
+    This Session would allow (`session`). */
 export function agentFrom(raw) {
   const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
+  const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
+  const session = permission && typeof raw.ask.session === 'string' ? raw.ask.session : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: raw.ask.kind === 'permission' && typeof raw.ask.id === 'string' && raw.ask.id ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices }
+    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, session }
     : null;
   return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
 }
@@ -179,6 +182,9 @@ export async function icon(project) {
 }
 /** Starts an agent of that kind in the project with what it should do; resolves with {id}, the new agent's. */
 export const start = (project, agent, prompt) => api('POST', `projects/${id(project)}/agents`, { agent, prompt });
+/** What you typed for Agents Overview, the agent for every project; resolves with {id}, its one chat. `GET agents` says
+    `overview: true` while it can be talked to; that chat then has `role: "overview"`, and one it started its id as `origin`. */
+export const overview = text => api('POST', 'overview', { text });
 // A project's open tasks; one written down to its inbox; an agent started on one, as ▶ does in Kelp.
 export const tasks = project => api('GET', `projects/${id(project)}/tasks`);
 export const addTask = (project, text) => api('POST', `projects/${id(project)}/tasks`, { text });

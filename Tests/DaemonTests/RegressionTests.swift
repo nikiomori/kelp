@@ -168,7 +168,7 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let ls = try #require(w.d.sessions.existing(s.id))
     w.d.sessions.discard(s)
     // Late: a title or status change that looked the session up before it went, running or not.
@@ -218,7 +218,7 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 
 /// A fresh restart (no resume) pins an id of its own, never the old session's (Claude Code refuses one already used).
 @Test func aFreshRestartGetsItsOwnSessionId() async throws {
-    var pinned = AgentManifest(id: "pinned", name: "Pinned", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var pinned = AgentManifest(id: "pinned", name: "Pinned", command: "/bin/bash", args: ["-c", staysUp, "x"])
     pinned.sessionIdFlag = "--session-id"
     let w = try daemon(agents: [pinned])
     defer { w.d.stop() }
@@ -368,7 +368,7 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
 /// A terminal's size reaching a paused agent (a `kelp attach` still open) doesn't wake it.
 @Test func aResizeNeverWakesAPausedAgent() async throws {
     let sleepy = AgentManifest(
-        id: "sleepy2", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; sleep 30", "x"],
+        id: "sleepy2", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; \(staysUp)", "x"],
         resumeArgs: ["--resume"])
     let w = try daemon(agents: [sleepy])
     defer { w.d.stop() }

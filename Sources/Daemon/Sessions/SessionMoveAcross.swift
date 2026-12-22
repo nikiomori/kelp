@@ -28,7 +28,7 @@ extension SessionMoveAcross: Handled {
         try ChatMove.carryUncommitted(from: from.path, to: made.worktree.path, remotes: remotes)
         let next = try SessionHandoff(
             id: old.id, agent: old.agent,
-            prompt: "Continue the task where the previous agent left off: check what's done, then finish it."
+            prompt: SessionHandoff.goOn
         )
         .start(from: old, in: made.worktree.path, worktreeId: made.worktree.id, sessions)
         sessions.pauseOne(old.id)

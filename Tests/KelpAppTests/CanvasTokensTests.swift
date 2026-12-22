@@ -78,6 +78,16 @@ import Testing
         decided: ["#1 bigger"])
     #expect(turned.hasPrefix("Make .kelp/artifacts/home-2/motion.html from .kelp/artifacts/home/canvas.json"))
     #expect(turned.hasSuffix("Decisions already made on it: #1 bigger."))
+    // A page to look at is asked for with more care for its look; one to read isn't, since that costs output.
+    for kind in ArtifactStart.choices {
+        let asks = [
+            ArtifactStart.brief(from: "a", page: "b", kind: kind),
+            ArtifactStart.brief(turning: "a", into: "b", kind: kind, decided: [])
+        ]
+        for ask in asks {
+            #expect(ask.contains("Make visuals look better.") == [.slides, .design, .motion].contains(kind), "\(kind)")
+        }
+    }
     let like = ArtifactStart.brief(
         like: ".kelp/artifacts/q3/canvas.json", page: ".kelp/artifacts/q4/canvas.json", kind: .design)
     #expect(

@@ -292,7 +292,7 @@ public enum Artifacts {
         - One H1, the title. Then a `> [!NOTE]` with the answer in two sentences.
         - An H2 per section. Tables for comparisons, ```mermaid blocks for flows.
         - Name code as path:line (Sources/App.swift:88): the user opens it from the page.
-        - No HTML, no images from the web.
+        - No HTML, no images from the web. A code block or quote that belongs to a bullet is indented under it.
 
         \(marksRule)
         """,

@@ -17,7 +17,7 @@ private func listed(_ c: RPCClient, _ id: String) async throws -> Session? {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let heard = OSAllocatedUnfairLock(initialState: 0)
     let ls = try #require(w.d.sessions.existing(s.id))
     await withCheckedContinuation { c in ls.inOrder { c.resume() } }   // its start is told before it's held
@@ -42,7 +42,7 @@ private func listed(_ c: RPCClient, _ id: String) async throws -> Session? {
     defer { w.d.stop() }
     w.d.sessions.live.holds.wait.withLock { $0 = 0.3 }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let ended = OSAllocatedUnfairLock(initialState: false)
     w.c.onEvent = { e in if let e = e as? Session, e.id == s.id, e.status == .exited { ended.withLock { $0 = true } } }
     _ = try await w.c.call("session.hold", .obj(["id": .string(s.id)]))

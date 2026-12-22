@@ -179,10 +179,10 @@ extension Builtins {
     }
 }
 
+/// The Source Control panel on screen (built when first shown), for the commands that go through it and what reaches it
+/// from elsewhere (a commit's Undo puts its message back). There is one per app, because `contribute` runs again on
+/// every registry reload while the panel built first stays.
 @MainActor
-/// The Source Control panel on screen (built when first shown), for the commands that go through it. There is one per
-/// app, because `contribute` runs again on every registry reload while the panel built first stays.
-/// The Source Control panel on screen, for what reaches it from elsewhere (a commit's Undo puts its message back).
 final class LivePanel { weak var controller: SourceControlController? }
 
 @MainActor

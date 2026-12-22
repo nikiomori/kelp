@@ -128,9 +128,17 @@ extension PhoneBridge {
             // The version of the page that Kelp serves now. A phone that runs an older page (because Kelp updated
             // while the page stayed open) reloads.
             if server != nil, let page = PhoneHTTP.pageVersion { body["page"] = .string(page) }
+            body["overview"] = .bool(settings[SettingKeys.overviewTalk] != "off")
             body.merge(await projectsAndKinds()) { _, new in new }
             body["limits"] = .array(await limits())
             return Reply(status: 200, body: .object(body))
+        case ("POST", "overview"):
+            // What the user typed for Agents Overview. kelpd refuses it while Settings › Agents keeps that off.
+            guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
+            do {
+                return Reply(
+                    status: 200, body: .object(["id": .string(try await call(OverviewSend(text: text)).id)]))
+            } catch { return .failed(error) }
         case ("GET", "push/key"):
             guard let key = vapid() else { return .failed(503, "The Mac's keychain is locked.") }
             return Reply(status: 200, body: .object(["key": .string(key.publicKey.x963Representation.base64URL)]))

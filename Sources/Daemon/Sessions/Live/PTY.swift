@@ -340,7 +340,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
             Darwin.kill(child, SIGHUP)
             Darwin.kill(child, SIGTERM)
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [self] in
+        Subprocess.lateKills.asyncAfter(deadline: .now() + grace) { [self] in
             signal {
                 if Darwin.kill($0, 0) == 0 {
                     Darwin.kill(-$0, SIGKILL)

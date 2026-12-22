@@ -69,7 +69,10 @@ const EN = {
   session: 'This Session',
   sessionHint: words => `This Session allows ${words} until this chat ends.`,
   // Two chats or more of a project asking the same: one card answers them all.
-  same: (n, verb) => `${n} chats ask to ${{ run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use' }[verb]}`,
+  verbs: { run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use' },
+  same: (n, verb) => `${n} chats ask to ${verb}`,
+  wantsTo: (verb, what) => `wants to ${verb} ${what}`,
+  overview: 'Agents Overview', askOrStart: 'Ask or start something', overviewAsks: 'Agents Overview needs you',
   oneByOne: 'One by One', denyAll: 'Deny All', allowAll: 'Allow All',
   planMore: n => `${n} more`,
   newIn: project => `New agent in ${project}`, agentKind: 'Agent', whatToDo: 'What should it do?', startIt: 'Start',
@@ -156,7 +159,10 @@ const RU = {
   chats: 'Чаты',
   session: 'На этот чат',
   sessionHint: words => `«На этот чат» разрешает ${words} до конца этого чата.`,
-  same: (n, verb) => `${n} ${few(n) ? 'чата' : 'чатов'} хотят ${{ run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать' }[verb]}`,
+  verbs: { run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать' },
+  same: (n, verb) => `${n} ${few(n) ? 'чата' : 'чатов'} хотят ${verb}`,
+  wantsTo: (verb, what) => `хочет ${verb} ${what}`,
+  overview: 'Обзор агентов', askOrStart: 'Спросите или запустите', overviewAsks: 'Обзор агентов ждёт вас',
   oneByOne: 'По одному', denyAll: 'Запретить все', allowAll: 'Разрешить все',
   planMore: n => `Ещё ${n}`,
   newIn: project => `Новый агент в ${project}`, agentKind: 'Агент', whatToDo: 'Что ему сделать?', startIt: 'Запустить',
@@ -329,11 +335,14 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let mac = '';
 let projects = [], kinds = [];   // every project of the Mac and what can be started there, where the Mac says
 let stops = false;                // whether the Mac can stop a working agent
+let talks = false;                // whether the Mac lets Agents Overview be talked to
 let limits = [];                  // each agent's fullest plan limit, as the sidebar's foot shows them
 let agents = new Map();
 let paired = false;
 let online = true;
 let phoneOff = false;     // while not online: this phone has no network, rather than the Mac being out of reach
+/** Agents Overview's one chat, where it can be talked to: the line under the list leads to it, so it has no row. */
+const overviewChat = () => (talks ? [...agents.values()].find(a => a.role === 'overview') : undefined);
 let open = null;          // the current visit to an agent, including its conversation and refresh state
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
@@ -457,7 +466,7 @@ function conversationChanged(before, after) {
 
 function refresh(data, changes) {
   mac = data.mac ?? '';
-  [projects, kinds, stops] = [data.projects ?? [], data.kinds ?? [], data.stops === true];
+  [projects, kinds, stops, talks] = [data.projects ?? [], data.kinds ?? [], data.stops === true, data.overview === true];
   limits = Array.isArray(data.limits) ? data.limits : [];
   if (newerPage(data.page)) return;
   const previous = open && agents.get(open.id);
@@ -839,7 +848,7 @@ function sameCard(key, its) {
   apartButton.disabled = off;
   apartButton.onclick = () => { apart.add(key); renderList(); };
   li.replaceChildren(
-    el('p', 'lead', S.same(its.length, asked[2])),
+    el('p', 'lead', S.same(its.length, S.verbs[asked[2]])),
     asked[1] && el('code', 'command', asked[1]),
     el('ul', '', ...its.map(a => {
       const link = el('a', '', logoNode(a.agent, a.agentName), el('span', '', a.title || a.agentName || ''));
@@ -874,13 +883,15 @@ function renderList() {
     }));
   }
   $('counts').hidden = !counts.length;
-  $('empty').hidden = agents.size > 0;
+  const overview = overviewChat(), listed = all.filter(a => a !== overview);
+  $('empty').hidden = listed.length > 0;
   set($('empty'), S.empty(mac));
+  renderAsk(overview);
   renderLimits();
 
   // Each project with its chats, the one whose chat needs you first; then the projects with none, to start one in;
   // then the chats of no project.
-  const sorted = all.sort((a, b) => rank(a) - rank(b) || Date.parse(b.statusAt) - Date.parse(a.statusAt));
+  const sorted = listed.sort((a, b) => rank(a) - rank(b) || Date.parse(b.statusAt) - Date.parse(a.statusAt));
   for (const [id, li] of rowEls) if (!agents.has(id)) { li.remove(); rowEls.delete(id); }
   const known = new Map(projects.map(p => [p.id, p])), busyOnes = new Map();
   for (const a of sorted) {
@@ -933,6 +944,47 @@ function renderList() {
   if (!same(list, groups)) list.replaceChildren(...groups);
   if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
+
+/** The line to Agents Overview: what you type there starts its chat. While it has one, the line is the way into it. */
+let startingOverview = false;
+function renderAsk(chat) {
+  const asks = chat?.status === 'waiting', field = $('ask-text');
+  $('ask').hidden = !talks;
+  $('ask').classList.toggle('asks', asks);
+  field.readOnly = !!chat || startingOverview;
+  field.placeholder = asks ? S.overviewAsks : S.askOrStart;
+  field.setAttribute('aria-label', field.placeholder);
+  $('ask-send').disabled = !online || startingOverview;
+}
+/** Opens Overview's chat with its prompt ready, in the tap itself: iOS brings the keyboard up only then. What was typed
+    here meanwhile goes along. */
+function goToOverview(chat) {
+  const typed = $('ask-text').value;
+  if (typed) localStorage.setItem('draft:' + chat.id, typed);
+  $('ask-text').value = $('ask-error').textContent = '';
+  location.hash = encodeURIComponent(chat.id);
+  route();
+  if (chat.status !== 'waiting') text.focus();
+}
+$('ask').onclick = () => { const chat = overviewChat(); if (chat) goToOverview(chat); };
+$('ask').onsubmit = async e => {
+  e.preventDefault();
+  const typed = $('ask-text').value.trim(), chat = overviewChat();
+  if (chat) return goToOverview(chat);
+  if (!typed || startingOverview || !online) return;
+  startingOverview = true;
+  $('ask-error').textContent = '';
+  renderAsk();
+  try {
+    const { id } = await kelp.overview(typed);
+    $('ask-text').value = '';
+    location.hash = encodeURIComponent(id);
+  } catch (error) {
+    $('ask-error').textContent = error.message || S.failed(mac);   // the words stay in the line
+  }
+  startingOverview = false;
+  renderAsk(overviewChat());
+};
 
 /** The plans' limits at the foot, as Kelp's sidebar shows them, one line an agent: its logo and name, the window, a
     thin meter and the share, in the text's shades at 70% and 90%. */
@@ -1065,6 +1117,50 @@ function talk(turns) {
     : el('div', 'said', ...said(turn.text)));
 }
 
+/** The chats that words of Overview's name, as rows under the paragraph that names them, each once a turn. Where they
+    name more than three, only those that ask have one, since the words list them already. */
+function withChats(nodes, chats, shown) {
+  const own = new Set();
+  return nodes.flatMap(node => {
+    const words = node.textContent.toLowerCase();
+    let named = chats.filter(a => !own.has(a.id) && a.title.length > 3 && words.includes(a.title.toLowerCase()));
+    if (named.length > 3) named = named.filter(a => a.status === 'waiting');
+    for (const a of named) { own.add(a.id); shown.add(a.id); }
+    return [node, ...named.map(chatRef)];
+  });
+}
+const chatRef = ({ id }) => { const link = el('a', 'chatref'); link.href = '#' + encodeURIComponent(id); link.chat = id; return link; };
+/** Overview's conversation: the chats it speaks of are rows, and those it started and hasn't named stand at the end. */
+function overviewTalk(turns, chats) {
+  const shown = new Set(), nodes = talk(turns);
+  for (const node of nodes) if (node.className === 'said') node.replaceChildren(...withChats([...node.childNodes], chats, shown));
+  const rest = chats.filter(a => a.origin === open.id && !shown.has(a.id));
+  return rest.length ? [...nodes, el('div', 'refs', ...rest.map(chatRef))] : nodes;
+}
+/** What a chat does now, in a few words, for its row in Overview's conversation. */
+function doing(a) {
+  const asked = permit(a.ask), plan = planOf(a);
+  return asked?.[1] ? S.wantsTo(S.verbs[asked[2]], asked[1])
+    : a.ask ? a.ask.text
+    : a.limit ? S.limitWord(a.limit.kind)
+    : a.status === 'error' ? a.summary || S.status.error
+    : a.status === 'working' ? (plan ? planLine(plan) : a.running || a.summary || S.status.working)
+    : S.status[a.status];
+}
+/** Draws each of those rows as its chat is now; one whose chat is gone goes. */
+function renderChatRefs() {
+  for (const link of $('a-reply').querySelectorAll('.chatref')) {
+    const a = agents.get(link.chat), sig = JSON.stringify(a ?? null);
+    if (link.sig === sig) continue;
+    link.sig = sig;
+    link.hidden = !a;
+    if (!a) continue;
+    link.dataset.ink = inkOf(a);
+    link.replaceChildren(logoNode(a.agent, a.agentName, inkOf(a), planOf(a)),
+      el('span', '', el('span', 'name', a.title || a.agentName || ''), el('span', 'says', [a.project, doing(a)].filter(Boolean).join(' · '))));
+  }
+}
+
 /** What the agent said, each code block with Copy on it. */
 function said(text) {
   const nodes = kelp.replyNodes(text);
@@ -1099,22 +1195,30 @@ function renderAgent() {
   if (!open) return;
   const a = agents.get(open.id);
   const body = $('a-body');
-  const changed = open.shown !== open.content;
+  const overview = !!a && a === overviewChat();
+  $('agent').classList.toggle('overview', overview);
+  // The chats its words can name; another title or another chat draws the conversation again.
+  const chats = overview ? [...agents.values()].filter(other => other !== a && other.title) : [];
+  const content = overview && open.turns
+    ? open.content + JSON.stringify(chats.map(other => [other.id, other.title, other.origin === a.id])) : open.content;
+  const changed = open.shown !== content;
   const followTurns = changed && open.turns && nearEnd(body);
   const ended = open.gone || a?.status === 'exited';
   const off = !online || busy.has(open.id);
 
   // Its tab, as on the Mac: the logo with its state's mark, the name in its state's ink (the word for VoiceOver), then
   // the project and the branch.
-  set($('a-title'), a?.title || a?.agentName || '');
+  set($('a-title'), overview ? S.overview : a?.title || a?.agentName || '');
   const ink = a ? inkOf(a) : '';
   document.querySelector('#agent .who').dataset.ink = ink;
-  const logo = JSON.stringify([a?.agent, a?.agentName, ink, planOf(a)]);
+  const logo = JSON.stringify([overview, a?.agent, a?.agentName, ink, planOf(a)]);
   if ($('a-logo').sig !== logo) {
     $('a-logo').sig = logo;
-    $('a-logo').replaceChildren(...(a ? logoNode(a.agent, a.agentName, ink, planOf(a)).childNodes : []));
+    $('a-logo').replaceChildren(...(overview ? [iconNode('board')] : a ? logoNode(a.agent, a.agentName, ink, planOf(a)).childNodes : []));
   }
-  set($('a-word'), !a ? '' : a.limit ? S.limitWord(a.limit.kind) : S.status[a.status]);
+  const needsYou = overview && ink === 'asks';
+  $('a-word').className = needsYou ? 'word' : 'sr';
+  set($('a-word'), !a ? '' : needsYou ? S.counts.waiting(1) : a.limit ? S.limitWord(a.limit.kind) : S.status[a.status]);
   const where = JSON.stringify([a?.project, a?.workspace]);
   if ($('a-where').sig !== where) {
     $('a-where').sig = where;
@@ -1167,9 +1271,9 @@ function renderAgent() {
   set($('a-question-text'), question ? a.ask.text : '');
   renderChoices(question ? a : null, off);
   $('answer-lead').hidden = !question;
-  set($('answer-lead-text'), question ? S.answerTo(a.agentName) : '');
+  set($('answer-lead-text'), question ? S.answerTo(overview ? S.overview : a.agentName) : '');
   $('composer').classList.toggle('answering', question);
-  text.placeholder = question ? (a.ask.choices ? S.orType : S.answer) : working ? S.whileWorking : S.message;
+  text.placeholder = question ? (a.ask.choices ? S.orType : S.answer) : working ? S.whileWorking : overview ? S.askOrStart : S.message;
   renderLive(working ? a : null);
   $('a-allow').disabled = $('a-deny').disabled = $('a-session').disabled = off;
   set($('a-ask-note'), notes.get(open.id) ?? '');
@@ -1177,18 +1281,19 @@ function renderAgent() {
   // Follow new turns while the reader is at the end; above it, count them on "↓ N new".
   if (changed) {
     if (open.turns && open.seenTurns && !followTurns) open.unseen = (open.unseen ?? 0) + added(open.seenTurns, open.turns);
-    open.shown = open.content;
+    open.shown = content;
     open.seenTurns = open.turns;
     $('a-reply').classList.toggle('talk', !!open.turns);
     $('a-reply').replaceChildren(...(
-      open.turns ? talk(open.turns) : open.unreadable ? [el('p', 'dim', S.unreadable)] : said(open.reply)));
+      open.turns ? (overview ? overviewTalk(open.turns, chats) : talk(open.turns)) : open.unreadable ? [el('p', 'dim', S.unreadable)] : said(open.reply)));
   }
+  if (overview) renderChatRefs();
   $('a-new').hidden = !open.unseen;
   set($('a-new'), open.unseen ? S.newBelow(open.unseen) : '');
 
   $('a-ended').hidden = !ended;
   $('composer').hidden = ended;
-  $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit);
+  $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit && !overview);
   $('send').disabled = $('quick-continue').disabled = $('quick-good').disabled = !!sending || !online;
   $('photo').disabled = sendingPhoto || !online;
   if (followTurns) body.scrollTop = body.scrollHeight;
@@ -1488,7 +1593,7 @@ for (const [id, words] of Object.entries({
   'pair-copy': S.copy, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
-  'menu-open': S.menu, 'back': S.back, 'send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
+  'menu-open': S.menu, 'back': S.back, 'send': S.send, 'ask-send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
   'menu-close': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;
