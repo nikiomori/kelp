@@ -4,7 +4,7 @@ import SwiftUI
 
 /// What the footer says of cleaning, at its right end.
 struct CleanWord: Equatable {
-    enum State { case none, ready, working, done }
+    enum State { case none, ready, working, done, news }
     var state = State.none, words = ""
 }
 
@@ -95,7 +95,7 @@ private struct InkedWord: View {
         switch word.state {
         case .working: text.modifier(WorkingLight())
         case .ready: text.overlay(alignment: .bottom) { line }
-        case .none, .done: text
+        case .none, .done, .news: text
         }
     }
 

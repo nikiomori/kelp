@@ -1168,6 +1168,94 @@
         ],
         "type" : "object"
       },
+      "AutoClean" : {
+        "description" : "What cleaning by itself last did in a project, which the Disk Usage tab and the Files footer say.",
+        "properties" : {
+          "cleaned" : {
+            "$ref" : "#/components/schemas/AutoClean.Cleaned",
+            "description" : "The last clean that took something."
+          },
+          "failed" : {
+            "$ref" : "#/components/schemas/AutoClean.Failed",
+            "description" : "Set while the last try failed."
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "AutoClean.Cleaned" : {
+        "properties" : {
+          "at" : {
+            "description" : "`bytes` is what the parts that went took, those in the Trash included.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "builds" : {
+            "type" : "integer"
+          },
+          "bytes" : {
+            "type" : "integer"
+          },
+          "inUse" : {
+            "description" : "The builds that were due and stayed because they are in use.",
+            "type" : "integer"
+          },
+          "kept" : {
+            "description" : "The parts that stayed for another reason, and the first one's reason.",
+            "type" : "integer"
+          },
+          "scratch" : {
+            "type" : "integer"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "builds",
+          "bytes",
+          "inUse",
+          "kept",
+          "scratch"
+        ],
+        "type" : "object"
+      },
+      "AutoClean.Failed" : {
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "why"
+        ],
+        "type" : "object"
+      },
+      "AutoCleanEvent" : {
+        "description" : "Sent when Kelp cleaned a project by itself, or failed to.",
+        "properties" : {
+          "clean" : {
+            "$ref" : "#/components/schemas/AutoClean"
+          },
+          "id" : {
+            "description" : "The project, and what `repo.autoClean` now says of it.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "clean",
+          "id"
+        ],
+        "type" : "object"
+      },
       "BitbucketStatus.Result" : {
         "properties" : {
           "connected" : {
@@ -15019,6 +15107,27 @@
       }
     },
     {
+      "description" : "Returns what cleaning by itself last did in the project. Both parts are nil when it never did anything there.",
+      "name" : "repo.autoClean",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/AutoClean"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Clones `url` into a new folder in `parent` (named `folder`, or else after the repository) and returns the added project. Progress comes as `event.clone` {id, line}.",
       "name" : "repo.clone",
       "paramStructure" : "by-name",
@@ -18998,6 +19107,13 @@
       "name" : "event.artifacts",
       "params" : {
         "$ref" : "#/components/schemas/ArtifactsEvent"
+      }
+    },
+    {
+      "description" : "Sent when Kelp cleaned a project by itself, or failed to.",
+      "name" : "event.autoClean",
+      "params" : {
+        "$ref" : "#/components/schemas/AutoCleanEvent"
       }
     },
     {

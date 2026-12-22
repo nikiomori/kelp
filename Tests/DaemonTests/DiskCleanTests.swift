@@ -200,7 +200,7 @@ func kelpCleansByItselfOnlyWhatRestedLongEnough(days: Double, goes: Set<String>)
         try s.build(s.temp + "/" + name, for: checkout)
         try s.age(s.temp + "/" + name, days: age)
     }
-    let gone = try s.disk.cleanUnused(after: days)
+    let gone = try s.disk.cleanUnused(builds: days, scratch: 0)
     #expect(Set(gone.map { ($0 as NSString).lastPathComponent }) == goes)
 }
 
@@ -215,9 +215,9 @@ func kelpCleansByItselfOnlyWhatRestedLongEnough(days: Double, goes: Set<String>)
     try s.age(s.root, days: 30)
     try s.file(s.root + "/edited.js", "more work")
     #expect(try s.measured()[modules]?.cleans() == true)   // the user may still clean it
-    #expect(try s.disk.cleanUnused(after: 3).isEmpty)
+    #expect(try s.disk.cleanUnused(builds: 3, scratch: 0).isEmpty)
     try s.age(s.root, days: 30)
-    #expect(try s.disk.cleanUnused(after: 3) == [modules])
+    #expect(try s.disk.cleanUnused(builds: 3, scratch: 0) == [modules])
 }
 
 /// A build in /tmp moved to the Trash by hand goes as one folder under its name.
@@ -248,5 +248,73 @@ func kelpCleansByItselfOnlyWhatRestedLongEnough(days: Double, goes: Set<String>)
     #expect(try await c.call(RepoDiskClean(id: repo.id, paths: [build])).removed == [build])
     #expect(!fm.fileExists(atPath: build))
     #expect(RepoDiskClean(id: repo.id, paths: []).fence.notForAgents != nil)
-    #expect(SettingsSet(key: SettingKeys.cleanAfterDays.key, value: 3).fence.notForAgents != nil)
+    for key in [SettingKeys.cleanBuildsAfterDays.key, SettingKeys.cleanScratchAfterDays.key] {
+        #expect(SettingsSet(key: key, value: 3).fence.notForAgents != nil)
+    }
+    #expect(StateSet(key: Repo.notCleanedKey, value: nil).fence.onlyFromKelp != nil)
+}
+
+/// Builds and scratch folders each go after their own time, and a project the user left out is left alone.
+@Test(
+    arguments: [
+        (3, 0, false, ["build"]), (0, 7, false, ["8"]), (3, 7, false, ["build", "8"]), (3, 30, false, ["build"]),
+        (0, 0, false, []), (3, 7, true, [])
+    ] as [(Double, Double, Bool, Set<String>)])
+func buildsAndScratchEachRestTheirOwnTime(builds: Double, scratch: Double, leftOut: Bool, goes: Set<String>)
+    async throws
+{
+    let s = try await Scene()
+    defer { s.d.stop() }
+    try s.build(s.temp + "/build", for: s.root)
+    try s.age(s.temp + "/build", days: 9)
+    let folder = try s.chat("c", in: s.root, scratch: "8")
+    try s.age(folder, days: 9)
+    try s.age(s.chats.path, days: 9)
+    try s.age(s.root, days: 30)
+    if leftOut { try s.d.store.setDaemonState(Repo.notCleanedKey, [s.repo.id]) }
+    let gone = try s.disk.cleanUnused(builds: builds, scratch: scratch)
+    #expect(Set(gone.map { ($0 as NSString).lastPathComponent }) == goes)
+    let kept = try s.disk.autoCleans()[s.repo.id]?.cleaned
+    #expect(kept?.builds ?? 0 == (goes.contains("build") ? 1 : 0) && kept?.scratch ?? 0 == (goes.contains("8") ? 1 : 0))
+}
+
+/// What a clean by itself did is kept until another one takes something, and a failure until one works.
+@Test func whatACleanByItselfDidIsKept() async throws {
+    let s = try await Scene()
+    defer { s.d.stop() }
+    try s.age(s.root, days: 30)
+    let build = s.temp + "/kb"
+    try s.build(build, for: s.root)
+    try s.age(build, days: 9)
+    #expect(try s.disk.cleanUnused(builds: 3, scratch: 0) == [build])
+    let first = try #require(try s.disk.autoCleans()[s.repo.id])
+    let cleaned = try #require(first.cleaned)
+    #expect(cleaned.bytes >= 2 << 20 && cleaned.builds == 1 && cleaned.inUse == 0 && first.failed == nil)
+    // A daemon home that can't take the build in is a failure, and the last clean is still told.
+    try s.build(build, for: s.root)
+    try s.age(build, days: 9)
+    let aside = s.d.workspaces.root.appendingPathComponent("cleaning")
+    try? s.fm.removeItem(at: aside)
+    try Data().write(to: aside)
+    #expect(try s.disk.cleanUnused(builds: 3, scratch: 0).isEmpty)
+    let second = try #require(try s.disk.autoCleans()[s.repo.id])
+    #expect(second.failed != nil && second.cleaned == cleaned && s.exists(build + "/out/app"))
+    try s.fm.removeItem(at: aside)
+    try s.fm.removeItem(atPath: build)
+    #expect(try s.disk.cleanUnused(builds: 3, scratch: 0).isEmpty)
+    #expect(try s.disk.autoCleans()[s.repo.id] == first)
+    let answer = try await s.d.direct(RepoAutoClean(id: s.repo.id))
+    #expect(answer == first)
+}
+
+/// One time for both became one each: scratch was always kept a week, so it gets that or a month.
+@Test(
+    arguments: [
+        (["disk.cleanAfterDays": 3], ["disk.cleanBuildsAfterDays": 3, "disk.cleanScratchAfterDays": 7]),
+        (["disk.cleanAfterDays": 7], ["disk.cleanBuildsAfterDays": 7, "disk.cleanScratchAfterDays": 7]),
+        (["disk.cleanAfterDays": 30], ["disk.cleanBuildsAfterDays": 30, "disk.cleanScratchAfterDays": 30]),
+        (["disk.cleanAfterDays": 0], [:]), (["disk.cleanBuildsAfterDays": 3], nil)
+    ] as [([String: JSONValue], [String: JSONValue]?)])
+func theOneCleaningTimeIsSplit(was: [String: JSONValue], now: [String: JSONValue]?) {
+    #expect(SettingsStore.upgraded(was) == now)
 }
