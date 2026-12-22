@@ -110,6 +110,7 @@ extension CommitPlans: DaemonService { static func of(_ d: Daemon) -> CommitPlan
 extension Store: DaemonService { static func of(_ daemon: Daemon) -> Store { daemon.store } }
 extension DiskUsage: DaemonService { static func of(_ d: Daemon) -> Self { .init(workspaces: d.workspaces) } }
 extension SourceControl: DaemonService { static func of(_ daemon: Daemon) -> SourceControl { daemon.sourceControl } }
+extension DiffFiles: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.files, d.sourceControl.diffPlace) } }
 extension WorkReader: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions.live, d.agentUsage) } }
 extension Forges: DaemonService { static func of(_ daemon: Daemon) -> Forges { daemon.forges } }
 extension Databases: DaemonService { static func of(_ daemon: Daemon) -> Databases { daemon.workspaces.databases } }
@@ -390,10 +391,10 @@ extension AgentRules {
 extension DaemonInfo: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
-    func handle(_ sessions: Sessions) throws -> Result {
+    func handle(_ live: SessionTable) throws -> Result {
         Result(
             path: URL(fileURLWithPath: Daemon.executable).resolvingSymlinksInPath().path,
             binaryMTime: Daemon.binaryMTime, pid: Int(getpid()),
-            liveSessions: sessions.live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
+            liveSessions: live.all.filter { $0.snapshot.status != .exited }.count, version: Daemon.version)
     }
 }

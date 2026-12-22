@@ -93,9 +93,14 @@ extension Main {
         if let split, !["right", "down"].contains(split) {
             misuse("--split is right or down", Usage("session")?.text ?? "")
         }
+        let effort = flag("--effort"), efforts = ["low", "medium", "high", "xhigh", "max"]
+        if let effort, !efforts.contains(effort) {
+            misuse("--effort is " + efforts.joined(separator: ", "), Usage("session")?.text ?? "")
+        }
         var request = SessionCreate(
             agent: flag("--agent"), command: flag("--cmd"), model: flag("--model"), prompt: flag("--prompt"),
             title: flag("--title"))
+        request.effort = effort
         (request.env, request.args) = (env.isEmpty ? nil : env, extra.isEmpty ? nil : extra)
         // Inside an agent, an agent it starts becomes its child, and a command goes on its line, split or not.
         // Agents keep asking for a split out of habit, and the line exists to spare a pane. The daemon ignores this

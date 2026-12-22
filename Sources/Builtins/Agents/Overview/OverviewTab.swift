@@ -4,9 +4,9 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The "overview:" screen: the board, and while its agent can be talked to (`SettingKeys.overviewTalk`), a field under
-/// it. What is typed there goes to one chat for every project, whose terminal opens beside the board as an ordinary
-/// pane. Closed, the chat goes on, and it opens again by itself once it asks, fails or has an answer.
+/// The "overview:" screen: the board, and while its agent can be talked to here (`SettingKeys.overviewTalk`), a field
+/// under it. What is typed there goes to one chat for every project, whose terminal opens beside the board as an
+/// ordinary pane. Closed, the chat goes on, and it opens again by itself once it asks, fails or has an answer.
 @MainActor
 final class OverviewTab: TabContent {
     let uri: String
@@ -48,8 +48,12 @@ final class OverviewTab: TabContent {
         }
     }
 
+    /// Whether it's talked to from the Mac too, and not only from a phone.
+    private var talksHere: Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
+
+    /// Without the field, coming here is the way to a chat that a phone started.
     func focus() {
-        if let chat = app.workbench.overviewChat, chat.wantsYou { app.workbench.chatBeside = chat.id }
+        if let chat = app.workbench.overviewChat, chat.wantsYou || !talksHere { app.workbench.chatBeside = chat.id }
         update()
         if let pane { pane.focus() } else if !field.isHidden { field.focus() }
     }
@@ -66,7 +70,7 @@ final class OverviewTab: TabContent {
             if pane == nil { open(beside) }
             pane?.show(beside)
         }
-        field.isHidden = pane != nil || app.settings[SettingKeys.overviewTalk] == "off"
+        field.isHidden = pane != nil || !talksHere
     }
 
     private func open(_ chat: Session) {

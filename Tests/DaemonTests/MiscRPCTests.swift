@@ -432,7 +432,7 @@ func trustQuestionStandIn() -> String {
 /// program. Hanging up wakes nothing.
 @Test func archivingHangsUpTheTerminalsShowingItsAgents() async throws {
     let sleepy = AgentManifest(
-        id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; sleep 30", "x"], autoAnswers: [],
+        id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "echo up; \(staysUp)", "x"], autoAnswers: [],
         resumeArgs: ["--resume"])
     let w = try await world(agents: [sleepy])
     defer { w.d.stop() }

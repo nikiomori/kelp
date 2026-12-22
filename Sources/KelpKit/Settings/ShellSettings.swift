@@ -10,7 +10,7 @@ extension SettingKeys {
     static let darkTheme = Setting("workbench.darkTheme", "kelp.dark")
     static let textSize = Setting("workbench.textSize", "normal")
     /// Kelp's icon in the Dock (`AppIcon`).
-    static let appIcon = Setting("workbench.appIcon", AppIcon.braces.rawValue)
+    static let appIcon = Setting("workbench.appIcon", AppIcon.own.rawValue)
     static let terminalOpacity = Setting("terminal.opacity", "theme")
     /// "regular", "compact", or "auto" (compact once the tabs no longer fit).
     static let tabWidth = Setting("workbench.tabWidth", "auto")
@@ -67,7 +67,7 @@ extension Builtins {
                 SettingKeys.appIcon, "App icon", .enum,
                 "Kelp’s icon in the Dock.",
                 help:
-                    "Kelp’s icon in the Dock, also while Kelp is closed. Finder, Spotlight and notifications keep Braces. The other icons look the same in every icon style of macOS.",
+                    "Kelp’s icon in the Dock, also while Kelp is closed. Finder, Spotlight and notifications keep Black. The other icons look the same in every icon style of macOS.",
                 options: AppIcon.allCases.map(\.rawValue),
                 labels: Dictionary(uniqueKeysWithValues: AppIcon.allCases.map { ($0.rawValue, $0.name) }),
                 look: .pictures, hidden: !AppIcon.canChoose, keywords: ["Dock icon", "logo"]),
@@ -140,14 +140,25 @@ extension Builtins {
             SettingKeys.confirmQuit, "Ask before quitting", .boolean,
             "⌘Q and closing the window ask “Quit Kelp?” first.", icon: ("power", NSColor(hex: 0x5856D6))),
         s(
-            SettingKeys.cleanAfterDays, "Clean up unused builds", .number,
-            "Deletes builds, and moves agents’ old scratch to the Trash.",
+            SettingKeys.cleanBuildsAfterDays, "Clean up unused builds", .number,
+            "Deletes them for good. The next build makes them again.",
             help:
-                "Once a day Kelp deletes the builds of your projects that nothing used for that long, also those in /tmp, and moves agents’ scratch folders to the Trash after a week or more. What is in use stays.",
+                "Once a day Kelp deletes the builds of your projects that nothing used for that long, also those in /tmp. What is in use stays. A project can be left out in its Disk Usage tab.",
             options: ["0", "3", "7", "30"],
             labels: [
                 "0": String(localized: "Never"), "3": String(localized: "After \(3) Days"),
                 "7": String(localized: "After \(7) Days"), "30": String(localized: "After \(30) Days")
+            ],
+            icon: ("internaldrive", NSColor(hex: 0x8E8E93)), keywords: ["Disk", "Space", "Clean", "Trash"]),
+        s(
+            SettingKeys.cleanScratchAfterDays, "Clean up chats’ scratch", .number,
+            "Moves chats’ old temporary files to the Trash.",
+            help:
+                "Once a day Kelp moves the temporary folders of your projects’ chats to the Trash when nothing in them changed for that long. One that holds uncommitted work stays. A project can be left out in its Disk Usage tab.",
+            options: ["0", "7", "30"],
+            labels: [
+                "0": String(localized: "Never"), "7": String(localized: "After \(7) Days"),
+                "30": String(localized: "After \(30) Days")
             ],
             icon: ("internaldrive", NSColor(hex: 0x8E8E93)), keywords: ["Disk", "Space", "Clean", "Trash"])
     ]

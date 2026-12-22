@@ -192,7 +192,68 @@ private func cleaned(_ heard: [(String, Int, Bool)]) -> DiskCleaning {
     return cleaning
 }
 
+private func at(_ day: Int, _ hour: Int) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour)) ?? .distantPast
+}
+
+/// The night belongs to the morning after it.
+@Test(
+    arguments: [
+        (at(9, 23), at(10, 9), "last night"), (at(10, 3), at(10, 9), "last night"), (at(10, 3), at(10, 4), "today"),
+        (at(10, 8), at(10, 9), "today"), (at(9, 12), at(10, 9), "yesterday"), (at(9, 23), at(11, 9), "2 days ago"),
+        (at(9, 23), at(9, 23), "today")
+    ])
+func aCleanSaysItsDay(then: Date, now: Date, says: String) { #expect(DiskNames.day(then, now: now) == says) }
+
+/// The tab's line: when to expect a clean, what the last one took and what stayed, or why the last try failed.
+@Test(
+    arguments: [
+        (AutoClean(), "Kelp checks once a day."),
+        (AutoClean(cleaned: took(3, 2)), "Cleaned \(DiskNames.size(5 << 20)) last night: 3 builds, 2 chats’ scratch"),
+        (AutoClean(cleaned: took(1, 0)), "Cleaned \(DiskNames.size(5 << 20)) last night: 1 build"),
+        (
+            AutoClean(cleaned: took(2, 1, inUse: 1)),
+            "Cleaned \(DiskNames.size(5 << 20)) last night: 2 builds, 1 chat’s scratch. 1 build in use stayed."
+        ),
+        (
+            AutoClean(cleaned: took(2, 0, kept: 1)),
+            "Cleaned \(DiskNames.size(5 << 20)) last night: 2 builds. Kept 1: it changed this week."
+        ),
+        (
+            AutoClean(cleaned: took(2, 0), failed: .init(at: at(10, 3), why: "The open files weren't listed.")),
+            "Couldn’t clean last night: the open files weren't listed."
+        )
+    ])
+func theTabSaysWhatCleaningByItselfDid(last: AutoClean, says: String) {
+    #expect(DiskNames.byItself(last, now: at(10, 9)) == says)
+}
+
+private func took(_ builds: Int, _ scratch: Int, inUse: Int = 0, kept: Int = 0) -> AutoClean.Cleaned {
+    .init(
+        at: at(10, 3), bytes: 5 << 20, builds: builds, scratch: scratch, inUse: inUse, kept: kept,
+        why: kept > 0 ? "It changed this week." : nil)
+}
+
 extension AppOfItsOwn {
+    /// The footer tells of a clean Kelp did by itself for a day, or until the user saw it in the tab. A project shown
+    /// before is measured again.
+    @Test func aCleanByItselfIsNewsUntilSeen() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let sizes = DiskSizes(), id = rig.project.id
+        sizes.measure(id, app: rig.app)
+        try await waitFor { sizes.byItself[id] != nil }
+        let before = try #require(sizes.byRepo[id]?.at)
+        #expect(AutoCleanNews.of(id, sizes, app: rig.app) == nil)
+        let clean = AutoClean.Cleaned(at: Date(), bytes: 5 << 20, builds: 1, scratch: 0)
+        sizes.heard(AutoCleanEvent(id: id, clean: AutoClean(cleaned: clean)), app: rig.app)
+        #expect(AutoCleanNews.of(id, sizes, app: rig.app) == clean)
+        #expect(AutoCleanNews.of(id, sizes, app: rig.app, now: clean.at.addingTimeInterval(86401)) == nil)
+        AutoCleanNews.saw(clean.at, of: id, app: rig.app)
+        #expect(AutoCleanNews.of(id, sizes, app: rig.app) == nil)
+        try await waitFor { sizes.byRepo[id].map { $0.at > before } ?? false }
+    }
+
     /// The footer's Clean deletes the build, and the footer follows: it cleans, says what it freed, and counts the
     /// build no longer, without another measure.
     @Test func theFootCleansWhatIsTrash() async throws {

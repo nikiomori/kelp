@@ -89,6 +89,11 @@ extension DiffViewController {
         menu.removeAllItems()
         guard rows.indices.contains(row) else { return }
         if let (path, line) = shownLine(row) { return lineItems(menu, row, path, line) }
+        if let (path, _, _) = wholeRow(row) {
+            menu.add(String(localized: "Add Comment…")) { [weak self] in self?.openDraft(at: row) }
+            menu.add(String(localized: "Open File")) { [weak self] in self?.openLine(path, nil) }
+            return
+        }
         guard case .comment(let comment) = rows[row] else { return }
         func state(_ title: String, _ s: String) {
             menu.add(title) { [weak self] in self?.fileOp(CommentSetState(id: comment.id, state: s)) }

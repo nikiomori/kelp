@@ -111,7 +111,7 @@ private func folder(_ files: [String: String]) throws -> URL {
 
     _ = try w.d.settings.set("agents.skills.browser", "on")
     var o = Sessions.Launch()
-    o.argv = ["/bin/sh", "-c", "sleep 30", "--plugin-dir", skills.path]
+    o.argv = ["/bin/sh", "-c", staysUp, "--plugin-dir", skills.path]
     let s = try w.d.sessions.spawn(
         cwd: wt.path, manifest: try w.d.sessions.setup.manifest("claude", command: nil), worktreeId: wt.id, o)
     #expect(s.browser == "on · Always, in Settings")

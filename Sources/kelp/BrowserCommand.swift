@@ -30,7 +30,7 @@ extension Main {
         try await browse(sub, c, workspace, json: json)
     }
 
-    /// Runs one action and prints its answer, as lines (`browserText`) or as the JSON it came as.
+    /// Runs one action and prints its answer, as lines (`BrowserWords.text`) or as the JSON it came as.
     static func browse(_ sub: String, js: String? = nil, _ client: RPCClient, _ workspace: String?, json: Bool)
         async throws
     {

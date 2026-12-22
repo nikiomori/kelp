@@ -44,18 +44,32 @@ private let overview = "overview:"
 }
 
 extension OneAtATime {
-    /// With the talking off there is no field, and the row is there only while the screen is open.
-    @Test(arguments: [("off", false), ("everywhere", true)])
-    func overviewHasAFieldAndARowOfItsOwnWhileItCanBeTalkedTo(talk: String, on: Bool) async throws {
+    /// With the talking off there is no field, and the row is there only while the screen is open. Talked to from a phone
+    /// alone, it has the row but no field.
+    @Test(arguments: [("off", false, false), ("phone", true, false), ("everywhere", true, true)])
+    func overviewHasAFieldAndARowOfItsOwnWhileItCanBeTalkedTo(talk: String, on: Bool, field: Bool) async throws {
         let t = Talk(talk: talk)
         #expect(try await waitFor(3) { t.rows == (on ? ["s:" + overview, "p:r1"] : ["p:r1"]) })
         t.wb.open(overview)
         let tab = try #require(t.tab)
-        #expect(tab.field.isHidden == !on && tab.pane == nil)
+        #expect(tab.field.isHidden == !field && tab.pane == nil)
         #expect(t.wb.closes(screen: overview) == !on)
         t.wb.close(screen: overview)
         #expect(t.wb.page == nil)
         #expect(try await waitFor(3) { t.rows.contains("s:" + overview) == on })
+    }
+
+    /// A chat begun on a phone opens on the Mac with its screen, at work or not, and closing it leaves the board alone.
+    @Test func aChatBegunOnAPhoneOpensWithTheScreen() async throws {
+        let t = Talk(talk: "phone")
+        t.chat(.working)
+        t.wb.open(overview)
+        let tab = try #require(t.tab)
+        tab.focus()
+        #expect(try await waitFor(3) { tab.pane?.session.sessionId == "ov" })
+        let pane = try #require(tab.pane?.session.pane)
+        pane.onClose?(pane)
+        #expect(tab.pane == nil && t.wb.chatBeside == nil && tab.field.isHidden)
     }
 
     /// The chat opens by itself once when it asks, and closed it stays closed while it asks the same.
@@ -100,12 +114,14 @@ extension OneAtATime {
     @Test func overviewsRowTurnsOrangeWhenItAsks() async throws {
         let t = Talk()
         #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
-        let cell = try #require(
-            t.main.sidebar.outline.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
+        // Looked up each time, because the sidebar may draw its rows anew.
+        func cell() -> SidebarCell? {
+            t.main.sidebar.outline.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell
+        }
         t.chat(.waiting)
-        #expect(try await waitFor(3) { cell.nameInk == SidebarInk.asks })
+        #expect(try await waitFor(3) { cell()?.nameInk == SidebarInk.asks })
         t.chat(.done)
-        #expect(try await waitFor(3) { cell.nameInk == cell.ink(.full) })
+        #expect(try await waitFor(3) { cell().map { $0.nameInk == $0.ink(.full) } == true })
     }
 
     /// The board is about the agents at work, so the chat that talks about them isn't one of its cards.

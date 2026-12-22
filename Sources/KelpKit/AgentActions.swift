@@ -126,7 +126,7 @@ package struct AgentActions {
         open(
             SessionHandoff(
                 id: sid, agent: agent, full: full,
-                prompt: "Continue the task where the previous agent left off: check what's done, then finish it.",
+                prompt: SessionHandoff.goOn,
                 draft: !send), split: .right)
     }
 

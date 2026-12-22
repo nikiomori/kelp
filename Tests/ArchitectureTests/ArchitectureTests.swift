@@ -111,7 +111,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
     // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
     // +4: Agents Overview's own chat, whether it's open beside the board, whether it has news and its pane's edge.
-    #expect(declared == 534, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a file's event, which its tab (Files) and a picture in a diff (Git) both follow.
+    #expect(declared == 536, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -457,11 +458,14 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")
     #expect(grown.count >= 6, "fewer now: lower the ceiling")
     // Nor its handlers, nor any one service's: a handler is handed the part it uses (`SourceControl`, `Turns`…), and no
-    // service answers more than 40 methods. Counted by the type each `handle(_:)` and `handle(_:conn:)` takes.
+    // service answers more than 40 methods. Counted by the type each `handle(_:)` and `handle(_:conn:)` takes; the one
+    // `SessionInput` has for its methods counts once for each of them.
     let services = sources(["Sources/Daemon"]).flatMap { f in
         f.text.matches(of: #/func handle\(_ \w+: (\w+)(?:, conn: Int)?\)/#).map { String($0.1) }
     }
-    let byService = Dictionary(grouping: services) { $0 }.mapValues(\.count)
+    var byService = Dictionary(grouping: services) { $0 }.mapValues(\.count)
+    byService["Sessions", default: 0] +=
+        try matches(#"^extension \w+: SessionInput\b"#, in: ["Sources/Daemon"]).count - 1
     let byRoot = try handlersByRoot(byService)   // a wrapper handed all of Sessions counts as Sessions
     #expect(byRoot.values.allSatisfy { $0 <= 40 }, "a service answers more than 40 methods: \(byRoot)")
     // 40, at the cap: Sessions' own 36 and those of what keeps all of it (Routines starts its runs' agents, ChatMoves
@@ -621,6 +625,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Git/DiffViewController+Pictures.swift": (1, "a changed image's bytes, from the path kelpd gave"),
         "Builtins/Tasks/TaskPeek.swift": (
             2, "a pasted picture saved in Kelp's temporary folder, to be kept with a task"
         ),

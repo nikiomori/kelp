@@ -14,7 +14,8 @@ public enum SettingKeys {
     public static let recap = Setting("agents.recap", true)
     public static let childReports = Setting("agents.childReports", true)
     public static let keepAwake = Setting("power.keepAwake", "agents")
-    /// Whether the user talks to Agents Overview (`overview.send`): "off", or "everywhere" (the field under its board).
+    /// Whether the user talks to Agents Overview (`overview.send`): "off", "phone" (only from a paired
+    /// phone) or "everywhere" (a phone, and the field under its board).
     /// It and the agent that answers are only the user's to set (`SettingsSet.usersOnly`).
     public static let overviewTalk = Setting("overview.talk", "off")
     public static let overviewAgent = Setting("overview.agent", Session.claudeAgent)
@@ -65,8 +66,10 @@ public enum SettingKeys {
     /// The kinds of link to another app (`linear`, `vscode`) that open without asking first (`PreviewLinks.openInApp`).
     public static let appLinks = Setting<[String]>("workbench.appLinks", [])
 
-    /// After how many days unused Kelp cleans a project's builds and scratch folders by itself. 0 is never.
-    public static let cleanAfterDays = Setting<Double>("disk.cleanAfterDays", 0)
+    /// After how many days unused Kelp deletes a project's builds by itself, and after how many it moves its chats'
+    /// scratch folders to the Trash. 0 is never. They replaced one setting for both (`SettingsStore.upgraded`).
+    public static let cleanBuildsAfterDays = Setting<Double>("disk.cleanBuildsAfterDays", 0)
+    public static let cleanScratchAfterDays = Setting<Double>("disk.cleanScratchAfterDays", 0)
 
     // Notifications
     public static let onWaiting = Setting("agents.onWaiting", "sound")

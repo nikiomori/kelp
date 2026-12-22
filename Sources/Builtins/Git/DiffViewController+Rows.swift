@@ -6,13 +6,14 @@ import KelpKit
 
 extension DiffViewController {
     /// Builds the table's rows and changed words off the main thread, because a big diff is a lot of rows.
-    func buildRows(_ fileDiffs: [FileDiff], _ cm: [DiffComment], sideBySide: Bool) async -> (
-        [ReviewRow], [String: NSRange]
-    ) {
+    func buildRows(
+        _ fileDiffs: [FileDiff], _ cm: [DiffComment], sideBySide: Bool, locks: LockDiffs
+    ) async -> ([ReviewRow], [String: NSRange]) {
         let one = single != nil, open = opened
         return await Task.detached {
             (
-                DiffRows.reviewRows(fileDiffs, comments: cm, sideBySide: sideBySide, hideFileRows: one, opened: open),
+                DiffRows.reviewRows(
+                    fileDiffs, comments: cm, sideBySide: sideBySide, hideFileRows: one, opened: open, locks: locks),
                 DiffRows.changedWords(fileDiffs)
             )
         }.value
@@ -22,7 +23,7 @@ extension DiffViewController {
         loads.builds += 1
         let generation = loads.builds, currentDiffs = diffs, cm = notes.saved, layout = sideBySide
         Task {
-            let built = await buildRows(currentDiffs, cm, sideBySide: layout)
+            let built = await buildRows(currentDiffs, cm, sideBySide: layout, locks: locks)
             guard generation == loads.builds else { return }
             if fadesNextLoad { table.crossfade(Motion.base) }
             fadesNextLoad = false
@@ -85,7 +86,10 @@ extension DiffViewController {
     func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         if table === files { return ListRowView() }
         let rowView = DiffLineRowView()   // a line shows a "+" under the pointer, for a comment on it
-        rowView.onPlus = shownLine(row) != nil && worktreeId != nil ? { [weak self] in self?.openDraft(at: row) } : nil
+        rowView.isPicture = picturePath(row) != nil
+        rowView.isPackage = !rowView.isPicture && wholeRow(row) != nil
+        let takesComment = shownLine(row) != nil || wholeRow(row) != nil
+        rowView.onPlus = takesComment && worktreeId != nil ? { [weak self] in self?.openDraft(at: row) } : nil
         return rowView
     }
 
@@ -100,6 +104,8 @@ extension DiffViewController {
         case .diff(let diffRow):
             switch diffRow {
             case .file(let path, let added, let removed): return fileBand(path, added: added, removed: removed)
+            case .picture(let file): return pictureRow(file)
+            case .lock(let file, let lockLine): return lockRow(file, lockLine)
             case .binary(let path):
                 return NSTextField.label(
                     first ? String(localized: "Binary file \(path) not shown") : "", font: font,
@@ -139,7 +145,7 @@ extension DiffViewController {
     func tableView(_ t: NSTableView, isGroupRow row: Int) -> Bool {
         guard t === table, rows.indices.contains(row) else { return false }
         switch rows[row] {
-        case .diff(.hunk), .diff(.file), .draft, .comment: return true
+        case .diff(.hunk), .diff(.file), .diff(.picture), .diff(.lock), .draft, .comment: return true
         default: return false
         }
     }

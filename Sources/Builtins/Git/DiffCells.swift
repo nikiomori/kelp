@@ -152,6 +152,11 @@ extension DiffViewController {
         if event.keyCode == 49, event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask) {
             return flipSelectedComment()
         }
+        if event.keyCode == 123 || event.keyCode == 124,
+            event.modifierFlags.isDisjoint(with: [.option, .command, .control])
+        {
+            return nudgePicture(event.keyCode == 124 ? 1 : -1)
+        }
         guard event.modifierFlags.contains(.option) else { return false }
         switch event.keyCode {
         case 124:
@@ -177,7 +182,7 @@ extension DiffViewController {
         let idx = rows.indices.filter {
             switch rows[$0] {
             case .comment: comments
-            case .diff(.hunk): !comments
+            case .diff(.hunk), .diff(.lock(_, .bar(lines: false))): !comments
             default: false
             }
         }
@@ -271,6 +276,8 @@ extension DiffViewController {
         let lineHeight = Self.lineHeight
         if rows.indices.contains(row), rows[row] == .draft { return Self.draftHeight }   // the comment card
         guard rows.indices.contains(row), case .diff(let diffRow) = rows[row] else { return lineHeight }
+        if case .picture(let file) = diffRow { return pictureHeight(file) }
+        if case .lock = diffRow { return max(lineHeight, Metrics.row) }
         func lines(_ line: DiffLine?, _ column: String) -> Int {
             guard let line, let tableColumn = table.tableColumn(withIdentifier: .init(column)) else { return 1 }
             let width = tableColumn.width - 4, marked = prefix(line)

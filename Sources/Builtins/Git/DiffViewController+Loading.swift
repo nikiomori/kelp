@@ -146,15 +146,23 @@ extension DiffViewController {
         let grammars = same ? [:] : DiffColors.grammars(newDiffs)   // the same diff keeps its colours
         if !same { loads.colourings += 1 }
         async let parsed = Task.detached { same ? nil : DiffColors.spans(newDiffs, grammars: grammars) }.value
-        let layout = sideBySide, built = await buildRows(newDiffs, cm, sideBySide: layout)
         let printed = await Task.detached {
             Dictionary(newDiffs.map { ($0.path, ViewedFiles.print($0)) }) { a, _ in a }
         }.value
+        // Read before the rows are built, so a lock file's lines don't show first and then give way to its packages.
+        var held = loads.shown == asked ? locks : LockDiffs()
+        held.read = await readLocks(newDiffs, prints: printed)
+        let layout = sideBySide, built = await buildRows(newDiffs, cm, sideBySide: layout, locks: held)
         let spans = await parsed
         await loading.settled()   // so the rows don't come up under a wait that has only just appeared
         // Rows, cell tags and the hunk buttons all index `diffs`, so they change together, once every answer is in.
         guard asked == loads.asking, wid == worktreeId else { return }
         loads.builds += 1   // rows that a layout change is still building are the old diff's
+        if loads.shown != asked { forgetPictures() }
+        // Show Lines or Show More was pressed while these were built.
+        let pressed = loads.shown == asked && (locks.lines != held.lines || locks.whole != held.whole)
+        if pressed { (held.lines, held.whole) = (locks.lines, locks.whole) }
+        locks = held
         loads.shown = asked
         if let spans {
             position.stringValue = ""
@@ -170,7 +178,7 @@ extension DiffViewController {
         files.reloadData()
         reloadKeepingDraft()
         if !find.needle.isEmpty { search(find.needle, step: false) }
-        if layout != sideBySide { rebuildRows() }   // the layout changed while these were built
+        if layout != sideBySide || pressed { rebuildRows() }   // the layout changed while these were built
         showState(error: result.error)
     }
 

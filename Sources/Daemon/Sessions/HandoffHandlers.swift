@@ -22,7 +22,7 @@ extension SessionHandoff: Handled {
             remote.map { Self.hostCopy(of: old, on: $0, sessions) }
             ?? sessions.agentUsage.conversations.conversationFile(of: old, live: sessions.existing(old.id))
         let uncommitted = Self.uncommitted(old.cwd, sessions)
-        let ask = prompt ?? "Continue the task where the previous agent left off."
+        let ask = prompt ?? SessionHandoff.goOn
         var launch = Sessions.Launch(self)
         launch.title = (old.title.isEmpty ? (old.agent ?? "agent") : old.title) + " (handoff)"
         if remote == nil, there == nil,

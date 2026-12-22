@@ -181,6 +181,7 @@ private final class Heard: @unchecked Sendable {
     for unasked in [routine(" "), routine(prompt: long), routine(agent: "uninstalled"), chore] {
         await #expect(throws: RPCError.self) { try await ask(unasked).value }
     }
+    await saved(w, agent.id)   // the denied question leaves the saved row a moment after its answer
     #expect(try summary().isEmpty)
     let allowed = ask(routine())
     #expect(try await waitFor { try summary() == question })

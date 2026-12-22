@@ -11,7 +11,7 @@ public protocol RPCEvent: Codable, Sendable {
 /// Every event the daemon sends.
 public let rpcEvents: [any RPCEvent.Type] = [
     Session.self, OutputEvent.self, DevServerEvent.self, PortBusyEvent.self, ChangedEvent.self, CloneEvent.self,
-    DiskCleanEvent.self,
+    DiskCleanEvent.self, AutoCleanEvent.self,
     SettingsEvent.self, SettingsProblemEvent.self, UIEvent.self, UIBrowserEvent.self, Repo.self, Worktree.self,
     RemovedEvent.self,
     LandedEvent.self,
@@ -90,6 +90,14 @@ public struct DiskCleanEvent: RPCEvent {
         self.freed = freed
         self.gone = gone
     }
+}
+
+/// Sent when Kelp cleaned a project by itself, or failed to.
+public struct AutoCleanEvent: RPCEvent {
+    public static let name = "event.autoClean"
+    /// The project, and what `repo.autoClean` now says of it.
+    public var id: String, clean: AutoClean
+    public init(id: String, clean: AutoClean) { (self.id, self.clean) = (id, clean) }
 }
 
 /// Sent when settings.json changed, by a set call or by hand. It carries the whole file as it is now.
