@@ -96,6 +96,13 @@ public enum OpenCodeChat {
             default: break
             }
         }
+        // Why a turn failed, as Claude Code's own file has it. A turn the person stopped needs no words.
+        if let error = message["error"] as? [String: Any], let words = error["message"] as? String,
+            (error["type"] as? String)?.contains("abort") != true
+        {
+            at = date(message["time"], "completed") ?? at
+            say(ChatLines.text(words))
+        }
         return out
     }
 

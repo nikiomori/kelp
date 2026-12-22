@@ -49,8 +49,8 @@ private final class ChatPages {
     }
 }
 
-/// One watched chat's file. Which file a Codex, an oh-my-pi, an Antigravity or a Copilot has open takes a process listing, so it
-/// is asked every 10 s (2 s while there is none), and the file itself is looked at each time.
+/// One watched chat's file. Which one a Codex, an oh-my-pi, an Antigravity or a Copilot has open takes a process
+/// listing, so it is asked every 10 s (2 s while there is none), and the file itself is looked at each time.
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
