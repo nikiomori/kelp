@@ -290,7 +290,7 @@ private func onHost() -> LiveSession.State {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     func status() async throws -> AgentStatus? {
         try await w.c.call("session.list", as: [Session].self).first { $0.id == s.id }?.status
     }
@@ -322,7 +322,7 @@ private func onHost() -> LiveSession.State {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     func row() async throws -> Session? {
         try await w.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }
@@ -433,7 +433,7 @@ private func onHost() -> LiveSession.State {
 /// A pause would end a question unanswered, so an agent that asks stays, however long nobody looks; one that finished goes.
 @Test func anAgentThatAsksIsntPaused() async throws {
     let sleepy = AgentManifest(
-        id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"], resumeArgs: ["--resume"])
+        id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", staysUp, "x"], resumeArgs: ["--resume"])
     let w = try await world(agents: [sleepy])
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w)
@@ -506,7 +506,7 @@ private func onHost() -> LiveSession.State {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let idle: JSONValue = .obj(["notification_type": "idle_prompt", "message": "Claude is waiting for your input"])
     func status() -> AgentStatus? { w.d.sessions.existing(s.id)?.snapshot.status }
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
@@ -525,7 +525,7 @@ private func onHost() -> LiveSession.State {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     func status() -> AgentStatus? { w.d.sessions.existing(s.id)?.snapshot.status }
     func hook(
         _ event: String, _ name: String, at: TimeInterval, says: [String: JSONValue]? = nil, tasks: [JSONValue]? = nil,
@@ -578,7 +578,7 @@ private func onHost() -> LiveSession.State {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     func summary() -> String? { w.d.sessions.existing(s.id)?.snapshot.summary }
     _ = try await w.c.call(SessionHook(id: s.id, event: "done"))
     _ = try await w.c.call(SessionAnnotate(id: s.id, summary: "Added the test", ifStatus: "done"))

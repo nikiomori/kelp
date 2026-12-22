@@ -23,7 +23,7 @@ import Testing
 @Test func theTickerLooksForIdleAgentsEveryFifteenSeconds() async throws {
     let w = try daemon(agents: [
         AgentManifest(
-            id: "sleepy", name: "Sleepy", command: "/bin/sh", args: ["-c", "echo up; sleep 30"],
+            id: "sleepy", name: "Sleepy", command: "/bin/sh", args: ["-c", "echo up; \(staysUp)"],
             resumeArgs: ["--resume"])
     ])
     defer { w.d.stop() }

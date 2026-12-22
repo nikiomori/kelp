@@ -28,12 +28,14 @@ private let shop = """
     """
 
 extension OneAtATime {
-    /// A mouse event on the page, `by` points from where the part is.
+    /// A mouse event on the page, `by` points from where the part is, or from where it was pressed: the page can shift in
+    /// its window meanwhile, and the mouse doesn't go with it.
     @MainActor private func mouse(_ type: NSEvent.EventType, _ tab: BrowserTab, by: CGFloat = 0) throws -> NSEvent {
         let window = try #require(tab.web.window)
+        let from = tab.press?.start ?? tab.web.convert(NSPoint(x: 20, y: 20), to: nil)
         return try #require(
             NSEvent.mouseEvent(
-                with: type, location: tab.web.convert(NSPoint(x: 20 + by, y: 20), to: nil), modifierFlags: [],
+                with: type, location: NSPoint(x: from.x + by, y: from.y), modifierFlags: [],
                 timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: 1))
     }

@@ -362,7 +362,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let heard = Heard()
     heard.listen(w.c)
     w.c.notify(WatchStart(.commands, s.id))
@@ -396,7 +396,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let heard = Heard()
     heard.listen(w.c)
     w.c.notify(WatchStart(.edits, s.id))
@@ -441,7 +441,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
     let w = try daemon()
     defer { w.d.stop() }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["cwd": .string(w.root.path), "command": "sleep 30"]), as: Session.self)
+        "session.create", .obj(["cwd": .string(w.root.path), "command": .string(staysUp)]), as: Session.self)
     let dir = tmp().appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let folder = dir.appendingPathComponent("0F/subagents")
@@ -516,7 +516,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// host left uncopied; another chat's stay its own.
 @Test func pagesPublishedOnAHostAreListed() async throws {
     _ = localSSH
-    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", staysUp, "x"])
     claude.sessionIdFlag = "--session-id"
     claude.resumeIdFlag = "--resume"
     let (d, c, _) = try daemon(agents: [claude])
@@ -640,7 +640,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
         try encoder.encode(record).write(to: folder.appendingPathComponent("artifact.json"))
     }
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30", "cwd": .string(wt.path)]),
+        "session.create", .obj(["worktreeId": .string(wt.id), "command": .string(staysUp), "cwd": .string(wt.path)]),
         as: Session.self)
     let heard = Heard()
     heard.listen(w.c)
@@ -681,7 +681,7 @@ func aChatKeepsThePagesItUsed(resumes: Bool) async throws {
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w)
     let s: Session = try await w.c.call(
-        "session.create", .obj(["worktreeId": .string(wt.id), "command": "sleep 30", "cwd": .string(wt.path)]),
+        "session.create", .obj(["worktreeId": .string(wt.id), "command": .string(staysUp), "cwd": .string(wt.path)]),
         as: Session.self)
     func page(_ title: String, by session: String?) throws -> String {
         try Artifacts.create(.doc, title: title, root: wt.path, session: session).path

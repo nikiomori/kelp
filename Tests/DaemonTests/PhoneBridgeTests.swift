@@ -581,7 +581,7 @@ private func size(_ png: Data) -> [Int] {
 /// command on this Mac), and it's started with an id of its own, so its file there is known.
 @Test func aRemoteProjectsConversationReachesThePhone() async throws {
     _ = localSSH
-    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", "sleep 30", "x"])
+    var claude = AgentManifest(id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", staysUp, "x"])
     claude.sessionIdFlag = "--session-id"
     claude.resumeIdFlag = "--resume"
     let (d, c, _) = try daemon(agents: [claude])
