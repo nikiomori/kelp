@@ -9,6 +9,8 @@ public struct WorkLog: Sendable {
     static let exitCodeLine = HeldRegex(/^Exit code (-?\d+)/)
     static let processExited = HeldRegex(/Process exited with code (-?\d+)/)
     static let exitCodeColon = HeldRegex(/^Exit code: (-?\d+)/)
+    static let scriptPatch = HeldRegex(/"\*\*\* Begin Patch(?:[^"\\]|\\.)*"|`\*\*\* Begin Patch[^`]*`/)
+    static let scriptCommand = HeldRegex(/\bcmd"?\s*:\s*("(?:[^"\\]|\\.)*"|`[^`]*`)/)
 
     public struct Prompt: Sendable, Equatable {
         public var text: String, at: Date
@@ -168,6 +170,7 @@ public struct WorkLog: Sendable {
                 call.tool = "apply_patch"
                 call.patch = argv[1]
             }
+            if name == "exec", let script = raw as? String { Self.read(script: script, into: &call) }
             call.path = args["path"] as? String
             add(call)
         case "function_call_output", "custom_tool_call_output":
@@ -192,6 +195,20 @@ public struct WorkLog: Sendable {
             call.query = (payload["action"] as? [String: Any])?["query"] as? String
             add(call)
         default: break
+        }
+    }
+
+    /// Codex's code mode runs its tools from a JavaScript script (`exec`): the call is the patch the script holds, else
+    /// the first command it runs.
+    private static func read(script: String, into call: inout Call) {
+        func text(_ literal: Substring) -> String? {   // "…" as JSON has it, or `…` as it stands
+            guard literal.hasPrefix("\"") else { return String(literal.dropFirst().dropLast()) }
+            return JSONL.object(Data("{\"text\":\(literal)}".utf8))?["text"] as? String
+        }
+        if let patch = script.firstMatch(of: Self.scriptPatch.regex) {
+            (call.tool, call.patch) = ("apply_patch", text(patch.output))
+        } else if let command = script.firstMatch(of: Self.scriptCommand.regex) {
+            (call.tool, call.command) = ("exec_command", text(command.1))
         }
     }
 

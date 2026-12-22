@@ -135,7 +135,7 @@ extension Daemon {
                 let working = sessions.existing(key)?.snapshot.status == .working
                 return (line(ContextEvent(session: key, usage: usage ?? nil)), working ? 15 : nil)
             }
-        case .commands, .edits: return agentTools(watch)
+        case .commands, .edits, .conversation: return agentTools(watch)
         case .subagents:   // each working subagent's tail while a card or journal is open: a transcript sends no events
             return Watches.Topic { [self] _ in
                 let steps = await logged(.subagents, key) { try await ask(SessionSubagentSteps(id: key)) }
@@ -374,10 +374,10 @@ extension Daemon {
         do { return (line(PhoneEvent(state: try await ask(PhoneStatus()))), 2) } catch { return (nil, 2) }
     }
 
-    /// What an agent's tools did, read from memory, and read again when its hooks tell more (`Sessions.touchCommands`,
-    /// `touchEdits`).
+    /// Its conversation (`ChatFile`), or what its tools did, in memory (`Sessions.touchCommands`, `touchEdits`).
     private func agentTools(_ watch: Watches.Key) -> Watches.Topic {
         let key = watch.key
+        if watch.topic == .conversation { return ChatFile(.of(self)).topic(key, offloads) }
         return Watches.Topic { [self] _ in
             guard watch.topic == .edits else {
                 return (line(CommandsEvent(session: key, commands: sessions.existing(key)?.commands ?? [])), nil)

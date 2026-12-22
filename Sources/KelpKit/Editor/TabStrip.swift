@@ -59,6 +59,32 @@ final class TabStrip: NSView {
             measured = nil
         }
     }
+    /// The chosen tab's own control (`SwitchingTab`), before the zoom button.
+    var control: TabControl? {
+        didSet {
+            guard control?.wide !== oldValue?.wide || control?.wide.superview !== trailing else { return }
+            for view in [oldValue?.wide, oldValue?.narrow] where view?.superview === trailing {
+                view?.removeFromSuperview()
+            }
+            if let control {
+                trailing.insertArrangedSubview(control.wide, at: 1)
+                trailing.insertArrangedSubview(control.narrow, at: 2)
+                fitControl()
+            }
+            measured = nil
+            needsLayout = true
+        }
+    }
+    private let trailing = NSStackView()
+    /// Under this width the control is its small form, which leaves the tabs their room.
+    private static let narrow: CGFloat = 400
+    private func fitControl() {
+        guard let control else { return }
+        let small = bounds.width < Self.narrow
+        guard control.wide.isHidden != small || control.narrow.isHidden == small else { return }
+        (control.wide.isHidden, control.narrow.isHidden) = (small, !small)
+        measured = nil
+    }
     /// This group fills the editor area (⇧⌘↩); the same button turns round and brings the other panes back.
     var zoomed = false { didSet { if zoomed != oldValue { showZoom() } } }
     let zoom = IconButton(nil, tip: "", target: nil, action: nil)
@@ -170,7 +196,7 @@ final class TabStrip: NSView {
         adds.spacing = 0
         adds.detachesHiddenViews = true
         adds.edgeInsets = NSEdgeInsets(top: 2, left: 2, bottom: 2, right: 2)
-        let trailing = NSStackView(views: [overflow, zoom])
+        trailing.setViews([overflow, zoom], in: .leading)
         trailing.spacing = Metrics.iconGap
         trailing.detachesHiddenViews = true
         scroll.documentView = stack
@@ -332,6 +358,7 @@ final class TabStrip: NSView {
     override func layout() {
         // In the strip, not the button, which cut it off. No gap is cut in the button: its hover fill would break.
         newGroup.pin(to: newAgent, side: Metrics.appIcon, in: self, cut: false)
+        fitControl()
         // "+" right after the tabs while they fit (as in Safari), else at the end of the room they have.
         // This runs before super.layout(), because when set after it the constant only took effect on the next pass,
         // so a tab whose title grew (a page finishing loading) stayed clipped until something else laid the strip out.

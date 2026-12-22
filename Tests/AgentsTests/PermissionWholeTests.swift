@@ -34,6 +34,8 @@ import Testing
     }
     #expect(Hooks.choices(ask([question()])) == ["Grid", "List"])
     #expect(Hooks.choices(ask([question(true)])) == nil)
+    #expect(Hooks.choiceNotes(ask([question()])) == ["Tiles", ""])   // an answer with no words keeps its place
+    #expect(Hooks.choiceNotes(ask([question(true)])) == nil)
     #expect(Hooks.choices(ask([question(), question()])) == nil)
     #expect(Hooks.choices(.obj(["notification_type": "permission_request", "tool_name": "Bash"])) == nil)
 }

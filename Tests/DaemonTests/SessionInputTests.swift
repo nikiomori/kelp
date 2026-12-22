@@ -280,6 +280,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
                 t.add(column: "allowsForSession", .text)
                 t.add(column: "lineSent", .boolean)
                 t.add(column: "answered", .boolean)
+                t.add(column: "choiceNotes", .text)
             }
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
                 try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
@@ -290,6 +291,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
                 t.drop(column: "allowsForSession")
                 t.drop(column: "lineSent")
                 t.drop(column: "answered")
+                t.drop(column: "choiceNotes")
             }
         }
     }
@@ -458,6 +460,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
 @Test func cutShortTurnsAreRecognisedOnScreen() {
     #expect(LiveSession.printedStopped("⎿ Interrupted · What should Claude do instead?"))
     #expect(LiveSession.printedStopped("● User declined to answer   questions"))
+    #expect(LiveSession.printedStopped("⏺ Declined to answer Claude's   questions:\n ⎿ · Which colour?"))   // since 2.1.35x
     #expect(LiveSession.printedStopped("■ Conversation   interrupted - tell the model\nwhat to do differently."))
     #expect(!LiveSession.printedStopped("Reading the interrupt handler in main.swift"))
 }
