@@ -106,11 +106,18 @@ extension SessionHook {
             return nil
         }
         let input = payload["tool_input"]
-        if let file = input?["file_path"]?.string, file.contains("/\(Artifacts.folder)/") {
+        return page(
+            tool: tool, file: input?["file_path"]?.string, slug: input?["slug"]?.string,
+            command: input?["command"]?.string, cwd: payload["cwd"]?.string)
+    }
+
+    /// The same for a call read from a conversation, by what it was given.
+    public static func page(tool: String, file: String?, slug: String?, command: String?, cwd: String?) -> PageTouch? {
+        if let file, file.contains("/\(Artifacts.folder)/") {
             if tool == "Read" { return PageTouch(file: file, doing: .reading) }
             if ["Edit", "Write", "MultiEdit"].contains(tool) { return PageTouch(file: file, doing: .editing) }
         }
-        if tool.hasPrefix("mcp__claude-artifacts__"), let slug = input?["slug"]?.string, !slug.isEmpty {
+        if tool.hasPrefix("mcp__claude-artifacts__"), let slug, !slug.isEmpty {
             let name = tool.dropFirst("mcp__claude-artifacts__".count)
             if ["publish_version", "publish_files", "edit_version"].contains(name) {
                 return PageTouch(service: slug, doing: .editing)
@@ -119,7 +126,7 @@ extension SessionHook {
                 return PageTouch(service: slug, doing: name == "reply_comment" ? .answering : .reading)
             }
         }
-        if tool == "Bash", let command = input?["command"]?.string, let cwd = payload["cwd"]?.string,
+        if tool == "Bash", let command, let cwd,
             let match = command.firstMatch(of: Self.artifactCommand.regex)
         {
             let folder = URL(fileURLWithPath: cwd).appendingPathComponent(Artifacts.folder)

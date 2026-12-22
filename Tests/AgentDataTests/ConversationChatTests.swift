@@ -62,7 +62,7 @@ private var claude: [[String: Any]] {
                 "payload": ["type": "custom_tool_call_output", "call_id": "c", "output": "Done"]
             ]
         ]), cut: false)
-    #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift")])
+    #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift", id: "c")])
     #expect(
         chat.turns.first?.files
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
@@ -84,8 +84,8 @@ private var claude: [[String: Any]] {
         ]), cut: false)
     #expect(
         chat.turns.first?.steps == [
-            .init(tool: "exec_command", detail: #"rg -g '*.txt' "a b""#),
-            .init(tool: "apply_patch", detail: "/p/notes.txt")
+            .init(tool: "exec_command", detail: #"rg -g '*.txt' "a b""#, id: "a"),
+            .init(tool: "apply_patch", detail: "/p/notes.txt", id: "b")
         ])
     #expect(chat.turns.first?.files == [.init(path: "/p/notes.txt", added: 1, removed: 0)])
 }
@@ -145,4 +145,45 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     ]
     let setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
     #expect(setup == ChatSetup(model: "gpt-5", effort: "medium", context: .init(used: 50, window: 200)))
+}
+
+/// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
+/// name none.
+@Test func aRunNamesTheArtifactsItUsed() throws {
+    func artifact(_ id: String, _ name: String, _ slug: String, _ second: Int) -> [String: Any] {
+        tool(id, "mcp__claude-artifacts__" + name, ["slug": slug], second)
+    }
+    let doc = "/p/.kelp/artifacts/doc/doc.md"
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            artifact("a", "list_files", "notes", 1), result("a", 2),
+            artifact("b", "publish_files", "notes", 3), result("b", 4),
+            tool("c", "Read", ["file_path": doc], 5), result("c", 6),
+            artifact("d", "publish_files", "broken", 7), result("d", 8, failed: true),
+            artifact("e", "read_artifact", "unknown", 9), result("e", 10)
+        ]), cut: false
+    ) { touch in
+        let target = touch.file ?? touch.service ?? ""
+        return target == "unknown" ? nil : .init(target: target, title: target, doing: touch.doing)
+    }
+    #expect(
+        chat.turns.first?.pages == [
+            .init(target: "notes", title: "notes", doing: .editing), .init(target: doc, title: doc, doing: .reading)
+        ])
+    #expect(chat.turns.first?.text == "Read 1 file, used 3 artifacts")
+}
+
+/// A step says how many pictures it showed the agent, though their bytes aren't sent.
+@Test func aStepCountsItsPictures() throws {
+    let picture: [String: Any] = ["type": "image", "source": ["type": "base64", "data": ""]]
+    let shown = said(
+        "user",
+        [["type": "tool_result", "tool_use_id": "r", "content": [["type": "text", "text": "Two"], picture, picture]]], 2
+    )
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            tool("r", "Read", ["file_path": "/p/a.png"], 1), shown, tool("g", "Grep", ["pattern": "x"], 3),
+            result("g", 4)
+        ]), cut: false)
+    #expect(chat.turns.first?.steps?.map(\.pictures) == [2, nil])
 }

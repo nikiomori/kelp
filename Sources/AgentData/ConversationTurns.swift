@@ -178,7 +178,7 @@ public enum ConversationTurns {
     /// Counts the tools an agent used in a row, grouped by what they did.
     struct Run {
         var patterns = 0, commands = 0, others = 0
-        var read: [String] = [], edited: [String] = []
+        var read: [String] = [], edited: [String] = [], artifacts: [String] = []
         /// The ids of the calls, and when the first was made.
         var calls: [String] = [], at: String?
 
@@ -202,6 +202,9 @@ public enum ConversationTurns {
         /// apply_patch and exec. A plan or a to-do list doesn't count as work done.
         mutating func used(_ name: String?, _ sent: Any?) {
             guard let name = name?.lowercased() else { return }
+            if name.hasPrefix("mcp__claude-artifacts__"), let slug = (sent as? [String: Any])?["slug"] as? String {
+                return note(slug, in: &artifacts)
+            }
             let args = sent as? [String: Any]
             func path() -> String? { (args?["file_path"] ?? args?["notebook_path"] ?? args?["path"]) as? String }
             switch name {
@@ -236,6 +239,7 @@ public enum ConversationTurns {
                 count(read.count, "file", "files").map { "read " + $0 },
                 count(edited.count, "file", "files").map { "edited " + $0 },
                 count(commands, "command", "commands").map { "ran " + $0 },
+                count(artifacts.count, "artifact", "artifacts").map { "used " + $0 },
                 count(others, "tool", "tools").map { "used " + $0 }
             ].compactMap { $0 }
             // When a few files changed and nothing else happened, their names say more than their number.

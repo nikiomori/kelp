@@ -14,10 +14,25 @@ public struct SessionConversation: InternalMethod {
     public struct Step: Codable, Sendable, Equatable {
         public var tool: String, detail: String
         public var failed: Bool?
-        public init(tool: String, detail: String, failed: Bool? = nil) {
+        /// The call's own id, and how many pictures it showed the agent. nil when it showed none.
+        public var id: String?, pictures: Int?
+        public init(
+            tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil
+        ) {
+            self.id = id
+            self.pictures = pictures
             self.tool = tool
             self.detail = detail
             self.failed = failed
+        }
+    }
+    /// An artifact page the agent used: what opens it (`ArtifactItem.target`), its title, and what was done last.
+    public struct Page: Codable, Sendable, Equatable {
+        public var target: String, title: String, doing: SessionPage.Doing
+        public init(target: String, title: String, doing: SessionPage.Doing) {
+            self.target = target
+            self.title = title
+            self.doing = doing
         }
     }
     public struct Turn: Codable, Sendable, Equatable, Identifiable {
@@ -29,10 +44,13 @@ public struct SessionConversation: InternalMethod {
         public var at: Date?
         /// The calls a `did` turn sums up, and the files they changed.
         public var steps: [Step]?, files: [SessionTurn.Turn.File]?
+        /// The artifact pages a `did` turn used, each once, in the order it reached them.
+        public var pages: [Page]?
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,
-            files: [SessionTurn.Turn.File]? = nil
+            files: [SessionTurn.Turn.File]? = nil, pages: [Page]? = nil
         ) {
+            self.pages = pages
             self.id = id
             self.role = role
             self.text = text

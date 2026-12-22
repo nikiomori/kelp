@@ -6383,6 +6383,26 @@
         ],
         "type" : "object"
       },
+      "SessionConversation.Page" : {
+        "description" : "An artifact page the agent used: what opens it (`ArtifactItem.target`), its title, and what was done last.",
+        "properties" : {
+          "doing" : {
+            "$ref" : "#/components/schemas/SessionPage.Doing"
+          },
+          "target" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "doing",
+          "target",
+          "title"
+        ],
+        "type" : "object"
+      },
       "SessionConversation.Role" : {
         "enum" : [
           "user",
@@ -6399,6 +6419,13 @@
           },
           "failed" : {
             "type" : "boolean"
+          },
+          "id" : {
+            "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
+            "type" : "string"
+          },
+          "pictures" : {
+            "type" : "integer"
           },
           "tool" : {
             "type" : "string"
@@ -6426,6 +6453,13 @@
           "id" : {
             "description" : "Stays the same while the conversation grows, and when more of its start is read.",
             "type" : "string"
+          },
+          "pages" : {
+            "description" : "The artifact pages a `did` turn used, each once, in the order it reached them.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Page"
+            },
+            "type" : "array"
           },
           "role" : {
             "$ref" : "#/components/schemas/SessionConversation.Role"
