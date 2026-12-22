@@ -15,34 +15,15 @@ struct ExtActions {
     init(_ app: AppModel) { self.app = app }
 
     /// Fills in a template's `${Field}`, `${a.b}`, `${setting:key}`, `${workspace.path|branch|name}`, `${project.path}`
-    /// and `${file}`. With `quote`, the values are shell-quoted.
+    /// and `${file}`. With `quote`, the values are shell-quoted (`ExtensionValues.command`).
     func expand(_ template: String, item: JSONValue?, quote: Bool) -> String {
         let ctx = IDEContext.of(app)
-        let value: (String) -> String? = { key in
-            switch key {
-            case "workspace.path": return ctx.workspace?.path ?? ""
-            case "workspace.branch": return ctx.workspace?.branch ?? ""
-            case "workspace.name": return ctx.workspace?.displayName ?? ""
-            case "project.path": return ctx.project?.path ?? ""
-            case "file": return ctx.focusedFile ?? ""
-            default:
-                if key.hasPrefix("setting:") {
-                    return app.settings.value(String(key.dropFirst(8))).map(Self.text) ?? ""
-                }
-                return key.split(separator: ".").reduce(item) { $0?[String($1)] }.map(Self.text) ?? ""
-            }
-        }
-        // A command gets the values as shell variables, never as text inside it, so $(…) or a newline in a title can't
-        // run.
-        guard quote else { return ShellTemplate.substitute(template) { value($0) ?? "" } }
-        // Each value (the item's fields and the workspace's) is also given as KELP_<name>, for a command that reads
-        // them that way.
-        guard template.contains("KELP_") else { return ShellTemplate.fill(template, value) }
-        var named = ["workspace.path", "workspace.branch", "workspace.name", "project.path", "file"].reduce(
-            into: [String: String]()
-        ) { $0[$1] = value($1) }
-        if case .object(let fields)? = item { for (k, v) in fields { named[k] = Self.text(v) } }
-        return ShellTemplate.fill(template, named: named, value)
+        let values = ExtensionValues(places: [
+            "workspace.path": ctx.workspace?.path ?? "", "workspace.branch": ctx.workspace?.branch ?? "",
+            "workspace.name": ctx.workspace?.displayName ?? "", "project.path": ctx.project?.path ?? "",
+            "file": ctx.focusedFile ?? ""
+        ]) { app.settings.value($0) }
+        return quote ? values.command(template, item) : values.text(template, item)
     }
 
     /// Returns the URI an `open` action opens: the extension's template with the item's values filled in. A URI that
@@ -88,26 +69,6 @@ struct ExtActions {
     /// Returns the URI if it opens something (a page, a file, a diff, a tab) rather than running a command or an agent,
     /// or nil otherwise.
     static func openableURI(_ uri: String) -> String? { TabURI.runs(uri) ? nil : uri }
-
-    /// A value as text: a string as it is, a whole number without ".0", null as nothing, anything else as JSON.
-    static func text(_ value: JSONValue) -> String {
-        switch value {
-        case .string(let text): text
-        case .int(let number): String(number)
-        case .double(let number): String(format: number == number.rounded() ? "%.0f" : "%g", number)
-        case .bool(let flag): flag ? "true" : "false"
-        case .null: ""
-        default: (try? String(data: JSONEncoder().encode(value), encoding: .utf8)) ?? ""
-        }
-    }
-
-    /// Whether a row offers the action: always, or, with `if`, while that field of the row is true or has text. A
-    /// toolbar's or a command's action has no row and is always there.
-    static func offered(_ spec: ExtManifest.ActionDef, on item: JSONValue?) -> Bool {
-        guard let field = spec.when, let item else { return true }
-        let value = item[field].map(text) ?? ""
-        return !["", "false", "0"].contains(value)
-    }
 
     /// Does what the action says. `busy` hears when a `run` command has gone on for a second (true) and when it ends
     /// (false, also when its question is answered Cancel), for the button or row that ran it to show the wait.

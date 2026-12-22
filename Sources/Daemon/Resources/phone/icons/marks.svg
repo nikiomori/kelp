@@ -18,6 +18,7 @@
   <symbol id="back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol>
   <symbol id="more" viewBox="0 0 16 16"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></g></symbol>
   <symbol id="stop" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="refresh" viewBox="0 0 16 16"><path d="M13.2 8.6A5.3 5.3 0 1 1 11.6 4.2M11.9 1.8v2.8H9.1"/></symbol>
   <symbol id="mac" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="8.4" rx="1.2"/><path d="M5.5 13.6h5M8 11.2v2.4"/></symbol>
   <symbol id="check" viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.8" stroke-width="2.2"/></symbol>
   <symbol id="close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>

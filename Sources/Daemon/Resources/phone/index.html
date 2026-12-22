@@ -162,6 +162,26 @@
   </footer>
 </main>
 
+<!-- An extension's list panel: its rows, as its command prints them on the Mac. -->
+<main id="panel" class="screen">
+  <header class="bar">
+    <button id="p-back" class="icon" type="button">
+      <svg aria-hidden="true"><use href="/icons/marks.svg#back"/></svg>
+    </button>
+    <h1 id="p-title"></h1>
+    <button id="p-refresh" class="icon" type="button">
+      <svg aria-hidden="true"><use href="/icons/marks.svg#refresh"/></svg>
+    </button>
+  </header>
+  <div id="p-body">
+    <p id="p-note" class="strip" role="status" hidden></p>
+    <h2 id="p-project" class="caption"></h2>
+    <ul id="p-rows"></ul>
+    <p id="p-more" class="quiet" hidden></p>
+    <div id="p-empty" class="quiet" hidden><p id="p-empty-text"></p><p id="p-empty-why"></p></div>
+  </div>
+</main>
+
 <!-- On a wide screen, where the agent goes until one is chosen. -->
 <p id="pick" class="quiet" aria-hidden="true"></p>
 
@@ -215,6 +235,18 @@
     <h3 id="start-tasks-title" class="caption" hidden></h3>
     <ul id="start-tasks" class="tasks"></ul>
   </form>
+</dialog>
+
+<!-- What a panel's row can do; then the one picked, with the command it runs, asked each time. -->
+<dialog id="act" class="sheet" aria-labelledby="act-title">
+  <h2 id="act-title"></h2>
+  <div id="act-list"></div>
+  <p id="act-runs" class="quiet"></p>
+  <p id="act-error" class="note" role="alert"></p>
+  <div class="answer">
+    <button id="act-no" type="button" autofocus></button>
+    <button id="act-yes" type="button" class="primary"></button>
+  </div>
 </dialog>
 
 <dialog id="confirm" class="sheet">

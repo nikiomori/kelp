@@ -131,6 +131,8 @@ extension PhoneBridge {
             body["overview"] = .bool(settings[SettingKeys.overviewTalk] != "off")
             body.merge(await projectsAndKinds()) { _, new in new }
             body["limits"] = .array(await limits())
+            body["panels"] = .array(
+                await panels().map { .object(["id": .string($0.id), "title": .string($0.title)]) })
             return Reply(status: 200, body: .object(body))
         case ("POST", "overview"):
             // What the user typed for Agents Overview. kelpd refuses it while Settings › Agents keeps that off.

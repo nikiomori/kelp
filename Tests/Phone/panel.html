@@ -1,0 +1,169 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/panel.html. -->
+<meta charset="utf-8">
+<title>Phone panels: the heading, the rows, an action asked first</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: window.projects, panels: window.panels });
+export const read = async () => ({});
+export const get = () => new Promise(() => {});
+export const panel = (project, id, signal) => new Promise((resolve, reject) => window.reads.push({ project, id, signal, resolve, reject }));
+export const runInPanel = (project, id, action, item) => new Promise((resolve, reject) => window.runs.push({ project, id, action, item, resolve, reject }));
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+async function go(hash) {
+  const moved = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+  location.hash = hash;
+  await moved;
+  await settle();
+}
+const ru = /^ru\b/i.test(navigator.language ?? '');
+const stop = { at: 2, title: 'Stop…', runs: 'docker stop web', asks: null };
+const web = { title: 'web', subtitle: 'nginx · Up 3 hours', status: 'working', item: { Names: 'web' }, actions: [stop] };
+const db = { title: 'db', status: 'ended', item: { Names: 'db' }, actions: [{ at: 0, title: 'Start', runs: 'docker start db', asks: 'Start the database?' }, { at: 1, title: 'Remove', runs: 'docker rm db', asks: null }] };
+const cache = { title: 'cache', item: { Names: 'cache' }, actions: [] };
+
+async function run() {
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  let hidden = false;
+  window.reads = [];
+  window.runs = [];
+  window.projects = [{ id: 'p 1', name: 'webshop' }, { id: 'p2', name: 'docs' }];
+  window.panels = [{ id: 'docker/containers', title: 'Containers' }, { id: 'ship/deploys', title: 'Deploys' }];
+  window.rows = [
+    { id: 's1', agent: 'claude', status: 'working', statusAt: '2026-01-01T00:00:00Z', title: 'Retries', project: 'webshop', projectId: 'p 1' },
+    { id: 's2', agent: 'claude', status: 'working', statusAt: '2026-01-01T00:00:00Z', title: 'Loose', project: '', projectId: null },
+  ];
+  Object.defineProperty(document, 'hidden', { get: () => hidden });
+  Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+  // Waits of a second or more run when the test says.
+  const waits = [], later = window.setTimeout;
+  window.setTimeout = (work, ms, ...rest) => (ms >= 1000 ? waits.push({ work, ms }) : later(work, ms, ...rest));
+  const $ = id => document.getElementById(id);
+  await import(phone + 'app.js');
+  await settle();
+  await settle();
+
+  // Under a project's chats, and nowhere else: not under a project without chats, nor under Chats.
+  const groups = [...document.querySelectorAll('#rows > .group')];
+  const links = group => [...group.querySelectorAll('.to-panel a')];
+  check(groups.map(group => links(group).length).join() === '2,0,0', 'The panels are under the project that has chats');
+  check(groups[0].querySelector('.panels-head').textContent === (ru ? 'Панели' : 'Panels'), 'Under their heading');
+  check(links(groups[0]).map(a => a.textContent).join() === 'Containers,Deploys', 'One row a panel');
+  check(!reads.length, 'The list runs no panel');
+
+  // Opened: its rows, read once.
+  await go(links(groups[0])[0].getAttribute('href'));
+  check(document.body.dataset.screen === 'panel' && $('p-title').textContent === 'Containers' && $('p-project').textContent === 'webshop', 'The panel names itself and its project');
+  check(reads.length === 1 && reads[0].project === 'p 1' && reads[0].id === 'docker/containers', 'It is read for its project');
+  check($('p-empty').hidden, 'Nothing is called empty before the answer');
+  reads[0].resolve({ rows: [web, db, cache], all: 5, refresh: 1 });
+  await settle();
+  const items = () => [...document.querySelectorAll('#p-rows .item')];
+  check(items().map(item => item.querySelector('span:last-child').textContent).join() === 'webnginx · Up 3 hours,db,cache', 'A row is its title and the line under it');
+  check(items().map(item => item.querySelector('.dot')?.className ?? '').join() === 'dot working,dot ended,', 'Its status is its dot');
+  check(items().map(item => item.tagName).join() === 'BUTTON,BUTTON,DIV', 'A row without actions is no button');
+  check(!$('p-more').hidden && $('p-more').textContent.includes('3') && $('p-more').textContent.includes('5'), 'Rows left out are counted');
+
+  // It refreshes while it is looked at, no faster than every five seconds; hidden, it runs nothing.
+  const timer = waits.findLast(wait => wait.ms === 5000);
+  check(timer, 'A one-second refresh waits five on the phone');
+  hidden = true;
+  timer.work();
+  check(reads.length === 1, 'Hidden, it runs nothing');
+  hidden = false;
+  timer.work();
+  reads[1].resolve({ rows: [], error: 'docker: not running' });
+  await settle();
+  check(items().length === 3 && $('p-note').textContent === 'docker: not running', 'A failed refresh keeps the rows, with why over them');
+
+  // One action: asked at once, with its command, though the panel doesn't ask.
+  items()[0].click();
+  check($('act').open && $('act-title').textContent === (ru ? 'Stop: web?' : 'Stop web?') && $('act-runs').textContent.endsWith('docker stop web') && $('act-yes').textContent === 'Stop', `Asked: ${$('act-title').textContent}`);
+  check(!runs.length, 'Nothing runs before the answer');
+  $('act-no').click();
+  check(!$('act').open && !runs.length, 'Cancel runs nothing');
+  items()[0].click();
+  $('act-yes').click();
+  check(runs.length === 1 && runs[0].action.at === 2 && runs[0].action.runs === 'docker stop web' && runs[0].item.Names === 'web', 'The action goes with its row');
+  $('act-yes').click();
+  check(runs.length === 1, 'A second tap runs it once');
+  runs[0].resolve({ error: 'No such container' });
+  await settle();
+  check($('act').open && $('act-error').textContent === 'No such container' && !$('act-yes').disabled, 'A failure stays on the sheet');
+  $('act-yes').click();
+  const before = reads.length;
+  reads.at(-1).resolve({ rows: [web, db] });
+  await settle();
+  runs[1].resolve({ running: true });
+  await settle();
+  check(!$('act').open && $('p-note').textContent === (ru ? 'Ещё выполняется на вашем Mac.' : 'Still running on your Mac.'), 'A long one goes on, and the panel says so');
+  check(reads.length === before + 1, 'The rows are read again after it');
+  reads.at(-1).resolve({ rows: [web, db] });
+  await settle();
+
+  // Several actions: listed, then the one picked is asked in the panel's own words.
+  items()[1].click();
+  check([...$('act-list').children].map(b => b.textContent).join() === 'Start,Remove' && $('act-yes').hidden, 'Several are listed first');
+  $('act-list').firstChild.click();
+  check($('act-title').textContent === 'Start the database?' && $('act-yes').textContent === 'Start' && !$('act-list').children.length, 'The panel\'s own question');
+  // An answer that comes after the sheet moved on to another question leaves that one alone.
+  $('act-yes').click();
+  $('act-no').click();
+  items()[0].click();
+  runs.at(-1).resolve({ error: 'late' });
+  await settle();
+  check($('act').open && $('act-title').textContent.includes('web') && !$('act-error').textContent, 'A late answer leaves the next question alone');
+  check($('p-note').textContent === 'late', 'It is said over the rows');
+
+  // Left: its read is dropped, and no timer runs it again.
+  const last = reads.at(-1), count = reads.length;
+  await go('');
+  check(!$('act').open && last.signal.aborted, 'Leaving closes the sheet and drops the read');
+  waits.forEach(wait => wait.ms === 5000 && wait.work());
+  check(reads.length === count && document.body.dataset.screen === 'list', 'Closed, it runs nothing');
+
+  // Nothing to show: the panel's own words, or why it failed.
+  await go('#panel=p%201&ship%2Fdeploys');
+  reads.at(-1).resolve({ rows: [], empty: 'No deploys' });
+  await settle();
+  check(!$('p-empty').hidden && $('p-empty-text').textContent === 'No deploys' && !items().length, 'An empty panel says its own words');
+  $('p-refresh').click();
+  reads.at(-1).reject({ status: 404, message: 'This panel is gone.' });
+  await settle();
+  check($('p-empty-why').textContent === 'This panel is gone.', 'A refused read says why');
+
+  // No list panels: no heading.
+  window.panels = [];
+  await go('');
+  dispatchEvent(new Event('online'));
+  for (let i = 0; i < 5; i++) await settle();
+  check(!document.querySelector('.panels-head, .to-panel'), 'No panels: no heading');
+}
+try {
+  await run();
+  document.body.textContent = 'PASS';
+} catch (error) {
+  document.body.textContent = 'FAIL ' + error.stack;
+}
+</script>

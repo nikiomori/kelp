@@ -139,7 +139,7 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
         let actions = ExtActions(app)
         var seen: [String: Int] = [:]
         return items.map { item in
-            let title = actions.expand(def.title ?? "${name}", item: item, quote: false)
+            let title = actions.expand(def.rowTitle, item: item, quote: false)
             seen[title, default: 0] += 1
             return seen[title] == 1 ? title : "\(title)\u{1}\(seen[title] ?? 0)"
         }
@@ -179,7 +179,7 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
                 ? String(localized: "Exit code \(result.code)") : String(result.stderr.suffix(600))
         } else {
             error = nil
-            show(Self.parse(result.stdout))
+            show(ExtensionList.rows(result.stdout))
         }
         showState()
     }
@@ -217,19 +217,6 @@ final class ExtListView: NSViewController, NSTableViewDataSource, NSTableViewDel
             empty.show(def.empty ?? String(localized: "Nothing Here"), symbol: symbol)
         } else {
             empty.show(nil)
-        }
-    }
-
-    /// A JSON array, or one JSON object per line.
-    static func parse(_ text: String) -> [JSONValue] {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("["), let data = trimmed.data(using: .utf8),
-            case .array(let array)? = try? JSONDecoder().decode(JSONValue.self, from: data)
-        {
-            return array
-        }
-        return trimmed.split(whereSeparator: \.isNewline).compactMap { line in
-            line.data(using: .utf8).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         }
     }
 }

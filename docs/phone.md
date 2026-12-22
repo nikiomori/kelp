@@ -5,7 +5,8 @@ a notification when one needs you. It's a web page, not an app from a store, and
 
 It looks like Kelp's sidebar: each project with its chats, a chat's state in its name (orange while it asks, red when it
 failed, bold when it finished and you haven't looked), its plan's progress, the chats of no project under Chats, and
-the plans' limits at the foot, as the sidebar's foot shows them by its settings.
+the plans' limits at the foot, as the sidebar's foot shows them by its settings. Under a project's chats are the list
+panels of your extensions: a tap runs the panel's command on the Mac and shows its rows.
 
 ## How a phone gets to your Mac
 
@@ -64,6 +65,13 @@ its path into the agent, as its own paste does; agents on this Mac only), or pre
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
 in the projects Kelp lists. Projects with a custom sidebar color use it on the phone in both light and dark mode.
 
+It can open an extension's list panels and run the actions of their rows that are a command (`run`). It asks each time
+and shows the command first, also where the Mac doesn't ask; the Mac runs it only if the panel still makes that command
+of that row. Only extensions that are on and allowed in Settings › Extensions are there. Panels that are web pages stay
+on the Mac, since a page can run any command, and so do actions that open a terminal, a file or an agent, and a panel's
+toolbar. A panel runs in the project's first workspace, whether Kelp's window is open or not. It refreshes only while
+you look at it, every five seconds at most; its command has 15 seconds to answer.
+
 The phone can show turns from Claude Code, Codex, pi and oh-my-pi (OMP), including agents in SSH projects. For any
 other agent it says that Kelp can't show its conversation.
 For OMP it reads the conversation the process has open, not the most recently changed chat in the same folder.
@@ -119,7 +127,8 @@ tailnet can open it. The Mac has to be awake.
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
-  you were away. `Tests/Phone/shared.html` checks the page of a shared chat.
+  you were away. `Tests/Phone/shared.html` checks the page of a shared chat,
+  `Tests/Phone/panel.html` an extension's panels.
 - `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.

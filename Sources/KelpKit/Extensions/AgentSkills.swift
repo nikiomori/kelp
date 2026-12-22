@@ -146,7 +146,7 @@ enum AgentSkills {
             for spec in section.specs {
                 var type = spec.type.name
                 if let options = spec.options, !options.isEmpty { type += ": " + options.joined(separator: " / ") }
-                let def = spec.default.map(ExtActions.text).flatMap { $0.isEmpty ? nil : $0 } ?? "—"
+                let def = spec.default.map(\.shown).flatMap { $0.isEmpty ? nil : $0 } ?? "—"
                 let what = [spec.title, spec.description].compactMap { $0 }.joined(separator: ". ")
                     .replacingOccurrences(of: "|", with: "/")
                 out += "| `\(spec.key)` | \(type) | \(def) | \(what) |\n"
