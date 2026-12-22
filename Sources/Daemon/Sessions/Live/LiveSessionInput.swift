@@ -25,8 +25,12 @@ extension LiveSession.State {
     func menuOpen() -> Bool { StartupQuestion.menuOpen(menuScreen()) }
 
     /// Whether a hook, or an agent in tmux on a host, says it's asking something, whether or not a menu can be read,
-    /// because typed text's Enter would answer it.
-    private var asks: Bool { reportsTurns && record.status == .waiting }
+    /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
+    /// terminal's program doesn't: what is sent to it may be the answer.
+    private var asks: Bool {
+        record.status == .waiting
+            && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+    }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host
     /// (`Hooks.hostSettingsJSON`).

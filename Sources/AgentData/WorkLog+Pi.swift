@@ -1,0 +1,65 @@
+import Core
+import Foundation
+
+/// Pi's and oh-my-pi's messages. Their tools do what Claude Code's do, so they take its names, by which a step, an
+/// artifact page and a map tell what a call did.
+/// Limit: a file holds every branch of a conversation gone back in (/tree), and all of them are read.
+extension WorkLog {
+    private static let tools = [
+        "read": "Read", "edit": "Edit", "write": "Write", "bash": "Bash", "grep": "Grep", "glob": "Glob",
+        "find": "Glob",
+        "web_search": "WebSearch", "web_extract": "WebFetch", "task": "Task"
+    ]
+
+    mutating func pi(_ message: [String: Any], at: Date) {
+        let content = message["content"]
+        switch message["role"] as? String {
+        case "user" where message["synthetic"] as? Bool != true:
+            if let text = JSONL.promptText(content) { note(prompt: text, at: at) }
+        case "assistant":
+            for block in content as? [[String: Any]] ?? [] where block["type"] as? String == "toolCall" {
+                guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
+                let args = block["arguments"] as? [String: Any] ?? [:]
+                var call = Call(id: id, tool: Self.tools[name] ?? name, at: at, cwd: args["cwd"] as? String ?? cwd)
+                call.path = args["path"] as? String
+                call.command = args["command"] as? String
+                call.url = args["url"] as? String
+                call.pattern = args["pattern"] as? String
+                call.query = args["query"] as? String
+                call.task = (args["title"] ?? args["context"]) as? String
+                if name == "edit", let patch = args["input"] as? String {
+                    // oh-my-pi names the files in its patch.
+                    let files = patch.matches(of: ConversationTurns.patchFile.regex).map { String($0.1) }
+                    if files.count == 1 {
+                        call.path = files[0]
+                    } else {
+                        call.patch = files.map { "*** Update File: " + $0 }.joined(separator: "\n")
+                    }
+                }
+                add(call)
+            }
+        case "toolResult":
+            guard let id = message["toolCallId"] as? String else { return }
+            change(id) { call in
+                call.done = at
+                call.pictures = Self.pictures(content)
+                call.failed = message["isError"] as? Bool == true
+                for line in Self.piDiff(message) {
+                    if line.hasPrefix("+") { call.added += 1 } else if line.hasPrefix("-") { call.removed += 1 }
+                }
+            }
+        default: break
+        }
+    }
+
+    // "+ 121 text" (pi) or "+121|text" (oh-my-pi)
+    private static let numbered = HeldRegex(/^([ +-])\s*\d+[ |](.*)$/)
+
+    /// The lines an edit changed, without their numbers, from its result.
+    static func piDiff(_ message: [String: Any]) -> [String] {
+        let diff = (message["details"] as? [String: Any])?["diff"] as? String ?? ""
+        return diff.split(separator: "\n").map { line in
+            line.wholeMatch(of: numbered.regex).map { String($0.1 + $0.2) } ?? String(line)
+        }
+    }
+}

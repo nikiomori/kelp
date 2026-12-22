@@ -1,13 +1,32 @@
+import AgentData
 import Agents
 import Core
 import Foundation
 
 extension Conversations {
+    /// The file of a pi or an oh-my-pi here. Another chat in the same folder may be writing the newest one, so that is
+    /// taken only when nothing says which is this session's.
+    static func piFile(of session: Session, runs: Bool, root: URL?) -> URL? {
+        let argv = session.argv
+        func given(_ flags: [String]) -> String? {
+            argv.lastIndex(where: flags.contains).flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil }
+        }
+        if let file = given(["--session", "--resume"]), file.hasSuffix(".jsonl") { return URL(fileURLWithPath: file) }
+        if session.agent == "omp", runs {   // it holds its file open
+            return openFile(pid: session.pid) { $0.contains(/\/[0-9T:.-]+Z_[0-9a-f-]{36}\.jsonl$/) }
+        }
+        guard let root else { return nil }
+        // Nil until its first prompt, which makes the file.
+        if let id = given(["--session-id", "--session"]) { return PiHistory.file(id: id, root: root) }
+        return PiHistory.newest(cwd: session.cwd, since: session.createdAt, root: root)
+    }
+
     /// pi launches with a pinned ID; OMP normally has no such flag, but holds its JSONL file open. Never use the
     /// newest file in the project: two agents in the same workspace can be replying at the same time.
-    static func piTailScript(_ session: Session, localPID: Int32?) -> String? {
+    static func piTailScript(_ session: Session, localPID: Int32?, then: String? = nil) -> String? {
         guard let agent = session.agent, agent == "pi" || agent == "omp" else { return nil }
-        let read = #"if [ -f "$f" ] && [ ! -L "$f" ]; then tail -c \#(remoteTailBytes) < "$f"; exit; fi"#
+        let tail = #"tail -c \#(remoteTailBytes) < "$f""# + (then.map { " | " + $0 } ?? "")
+        let read = #"if [ -f "$f" ] && [ ! -L "$f" ]; then \#(tail); exit; fi"#
         var parts: [String] = []
         if agent == "omp" {
             let pid =

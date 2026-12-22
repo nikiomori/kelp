@@ -560,3 +560,28 @@ func aRedrawReachesTheProgramInFront(sleep: String, terminalSends: [String]) asy
     ls.userInput(Data("a".utf8))
     #expect(ls.state.withLock { !$0.kept.boxEmpty && !$0.kept.draftWaiting })
 }
+
+/// A question an agent without hooks reports itself (Pi's "Trust project folder?") holds back what is sent, whose Enter
+/// would pick its first answer; it goes in once the question is over. A terminal's program gets it: it may be the answer.
+@Test(arguments: [true, false]) func whatIsSentWaitsForAnAgentsOwnQuestion(agent: Bool) async throws {
+    let w = try await world(
+        agents: [AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "stty -echo; exec cat"])])
+    defer { w.d.stop() }
+    let s = try await w.c.call(
+        agent
+            ? SessionCreate(cwd: w.root.path, agent: "fake")
+            : SessionCreate(cwd: w.root.path, command: "stty -echo; exec cat"))
+    let ls = try #require(w.d.sessions.existing(s.id))
+    #expect(try await waitFor(10) { ls.state.withLock { $0.startedUp } })
+    func say(_ state: String) {
+        ls.state.withLock {
+            $0.apply(ProgramStatus.Report(state: state, msg: "Trust project folder?", app: "pi"))
+            _ = $0.sync()
+        }
+    }
+    say("blocked")
+    _ = try await w.c.call(SessionSend(id: s.id, text: "fix the tests"))
+    #expect(ls.state.withLock { $0.pendingPrompts.map(\.text) } == (agent ? ["fix the tests"] : []))
+    say("idle")
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("fix the tests") })
+}

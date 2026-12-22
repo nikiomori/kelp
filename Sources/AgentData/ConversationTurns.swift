@@ -140,6 +140,7 @@ public enum ConversationTurns {
                         if let raw = item["text"] as? String, let text = Self.said(raw) { add(text, role: .agent) }
                     case "toolCall":
                         run.usedPi(item["name"] as? String, item["arguments"])
+                        run.note(call: item["id"], at: at)
                     default: break
                     }
                 }
@@ -235,7 +236,7 @@ public enum ConversationTurns {
             func path() -> String? { (args?["file_path"] ?? args?["notebook_path"] ?? args?["path"]) as? String }
             switch name {
             case "read": note(path(), in: &read)
-            case "grep", "glob": patterns += 1
+            case "grep", "glob", "find": patterns += 1
             case "edit", "write", "multiedit", "notebookedit": note(path(), in: &edited)
             case "apply_patch", "exec":
                 // Codex's code mode runs its tools from a script (`exec`). A patch in the script names the files it
@@ -245,7 +246,7 @@ public enum ConversationTurns {
                 for file in files { note(String(file.1), in: &edited) }
                 if files.isEmpty, name == "exec" { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
-            case "todowrite", "update_plan": break
+            case "todowrite", "update_plan", "todo", "wait": break
             default: others += 1
             }
         }

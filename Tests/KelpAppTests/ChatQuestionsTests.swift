@@ -68,4 +68,16 @@ extension OneAtATime {
         await model.arm(nil)
         #expect(model.sheet == nil)
     }
+
+    /// What an agent asks before it starts (Pi's "Trust project folder?") is the terminal's: words sent from the chat
+    /// wait for its answer, and close nothing.
+    @Test func whatIsAskedFirstIsTheTerminals() {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        var session = Session(id: "a", cwd: "/p", command: "pi", agent: "pi", status: .waiting)
+        session.summary = "Trust project folder?"
+        app.sessions = [session]
+        #expect(model.asks == .look)
+        model.show(.init(turns: [], more: false, known: false, asksFirst: true))
+        #expect(model.asks == nil && model.asksFirst)
+    }
 }
