@@ -22,6 +22,8 @@ final class DiskSizes {
     /// The cleans on their way, and what the last one freed while the footer says so, by project.
     var cleaning: [String: DiskCleaning] = [:]
     var freed: [String: Said] = [:]
+    /// What cleaning by itself last did, by project, once the project was measured.
+    private(set) var byItself: [String: AutoClean] = [:]
     struct Said: Equatable {
         let words: String, id = UUID()
     }
@@ -40,8 +42,16 @@ final class DiskSizes {
             measuring.remove(repoId)
             guard cleans == before else { return measure(repoId, app: app, again: true) }
             if let items { byRepo[repoId] = Measured(items: items, at: Date()) }
+            if let clean = await app.quiet(RepoAutoClean(id: repoId)) { byItself[repoId] = clean }
             failed[repoId] = error
         }
+    }
+
+    /// Kelp cleaned a project by itself: a project measured before is measured again.
+    func heard(_ event: AutoCleanEvent, app: AppModel) {
+        byItself[event.id] = event.clean
+        cleans += 1
+        if byRepo[event.id] != nil { measure(event.id, app: app, again: true) }
     }
 
     /// Takes the parts at `paths`, which a clean removed, out of the project's measure.
@@ -208,7 +218,7 @@ enum DiskNames {
         return said.joined(separator: " ")
     }
 
-    /// The choices for cleaning by itself, after so many days unused.
+    /// The choices for cleaning by itself, after so many days unused or untouched.
     static func cleanAfter(_ days: Int) -> String {
         days == 0 ? String(localized: "Never") : String(localized: "\(days) days")
     }

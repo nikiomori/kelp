@@ -274,6 +274,11 @@ extension Builtins {
                     guard let cleaned = $0 as? DiskCleanEvent else { return false }
                     disk.heard(cleaned)
                     return true
+                },
+                {
+                    guard let cleaned = $0 as? AutoCleanEvent else { return false }
+                    disk.heard(cleaned, app: app)
+                    return true
                 }
             ],
             fileView: { path in
