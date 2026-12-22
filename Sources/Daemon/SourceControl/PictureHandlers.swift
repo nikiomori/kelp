@@ -2,15 +2,25 @@ import Core
 import Foundation
 import GitKit
 
+/// Reads the versions of a file that a diff names.
+struct DiffFiles {
+    typealias Place = (_ id: String, _ session: String?, _ turn: String?, _ file: String) throws -> (
+        folder: String, file: String
+    )
+    let files: FileService
+    let place: Place   // the repository a diff's file is in, and its path there (`SourceControl.diffPlace`)
+    init(_ files: FileService, _ place: @escaping Place) {
+        self.files = files
+        self.place = place
+    }
+}
+
 extension GitPicture: Handled {
-    func handle(_ scm: SourceControl) throws -> Result {
-        let folder =
-            try session.map { try scm.turnDiff(session: $0, turn: turn).folder }
-            ?? scm.store.gitPlace(named: id).path
-        let (repo, name) = try scm.place(folder, file), files = FileService(remotes: scm.remotes)
+    func handle(_ diff: DiffFiles) throws -> Result {
+        let (repo, name) = try diff.place(id, session, turn, file), files = diff.files
         let path: String
         if let blob {
-            guard let data = try Git.blob(blob, cwd: repo, remotes: scm.remotes) else { return .init(missing: .gone) }
+            guard let data = try Git.blob(blob, cwd: repo, remotes: files.remotes) else { return .init(missing: .gone) }
             if let oid = LFSPointer.oid(data) { return try Self.lfs(oid, repo, files) }
             path = try Self.keep(data, blob, name)
         } else {
@@ -43,6 +53,17 @@ extension GitPicture: Handled {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: copy, options: .atomic)
         return copy.path
+    }
+}
+
+extension SourceControl {
+    /// The repository and the path in it of a `file` that a diff names, in a workspace's diff or a turn's.
+    func diffPlace(_ id: String, _ session: String?, _ turn: String?, _ file: String) throws -> (
+        folder: String, file: String
+    ) {
+        let folder =
+            try session.map { try turnDiff(session: $0, turn: turn).folder } ?? store.gitPlace(named: id).path
+        return try place(folder, file)
     }
 }
 

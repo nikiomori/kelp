@@ -6,7 +6,7 @@ import KelpKit
 
 extension DiffViewController {
     /// Whether the new side of what's shown is the folder itself, not what git keeps.
-    private var live: Bool {
+    var live: Bool {
         if let single { return single.commit == nil && (single.source == .uncommitted || single.source == .unstaged) }
         return sourcePicked == .uncommitted || sourcePicked == .unstaged
     }

@@ -3566,6 +3566,21 @@
         ],
         "type" : "object"
       },
+      "GitPackages.Result" : {
+        "properties" : {
+          "changes" : {
+            "description" : "Nil when a side can't be read as a lock file (a merge conflict, an older format).",
+            "items" : {
+              "$ref" : "#/components/schemas/PackageChange"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
       "GitPicture.Missing" : {
         "enum" : [
           "lfs",
@@ -4765,6 +4780,30 @@
         },
         "required" : [
           "repo"
+        ],
+        "type" : "object"
+      },
+      "PackageChange" : {
+        "description" : "A package that a lock file has in another version than before.",
+        "properties" : {
+          "chosen" : {
+            "description" : "Whether the project itself asks for the package, not another package. Nil where the lock file doesn't say.",
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "new" : {
+            "description" : "The version now, nil for a package that was removed. The same as `old` when only the contents changed.",
+            "type" : "string"
+          },
+          "old" : {
+            "description" : "The version before, nil for a package that was added.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "name"
         ],
         "type" : "object"
       },
@@ -12253,6 +12292,73 @@
           "$ref" : "#/components/schemas/GitMerge.Result"
         }
       }
+    },
+    {
+      "description" : "Compares the packages of a lock file's two sides in a diff of workspace `id`.",
+      "name" : "git.packages",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "The lock file's path as the diff names it.",
+          "name" : "file",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The new side is the file as it is now, not a blob.",
+          "name" : "live",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "new",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The blobs' hashes, as the diff's `index` line has them; nil for a side that isn't there.",
+          "name" : "old",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The agent and the turn (`GitDiff.turn`) of a turn's diff, which may be of another folder.",
+          "name" : "session",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "turn",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/GitPackages.Result"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Finds one side of a changed picture in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. The picture is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the picture it names.",

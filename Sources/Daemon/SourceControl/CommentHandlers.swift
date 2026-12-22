@@ -62,7 +62,8 @@ enum CommentPlaces {
         var files: [String: [String]] = [:], out: [DiffComment] = [], gone: Set<String> = []
         for var comment in comments {
             defer { out.append(comment) }
-            guard comment.state != .resolved, comment.onCommit == nil, comment.side != "old", !comment.quote.isEmpty
+            guard comment.state != .resolved, comment.onCommit == nil, comment.side != "old", !comment.quote.isEmpty,
+                comment.endLine != 0   // on the file as a whole; its quote names a package, not a line
             else { continue }
             if files[comment.file] == nil {
                 let text = Log.store.attempt("reading \(comment.file) for its comments") {

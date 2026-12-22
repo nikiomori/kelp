@@ -379,6 +379,7 @@ extension Methods {
         GitStatus.self, GitBranches.self, GitLineStats.self, GitPush.self, GitDiff.self, GitLog.self, GitUnsynced.self,
         GitStage.self, GitUnstage.self, GitHunk.self, GitCommit.self, GitMerge.self, GitSwitch.self, GitGraph.self,
         GitCommitFiles.self, GitCommitDetails.self, GitCommitAct.self, GitLineOrigin.self, GitPicture.self,
+        GitPackages.self,
         GitDiscard.self,
         GitDiscardHunk.self,
         GitUndoDiscard.self,
