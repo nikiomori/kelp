@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/overview.html. -->
 <meta charset="utf-8">
-<title>Phone: the line to Agents Overview, and its conversation</title>
+<title>Phone: the line to Agents Overview, its conversation, and what finished while you were away</title>
 <link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
 <script type="text/plain" id="api">
 export const on = {};
@@ -121,6 +121,35 @@ async function run() {
   window.reads.at(-1).resolve({ ...overview, turns: [{ role: 'agent', text: 'One thing, Two things, Three things, Fix checkout rounding' }] });
   await settle();
   check(refs().map(r => r.getAttribute('href')).join() === '#c1', `More than three named: ${said()}`);
+
+  // Back after half an hour or more: what finished meanwhile, once, till closed.
+  const min = 60000, ended = (id, ago, fields) => agent(id, { status: 'done', unread: true, statusAt: new Date(Date.now() - ago * min).toISOString(), title: id, summary: id + ' said', ...fields });
+  const card = () => $('away').hidden ? '' : [...$('away-rows').children].map(a => `${a.getAttribute('href')} ${a.dataset.ink} ${a.querySelector('.says').textContent}`).join('|');
+  const back = async (minutes, rows) => { window.rows = rows; localStorage.setItem('seen-at', Date.now() - minutes * min); await again(); };
+  $('back').click();
+  await settle();
+  check(card() === '', 'Never away: no card');
+  await back(29, [overview, ended('a', 10)]);
+  check(card() === '', 'Away for less than half an hour: no card');
+  const some = [overview, ended('old', 130), ended('seen', 60, { unread: false }), ended('new', 20, { summary: '' }), agent('w', { status: 'working', statusAt: new Date().toISOString() })];
+  await back(125, some);
+  check(card() === (ru ? '#new news Готово|#seen  seen said' : '#new news Done|#seen  seen said'), `Finished meanwhile: ${card()}`);
+  check($('away-title').textContent === (ru ? 'Пока вас не было · 2 ч' : 'While you were away · 2h'), `Its title: ${$('away-title').textContent}`);
+  check($('away-more').hidden && Date.now() - localStorage.getItem('seen-at') < min, 'Coming back is remembered');
+  // One that finishes in front of you isn't news from then; one read since is no longer bold, and all read is no card.
+  await event(ended('now', -1));
+  check(!card().includes('#now'), 'Finished after you came back: not listed');
+  await event({ ...some[3], unread: false });
+  check(card() === '', 'All of them read: no card');
+  await back(40, [overview, ...[1, 2, 3, 4, 5, 6].map(i => ended('n' + i, i))]);
+  check(card().split('|').length === 4 && $('away-more').textContent.includes('2'), `Six finished: ${card()} ${$('away-more').textContent}`);
+  $('away-close').click();
+  await again();
+  check(card() === '', 'Closed: it stays away');
+  // Only where Overview can be talked to.
+  window.talks = false;
+  await back(40, some);
+  check(card() === '', 'Off: no card');
 }
 try {
   await run();
