@@ -1,0 +1,104 @@
+import Agents
+import Core
+import Foundation
+import Testing
+
+@testable import Daemon
+
+// What a chat sends later (`session.next`), and the answers to several questions at once (`session.answer`).
+
+private struct Chat {
+    let w: World, id: String
+    func row() async throws -> Session? { try await w.c.call(SessionList()).first { $0.id == id } }
+    func say(_ state: String) async throws { _ = try await w.c.call(SessionReport(id: id, state: state)) }
+    func screen() async throws -> String { try await w.c.call(SessionRead(id: id)) }
+    /// Whether what is held is still held after a tick that found the program started and quiet.
+    func tickKeeps() async throws -> Bool {
+        let ls = try #require(w.d.sessions.existing(id))
+        #expect(
+            try await waitFor(10) {
+                ls.state.withLock {
+                    $0.startedUp && Date().timeIntervalSince($0.lastOutputAt ?? $0.started) > 1.6
+                }
+            })
+        ls.tick()
+        return ls.state.withLock { $0.record.next != nil }
+    }
+}
+
+private func chat() async throws -> Chat {
+    let w = try await world(agents: [AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])])
+    return Chat(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: "fake")).id)
+}
+
+/// Held messages go in one turn at a time, in order, and not while the agent works.
+@Test func aHeldMessageGoesInWhenTheTurnEnds() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    try await f.say("working")
+    #expect(try await f.w.c.call(SessionNext(id: f.id, add: "first words")))
+    #expect(try await f.w.c.call(SessionNext(id: f.id, add: "second words")))
+    #expect(try await f.tickKeeps())
+    #expect(try await f.row()?.next == ["first words", "second words"])
+    #expect(try await !f.screen().contains("words"))
+    try await f.say("done")
+    #expect(try await waitFor(10) { try await f.screen().contains("first words") })
+    #expect(try await waitFor(10) { try await f.row()?.next == ["second words"] })
+    try await f.say("working")
+    try await f.say("done")
+    #expect(try await waitFor(10) { try await f.screen().contains("second words") })
+    #expect(try await waitFor(10) { try await f.row()?.next == nil })
+}
+
+/// A turn that didn't end by itself leaves the message to the user, and so does a question.
+@Test(arguments: [AgentStatus.idle, .error, .waiting, .working])
+func aHeldMessageStaysWhenTheTurnDidNotEndByItself(_ status: AgentStatus) async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    let ls = try #require(f.w.d.sessions.existing(f.id))
+    ls.state.withLock { $0.detector.override(status) }
+    _ = try await f.w.c.call(SessionNext(id: f.id, add: "words"))
+    #expect(try await f.tickKeeps())
+}
+
+/// What is taken back isn't sent; taken a second time, it says so. A restart keeps what is held.
+@Test func aHeldMessageCanBeTakenBack() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    try await f.say("working")
+    for words in ["one", "two"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
+    #expect(try await f.w.c.call(SessionNext(id: f.id, take: "one")))
+    #expect(try await !f.w.c.call(SessionNext(id: f.id, take: "one")))
+    #expect(try await f.row()?.next == ["two"])
+    let again = try await f.w.c.call(SessionRestart(id: f.id))
+    #expect(try await f.w.c.call(SessionList()).first { $0.id == again.id }?.next == ["two"])
+}
+
+/// Several questions are answered whole through the hook that waits for them, and only while it waits.
+@Test func severalQuestionsAreAnsweredThroughTheirHook() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    let c = f.w.c, id = f.id
+    func question(_ words: String) -> JSONValue {
+        .obj(["question": .string(words), "options": .array([.obj(["label": "Yes"]), .obj(["label": "No"])])])
+    }
+    _ = try await c.call(
+        "session.hook",
+        .obj([
+            "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+            "notification": .obj([
+                "notification_type": "permission_request", "tool_name": "AskUserQuestion",
+                "tool_input": .obj(["questions": .array([question("A?"), question("B?")])])
+            ])
+        ]))
+    #expect(try await waitFor { try await f.row()?.questions?.map(\.question) == ["A?", "B?"] })
+    let answers = ["A?": ["Yes"], "B?": ["No"]]
+    #expect(try await !c.call(SessionAnswer(id: id, answers: answers)))   // nothing waits for them yet
+    let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
+    #expect(try await waitFor(5) { f.w.d.sessions.permissions.waits.withLock { $0[id] != nil } })
+    #expect(try await !c.call(SessionAnswer(id: id, answers: ["A?": ["Yes"]])))   // one is missing
+    #expect(try await c.call(SessionAnswer(id: id, answers: answers)))
+    #expect(try await waiting.value == #"{"A?":"Yes","B?":"No"}"#)
+    _ = try await c.call("session.hook", .obj(["id": .string(id), "event": "working"]))
+    #expect(try await waitFor { try await f.row()?.questions == nil })
+}

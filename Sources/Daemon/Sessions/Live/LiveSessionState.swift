@@ -245,7 +245,7 @@ extension LiveSession {
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && interruptArmed == nil
                 && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil && kelpQuestions.isEmpty
-                && commandDue == nil
+                && commandDue == nil && (record.next == nil || !turnEnded)
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited)
         }

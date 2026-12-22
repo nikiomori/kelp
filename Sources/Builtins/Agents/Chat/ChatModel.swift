@@ -24,6 +24,8 @@ final class ChatModel {
     private(set) var armed: String?
     /// The answer ↩ picks while the field is empty.
     var chosen = 0
+    /// The answers to a dialog of several questions, as far as given.
+    var sheet: ChatSheet?
     /// Kelp's own card about a database change is over the chat, with the change's rows, so the chat shows none.
     var askedElsewhere = false
     /// Shows the agent's terminal in the chat's place.
@@ -82,7 +84,7 @@ final class ChatModel {
     }
 
     /// The agent asks something the arrows and digits answer.
-    var waitsForAnswer: Bool { if case .choices? = asks { true } else { false } }
+    var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
     /// What was sent, oldest first.
     var messages: [String] { turns.filter { $0.role == .user }.map(\.text) }
 
@@ -132,6 +134,29 @@ final class ChatModel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         let command = text.hasPrefix("/") && !text.contains("\n")
+        if sheet != nil, !command {
+            sheet?.say(text)
+            nextQuestion()
+            return true
+        }
+        if holdsMessages, !command { return await app.call(SessionNext(id: id, add: text)) != nil }
+        return await deliver(text, command: command)
+    }
+
+    /// Whether what is sent now waits for the turn's end: the agent works, and hasn't answered yet.
+    var holdsMessages: Bool { working && session?.answeredAtWork != true }
+
+    /// Takes a held message back, and says whether it was still held.
+    @discardableResult
+    func takeBack(_ text: String) async -> Bool { await app.call(SessionNext(id: id, take: text)) == true }
+
+    /// Sends a held message at once, so the agent hears it in the middle of its turn.
+    func sendNow(_ text: String) async {
+        guard await takeBack(text), await !deliver(text, command: false) else { return }
+        _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
+    }
+
+    private func deliver(_ text: String, command: Bool) async -> Bool {
         if !command { sent = Sent(text: text, after: turns.last { $0.role == .user }?.id) }
         switch asks {
         case .permission?:
@@ -224,6 +249,7 @@ final class ChatModel {
 
     func arm(_ question: String?) async {
         (armed, chosen) = (nil, 0)
+        sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
         guard let question else { return }
         if await passed(StripCard.armAfter) { armed = question }
     }
@@ -250,8 +276,22 @@ final class ChatModel {
         }
     }
 
+    /// Goes on to the next question, or sends all the answers after the last.
+    func nextQuestion() {
+        guard let sheet, isArmed, sheet.isAnswered else { return }
+        guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
+        Task {
+            // No hook waits for them any more: the terminal has the dialog.
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
+        }
+    }
+
     /// Moves the answer ↩ picks, and says whether there was one to move.
     func move(_ by: Int) -> Bool {
+        if sheet != nil {
+            sheet?.move(by)
+            return true
+        }
         guard case .choices(let labels)? = asks else { return false }
         chosen = (chosen + by + labels.count) % labels.count
         return true

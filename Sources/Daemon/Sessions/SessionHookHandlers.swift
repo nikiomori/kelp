@@ -67,7 +67,7 @@ extension SessionHook: Handled {
                 message: notification.flatMap { Hooks.message($0, alreadyWaiting: ls.snapshot.status == .waiting) },
                 asker: hookName == "PermissionRequest" ? agentId ?? "" : nil, question: hookName == "PreToolUse",
                 answered: hookName == "PostToolUse", goal: goal, choices: notification.flatMap(Hooks.choices),
-                notes: notification.flatMap(Hooks.choiceNotes),
+                notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
                 allows: notification.flatMap {
                     Hooks.allowsForSession($0, codex: ls.snapshot.agent == Session.codexAgent)
                 }, at: at)

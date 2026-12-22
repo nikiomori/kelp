@@ -333,6 +333,7 @@ final class LiveSession: Sendable {
                 st.pendingPrompts.removeFirst()
                 type(prompt.text, enter: !prompt.draft, paste: prompt.paste, &st)   // queued here, under the lock: nothing sent meanwhile gets ahead
             }
+            if quiet, settled { typeNext(&st) }
             if quiet, settled, !st.letGo, st.takesReport() {
                 // For a program that takes no pastes, the report goes on one line, because each of its newlines would
                 // submit a part.

@@ -39,3 +39,29 @@ import Testing
     #expect(Hooks.choices(ask([question(), question()])) == nil)
     #expect(Hooks.choices(.obj(["notification_type": "permission_request", "tool_name": "Bash"])) == nil)
 }
+
+/// What `choices` can't answer with one click is asked whole, one question after another, unless an answer couldn't say
+/// which question it is for or what was picked.
+@Test func severalQuestionsAreAskedWhole() {
+    func ask(_ questions: [JSONValue]) -> [SessionQuestion]? {
+        Hooks.questions(
+            .obj([
+                "notification_type": "permission_request", "tool_name": "AskUserQuestion",
+                "tool_input": .obj(["questions": .array(questions)])
+            ]))
+    }
+    func question(_ words: String, several: Bool = false, _ labels: [String] = ["Grid", "List"]) -> JSONValue {
+        let options = labels.map { JSONValue.obj(["label": .string($0), "description": .string("About \($0)")]) }
+        return .obj(["question": .string(words), "multiSelect": .bool(several), "options": .array(options)])
+    }
+    let options = ["Grid", "List"].map { SessionQuestion.Option(label: $0, about: "About \($0)") }
+    #expect(
+        ask([question("A?"), question("B?", several: true)])
+            == [.init(question: "A?", options: options), .init(question: "B?", options: options, several: true)])
+    #expect(ask([question("A?", several: true)])?.count == 1)
+    #expect(ask([question("A?")]) == nil)   // one click says it
+    #expect(ask([question("A?"), question("A?")]) == nil)
+    #expect(ask([question("A?"), question("B?", [])]) == nil)
+    #expect(ask([question("A?"), question("B?", ["Grid", ""])]) == nil)
+    #expect(ask([]) == nil)
+}

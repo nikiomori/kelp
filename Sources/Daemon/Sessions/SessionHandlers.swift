@@ -310,8 +310,8 @@ extension SessionMarkUnread: Handled {
 extension SessionContinueAt: Handled {
     static let agents = AgentAccess.acts
     var fence: Fence { Fence(actsOn: id) }   // it types "continue" into the session later
-    func handle(_ sessions: Sessions) throws -> Done {
-        guard let ls = sessions.existing(id) else { throw RPCError.notRunning(id) }
+    func handle(_ live: SessionTable) throws -> Done {
+        guard let ls = live[id] else { throw RPCError.notRunning(id) }
         ls.continueAt(at)
         return Done()
     }
@@ -329,6 +329,7 @@ extension Methods {
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
         SessionOffers.self, SessionTune.self, SessionPermissionWait.self,
+        SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
