@@ -308,7 +308,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     /// Handles messages from Kelp's scripts beside the preview's page (in `world`, since the page's own scripts don't
     /// run). Canvas and review messages go to their own handlers. Otherwise the page scrolled to a line (the source
-    /// follows), or a line was double-clicked (the cursor goes there).
+    /// follows), or a line was ⌘-clicked (the cursor goes there).
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL != false else { return }
         let agents =

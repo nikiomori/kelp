@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Over the bottom of Agents Overview's conversation while Kelp asks whether to merge a pull request (`MergeAsk`), as a
 /// database change is asked over its agent's (`DatabaseAskCard`): the pull request, how it lands, its checks, Deny and
-/// Merge. With the conversation closed, the page's row asks it (`AskRow`).
+/// Merge. The conversation shown as a chat asks it in the chat (`AskCard`); closed, the page's row does (`AskRow`).
 struct MergeAskCard: View {
     let app: AppModel, id: String
 

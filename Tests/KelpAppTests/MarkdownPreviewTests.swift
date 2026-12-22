@@ -37,6 +37,140 @@ extension OneAtATime {
         #expect(await page("window.kept ?? 0") as? Int == 1)   // the same page
     }
 
+    /// A Markdown tab in Preview, in a window kept off screen, once its page is drawn.
+    private func preview(_ text: String, _ name: String) async throws -> MarkdownTab {
+        _ = NSApplication.shared
+        let url = URL(fileURLWithPath: "/tmp/\(name).md")
+        let tab = MarkdownTab(editor: CodeEditor(text: text, url: url), url: url, app: AppModel())
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentView = tab.view
+        PreviewWindow.kept.append(window)
+        tab.modeSegment = 2
+        let drawn = try await waitFor(10) {
+            await run("window.kelpToLine && document.querySelector('article') ? 1 : 0", in: tab) as? Int == 1
+                && !tab.web.isLoading
+        }
+        #expect(drawn)
+        return tab
+    }
+
+    private func run(_ js: String, in tab: MarkdownTab) async -> Any? {
+        try? await tab.web.evaluateJavaScript(js, contentWorld: MarkdownTab.world)
+    }
+
+    /// What ⌘C would write for the text between two elements, without the Mac's clipboard: the page's own `copy`
+    /// event, with a clipboard of its own.
+    private func copied(_ from: String, _ to: String, in tab: MarkdownTab) async -> [String] {
+        await run(
+            """
+            (() => {
+              const r = document.createRange(), s = getSelection(), box = new DataTransfer();
+              r.setStart(document.querySelector('\(from)').firstChild, 0);
+              const end = document.querySelector('\(to)');
+              r.setEnd(end, end.childNodes.length);
+              s.removeAllRanges(); s.addRange(r);
+              document.querySelector('\(from)').dispatchEvent(
+                new ClipboardEvent('copy', { clipboardData: box, bubbles: true, cancelable: true }));
+              return [box.getData('text/html'), box.getData('text/plain')];
+            })()
+            """, in: tab) as? [String] ?? []
+    }
+
+    /// Text copied from the preview is the document's: no colours of the theme (it was pasted as light text on dark
+    /// plates) and none of Kelp's line marks, with a part of a table still a table.
+    @Test func aPreviewCopiesTheDocumentNotItsLook() async throws {
+        let tab = try await preview(
+            "# One\n\nSome **bold** [link](https://kelp.dev).\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n", "copy")
+        let text = await copied("h1", "p", in: tab)
+        try #require(text.count == 2)
+        #expect(text[0].contains("One</h1>") && text[0].contains("<strong>bold</strong>"))
+        #expect(text[0].contains(#"<a href="https://kelp.dev/">link</a>"#))
+        #expect(!text[0].contains("color") && !text[0].contains("data-line"))
+        #expect(text[1].contains("Some bold link."))
+        let rows = await copied("tbody tr", "tbody tr:last-child", in: tab)
+        #expect(rows.first?.hasPrefix("<table><tbody><tr>") == true, "\(rows)")
+    }
+
+    /// Copied as plain text (a terminal, a chat), a list keeps its bullets, numbers and ticks.
+    @Test(arguments: [
+        ("## Moves\n\n- Theme\n- Keys, **only** some\n", "h2", "li:last-child", "Moves\n\n- Theme\n- Keys, only some"),
+        ("1. a\n2. b\n3. c\n", "li:nth-child(2)", "li:nth-child(3)", "2. b\n3. c"),
+        ("5. a\n6. b\n", "li", "li:last-child", "5. a\n6. b"),
+        ("- a\n  - b\n- c\n", "li", "ul", "- a\n  - b\n- c"),
+        ("- [x] a\n- [ ] b\n", "li", "ul", "- [x] a\n- [ ] b"),
+        ("- a\n\n- b\n", "li p", "li:last-child p", "- a\n- b"),
+        ("Run\n\n```\nif x\n\n  y\n```\n", "p", "code", "Run\n\nif x\n\n  y"),
+        ("| A | B |\n|---|---|\n| 1 | 2 |\n", "th", "td:last-child", "A\tB\n1\t2"),
+        ("- some words\n", "li", "li", "some words")
+    ])
+    func aCopiedListKeepsItsMarks(text: String, from: String, to: String, plain: String) async throws {
+        let tab = try await preview(text, "plain")
+        #expect(await copied(from, to, in: tab).last == plain)
+    }
+
+    /// A double-click is left to select the word under it. It used to jump to the source, in Split, which only a
+    /// ⌘-click does now.
+    @Test func aDoubleClickStaysInThePreview() async throws {
+        let tab = try await preview("# One\n\nTwo words\n", "click")
+        func click(_ kind: String, meta: Bool) async {
+            _ = await run(
+                """
+                document.querySelector('p').dispatchEvent(new MouseEvent('\(kind)', { bubbles: true, metaKey: \(meta) }));
+                1
+                """, in: tab)
+        }
+        await click("dblclick", meta: false)
+        await click("click", meta: false)
+        #expect(tab.currentMode == "preview")   // a posted message comes before the script's answer
+        await click("click", meta: true)
+        #expect(try await waitFor(5) { tab.currentMode != "preview" })
+    }
+
+    /// On an agent's doc a double-click also opens the paragraph for typing. The word stays selected to copy, and leaving
+    /// without a change leaves the paragraph as it was: it lost its bold and links until the page was drawn again.
+    @Test func aDoubleClickOnADocKeepsTheWordAndTheFormatting() async throws {
+        let tab = try await preview("Two **bold** words\n", "retype")
+        let stubs = """
+            window.kelpColumn = { el: (tag, name) => document.createElement(tag), post() {} };
+            window.kelpMarks = { on: false, attach() {}, draw() {}, setOn() {} };
+            """
+        let doubleClick = """
+            (() => {
+              const p = document.querySelector('p'), was = p.innerHTML, s = getSelection();
+              s.selectAllChildren(p.querySelector('strong'));
+              p.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+              const word = String(s), typing = p.isContentEditable;
+              p.dispatchEvent(new Event('blur'));
+              return [word, String(typing), String(p.innerHTML === was), String(p.isContentEditable)];
+            })()
+            """
+        let found = await run(stubs + PageMarks.source(labels: [:]) + doubleClick, in: tab)
+        #expect(found as? [String] == ["bold", "true", "true", "false"])
+    }
+
+    /// An agent writing to the file leaves what is selected in the blocks it didn't change, and the lines the blocks
+    /// after its change stand on are the new ones.
+    @Test func aSelectionOutlivesAChangeElsewhere() async throws {
+        let tab = try await preview("# One\n\nKeep me\n\nOld\n\nLast\n", "keep")
+        _ = await run("getSelection().selectAllChildren(document.querySelector('p')); 1", in: tab)
+        for (text, words) in [
+            ("# One\n\nKeep me\n\nNew\n\nLast\n", "One Keep me New Last"),
+            ("# One\n\nAdded\n\nKeep me\n\nNew\n\nLast\n", "One Added Keep me New Last"),
+            ("Keep me\n\nNew\n\nLast\n", "Keep me New Last")
+        ] {
+            tab.editor.setText(text)
+            tab.rerender()
+            let shown = "document.querySelector('article').textContent.trim().split(/\\s+/).join(' ')"
+            #expect(try await waitFor(10) { await run(shown, in: tab) as? String == words })
+            #expect(await run("String(getSelection())", in: tab) as? String == "Keep me")
+            let lines = await run("[...document.querySelectorAll('[data-line]')].map(m => +m.dataset.line)", in: tab)
+            let blocks = text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+            #expect(lines as? [Int] == blocks.filter { !$0.element.isEmpty }.map { $0.offset + 1 })
+        }
+    }
+
     /// A page opened in Source mode in a wide pane gives the source the whole pane. The divider used to go to the middle
     /// with the page hidden, and the source came out as wide as its gutter, so each parse colored an empty screen, which
     /// tree-sitter took as the whole file (220 ms a key in a 2 MB page).
