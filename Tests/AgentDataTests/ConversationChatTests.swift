@@ -190,3 +190,37 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
         ]), cut: false)
     #expect(chat.turns.first?.steps?.map(\.pictures) == [2, nil])
 }
+
+/// Thinking goes with the step or the words after it, as long as the file keeps its text, and an answer says when its
+/// last words came.
+@Test func thinkingGoesWithWhatFollowsIt() throws {
+    func thought(_ text: String, _ second: Int) -> [String: Any] {
+        said("assistant", [["type": "thinking", "thinking": text]], second)
+    }
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            said("user", "Hi", 1), thought("Look first.", 5), tool("g", "Grep", ["pattern": "x"], 6), result("g", 7),
+            thought("Found it.", 9), said("assistant", [["type": "text", "text": "One."]], 10), thought("", 12),
+            said("assistant", [["type": "text", "text": "Two."]], 14)
+        ]), cut: false)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent])
+    #expect(chat.turns.map(\.thought?.text) == [nil, "Look first.\n\nFound it.", nil])
+    #expect(chat.turns[1].thought?.seconds == 6)
+    #expect(chat.turns[2].ended == JSONL.date(at(14)))
+}
+
+/// A prompt's pictures show with it, one sent without words too, and can be asked for.
+@Test func aPromptKeepsItsPictures() throws {
+    let png = Data([0x89, 0x50])
+    let picture: [String: Any] = ["type": "image", "source": ["type": "base64", "data": png.base64EncodedString()]]
+    let file = try data([
+        said("user", [["type": "text", "text": "Why?"], picture], 1), said("assistant", "Because.", 2),
+        said("user", [picture], 3)
+    ])
+    let chat = ConversationTurns.chat(inTail: file, cut: false)
+    #expect(chat.turns.map(\.text) == ["Why?", "Because.", ""])
+    #expect(chat.turns.map { $0.steps?.first?.pictures } == [1, nil, 1])
+    let step = try #require(chat.turns[0].steps?.first?.id)
+    #expect(StepResult.read(step, picture: 0, inTail: file)?.picture == png)
+    #expect(ConversationTurns.last(inTail: file).map(\.text) == ["Why?", "Because."])   // the phone shows words
+}

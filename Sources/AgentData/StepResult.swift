@@ -1,7 +1,8 @@
 import Core
 import Foundation
 
-/// What one tool call of a conversation came to, found by the call's id in the file its agent keeps.
+/// What one tool call of a conversation came to, found by the call's id in the file its agent keeps. A prompt's
+/// pictures are found by when it was sent.
 public enum StepResult {
     /// Reads `url` from its end, further back until the call's result is in what was read.
     public static func read(_ step: String, picture: Int?, in url: URL) -> SessionStepResult.Output? {
@@ -26,6 +27,9 @@ public enum StepResult {
                 } else {
                     patch = patchText(payload)
                 }
+            } else if entry["timestamp"] as? String == step, let picture {
+                let content = (entry["message"] ?? entry["payload"]) as? [String: Any]
+                if let prompt = made(content?["content"], picture: picture) { found = prompt }
             } else if let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]],
                 let result = content.first(where: { $0["tool_use_id"] as? String == step })
             {

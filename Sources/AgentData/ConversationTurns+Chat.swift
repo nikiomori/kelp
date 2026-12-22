@@ -25,12 +25,18 @@ extension ConversationTurns {
             seen[base, default: 0] += 1
             let count = seen[base] ?? 1
             let steps = source.calls.compactMap { calls[$0] }
-            return SessionConversation.Turn(
+            var made = SessionConversation.Turn(
                 id: count == 1 ? base : "\(base)-\(count)", role: .init(rawValue: turn.role.rawValue) ?? .agent,
                 text: turn.text, at: JSONL.date(source.at),
                 steps: turn.role == .did ? steps.map(step) : nil,
                 files: turn.role == .did ? files(source.edited, steps) : nil,
                 pages: turn.role == .did ? pages(steps, page) : nil)
+            made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
+            made.thought = source.thought
+            if source.pictures > 0 {
+                made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
+            }
+            return made
         }
         // A long answer cut to fit has more of it to read as well.
         let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }

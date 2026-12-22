@@ -34,6 +34,14 @@ public struct SessionConversation: InternalMethod {
             self.doing = doing
         }
     }
+    /// The agent's thinking, and how long it took.
+    public struct Thought: Codable, Sendable, Equatable {
+        public var text: String, seconds: Double
+        public init(text: String, seconds: Double) {
+            self.text = text
+            self.seconds = seconds
+        }
+    }
     public struct Turn: Codable, Sendable, Equatable, Identifiable {
         /// Stays the same while the conversation grows, and when more of its start is read.
         public var id: String, role: Role
@@ -41,7 +49,12 @@ public struct SessionConversation: InternalMethod {
         public var text: String
         /// When it began, if the file says.
         public var at: Date?
-        /// The calls a `did` turn sums up, and the files they changed.
+        /// When the last of the agent's words in it were written.
+        public var ended: Date?
+        /// What the agent thought before it, when its file keeps that.
+        public var thought: Thought?
+        /// The calls a `did` turn sums up, and the files they changed. A prompt with pictures has one step that holds
+        /// them.
         public var steps: [Step]?, files: [SessionTurn.Turn.File]?
         /// The artifact pages a `did` turn used, each once, in the order it reached them.
         public var pages: [Page]?
