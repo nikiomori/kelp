@@ -93,6 +93,23 @@ extension OneAtATime {
         #expect(rows.first?.hasPrefix("<table><tbody><tr>") == true, "\(rows)")
     }
 
+    /// Copied as plain text (a terminal, a chat), a list keeps its bullets, numbers and ticks.
+    @Test(arguments: [
+        ("## Moves\n\n- Theme\n- Keys, **only** some\n", "h2", "li:last-child", "Moves\n\n- Theme\n- Keys, only some"),
+        ("1. a\n2. b\n3. c\n", "li:nth-child(2)", "li:nth-child(3)", "2. b\n3. c"),
+        ("5. a\n6. b\n", "li", "li:last-child", "5. a\n6. b"),
+        ("- a\n  - b\n- c\n", "li", "ul", "- a\n  - b\n- c"),
+        ("- [x] a\n- [ ] b\n", "li", "ul", "- [x] a\n- [ ] b"),
+        ("- a\n\n- b\n", "li p", "li:last-child p", "- a\n- b"),
+        ("Run\n\n```\nif x\n\n  y\n```\n", "p", "code", "Run\n\nif x\n\n  y"),
+        ("| A | B |\n|---|---|\n| 1 | 2 |\n", "th", "td:last-child", "A\tB\n1\t2"),
+        ("- some words\n", "li", "li", "some words")
+    ])
+    func aCopiedListKeepsItsMarks(text: String, from: String, to: String, plain: String) async throws {
+        let tab = try await preview(text, "plain")
+        #expect(await copied(from, to, in: tab).last == plain)
+    }
+
     /// A double-click is left to select the word under it. It used to jump to the source, in Split, which only a
     /// ⌘-click does now.
     @Test func aDoubleClickStaysInThePreview() async throws {
