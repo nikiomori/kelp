@@ -137,6 +137,7 @@ struct PictureArt: View {
 
     /// The shell's own drawings, by setting.
     static let drawings: [String: @MainActor (PictureArt) -> AnyView] = [
+        SettingKeys.appIcon.key: { AnyView($0.appIcon) },
         SettingKeys.textSize.key: { AnyView($0.textSize) },
         SettingKeys.tabWidth.key: { AnyView($0.tabs) },
         SettingKeys.tabHeight.key: { AnyView($0.tabBand($0.option == "compact" ? 16 : 20)) },
@@ -162,6 +163,12 @@ struct PictureArt: View {
 
     private func line(_ width: CGFloat, _ color: Color = Color.primary.opacity(0.45)) -> some View {
         Capsule().fill(color).frame(width: width, height: 3)
+    }
+
+    @ViewBuilder private var appIcon: some View {
+        if let picture = AppIcon(rawValue: option)?.picture {
+            Image(nsImage: picture).resizable().frame(width: 56, height: 56)
+        }
     }
 
     /// Two rows with their text scaled as Text size scales the chrome's text (1, 1.15, 1.3).

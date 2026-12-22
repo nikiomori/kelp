@@ -461,11 +461,14 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")
     #expect(grown.count >= 6, "fewer now: lower the ceiling")
     // Nor its handlers, nor any one service's: a handler is handed the part it uses (`SourceControl`, `Turns`…), and no
-    // service answers more than 40 methods. Counted by the type each `handle(_:)` and `handle(_:conn:)` takes.
+    // service answers more than 40 methods. Counted by the type each `handle(_:)` and `handle(_:conn:)` takes; the one
+    // `SessionInput` has for its methods counts once for each of them.
     let services = sources(["Sources/Daemon"]).flatMap { f in
         f.text.matches(of: #/func handle\(_ \w+: (\w+)(?:, conn: Int)?\)/#).map { String($0.1) }
     }
-    let byService = Dictionary(grouping: services) { $0 }.mapValues(\.count)
+    var byService = Dictionary(grouping: services) { $0 }.mapValues(\.count)
+    byService["Sessions", default: 0] +=
+        try matches(#"^extension \w+: SessionInput\b"#, in: ["Sources/Daemon"]).count - 1
     let byRoot = try handlersByRoot(byService)   // a wrapper handed all of Sessions counts as Sessions
     #expect(byRoot.values.allSatisfy { $0 <= 40 }, "a service answers more than 40 methods: \(byRoot)")
     // 40, at the cap: Sessions' own 36 and those of what keeps all of it (Routines starts its runs' agents, ChatMoves
@@ -521,7 +524,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Daemon": 37, "KelpKit": 39, "Core": 27, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
-        "KelpResume": 0,
+        "KelpResume": 0, "KelpDockTile": 0,
         "WorkbenchKit": 0, "DesignKit": 0, "GrammarsLeftOut": 0
     ]
     // Every module is in it: a new one gets its count here, not none.
