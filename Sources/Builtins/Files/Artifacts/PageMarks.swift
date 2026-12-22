@@ -123,13 +123,16 @@ enum PageMarks {
             if (!el || !root.contains(el) || el.closest('li, blockquote, td, th, .kelp-col')) return;
             const [line, end] = placeOf(el); if (!line) return;
             e.preventDefault(); e.stopImmediatePropagation();
-            const was = el.textContent;
+            const was = el.textContent, html = el.innerHTML, s = getSelection();
+            const word = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
             el.contentEditable = 'plaintext-only'; el.focus();
+            if (word) { s.removeAllRanges(); s.addRange(word); }   // the word stays chosen, to copy or type over
             const done = keep => {   // the listeners go first: leaving editing blurs, which would end it twice
               el.removeEventListener('keydown', key); el.removeEventListener('blur', blur);
               el.removeAttribute('contenteditable');
               const now = el.textContent.trim();
-              if (!keep || now === was.trim()) { el.textContent = was; return; }
+              if (now === was.trim()) return;   // its bold and links stay, and what is selected
+              if (!keep) { el.innerHTML = html; return; }
               post({ kind: 'retext', line, end, text: now });
             };
             const key = k => {

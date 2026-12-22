@@ -380,6 +380,12 @@ extension Store {
                 t.add(column: "was", .text)
             }
         }
+        migrator.registerMigration("session.next") { db in   // messages held for its turn's end, and what it asks
+            try db.alter(table: "session") { t in
+                t.add(column: "next", .text)
+                t.add(column: "questions", .text)
+            }
+        }
         return migrator
     }
 }

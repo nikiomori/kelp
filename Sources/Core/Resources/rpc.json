@@ -6015,6 +6015,13 @@
           "lineSent" : {
             "type" : "boolean"
           },
+          "next" : {
+            "description" : "Messages held until the agent's turn ends (`session.next`), in the order they go in.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "origin" : {
             "description" : "The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it started and nothing more.",
             "type" : "string"
@@ -6051,6 +6058,13 @@
           "progress" : {
             "description" : "How far the session's program has got, from 0 to 100, when the program reports it (the `progress` field of OSC 7501, `kelp report`, or ConEmu's OSC 9;4).",
             "type" : "integer"
+          },
+          "questions" : {
+            "description" : "What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionQuestion"
+            },
+            "type" : "array"
           },
           "quietSince" : {
             "description" : "Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an agent without hooks). The sidebar then says \"quiet 34m\", not a working ring. nil while news keeps coming.",
@@ -6738,6 +6752,46 @@
           "todo"
         ],
         "type" : "string"
+      },
+      "SessionQuestion" : {
+        "description" : "One question of an agent's dialog (Claude Code's AskUserQuestion).",
+        "properties" : {
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionQuestion.Option"
+            },
+            "type" : "array"
+          },
+          "question" : {
+            "type" : "string"
+          },
+          "several" : {
+            "description" : "It takes more than one answer.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "options",
+          "question",
+          "several"
+        ],
+        "type" : "object"
+      },
+      "SessionQuestion.Option" : {
+        "properties" : {
+          "about" : {
+            "type" : "string"
+          },
+          "label" : {
+            "description" : "The answer's words, and what it means (\"\" if unsaid).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "about",
+          "label"
+        ],
+        "type" : "object"
       },
       "SessionRole" : {
         "description" : "The job Kelp started a session for (`Session.role`). A `reviewer` session reviews another agent's work (Review with…, a pull request's review) and leaves findings, so findings and other text meant for \"the agent\" never go to it. The `overview` session is the chat Agents Overview talks through (`overview.send`): kelpd starts it, one at a time, and lets it reach every project within its own rules (`OverviewRules`).",
@@ -16420,6 +16474,40 @@
       "x-internal" : true
     },
     {
+      "description" : "Answers every question of the dialog on screen (`Session.questions`) at once, through the hook that waits for it. `answers` holds, by the question's words, the labels picked or words of the user's own. Returns false, with nothing answered, when the agent asks something else by now or no hook waits.",
+      "name" : "session.answer",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "answers",
+          "required" : true,
+          "schema" : {
+            "additionalProperties" : {
+              "items" : {
+                "type" : "string"
+              },
+              "type" : "array"
+            },
+            "type" : "object"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Follows a session. It answers {history}, what the session printed so far (base64), and then sends `event.output` to this connection.",
       "name" : "session.attach",
       "paramStructure" : "by-name",
@@ -17441,6 +17529,41 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/Session"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Holds `add` until the agent's turn ends, then types it as `session.send` does, or takes back the held message `take`. Returns false when `take` is no longer held, because it went in or was taken already.",
+      "name" : "session.next",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "add",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "take",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
         }
       },
       "x-internal" : true

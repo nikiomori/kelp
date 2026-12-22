@@ -23,6 +23,8 @@ struct AskCard: View {
                         .disabled(!model.isArmed)
                     }
                 }
+            case .look where model.sheet != nil:
+                if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet) }
             case .look, .reply:
                 title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
                 HStack {
@@ -72,23 +74,32 @@ struct AskCard: View {
             if session.allowsForSession != nil {
                 Button(String(localized: "This Session")) { model.answer("session") }
             }
-            Button(String(localized: "Allow")) { model.answer("allow") }.buttonStyle(.borderedProminent)
+            Button(StripModel.allow(session.summary)) { model.answer("allow") }.buttonStyle(.borderedProminent)
         }
         .fixedSize().disabled(!model.isArmed)
     }
 }
 
-/// One answer: its number, which is its key, its words, and what it means.
-private struct AnswerRow: View {
+/// One answer: its number, which is its key, its words, and what it means. With `ticked`, a box shows whether it is one
+/// of several picked.
+struct AnswerRow: View {
     let number: Int, label: String, note: String, chosen: Bool
+    var ticked: Bool?
     let pick: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: pick) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                Text(verbatim: "\(number)").monospacedDigit().foregroundStyle(.secondary)
-                    .frame(minWidth: Metrics.mark, alignment: .leading)
+                Group {
+                    if let ticked {
+                        Image(systemName: ticked ? "checkmark.square.fill" : "square")
+                            .foregroundStyle(ticked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    } else {
+                        Text(verbatim: "\(number)").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minWidth: Metrics.mark, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     Text(verbatim: label).font(.ui(TextSize.body))
                     if !note.isEmpty {
@@ -105,6 +116,6 @@ private struct AnswerRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityAddTraits(ticked ?? chosen ? .isSelected : [])
     }
 }

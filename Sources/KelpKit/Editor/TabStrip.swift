@@ -79,11 +79,7 @@ final class TabStrip: NSView {
     /// Under this width the control is its small form, which leaves the tabs their room.
     private static let narrow: CGFloat = 400
     private func fitControl() {
-        guard let control else { return }
-        let small = bounds.width < Self.narrow
-        guard control.wide.isHidden != small || control.narrow.isHidden == small else { return }
-        (control.wide.isHidden, control.narrow.isHidden) = (small, !small)
-        measured = nil
+        if control?.fit(small: bounds.width < Self.narrow) == true { measured = nil }
     }
     /// This group fills the editor area (⇧⌘↩); the same button turns round and brings the other panes back.
     var zoomed = false { didSet { if zoomed != oldValue { showZoom() } } }

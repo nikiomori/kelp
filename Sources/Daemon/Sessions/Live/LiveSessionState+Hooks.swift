@@ -62,7 +62,7 @@ extension LiveSession.State {
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
             record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
-            (record.choices, record.allowsForSession) = (nil, nil)
+            (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
             detector.program(report.state, by: report.app)
             return
         }
@@ -98,16 +98,17 @@ extension LiveSession.State {
     /// - `asker`: whose permission dialog this is, for `tool`.
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
-    /// - `choices`, `notes`, `allows`: the question's answers, what each means, and what its "this session" one allows.
+    /// - `choices`, `notes`, `questions`, `allows`: what the question offers (`Session`).
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
-        goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, allows: String? = nil
+        goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, questions: [SessionQuestion]? = nil,
+        allows: String? = nil
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
         // its own.
-        if event != .waiting { (record.choices, record.allowsForSession) = (nil, nil) }
+        if event != .waiting { (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil) }
         // A prompt after a Stop held for its command (yours, or the <task-notification> that it ended) starts a new
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
@@ -135,6 +136,7 @@ extension LiveSession.State {
             if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
+                record.questions = questions
             }
             detector.hook(event)
         case .working:

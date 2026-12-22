@@ -216,7 +216,8 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                     let answer = try await connect().call(SessionPermissionWait(id: id, at: hook.at))
                 {
                     let decision = try SessionPermissionWait.decision(
-                        answer, offers: hookPayload?["permission_suggestions"]?.array)
+                        answer, offers: hookPayload?["permission_suggestions"]?.array,
+                        input: hookPayload?["tool_input"])
                     print(#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"# + decision + "}}")
                 }
                 if ev == "command", let payload = hookPayload, let uploaded = Artifacts.uploaded(hook: payload) {

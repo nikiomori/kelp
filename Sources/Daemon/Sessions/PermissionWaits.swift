@@ -4,7 +4,7 @@ import os
 
 /// Permission questions' hooks waiting for Allow or Deny, by session (`session.permissionWait`).
 final class PermissionWaits: Sendable {
-    private let live: SessionTable
+    let live: SessionTable
     struct HookWait: Sendable {
         let token: UUID, menuID: UUID?, answer: CheckedContinuation<String?, Never>
     }

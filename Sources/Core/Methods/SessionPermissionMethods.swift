@@ -40,7 +40,13 @@ extension SessionPermissionWait {
     /// Returns the PermissionRequest hook's decision for Kelp's answer: allow, deny, or "session", which allows and
     /// hands back the agent's own offers to stop asking (`permission_suggestions`), each kept for this session only,
     /// whatever settings file it named. Anything else denies.
-    public static func decision(_ answer: String, offers: [JSONValue]?) throws -> String {
+    /// The answers to an agent's questions (`encoded`) allow its dialog with `input`, what it asked, answered.
+    public static func decision(_ answer: String, offers: [JSONValue]?, input: JSONValue? = nil) throws -> String {
+        if answer.hasPrefix("{") {
+            guard case .object(var fields)? = input else { return #"{"behavior":"deny","message":"Not answered"}"# }
+            fields["answers"] = try JSONDecoder().decode(JSONValue.self, from: Data(answer.utf8))
+            return try json(["behavior": .string("allow"), "updatedInput": .object(fields)])
+        }
         switch answer {
         case "allow": return #"{"behavior":"allow"}"#
         case "session":
@@ -49,11 +55,19 @@ extension SessionPermissionWait {
                 fields["destination"] = .string("session")
                 return .object(fields)
             }
-            let decision = JSONValue.object(["behavior": .string("allow"), "updatedPermissions": .array(kept)])
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            return String(decoding: try encoder.encode(decision), as: UTF8.self)
+            return try json(["behavior": .string("allow"), "updatedPermissions": .array(kept)])
         default: return #"{"behavior":"deny","message":"Denied in Kelp"}"#
         }
+    }
+
+    /// The answers as the waiting hook gets them: each question's words, and its answers joined as Claude Code does.
+    public static func encoded(_ answers: [String: [String]]) throws -> String {
+        try json(answers.mapValues { .string($0.joined(separator: ", ")) })
+    }
+
+    private static func json(_ fields: [String: JSONValue]) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(JSONValue.object(fields)), as: UTF8.self)
     }
 }

@@ -74,6 +74,26 @@ extension Hooks {
         return notes.allSatisfy(\.isEmpty) ? nil : notes
     }
 
+    /// Returns what a dialog of several questions, or one that takes several answers, asks. nil for one that `choices`
+    /// answers, and for one Kelp can't show whole (a question asked twice, one with no answers to pick).
+    public static func questions(_ notification: JSONValue) -> [SessionQuestion]? {
+        guard notification["notification_type"]?.string == "permission_request",
+            notification["tool_name"]?.string == "AskUserQuestion", choices(notification) == nil,
+            let asked = notification["tool_input"]?["questions"]?.array, !asked.isEmpty
+        else { return nil }
+        let questions = asked.compactMap { one -> SessionQuestion? in
+            let options = (one["options"]?.array ?? []).map {
+                SessionQuestion.Option(
+                    label: $0["label"]?.string ?? "", about: $0["description"]?.string.map(oneLine) ?? "")
+            }
+            guard let question = one["question"]?.string, !question.isEmpty, !options.isEmpty,
+                !options.contains(where: { $0.label.isEmpty })
+            else { return nil }
+            return SessionQuestion(question: question, options: options, several: one["multiSelect"]?.bool == true)
+        }
+        return questions.count == asked.count && Set(questions.map(\.question)).count == asked.count ? questions : nil
+    }
+
     /// Whether a permission's question shows everything it would allow. A question cut short, or a command of several
     /// lines, doesn't, so it is answered in the agent's own dialog, never with one click on a banner or the Dock.
     public static func shownWhole(_ question: String) -> Bool { !question.hasSuffix("…?") }

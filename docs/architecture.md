@@ -60,21 +60,21 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   the parent's to read, so a finished child neither notifies nor needs you.
   Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is typed
   at the top of its page (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
-  own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), whose terminal opens beside the page. It works
-  through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message) and writes to agents'
-  chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it started wake it to read
-  and tell, since what a report says can come from a page.
-  What is the user's own, it may ask for (`OverviewRules.asks`): `github.pr-merge` first asks on its row, with the pull
-  request and its checks (`MergeAsk`), and merges only the commit the user was asked about.
-  Its Today and 7 Days say what got done and what it cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch
-  with every chat that worked on it, or a chat on the main branch; it is done once its pull request is merged, or its work
-  committed where there is none. Its cost comes from the agents' logs, call by call at the API's price: dollars where the
-  API is paid (`PaidBy`: a provider's key, or no plan), a share of the week where a plan is, and the two never add up.
-  `kelp why <session>` says where its status came from and what led there (`history/<id>.trail`, kept with the session).
-  Each turn starts with a snapshot of its folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>`
-  while the turn is listed (the last 20), and the state before an Undo Turn under `refs/kelp/undone/<session>` (with its
-  reflog), so `git gc` keeps them; they go with the session. They are trees, not commits: `git log --all` doesn't show
-  them, but `git push --mirror` would send them, so new files that look like secrets (`.env`, keys) stay out of them.
+  own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), which opens beside the page as a chat or as its
+  terminal. It works through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message)
+  and writes to agents' chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it
+  started wake it to read and tell, since what a report says can come from a page. What is the user's own, it may ask
+  for (`OverviewRules.asks`): `github.pr-merge` first asks on its row, with the pull request and its checks
+  (`MergeAsk`), and merges only the commit the user was asked about. Its Today and 7 Days say what got done and what it
+  cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the
+  main branch; it is done once its pull request is merged, or its work committed where there is none. Its cost comes
+  from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or
+  no plan), a share of the week where a plan is, and the two never add up. `kelp why <session>` says where its status
+  came from and what led there (`history/<id>.trail`, kept with the session). Each turn starts with a snapshot of its
+  folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>` while the turn is listed (the last
+  20), and the state before an Undo Turn under `refs/kelp/undone/<session>` (with its reflog), so `git gc` keeps them;
+  they go with the session. They are trees, not commits: `git log --all` doesn't show them, but `git push --mirror`
+  would send them, so new files that look like secrets (`.env`, keys) stay out of them.
 - **Tab**: anything shown in the editor area, addressed by a URI:
   `session:<id>`, `file:<path>#L12`, `diff:<path>`, `https://…`, `ext:<extension>/<view>`.
   Groups of tabs split right/down; drag tabs between groups or onto an edge to split.

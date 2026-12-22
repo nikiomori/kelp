@@ -7,9 +7,16 @@ extension NSPasteboard.PasteboardType { static let kelpTab = NSPasteboard.Pasteb
 
 extension TabStrip {
     // MARK: drops between tabs
-    private func index(at point: NSPoint) -> Int {
+    /// The gap a drop of `tab` lands in. A tab of this strip takes the place of the one it is held over, wherever on
+    /// that one the pointer is: past it going right, before it going left. A tab from another pane goes to the nearer
+    /// side.
+    private func index(of tab: String, at point: NSPoint) -> Int {
         let pointX = stack.convert(point, from: nil).x
-        return buttons.firstIndex { $0.frame.midX > pointX } ?? buttons.count
+        guard let from = buttons.firstIndex(where: { $0.item?.id == tab }) else {
+            return buttons.firstIndex { $0.frame.midX > pointX } ?? buttons.count
+        }
+        if pointX > buttons[from].frame.maxX { return (buttons.lastIndex { $0.frame.minX <= pointX } ?? from) + 1 }
+        return min(buttons.firstIndex { $0.frame.maxX >= pointX } ?? from, from)
     }
     private func showInsertion(_ position: Int) {
         let local = position < buttons.count ? buttons[position].frame.minX - 1 : (buttons.last?.frame.maxX ?? 6)
@@ -31,15 +38,15 @@ extension TabStrip {
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard sender.draggingPasteboard.string(forType: .kelpTab) != nil else { return [] }
-        showInsertion(index(at: sender.draggingLocation))
+        guard let id = sender.draggingPasteboard.string(forType: .kelpTab) else { return [] }
+        showInsertion(index(of: id, at: sender.draggingLocation))
         return .move
     }
     override func draggingExited(_ sender: NSDraggingInfo?) { insertion.isHidden = true }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         insertion.isHidden = true
         guard let id = sender.draggingPasteboard.string(forType: .kelpTab) else { return false }
-        onDropTab?(id, index(at: sender.draggingLocation))
+        onDropTab?(id, index(of: id, at: sender.draggingLocation))
         return true
     }
 }

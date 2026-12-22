@@ -31,9 +31,12 @@ private let overview = "overview:"
         wb.show(workspace: "a")
     }
 
-    func chat(_ status: AgentStatus, id: String = "ov", unread: Bool = false) {
-        var chat = Session(
-            id: id, worktreeId: nil, cwd: "/tmp", command: "claude", agent: Session.claudeAgent, title: "Overview")
+    func chat(
+        _ status: AgentStatus, id: String = "ov", unread: Bool = false, agent: String = Session.claudeAgent,
+        asks: String = ""
+    ) {
+        var chat = Session(id: id, worktreeId: nil, cwd: "/tmp", command: agent, agent: agent, title: "Overview")
+        chat.summary = asks
         chat.role = .overview
         chat.status = status
         chat.unread = unread
@@ -146,6 +149,46 @@ extension OneAtATime {
         tab.send(tab.field.text)
         #expect(try await waitFor(3) { tab.pane != nil })
         #expect(tab.field.text == "and the docs?")
+    }
+
+    /// Its pane switches between the chat and the terminal, with the words while there is room for them, and what it
+    /// asks about a merge shows once: in the chat, or over the terminal.
+    @Test func overviewsPaneSwitchesToTheChatView() async throws {
+        let t = Talk()
+        t.chat(.waiting, asks: "Allow merging webshop #8 Order emails → main (squash, no checks)?")
+        t.wb.focus(session: "ov")
+        #expect(try await waitFor(3) { t.tab?.pane != nil })
+        let beside = try #require(t.tab?.pane), pane = beside.session.pane
+        let control = try #require(beside.session.control)
+        #expect(control.wide.isDescendant(of: beside) && control.narrow.isDescendant(of: beside))
+        #expect(pane.chat == nil && pane.mergeCard?.isHidden == false)
+        pane.chooseChat(true)
+        #expect(pane.chat?.model.asks == .permission && pane.mergeCard?.isHidden == true)
+        #expect(pane.chat?.model.canGoBack == false)   // no Fork and no Undo Turn under its answers
+        pane.chooseChat(false)
+        #expect(pane.chat == nil && pane.mergeCard?.isHidden == false)
+        for (width, small) in [(400.0, false), (280, true), (400, false)] {
+            beside.frame.size.width = width
+            beside.needsLayout = true
+            beside.layoutSubtreeIfNeeded()
+            #expect(control.wide.isHidden == small && control.narrow.isHidden != small, "\(width)")
+        }
+        // Closed and opened again, it is in the view it was left in, and asks there.
+        pane.chooseChat(true)
+        t.wb.chatBeside = nil
+        #expect(try await waitFor(3) { t.tab?.pane == nil })
+        t.wb.chatBeside = "ov"
+        #expect(try await waitFor(3) { t.tab?.pane?.session.pane.chat != nil })
+        #expect(t.tab?.pane?.session.pane.mergeCard?.isHidden == true)
+    }
+
+    /// An agent whose conversations Kelp doesn't draw has its terminal alone, and no switch.
+    @Test func overviewsPaneHasNoSwitchWithoutAChatView() async throws {
+        let t = Talk()
+        t.chat(.waiting, agent: "opencode")
+        t.wb.focus(session: "ov")
+        #expect(try await waitFor(3) { t.tab?.pane != nil })
+        #expect(t.tab?.pane?.session.control == nil)
     }
 
     /// Every way to a chat (a notification, ⇧⌘U, a link) shows Overview's on its own screen, never in a project's tab.
