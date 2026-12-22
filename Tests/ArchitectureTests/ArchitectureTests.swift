@@ -117,7 +117,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
     // +2: whether a chat has news and how far its plan is, on a row of Agents Overview.
     // +4: merging a pull request, with its question, from Issues & PRs and from Agents Overview (`PRMerging`).
-    #expect(declared == 570, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 577, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

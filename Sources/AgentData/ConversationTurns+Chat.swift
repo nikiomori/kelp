@@ -7,8 +7,12 @@ extension ConversationTurns {
     public static func chat(
         inTail data: Data, cut: Bool, limit: Int = 64 << 10
     ) -> SessionConversation.Conversation {
-        var reader = Reader(), log = WorkLog()
-        for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
+        var reader = Reader(), log = WorkLog(), setup = ChatSetupReader()
+        for line in JSONL.lines(data) {
+            guard let entry = JSONL.object(line) else { continue }
+            reader.read(entry)
+            setup.read(entry)
+        }
         reader.endRun()
         log.read(data)
         let calls = Dictionary(log.calls.map { ($0.id, $0) }) { first, _ in first }
@@ -27,7 +31,7 @@ extension ConversationTurns {
         }
         // A long answer cut to fit has more of it to read as well.
         let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
-        return .init(turns: turns, more: cut || !whole, known: reader.known)
+        return .init(turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
     }
 
     private static func step(_ call: WorkLog.Call) -> SessionConversation.Step {

@@ -121,6 +121,9 @@ extension LiveSession {
         /// for what the agent asks before that; after it, a matching line is something the agent read or wrote, not its
         /// own dialog.
         var typedYet = false
+        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), so nothing else is
+        /// typed.
+        var tuning = false
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil
         /// for a menu the user answers from a notification.

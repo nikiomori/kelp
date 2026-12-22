@@ -24,6 +24,18 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     package var onCommand: ((Selector) -> Bool)?
     /// Answers a character typed into the empty field (an answer's number); true when it did.
     package var onFirst: ((String) -> Bool)?
+    /// Takes what is pasted before the text does (files, an image); true when it did. Drops then go to the view behind.
+    package var onPaste: ((NSPasteboard) -> Bool)? {
+        get { text.onPaste }
+        set {
+            text.onPaste = newValue
+            text.updateDragTypeRegistration()
+        }
+    }
+    /// Where the caret is, in UTF-16 units; the end of what is selected.
+    package var caret: Int { NSMaxRange(text.selectedRange()) }
+    /// Puts `words` in the place of `range`, as if typed there, so ⌘Z takes them back.
+    package func replace(_ range: NSRange, with words: String) { text.insertText(words, replacementRange: range) }
     /// The words shown while the field is empty.
     package var placeholder: String {
         get { hint.stringValue }
@@ -117,6 +129,18 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     private final class Text: NSTextView {
         var shiftHeld = false
         var onFocus: ((Bool) -> Void)?
+        var onPaste: ((NSPasteboard) -> Bool)?
+        override func paste(_ sender: Any?) {
+            if onPaste?(.general) != true { super.paste(sender) }
+        }
+        /// Plain text turns Paste off for an image alone.
+        override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+            if item.action == #selector(paste(_:)), onPaste != nil, NSImage.canInit(with: .general) { return true }
+            return super.validateUserInterfaceItem(item)
+        }
+        override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+            onPaste == nil ? super.acceptableDragTypes : []
+        }
         override func becomeFirstResponder() -> Bool {
             let took = super.becomeFirstResponder()
             if took { onFocus?(true) }

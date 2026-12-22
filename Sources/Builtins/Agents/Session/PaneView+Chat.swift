@@ -10,6 +10,10 @@ struct ChatSurface {
     let model: ChatModel, field: ChatField.Handle, view: NSView
     func focus() { field.focus() }
     func insert(_ text: String) { field.insert(text) }
+    func attach(_ paths: [String]) {
+        for path in paths where !model.draft.files.contains(path) { model.draft.files.append(path) }
+        field.focus()
+    }
 }
 
 /// The chat's view in its pane. A click in it puts the keys in the field, as a click on a terminal does, unless what was
@@ -36,6 +40,7 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.showTerminal = { [weak self] in self?.chooseChat(false) }
+            field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             let view = ChatHost(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
             view.sizingOptions = []   // it takes the terminal's place, whatever is in it
@@ -53,6 +58,7 @@ extension PaneView {
             ])
             chat = ChatSurface(model: model, field: field, view: view)
         } else {
+            chat?.model.keepDraft()
             chat?.view.removeFromSuperview()
             chat = nil
         }

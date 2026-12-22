@@ -1719,6 +1719,41 @@
         ],
         "type" : "string"
       },
+      "ChatSetup" : {
+        "description" : "What an agent's chat runs with now, as far as its file and its screen say.",
+        "properties" : {
+          "context" : {
+            "$ref" : "#/components/schemas/SessionContextWindow.Usage"
+          },
+          "effort" : {
+            "description" : "The agent's own word for it (low, medium, high…).",
+            "type" : "string"
+          },
+          "mode" : {
+            "$ref" : "#/components/schemas/ChatSetup.Mode"
+          },
+          "model" : {
+            "description" : "The model as the agent writes it: an id (\"claude-opus-5-6\", \"gpt-5.6-terra\") or its name (\"Opus 5.6\").",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "ChatSetup.Mode" : {
+        "description" : "How much the agent does without asking, as Claude Code names its modes.",
+        "enum" : [
+          "manual",
+          "acceptEdits",
+          "plan",
+          "auto",
+          "bypassPermissions",
+          "dontAsk"
+        ],
+        "type" : "string"
+      },
       "ClientCreated" : {
         "description" : "A client just let in, with its token, which is said this once.",
         "properties" : {
@@ -6333,6 +6368,10 @@
             "description" : "The conversation began before the first of `turns`: a bigger `limit` reads more of it.",
             "type" : "boolean"
           },
+          "setup" : {
+            "$ref" : "#/components/schemas/ChatSetup",
+            "description" : "What the chat runs with."
+          },
           "turns" : {
             "description" : "Oldest first.",
             "items" : {
@@ -6502,6 +6541,78 @@
         },
         "required" : [
           "doing"
+        ],
+        "type" : "object"
+      },
+      "SessionOffers.Command" : {
+        "properties" : {
+          "about" : {
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Without its slash.",
+            "type" : "string"
+          },
+          "skill" : {
+            "description" : "Not one of the agent's own: the user's, the project's or a plugin's.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "about",
+          "name",
+          "skill"
+        ],
+        "type" : "object"
+      },
+      "SessionOffers.Model" : {
+        "properties" : {
+          "efforts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "description" : "What `session.tune` takes (\"opus\"), and what it's called (\"Opus 5.6\").",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "efforts",
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "SessionOffers.Offers" : {
+        "properties" : {
+          "commands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionOffers.Command"
+            },
+            "type" : "array"
+          },
+          "models" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionOffers.Model"
+            },
+            "type" : "array"
+          },
+          "modes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChatSetup.Mode"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "commands",
+          "models",
+          "modes"
         ],
         "type" : "object"
       },
@@ -17256,6 +17367,27 @@
       "x-internal" : true
     },
     {
+      "description" : "Returns what the agent of a chat offers there: the models, efforts and modes `session.tune` changes it to, and its slash commands and skills. The agent itself is asked, so this can take seconds. All are empty for an agent Kelp can't ask, and for one on a host.",
+      "name" : "session.offers",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionOffers.Offers"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\" or \"deny\", or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
       "name" : "session.permissionWait",
       "paramStructure" : "by-name",
@@ -17733,6 +17865,48 @@
           "type" : "string"
         }
       }
+    },
+    {
+      "description" : "Changes one of a resting chat's model, effort or permission mode, for that chat only, on the agent's own screen. It returns false when that screen didn't do as expected; it is closed then, with nothing changed.",
+      "name" : "session.tune",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "effort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "mode",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/ChatSetup.Mode"
+          }
+        },
+        {
+          "name" : "model",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns {turn, hasBase}: the files the session's last turn changed and how long it took. null when the session isn't running.",

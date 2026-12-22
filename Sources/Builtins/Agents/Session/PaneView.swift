@@ -32,7 +32,7 @@ final class PaneView: NSView {
     /// The strip over the bottom of the terminal, made the first time a plan limit stops this agent.
     private var limitStrip: NSView?
     /// The card that also sits there, made the first time this agent asks to change a database (`DatabaseAskCard`).
-    private(set) var askCard: DatabaseAskCard?
+    var askCard: DatabaseAskCard?
     /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
     var chat: ChatSurface?
     var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
@@ -61,7 +61,7 @@ final class PaneView: NSView {
         sessionId = session.id
         self.app = app
         self.embedded = embedded
-        // An agent Kelp's going down cut short shows what it printed last, not woken, and attaches once it goes on.
+        // Cut short by Kelp's going down: it shows what it printed last, not woken, and attaches once it goes on.
         attachedTo = session.interrupted ? -1 : app.connections
         commands = CommandsBar(session: session.id, app: app)
         super.init(frame: .zero)
@@ -101,30 +101,8 @@ final class PaneView: NSView {
         }
     }
 
-    private func showAskCard(worktree: String) {
-        guard askCard == nil else { return }
-        let card = DatabaseAskCard(app: app, worktree: worktree)
-        askCard = card
-        overlay(card)
-        // While the agent's row asks for Allow or Deny, the card reads once the change the agent waits on, and shows
-        // it if the question is about a database.
-        track(owner: card) { [app, sessionId] in
-            app.session(sessionId).map { $0.asksPermission ? $0.summary : "" } ?? ""
-        } changed: { [weak self, weak card, app, sessionId] question in
-            guard !question.isEmpty else { return card?.show(nil) ?? () }
-            Task { [weak self, weak card] in
-                let runs = await app.quiet(DatabaseActivity(worktreeId: worktree))?.runs ?? []
-                let run = runs.asked(by: sessionId)
-                card?.show(run)
-                self?.chat?.model.askedElsewhere = run != nil
-            }
-        }
-        // The card in the same place for the user's login on a site: it too shows and hides itself.
-        overlay(LoginAskCard(app: app, session: sessionId))
-    }
-
     /// Places a card over the bottom of the terminal, inset from its edges, above the ended bar.
-    private func overlay(_ card: NSView) {
+    func overlay(_ card: NSView) {
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
         NSLayoutConstraint.activate([

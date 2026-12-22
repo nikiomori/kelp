@@ -10,7 +10,7 @@ import DesignKit
 /// spinner. The pie starts past half a 200k window, or past 200k tokens of a bigger one, because long-context
 /// benchmarks slip by absolute tokens. So a 1M window shows at 200k, turns orange at 400k and red at 600k, and a 200k
 /// window at 100k, 130k and 150k (under Claude Code's own compaction).
-final class ContextMeter: NSView {
+package final class ContextMeter: NSView {
     private let track = CAShapeLayer(), fill = CAShapeLayer()
     var usage: SessionContextWindow.Usage? {
         didSet {
@@ -20,7 +20,7 @@ final class ContextMeter: NSView {
     }
     /// Returns the level: 0 room, 1 grey, 2 orange, 3 red. The tab's pie and the hover card's "Context N%" line both
     /// read it, so they change colour at the same tokens.
-    static func level(_ usage: SessionContextWindow.Usage?) -> Int {
+    package static func level(_ usage: SessionContextWindow.Usage?) -> Int {
         guard let usage, usage.window > 0 else { return 0 }
         let window = Double(usage.window), used = Double(usage.used)
         return used >= min(0.75 * window, 600_000)
@@ -33,7 +33,7 @@ final class ContextMeter: NSView {
         [NSColor.secondaryLabelColor, .systemOrange, .systemRed][max(0, level - 1)]
     }
     /// The colour of words that tell the level: the text shades of orange and red, which keep their contrast.
-    static func textColor(_ level: Int) -> NSColor {
+    package static func textColor(_ level: Int) -> NSColor {
         [NSColor.secondaryLabelColor, .textOrange, .textRed][max(0, level - 1)]
     }
     init() {
@@ -64,7 +64,7 @@ final class ContextMeter: NSView {
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
-    override func viewDidChangeEffectiveAppearance() {
+    package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         update()
     }

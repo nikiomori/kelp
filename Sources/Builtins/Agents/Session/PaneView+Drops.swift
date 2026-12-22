@@ -44,8 +44,28 @@ extension PaneView {
             return true
         }
         guard !paths.isEmpty else { return false }
+        attach(paths)
+        return true
+    }
+
+    /// Files and an image for the message: the chat view shows them as tiles, and the terminal gets their paths.
+    private func attach(_ paths: [String]) {
+        if let chat { return chat.attach(paths) }
         insert(TerminalPaste.paths(paths))
         focus()
+    }
+
+    /// Takes the files or the image pasted into the chat view's field; false for text, which goes in as it is.
+    func pasteInChat(_ pb: NSPasteboard) -> Bool {
+        giveCopiedChat()
+        if pasteFiles(pb) { return true }
+        let files = pb.fileURLs.map { TerminalPaths.onHost($0.path) }
+        if !files.isEmpty {
+            attach(files)
+            return true
+        }
+        guard pb.string(forType: .string) == nil, let image = TerminalPaste.savedImage(pb) else { return false }
+        attach([image])
         return true
     }
 

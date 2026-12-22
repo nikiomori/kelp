@@ -116,9 +116,7 @@ extension Forges: DaemonService { static func of(_ daemon: Daemon) -> Forges { d
 extension Databases: DaemonService { static func of(_ daemon: Daemon) -> Databases { daemon.workspaces.databases } }
 extension VMService: DaemonService { static func of(_ daemon: Daemon) -> VMService { daemon.vms } }
 extension VMAsking: DaemonService {
-    static func of(_ daemon: Daemon) -> VMAsking {
-        VMAsking(vms: daemon.vms, asks: daemon.sessions.asks, offloads: daemon.offloads)
-    }
+    static func of(_ d: Daemon) -> VMAsking { .init(vms: d.vms, asks: d.sessions.asks, offloads: d.offloads) }
 }
 extension MergeAsking: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.forges, d.sessions.asks) } }
 extension PhoneBridge: DaemonService { static func of(_ daemon: Daemon) -> PhoneBridge { daemon.sessions.phone } }
@@ -135,7 +133,7 @@ extension ChatReading: DaemonService {
 extension LSPHost: DaemonService { static func of(_ daemon: Daemon) -> LSPHost { daemon.lsp } }
 extension SettingsEvents: DaemonService { static func of(_ daemon: Daemon) -> SettingsEvents { daemon.settingsEvents } }
 extension UIStore: DaemonService {
-    static func of(_ daemon: Daemon) -> UIStore { UIStore(store: daemon.store, clients: daemon.clients) }
+    static func of(_ d: Daemon) -> UIStore { .init(store: d.store, clients: d.clients) }
 }
 extension BrowserRelay: DaemonService {
     static func of(_ d: Daemon) -> BrowserRelay { .init(ui: .of(d), asks: d.sessions.asks, settings: .of(d)) }
