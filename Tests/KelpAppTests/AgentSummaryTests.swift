@@ -43,10 +43,11 @@ import Testing
 /// Looking at a chat reads its result, also after its agent was paused since (a restart): otherwise it stays under
 /// "Done, not looked at" however often it's opened. A question, a failure and a turn cut short stay.
 @Test func lookingReadsAResult() {
-    func chat(_ status: AgentStatus, exit: Int? = nil, cut: Bool = false) -> Session {
+    func chat(_ status: AgentStatus, exit: Int? = nil, cut: Bool = false, answered: Bool? = nil) -> Session {
         var s = Session(cwd: "/", command: "claude", agent: "claude", status: status)
         s.unread = true
         s.exitCode = exit
+        s.answered = answered
         if cut { s.interruptedAt = Date() }
         return s
     }
@@ -59,7 +60,8 @@ import Testing
         ("failed", chat(.error), false),
         ("ended with an error", chat(.exited, exit: 1), false),
         ("cut short", chat(.paused, cut: true), false),
-        ("working", chat(.working), false)
+        ("working", chat(.working), false),
+        ("answered, its tests run", chat(.working, answered: true), true)
     ]
     for (name, session, reads) in rows {
         #expect(session.readOnSight == reads, "\(name)")

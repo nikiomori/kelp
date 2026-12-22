@@ -279,6 +279,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
                 t.add(column: "plan", .text)
                 t.add(column: "allowsForSession", .text)
                 t.add(column: "lineSent", .boolean)
+                t.add(column: "answered", .boolean)
                 t.add(column: "given", .text)
                 t.add(column: "was", .text)
             }
@@ -290,6 +291,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
                 t.drop(column: "plan")
                 t.drop(column: "allowsForSession")
                 t.drop(column: "lineSent")
+                t.drop(column: "answered")
                 t.drop(column: "given")
                 t.drop(column: "was")
             }

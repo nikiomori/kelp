@@ -5,12 +5,14 @@ import Core
 import DesignKit
 
 extension SidebarCell {
-    /// The colour a chat's name says its state in: orange while it asks, red when it failed, grey while it is paused,
-    /// and the ink otherwise. Working is the shimmer (`paint`), and news is bold.
+    /// The colour a chat's name says its state in: orange while it asks, red when it failed, blue when it has answered
+    /// and its work still runs, grey while it is paused, and the ink otherwise. Working is the shimmer (`paint`), and
+    /// news is bold.
     func nameColor(_ session: Session) -> NSColor {
         switch session.shownStatus {
         case .waiting: SidebarInk.asks
         case .error: SidebarInk.failed
+        case .working where session.answeredAtWork: SidebarInk.answered
         case .paused where !session.showsInterrupted: ink(.dim)
         default: ink(.full)
         }
@@ -28,11 +30,14 @@ extension SidebarCell {
     }
 
     /// Paints a folded row's name as its most pressing chat's: orange or red when one asks or failed, the shimmer
-    /// while one works. "+2" after it counts the other chats that have something going on.
+    /// while one works, else blue when one has answered and its work runs. "+2" after it counts the other chats that
+    /// have something going on.
     func showFolded(_ chats: [Session]) {
         let live = chats.filter { Self.corner($0) != nil || $0.shownStatus == .working }
         let top = live.first { [.waiting, .error].contains($0.shownStatus) }
-        paint(top.map(nameColor) ?? ink(.full), shimmer: top == nil && live.contains { $0.shownStatus == .working })
+        let works = live.contains(where: \.worksNow)
+        let said = top ?? (works ? nil : live.first(where: \.answeredAtWork))
+        paint(said.map(nameColor) ?? ink(.full), shimmer: top == nil && works)
         trailing.stringValue = live.count > 1 ? "+\(live.count - 1)" : ""
         trailing.textColor = ink(.dim)
     }
@@ -47,7 +52,7 @@ extension SidebarCell {
         let held = folded ? node.hidden.compactMap(app.session) : []
         let news =
             held.contains(where: \.isNews)
-            && held.allSatisfy { ![.waiting, .error, .working].contains($0.shownStatus) }
+            && held.allSatisfy { ![.waiting, .error].contains($0.shownStatus) && !$0.worksNow }
         title.font = news ? ink.bold : ink.font
     }
     /// The Chats row's bubble (No Project): filled while any chat of the profile the sidebar lists works, in a project

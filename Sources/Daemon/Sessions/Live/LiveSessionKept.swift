@@ -14,6 +14,9 @@ extension LiveSession {
         /// The last Stop left work in the background or a timer, so the agent is quiet but something will wake it. It
         /// is assumed until a Stop says otherwise.
         var parked = true
+        /// The last Stop asked the user something while work it would have been held for went on (`stop(asks:)`): the
+        /// row is done, but a pause would end that work.
+        var askedAtWork = false
         /// Whose permission dialogs are open, and how many: subagents by id, "" for the main thread. Claude Code sends
         /// no hook for an answer, and none for the next dialog of a batch when the first is answered.
         var asking: [String: Int] = [:]
@@ -49,6 +52,7 @@ extension LiveSession {
             let kept = Kept()
             holding = try container.decodeIfPresent(Bool.self, forKey: .holding) ?? kept.holding
             parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? kept.parked
+            askedAtWork = try container.decodeIfPresent(Bool.self, forKey: .askedAtWork) ?? kept.askedAtWork
             asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)

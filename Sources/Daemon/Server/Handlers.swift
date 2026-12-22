@@ -295,11 +295,10 @@ extension Daemon {
             + Methods.cloneMethods + Methods.phoneMethods + Methods.portMethods + Methods.processMethods
             + Methods.recapMethods + Methods.suggestMethods + Methods.workMethods + Methods.historyMethods
             + Methods.overviewMethods + Methods.remoteMethods + Methods.routineMethods + Methods.runMethods
-            + Methods.scriptMethods
+            + Methods.scriptMethods + Methods.usageMethods
             + Methods.artifactMethods + Methods.sessionEditMethods + Methods.sessionMethods + Methods.hookMethods
             + Methods.skillMethods + Methods.settingsMethods + Methods.tmuxMethods + Methods.trackerMethods
             + Methods.transcriptMethods + Methods.chatReadingMethods + Methods.turnMethods + Methods.uiMethods
-            + Methods.usageMethods
             + Methods.vmConfigureMethods + Methods.vmMethods + Methods.watchMethods + Methods.workspaceMethods
         return Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     }()
