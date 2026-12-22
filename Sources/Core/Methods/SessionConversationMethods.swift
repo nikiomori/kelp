@@ -52,8 +52,13 @@ public struct SessionConversation: InternalMethod {
         /// Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the
         /// folder, a new MCP server). What is sent waits until that is answered.
         public var asksFirst: Bool?
-        public init(turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil) {
+        /// What the chat runs with.
+        public var setup: ChatSetup?
+        public init(
+            turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil, setup: ChatSetup? = nil
+        ) {
             self.asksFirst = asksFirst
+            self.setup = setup
             self.turns = turns
             self.more = more
             self.known = known

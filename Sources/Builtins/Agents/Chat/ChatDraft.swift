@@ -1,0 +1,60 @@
+import Core
+import Foundation
+import KelpKit
+
+/// What is typed to a chat and not sent: its words, and the files that go with them. Each chat keeps its own, while its
+/// terminal is shown and after Kelp starts again.
+struct ChatDraft: Equatable {
+    static let key = "chat.drafts"
+    var text = ""
+    /// Paths as the agent finds them: on this Mac, or on the host of a remote project.
+    var files: [String] = []
+
+    var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
+
+    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command.
+    func message(to agent: String?) -> String {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let files = files.map { Self.mention($0, to: agent) }.joined(separator: " ")
+        return (text.hasPrefix("/") ? [text, files] : [files, text]).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// A file's path in a message. Claude Code reads the file, or looks at the picture, behind "@".
+    static func mention(_ path: String, to agent: String?) -> String {
+        let quoted = path.contains(where: \.isWhitespace) ? "\"\(path)\"" : path
+        return agent == Session.claudeAgent ? "@" + quoted : quoted
+    }
+
+    @MainActor static func kept(_ id: String, in app: AppModel) -> ChatDraft {
+        guard let kept = app.uiState[key]?[id] else { return ChatDraft() }
+        let files = kept["files"]?.array?.compactMap(\.string) ?? []
+        return ChatDraft(text: kept["text"]?.string ?? "", files: files)
+    }
+
+    /// Keeps the draft of `id`, forgetting chats that are gone.
+    @MainActor func keep(_ id: String, in app: AppModel) {
+        guard self != Self.kept(id, in: app) else { return }
+        var all: [String: JSONValue] = [:]
+        if case .object(let kept)? = app.uiState[Self.key] { all = kept.filter { app.session($0.key) != nil } }
+        let draft = JSONValue.object(["text": .string(text), "files": .array(files.map(JSONValue.string))])
+        all[id] = isEmpty ? nil : draft
+        app.uiState[Self.key] = all.isEmpty ? nil : .object(all)
+    }
+}
+
+/// The messages sent before, brought back with ↑ in an empty field and ↓ to go forward, as in the agent's terminal.
+struct ChatHistory {
+    private var back = 0
+    private var shown = ""
+
+    /// Steps `by` through `sent` (oldest first) and returns what the field shows now. nil when the field holds words of
+    /// the user's own, or there's nothing that way.
+    mutating func step(_ by: Int, field: String, sent: [String]) -> String? {
+        if field.isEmpty { back = 0 } else if field != shown { return nil }
+        let next = back + by
+        guard (0...sent.count).contains(next), next != back else { return nil }
+        back = next
+        shown = back == 0 ? "" : sent[sent.count - back]
+        return shown
+    }
+}

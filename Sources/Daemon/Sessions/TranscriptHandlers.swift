@@ -7,15 +7,20 @@ import Foundation
 extension SessionContextWindow: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Usage? {
-        // For a remote session, read the end of its conversation on the host, which holds its last turn's usage.
-        let conversations = sessions.agentUsage.conversations, ls = sessions.existing(id)
+        sessions.existing(id).flatMap(sessions.agentUsage.context(of:))
+    }
+}
+
+extension AgentUsage {
+    /// For a remote session, reads the end of its conversation on the host, which holds its last turn's usage.
+    func context(of session: LiveSession) -> SessionContextWindow.Usage? {
         guard
-            let transcript = ls.flatMap(conversations.transcript(of:))
-                ?? ls.flatMap({ conversations.hostTail(of: $0.snapshot, bytes: Conversations.remoteTailBytes) }),
+            let transcript = conversations.transcript(of: session)
+                ?? conversations.hostTail(of: session.snapshot, bytes: Conversations.remoteTailBytes),
             let context = ClaudeContext.usage(transcript: transcript)
         else { return nil }
-        return Usage(
-            used: context.used, window: sessions.agentUsage.contextWindow(model: context.model, peak: context.peak),
+        return .init(
+            used: context.used, window: contextWindow(model: context.model, peak: context.peak),
             cacheUntil: context.cacheUntil)
     }
 }
@@ -78,9 +83,22 @@ extension SessionConversation: Handled {
     func handle(_ reader: WorkReader) throws -> Result {
         let live = reader.live[id]
         guard let session = try reader.session(id) else { return nil }
-        let chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        var chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        if session.agent == Session.claudeAgent {
+            // A chat with nothing said has no file yet, and its screen says what it runs with.
+            var setup = chat?.setup ?? ChatSetup()
+            let shown = live?.setupOnScreen(start: setup.model == nil)
+            setup.model = setup.model ?? shown?.model
+            setup.effort = setup.effort ?? shown?.effort
+            setup.mode = shown?.mode ?? setup.mode   // ⇧⇥ changes it with no line in the file
+            setup.context = live.flatMap(reader.usage.context(of:))
+            if chat != nil || live != nil {
+                chat = chat ?? .init(turns: [], more: false, known: false)
+                chat?.setup = setup
+            }
+        }
         guard chat?.turns.isEmpty != false, live?.asksSomething == true else { return chat }
-        return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true)
+        return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true, setup: chat?.setup)
     }
 }
 
