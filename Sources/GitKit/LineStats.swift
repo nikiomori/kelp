@@ -102,6 +102,18 @@ extension Git {
 }
 
 extension Git {
+    /// When commits were made in the checkout at `path` since `since`, the latest first: read from its HEAD's own log,
+    /// so a pull or a merge that brought others' commits isn't one. Empty in a folder without git.
+    public static func commitsMade(_ path: String, since: Date, remotes: Remotes) throws -> [Date] {
+        guard succeeds(["rev-parse", "--verify", "-q", "HEAD"], cwd: path, remotes: remotes) else { return [] }
+        return try run(["reflog", "show", "--date=unix", "--format=%gd %gs", "HEAD"], cwd: path, remotes: remotes)
+            .split(separator: "\n").compactMap { line in
+                line.prefixMatch(of: /HEAD@\{(\d+)\} commit(?: \((?:amend|initial)\))?:/)
+                    .flatMap { TimeInterval(String($0.1)) }.map(Date.init(timeIntervalSince1970:))
+            }
+            .filter { $0 >= since }
+    }
+
     /// How many commits of what is checked out were made on each day ("yyyy-MM-dd", local time) since `since`, by the
     /// day a commit came in (git's committer date). Empty before the first commit and in a folder without git.
     public static func commitsByDay(_ path: String, since: Date, remotes: Remotes) throws -> [String: Int] {

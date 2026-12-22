@@ -379,8 +379,7 @@ extension Daemon {
 }
 
 extension AgentRules {
-    /// The methods that an agent's program, or a program kelpd runs (an extension's, a git hook), may call, from each
-    /// handler's `agents`.
+    /// The methods an agent's program, or one kelpd runs (an extension's, a git hook), may call (a handler's `agents`).
     static let methods: Set<String> = Set(Daemon.methods.filter { $0.value.agents != .none }.keys)
     /// The methods that only read (`AgentAccess.reads`).
     static let reads: Set<String> = Set(Daemon.methods.filter { $0.value.agents == .reads }.keys)

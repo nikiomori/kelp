@@ -60,7 +60,7 @@ final class AgentUsage: Sendable {
         // A parser or price change bumps the number in the name, so everything is read again.
         let others = Dictionary(
             uniqueKeysWithValues: UsageFormat.allCases.filter { $0 != .claude }.map {
-                ($0, "usage-index-\($0.rawValue)-2.json")
+                ($0, "usage-index-\($0.rawValue)-3.json")
             })
         self.usageIndex = UsageIndex(cache: root.appendingPathComponent(Self.claudeIndex))
         self.agentIndexes = Dictionary(
@@ -70,9 +70,9 @@ final class AgentUsage: Sendable {
         Self.dropOldIndexes(in: root, keeping: Set(others.values).union([Self.claudeIndex]))
     }
 
-    private static let claudeIndex = "usage-index-3.json"
+    private static let claudeIndex = "usage-index-4.json"
 
-    /// Removes the indexes an older parser or price left behind (usage-index-2.json once it is 3): nothing reads them
+    /// Removes the indexes an older parser or price left behind (usage-index-3.json once it is 4): nothing reads them
     /// again, and the last of each was megabytes.
     static func dropOldIndexes(in root: URL, keeping: Set<String>) {
         let names = Log.session.attempt("listing \(root.path)") {

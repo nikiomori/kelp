@@ -56,7 +56,7 @@ extension AgentUsage {
     }
 
     /// Kelp's Claude Code chats by the conversation id they were started or resumed with.
-    private func kelpChats() -> [String: String] {
+    func kelpChats() -> [String: String] {
         let all = store.look("the chats") { try $0.sessions() } ?? []
         var out: [String: String] = [:]
         for session in all where session.agent == Session.claudeAgent {

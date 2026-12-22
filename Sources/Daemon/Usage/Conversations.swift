@@ -209,7 +209,7 @@ final class Conversations: Sendable {
 
     /// The conversation a running Codex has open, which is the one thing that tells whose it is when two work in a
     /// folder. The program behind Codex's node wrapper holds the file open, so every process in its group is checked.
-    private static func openRollout(pid: Int32) -> URL? {
+    static func openRollout(pid: Int32) -> URL? {
         func lines(_ argv: [String]) -> [Substring] {
             let out = Log.session.attempt("asking \(argv[0])") {
                 try Subprocess.run(argv, cwd: "/", env: [:], timeLimit: 5)

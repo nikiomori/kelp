@@ -116,7 +116,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +26: the prompt field as a chat's own (`StartPrompt`), a tab's control in its strip (`SwitchingTab`), and what the
     // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
     // +2: whether a chat has news and how far its plan is, on a row of Agents Overview.
-    #expect(declared == 573, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: merging a pull request, with its question, from Issues & PRs and from Agents Overview (`PRMerging`).
+    #expect(declared == 577, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -801,7 +802,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        142, "gaps and insets")
+        138, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

@@ -102,12 +102,16 @@ public struct GitHubProjectItems: RPCMethod {
         self.number = number
     }
 }
-/// Lists pull requests. `filter` is mine, review or closed (the latest closed or merged), and open by default.
+/// Lists pull requests. `filter` is mine, review or closed (the latest closed or merged), and open by default. With
+/// `mergedSince`, lists those merged since then instead, without their checks (GitHub only: elsewhere none).
 public struct GitHubPRs: RPCMethod {
     public static let name = "github.prs"
     public typealias Result = [GitHub.PullRequest]
-    public var worktreeId: String?, repoId: String?, filter: GitHub.PRFilter?
-    public init(worktreeId: String? = nil, repoId: String? = nil, filter: GitHub.PRFilter? = nil) {
+    public var worktreeId: String?, repoId: String?, filter: GitHub.PRFilter?, mergedSince: Date?
+    public init(
+        worktreeId: String? = nil, repoId: String? = nil, filter: GitHub.PRFilter? = nil, mergedSince: Date? = nil
+    ) {
+        self.mergedSince = mergedSince
         self.worktreeId = worktreeId
         self.repoId = repoId
         self.filter = filter

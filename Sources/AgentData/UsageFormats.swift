@@ -2,12 +2,20 @@ import Core
 import Foundation
 
 /// One model call's tokens as an agent logged it.
-struct UsageEntry {
+public struct UsageEntry {
+    /// A conversation as an agent's database names it.
+    public struct Chat: Sendable, Equatable { public var id: String, title: String? }
     var time: TimeInterval, model: String, cwd: String, id: String?
     var tokens: TokenCounts
     /// The call's cost, when the line alone can tell it (Grok's own figure, Claude's hour-long cache writes). When it
     /// is nil, the call is priced from `Pricing`.
     var cost: Double?
+    /// The git branch it was made on, when the log says.
+    var branch: String?
+    /// Whether the agent's turn ended with it.
+    var endsTurn = false
+    /// Its conversation, when it isn't the log it was read from.
+    var chat: Chat?
 }
 
 /// The agent whose logs a `UsageIndex` reads, which decides which files and lines are read and what a line means.
@@ -133,10 +141,12 @@ public enum UsageFormat: String, Sendable, CaseIterable {
         switch object["type"] as? String {
         case "session_meta":
             context["cwd"] = payload["cwd"] as? String
+            context["branch"] = (payload["git"] as? [String: Any])?["branch"] as? String
             if payload["forked_from_id"] is String { context["fork"] = String(time) }
         case "turn_context":
             context["model"] = payload["model"] as? String ?? context["model"]
             context["cwd"] = payload["cwd"] as? String ?? context["cwd"]
+            context["turn"] = "1"   // its first counted call stands for the turn
         case "event_msg" where payload["type"] as? String == "token_count":
             let info = payload["info"] as? [String: Any]
             guard let last = info?["last_token_usage"] as? [String: Any] else { return nil }
@@ -151,7 +161,8 @@ public enum UsageFormat: String, Sendable, CaseIterable {
                 cacheRead: cached)
             guard tokens.input + tokens.output > 0 else { return nil }
             return UsageEntry(
-                time: time, model: context["model"] ?? "codex", cwd: context["cwd"] ?? "", id: nil, tokens: tokens)
+                time: time, model: context["model"] ?? "codex", cwd: context["cwd"] ?? "", id: nil, tokens: tokens,
+                branch: context["branch"], endsTurn: context.removeValue(forKey: "turn") != nil)
         default: break
         }
         return nil
@@ -176,7 +187,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
             cacheWrite: written, cacheRead: cached)
         return UsageEntry(
             time: time, model: model, cwd: context["cwd"] ?? "", id: update["prompt_id"] as? String, tokens: tokens,
-            cost: (usage["costUsdTicks"] as? NSNumber).map { $0.doubleValue / 1e10 })
+            cost: (usage["costUsdTicks"] as? NSNumber).map { $0.doubleValue / 1e10 }, endsTurn: true)
     }
 
     /// Reads Kimi Code's `wire.jsonl`, which has a `usage.record` per model call with its time in milliseconds.
@@ -223,7 +234,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
             time: time, model: message["model"] as? String ?? "pi", cwd: context["cwd"] ?? "",
             id: message["responseId"] as? String,
             tokens: tokens,
-            cost: cost.flatMap { $0 > 0 ? $0 : nil })
+            cost: cost.flatMap { $0 > 0 ? $0 : nil }, endsTurn: message["stopReason"] as? String == "stop")
     }
 
     /// Reads Qwen Code's chats from each assistant line's `usageMetadata`, which has Gemini's shape. The prompt count
@@ -242,7 +253,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
         return UsageEntry(
             time: time, model: object["model"] as? String ?? "qwen", cwd: object["cwd"] as? String ?? "",
             id: object["uuid"] as? String,
-            tokens: tokens)
+            tokens: tokens, branch: object["gitBranch"] as? String)
     }
 
     /// Reads Gemini CLI's sessions from each reply's record (`type: gemini`) and its `tokens`. Input includes the

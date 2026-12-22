@@ -10,66 +10,6 @@ import os
 @testable import BuiltinAgents
 @testable import KelpKit
 
-private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
-/// A chat's day: worked while working, waited for the user between two turns unless away for hours, and waits now only
-/// while it asks.
-@Test func aDayLineReadsWorkAndWaits() {
-    let line = DayLine.of(
-        [
-            .init(at: at(0), status: .idle), .init(at: at(10), status: .working), .init(at: at(40), status: .done),
-            .init(at: at(50), status: .working), .init(at: at(60), status: .waiting),
-            .init(at: at(65), status: .working),
-            .init(at: at(70), status: .done), .init(at: at(300), status: .working), .init(at: at(310), status: .waiting)
-        ], now: at(330))
-    #expect(line.spans.map(\.kind) == [.worked, .waited, .worked, .waited, .worked, .worked, .waitsNow])
-    #expect(line.turns == 4)
-    #expect(line.worked == 55 * 60)
-    #expect(line.waitsNow == TimeInterval(20 * 60))
-    #expect(line.waited == (10 + 5 + 20) * 60)
-    // Resting after the last turn isn't waiting: the user may never come back to it.
-    let rested = DayLine.of([.init(at: at(0), status: .working), .init(at: at(5), status: .done)], now: at(60))
-    #expect(rested.spans.map(\.kind) == [.worked])
-}
-
-/// The week counts each span on the day it began, and each chat once a day; the projects sum their chats.
-@Test func theWeekSumsDaysAndProjects() {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC")!
-    let lines = [
-        "a": DayLine(spans: [
-            .init(from: at(0), to: at(60), kind: .worked), .init(from: at(60), to: at(90), kind: .waited)
-        ]),
-        "b": DayLine(spans: [.init(from: at(-1440), to: at(-1400), kind: .worked)])
-    ]
-    let days = WeekSums.days(lines, days: 3, now: at(100), calendar: calendar)
-    #expect(days.count == 3)
-    #expect(days.last?.worked == 3600)
-    #expect(days.last?.waited == 1800)
-    #expect(days.last?.chats == 1)
-    #expect(days[1].worked == 40 * 60)
-    let projects = WeekSums.projects(lines) { $0 == "a" ? "shop" : "docs" }
-    #expect(projects.map(\.name) == ["shop", "docs"])
-    #expect(DayLine.longestWaits(lines, count: 1).first?.session == "a")
-    #expect(DayLine.atOnce(Array(lines.values), from: at(0), to: at(120), step: 3600) == [1, 0])
-}
-
-/// The figures stand in one row while the widest fits its cell, else three in a row, then two; a figure is never cut.
-@MainActor @Test func thePlatesFiguresWrapRatherThanBeCut() {
-    let stats = ["2 asking · 1 working", "6m", "12m", "+0 −0", "0 PR · 0 merged", "42 %"].map {
-        OverviewPlate.Stat(value: $0, note: "")
-    }
-    let widest = ("2 asking · 1 working" as NSString).size(
-        withAttributes: [.font: NSFont.uiDigits(TextSize.title, weight: .semibold)]
-    ).width
-    for (width, columns) in [(1500, 6), (845, 3), (565, 2), (300, 1)] as [(CGFloat, Int)] {
-        let found = OverviewPlate.columns(stats, width: width)
-        #expect(found == columns, "\(width)")
-        #expect(width / CGFloat(found) >= widest + 2 * Metrics.inset, "\(width)")
-    }
-    #expect(OverviewPlate.columns(Array(stats.prefix(2)), width: 1500) == 2)
-}
-
 // MARK: The tab, on a made-up day
 
 /// One chat of the made-up day.
@@ -141,6 +81,18 @@ private let dayChats = [
         title: "Typos in the docs", project: "docs", branch: "main", status: .exited, summary: "Committed to main",
         work: [(200, 12)])
 ]
+
+/// The made-up day's work: each chat on its branch, at so many dollars a chat, Codex's from a plan that isn't read.
+@MainActor private func madeUpWork() -> UsageTasks.Result {
+    let today = OverviewModel.day(Date())
+    return UsageTasks.Result(
+        parts: dayChats.enumerated().map { i, chat in
+            UsageTasks.Part(
+                chat: "c\(i)", agent: chat.agent, session: "s\(i)", title: nil, project: chat.project,
+                repo: chat.project, branch: chat.branch == "main" ? nil : chat.branch, model: "claude-opus-5-6",
+                turns: i, api: chat.agent == "codex" ? nil : true, days: [.init(day: today, cost: Double(i) + 0.5)])
+        }, committed: ["s10": Date()])
+}
 
 /// A day of eleven chats in three projects, each on a branch of its own, with their git, pull requests and history.
 @MainActor private func madeUpDay() -> (AppModel, OverviewModel) {
@@ -265,18 +217,25 @@ private let dayChats = [
     }
 }
 
-/// The page keeps inside the room it has, beside an open conversation too, and its plate with it.
+/// The page keeps inside the room it has, beside an open conversation too.
 @MainActor @Test(arguments: [824, 565, 300] as [CGFloat])
 func thePageKeepsInsideTheTab(width: CGFloat) {
     let (app, model) = madeUpDay()
     let groups = NowGroups(model.cards, needing: Session.needingYou(app))
     let now = NSHostingController(rootView: OverviewNow(groups: groups, app: app, project: model.project(of:)))
-    let plate = NSHostingController(
-        rootView: OverviewPlate(
-            stats: (0..<6).map { .init(value: "1\($0) asking · 1 working", note: "") }, width: width))
+    model.work = madeUpWork()
+    let costs = model.costs
+    let pages = [
+        NSHostingController(
+            rootView: AnyView(VStack { costs.map { OverviewToday(costs: $0, model: model) } })),
+        NSHostingController(rootView: AnyView(VStack { costs.map { OverviewWeek(costs: $0, app: app) } }))
+    ]
     let room = NSSize(width: width, height: 5000)
     #expect(now.sizeThatFits(in: room).width <= width)
-    #expect(plate.sizeThatFits(in: room).width <= width)
+    for (at, page) in pages.enumerated() {
+        let found = page.sizeThatFits(in: room).width
+        #expect(found <= width + 0.01, "page \(at): \(found)")
+    }
 }
 
 /// More finished chats than fit fold behind a line that says how many, so what is at work stays in sight; one not
@@ -289,7 +248,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
             var card = made
             card.session = Session(id: "f\(i)", cwd: "/", command: "claude", agent: "claude", status: .done, title: "t")
             card.session.unread = i < unread
-            card.line = DayLine(spans: [], turns: 1)
+            card.worked = true
             return card
         }
         let view = OverviewNow(groups: NowGroups(cards, needing: []), app: app, project: { _ in nil })
@@ -301,14 +260,14 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     #expect(height(12, unread: 7) == height(6) + 2 * row)
 }
 
-/// Today and 7 Days are read apart: switching drops what the other span read, so the page waits for its own history
-/// rather than showing today's figures under the week's labels. A read again of the same span keeps what is shown.
-@MainActor @Test func anotherSpanIsReadAnew() {
+/// Past midnight the day is read anew: the page waits for its history rather than showing yesterday's under today's
+/// labels. A read again of the same day keeps what is shown.
+@MainActor @Test func anotherDayIsReadAnew() {
     let (_, model) = madeUpDay()
     let today = model.since
     model.begin(since: today)
     #expect(model.loaded && !model.history.isEmpty)
-    model.begin(since: today.addingTimeInterval(-6 * 86400))
+    model.begin(since: today.addingTimeInterval(86400))
     #expect(!model.loaded && model.history.isEmpty)
 }
 
@@ -403,6 +362,7 @@ func anEmptyPeriodIsCentredInThePage(page: OverviewView.Page) throws {
     let app = AppModel(builtins: [])
     let model = OverviewModel(app: app)
     model.loaded = true
+    model.work = .init(parts: [], committed: [:])
     let size = NSSize(width: 800, height: 600)
     let view = NSHostingView(rootView: OverviewView(app: app, model: model, page: page).frame(width: 800, height: 600))
     view.frame = NSRect(origin: .zero, size: size)
@@ -423,20 +383,6 @@ func anEmptyPeriodIsCentredInThePage(page: OverviewView.Page) throws {
     #expect((size.height * 0.35...size.height * 0.6).contains(middle), "the empty state's middle is at \(middle)")
 }
 
-/// Two chats of one folder with the same file changed and not committed are told apart from those that ended, or that
-/// work elsewhere.
-@MainActor @Test func aFileTwoChatsEditIsFound() {
-    let (_, model) = madeUpDay()
-    var a = model.cards[0], b = a
-    (a.uncommitted, b.uncommitted) = (["A.swift", "B.swift"], ["B.swift"])
-    #expect(OverviewModel.sharedFile([a, b]) == "B.swift")
-    b.folder = "elsewhere"
-    #expect(OverviewModel.sharedFile([a, b]) == nil)
-    b.folder = a.folder
-    b.session.status = .exited
-    #expect(OverviewModel.sharedFile([a, b]) == nil)
-}
-
 extension OneAtATime {
     /// An answer on a row goes to its chat once, with the question it was for. A click as the rows change places answers
     /// nothing, and a chat that didn't take the answer can be answered again.
@@ -449,6 +395,7 @@ extension OneAtATime {
             given.append(choose)
             return takes
         }
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let answers = NowAnswers(), chat = try #require(model.app.session("s1"))
         answers.moved = t0
         answers.give(chat, "allow", app: app, now: t0.addingTimeInterval(StripCard.arming / 2))
