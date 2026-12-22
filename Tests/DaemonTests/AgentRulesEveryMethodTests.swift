@@ -27,6 +27,7 @@ private func rows() throws -> Rows {
         { SessionAttach(id: $0) }, { SessionStream(id: $0) }, { SessionDetach(id: $0) }, { SessionBusy(id: $0) },
         { SessionCommands(id: $0) },
         { SessionContext(id: $0) }, { SessionContextParts(id: $0) }, { SessionContextWindow(id: $0) },
+        { SessionText(id: $0) },
         { SessionContinueAt(id: $0, at: nil) }, { SessionForkPoints(id: $0) }, { SessionHandoff(id: $0) },
         { SessionLastReply(id: $0) },
         { SessionMarkUnread(id: $0) }, { SessionRecap(id: $0) }, { SessionRestart(id: $0) },

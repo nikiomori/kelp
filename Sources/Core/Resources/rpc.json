@@ -5939,6 +5939,12 @@
             "description" : "How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.",
             "type" : "integer"
           },
+          "given" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "goal" : {
             "description" : "The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.",
             "type" : "string"
@@ -5979,7 +5985,7 @@
             "description" : "The artifact page the agent works with in this turn (`SessionPage`), from its hooks: Artifacts Overview shows its face on that page. nil between turns, and while the turn touched no page."
           },
           "pages" : {
-            "description" : "The pages the chat and its subagents edited, read or answered on so far, by what opens them (`ArtifactItem.target`), latest last. The Artifacts panel keeps them in full ink while the chat is in front. A page the chat made names it itself (`ArtifactItem.session`).",
+            "description" : "The pages the chat and its subagents edited, read or answered on so far, by what opens them (`ArtifactItem.target`), latest last. The Artifacts panel keeps them in full ink while the chat is in front. A page the chat made names it itself (`ArtifactItem.session`). `given`: the chats it may read (`session.give`). `was`: the ids it had before each restart, latest last, by which older links still find it (`ChatLink`).",
             "items" : {
               "type" : "string"
             },
@@ -6008,7 +6014,7 @@
             "type" : "integer"
           },
           "quietSince" : {
-            "description" : "Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an agent without hooks). The sidebar then says \"quiet 34m\" instead of showing a working ring that tells nothing. nil while news keeps coming.",
+            "description" : "Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an agent without hooks). The sidebar then says \"quiet 34m\", not a working ring. nil while news keeps coming.",
             "format" : "seconds-since-2001",
             "type" : "number"
           },
@@ -6091,6 +6097,12 @@
           },
           "unread" : {
             "type" : "boolean"
+          },
+          "was" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "workDir" : {
             "description" : "The folder the agent works in after it leaves `cwd`, as its hooks report it (Claude Code moving into `.claude/worktrees/…`). nil while the agent works in `cwd`. Kelp reads the paths the agent prints and the changes of its last turn in this folder, but a restart still starts in `cwd`.",
@@ -16626,6 +16638,34 @@
       }
     },
     {
+      "description" : "Lets the agent in `to` read the chat `id` (`session.text`) until either is closed: the user pasted the chat's link there.",
+      "name" : "session.give",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Starts `agent` (or else the same agent) in this workspace, briefed with this transcript (all of it with `full`).",
       "name" : "session.handoff",
       "paramStructure" : "by-name",
@@ -17538,6 +17578,33 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Returns the chat's conversation as text: what the user asked, what the agent said, and a line for the tools between. It holds the last 24 KB, or with `all` as much as Kelp reads (256 KB). For an agent whose conversation Kelp can't read, it is the end of its terminal. An agent reads its own chat, those it started and those given to it (`session.give`).",
+      "name" : "session.text",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "all",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      }
     },
     {
       "description" : "Returns the statuses a session went through and the hooks it heard, oldest first, one per line. The trail is kept after the session ended, and is empty when nothing has happened yet.",

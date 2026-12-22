@@ -115,7 +115,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a file's event, which its tab (Files) and a picture in a diff (Git) both follow.
     // +26: the prompt field as a chat's own (`StartPrompt`), a tab's control in its strip (`SwitchingTab`), and what the
     // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
-    #expect(declared == 562, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 564, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -142,7 +142,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 @Test func theAppTakesEventsByType() throws {
     #expect(
         try matches(
-            #"onNotification|case [A-Z]\w*\.name\b|\.decode\(\w*(Event|Session|Repo|Worktree)\.self"#, in: appDirs)
+            #"\bonNotification|case [A-Z]\w*\.name\b|\.decode\(\w*(Event|Session|Repo|Worktree)\.self"#, in: appDirs)
             == [])
 }
 

@@ -97,6 +97,7 @@ package final class Workbench {
     /// What is dragged now that only a chat takes (ChatGift.swift), and its drag, which AppKit doesn't keep.
     package internal(set) var gift: ChatGift?
     @ObservationIgnored var giftDrag: GiftDrag?
+    @ObservationIgnored var copiedChat: CopiedChat?   // what Copy Link copied (ChatLinks.swift)
     /// What builds each sleeping page again, by tab id (`SleepingTab`).
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     /// Whether the workspace on screen puts its agents side by side as they open (the title bar's button, ⌃⌘T).

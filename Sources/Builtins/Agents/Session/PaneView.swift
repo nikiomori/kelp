@@ -82,6 +82,7 @@ final class PaneView: NSView {
         followPassword()
         registerForDraggedTypes([.fileURL, .png, .tiff, .string, .chatGift])
         followGift()
+        followPasteMenu()
         update(session)
         track(owner: self) { [app] in
             app.connections
@@ -180,6 +181,7 @@ final class PaneView: NSView {
         }
         terminal.onOpenPath = { [weak self] in self?.openPath($0, $1) ?? false }
         terminal.onPathAt = { [app] tokens in
+            if let chat = tokens.compactMap(AgentActions(app).chat(linked:)).first { return chat.displayTitle }
             let dir = cwd(), roots = projects(), project = app.worktree(app.workbench.workspaceId)?.path
             // The lookup stats files in every project: off the main thread, so a slow volume doesn't stall the window.
             return await Task.detached {
