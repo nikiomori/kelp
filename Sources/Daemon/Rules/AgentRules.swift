@@ -114,7 +114,7 @@ struct FenceCheck {
 
     private static func notItsOwn(_ method: any Answered) -> RPCError {
         RPCError.refused(
-            method is SessionConversation
+            method is SessionText
                 ? "The user hasn't given you that chat, or it's closed: ask them to choose Copy Link in its menu in "
                     + "Kelp and paste it to you."
                 : "An agent acts only on its own session and the sessions it started: start one with `kelp session "
@@ -207,7 +207,7 @@ struct FenceCheck {
             if let session = try store.session(id), overview?.reaches(session, with: method) == true { continue }
             guard
                 try reaches(id) || onlySees && lets(grant, into: store.session(id)?.worktreeId)
-                    || method is SessionConversation && store.gave(id, to: own)
+                    || method is SessionText && store.gave(id, to: own)
             else { throw Self.notItsOwn(method) }
         }
         // This checks every workspace that an acting call names, in any field, so no method has to remember to say it.

@@ -11,7 +11,7 @@ extension Main {
             show(try await c.call(SessionList(worktreeId: has("--all") ? nil : try await worktreeHere(c)?.id)))
         case ("session", "read"):
             let id = try await session(c, args.first ?? "")
-            show(try await c.call(SessionConversation(id: id, all: has("--all") ? true : nil)))
+            show(try await c.call(SessionText(id: id, all: has("--all") ? true : nil)))
         case ("session", "stop"):   // Every one is found before any ends, so a wrong id stops none.
             guard !args.isEmpty else { misuse(cmd, nil) }
             var ids: [String] = []

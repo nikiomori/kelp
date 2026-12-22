@@ -1,0 +1,58 @@
+import Core
+import Foundation
+
+extension ConversationTurns {
+    /// The conversation as Kelp's chat view draws it, from the last bytes of its file: the phone's turns, with each
+    /// run of tools' calls and the files they changed. `cut` says the file has more before `data`.
+    public static func chat(
+        inTail data: Data, cut: Bool, limit: Int = 64 << 10
+    ) -> SessionConversation.Conversation {
+        var reader = Reader(), log = WorkLog()
+        for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
+        reader.endRun()
+        log.read(data)
+        let calls = Dictionary(log.calls.map { ($0.id, $0) }) { first, _ in first }
+        let kept = fitting(reader.turns, limit: limit), dropped = reader.turns.count - kept.count
+        var seen: [String: Int] = [:]
+        let turns = zip(kept, reader.sources.dropFirst(dropped)).map { turn, source in
+            let base = (source.at ?? "") + turn.role.rawValue
+            seen[base, default: 0] += 1
+            let count = seen[base] ?? 1
+            let steps = source.calls.compactMap { calls[$0] }
+            return SessionConversation.Turn(
+                id: count == 1 ? base : "\(base)-\(count)", role: .init(rawValue: turn.role.rawValue) ?? .agent,
+                text: turn.text, at: JSONL.date(source.at),
+                steps: turn.role == .did ? steps.map(step) : nil,
+                files: turn.role == .did ? files(source.edited, steps) : nil)
+        }
+        // A long answer cut to fit has more of it to read as well.
+        let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
+        return .init(turns: turns, more: cut || !whole, known: reader.known)
+    }
+
+    private static func step(_ call: WorkLog.Call) -> SessionConversation.Step {
+        let detail = call.command ?? call.path ?? call.pattern ?? call.query ?? call.url ?? call.task
+        let patched = call.patch.map { WorkMap.Builder.patchFiles($0).map(\.0).joined(separator: ", ") }
+        let line = (detail ?? patched ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        return .init(tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil)
+    }
+
+    /// The files a run changed, in the order it reached them, with the lines its calls added and removed. A failed
+    /// call changed nothing.
+    private static func files(_ edited: [String], _ calls: [WorkLog.Call]) -> [SessionTurn.Turn.File] {
+        var lines: [String: (added: Int, removed: Int)] = [:], failed: Set<String> = [], worked: Set<String> = []
+        for call in calls {
+            let parts =
+                call.patch.map(WorkMap.Builder.patchFiles) ?? call.path.map { [($0, call.added, call.removed)] } ?? []
+            for (path, added, removed) in parts {
+                if call.failed { failed.insert(path) } else { worked.insert(path) }
+                guard !call.failed else { continue }
+                lines[path, default: (0, 0)].added += added
+                lines[path, default: (0, 0)].removed += removed
+            }
+        }
+        return edited.filter { !failed.subtracting(worked).contains($0) }.map {
+            .init(path: $0, added: lines[$0]?.added ?? 0, removed: lines[$0]?.removed ?? 0)
+        }
+    }
+}

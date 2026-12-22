@@ -68,11 +68,25 @@ public enum ConversationTurns {
     /// Reads one file's lines in order. Words become turns, and the tools used between them become one `did` line.
     struct Reader {
         var turns: [Turn] = []
+        /// Where each of `turns` came from, for the chat view (`chat(inTail:cut:limit:)`).
+        var sources: [Source] = []
+        /// Whether any entry was one of a conversation's, said by someone or not.
+        var known = false
         private var run = Run()
+        private var at: String?   // the entry's being read
+
+        struct Source {
+            /// The time of the entry it began with, as the file has it.
+            var at: String?
+            /// The calls of a run of tools, by id, and the files it changed.
+            var calls: [String] = [], edited: [String] = []
+        }
 
         /// Reads a Claude Code transcript entry, a pi/oh-my-pi session message, or a Codex response item.
         mutating func read(_ entry: [String: Any]) {
             let payload = entry["payload"] as? [String: Any], at = entry["timestamp"] as? String
+            self.at = at
+            known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
             switch (entry["type"] as? String, payload?["type"] as? String) {
             case (let role?, _) where role == "user" || role == "assistant":
                 // A subagent's lines, Claude Code's own notes and a compaction's summary are skipped, because no one
@@ -88,6 +102,7 @@ public enum ConversationTurns {
                 let sent = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
                 run.used(name, (sent as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? sent)
+                run.note(call: payload?["call_id"] ?? payload?["id"], at: at)
             default: break
             }
         }
@@ -130,6 +145,7 @@ public enum ConversationTurns {
             add(text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil)
             for item in items where item["type"] as? String == "tool_use" {
                 run.used(item["name"] as? String, item["input"])
+                run.note(call: item["id"], at: at)
             }
         }
 
@@ -140,12 +156,16 @@ public enum ConversationTurns {
                 turns[last].text += "\n\n" + text
             } else {
                 turns.append(Turn(role: role, text: text, at: at))
+                sources.append(Source(at: self.at))
             }
         }
 
         /// The tools used since the last words, as one line.
         mutating func endRun() {
-            if let line = run.line { turns.append(Turn(role: .did, text: line)) }
+            if let line = run.line {
+                turns.append(Turn(role: .did, text: line))
+                sources.append(Source(at: run.at, calls: run.calls, edited: run.edited))
+            }
             run = Run()
         }
 
@@ -159,6 +179,13 @@ public enum ConversationTurns {
     struct Run {
         var patterns = 0, commands = 0, others = 0
         var read: [String] = [], edited: [String] = []
+        /// The ids of the calls, and when the first was made.
+        var calls: [String] = [], at: String?
+
+        mutating func note(call id: Any?, at: String?) {
+            if self.at == nil { self.at = at }
+            if let id = id as? String { calls.append(id) }
+        }
 
         mutating func usedPi(_ name: String?, _ arguments: Any?) {
             if name == "edit", let patch = (arguments as? [String: Any])?["input"] as? String {

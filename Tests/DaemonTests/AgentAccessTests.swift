@@ -19,7 +19,7 @@ import Testing
         JiraStatus.self, LinearStatus.self, Ping.self, PortsList.self, ProcessWhich.self, RecipeRender.self,
         RemoteListFolders.self, RepoIcon.self, RepoList.self, RepoWorktreeSizes.self, RoutineList.self,
         RunDetect.self, ScriptsList.self, SessionBusy.self, SessionCommands.self, SessionContext.self,
-        SessionContextParts.self, SessionContextWindow.self, SessionConversation.self, SessionForkPoints.self,
+        SessionContextParts.self, SessionContextWindow.self, SessionText.self, SessionForkPoints.self,
         SessionLastReply.self, SessionList.self,
         SessionRead.self, SessionSubagentJournal.self, SessionSubagentSteps.self, SessionTrail.self,
         SessionTurns.self, SessionUsage.self, SessionWhy.self, SessionWork.self, SettingsGet.self, SkillsBrowser.self,

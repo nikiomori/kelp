@@ -73,8 +73,20 @@ extension SessionSubagentJournal: Handled {
     }
 }
 
+extension SessionConversation: Handled {
+    static let agents = AgentAccess.none   // the user's view of a chat; an agent asks `session.read`
+    func handle(_ reader: WorkReader) throws -> Result {
+        let live = reader.live[id]
+        guard let session = try reader.session(id) else { return nil }
+        let chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        guard chat?.turns.isEmpty != false, live?.asksSomething == true else { return chat }
+        return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true)
+    }
+}
+
 extension Methods {
     static let transcriptMethods: [any Answered.Type] = [
-        SessionContextWindow.self, SessionContextParts.self, SessionSubagentSteps.self, SessionSubagentJournal.self
+        SessionContextWindow.self, SessionContextParts.self, SessionSubagentSteps.self, SessionSubagentJournal.self,
+        SessionConversation.self
     ]
 }

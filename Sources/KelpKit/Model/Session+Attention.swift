@@ -47,7 +47,7 @@ extension Session {
     /// What a working agent's tool does now, in words ("Editing callback.ts", "Reading 3 files"), from its hooks. nil
     /// when they don't say, while its turn is over and it waits for a command, and when the words would repeat the
     /// title.
-    var stepWords: String? {
+    package var stepWords: String? {
         guard let step, status == .working, !waitsForCommand, !answeredAtWork else { return nil }
         let files = (step.files ?? 1) > 1 ? step.files : nil
         let words =
@@ -64,7 +64,7 @@ extension Session {
         return [words, step.what].contains { $0.lowercased() == title } ? nil : words
     }
     /// The plan a working agent keeps (`plan`), while it works and isn't waiting for its command. nil otherwise.
-    var shownPlan: SessionPlan? {
+    package var shownPlan: SessionPlan? {
         guard let plan, status == .working, !waitsForCommand, !answeredAtWork, !plan.items.isEmpty else { return nil }
         return plan
     }

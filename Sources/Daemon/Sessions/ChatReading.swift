@@ -2,7 +2,7 @@ import AgentData
 import Core
 import Foundation
 
-/// What reading a chat as text and giving it to another take (`session.conversation`, `session.give`): the records, the
+/// What reading a chat as text and giving it to another take (`session.text`, `session.give`): the records, the
 /// agents' conversations, and of the sessions only what one printed and a change to a record.
 struct ChatReading: Sendable {
     let store: Store, live: SessionTable, conversations: Conversations
@@ -11,7 +11,7 @@ struct ChatReading: Sendable {
         @Sendable (_ id: String, _ held: Bool, _ change: @escaping @Sendable (inout Session) -> Void) throws -> Void
 }
 
-extension SessionConversation: Handled {
+extension SessionText: Handled {
     static let agents = AgentAccess.reads
     /// About what an agent's shell tool shows of one command.
     static let usual = 24 << 10
@@ -55,5 +55,5 @@ extension SessionGive: Handled {
 }
 
 extension Methods {
-    static let chatReadingMethods: [any Answered.Type] = [SessionConversation.self, SessionGive.self]
+    static let chatReadingMethods: [any Answered.Type] = [SessionText.self, SessionGive.self]
 }

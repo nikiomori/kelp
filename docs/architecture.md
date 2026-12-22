@@ -471,7 +471,7 @@ app runs calls Kelp as the user. Agents, `kelpd`, `unknown` and
 handler's `agents`, `.reads` or `.acts`; a method that says nothing is the user's: reading, their own sessions and hooks,
 the IDE in their workspaces, what their skills use), act on their own session and
 the ones they started (any session id a call names counts; a chat the user gave them by pasting its Copy Link,
-`Session.given`, they may only read, with `session.conversation`, until either is closed), work in their own workspaces (and the ones they made,
+`Session.given`, they may only read, with `session.text`, until either is closed), work in their own workspaces (and the ones they made,
 `Worktree.madeBy`; any workspace id a call that acts names in a field of its own counts, what only reads (`.reads`) aside,
 and one named another way, by the window, a path or a tab's address (`db:<workspace>/…`, `diff:<workspace>`), says so
 with `inWorkspace`), open web pages with cookies of their own except on a site the user allowed (`kelp browser open`; a plain page tab is the

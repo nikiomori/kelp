@@ -23,15 +23,15 @@ import Testing
     try expectRows(
         r.d,
         [
-            (.session(reader.id), SessionConversation(id: given.id), true, "it reads the chat it was given"),
-            (.session(reader.id), SessionConversation(id: closed.id), false, "not once that chat is closed"),
+            (.session(reader.id), SessionText(id: given.id), true, "it reads the chat it was given"),
+            (.session(reader.id), SessionText(id: closed.id), false, "not once that chat is closed"),
             (.session(reader.id), SessionContext(id: given.id), false, "nor its terminal"),
             (.session(reader.id), SessionSend(id: given.id, text: "x"), false, "nor types there"),
             (.session(reader.id), SessionKill(id: given.id), false, "nor stops it"),
-            (.session(given.id), SessionConversation(id: reader.id), false, "it goes one way"),
-            (.session(other.id), SessionConversation(id: given.id), false, "another agent wasn't given it"),
+            (.session(given.id), SessionText(id: reader.id), false, "it goes one way"),
+            (.session(other.id), SessionText(id: given.id), false, "another agent wasn't given it"),
             (.session(other.id), SessionGive(id: given.id, to: other.id), false, "nor gives it to itself"),
-            (.kelpd, SessionConversation(id: given.id), false, "nor does an extension's program"),
+            (.kelpd, SessionText(id: given.id), false, "nor does an extension's program"),
             (.user, SessionGive(id: given.id, to: other.id), true, "the user gives it")
         ])
 }
@@ -60,7 +60,7 @@ import Testing
     let chat = Session(cwd: tmp().path, command: "pi", agent: "pi", title: "Sync", argv: ["pi", "--session", file.path])
     try d.store.save(chat)
     #expect(
-        try await c.call(SessionConversation(id: chat.id)) == """
+        try await c.call(SessionText(id: chat.id)) == """
             “Sync”, another chat in Kelp.
 
             ## User · 2026-12-22T09:41:00Z
@@ -74,7 +74,7 @@ import Testing
     let log = d.sessions.root.appendingPathComponent("history/\(other.id).log")
     try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data("printed".utf8).write(to: log)
-    let printed = try await c.call(SessionConversation(id: other.id))
+    let printed = try await c.call(SessionText(id: other.id))
     #expect(printed.contains("the end of its terminal") && printed.hasSuffix("printed"))
 }
 
@@ -83,9 +83,9 @@ import Testing
     let turns = (0..<20).map {
         ConversationTurns.Turn(role: .user, text: "turn \($0) " + String(repeating: "x", count: 3000))
     }
-    let end = SessionConversation.text(turns, title: "Long", id: "3F2A91C4-1", all: false)
+    let end = SessionText.text(turns, title: "Long", id: "3F2A91C4-1", all: false)
     #expect(end.contains("kelp session read 3F2A91C4 --all") && end.contains("turn 19 ") && !end.contains("turn 0 "))
-    let all = SessionConversation.text(turns, title: "Long", id: "3F2A91C4-1", all: true)
+    let all = SessionText.text(turns, title: "Long", id: "3F2A91C4-1", all: true)
     #expect(all.contains("turn 0 ") && !all.contains("--all"))
 }
 
