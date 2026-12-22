@@ -114,7 +114,8 @@ func aSqueezedChatsTabShowsWords(chat: Bool, room: Double) {
         (200.0, [(30.0, 200.0, nil), (30.0, 200.0, nil)], [100.0, 100.0]),
         (200.0, [(30.0, 200.0, [200.0, 120.0, 60.0]), (30.0, 200.0, nil)], [60.0, 140.0]),
         (100.0, [(30.0, 200.0, [200.0, 40.0]), (30.0, 200.0, [200.0, 60.0])], [40.0, 60.0]),
-        (40.0, [(30.0, 200.0, nil), (30.0, 200.0, nil)], [30.0, 30.0])
+        (40.0, [(30.0, 200.0, nil), (30.0, 200.0, nil)], [30.0, 30.0]),
+        (100.0, [(50.0, 200.0, [200.0, 40.0]), (30.0, 200.0, nil)], [50.0, 50.0])   // a form under its least width
     ] as [(Double, [(Double, Double, [CGFloat]?)], [Double])])
 func aSqueezedStripSharesItsRoom(room: Double, titles: [(Double, Double, [CGFloat]?)], gets: [Double]) {
     let needs = titles.map { TabStrip.Need(parts: 0, least: $0.0, whole: $0.1, span: 0...1000, forms: $0.2) }
@@ -140,6 +141,28 @@ func aSqueezedStripSharesItsRoom(room: Double, titles: [(Double, Double, [CGFloa
         #expect(title.frame.width <= words + 1, "\(title.stringValue): \(title.frame.width) for \(words)")
         #expect(title.whole?.hasPrefix(title.stringValue.split(separator: " ").first.map(String.init) ?? "-") == true)
     }
+}
+
+/// A strip of chats settles at every width, with the chat's own control at its end and without. Its tabs once asked for
+/// more than they were given, so the chevron that lists them came and went on every pass, and the window froze.
+@MainActor @Test(arguments: ["compact", "auto"], [false, true])
+func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
+    let strip = TabStrip()
+    strip.tabWidth = tabWidth
+    if control {
+        let wide = CapsuleSegments(labels: ["Chat", "Terminal"], name: "Show As")
+        strip.control = TabControl(wide: wide, narrow: NSView())
+    }
+    strip.set(
+        (0..<6).map { TabStrip.Item(id: "\($0)", title: "Some longer chat title \($0)", card: .agent("\($0)")) },
+        selected: "0")
+    let unsettled = stride(from: 300.0, through: 1200, by: 1).filter { width in
+        strip.setFrameSize(NSSize(width: width, height: 40))
+        // By hand: a strip that never settles would hang the test. `measured` is nil after a pass that needs another.
+        for _ in 0..<6 { strip.layout() }
+        return strip.measured == nil
+    }
+    #expect(unsettled == [])
 }
 
 /// A sidebar row shows a chat's name by whole words, like its tab, and a reused row that then shows anything else

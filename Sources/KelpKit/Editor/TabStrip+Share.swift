@@ -10,23 +10,26 @@ extension TabStrip {
         var whole: CGFloat
         var span: ClosedRange<CGFloat>
         var forms: [CGFloat]?
+
+        /// The title's width at a share: no form of a chat's title makes it narrower than its least, which the tab
+        /// holds to.
+        func title(_ share: CGFloat) -> CGFloat {
+            let room = min(whole, span.upperBound - parts, max(least, share))
+            return forms?.first { $0 <= room }.map { max($0, min(least, room)) } ?? room
+        }
+        /// The whole tab's width at a share.
+        func width(_ share: CGFloat) -> CGFloat { min(max(parts + title(share), span.lowerBound), span.upperBound) }
     }
+
+    /// How wide the tabs are at their narrowest: past that the strip scrolls.
+    static func narrowest(_ needs: [Need]) -> CGFloat { needs.reduce(0) { $0 + $1.width(0) } }
 
     /// The width each tab's title gets of `room`. Every title gets the same share, as much of it as it needs, never
     /// less than its least width; a chat's title then takes only its longest form that fits, and the room it leaves
     /// goes to the others, so a squeezed strip has no empty room after a title. Titles that all fit whole are whole.
     static func share(_ needs: [Need], room: CGFloat) -> [CGFloat] {
-        func titles(_ share: CGFloat) -> [CGFloat] {
-            needs.map { need in
-                let room = min(need.whole, need.span.upperBound - need.parts, max(need.least, share))
-                return need.forms?.first { $0 <= room } ?? room
-            }
-        }
-        func total(_ share: CGFloat) -> CGFloat {
-            zip(needs, titles(share)).reduce(0) { sum, tab in
-                sum + min(max(tab.0.parts + tab.1, tab.0.span.lowerBound), tab.0.span.upperBound)
-            }
-        }
+        func titles(_ share: CGFloat) -> [CGFloat] { needs.map { $0.title(share) } }
+        func total(_ share: CGFloat) -> CGFloat { needs.reduce(0) { $0 + $1.width(share) } }
         var low: CGFloat = 0, high = needs.map(\.whole).max() ?? 0
         if total(high) <= room { return titles(high) }
         for _ in 0..<24 {

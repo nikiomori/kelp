@@ -365,7 +365,9 @@ final class TabStrip: NSView {
         var sizes = measured ?? measure()
         var room = bounds.width - 6 - sizes.others - 2
         // The chevron's room counts as the tabs' room, so showing the chevron mustn't turn the tabs back to regular.
-        let squeezed = sizes.regular > room + (overflow.isHidden ? 0 : overflow.fittingSize.width + Metrics.iconGap)
+        let alone = trailing.arrangedSubviews.allSatisfy { $0 === overflow || $0.isHidden }   // no gap beside it
+        let chevron = overflow.isHidden ? 0 : overflow.fittingSize.width + (alone ? 0 : trailing.spacing)
+        let squeezed = sizes.regular > room + chevron
         let compact = tabWidth == "compact" || tabWidth == "auto" && squeezed
         if compact != self.compact {
             self.compact = compact
@@ -378,7 +380,9 @@ final class TabStrip: NSView {
         let natural = sizes.tabs
         let offset = max(0, min(natural, room))
         if abs((addLead?.constant ?? 0) - offset) > 0.5 { addLead?.constant = offset }
-        let fits = natural <= room + 1
+        // Told from the tabs at their narrowest and the room without the chevron, not from their widths beside it: an
+        // answer the chevron's coming or going changes lays the strip out forever. No tabs have nothing to list.
+        let fits = buttons.isEmpty || Self.narrowest(buttons.map(\.need)) + gaps <= room + chevron + 1
         if overflow.isHidden != fits {
             overflow.isHidden = fits
             measured = nil
@@ -396,7 +400,6 @@ final class TabStrip: NSView {
 
     /// Gives each tab's title its share of `room` (`share`), and returns whether any title's width changed.
     private func giveRoom(_ room: CGFloat) -> Bool {
-        let gaps = CGFloat(max(buttons.count - 1, 0)) * stack.spacing + stack.edgeInsets.left + stack.edgeInsets.right
         let needs = buttons.map(\.need)
         var changed = false
         for (button, (need, title)) in zip(buttons, zip(needs, Self.share(needs, room: room - gaps))) {
@@ -409,8 +412,12 @@ final class TabStrip: NSView {
         return changed
     }
 
+    /// The room between the tabs and at the stack's ends.
+    private var gaps: CGFloat {
+        CGFloat(max(buttons.count - 1, 0)) * stack.spacing + stack.edgeInsets.left + stack.edgeInsets.right
+    }
+
     private func measure() -> (tabs: CGFloat, others: CGFloat, regular: CGFloat) {
-        let gaps = CGFloat(max(buttons.count - 1, 0)) * stack.spacing + stack.edgeInsets.left + stack.edgeInsets.right
         return (
             stack.fittingSize.width, (overflow.superview?.fittingSize.width ?? 0) + adds.fittingSize.width,
             buttons.reduce(gaps) { $0 + $1.regularMinimum }
