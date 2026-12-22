@@ -66,6 +66,10 @@ final class ChatModel {
     /// Small copies of the pictures shown (`thumbnail`).
     @ObservationIgnored var thumbnails: [ChatPicture: NSImage] = [:]
 
+    /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
+    /// pointer. Back at its end, the page follows new words again.
+    var holds = false
+
     /// What ⌘F found (`ChatFind`).
     var found = ChatFound()
 

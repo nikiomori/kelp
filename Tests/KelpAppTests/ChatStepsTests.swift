@@ -24,6 +24,13 @@ import WorkbenchKit
     #expect(ChatPicture.all(nil).isEmpty)
 }
 
+@Test func aStepSaysItsToolAndFileShortly() {
+    #expect(ChatSteps.name("mcp__claude-artifacts__read_artifact") == "claude-artifacts: read_artifact")
+    #expect(ChatSteps.name("Bash") == "Bash")
+    #expect(ChatSteps.detail("/p/Sources/a.swift", in: "/p") == "Sources/a.swift")
+    #expect(ChatSteps.detail("/q/a.swift", in: "/p") == "/q/a.swift" && ChatSteps.detail("ls /p", in: "/p") == "ls /p")
+}
+
 /// A page on this Mac is a file too, and shows once: as the page.
 @Test func aPageIsntListedAsAFileAsWell() {
     var turn = SessionConversation.Turn(id: "d", role: .did, text: "Edited 2 files")

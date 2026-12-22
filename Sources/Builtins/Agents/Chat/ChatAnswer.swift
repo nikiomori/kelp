@@ -99,12 +99,13 @@ extension ChatModel {
 
 /// The agent's thinking before a step or an answer, closed.
 struct ChatThought: View {
-    let thought: SessionConversation.Thought
+    let thought: SessionConversation.Thought, model: ChatModel
     @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
+                model.holds = true
                 withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {

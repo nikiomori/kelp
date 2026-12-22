@@ -21,7 +21,7 @@ struct TurnView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            if let thought = turn.thought { ChatThought(thought: thought) }
+            if let thought = turn.thought { ChatThought(thought: thought, model: model) }
             switch turn.role {
             case .user:
                 PromptBand(text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle, model: model)
@@ -71,6 +71,7 @@ private struct RunOfTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
+                model.holds = true
                 withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {

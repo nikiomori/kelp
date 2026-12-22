@@ -3,6 +3,18 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
+enum ChatSteps {
+    /// A connector's tool as a permission's card names it: "claude-artifacts: read_artifact".
+    static func name(_ tool: String) -> String {
+        tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
+    }
+    /// A file by its path in the project.
+    static func detail(_ detail: String, in folder: String?) -> String {
+        guard detail.hasPrefix("/"), let folder else { return detail }
+        return Paths.relative(detail, to: folder) ?? detail
+    }
+}
+
 /// One step of a run of tools. A click opens what it printed, or the lines it changed, under it.
 struct ChatStepRow: View {
     let step: SessionConversation.Step, model: ChatModel
@@ -13,13 +25,16 @@ struct ChatStepRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapTight) {
             Button {
+                model.holds = true
                 open.toggle()
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(open ? 90 : 0)).opacity(step.id == nil ? 0 : 1)
-                    Text(verbatim: step.tool).font(.ui(TextSize.row)).fixedSize()
-                    Text(verbatim: step.detail).font(.uiMono(TextSize.caption)).foregroundStyle(.secondary)
+                    Text(verbatim: ChatSteps.name(step.tool)).font(.ui(TextSize.row)).fixedSize()
+                    Text(verbatim: ChatSteps.detail(step.detail, in: model.session?.cwd)).font(
+                        .uiMono(TextSize.caption)
+                    ).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
                     if step.failed == true {
                         Text("Failed").font(.ui(TextSize.caption)).foregroundStyle(Color.textRed).fixedSize()
@@ -40,9 +55,9 @@ struct ChatStepRow: View {
 
     @ViewBuilder private var opened: some View {
         if let lines = result?.lines, !lines.isEmpty {
-            ChatStepLines(lines: lines, changed: true)
+            ChatStepLines(lines: lines, changed: true, model: model)
         } else if let text = result?.text, !text.isEmpty {
-            ChatStepLines(lines: text.components(separatedBy: "\n"), changed: false)
+            ChatStepLines(lines: text.components(separatedBy: "\n"), changed: false, model: model)
         } else if read {
             Text(result == nil ? "The result isn’t in the conversation yet." : "It printed nothing.")
                 .font(.ui(TextSize.row)).foregroundStyle(.secondary)
@@ -52,7 +67,7 @@ struct ChatStepRow: View {
 
 /// Lines a step printed or changed. A long output shows its first lines until Show All.
 struct ChatStepLines: View {
-    let lines: [String], changed: Bool
+    let lines: [String], changed: Bool, model: ChatModel
     @State private var all = false
     static let shown = 12
 
@@ -61,8 +76,11 @@ struct ChatStepLines: View {
             Text(text).font(.uiMono(TextSize.caption)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             if !all, lines.count > Self.shown {
-                Button(String(localized: "Show All")) { all = true }
-                    .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                Button(String(localized: "Show All")) {
+                    model.holds = true
+                    all = true
+                }
+                .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)

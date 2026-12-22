@@ -96,8 +96,9 @@ extension OneAtATime {
     }
 
     /// What the agent says while the user reads further up doesn't move the page; at its end the page follows.
-    @Test(arguments: [true, false])
-    func newWordsMoveThePageOnlyAtItsEnd(up: Bool) async throws {
+    /// It doesn't either when something on it was just opened by hand, so what was clicked stays under the pointer.
+    @Test(arguments: [(true, false), (false, false), (false, true)])
+    func newWordsMoveThePageOnlyAtItsEnd(up: Bool, opened: Bool) async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
         let long = (0..<60).map { answer("a\($0)", "Line \($0)", Double($0), Double($0)) }
@@ -127,6 +128,8 @@ extension OneAtATime {
             }
             #expect(try await waitFor(5) { below() > 100 })
         }
+        model.holds = opened
+        _ = below()
         let before = scroll.documentVisibleRect.minY, height = scroll.documentView?.frame.height ?? 0
         model.show(.init(turns: long + [answer("new", "More\n\nand more", 90, 91)], more: false, known: true))
         #expect(
@@ -134,7 +137,7 @@ extension OneAtATime {
                 _ = below()
                 return (scroll.documentView?.frame.height ?? 0) > height
             })
-        if up {
+        if up || opened {
             #expect(abs(scroll.documentVisibleRect.minY - before) < 2)
         } else {
             #expect(try await waitFor(5) { abs(below()) < 2 })

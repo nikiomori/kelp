@@ -38,6 +38,7 @@ struct ChatPictures: View {
             }
             if !all, pictures.count > Self.shown {
                 Button {
+                    model.holds = true
                     all = true
                 } label: {
                     Text(verbatim: "+\(pictures.count - Self.shown)").font(.ui(TextSize.body))

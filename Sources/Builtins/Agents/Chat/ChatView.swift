@@ -120,12 +120,15 @@ struct ChatView: View {
                     .background {
                         GeometryReader { place in
                             let below = place.frame(in: .scrollView).maxY - pane.size.height
-                            Color.clear.onChange(of: below > Metrics.pageInset, initial: true) { away = $1 }
+                            Color.clear.onChange(of: below > Metrics.pageInset, initial: true) {
+                                away = $1
+                                if !away { model.holds = false }
+                            }
                         }
                     }
                     .id(Self.end)
                 }
-                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(model.holds ? .top : .bottom)
                 .overlay(alignment: .bottom) {
                     if away {
                         LatestPill { scroll.scrollTo(Self.end, anchor: .bottom) }
