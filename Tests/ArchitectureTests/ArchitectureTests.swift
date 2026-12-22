@@ -118,7 +118,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: whether a chat has news and how far its plan is, on a row of Agents Overview.
     // +4: merging a pull request, with its question, from Issues & PRs and from Agents Overview (`PRMerging`).
     // +9: what a chat's rows of artifact pages do (`ListedPages`), forking a chat, and undoing a turn (`TurnUndo`).
-    #expect(declared == 586, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
+    #expect(declared == 587, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

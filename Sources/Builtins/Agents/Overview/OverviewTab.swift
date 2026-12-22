@@ -159,8 +159,8 @@ private final class OverviewSplit: NSSplitView, NSSplitViewDelegate {
     }
 }
 
-/// The chat's pane beside the page: its agent's icon and "Overview" over the agent's own terminal, with a pane's
-/// orange edge while it asks.
+/// The chat's pane beside the page: its agent's icon, "Overview" and Chat | Terminal over the chat in the view chosen,
+/// with a pane's orange edge while it asks.
 @MainActor
 final class OverviewPane: NSView {
     let session: SessionTab
@@ -184,7 +184,8 @@ final class OverviewPane: NSView {
         icon.setContentHuggingPriority(.required, for: .horizontal)
         name.font = .ui(TextSize.body, weight: .medium)
         let close = IconButton(.symbol("xmark"), tip: String(localized: "Close")) { onClose() }
-        let bar = Bar.content([icon, name], [close]), line = NSBox()
+        let control = session.control.map { [$0.wide, $0.narrow] } ?? []
+        let bar = Bar.content([icon, name], control + [close]), line = NSBox()
         line.boxType = .separator
         let column = NSStackView(views: [bar, line, session.view])
         column.orientation = .vertical
@@ -198,6 +199,13 @@ final class OverviewPane: NSView {
         ])
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// Under this width the switch is its one icon, so the name keeps its room.
+    private static let narrow: CGFloat = 340
+    override func layout() {
+        session.control?.fit(small: bounds.width < Self.narrow)
+        super.layout()
+    }
 
     func show(_ chat: Session) {
         ring.show(session.badge?.attention, breathing: chat.status == .waiting)

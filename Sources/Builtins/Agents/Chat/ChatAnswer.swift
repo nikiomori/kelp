@@ -58,12 +58,14 @@ struct ChatActs: View {
     var body: some View {
         HStack(spacing: Metrics.iconGap) {
             act("doc.on.doc", String(localized: "Copy Answer")) { copyText(text) }
-            if AgentActions(model.app).canFork(model.id) {
+            if model.canGoBack, AgentActions(model.app).canFork(model.id) {
                 act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
                     Task { await model.fork(after: answer) }
                 }
             }
-            act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
+            if model.canGoBack {
+                act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
+            }
             Text(verbatim: answer.words).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
                 .padding(.leading, Metrics.gap)
         }
@@ -76,6 +78,10 @@ struct ChatActs: View {
 }
 
 extension ChatModel {
+    /// Whether an answer can be forked and its turn undone. Agents Overview's chat changes no files, and a copy of it
+    /// would be no Overview.
+    var canGoBack: Bool { session?.role != .overview }
+
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
     func fork(after answer: ChatAnswer) async {
         let actions = AgentActions(app)

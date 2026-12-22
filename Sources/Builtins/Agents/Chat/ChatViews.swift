@@ -8,9 +8,9 @@ struct ChatViews {
     static let key = "chat.views", lastKey = "chat.view"
     let app: AppModel
 
-    /// The agents whose conversations Kelp draws. Agents Overview's own agent has its screen already.
+    /// The agents whose conversations Kelp draws, Agents Overview's own chat with them.
     static func draws(_ session: Session?) -> Bool {
-        guard let session, session.role != .overview else { return false }
+        guard let session else { return false }
         return [Session.claudeAgent, Session.codexAgent].contains(session.agent)
     }
 
