@@ -79,6 +79,27 @@ func aFileHeldOverATabBringsItForward(tab: Int, springs: Bool, inFront: Bool) {
     #expect(button.performDragOperation(drag) && dropped == [inFront])
 }
 
+/// A tab dragged along its own strip takes the place of the tab it is held over, wherever on that one the pointer is. One
+/// from another pane goes to the nearer side of it.
+@MainActor
+@Test(
+    arguments: [
+        (tab: "a", over: 1, part: 0.1, gap: 2), ("a", 1, 0.9, 2), ("a", 2, 0.1, 3), ("c", 1, 0.9, 1), ("c", 1, 0.1, 1),
+        ("c", 0, 0.9, 0), ("b", 1, 0.1, 1), ("b", 1, 0.9, 1), ("other", 1, 0.1, 1), ("other", 1, 0.9, 2)
+    ])
+func aTabDraggedOverAnotherTakesItsPlace(tab: String, over: Int, part: CGFloat, gap: Int) {
+    let strip = TabStrip(frame: NSRect(x: 0, y: 0, width: 800, height: 40))
+    strip.set(["a", "b", "c"].map { TabStrip.Item(id: $0, title: $0, toolTip: nil) }, selected: "a")
+    strip.layoutSubtreeIfNeeded()
+    var gaps: [Int] = []
+    strip.onDropTab = { _, index in gaps.append(index) }
+    let button = strip.buttons[over]
+    let point = button.convert(NSPoint(x: button.bounds.width * part, y: button.bounds.midY), to: nil)
+    let drag = FileDrag(at: point, .kelpTab, tab, .move)
+    #expect(strip.draggingUpdated(drag) == .move)
+    #expect(strip.performDragOperation(drag) && gaps == [gap])
+}
+
 /// A file dropped on the tab in front lands as on its pane: the pane's own drop when it takes files (an agent types the
 /// path), else the group's, where it opens. On a tab behind, it lands on the group, as before.
 @MainActor
