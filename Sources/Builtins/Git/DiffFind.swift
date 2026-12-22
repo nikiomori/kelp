@@ -96,6 +96,7 @@ extension DiffViewController {
         switch row {
         case .diff(.line(_, let line)): [line.text]
         case .diff(.pair(_, let removed, let added)): [removed?.text, added?.text].compactMap { $0 }
+        case .diff(.lock(_, .package(let change))): [change.name]
         default: []
         }
     }

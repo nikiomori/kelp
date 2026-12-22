@@ -9,7 +9,9 @@ enum ViewedFiles {
     /// A short print of the file's changes as shown, the same on every run (FNV-1a over its hunks).
     static func print(_ fileDiff: FileDiff) -> String {
         var hash: UInt64 = 0xcbf29ce484222325
-        for byte in fileDiff.hunks.map(\.fingerprint).joined(separator: "\n").utf8 {
+        // A binary file has no hunks, so its blobs' hashes tell one version from another.
+        let index = fileDiff.binary ? fileDiff.header.split(separator: "\n").filter { $0.hasPrefix("index ") } : []
+        for byte in (fileDiff.hunks.map(\.fingerprint) + index.map(String.init)).joined(separator: "\n").utf8 {
             hash = (hash ^ UInt64(byte)) &* 0x100000001b3
         }
         return String(hash, radix: 36)

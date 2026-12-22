@@ -10,6 +10,8 @@ enum DiffRow: Equatable, Sendable {
     case gap(file: Int, from: Int, lines: Int, context: String)
     case line(file: Int, DiffLine)   // inline
     case pair(file: Int, left: DiffLine?, right: DiffLine?)   // side-by-side
+    case picture(file: Int)   // an image's old and new version (`DiffPictureView`)
+    case lock(file: Int, LockRow)   // the packages a lock file changed, in place of its lines
     case binary(path: String)
     case tooLarge(path: String)   // a file past what one diff reply carries (`FileDiff.tooLarge`)
 }
@@ -53,16 +55,29 @@ enum DiffRows {
     }
 
     /// `opened` holds the unchanged lines of the gaps the user opened, by `gapKey`, shown in the gaps' place.
-    static func build(_ files: [FileDiff], sideBySide: Bool, opened: [String: [DiffLine]] = [:]) -> [DiffRow] {
+    /// `locks` holds the packages of the lock files that were read.
+    static func build(
+        _ files: [FileDiff], sideBySide: Bool, opened: [String: [DiffLine]] = [:], locks: LockDiffs = LockDiffs()
+    ) -> [DiffRow] {
         var rows: [DiffRow] = []
         for (fi, f) in files.enumerated() {
             rows.append(.file(path: f.path, additions: f.additions, deletions: f.deletions))
+            // An image that is text too (an SVG) shows its pictures over its changed lines.
+            let pictured = PictureSides(f, live: false) != nil
+            if pictured { rows.append(.picture(file: fi)) }
+            if let changes = locks.changes(f.path) {
+                guard locks.lines.contains(f.path) else {
+                    rows += LockRow.build(changes, whole: locks.whole.contains(f.path)).map { .lock(file: fi, $0) }
+                    continue
+                }
+                rows.append(.lock(file: fi, .bar(lines: true)))
+            }
             if f.tooLarge == true {
                 rows.append(.tooLarge(path: f.path))
                 continue
             }
             if f.binary {
-                rows.append(.binary(path: f.path))
+                if !pictured { rows.append(.binary(path: f.path)) }
                 continue
             }
             var prevEnd: Int?
@@ -141,7 +156,7 @@ extension DiffRows {
     /// `hideFileRows` is one-file mode, where the bar already names the file.
     static func reviewRows(
         _ diffs: [FileDiff], comments: [DiffComment], sideBySide: Bool, hideFileRows: Bool,
-        opened: [String: [DiffLine]] = [:]
+        opened: [String: [DiffLine]] = [:], locks: LockDiffs = LockDiffs()
     ) -> [ReviewRow] {
         var newLines = Set<String>()
         for (fi, f) in diffs.enumerated() {
@@ -158,11 +173,32 @@ extension DiffRows {
                 .comment($0)
             }
         }
+        let all = build(diffs, sideBySide: sideBySide, opened: opened, locks: locks)
+        /// The packages each lock file shows, whose comments go under them.
+        var packages: [Int: Set<String>] = [:]
+        for case .lock(let file, .package(let change)) in all { packages[file, default: []].insert(change.summary) }
+        func open(_ file: Int) -> [DiffComment] {
+            comments.filter { $0.file == diffs[file].path && $0.state != .resolved }
+        }
+        /// The comments on the file as a whole.
+        func whole(_ file: Int) -> [ReviewRow] { open(file).filter { $0.endLine == 0 }.map { .comment($0) } }
         var out: [ReviewRow] = []
-        for row in build(diffs, sideBySide: sideBySide, opened: opened) {
+        for row in all {
             if hideFileRows, case .file = row { continue }
             out.append(.diff(row))
             switch row {
+            case .picture(let file): out += whole(file)
+            case .lock(let file, .bar(lines: true)): out += whole(file)
+            case .lock(let file, .bar(lines: false)):   // what has no row of its own here, a line's too, isn't lost
+                out += open(file).filter { $0.endLine != 0 || packages[file]?.contains($0.quote) != true }
+                    .map { .comment($0) }
+            case .lock(let file, .package(let change)):
+                out += open(file).filter { $0.endLine == 0 && $0.quote == change.summary }.map { .comment($0) }
+            // A lock file that can't be read any more shows its lines alone.
+            case .hunk(let file, 0, _)
+            where LockFile(path: diffs[file].path) != nil
+                && locks.changes(diffs[file].path) == nil:
+                out += whole(file)
             case .line(let file, let line): out += under(file, line)
             case .pair(let file, let left, let right):
                 if let line = right ?? left { out += under(file, line) }

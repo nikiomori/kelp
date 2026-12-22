@@ -313,11 +313,16 @@ extension RepoDiskClean: Handled {
     }
 }
 
+extension RepoAutoClean: Handled {
+    func handle(_ disk: DiskUsage) throws -> Result { try disk.autoCleans()[id] ?? AutoClean() }
+}
+
 extension Methods {
     static let workspaceMethods: [any Answered.Type] = [
         RepoAdd.self, RepoList.self, ScratchEnsure.self, RepoRelocate.self, RepoRename.self, RepoRemove.self,
         WorkspaceCreate.self, WorktreeCreate.self, WorktreeList.self, WorktreeArchive.self, WorktreeRemove.self,
         WorktreeUnarchive.self, WorktreeUnmerged.self, WorktreeDirty.self, WorktreeNote.self, RepoWorktreeSizes.self,
-        RepoRemoveWorktrees.self, RepoDiskUsage.self, RepoDiskTrash.self, RepoDiskClean.self
+        RepoRemoveWorktrees.self, RepoDiskUsage.self, RepoDiskTrash.self, RepoDiskClean.self,
+        RepoAutoClean.self
     ]
 }

@@ -40,7 +40,8 @@ struct DiskUsageView: View {
                 if let measured, !measured.items.isEmpty {
                     HStack(spacing: 0) {
                         DiskList(
-                            app: app, items: measured.items, root: root, host: host, chosen: $chosen, remove: remove,
+                            app: app, repoId: repoId, sizes: sizes, items: measured.items, root: root, host: host,
+                            chosen: $chosen, remove: remove,
                             removing: removing || sizes.cleaning[repoId] != nil
                         )
                         .frame(width: Self.listWidth)
@@ -62,6 +63,9 @@ struct DiskUsageView: View {
             }
         }
         .task(id: repoId) { sizes.measure(repoId, app: app) }
+        .onChange(of: sizes.byItself[repoId]?.cleaned?.at, initial: true) { _, at in
+            if let at { AutoCleanNews.saw(at, of: repoId, app: app) }
+        }
         .onChange(of: measured?.at, initial: true) {
             // At first, what Clean would take is chosen. After a new measure, parts that are gone are no longer chosen.
             let items = measured?.items ?? []
@@ -116,11 +120,9 @@ struct DiskUsageView: View {
 }
 
 /// The list beside the map: the total, then the parts by group with a checkbox on each part that can go, and the
-/// button that cleans or moves the chosen ones. Over the button is the choice of cleaning by itself, which holds for
-/// every project on this Mac.
+/// button that cleans or moves the chosen ones. Between the total and the parts is the choice of cleaning by itself.
 struct DiskList: View {
-    private static let afterDays = [0, 3, 7, 30]
-    let app: AppModel
+    let app: AppModel, repoId: String, sizes: DiskSizes
     /// `host` is a remote project's host, where its parts are and where they are moved aside. It is nil on this Mac.
     let items: [RepoDiskUsage.Item], root: String, host: String?
     @Binding var chosen: Set<String>
@@ -136,6 +138,11 @@ struct DiskList: View {
         let picked = items.filter { chosen.contains($0.path) }
         VStack(alignment: .leading, spacing: 0) {
             summary.padding(Metrics.inset)
+            if host == nil {
+                Divider()
+                DiskAutoClean(app: app, repoId: repoId, last: sizes.byItself[repoId])
+                Divider()
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(DiskGroup.allCases, id: \.self) { group in
@@ -164,10 +171,6 @@ struct DiskList: View {
                 }
                 .padding(.horizontal, Metrics.gap)
             }
-            if host == nil {
-                Divider()
-                byItself
-            }
             Divider()
             HStack(spacing: Metrics.gapWide) {
                 Text(
@@ -187,25 +190,6 @@ struct DiskList: View {
             }
             .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.contentBar))   // a foot's height
         }
-    }
-
-    private var byItself: some View {
-        HStack(spacing: Metrics.gap) {
-            Text("Clean by itself what’s unused for").foregroundStyle(.secondary)
-            Spacer(minLength: Metrics.gap)
-            Picker(
-                String(localized: "Clean by itself what’s unused for"),
-                selection: Binding(
-                    get: { Int(app.settings[SettingKeys.cleanAfterDays]) },
-                    set: { app.settings.set(SettingKeys.cleanAfterDays, Double($0)) })
-            ) {
-                ForEach(Self.afterDays, id: \.self) { Text(DiskNames.cleanAfter($0)).tag($0) }
-            }
-            .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).controlSize(.small).fixedSize()
-            .help(String(localized: "Once a day, in every project on this Mac. Builds are deleted for good."))
-        }
-        .font(.ui(TextSize.caption))
-        .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.contentBar))
     }
 
     private var summary: some View {

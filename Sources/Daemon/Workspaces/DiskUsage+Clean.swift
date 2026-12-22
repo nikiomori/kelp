@@ -3,7 +3,8 @@ import Core
 import Foundation
 import GitKit
 
-/// Cleans what is trash in a project (`repo.diskClean`), when the user asks and, once told to, daily by itself.
+/// Cleans what is trash in a project (`repo.diskClean`) when the user asks. By itself it cleans in
+/// `DiskUsage+AutoClean`.
 extension DiskUsage {
     /// Deletes builds for good, which frees their space at once, and moves scratch folders to the Trash. A path goes
     /// only when it is still trash and not in use now, whatever the caller saw. `tell` hears how far it is.
@@ -40,32 +41,6 @@ extension DiskUsage {
         return out
     }
 
-    /// Cleans in every project on this Mac what has been unused for `days` days. Returns the paths that went.
-    @discardableResult func cleanUnused(after days: Double, now: Date = Date()) throws -> [String] {
-        guard days > 0 else { return [] }
-        var gone: [String] = []
-        for repo in try workspaces.store.repos() where host(of: repo) == nil && Self.exists(repo.path) {
-            Log.store.attempt("cleaning \(repo.name)") {
-                let items = try measure(repo).filter { $0.cleansByItself(after: days, now: now) }
-                guard !items.isEmpty else { return }
-                let done = try clean(items.map(\.path), of: repo, now: now)
-                let freed = items.filter { done.removed.contains($0.path) }.reduce(0) { $0 + $1.bytes }
-                Log.store.notice("cleaned \(done.removed.count) of \(items.count) unused, \(freed >> 20) MB")
-                gone += done.removed
-            }
-        }
-        return gone
-    }
-
-    /// What the daemon does once a day: it deletes what an earlier clean was stopped in the middle of deleting, then
-    /// cleans what has been unused for `days` days.
-    func cleanDaily(after days: Double) {
-        if Self.exists(aside.path) {
-            Log.store.attempt("finishing a clean") { try FileManager.default.removeItem(at: aside) }
-        }
-        Log.store.attempt("cleaning unused builds") { try cleanUnused(after: days) }
-    }
-
     /// Something that may be cleaned.
     enum Trashy {
         case build(entries: [String], orphan: Bool)
@@ -97,15 +72,17 @@ extension DiskUsage {
         return .build(entries: [real], orphan: false)
     }
 
+    static let inUse = "It is in use."
+
     /// Why it stays for now, or nil when it can go.
     private func refusal(_ what: Trashy, open: [String], now: Date) -> String? {
         switch what {
         case .build(let entries, _):
             let changed = Self.lastChange(of: entries)
             let rests = changed.map { now.timeIntervalSince($0) >= RepoDiskUsage.Item.restsAfter } ?? true
-            return rests && !Self.isOpen(entries, open) ? nil : "It is in use."
+            return rests && !Self.isOpen(entries, open) ? nil : Self.inUse
         case .scratch(let scratch):
-            if Self.isWorking(scratch, now: now) || Self.isOpen([scratch.path], open) { return "It is in use." }
+            if Self.isWorking(scratch, now: now) || Self.isOpen([scratch.path], open) { return Self.inUse }
             let changed = Self.lastChange(anywhereIn: scratch.path)
             guard changed.map({ now.timeIntervalSince($0) >= RepoDiskUsage.Item.scratchKept }) ?? false else {
                 return "It changed this week."
@@ -115,7 +92,7 @@ extension DiskUsage {
     }
 
     /// The folder in Kelp's home where what is being deleted waits.
-    private var aside: URL { workspaces.root.appendingPathComponent("cleaning") }
+    var aside: URL { workspaces.root.appendingPathComponent("cleaning") }
 
     /// Deletes `paths` for good. They are moved aside first, all at once, so a build that starts meanwhile finds
     /// nothing rather than half of its files.
