@@ -68,6 +68,28 @@ private var claude: [[String: Any]] {
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
 }
 
+/// Codex's code mode runs its tools from a script, which holds the command, or the patch with its lines.
+@Test func aCodexScriptReadsAsWhatItRuns() throws {
+    func call(_ id: String, _ script: String, _ second: Int) -> [String: Any] {
+        [
+            "type": "response_item", "timestamp": at(second),
+            "payload": ["type": "custom_tool_call", "call_id": id, "name": "exec", "input": script]
+        ]
+    }
+    let patch = #"*** Begin Patch\n*** Update File: /p/notes.txt\n@@\n one\n+say \"hi\"\n*** End Patch"#
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            call("a", #"const r = await tools.exec_command({"cmd":"rg -g '*.txt' \"a b\"","workdir":"/p"});"#, 1),
+            call("b", "const patch = \"\(patch)\";\nawait tools.apply_patch(patch);", 2)
+        ]), cut: false)
+    #expect(
+        chat.turns.first?.steps == [
+            .init(tool: "exec_command", detail: #"rg -g '*.txt' "a b""#),
+            .init(tool: "apply_patch", detail: "/p/notes.txt")
+        ])
+    #expect(chat.turns.first?.files == [.init(path: "/p/notes.txt", added: 1, removed: 0)])
+}
+
 /// A turn keeps its id as the conversation grows and as more of its start is read, so the view doesn't jump.
 @Test func turnsKeepTheirIds() throws {
     func ids(_ lines: [[String: Any]]) throws -> [String] {

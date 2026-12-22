@@ -4,6 +4,7 @@ import DesignKit
 import TestSupport
 import Testing
 import WorkbenchKit
+import os
 
 @testable import BuiltinAgents
 @testable import KelpApp
@@ -77,6 +78,23 @@ extension OneAtATime {
         #expect(model.asks == nil)
     }
 
+    /// A chat with nothing in it is new until its agent has done a turn; after that its file is one Kelp can't read.
+    @Test(arguments: [
+        (AgentStatus.idle, "", false, false), (.idle, "Version flag", false, true),
+        (.idle, "Version flag", true, false),   // named by hand before its first prompt
+        (.done, "Version flag", true, true), (.working, "Version flag", false, false)
+    ])
+    func aChatWithNothingInItIsNewOrUnreadable(status: AgentStatus, title: String, byHand: Bool, unreadable: Bool) async
+    {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        var session = chat("a", status)
+        (session.title, session.titleManual) = (title, byHand)
+        app.sessions = [session]
+        #expect(!model.unreadable)   // not looked yet
+        await model.load()
+        #expect(model.unreadable == unreadable)
+    }
+
     /// ↑ and ↓ go round the answers.
     @Test func theArrowsMoveTheAnswer() {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
@@ -94,6 +112,25 @@ extension OneAtATime {
         #expect(await !model.send("Hi"))
         #expect(model.sent == nil)
         #expect(await !model.send("  \n"))
+    }
+
+    /// A chat on screen follows a new theme: whoever drew with the terminals' colour hears that it changed.
+    @Test func aNewThemeReachesTheChatsColours() {
+        let shared = NSApplication.shared, was = shared.appearance
+        defer { shared.appearance = was }
+        let app = BareApp().app
+        app.settings.apply(["workbench.theme": .string("kelp.light")])
+        app.themes.apply()
+        let light = app.themes.terminalBackground
+        let heard = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = app.themes.terminalBackground
+        } onChange: {
+            heard.withLock { $0 = true }
+        }
+        app.settings.apply(["workbench.theme": .string("kelp.dark")])
+        app.themes.apply()
+        #expect(heard.withLock { $0 } && app.themes.terminalBackground != light)
     }
 
     /// The chosen tab's control stands in the strip, whole, or as its small form when the strip is narrow.

@@ -46,10 +46,12 @@ final class ChatModel {
         return StripCardKind.of(session)
     }
 
-    /// Whether the agent said something Kelp couldn't read: it had a first prompt, yet its file holds nothing known.
+    /// Whether the agent said something Kelp couldn't read: it had a prompt (its title is made of the first one, and a
+    /// turn has ended), yet its file holds nothing known.
     var unreadable: Bool {
-        guard loaded, turns.isEmpty, let session, session.status != .working else { return false }
-        return !session.title.isEmpty && !session.titleManual && conversation?.known != true
+        guard loaded, turns.isEmpty, conversation?.known != true, let session else { return false }
+        return [.done, .error].contains(session.status)
+            || session.status != .working && !session.title.isEmpty && !session.titleManual
     }
 
     /// Whether the agent asks something in its terminal before it starts, so what is sent waits.
@@ -61,7 +63,8 @@ final class ChatModel {
         let (value, error) = await app.tryCall(SessionConversation(id: id, limit: limit))
         guard !Task.isCancelled else { return }
         failed = error
-        if error == nil { conversation = value ?? nil }
+        // Nothing to read now (its host is away): what is shown stays.
+        if let read = value ?? nil { conversation = read }
         loaded = true
         if let sent, turns.last(where: { $0.role == .user })?.id != sent.after { self.sent = nil }
     }

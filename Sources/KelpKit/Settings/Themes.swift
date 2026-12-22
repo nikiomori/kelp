@@ -69,7 +69,7 @@ struct WindowLook: Equatable {
 package final class ThemeManager {
     @ObservationIgnored let app: AppModel
     init(app: AppModel) { self.app = app }
-    @ObservationIgnored private var lastTerminal: TerminalAppearance?
+    private var lastTerminal: TerminalAppearance?   // observed: a view in the terminals' colours follows a new theme
     @ObservationIgnored private var appearanceObserver: NSKeyValueObservation?
     /// The look Switch to Dark (or Light) Appearance put Match System in, until it is switched back; nil follows macOS.
     @ObservationIgnored private var flipped: NSAppearance.Name?
@@ -130,7 +130,7 @@ package final class ThemeManager {
 
     /// The theme's colour for code between words (its magenta), or the text's when Ghostty's config has the colours.
     package var codeInk: NSColor {
-        shown?.terminal?.palette.flatMap { $0.indices.contains(5) ? NSColor(hex: $0[5]) : nil } ?? .labelColor
+        lastTerminal.flatMap { $0.palette.indices.contains(5) ? NSColor(hex: $0.palette[5]) : nil } ?? .labelColor
     }
 
     /// The theme painting the window now, which for Match System is its light or dark one. It is nil for Ghostty's own

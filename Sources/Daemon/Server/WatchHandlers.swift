@@ -134,15 +134,16 @@ extension Daemon {
                 let working = sessions.existing(key)?.snapshot.status == .working
                 return (line(ContextEvent(session: key, usage: usage ?? nil)), working ? 15 : nil)
             }
-        case .commands, .edits: return agentTools(watch)
+        case .commands, .edits, .conversation: return agentTools(watch)
         case .subagents:   // each working subagent's tail while a card or journal is open: a transcript sends no events
             return Watches.Topic { [self] _ in
                 let steps = await logged(.subagents, key) { try await ask(SessionSubagentSteps(id: key)) }
                 return (steps.flatMap { line(SubagentsEvent(session: key, steps: $0)) }, 3)
             }
-        case .conversation: return ChatFile(.of(self)).topic(key, offloads)
-        case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
-                ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
+        case .work:
+            return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
+                ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2)
+            }
         case .phone: return Watches.Topic { [self] _ in await phoneRead() }
         case .limits:
             // Read from memory (the probes read the plans on their own clock), so cheap. Token totals are read again
@@ -235,7 +236,8 @@ extension Daemon {
         let remote = worktree.map { remotes.of($0.path) != nil } ?? false
         guard await mayRead(worktree, first: first) else { return (nil, 10) }
         let names = remote ? [] : worktree.map { Git.nestedRepos($0.path) } ?? []   // a folder of repositories
-        let event = await names.isEmpty
+        let event =
+            await names.isEmpty
             ? gitEvent(key, worktree, remote: remote, memo: memo)
             : GitEvent.sum(key, names) { await gitEvent($0, nil, remote: false, memo: memo.inner($1)) }
         return (line(event), remote ? 10 : nil)   // Limit: a remote folder is read every 10 s while watched
@@ -375,9 +377,10 @@ extension Daemon {
     }
 
     /// What an agent's tools did, read from memory, and read again when its hooks tell more (`Sessions.touchCommands`,
-    /// `touchEdits`).
+    /// `touchEdits`), and its conversation (`ChatFile`).
     private func agentTools(_ watch: Watches.Key) -> Watches.Topic {
         let key = watch.key
+        if watch.topic == .conversation { return ChatFile(.of(self)).topic(key, offloads) }
         return Watches.Topic { [self] _ in
             guard watch.topic == .edits else {
                 return (line(CommandsEvent(session: key, commands: sessions.existing(key)?.commands ?? [])), nil)
