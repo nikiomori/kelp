@@ -43,7 +43,7 @@ step, with nothing to set up first.
 <tr>
 <td width="33%" valign="top">
 <b>Any agent</b><br/><br/>
-22 CLI agents work out of the box, and so does any other command. Kelp has no chat or model of its own: you run the
+22 CLI agents work out of the box, and so does any other command. Kelp has no agent or model of its own: you run the
 tools you already use, on the plans you already pay for.
 </td>
 <td width="33%" valign="top">
@@ -71,20 +71,29 @@ Droid · Kilo Code · Qwen Code · Kimi · Pi · oh-my-pi · Crush · Hermes · 
 <kbd>⌘N</kbd> opens a new chat beside the ones you have. Each agent gets a pane of its own, and four make a 2×2
 grid. Every one is the real CLI in a real terminal, with your config and your plan.
 
+Prefer a chat? The switch at the right end of the tab bar shows a Claude Code or Codex session as one, with the same CLI
+running underneath. **Fork After** in a chat's menu starts a new chat from an earlier turn, and **Copy Link** lets
+another chat's agent read this one.
+
 <img src="docs/screenshots/agents-and-editor.png" alt="Two agents at work in split panes of one workspace, beside the file they're reading open in the editor; every workspace's agents in the sidebar" />
 
 ### 2. Get on with your day
 
 Each agent's state sits on its row in the sidebar: working, finished, or waiting for you, with its question right there.
 Nothing to set up: Kelp knows it from the agent itself, and says so when it's only reading the screen.
-<kbd>⇧⌘U</kbd> goes to the next one that needs you. Allow a command or send a reply straight from the notification.
+<kbd>⇧⌘U</kbd> brings the next question over the pane you're in, so you answer without leaving your file. Chats that ask
+the same permission share one card with **Allow All**. Where the agent offers it, **This Session** allows the same thing
+until its chat ends. You can allow a command or send a reply straight from the notification, too.
 
 <img src="docs/screenshots/agent-asks.png" alt="An agent waiting on a question, its choices in the terminal; its row in the sidebar shows the question" />
 
 ### 3. Read what they did
 
 Open the diff beside the agent that wrote it, by turn or for the whole branch. Tick files as you read them, search the
-diff, stage or discard a hunk (with Undo), or comment on a line and send your comments back to the agent.
+diff, stage or discard a hunk (with Undo), or comment on a line and send your comments back to the agent. A changed
+picture shows its old and new version, and an npm, Cargo or Swift lock file shows which packages changed.
+
+If an agent saves a file you have unsaved edits in, Kelp puts the two together and asks only about lines you both changed.
 
 **Review with** hands the change to a second agent, say Codex reviewing what Claude wrote. Its findings land as comments
 on the lines; the ones you tick go back to the first agent in one message.
@@ -94,7 +103,8 @@ on the lines; the ones you tick go back to the first agent in one message.
 ### 4. Ship it
 
 Commit, push and open a pull request from Source Control, which works as in VS Code, branch graph included. CI shows on
-the branch, and **Fix with Agent** hands a failed check to an agent along with its log.
+the branch, and **Fix with Agent** hands a failed check to an agent along with its log. Commits, cherry-picks, reverts,
+new branches and stashes have an **Undo** for a minute, as long as nothing was pushed or changed since.
 
 In the commit message field, the chevron beside the agent logo lets you choose the writer and remember a model
 for each agent. **Default Model** follows the agent’s configuration. If its CLI accepts a model that isn’t listed,
@@ -210,6 +220,23 @@ Kelp's Dock icon shows the agents or the plan; right-click it to allow a command
 needs you while you're in another app.
 </td>
 </tr>
+<tr>
+<td valign="top">
+<b>Agents Overview</b><br/>
+What needs you in every project, with the answers on the rows. Turn on talking to it, and one agent starts and steers the
+others for you, and merges a pull request on GitHub once you allow it.
+</td>
+<td valign="top">
+<b>Tasks</b><br/>
+A table of what's to do, each task with a page for its steps and files. One button starts an agent on it, and agents can
+propose tasks from a call's notes.
+</td>
+<td valign="top">
+<b>Phone</b><br/>
+Your agents in a phone's browser: read, answer, reply, stop, and get a notification when one needs you.
+<a href="docs/phone.md">How it works</a>.
+</td>
+</tr>
 </table>
 
 ## How light it is
@@ -248,8 +275,11 @@ With Homebrew, `brew install --cask nikiomori/tap/kelp` does both: Kelp in Appli
 
 ### From your phone
 
-Agents go on with Kelp's window closed, and `kelp agents` shows them in any terminal: who needs you comes first, `y` or
-`n` answers a permission request, Enter opens the agent and Ctrl+\ comes back. To reach it from a phone:
+Settings › Phone pairs a phone by QR code and shows your agents in its browser, over Tailscale, an address of your own or
+a relay. What passes is sealed between the phone and your Mac: [docs/phone.md](docs/phone.md).
+
+Over SSH there is a terminal view. Agents go on with Kelp's window closed, and `kelp agents` shows them in any terminal: who needs you comes first, `y` or
+`n` answers a permission request, Enter opens the agent and Ctrl+\ comes back. To reach it from a phone's SSH app:
 
 1. Link `kelp` as above and turn on System Settings › General › Sharing › Remote Login.
 2. Keep Kelp allowed in Login Items, and the Mac awake while you're away from it.
@@ -267,13 +297,16 @@ Everything the window does, `kelp` does too, so agents can drive Kelp as well (`
 ```sh
 kelp status
 kelp session new --agent claude                        # in the current folder's workspace
+kelp session new --agent codex --effort high           # how much it thinks
 kelp session new --cmd "npm test" --wait               # on your line; exits with its code
+kelp session read <link>                               # a chat's prompts and answers, from its Copy Link
 kelp open Sources/App.swift:42 --split right           # a tab in the app
 kelp worktree create feat/login | list | current | note "half done"
 kelp terminal list | read <id> | send <id> "run the tests" | context <id>
 kelp wait --children all                               # inside an agent: until the agents it started are done
 kelp browser open http://localhost:3000 | snapshot | click e12  # a page in a tab beside you
 kelp vm run linux -- make test                         # in a machine, in this project's folder
+kelp task add | group | attach                         # the project's task list
 kelp artifact new doc "Release plan"                   # a page in .kelp/artifacts, opened beside you
 kelp diff | commit "msg" | merge | push
 kelp ext search | install <id>                         # the extension library
