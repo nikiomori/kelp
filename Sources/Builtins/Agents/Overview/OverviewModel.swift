@@ -3,7 +3,7 @@ import DesignKit
 import Foundation
 import KelpKit
 
-/// One chat of the overview's day, with what its row and lane show.
+/// One chat of the overview's day, with what its row shows.
 struct OverviewCard: Identifiable {
     var session: Session
     var project: String
@@ -14,14 +14,15 @@ struct OverviewCard: Identifiable {
     var turn: SessionTurn.Turn?
     /// The files of its last turn not committed yet.
     var uncommitted: Set<String>
-    var line: DayLine
+    /// Whether its agent worked today.
+    var worked: Bool
     var id: String { session.id }
     var added: Int { turn?.files.reduce(0) { $0 + $1.added } ?? 0 }
     var removed: Int { turn?.files.reduce(0) { $0 + $1.removed } ?? 0 }
 }
 
-/// What the Agents Overview reads: the chats of today (or of the week), each one's stage, day and figures. The live
-/// parts (statuses, git, pull requests) come from what the app already keeps; the history of statuses and
+/// What the Agents Overview reads: the chats of today, each one's stage and figures, and what the last days' work cost.
+/// The live parts (statuses, git, pull requests) come from what the app already keeps; the history of statuses and
 /// each chat's last turn are read while the tab is shown.
 @MainActor @Observable
 final class OverviewModel {
@@ -33,19 +34,19 @@ final class OverviewModel {
     var dayStart: Date?
     var today: Date { dayStart ?? Calendar.current.startOfDay(for: Date()) }
 
-    /// The hours the day's tracks span, the same on every lane: from the hour of the day's first work to the
-    /// end of the hour now.
-    func hours(_ cards: [OverviewCard], now: Date = Date()) -> (from: Date, to: Date) {
-        let first =
-            cards.compactMap { $0.line.spans.first?.from }.filter { $0 >= today }.min() ?? now.addingTimeInterval(-3600)
-        let hour = Calendar.current
-        return (
-            hour.dateInterval(of: .hour, for: first)?.start ?? first, hour.dateInterval(of: .hour, for: now)?.end ?? now
-        )
-    }
     var turns: [String: SessionTurn.Turn] = [:]
     var loaded = false
     private(set) var failed: String?
+    /// What the last days' work cost (`UsageTasks`), nil until it is first read, and why the last read failed.
+    var work: UsageTasks.Result?
+    private(set) var workFailed: String?
+    /// Each project's pull requests merged in those days, by project id, and when they were read.
+    var merged: [String: [GitHub.PullRequest]] = [:]
+    @ObservationIgnored private var mergedRead: [String: Date] = [:]
+    @ObservationIgnored private var costsReading: Task<Void, Never>?
+    @ObservationIgnored private var costsAsked = false
+    @ObservationIgnored private var costsRead = Date.distantPast
+    private var watchedPRs: Set<String> = []
     @ObservationIgnored private var watched: Set<String> = []
 
     init(app: AppModel) { self.app = app }
@@ -63,11 +64,10 @@ final class OverviewModel {
 
     /// Today's chats, the longest in their status first.
     var cards: [OverviewCard] {
-        let now = Date()
-        return chats(since: today).map { card($0, now: now) }.sorted { $0.session.since < $1.session.since }
+        chats(since: today).map(card).sorted { $0.session.since < $1.session.since }
     }
 
-    func card(_ s: Session, now: Date) -> OverviewCard {
+    func card(_ s: Session) -> OverviewCard {
         let folder = s.branchFolder != nil ? s.branchKey : app.gitKey(s.worktreeId)
         let git = app.latest(GitEvent.self, folder), pr = app.latest(PREvent.self, folder)?.pr
         let turn = turns[s.id], dirty = Set((git?.changes ?? []).map(\.path))
@@ -75,42 +75,15 @@ final class OverviewModel {
         let project = app.repo(app.worktree(s.worktreeId)?.repoId)?.name ?? String(localized: "Chats")
         return OverviewCard(
             session: s, project: project, folder: folder, branch: git?.branches?.current, pr: pr, turn: turn,
-            uncommitted: Set(files).intersection(dirty), line: DayLine.of(history[s.id] ?? [], now: now))
+            uncommitted: Set(files).intersection(dirty),
+            worked: history[s.id]?.contains { $0.status == .working } == true)
     }
 
-    /// The day lines of every chat in the span, by session.
-    var lines: [String: DayLine] {
-        let now = Date()
-        return history.mapValues { DayLine.of($0, now: now) }
-    }
-
-    /// The project of a session, for the week's table.
+    /// The project of a session.
     func project(of id: String) -> String? {
         guard let session = app.session(id), session.isChat, session.isAgent, session.role != .overview
         else { return nil }
         return app.repo(app.worktree(session.worktreeId)?.repoId)?.name ?? String(localized: "Chats")
-    }
-
-    /// The first file two chats of one folder both changed and haven't committed.
-    static func sharedFile(_ cards: [OverviewCard]) -> String? {
-        let live = cards.filter { $0.session.status != .exited && !$0.uncommitted.isEmpty }
-        for (index, first) in live.enumerated() {
-            for second in live[(index + 1)...] where second.folder == first.folder {
-                if let file = first.uncommitted.intersection(second.uncommitted).min() { return file }
-            }
-        }
-        return nil
-    }
-
-    /// A plan limit: whose, how much of it is used (0 to 1), and when it starts anew.
-    struct Limit { var name: String, used: Double, resets: String? }
-
-    /// The fullest plan limit of any agent, as the sidebar's foot shows it.
-    var limit: Limit? {
-        let fullest = UsageView.rows(app).compactMap { row in row.main.map { (row, $0) } }.max { $0.1.used < $1.1.used }
-        return fullest.map { row, line in
-            Limit(name: "\(row.name) · \(line.label)", used: line.used, resets: line.resets)
-        }
     }
 
     /// Changes whenever a chat's status does, and only then: terminals and plain commands come and go without the
@@ -136,8 +109,8 @@ final class OverviewModel {
         await loadTurns()
     }
 
-    /// Starts a read from `start`. Another span (Today, 7 Days) is read anew: until it is in, the other span's history
-    /// isn't shown under its labels.
+    /// Starts a read from `start`. Another day (past midnight) is read anew: until it is in, the last
+    /// day's history isn't shown under its labels.
     func begin(since start: Date) {
         guard start != since else { return }
         since = start
@@ -166,12 +139,120 @@ final class OverviewModel {
         watched = now
     }
 
-    func stop() { follow([]) }
+    func stop() {
+        follow([])
+        followPRs([])
+    }
 
     private func toggle(_ key: String, on: Bool) {
         let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
         guard parts.count == 2, let topic = WatchTopic(rawValue: parts[0]) else { return }
         if on { app.watch(topic, parts[1]) } else { app.unwatch(topic, parts[1], forgetting: false) }
+    }
+
+    // MARK: What the work cost
+
+    /// The last 7 days as the daemon writes them ("yyyy-MM-dd"), oldest first.
+    static func week(_ now: Date = Date()) -> [String] {
+        (0..<7).reversed().compactMap { Calendar.current.date(byAdding: .day, value: -$0, to: now) }.map(day)
+    }
+    static func day(_ date: Date) -> String {
+        Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)
+    }
+
+    /// The last days' work with its cost, as the chats, pull requests and plans are now; nil until it is read.
+    var costs: OverviewCosts? {
+        guard let work else { return nil }
+        let left = Dictionary(
+            cards.filter { !$0.uncommitted.isEmpty }.map { ($0.id, ($0.added, $0.removed)) },
+            uniquingKeysWith: { a, _ in a })
+        var known = OverviewCosts.Known()
+        known.merged = merged
+        for repo in Set(work.parts.compactMap(\.repo)) { known.open[repo] = app.latest(PRsEvent.self, repo)?.prs }
+        known.plans = plans
+        known.session = app.session
+        known.project = { [app] part in
+            app.repo(part.repo).map(\.name) ?? (part.session == nil ? part.project : String(localized: "Chats"))
+        }
+        known.agent = app.catalog.name
+        known.uncommitted = { left[$0] }
+        return OverviewCosts(work, days: Self.week(), known: known)
+    }
+
+    /// The agents' plans, by the week limit each one reads.
+    /// Limit: a plan counted only by the month or by 5 hours has no share for a task, because what the agents' logs
+    /// say of the last days doesn't cover the one and is more than the other.
+    private var plans: [String: OverviewPlan] {
+        Dictionary(
+            UsageView.rows(app).compactMap { row in
+                guard let line = UsageReportView.week(row), let reset = line.resetAt, let window = line.window
+                else { return nil }
+                return (row.id, OverviewPlan(used: line.used, since: Self.day(reset.addingTimeInterval(-window))))
+            }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Reads the costs again, unless they were read in the last `gap` seconds. A read under way is not cut short, as
+    /// the first one takes a while: another follows it.
+    func readCosts(after gap: TimeInterval = 0) {
+        guard Date().timeIntervalSince(costsRead) >= gap else { return }
+        costsAsked = true
+        guard costsReading == nil else { return }
+        costsReading = Task {
+            while costsAsked {
+                costsAsked = false
+                await loadCosts()
+                costsRead = Date()
+            }
+            costsReading = nil
+        }
+    }
+
+    /// The projects' open pull requests. One that is gone was merged or closed, so the merged ones are read again.
+    var openPRs: [String: [Int]] {
+        watchedPRs.reduce(into: [:]) { $0[$1] = app.latest(PRsEvent.self, $1)?.prs?.map(\.number) }
+    }
+    /// The projects a pull request is gone from. One not read yet says nothing.
+    static func closed(from old: [String: [Int]], to now: [String: [Int]]) -> [String] {
+        old.filter { repo, prs in now[repo].map { !Set(prs).isSubset(of: $0) } ?? false }.keys.sorted()
+    }
+    func openPRsChanged(from old: [String: [Int]]) {
+        let left = Self.closed(from: old, to: openPRs)
+        guard !left.isEmpty else { return }
+        for repo in left { mergedRead[repo] = nil }
+        readCosts()
+    }
+
+    /// Reads what the work cost, then each project's merged pull requests.
+    func loadCosts() async {
+        do {
+            work = try await app.get(UsageTasks())
+            workFailed = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            workFailed = error.localizedDescription
+        }
+        let repos = Set((work?.parts ?? []).filter { $0.branch != nil }.compactMap(\.repo))
+        followPRs(repos)
+        let since = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-7 * 86400)
+        for repo in repos.sorted() where Date().timeIntervalSince(mergedRead[repo] ?? .distantPast) > 240 {
+            // A project with no GitHub has none; its work is done once it is committed.
+            guard let prs = await app.quiet(GitHubPRs(repoId: repo, mergedSince: since)) else { continue }
+            merged[repo] = prs
+            mergedRead[repo] = Date()
+        }
+    }
+
+    /// Reads `repo`'s merged pull requests again, once the user merged one here.
+    func mergedOne(in repo: String) {
+        mergedRead[repo] = nil
+        readCosts()
+    }
+
+    private func followPRs(_ repos: Set<String>) {
+        for repo in repos.subtracting(watchedPRs) { app.watch(.prs, repo) }
+        for repo in watchedPRs.subtracting(repos) { app.unwatch(.prs, repo, forgetting: false) }
+        watchedPRs = repos
     }
 }
 

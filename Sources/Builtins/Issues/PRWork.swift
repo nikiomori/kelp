@@ -117,37 +117,9 @@ struct PRWork {
         app.workbench.focus(session: session.id)
     }
 
-    /// GitHub's three ways to merge, as a menu. The commit on screen is the one that lands (`--match-head-commit`).
-    /// Each item ends in "…", because it asks before it merges.
+    /// GitHub's three ways to merge, as a menu (`PRMerging`).
     func mergeMenu(done: @escaping () -> Void) -> NSMenu {
-        let menu = NSMenu()
-        for (item, title, method) in [
-            (String(localized: "Squash and Merge…"), String(localized: "Squash and Merge"), "squash"),
-            (String(localized: "Create a Merge Commit…"), String(localized: "Create a Merge Commit"), "merge"),
-            (String(localized: "Rebase and Merge…"), String(localized: "Rebase and Merge"), "rebase")
-        ] {
-            menu.add(item) { merge(method: method, title: title, done: done) }
-        }
-        return menu
-    }
-
-    private func merge(method: String, title: String, done: @escaping () -> Void) {
-        Task {
-            guard await confirm(String(localized: "\(title) #\(pr.number)?"), action: String(localized: "Merge")) else {
-                return
-            }
-            // gh needs a checkout of the project: the PR's own folder if it has one.
-            guard let wid = worktree?.id ?? app.worktrees.first(where: { $0.repoId == repoId })?.id else {
-                NSSound.beep()
-                return
-            }
-            let merge = GitHubPRMerge(worktreeId: wid, pr: pr.number, method: method, head: pr.headRefOid)
-            if await app.call(merge) != nil {
-                Banner.show(String(localized: "Merged #\(pr.number)"))
-                app.watchAgain(.prs, repoId)   // the open PRs are read again, and the list follows them
-                done()
-            }
-        }
+        PRMerging(app: app, repoId: repoId, pr: pr, folder: worktree?.id).menu(done: done)
     }
 
     /// Why GitHub won't merge the PR yet, in words; nil when nothing stands in the way (or GitHub hasn't said).
@@ -160,12 +132,6 @@ struct PRWork {
         case "BLOCKED": blocked(pull)
         default: nil
         }
-    }
-
-    /// Whether GitHub says the PR can go in now: open, not a draft, its checks and reviews done, no conflict. Its row
-    /// says "ready" and offers Merge… under the pointer.
-    static func ready(_ pull: GitHub.PullRequest) -> Bool {
-        pull.state == "OPEN" && !pull.isDraft && (pull.mergeState == "CLEAN" || pull.mergeState == "HAS_HOOKS")
     }
 
     /// Why the tab's Merge is dimmed, said in its tooltip; nil while GitHub lets it merge, a failed check it allows

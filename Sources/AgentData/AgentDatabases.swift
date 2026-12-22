@@ -80,7 +80,7 @@ public enum AgentDatabases {
                     time: created.timeIntervalSince1970, model: text(st, 2), cwd: text(st, 7), id: nil,
                     tokens: TokenCounts(
                         input: max(0, int(st, 3) - read - written), output: int(st, 4), cacheWrite: written,
-                        cacheRead: read)))
+                        cacheRead: read), chat: UsageEntry.Chat(id: text(st, 0), title: nil)))
         }
         return out
     }
@@ -93,11 +93,14 @@ public enum AgentDatabases {
         var out: [UsageEntry] = []
         let ms = Int64(since.timeIntervalSince1970 * 1000)
         let v2 = """
-            SELECT m.data, s.directory FROM session_message m JOIN session_v2 s ON s.id = m.session_id
+            SELECT m.data, s.directory, s.id, s.title FROM session_message m JOIN session_v2 s ON s.id = m.session_id
             WHERE m.type = 'assistant' AND m.time_created >= ?
             """
         let v1 =
-            "SELECT m.data, s.directory FROM message m JOIN session s ON s.id = m.session_id WHERE m.time_created >= ?"
+            """
+            SELECT m.data, s.directory, s.id, s.title FROM message m JOIN session s ON s.id = m.session_id
+            WHERE m.time_created >= ?
+            """
         let read = { (st: OpaquePointer) in
             guard let message = JSONL.object(Data(text(st, 0).utf8)),
                 message["role"] as? String ?? "assistant" == "assistant",
@@ -111,14 +114,15 @@ public enum AgentDatabases {
                 output: JSONL.int(counts, "output") + JSONL.int(counts, "reasoning"),
                 cacheWrite: JSONL.int(cache, "write"), cacheRead: JSONL.int(cache, "read"))
             guard tokens.total > 0 else { return }
-            let cost = (message["cost"] as? NSNumber)?.doubleValue ?? 0
+            let cost = (message["cost"] as? NSNumber)?.doubleValue ?? 0, title = text(st, 3)
             out.append(
                 UsageEntry(
                     time: created / 1000,
                     model: message["modelID"] as? String ?? (message["model"] as? [String: Any])?["id"] as? String
                         ?? "opencode",
                     cwd: (message["path"] as? [String: Any])?["cwd"] as? String ?? text(st, 1), id: nil, tokens: tokens,
-                    cost: cost > 0 ? cost : nil))
+                    cost: cost > 0 ? cost : nil, endsTurn: message["finish"] as? String == "stop",
+                    chat: UsageEntry.Chat(id: text(st, 2), title: title.isEmpty ? nil : title)))
         }
         if !query(db, v2, ms, row: read) { query(db, v1, ms, row: read) }
         return out

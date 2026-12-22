@@ -26,7 +26,7 @@ extension Workspaces {
     /// next new workspace.
     func watchHeads() {
         dispatchPrecondition(condition: .onQueue(headQueue))
-        let local = (store.look("the projects") { try $0.repos() } ?? []).filter { remotes.of($0.path) == nil }
+        let local = store.localRepos(remotes)
         let want = Dictionary(local.map { ($0.id, $0.path + "/.git") }, uniquingKeysWith: { a, _ in a })
         guard let have = heads.withLock({ $0?.mapValues(\.dir) }) else { return }
         var made: [String: HeadWatch] = [:]
@@ -68,5 +68,12 @@ extension Workspaces {
             return current
         }
         _ = stopped   // the streams stop here, out of the lock
+    }
+}
+
+extension Store {
+    /// The projects on this Mac.
+    func localRepos(_ remotes: Remotes) -> [Repo] {
+        (look("the projects") { try $0.repos() } ?? []).filter { remotes.of($0.path) == nil }
     }
 }

@@ -39,7 +39,10 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     try write(
         dir.appendingPathComponent("2026/10/29/rollout-a.jsonl"),
         [
-            ["timestamp": iso(now), "type": "session_meta", "payload": ["cwd": "/p/app", "forked_from_id": "parent"]],
+            [
+                "timestamp": iso(now), "type": "session_meta",
+                "payload": ["cwd": "/p/app", "forked_from_id": "parent", "git": ["branch": "fix"]]
+            ],
             tokens(0.5, 1000, 0, 50, total: 1050),   // the parent's, replayed when it forked
             ["timestamp": iso(now + 5), "type": "turn_context", "payload": ["model": "gpt-5.5", "cwd": "/p/app"]],
             tokens(10, 300, 200, 20, total: 1370),
@@ -51,6 +54,7 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     #expect(rows.count == 1)
     #expect(rows.first?.model == "gpt-5.5" && rows.first?.cwd == "/p/app")
     #expect(rows.first?.tally.tokens == TokenCounts(input: 100, output: 20, cacheWrite: 0, cacheRead: 200))
+    #expect(rows.first?.branch == "fix" && rows.first?.tally.turns == 1)
 }
 
 /// Grok: what it says a turn cost, the model that took most of it, the folder from the session's summary; a subagent's
@@ -230,9 +234,9 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     try sql(
         db,
         """
-        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL);
+        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);
-        INSERT INTO session VALUES ('s', '/p/oc');
+        INSERT INTO session VALUES ('s', '/p/oc', 'Tidy up');
         INSERT INTO message VALUES ('a', 's', \(ms), '\(message(true))');
         INSERT INTO message VALUES ('b', 's', \(ms), '\(message(false))');
         INSERT INTO message VALUES ('c', 's', \(ms), '{"role":"user"}');
@@ -242,6 +246,7 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
         rows.first?.tally.tokens == TokenCounts(input: 10, output: 8, cacheWrite: 2, cacheRead: 70)
             && rows.first?.cwd == "/p/oc")
     #expect(rows.first?.tally.cost == 0.25)
+    #expect(rows.first?.chat == .init(id: "s", title: "Tidy up"))
 }
 
 /// OpenCode 2: `session_message` with the old messages copied in, so the old table isn't counted on top.
@@ -254,14 +259,14 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     try sql(
         db,
         """
-        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL);
+        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL,
             data TEXT NOT NULL);
-        CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT NOT NULL);
+        CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT);
         CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL,
             time_created INTEGER NOT NULL, data TEXT NOT NULL);
-        INSERT INTO session VALUES ('s', '/p/oc');
-        INSERT INTO session_v2 VALUES ('s', '/p/oc');
+        INSERT INTO session VALUES ('s', '/p/oc', 'Tidy up');
+        INSERT INTO session_v2 VALUES ('s', '/p/oc', 'Tidy up');
         INSERT INTO message VALUES ('a', 's', \(ms), '{"role":"assistant",\(reply.dropFirst())');
         INSERT INTO session_message VALUES ('a', 's', 'assistant', \(ms), '\(reply)');
         INSERT INTO session_message VALUES ('b', 's', 'user', \(ms), '\(reply)');

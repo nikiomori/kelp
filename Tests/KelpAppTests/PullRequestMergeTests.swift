@@ -75,7 +75,7 @@ func aPullRequestsGlyphIsGreyInEveryState(state: String, draft: Bool) throws {
     (pull(state: "MERGED", merge: "CLEAN"), false, false), (pull(), false, false)
 ])
 func readyIsWhatGitHubWouldMergeNow(pr: GitHub.PullRequest, ready: Bool, held: Bool) {
-    #expect(PRWork.ready(pr) == ready)
+    #expect(pr.isReady == ready)
     #expect((PRWork.mergeHeld(pr) != nil) == held)
 }
 

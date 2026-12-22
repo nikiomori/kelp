@@ -19,7 +19,7 @@ struct NowGroups {
         working = rest.filter { $0.session.shownStatus == .working }
         // Not looked at yet first, then the latest.
         finished = rest.filter {
-            $0.session.shownStatus != .working && ($0.line.turns > 0 || $0.session.shownStatus == .done)
+            $0.session.shownStatus != .working && ($0.worked || $0.session.shownStatus == .done)
         }.sorted {
             ($0.session.isNews ? 1 : 0, $0.session.since) > ($1.session.isNews ? 1 : 0, $1.session.since)
         }
@@ -62,6 +62,8 @@ struct OverviewNow: View {
     static let fold = 5   // the finished chats shown before the rest fold, so Working stays in sight
     let groups: NowGroups
     let app: AppModel
+    /// What each chat at work has cost so far, once that is read.
+    var costs: OverviewCosts?
     /// The project of a chat, by its id.
     let project: (String) -> String?
     @State private var unfolded = false
@@ -88,7 +90,7 @@ struct OverviewNow: View {
             }
             if !groups.working.isEmpty {
                 group(String(localized: "Working"), groups.working.count) {
-                    rows(groups.working) { WorkingRow(card: $0, app: app) }
+                    rows(groups.working) { WorkingRow(card: $0, app: app, dollars: costs?.dollars(of: $0.id) ?? 0) }
                 }
             }
         }

@@ -3,153 +3,213 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The overview's 7 Days: how long the agents worked and how long they waited for the user, by day and by project, and
-/// the longest waits, each opening its chat.
+/// The last 7 days by how they are paid for: the dollars the API was paid, day by day and piece of work by piece of
+/// work, then each plan in percent of its week. The two are never added up. A click on a row shows the chats it took.
 struct OverviewWeek: View {
-    private static let barWidth: CGFloat = 34   // a day's bar
-    private static let spanColumn: CGFloat = 70   // how long a wait lasted
-    let model: OverviewModel
-    /// The room the page has.
-    let width: CGFloat
+    static let fold = 6   // the rows shown before the rest fold
+    let costs: OverviewCosts, app: AppModel
+
+    /// "24 done · $31.20 this week"
+    static func facts(_ costs: OverviewCosts) -> String {
+        let done = costs.done(since: costs.days.first.map { UsageReportView.date($0.day) } ?? .distantPast)
+        let dollars = costs.days.reduce(0) { $0 + $1.cost }
+        return [
+            String(localized: "\(done) done"),
+            dollars > 0 ? String(localized: "\(OverviewSpent.money(dollars)) this week") : nil
+        ].compactMap { $0 }.joined(separator: " · ")
+    }
 
     var body: some View {
-        let lines = model.lines.filter { model.project(of: $0.key) != nil }
-        let days = WeekSums.days(lines, days: 7, now: Date())
-        VStack(alignment: .leading, spacing: Metrics.blockGap) {
-            if let failed = model.failed { FailureLine(failed) { Task { await model.load(since: model.since) } } }
-            // A week with no chats doesn't get here: the page says so (`OverviewView`).
-            OverviewPlate(stats: stats(lines), width: width)
-            tables(lines, days)
-        }
-    }
-
-    private func tables(_ lines: [String: DayLine], _ days: [WeekSums.Day]) -> some View {
-        HStack(alignment: .top, spacing: Metrics.blockGap) {
-            VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                heading(String(localized: "By Day"), String(localized: "below, worked; hatched, waited for you"))
-                bars(days)
-            }
-            .frame(width: Metrics.pageColumn, alignment: .leading)
-            VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                heading(String(localized: "By Project"), nil)
-                projects(WeekSums.projects(lines, project: model.project(of:)))
-                heading(String(localized: "Longest Waits"), String(localized: "a click opens the chat"))
-                    .padding(.top, Metrics.gapWide)
-                waits(DayLine.longestWaits(lines, count: 5))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func stats(_ lines: [String: DayLine]) -> [OverviewPlate.Stat] {
-        let all = Array(lines.values)
-        let worked = all.reduce(0) { $0 + $1.worked }, waited = all.reduce(0) { $0 + $1.waited }
-        var stats: [OverviewPlate.Stat] = [
-            .init(value: shortSpan(worked, units: 2), note: String(localized: "agents worked · chats: \(lines.count)")),
-            .init(
-                value: shortSpan(waited, units: 2),
-                note: worked > 0
-                    ? String(
-                        localized: "agents waited for you · \(Int((waited / worked * 100).rounded())) % of their work")
-                    : String(localized: "agents waited for you")),
-            .init(value: "\(all.reduce(0) { $0 + $1.turns })", note: String(localized: "turns"))
-        ]
-        if let limit = model.limit {
-            stats.append(.init(value: "\(Int((limit.used * 100).rounded())) %", note: limit.name, meter: limit.used))
-        }
-        return stats
-    }
-
-    private func heading(_ title: String, _ note: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(title).font(.ui(TextSize.body, weight: .semibold))
-            if let note { Text(note).font(.ui(TextSize.caption)).foregroundStyle(.secondary) }
-        }
-    }
-
-    /// A column per day, as tall as the agents' hours: worked below, waited above.
-    private func bars(_ days: [WeekSums.Day]) -> some View {
-        let top = max(3600, days.map { $0.worked + $0.waited }.max() ?? 0), height: CGFloat = 260
-        return HStack(alignment: .bottom, spacing: Metrics.gapWide) {
-            ForEach(days) { day in
-                VStack(spacing: Metrics.gapTight) {
-                    Text(day.worked + day.waited > 0 ? shortSpan(day.worked + day.waited) : " ")
-                        .font(.ui(TextSize.caption).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Canvas { context, size in
-                        let waited = size.height * CGFloat(day.waited / top),
-                            worked = size.height * CGFloat(day.worked / top)
-                        DayPaint.hatch(
-                            context, CGRect(x: 0, y: size.height - worked - waited, width: size.width, height: waited))
-                        context.fill(
-                            Path(CGRect(x: 0, y: size.height - worked, width: size.width, height: worked)),
-                            with: .color(DayPaint.worked))
+        ForEach(costs.groups) { group in
+            VStack(alignment: .leading, spacing: Metrics.gap) {
+                heading(group)
+                VStack(alignment: .leading, spacing: 0) {
+                    switch group.pay {
+                    case .api:
+                        DayBars(days: costs.days)
+                        Divider().padding(.horizontal, Metrics.inset)
+                    case .plan(let agent):
+                        let used = PlanWeek.used(app, agent: agent)
+                        MeterBar(share: used, tint: MeterBar.tint(used)).padding(Metrics.inset)
+                        Divider().padding(.horizontal, Metrics.inset)
+                    case .unknown: EmptyView()
                     }
-                    .frame(width: Self.barWidth, height: height * CGFloat((day.worked + day.waited) / top))
-                    Text(day.day.formatted(.dateTime.day().month(.abbreviated))).font(.ui(TextSize.row))
-                    Text("\(day.chats) chats").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    CostRows(group: group, app: app).padding(.vertical, Metrics.gapTight)
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
+                .groupCard()
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             }
         }
-        .frame(height: height + 60, alignment: .bottom)
-        .overlay(alignment: .bottom) { Divider().offset(y: -40) }
     }
 
-    private func projects(_ rows: [WeekSums.Project]) -> some View {
-        let widths: [CGFloat] = [160, 60, 100, 120]
-        func row(_ cells: [String]) -> some View {
-            HStack(spacing: 0) {
-                ForEach(Array(cells.enumerated()), id: \.offset) { i, cell in
-                    Text(cell).lineLimit(1).frame(width: widths[i], alignment: .leading)
-                }
+    private func heading(_ group: OverviewCosts.Group) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+            switch group.pay {
+            case .api:
+                Text("Paid by the API").font(.ui(TextSize.body, weight: .semibold))
+                Text(OverviewSpent.money(group.total)).font(.ui(TextSize.title, weight: .semibold).monospacedDigit())
+                Spacer(minLength: 0)
+                Text(
+                    verbatim: ([String(localized: "\(group.rows.count) tasks")] + group.agents.map(app.catalog.name))
+                        .joined(separator: " · ")
+                )
+                .foregroundStyle(.secondary)
+            case .plan(let agent):
+                Text("\(app.catalog.name(agent)) plan").font(.ui(TextSize.body, weight: .semibold))
+                Text(OverviewSpent.percent(PlanWeek.used(app, agent: agent)))
+                    .font(.ui(TextSize.title, weight: .semibold).monospacedDigit())
+                Spacer(minLength: 0)
+                if let words = PlanWeek(app, agent: agent) { Text(words.text).foregroundStyle(words.ink) }
+            case .unknown(let agent):
+                Text(app.catalog.name(agent)).font(.ui(TextSize.body, weight: .semibold))
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Metrics.inset)
         }
-        return VStack(spacing: 0) {
-            row([
-                String(localized: "Project"), String(localized: "Chats"), String(localized: "Worked"),
-                String(localized: "Waited for You")
-            ])
-            .font(.ui(TextSize.caption)).foregroundStyle(.secondary).padding(.vertical, 5)
-            ForEach(Array(rows.enumerated()), id: \.element.id) { i, project in
-                row([
-                    project.name, "\(project.chats)", shortSpan(project.worked, units: 2),
-                    shortSpan(project.waited, units: 2)
-                ])
-                .font(.ui(TextSize.row).monospacedDigit()).padding(.vertical, 5)
-                .background(i % 2 == 0 ? DayPaint.zebra : .clear)
+        .font(.ui(TextSize.caption)).lineLimit(1)
+    }
+}
+
+/// A column for each of the 7 days, as tall as what the API was paid on it; today's is darker.
+private struct DayBars: View {
+    private static let height: CGFloat = 44, width: CGFloat = 40
+    let days: [UsageTasks.Day]
+
+    var body: some View {
+        let top = max(days.map(\.cost).max() ?? 0, 0.01)
+        HStack(alignment: .bottom, spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.element.day) { index, day in
+                let today = index == days.count - 1
+                VStack(spacing: Metrics.gapTight) {
+                    Text(verbatim: day.cost > 0 ? OverviewSpent.money(day.cost) : " ")
+                        .fontWeight(today ? .semibold : .regular)
+                    UnevenRoundedRectangle(topLeadingRadius: Metrics.markRadius, topTrailingRadius: Metrics.markRadius)
+                        .fill(today ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                        .frame(maxWidth: Self.width).frame(height: max(Metrics.hairline, Self.height * day.cost / top))
+                    Text(today ? String(localized: "Today") : Self.name(day.day))
+                        .foregroundStyle(today ? .primary : .secondary)
+                }
+                .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
             }
         }
-        .groupCard()
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+        .font(.ui(TextSize.caption).monospacedDigit()).lineLimit(1)
+        .padding(Metrics.inset)
     }
 
-    private func waits(_ waits: [(session: String, span: DayLine.Span)]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(waits.enumerated()), id: \.offset) { i, wait in
-                Button {
-                    model.app.workbench.focus(session: wait.session)
-                } label: {
-                    HStack(spacing: Metrics.gapWide) {
-                        Text(model.app.session(wait.session)?.displayTitle ?? wait.session).lineLimit(1)
-                        Spacer()
-                        Text(wait.span.from.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
-                            .foregroundStyle(.secondary)
-                        Text(shortSpan(wait.span.length, units: 2)).monospacedDigit().frame(
-                            width: Self.spanColumn, alignment: .trailing)
-                    }
-                    .font(.ui(TextSize.row))
-                    .padding(.horizontal, Metrics.inset).padding(.vertical, 5)
-                    .background(i % 2 == 1 ? DayPaint.zebra : .clear)
-                    .contentShape(Rectangle())
+    private static func name(_ day: String) -> String {
+        UsageReportView.date(day).formatted(.dateTime.weekday(.abbreviated).day())
+    }
+}
+
+/// A group's work, the dearest first, the rest behind a line that says how much it is.
+private struct CostRows: View {
+    let group: OverviewCosts.Group, app: AppModel
+    @State private var unfolded = false
+    @State private var open: Set<String> = []
+
+    var body: some View {
+        // One row more than fits is shown rather than folded: the line would take its place.
+        let most = group.rows.count == OverviewWeek.fold + 1 ? group.rows.count : OverviewWeek.fold
+        let shown = unfolded ? group.rows : Array(group.rows.prefix(most))
+        ForEach(shown) { row in
+            CostRow(row: row, group: group, app: app, open: open.contains(row.id)) {
+                withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.base)) {
+                    if open.remove(row.id) == nil { open.insert(row.id) }
                 }
-                .buttonStyle(PointerButtonStyle(flush: true))
             }
         }
-        .groupCard()
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+        if shown.count < group.rows.count {
+            let rest = group.rows.dropFirst(shown.count)
+            Button {
+                unfolded = true
+            } label: {
+                HStack {
+                    Text("\(rest.count) more")
+                    Spacer(minLength: 0)
+                    Text(group.pay.words(rest.reduce(0) { $0 + $1.amount }))
+                }
+                .font(.ui(TextSize.body).monospacedDigit()).foregroundStyle(.secondary)
+                .padding(.leading, CostRow.indent).padding(.trailing, Metrics.inset)
+                .frame(minHeight: CostRow.height).contentShape(Rectangle())
+            }
+            .buttonStyle(PointerButtonStyle(flush: true))
+        }
+    }
+}
+
+private struct CostRow: View {
+    static var height: CGFloat { TextSize.of(Metrics.rowSection) }
+    static var indent: CGFloat {
+        Metrics.inset + TextSize.of(Metrics.mark) * 2 + Metrics.gapWide * 2   // past the chevron and the mark
+    }
+    private static let bar: CGFloat = 110, amount: CGFloat = 60
+    let row: OverviewCosts.Group.Row, group: OverviewCosts.Group, app: AppModel
+    let open: Bool
+    let toggle: () -> Void
+    private var task: OverviewTask { row.task }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: Metrics.gapWide) {
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.symbol(Metrics.iconTiny))
+                    .foregroundStyle(.tertiary).frame(width: TextSize.of(Metrics.mark))
+                TaskMark(state: task.state)
+                Text(task.title).font(.ui(TextSize.body)).layoutPriority(1)
+                Text(detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                Spacer(minLength: Metrics.gapWide)
+                HStack(spacing: Metrics.gapTight) {
+                    ForEach(Set(task.chats.map(\.agent)).sorted(), id: \.self) { AgentLogo(app: app, agent: $0) }
+                }
+                .fixedSize()
+                MeterBar(share: row.amount / max(group.rows[0].amount, .leastNonzeroMagnitude), tint: tint)
+                    .frame(width: Self.bar)
+                Text(group.pay.words(row.amount))
+                    .font(.ui(TextSize.body, weight: group.pay == .api ? .semibold : .regular).monospacedDigit())
+                    .foregroundStyle(group.pay == .api ? .primary : .secondary)
+                    .frame(minWidth: TextSize.of(Self.amount), alignment: .trailing).fixedSize()
+            }
+            .lineLimit(1).padding(.horizontal, Metrics.inset).frame(minHeight: Self.height)
+            .contentShape(Rectangle()).accessibilityElement(children: .combine)
+            .accessibilityValue(open ? Text("Expanded") : Text("Collapsed"))
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
+        if open { ForEach(task.chats) { chat($0) } }
+    }
+
+    private var tint: Color { group.pay == .api ? .secondary : Color(nsColor: .tertiaryLabelColor) }
+
+    /// A chat it took, which a click opens.
+    private func chat(_ chat: OverviewTask.Chat) -> some View {
+        Button {
+            if let session = chat.session { app.workbench.focus(session: session) }
+        } label: {
+            HStack(spacing: Metrics.gapWide) {
+                AgentLogo(app: app, agent: chat.agent)
+                Text(chat.title).font(.ui(TextSize.row)).layoutPriority(1)
+                Text(model(chat)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                Spacer(minLength: Metrics.gapWide)
+                Text(group.pay.words(chat.week)).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).padding(.leading, Self.indent).padding(.trailing, Metrics.inset)
+            .frame(minHeight: TextSize.of(Metrics.row)).contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PointerButtonStyle(flush: true)).disabled(chat.session.flatMap(app.session) == nil)
+    }
+
+    private func model(_ chat: OverviewTask.Chat) -> String {
+        [UsageReportView.model(chat.model), chat.turns > 0 ? String(localized: "\(chat.turns) turns") : ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// "#126 · today", "#128 · ready to merge", "a commit · Fri", "working", or the day it was last worked on.
+    private var detail: String {
+        let when = task.waits ?? Self.when(task.doneAt.map(OverviewModel.day) ?? task.last)
+        if let pr = task.pr { return "#\(pr.number) · \(when)" }
+        return task.doneAt == nil ? when : String(localized: "a commit · \(when)")
+    }
+    private static func when(_ day: String) -> String {
+        day == OverviewModel.day(Date())
+            ? String(localized: "today")
+            : UsageReportView.date(day).formatted(.dateTime.weekday(.abbreviated))
     }
 }
