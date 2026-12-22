@@ -31565,6 +31565,40 @@
         }
       }
     },
+    "Answered, work still runs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответил, работа ещё идёт"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beantwortet, Arbeit läuft noch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respondió, el trabajo sigue en curso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答済み、作業は継続中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已回答，工作仍在运行"
+          }
+        }
+      }
+    },
     "Anything New": {
       "localizations": {
         "ru": {

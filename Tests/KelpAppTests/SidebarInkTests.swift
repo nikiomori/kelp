@@ -55,6 +55,22 @@ extension OneAtATime {
         }
     }
 
+    /// A chat that has answered while its work still runs stands still in blue, bold until it's read, with no mark, and
+    /// calls nobody: it isn't among what wants you.
+    @Test(arguments: [true, false])
+    func anAnswerWhileWorkRunsIsABlueNameThatStandsStill(unread: Bool) throws {
+        var session = chat("a", .working, unread: unread)
+        session.answered = true
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [session]) { vc, o in
+            let row = try cell(vc, o, 1)
+            #expect(row.nameInk == SidebarInk.answered)
+            #expect(row.title.font == (unread ? row.ink.bold : row.ink.font))
+            #expect(row.face.mark.status == nil && row.title.layer?.mask == nil)
+            #expect(row.accessibilityLabel()?.contains("Answered, work still runs") == true)
+            #expect(!session.wantsYou && AttentionQueue(vc.app).sessions.isEmpty)
+        }
+    }
+
     /// A working chat that stops to ask, fails or finishes with news has its new ink written into its name: the old
     /// name and a pen lie over it, and the new words show from the left. A chat that only stops gets its ink at once,
     /// and so does every change under Reduce Motion.

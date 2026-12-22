@@ -171,6 +171,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// command runs. A Stop hook names the command. Until then, a command sent to the background mid-turn counts,
     /// unless it looks like a server. nil when the agent waits for no command.
     public var awaiting: String?
+    /// True once the agent's turn is over with an answer while work it started goes on and will wake it (a test run, a
+    /// Monitor, a subagent). Its status stays working; nil as soon as the agent goes on.
+    public var answered: Bool?
     /// The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label
     /// in `session.choose`, and what each means ("" if unsaid). nil for any other wait, and once the agent goes on.
     public var choices: [String]?, choiceNotes: [String]?
@@ -285,31 +288,10 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public static func customCommand(agent: String?, _ argv: [String]) -> String? {
         agent == customAgent && argv.count == 3 && argv[1] == "-lc" ? argv[2] : nil
     }
-    /// True while an agent works on a turn: closing its tab stops the turn (`session.hold` types Esc), and Undo brings
-    /// back the chat but not the turn, so Kelp asks first.
-    public var isMidTurn: Bool { isAgent && status == .working }
-    /// True when the agent's turn is over and the session stays working only until the awaited command ends. This is
-    /// never the case while the agent asks, nor for a server, because `awaiting` comes from a Stop hook.
-    public var waitsForCommand: Bool { status == .working && awaiting != nil }
     /// The summary the session's row shows while the agent compacts its conversation (see `compacting`).
     public static let compactingSummary = "Compacting the conversation…"
     /// True while the agent compacts its conversation.
     public var compacting: Bool { summary.hasPrefix(Self.compactingSummary) }
-    /// The commands running in the background beside the agent, one per line. The command the agent waits for is left
-    /// out, because that is what the agent is doing. Empty once the session's program is gone.
-    public var aside: [String] {
-        guard status != .exited, status != .paused else { return [] }
-        return (background ?? []).filter { !waitsForCommand || $0 != awaiting }.map(AgentCommand.short)
-    }
-    /// The tooltip for the session's tab and for the background-commands mark. It names the commands, which no row or
-    /// tab has room for.
-    public var backgroundTip: String? {
-        let awaited =
-            waitsForCommand
-            ? awaiting.map { [String(localized: "Waits for its command:"), AgentCommand.short($0)] } : nil
-        let lines = (awaited ?? []) + (aside.isEmpty ? [] : [String(localized: "Running in the background:")] + aside)
-        return lines.isEmpty ? nil : lines.joined(separator: "\n")
-    }
     /// The subagents at work: the ones asking for permission first, then the rest in the order they started.
     public var runningSubagents: [Subagent] {
         let running = (subagentRuns ?? []).filter { $0.ended == nil }

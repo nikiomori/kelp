@@ -73,6 +73,7 @@ package struct TabBadge: Equatable {
         background = session?.aside.count ?? 0
         backgroundTip = session?.backgroundTip
         waitsFor = session?.waitsForCommand ?? false
+        answered = session?.answeredAtWork ?? false
         guessed = session?.guessed == true
         limited = session?.limitHit != nil
         compacting = session?.compacting ?? false
@@ -115,6 +116,8 @@ package struct TabBadge: Equatable {
     var backgroundTip: String?
     /// The agent works on only to see its command end, so its mark is the ring of dots.
     var waitsFor = false
+    /// The agent has answered and only its work still runs (`Session.answeredAtWork`): the title stands still in blue.
+    var answered = false
     /// The other ways the mark tells work apart, as in the chat's row: a status read off the screen (dashes), a plan
     /// limit that stopped it (a clock), its conversation being compacted (a pulse).
     var guessed = false, limited = false, compacting = false

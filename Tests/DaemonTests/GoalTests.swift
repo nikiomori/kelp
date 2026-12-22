@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import TestSupport
@@ -175,6 +176,90 @@ import Testing
         #expect(try await record()?.status == .working)
     }
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// A turn that ends with a question to the user is over though its command or subagent still runs: the row says so, and
+/// lists the command. The command's end wakes the agent as ever, and a Stop that asks nothing is held again.
+@Test(arguments: ["shell", "subagent"])
+func aStopThatAsksTheUserIsDoneWhileItsWorkRuns(type: String) async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    func record() -> Session? { p.d.sessions.existing(s.id)?.snapshot }
+    let work: JSONValue = .obj(["id": "b1", "type": .string(type), "status": "running", "command": "npm test"])
+    for (reply, status) in [
+        ("The tests are running.", AgentStatus.working), ("The tests are running. Which do you pick, 1A or 1B?", .done),
+        ("1A it is; the tests still run.", .working)
+    ] {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+        #expect(record()?.status == .working)
+        var stop = SessionHook(id: s.id, event: "done", backgroundTasks: [work], hookName: "Stop")
+        stop.reply = reply
+        _ = try await p.c.call(stop)
+        #expect(record()?.status == status)
+        #expect(record()?.background == (type == "shell" ? ["npm test"] : nil))
+        #expect(record()?.awaiting == (type == "shell" && status == .working ? "npm test" : nil))
+    }
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// A turn that ends with its command, Monitor or subagent running has answered: the row stays working, unread and not
+/// quiet, until the agent goes on, with a prompt or with a tool of its own. A subagent's tool isn't the agent going on.
+/// A goal, a failure, and a server left running answer nothing of the kind.
+@Test(
+    arguments: [
+        ("shell", "npm test", "working"), ("monitor", "gh run watch 7", "tool"), ("subagent", "", "tool")
+    ])
+func aStopWithItsWorkRunningHasAnswered(type: String, command: String, wakes: String) async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "sleep 30"))
+    let live = try #require(p.d.sessions.existing(s.id))
+    let work: JSONValue = .obj([
+        "id": "b1", "type": .string(type), "status": "running", "command": .string(command)
+    ])
+    _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+    #expect(!live.snapshot.answeredAtWork)
+    _ = try await p.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: [work], hookName: "Stop"))
+    #expect(live.snapshot.answeredAtWork && live.snapshot.unread)
+    let quiet = live.state.withLock { $0.noteQuiet(now: Date(timeIntervalSinceNow: 900)) }
+    #expect(!quiet)   // no news is what's expected now
+    live.tool("PreToolUse", agent: "a1")
+    #expect(live.snapshot.answeredAtWork)
+    if wakes == "tool" {
+        live.tool("PreToolUse", agent: nil)
+    } else {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
+    }
+    #expect(live.snapshot.status == .working && live.snapshot.answered == nil)
+    _ = live.stop([work], goal: nil, failure: "API Error: 500")
+    #expect(live.snapshot.status == .working && live.snapshot.answered == nil)
+    _ = live.stop([work], goal: nil)
+    #expect(live.snapshot.answeredAtWork)
+    _ = live.stop([], goal: nil)   // the work ended
+    #expect(live.snapshot.status == .done && live.snapshot.answered == nil)
+    _ = live.stop([], goal: GoalStatus(met: false, condition: "all pass", id: "g"))
+    #expect(live.snapshot.status == .working && live.snapshot.answered == nil)
+    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
+}
+
+/// An agent that asked while its subagent works isn't paused, because a pause would end the subagent; once that work is
+/// done it is like any other.
+@Test func anAgentThatAskedWhileItsSubagentWorksIsNotPaused() async throws {
+    let agent = AgentManifest(
+        id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 30", "x"], resumeArgs: ["--resume"])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "sleepy"))
+    let live = try #require(w.d.sessions.existing(s.id))
+    for (tasks, pausable) in [([JSONValue.obj(["id": "a1", "type": "subagent"])], false), ([], true)] {
+        _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
+        var stop = SessionHook(id: s.id, event: "done", backgroundTasks: tasks, hookName: "Stop")
+        stop.reply = "Which do you pick, 1A or 1B?"
+        _ = try await w.c.call(stop)
+        #expect(live.snapshot.status == .done)
+        #expect(live.losesNothing(live.snapshot, parents: []) == pausable)
+    }
 }
 
 /// A Kelp question a background command asks (`kelp browser ask`) still asks after the turn's Stop.

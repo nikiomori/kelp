@@ -211,7 +211,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // the icon, and that a file has unsaved changes ("notes.md, Edited"), which on screen is only a dot.
         let said = [
             it.title, it.mark?.tip, after?.accessibilityDescription, it.sound?.icon?.accessibilityDescription,
-            it.badge?.status?.words,
+            it.badge?.answered == true ? Session.answeredWords : it.badge?.status?.words,
             it.edited ? String(localized: "Edited") : nil
         ]
         setAccessibilityLabel(said.compactMap { $0 }.joined(separator: ", "))
@@ -241,14 +241,16 @@ final class TabButton: NSControl, NSDraggingSource {
     }
 
     /// Whether the tab has something for you, so it stays bright when its pane fades.
-    private var news: Bool { corner != nil }
+    private var news: Bool { corner != nil || item?.badge?.answered == true }
 
-    /// The title's colour when the agent asks, or failed and wasn't looked at. The pane glows at its edge too
+    /// The title's colour when the agent asks, failed and wasn't looked at, or has answered while its work runs. For
+    /// the first two the pane glows at its edge too
     /// (GroupView's ring), so the pane that calls for you stands out across the window.
     private var callText: NSColor? {
         switch item?.badge?.status {
         case .waiting?: .textOrange
         case .error? where item?.badge?.unread == true: .textRed
+        case .working? where item?.badge?.answered == true: SidebarInk.answered
         default: nil
         }
     }
@@ -302,7 +304,10 @@ final class TabButton: NSControl, NSDraggingSource {
         }
     }
 
-    private var doneUnread: Bool { item?.badge?.status == .done && item?.badge?.unread == true }
+    private var doneUnread: Bool {
+        guard let badge = item?.badge, badge.unread else { return false }
+        return badge.status == .done || badge.answered
+    }
 
     private func applyWidth() {
         widest.constant = compact ? 160 : 300

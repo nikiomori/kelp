@@ -84,7 +84,7 @@ extension SessionHook: Handled {
             let (verdict, stoppedAt) = ls.stop(
                 backgroundTasks ?? [], crons: sessionCrons ?? [], goal: asked ?? last,
                 serving: ls.serving(backgroundTasks ?? []), failure: failure,
-                passes: notification.map(Hooks.passes) ?? false, at: at)
+                passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false, at: at)
         else {
             return Done()
         }
