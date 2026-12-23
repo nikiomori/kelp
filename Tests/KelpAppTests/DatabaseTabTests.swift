@@ -179,27 +179,38 @@ import Testing
 }
 
 /// A cell scrolled away comes back for a row scrolled to, set over in full: no yellow fill, tooltip or red strike of
-/// the row it showed before.
+/// the row it showed before. Which cell comes back where is AppKit's to pick, on screen or in the rows it prepares beyond
+/// it, and differs from run to run: every row is marked, and all it has made are looked at.
 @MainActor @Test func gridCellsAreReusedAndReset() throws {
-    let grid = ResultGrid()
+    let grid = ResultGrid(), table = grid.table
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
     window.contentView = grid.scroll
     defer { withExtendedLifetime(window) {} }
     grid.show(columns: ["name"], rows: (0..<500).map { ["r\($0)"] })
-    grid.edits.set(row: 0, column: 0, to: String(repeating: "long ", count: 10), was: "r0")
-    grid.edits.toggleDeleted(1)
+    for row in stride(from: 0, to: 100, by: 2) {
+        grid.edits.set(row: row, column: 0, to: String(repeating: "long ", count: 10), was: "r\(row)")
+        grid.edits.toggleDeleted(row + 1)
+    }
     grid.changed()
     window.display()
-    let cell = { (row: Int) in grid.table.view(atColumn: 1, row: row, makeIfNecessary: false) as? NSTextField }
-    let edited = try #require(cell(0)), struck = try #require(cell(1))
-    #expect(edited.drawsBackground && edited.toolTip != nil)
-    grid.table.scrollRowToVisible(400)
+    let cell = { (row: Int) in table.view(atColumn: 1, row: row, makeIfNecessary: false) as? NSTextField }
+    let struck = { (cell: NSTextField) in
+        cell.attributedStringValue.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) != nil
+    }
+    let edited = try #require(cell(0)), deleted = try #require(cell(1))
+    #expect(edited.drawsBackground && edited.toolTip != nil && struck(deleted))
+    let marked = (0..<100).compactMap(cell)
+    table.scrollRowToVisible(400)
     window.display()
-    let shown = shownCells(grid.table).compactMap { $0 as? NSTextField }
-    let back = try #require(shown.first { $0 === edited || $0 === struck })
-    #expect(back.attributedStringValue.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) == nil)
-    #expect(!back.drawsBackground && back.toolTip == nil)
+    var back: [NSTextField] = []
+    table.enumerateAvailableRowViews { _, row in
+        guard row >= 100 else { return }
+        back += [0, 1].compactMap { table.view(atColumn: $0, row: row, makeIfNecessary: false) as? NSTextField }
+            .filter { cell in marked.contains { $0 === cell } }
+    }
+    try #require(!back.isEmpty)
+    for cell in back { #expect(!struck(cell) && !cell.drawsBackground && cell.toolTip == nil, "\(cell.stringValue)") }
 }
 
 /// The card that asks shows an update by its key and the columns it changes, a delete by its first columns; an update
