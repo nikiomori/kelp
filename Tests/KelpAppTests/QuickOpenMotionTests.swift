@@ -61,8 +61,11 @@ extension OneAtATime {
         rig.open.panel.floatAway()
         rig.open.present()
         #expect(rig.animation(NSWindow.goingAway) == nil && rig.animation(NSWindow.comingIn) != nil)
-        // Once it has come back in, which takes longer than the fade would have taken to put it away.
-        #expect(try await waitFor(5) { rig.animation(NSWindow.comingIn) == nil && rig.alpha == 1 })
+        // It has come back in: the window server says when, and late on a busy Mac. Then past the fade's own end, which
+        // would have put it away.
+        rig.layer?.removeAnimation(forKey: NSWindow.comingIn)
+        let faded = Date() + 2 * Motion.fast
+        #expect(try await waitFor(5) { Date() > faded && rig.alpha == 1 })
         #expect(rig.open.panel.isVisible)
         #expect(rig.animation(NSWindow.goingAway) == nil)
     }

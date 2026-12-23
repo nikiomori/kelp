@@ -27,8 +27,8 @@ jobs:
           # Each macOS job builds only the targets it names in `targets` (KELP_BUILD, Package.swift) and keeps a cache of
           # its own kind. With everything built in each, a third of a job's build was for tests it didn't run.
           # `swift build` makes everything at once: one call for each product is 5-10 s more for each.
-          # The app's tests on one runner, five processes: KelpAppTests run one at a time in a process (they share its
-          # main thread), and mostly wait. On runners of their own an idle run ended 2-3 min sooner, but each paid its own
+          # The app's tests on one runner, three processes: KelpAppTests run one at a time in a process (they share
+          # its main thread). More is no faster: with four and five each test took longer by as much. On runners of their own an idle run ended 2-3 min sooner, but each paid its own
           # ~3 min of cache and build: with five macOS runners for every pull request at once, runs waited up to 80 min.
           - name: App tests and UI smoke
             cache: app
@@ -41,10 +41,7 @@ jobs:
               scripts/test-bundles.sh ArchitectureTests || failed=1
               scripts/test-bundles.sh MarkdownTests || failed=1
               node --test Tests/Phone/*.test.mjs || failed=1   # the phone page's own code; this job runs for every change of it
-              cpu() { ps -Ao time=,comm= | sort -r | head -25; }   # TEMP: where the time goes
-              cpu; (for i in 1 2 3 4 5 6; do sleep 25; echo "TOP $i"; top -l 2 -s 5 -n 22 -o cpu -stats command,cpu,mem | tail -26; done) & top=$!
-              time scripts/test-bundles.sh 'KelpAppTests/4 --no-parallel' || failed=1
-              cpu; kill $top
+              scripts/test-bundles.sh 'KelpAppTests/3 --no-parallel' || failed=1
               exit ${failed:-0}
             smoke: true
     runs-on: xcode-27
