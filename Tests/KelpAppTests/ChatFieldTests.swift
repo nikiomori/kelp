@@ -70,6 +70,9 @@ func filesGoWithTheWords(text: String, files: [String], agent: String, message: 
     Session(id: id, worktreeId: "w", cwd: cwd, command: agent, agent: agent, status: .idle)
 }
 
+/// Kept while the tests run: a view holds its window weakly.
+@MainActor private var shownWindows: [NSWindow] = []
+
 extension OneAtATime {
     /// The commands one chat was told are there at once for the next one in its folder, not for one elsewhere.
     @Test func commandsKnownInAFolderAreThereAtOnce() async {
@@ -139,6 +142,101 @@ extension OneAtATime {
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         text.insertText("i", replacementRange: NSRange(location: 1, length: 0))
         #expect(text.string == "/i" && handle.list?.isOpen == false)
+    }
+
+    /// ↩ on a command that needs nothing after it does it; ⇥ only completes it, and one that takes words waits for them
+    /// with what they are in grey.
+    @Test func aCommandRunsOrWaitsForItsWords() async throws {
+        let (app, model, handle, text) = claudeField()
+        func take(_ typed: String, _ key: Selector) async throws {
+            text.string = ""
+            text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+            #expect(try await waitFor(5) { handle.list?.rows.first?.title.hasPrefix(typed) == true })
+            text.doCommand(by: key)
+        }
+        try await take("/ren", #selector(NSResponder.insertNewline(_:)))
+        #expect(text.string == "/rename " && model.hint(after: text.string) == "[name]")
+        #expect(texts(text).contains("[name]"))
+        text.insertText("x", replacementRange: NSRange(location: 8, length: 0))
+        #expect(!texts(text).contains("[name]"))
+        try await take("/mod", #selector(NSResponder.insertTab(_:)))
+        #expect(text.string == "/model " && model.menu == nil)
+        try await take("/mod", #selector(NSResponder.insertNewline(_:)))
+        #expect(text.string.isEmpty && model.draft.isEmpty && model.sent == nil)
+        #expect(model.menu == .model)
+        #expect(try await waitFor(5) { model.menu == nil })   // the line under the field took it, and opens it
+        #expect(await model.commands().map(\.note).prefix(4) == ["About", "About", "About", "Opens in Terminal"])
+        app.sessions[0].status = .working   // its menu is off, so its own screen is all there is
+        #expect(await model.commands().first { $0.title == "/model" }?.note == "Opens in Terminal")
+    }
+
+    /// A command that doesn't exist stays in the field with the one it was near, till it's changed or ↩ comes again.
+    @Test func aSlipIsCaughtOnce() async throws {
+        let (_, model, _, text) = claudeField()
+        text.insertText("/modle", replacementRange: NSRange(location: 0, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(text.string == "/modle" && model.misspelt == .init(text: "/modle", name: "modle", meant: "model"))
+        text.insertText("s", replacementRange: NSRange(location: 6, length: 0))
+        #expect(model.misspelt == nil)
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(model.misspelt?.name == "modles")
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(text.string.isEmpty && model.misspelt == nil)   // on its way
+        #expect(!model.catches("/context") && !model.catches("/Users/modle") && !model.catches("modle"))
+    }
+
+    /// /model and /effort choose for this chat, by a menu or by what follows them.
+    @Test func theModelIsChosenHere() {
+        let (app, model, _, _) = claudeField()
+        #expect(model.answersHere("/effort") && model.menu == .effort)
+        #expect(model.answersHere("/model nonsense") && model.menu == .model)
+        model.menu = nil
+        #expect(model.answersHere("/model Opus 5.6") && model.menu == nil && model.tuning)
+        #expect(!model.answersHere("/context"))
+        app.sessions[0].status = .working
+        #expect(!model.answersHere("/model"))
+    }
+
+    /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One
+    /// that prints, starts a turn or empties the page leaves the chat where it is.
+    @Test(arguments: [
+        ("mcp", false, false, 60.0, true), ("context", true, false, 0.05, false), ("init", false, true, 0.05, false),
+        ("clear", false, false, 0.05, false), ("context", false, false, 0.05, true)
+    ])
+    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, works: Bool, wait: Double, shows: Bool) async {
+        let (app, model, _, _) = claudeField()
+        var shown = false
+        model.showTerminal = { shown = true }
+        if works { app.sessions[0].status = .working }
+        async let follow: Void = model.followCommand("/" + name, wait: .seconds(wait))
+        await Task.yield()
+        if prints {
+            model.show(.init(turns: [.init(id: "p", role: .user, text: "/context")], more: false, known: true))
+        }
+        await follow
+        #expect(shown == shows)
+    }
+
+    private func claudeField() -> (AppModel, ChatModel, ChatField.Handle, NSTextView) {
+        let app = BareApp().app
+        app.sessions = [session("a")]
+        app.part { ChatOffers() }.byPlace[["/p", ""]] = .init(
+            models: [.init(id: "opus", name: "Opus 5.6", efforts: ["low", "high"])],
+            commands: [
+                .init(name: "model", about: "About", hint: "<model>"), .init(name: "context", about: "About"),
+                .init(name: "rename", about: "About", hint: "[name]"), .init(name: "mcp", about: "About")
+            ])
+        let model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
+        model.show(.init(turns: [], more: false, known: true, setup: .init(model: "claude-opus-5-6", effort: "high")))
+        let window = field(model, handle)
+        shownWindows.append(window)
+        return (app, model, handle, window.firstResponder as? NSTextView ?? NSTextView())
+    }
+    /// The labels beside the field's text that show.
+    private func texts(_ text: NSTextView) -> [String] {
+        var view: NSView? = text
+        while let at = view, !(at is StartPrompt) { view = at.superview }
+        return view?.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.map(\.stringValue) ?? []
     }
 
     /// The list stands over the field, not on it: a row is hit above the words, and the words are still hit.

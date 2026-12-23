@@ -6523,6 +6523,10 @@
             },
             "type" : "array"
           },
+          "printed" : {
+            "$ref" : "#/components/schemas/SessionConversation.Turn.Printed",
+            "description" : "The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown."
+          },
           "role" : {
             "$ref" : "#/components/schemas/SessionConversation.Role"
           },
@@ -6548,6 +6552,13 @@
           "text"
         ],
         "type" : "object"
+      },
+      "SessionConversation.Turn.Printed" : {
+        "enum" : [
+          "plain",
+          "markdown"
+        ],
+        "type" : "string"
       },
       "SessionForkPoints.Point" : {
         "description" : "A finished turn: the prompt that started it, and when it was sent.",
@@ -6663,6 +6674,16 @@
       "SessionOffers.Command" : {
         "properties" : {
           "about" : {
+            "type" : "string"
+          },
+          "aliases" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "hint" : {
+            "description" : "What can follow it (\"[name]\"), and the other names it goes by.",
             "type" : "string"
           },
           "name" : {

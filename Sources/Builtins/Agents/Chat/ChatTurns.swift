@@ -27,6 +27,16 @@ struct TurnView: View, Equatable {
                 PromptBand(text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle, model: model)
                     .id(ChatSpot(turn: turn.id, block: 0))
             case .did: RunOfTools(turn: turn, model: model, page: page)
+            case .agent where turn.printed == .plain:
+                ChatCode(text: turn.text, needle: needle).id(ChatSpot(turn: turn.id, block: 0))
+            case .agent where turn.printed == .markdown:
+                AnswerText(
+                    turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
+                    model: model
+                )
+                .padding(Metrics.inset)
+                .background(
+                    Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
                 AnswerText(
                     turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,

@@ -30,6 +30,8 @@ struct ChatPick: Equatable {
     /// One line of the list: what it's called, a word on it, and what goes in the field.
     struct Row: Equatable, Identifiable {
         var title: String, note: String, insert: String
+        /// ↩ sends it as it is: nothing has to follow it.
+        var runs = false
         var id: String { insert }
     }
     static let most = 50
