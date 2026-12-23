@@ -68,6 +68,10 @@ actor PhoneBridge {
     var tailnet: String?
     /// The Tailscale setup steps as last checked, while Tailscale is the way.
     var tailscaleSteps: TailscaleSteps?
+    /// Who waits for Tailscale to be asked again (`check`), nil while nothing follows Tailscale, and the pause between
+    /// two checks, which a new one cuts short.
+    var checking: [CheckedContinuation<Void, Never>]?
+    var pause: Task<Void, Never>?
     var connected = false, failure: String?
     private(set) var record: PhoneRecord?
     var devices: [String: PhoneDevice] = [:]

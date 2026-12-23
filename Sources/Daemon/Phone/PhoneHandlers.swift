@@ -7,6 +7,9 @@ import Foundation
 extension PhoneStatus: AsyncHandled {
     func handle(_ phone: PhoneBridge) async throws -> PhoneState { await phone.state() }
 }
+extension PhoneCheck: AsyncHandled {
+    func handle(_ phone: PhoneBridge) async throws -> PhoneState { await phone.check() }
+}
 extension PhonePair: AsyncHandled {
     func handle(_ phone: PhoneBridge) async throws -> PhoneState { try await phone.pair() }
 }
@@ -25,7 +28,7 @@ extension PhoneUnshare: AsyncHandled {
 
 extension Methods {
     static let phoneMethods: [any Answered.Type] = [
-        PhoneStatus.self, PhonePair.self, PhoneUnpair.self, PhoneShare.self, PhoneUnshare.self
+        PhoneStatus.self, PhoneCheck.self, PhonePair.self, PhoneUnpair.self, PhoneShare.self, PhoneUnshare.self
     ]
 }
 

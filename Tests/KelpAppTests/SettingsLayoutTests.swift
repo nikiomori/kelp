@@ -247,6 +247,59 @@ private final class ProbeView: NSView {
     }
 }
 
+/// The marks and the one button of Tailscale's setup in each state it can be in: the step to do now has the button, a
+/// failure sits on its own step, and later steps are grey with nothing to press.
+@MainActor
+@Test(
+    arguments: [
+        (TailscaleSteps(), nil, false, "now later later later later", .download),
+        (
+            TailscaleSteps(installed: true), "Tailscale isn't connected.", false, "done now later later later",
+            .openTailscale
+        ),
+        (
+            TailscaleSteps(installed: true, signedIn: true, hold: .httpsOff, approve: "https://a"),
+            "Serve is not enabled on your tailnet.", false, "done done now later later", .approve("https://a")
+        ),
+        (
+            TailscaleSteps(installed: true, signedIn: true, hold: .httpsOff, phone: true), "off", false,
+            "done done now done later", .approve(TailscaleSteps.certificates)
+        ),
+        (
+            TailscaleSteps(installed: true, signedIn: true, hold: .httpsOff), "off", true,
+            "done done checking later later", nil
+        ),
+        (
+            TailscaleSteps(installed: true, signedIn: true, hold: .portTaken), "taken", false,
+            "done done failed later later", .check
+        ),
+        (TailscaleSteps(installed: true, hold: .noAnswer), "silent", false, "done failed later later later", .check),
+        (TailscaleSteps(installed: true, signedIn: true), "It broke.", false, "done done failed later later", .check),
+        (TailscaleSteps(installed: true, signedIn: true, serving: true), nil, false, "done done done now now", .pair),
+        (
+            TailscaleSteps(installed: true, signedIn: true, serving: true, phone: true), nil, false,
+            "done done done done now", .pair
+        ),
+        (nil, nil, false, "checking", nil),
+        (nil, "Kelp can't serve the phone's page", false, "failed", .check)
+    ] as [(TailscaleSteps?, String?, Bool, String, PhoneSetup.Action?)])
+func thePhonesSetupSaysWhatToDoNow(
+    found: TailscaleSteps?, error: String?, checking: Bool, marks: String, action: PhoneSetup.Action?
+) {
+    let steps = PhoneSetup(PhoneState(error: error, tailscale: found), checking: checking).steps
+    #expect(steps.map { "\($0.mark)" }.joined(separator: " ") == marks)
+    #expect(steps.compactMap(\.action) == (action.map { [$0] } ?? []))
+}
+
+/// The steps fold into one line once a phone is paired, and come back when Tailscale stops serving the page.
+@MainActor @Test func thePhonesSetupFoldsOnceItWorks() {
+    let phone = PairedPhone(id: "a", name: "iPhone, Safari", push: false)
+    let served = TailscaleSteps(installed: true, signedIn: true, serving: true)
+    #expect(PhoneSetup.isOver(PhoneState(tailscale: served, phones: [phone])))
+    #expect(!PhoneSetup.isOver(PhoneState(tailscale: served)))
+    #expect(!PhoneSetup.isOver(PhoneState(tailscale: TailscaleSteps(installed: true), phones: [phone])))
+}
+
 /// Settings › Phone keeps a pairing code once it lapses, to say it expired; one gone early was used, and goes.
 @MainActor
 @Test(
