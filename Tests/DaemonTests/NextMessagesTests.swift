@@ -51,14 +51,15 @@ private func chat() async throws -> Chat {
 }
 
 /// A turn that didn't end by itself leaves the message to the user, and so does a question.
-@Test(arguments: [AgentStatus.idle, .error, .waiting, .working])
-func aHeldMessageStaysWhenTheTurnDidNotEndByItself(_ status: AgentStatus) async throws {
+@Test func aHeldMessageStaysWhenTheTurnDidNotEndByItself() async throws {
     let f = try await chat()
     defer { f.w.d.stop() }
     let ls = try #require(f.w.d.sessions.existing(f.id))
-    ls.state.withLock { $0.detector.override(status) }
-    _ = try await f.w.c.call(SessionNext(id: f.id, add: "words"))
-    #expect(try await f.tickKeeps())
+    for status in [AgentStatus.idle, .error, .waiting] {
+        ls.state.withLock { $0.detector.override(status) }
+        if status == .idle { _ = try await f.w.c.call(SessionNext(id: f.id, add: "words")) }
+        #expect(try await f.tickKeeps(), "\(status)")
+    }
 }
 
 /// What is taken back isn't sent; taken a second time, it says so. A restart keeps what is held.

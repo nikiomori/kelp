@@ -107,11 +107,12 @@ private typealias Marks = (pips: [ChildrenBadge.Pip], count: Int?)
 /// The list scrolling under a still pointer takes the row away from it: the card about to open stops reading, and a
 /// card that is up goes.
 @MainActor @Test func aRowsCardGoesWhenTheListScrolls() async throws {
-    let rig = try await AppRig()
-    defer { rig.done() }
-    let vc = NSViewController()
+    let rig = BareApp(), vc = NSViewController()
     vc.view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
-    rig.show(vc, 200, 200)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentViewController = vc   // never shown
+    defer { withExtendedLifetime(window) {} }
     let card = HoverCard(app: rig.app), row = NSRect(x: 0, y: 0, width: 200, height: 24)
     let git = WatchStart(.git, rig.app.gitKey(rig.workspace.id)), before = rig.app.watching[git] ?? 0
     card.hover(.workspace(rig.workspace.id), rect: row, in: vc.view)

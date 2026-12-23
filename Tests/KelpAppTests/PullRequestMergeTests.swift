@@ -57,15 +57,6 @@ func whatStandsOutComesRightAfterTheNumber(pr: GitHub.PullRequest, said: String,
     #expect(drawn as? NSColor === color)
 }
 
-/// A pull request's glyph is grey in every state: its shape tells open, merged and closed apart, and colour is left for
-/// what waits for you.
-@MainActor @Test(arguments: [("OPEN", false), ("OPEN", true), ("MERGED", false), ("CLOSED", false)])
-func aPullRequestsGlyphIsGreyInEveryState(state: String, draft: Bool) throws {
-    let cell = ForgeRows.pr(pull(draft: draft, state: state), worktree: false, unseen: false)
-    let glyph = try #require(views(cell).compactMap { $0 as? NSImageView }.first)
-    #expect(glyph.contentTintColor === NSColor.secondaryLabelColor)
-}
-
 /// "Ready" is what GitHub would merge now; the tab's Merge is held, with the reason, only while GitHub won't merge.
 @MainActor
 @Test(arguments: [

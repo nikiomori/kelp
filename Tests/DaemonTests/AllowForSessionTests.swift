@@ -38,21 +38,33 @@ import Testing
 
 /// With no hook waiting (Codex shows its menu after its hook), This Session picks the menu's answer that is kept for
 /// this chat, walking the cursor down to it. A menu whose only "don't ask again" is saved for good isn't answered.
-@Test(
-    arguments: [
-        (
-            [
-                "Yes, proceed (y)", "Yes, and don't ask again for this command in this session (a)",
-                "Yes, and don't ask again for commands that start with `npm test` (p)", "No (esc)"
-            ], 2
-        ),
+@Test func thisSessionPicksOnlyAnAnswerKeptForTheChat() async throws {
+    let menus: [(options: [String], picked: Int?)] = [
         (["Yes, proceed (y)", "Yes, and don't ask again for these files (a)", "No (esc)"], 2),
         (["Yes", "Yes, allow all edits during this session (shift+tab)", "No"], 2),
         (["Yes", "Yes, and don't ask again for npm test commands in /p", "No"], nil)
-    ] as [([String], Int?)])
-func thisSessionPicksOnlyAnAnswerKeptForTheChat(options: [String], picked: Int?) async throws {
+    ]
+    let p = try daemon(
+        agents: menus.enumerated().map { n, menu in
+            AgentManifest(id: "menu\(n)", name: "Menu", command: "/bin/bash", args: ["-c", script(menu.options)])
+        })
+    defer { p.d.stop() }
+    let c = p.c
+    for (n, menu) in menus.enumerated() {
+        let s = try await c.call(SessionCreate(cwd: p.root.path, agent: "menu\(n)"))
+        func screen() async throws -> String { try await c.call(SessionRead(id: s.id)) }
+        #expect(try await waitFor(5) { try await screen().contains("\(menu.options.count). ") })
+        #expect(try await c.call(SessionChoose(id: s.id, answer: "session")) == (menu.picked != nil), "\(menu)")
+        if let picked = menu.picked {
+            #expect(try await waitFor(10) { try await screen().contains("PICKED \(picked)") })
+        }
+    }
+}
+
+/// A program that shows `options` as a menu, moves its cursor with the arrows and says which one Return picked.
+private func script(_ options: [String]) -> String {
     let list = options.map { "'\($0.replacingOccurrences(of: "'", with: #"'\''"#))'" }.joined(separator: " ")
-    let script = """
+    return """
         stty -icanon -echo; o=(\(list)); c=0
         draw(){ printf '\\e[2J\\e[HDo you want to proceed?\\n'; for i in "${!o[@]}"; do
           if ((i==c)); then printf '\\xe2\\x9d\\xaf %d. %s\\n' $((i+1)) "${o[i]}"; else printf '  %d. %s\\n' $((i+1)) "${o[i]}"; fi
@@ -63,14 +75,4 @@ func thisSessionPicksOnlyAnAnswerKeptForTheChat(options: [String], picked: Int?)
           elif [[ -z $k ]]; then echo "PICKED $((c+1))"; break; fi
         done; sleep 30
         """
-    let p = try await world(agents: [
-        AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
-    ])
-    defer { p.d.stop() }
-    let c = p.c, w = try await firstWorkspace(p)
-    let s = try await c.call(SessionCreate(worktreeId: w.id, agent: "menu"))
-    func screen() async throws -> String { try await c.call("session.read", .obj(["id": .string(s.id)])).string ?? "" }
-    #expect(try await waitFor(5) { try await screen().contains("\(options.count). ") })
-    #expect(try await c.call(SessionChoose(id: s.id, answer: "session")) == (picked != nil))
-    if let picked { #expect(try await waitFor(10) { try await screen().contains("PICKED \(picked)") }) }
 }

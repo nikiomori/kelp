@@ -124,3 +124,39 @@ func testBundlesRunSideBySideAndAnyFailureFails(runs: [String], exits: Int32) th
         #expect(printed.contains("\(words[0]) got: \(words.count > 1 ? words[1] : "")\n"), "\(printed)")
     }
 }
+
+/// "Big/2" is two runs that share the bundle's tests out: each function in one of them, whichever arguments its labels
+/// name, and none left over. A bundle that lists nothing fails, as its tests would run nowhere.
+@Test(arguments: [(["One/a()", "One/b(x:)", "One/b(y:)", "c()", "Two/d()"], 0), ([], 1)] as [([String], Int32)])
+func aSplitBundleRunsEveryTestOnce(tests: [String], exits: Int32) throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("split-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let helper = folder.appendingPathComponent("helper")
+    try """
+    #!/bin/sh
+    case "$*" in *--list-tests) printf '\(tests.map { "Big.\($0)\\n" }.joined())'; exit 0;; esac
+    shift 7
+    echo "◇ Test run started."
+    echo "got: $*"
+    echo "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
+    """.write(to: helper, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path, "Big/2 --no-parallel"]
+    process.environment = ProcessInfo.processInfo.environment
+        .merging(["KELP_TEST_HELPER": helper.path, "LIMIT": "20"]) { $1 }
+    process.standardOutput = out
+    try process.run()
+    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == exits, "\(printed)")
+    let filters = printed.split(separator: "\n").filter { $0.hasPrefix("got: --no-parallel --filter ") }
+        .map { String($0.dropFirst("got: --no-parallel --filter ".count)) }
+    #expect(filters.count == (tests.isEmpty ? 0 : 2), "\(printed)")
+    for test in tests {
+        let runs = filters.filter { "Big.\(test)/File.swift:1:1".range(of: $0, options: .regularExpression) != nil }
+        #expect(runs.count == 1, "\(test) in \(filters)")
+    }
+}

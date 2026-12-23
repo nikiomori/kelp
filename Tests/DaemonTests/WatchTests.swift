@@ -675,8 +675,7 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
 /// A chat keeps the pages it edited, read or answered on, each once, past the prompt that starts its next turn. A
 /// subagent's count too, though its thread isn't the one on the row. A restart goes on with them, and with the pages
 /// the chat made, which name the old id; one that starts the conversation afresh has none.
-@Test(arguments: [true, false])
-func aChatKeepsThePagesItUsed(resumes: Bool) async throws {
+@Test func aChatKeepsThePagesItUsed() async throws {
     let w = try await world()
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w)
@@ -705,6 +704,8 @@ func aChatKeepsThePagesItUsed(resumes: Bool) async throws {
         "session.hook", .obj(["id": .string(s.id), "event": "working", "hook_event_name": "UserPromptSubmit"]))
     #expect(try await waitFor(10) { try await stored(s.id)?.pages == [read, asked] })
     #expect(try await stored(s.id)?.page == nil)
-    let again = try await w.c.call(SessionRestart(id: s.id, resume: resumes))
-    #expect(again.id != s.id && again.pages == (resumes ? [read, asked, made] : nil))
+    let again = try await w.c.call(SessionRestart(id: s.id, resume: true))
+    #expect(again.id != s.id && again.pages == [read, asked, made])
+    let afresh = try await w.c.call(SessionRestart(id: again.id, resume: false))
+    #expect(afresh.id != again.id && afresh.pages == nil)
 }

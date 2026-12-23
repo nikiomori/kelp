@@ -125,12 +125,11 @@ private typealias Login = BrowserPasswords.Login
 private let adas = "pa+ss wörd&1"
 
 extension OneAtATime {
-    /// The frame's site's accounts come under its field, with that site named, and the password reaches it alone.
-    @Test(.timeLimit(minutes: 1), arguments: [1, 1.5]) func aFrameIsOfferedItsOwnSitesAccounts(zoom: Double)
-        async throws
-    {
+    /// The frame's site's accounts come under its field, with that site named, and the password reaches it alone,
+    /// on a page zoomed in too.
+    @Test(.timeLimit(minutes: 1)) func aFrameIsOfferedItsOwnSitesAccounts() async throws {
         try await withFrame { page in
-            page.tab.web.pageZoom = zoom
+            page.tab.web.pageZoom = 1.5
             try await page.passwords.save(adas, for: page.login("ada"))
             try await page.passwords.save("shops", for: page.login("sam", at: FramedPage.shop))
             try await page.load()

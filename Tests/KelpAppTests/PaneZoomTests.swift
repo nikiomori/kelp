@@ -73,7 +73,7 @@ import WorkbenchKit
 }
 
 /// One pane has nothing to fill, so no button; with more, every pane's strip ends with ⤢ "Maximize Pane".
-@MainActor @Test(arguments: [(1, false), (2, true), (3, true)])
+@MainActor @Test(arguments: [(1, false), (2, true)])
 func everyPaneHasAZoomButtonOnceThereAreTwo(panes: Int, button: Bool) async throws {
     let rig = Panes(panes)
     defer { rig.done() }

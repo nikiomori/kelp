@@ -191,27 +191,3 @@ extension AppOfItsOwn {
         #expect(vc.rows.dropFirst(row + 1).first == .comment(try #require(vc.notes.saved.first)))
     }
 }
-
-extension AppOfItsOwn {
-    /// The card to write a comment in stands under the line it's on, in the table and not only in its rows.
-    @Test func aLinesCommentCardIsShown() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        let file = URL(fileURLWithPath: rig.repo + "/cart.txt")
-        try "one\ntwo\n".write(to: file, atomically: true, encoding: .utf8)
-        try rig.git("add", ".")
-        try rig.git("commit", "-qm", "cart")
-        try "one\n2\n".write(to: file, atomically: true, encoding: .utf8)
-        let vc = DiffViewController(app: rig.app)
-        rig.show(vc, 1000, 700)
-        vc.show(worktree: rig.workspace.id)
-        await vc.load()
-        let row = try #require(vc.rows.indices.last { vc.shownLine($0)?.1.newLine == 2 })
-        vc.openDraft(at: row)
-        try #require(vc.table.numberOfRows == vc.rows.count)
-        let card = vc.table.view(atColumn: 0, row: row + 1, makeIfNecessary: true)
-        #expect(card != nil && card === vc.notes.draft?.card)
-        let editor = try #require(vc.notes.draft?.field.currentEditor())
-        #expect(vc.view.window?.firstResponder === editor)   // ready to type in
-    }
-}

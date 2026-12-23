@@ -150,19 +150,14 @@ func anAgentTypedIntoATerminalIsItsChatUntilItEnds(shell: String) async throws {
     #expect(woken.typed == nil && woken.agent == Session.claudeAgent && woken.argv.contains("opus"))
 }
 
-/// Only the terminal's own shell says an agent was typed there: not another program of the user's.
-@Test func onlyATerminalsShellMakesItAChat() async throws {
-    let t = try TypedTerminal("/bin/zsh")
-    defer { t.d.stop() }
-    await expectRefusal { try await t.c.call(SessionTyped(id: t.id, command: "claude", args: [])) }
-    #expect(t.ls.snapshot.isTerminal)
-}
-
 /// Pi typed where another agent left copies of Kelp's skills in `.agents/skills` is handed those copies, as a chat Kelp
-/// starts is, so it doesn't warn about each skill being there twice. Its record keeps Kelp's own folders.
+/// starts is, so it doesn't warn about each skill being there twice. Its record keeps Kelp's own folders. Only the
+/// terminal's own shell says an agent was typed there: not another program of the user's.
 @Test(.timeLimit(minutes: 1)) func piTypedIntoATerminalIsHandedTheProjectsCopies() async throws {
     let t = try TypedTerminal("/bin/zsh", theirPi: false)
     defer { t.d.stop() }
+    await expectRefusal { try await t.c.call(SessionTyped(id: t.id, command: "claude", args: [])) }
+    #expect(t.ls.snapshot.isTerminal)
     let skills = Paths.agentSkills(in: t.d.sessions.root), fm = FileManager.default
     for file in [
         skills.appendingPathComponent("kelp-settings/skills/kelp-settings/SKILL.md"),

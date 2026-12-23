@@ -91,16 +91,18 @@ private func rows(_ reply: PhoneBridge.Reply) -> [JSONValue] { reply.body?["rows
     #expect(found.first?["actions"]?.array?.last?["asks"] == "Drop one?")
 }
 
-@Test(
-    arguments: [
-        ("exit 4", "Exit code 4"), ("echo no docker >&2; exit 1", "no docker"), ("echo '[]'", nil)
-    ] as [(String, String?)])
-func aPhoneHearsWhyAPanelsCommandFailed(command: String, error: String?) async throws {
+@Test func aPhoneHearsWhyAPanelsCommandFailed() async throws {
     let w = try await world(agents: [])
     defer { w.d.stop() }
-    try install(w, "x", try panel(command))
-    let reply = await ask(w, "GET", "panel", ["panel": "x/p"])
-    #expect(reply.status == 200 && reply.body?["error"]?.string == error && rows(reply).isEmpty)
+    let panels: [(folder: String, command: String, error: String?)] = [
+        ("x", "exit 4", "Exit code 4"), ("y", "echo no docker >&2; exit 1", "no docker"), ("z", "echo '[]'", nil)
+    ]
+    for (folder, command, error) in panels {
+        try install(w, folder, try panel(command))
+        let reply = await ask(w, "GET", "panel", ["panel": .string(folder + "/p")])
+        #expect(
+            reply.status == 200 && reply.body?["error"]?.string == error && rows(reply).isEmpty, "\(command)")
+    }
 }
 
 /// More rows than a relay passes: as many as fit, with how many there are.

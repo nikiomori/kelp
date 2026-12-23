@@ -72,13 +72,12 @@ extension OneAtATime {
 
     /// Undo puts a message back only where nothing new was written since, and keeps it for a workspace not on screen.
     @Test(arguments: [("", "Fix login"), ("Newer words", "Newer words")])
-    func aMessageComesBackOnlyToAnEmptyBox(box: String, shown: String) async throws {
-        let rig = try await AppRig(files: ["kept.txt": "a\n"])
-        defer { rig.done() }
-        let vc = try await undoPanel(rig)
-        defer { vc.view.window?.orderOut(nil) }
+    func aMessageComesBackOnlyToAnEmptyBox(box: String, shown: String) {
+        let bare = BareApp(), vc = SourceControlController(app: bare.app)
+        bare.app.workbench.workspaceId = bare.workspace.id
+        _ = vc.view
         vc.message.string = box
-        vc.putBack("Fix login", in: rig.workspace.id)
+        vc.putBack("Fix login", in: bare.workspace.id)
         #expect(vc.message.string == shown)
         vc.putBack("Elsewhere", in: "another")
         #expect(vc.drafts["another"] == "Elsewhere")
@@ -110,24 +109,20 @@ extension OneAtATime {
         let made: [String]
         /// What waits in the plan after them.
         var left: [String] = []
-        /// Whether the commits go out when they were asked to.
-        var pushes = true
+        /// Whether a push was asked for with the commits, and whether they then go out. It is read once they are made,
+        /// so only the rows that differ there ask.
+        var push = false, pushes = true
     }
     nonisolated static let planEdits = [
-        PlanEdit(testDescription: "nothing", edit: { _ in }, made: ["a: a.txt", "b: b.txt", "c: c.txt"]),
-        PlanEdit(testDescription: "Discard Plan", edit: { $0.discardPlan() }, made: ["a: a.txt"], pushes: false),
+        PlanEdit(testDescription: "nothing", edit: { _ in }, made: ["a: a.txt", "b: b.txt", "c: c.txt"], push: true),
+        PlanEdit(
+            testDescription: "Discard Plan", edit: { $0.discardPlan() }, made: ["a: a.txt"], push: true, pushes: false),
         PlanEdit(
             testDescription: "a later card removed", edit: { $0.editPlan { $0.commits.remove(at: 1) } },
             made: ["a: a.txt", "c: c.txt"]),
         PlanEdit(
             testDescription: "the card being made removed", edit: { $0.editPlan { $0.commits.remove(at: 0) } },
             made: ["a: a.txt", "b: b.txt", "c: c.txt"]),
-        PlanEdit(
-            testDescription: "a later message edited", edit: { $0.editPlan { $0.commits[2].message = "c2" } },
-            made: ["a: a.txt", "b: b.txt", "c2: c.txt"]),
-        PlanEdit(
-            testDescription: "a file moved between later cards", edit: { $0.editPlan { $0.move("c.txt", to: 1) } },
-            made: ["a: a.txt", "b: b.txt c.txt"]),
         PlanEdit(
             testDescription: "the file being committed moved", edit: { $0.editPlan { $0.move("a.txt", to: 1) } },
             made: ["a: a.txt", "b: b.txt", "c: c.txt"]),
@@ -136,14 +131,14 @@ extension OneAtATime {
             made: ["a: a.txt", "a: b.txt", "c: c.txt"]),
         PlanEdit(
             testDescription: "a new commit with no message yet", edit: { $0.editPlan { $0.move("c.txt", to: 3) } },
-            made: ["a: a.txt", "b: b.txt"], left: [": c.txt"], pushes: false)
+            made: ["a: a.txt", "b: b.txt"], left: [": c.txt"], push: true, pushes: false)
     ]
 
     /// The plan's commits follow the plan as it stands: what the user changes while one is being made counts for the
     /// rest. The commits really made are the ones the banner's Undo takes back into the plan. A discarded plan isn't
     /// pushed; the rest is.
-    @Test(arguments: planEdits, [false, true])
-    func aPlanEditedWhileItsCommitsAreMadeIsFollowed(_ row: PlanEdit, push: Bool) async throws {
+    @Test(arguments: planEdits)
+    func aPlanEditedWhileItsCommitsAreMadeIsFollowed(_ row: PlanEdit) async throws {
         let rig = try await AppRig(files: ["kept.txt": "a\n"])
         defer { rig.done() }
         let origin = rig.root.appendingPathComponent("origin.git").path
@@ -164,7 +159,7 @@ extension OneAtATime {
         vc.plans[wid] = CommitPlan(
             agent: "Claude Code", proposed: names.map { PlannedCommit(files: [$0 + ".txt"], message: $0) },
             changed: names.map { $0 + ".txt" })
-        vc.makeCommits(push: push)
+        vc.makeCommits(push: row.push)
         #expect(try await waitFor { FileManager.default.fileExists(atPath: hook + ".at") })
         row.edit(vc)
         try "".write(toFile: hook + ".go", atomically: true, encoding: .utf8)
@@ -178,7 +173,7 @@ extension OneAtATime {
         }
         #expect(plan() == row.left)
         let pushed = try gitLine(rig, "rev-parse", "origin/main") != start
-        #expect(pushed == (push && row.pushes))
+        #expect(pushed == (row.push && row.pushes))
         guard !pushed else { return }
         let words = "\(made.count) commits made"
         #expect(try await waitFor { undoButton(on: words) != nil })

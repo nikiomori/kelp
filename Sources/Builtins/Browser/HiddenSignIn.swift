@@ -12,6 +12,8 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     private var stopped: RPCError?
     /// How long a form that stays on the page after it was sent may take to say something. Tests shorten it.
     static var patience: TimeInterval = 10
+    /// Between two looks at the page: WebKit doesn't say when a form went or what a site answered. Tests shorten it.
+    static var look = Duration.milliseconds(150)
     private static let limit: TimeInterval = 40   // of the daemon's wait, so the agent's page can still open in it
     private let end = Date().addingTimeInterval(limit)
 
@@ -143,8 +145,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         return (now["asks"]?.bool == true, now["same"]?.bool == true, now["signIn"]?.bool == true, now["said"]?.string)
     }
 
-    /// Between two looks at the page: WebKit doesn't say when a form went or what a site answered.
-    private func pause() async throws { try await Task.sleep(for: .milliseconds(150)) }
+    private func pause() async throws { try await Task.sleep(for: Self.look) }
 
     /// nil when the script can't say: between two documents, or on a page of another site where it doesn't apply.
     private func script(_ body: String, _ values: [String: Any] = [:]) async throws -> JSONValue? {

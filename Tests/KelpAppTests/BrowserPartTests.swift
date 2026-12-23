@@ -147,7 +147,7 @@ extension OneAtATime {
     func aChatsRowTakesAPartAndAPagesTab(row: String, drags: String, takes: Bool) async throws {
         let rig = GiveRig()
         defer { rig.done() }
-        let tab = try await rig.page(shop), bench = rig.app.workbench
+        let tab = drags == "page" ? try await rig.page(shop) : nil, bench = rig.app.workbench
         let sidebar = SidebarController(app: rig.app)
         sidebar.view.frame = NSRect(x: 0, y: 0, width: 280, height: 600)
         sidebar.view.layoutSubtreeIfNeeded()
@@ -159,7 +159,7 @@ extension OneAtATime {
             (0..<list.numberOfRows).first { (list.item(atRow: $0) as? SidebarController.Node)?.kind == kind })
         let at = list.convert(NSPoint(x: list.rect(ofRow: index).midX, y: list.rect(ofRow: index).midY), to: nil)
         let file = bench.layouts["w"].add(TabURI.file("/tmp/a.txt")).id
-        let id = drags == "page" ? try #require(bench.place(of: tab)).tab : file
+        let id = drags == "page" ? try #require(tab.flatMap(bench.place(of:))).tab : file
         let drag =
             drags == "part" ? FileDrag(at: at, .chatGift, "", .generic) : FileDrag(at: at, .kelpTab, id, .move)
         let answer = sidebar.outlineView(list, validateDrop: drag, proposedItem: nil, proposedChildIndex: 0)
@@ -167,7 +167,7 @@ extension OneAtATime {
         #expect(list.springLoadingEntered(drag) == .disabled)   // the row needn't open first
         #expect(sidebar.outlineView(list, acceptDrop: drag, item: nil, childIndex: 0) == takes)
         #expect(gift.given == (takes && drags == "part" ? ["c1"] : []))
-        #expect(tab.giving.grant?.session == (takes && drags == "page" ? "c1" : nil))
+        #expect(tab?.giving.grant?.session == (takes && drags == "page" ? "c1" : nil))
     }
 
     /// While a part is dragged, the rows of the chats that take it are lit, and no others.

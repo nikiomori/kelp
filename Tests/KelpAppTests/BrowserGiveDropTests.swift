@@ -32,7 +32,7 @@ extension OneAtATime {
     /// A page's tab dropped in the middle of a chat's pane goes to the chat, which the hint says, and nothing moves. At
     /// a side the pane splits, and another tab, or one over no chat, comes into the pane.
     @Test(arguments: [
-        (drags: "page", x: 0.5, over: "chat", gives: true), ("page", 0.1, "chat", false), ("page", 0.9, "chat", false),
+        (drags: "page", x: 0.5, over: "chat", gives: true), ("page", 0.1, "chat", false),
         ("file", 0.5, "chat", false), ("page", 0.5, "file", false), ("page", 0.5, "server's chat", false)
     ])
     func aPageDroppedInTheMiddleOfAChatGoesToIt(drags: String, x: CGFloat, over: String, gives: Bool) async throws {

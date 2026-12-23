@@ -80,17 +80,20 @@ extension AppOfItsOwn {
 
     /// Hiding the list and closing its history strip can lay out rows from before the refresh.
     @Test func aShrinkingCIOutlineKeepsItsRowsUntilReload() async throws {
-        let rig = try await AppRig()
-        defer { rig.done() }
-        let panel = CIRunsController(app: rig.app), key = rig.app.gitKey(rig.workspace.id)
-        rig.show(panel, 320, 700)
+        let bare = BareApp(), panel = CIRunsController(app: bare.app), key = bare.app.gitKey(bare.workspace.id)
+        bare.app.workbench.workspaceId = bare.workspace.id
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentViewController = panel
+        defer { window.contentViewController = nil }
         func refresh(_ ids: [Int]) {
             let runs = ids.map {
                 CIRuns.Run(
                     id: $0, title: "Run \($0)", workflow: "CI", status: "completed", conclusion: "success",
                     event: "push", url: "", createdAt: "")
             }
-            rig.app.land(CIEvent(worktree: key, result: .init(branch: "main", runs: runs, workflows: [])))
+            bare.app.land(CIEvent(worktree: key, result: .init(branch: "main", runs: runs, workflows: [])))
         }
         refresh([3, 2])
         try #require(try await waitFor { panel.outline.numberOfRows == 2 })
