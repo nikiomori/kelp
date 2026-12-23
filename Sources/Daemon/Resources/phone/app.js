@@ -69,6 +69,11 @@ const EN = {
   heldBy: { draft: 'a draft', conflicts: 'has conflicts', behind: 'behind its base branch', blocked: 'GitHub holds the merge' },
   mergeAsk: 'Merge…', mergePull: (n, branch) => `Merge #${n} into ${branch}?`,
   mergeWays: { squash: 'Squash and Merge', merge: 'Create a Merge Commit', rebase: 'Rebase and Merge' },
+  rename: 'Rename…', renameChat: 'Rename Chat', markUnread: 'Mark as Unread', closeChat: 'Close Chat…', closeYes: 'Close Chat',
+  closeAsk: (name, working) => `Close “${name}”?${working ? ' It is working: what it does now stops.' : ''}`,
+  showTerminal: 'Show Terminal', showTalk: 'Show Conversation', screenFailed: "Couldn't read its terminal.",
+  keyNames: { up: 'Up', down: 'Down', enter: 'Return' },
+  emptyProjects: n => `${n} projects with no chats`,
   panels: 'Panels', refresh: 'Refresh', nothingHere: 'Nothing Here', listFailed: "Couldn't Run the List's Command",
   running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
   doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
@@ -114,8 +119,8 @@ const EN = {
   thisPhone: 'This Phone',
   close: 'Close',
   done: 'Done',
-  notifications: 'Notifications',
-  pushWhen: 'When an agent asks or fails',
+  pushAsks: 'Asks or fails', pushWhen: 'An agent needs you to go on',
+  pushFinishes: 'Finishes', finishWhen: 'An agent is done and you are away',
   pushBlocked: 'Blocked. Allow notifications for Kelp in the Settings app, then come back.',
   pushUnavailable: 'Not available in this browser.',
   pushFailed: "Couldn't change notifications. Try again.",
@@ -181,6 +186,11 @@ const RU = {
   heldBy: { draft: 'черновик', conflicts: 'есть конфликты', behind: 'отстал от основной ветки', blocked: 'GitHub не даёт влить' },
   mergeAsk: 'Влить…', mergePull: (n, branch) => `Влить #${n} в ${branch}?`,
   mergeWays: { squash: 'Сжать и влить', merge: 'Создать коммит слияния', rebase: 'Перебазировать и влить' },
+  rename: 'Переименовать…', renameChat: 'Название чата', markUnread: 'Отметить непрочитанным', closeChat: 'Закрыть чат…', closeYes: 'Закрыть чат',
+  closeAsk: (name, working) => `Закрыть «${name}»?${working ? ' Агент работает: то, что он делает сейчас, прервётся.' : ''}`,
+  showTerminal: 'Показать терминал', showTalk: 'Показать переписку', screenFailed: 'Не удалось прочитать терминал.',
+  keyNames: { up: 'Вверх', down: 'Вниз', enter: 'Ввод' },
+  emptyProjects: n => `Проекты без чатов: ${n}`,
   panels: 'Панели', refresh: 'Обновить', nothingHere: 'Здесь пусто', listFailed: 'Не удалось выполнить команду списка',
   running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
   doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
@@ -224,8 +234,8 @@ const RU = {
   thisPhone: 'Этот телефон',
   close: 'Закрыть',
   done: 'Готово',
-  notifications: 'Уведомления',
-  pushWhen: 'Когда агент спрашивает или падает',
+  pushAsks: 'Спрашивает или падает', pushWhen: 'Агенту нужны вы, чтобы продолжить',
+  pushFinishes: 'Закончил', finishWhen: 'Агент готов, а вы не у Mac',
   pushBlocked: 'Запрещены. Разрешите уведомления для Kelp в приложении «Настройки» и вернитесь.',
   pushUnavailable: 'В этом браузере недоступно.',
   pushFailed: 'Не удалось изменить уведомления. Попробуйте ещё раз.',
@@ -247,7 +257,7 @@ document.documentElement.lang = russian ? 'ru' : 'en';
 const inkOf = a =>
   a.status === 'waiting' ? 'asks'
   : a.status === 'error' ? 'failed'
-  : a.status === 'done' && a.unread ? 'news'
+  : isNews(a) ? 'news'
   : a.status === 'working' ? 'working'
   : a.status === 'hibernated' || a.status === 'exited' ? 'quiet' : '';
 const SVG = 'http://www.w3.org/2000/svg';
@@ -380,6 +390,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let mac = '';
 let projects = [], kinds = [];   // every project of the Mac and what can be started there, where the Mac says
 let stops = false;                // whether the Mac can stop a working agent
+let manages = false;              // whether it takes a chat's menu, shows its terminal and tells of a finish
 let talks = false;                // whether the Mac lets Agents Overview be talked to
 let limits = [];                  // each agent's fullest plan limit, as the sidebar's foot shows them
 let agents = new Map();
@@ -527,6 +538,7 @@ function conversationChanged(before, after) {
 function refresh(data, changes) {
   mac = data.mac ?? '';
   [projects, kinds, stops, talks] = [data.projects ?? [], data.kinds ?? [], data.stops === true, data.overview === true];
+  manages = data.manages === true;
   limits = Array.isArray(data.limits) ? data.limits : [];
   panels = Array.isArray(data.panels) ? data.panels : [];
   if (newerPage(data.page)) return;
@@ -615,6 +627,7 @@ async function loadOpen(manualRetry = false) {
   }
   if (!document.hidden) render();
   countChanges();
+  readScreen();
 }
 
 function upsert(raw) {
@@ -847,10 +860,12 @@ async function stop() {
 
 // ---- drawing
 
+/** Finished, and you haven't looked; a paused one marked unread waits for a look too, as on the Mac. */
+const isNews = a => a.unread && (a.status === 'done' || a.status === 'hibernated');
 const rank = a =>
   a.status === 'waiting' ? 0
   : a.status === 'error' || a.limit ? 1
-  : a.status === 'done' && a.unread ? 2
+  : isNews(a) ? 2
   : a.status === 'working' ? 3 : 4;
 
 function ago(at) {
@@ -994,8 +1009,11 @@ function renderList() {
   }
   const chats = busyOnes.get('chats');
   busyOnes.delete('chats');
-  const shown = [...busyOnes.values(), ...projects.filter(p => !busyOnes.has(p.id)).map(p => ({ key: p.id, name: p.name, project: p, its: [] })),
-    ...(chats ? [chats] : [])];
+  const empty = projects.filter(p => !busyOnes.has(p.id)).map(p => ({ key: p.id, name: p.name, project: p, its: [] }));
+  // Two empty projects or more fold into one line at the list's end, unless there is nothing else to show.
+  const folds = empty.length > 1 && listed.length > 0;
+  const shown = folds ? [...busyOnes.values(), ...(chats ? [chats] : []), ...(emptyShown ? empty : [])]
+    : [...busyOnes.values(), ...empty, ...(chats ? [chats] : [])];
   for (const [key, group] of groupEls) if (!shown.some(one => one.key === key)) { group.li.remove(); groupEls.delete(key); }
   const same = (parent, nodes) => nodes.length === parent.children.length && nodes.every((node, i) => node === parent.children[i]);
   const focused = document.activeElement, list = $('rows'), cards = new Set();
@@ -1033,6 +1051,12 @@ function renderList() {
     if (!same(group.ul, rows)) group.ul.replaceChildren(...rows);
     return group.li;
   });
+  if (folds) {
+    const button = emptyFold.firstChild;
+    set(button.lastChild, emptyShown ? S.fewer : S.emptyProjects(empty.length));
+    button.setAttribute('aria-expanded', String(emptyShown));
+    groups.push(emptyFold);
+  }
   for (const [key, li] of sameEls) if (!cards.has(key)) { li.remove(); sameEls.delete(key); }
   for (const key of apart) if (![...agents.values()].some(a => key.endsWith('\n' + sameWords(a)))) apart.delete(key);
   if (!same(list, groups)) list.replaceChildren(...groups);
@@ -1131,6 +1155,15 @@ function renderLimits() {
 
 const groupEls = new Map();   // project → {li, ul, add, fold}
 const unfolded = new Set();   // projects whose quiet agents are shown
+let emptyShown = false;       // whether the projects with no chats are shown
+/** The line a fold ends in, a tap on which opens and closes it. */
+function foldLine(cls, flip) {
+  const toggle = el('button', 'fold', iconNode('back'), el('span'));
+  toggle.type = 'button';
+  toggle.onclick = () => { flip(); renderList(); };
+  return el('li', cls, toggle);
+}
+const emptyFold = foldLine('more end', () => { emptyShown = !emptyShown; });
 function groupOf({ key, name, project }) {
   let group = groupEls.get(key);
   const appearance = JSON.stringify([name, project?.icon, project?.color]);
@@ -1139,13 +1172,10 @@ function groupOf({ key, name, project }) {
     add.type = 'button';
     add.setAttribute('aria-label', S.newIn(name));
     add.onclick = () => openStart(project);
-    const toggle = el('button', 'fold', iconNode('back'), el('span'));
-    toggle.type = 'button';
-    toggle.onclick = () => { unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key); renderList(); };
     const head = key === 'chats'
       ? el('h2', 'project', iconNode('chats'), el('span', 'label', S.chats), add)
       : el('h2', 'project', tileNode(name, project), el('span', 'label', name), add);
-    groupEls.set(key, group = { appearance, ul, add, fold: el('li', 'more', toggle), li: el('li', 'group', head, ul) });
+    groupEls.set(key, group = { appearance, ul, add, fold: foldLine('more', () => { unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key); }), li: el('li', 'group', head, ul) });
   }
   return group;
 }
@@ -1166,6 +1196,99 @@ function panelLinks(group, project) {
   for (const li of group.panels) li.classList.toggle('current', panel?.project === project.id && panel.id === li.panel);
   return group.panels;
 }
+
+// ---- a chat's terminal
+
+/** Whether the open chat shows its terminal: Kelp can't read its conversation, or it was asked for in ⋯. */
+const inTerminal = () => manages && !!open && !open.gone && !!(open.terminal || open.unreadable);
+
+/** Reads what the terminal shows, every two seconds while it is looked at, and soon after a key. */
+async function readScreen(soon = false) {
+  const mine = open;
+  if (!inTerminal() || mine.screenRead || !online || document.hidden || document.body.dataset.screen !== 'agent') return;
+  if (!soon && performance.now() - mine.screenAt < 1900) return;
+  mine.screenRead = true;
+  let words;
+  try {
+    const { text, seen, same } = await kelp.screen(mine.id, mine.screenSeen);
+    if (!same) [words, mine.screenSeen] = [kelp.screenText(text), seen];
+  } catch (error) { if (!mine.screenSeen) words = error.message || S.screenFailed; }
+  mine.screenRead = false;
+  mine.screenAt = performance.now();
+  if (open !== mine || words == null) return;
+  const body = $('a-body'), follow = !mine.screenShown || nearEnd(body);
+  mine.screenShown = true;
+  set($('a-screen'), words);
+  if (follow) body.scrollTop = body.scrollHeight;
+}
+/** Shows the terminal in place of the conversation, or the conversation again. */
+function showTerminal(on) {
+  open.terminal = on;
+  render();
+  $('a-body').scrollTop = $('a-body').scrollHeight;
+  readScreen(true);
+}
+$('keys').append(...Object.entries({ esc: 'esc', tab: 'tab', up: '↑', down: '↓', enter: '⏎' }).map(([key, label]) => {
+  const button = el('button', '', label);
+  button.type = 'button';
+  if (S.keyNames[key]) button.setAttribute('aria-label', S.keyNames[key]);
+  // The field keeps the keyboard up while a key is tapped.
+  button.onpointerdown = e => e.preventDefault();
+  button.onclick = async () => {
+    const mine = open;
+    $('send-error').textContent = '';
+    try { await kelp.key(mine.id, key); } catch (error) {
+      if (open === mine) $('send-error').textContent = error.message || S.failed(mac);
+      return;
+    }
+    setTimeout(() => readScreen(true), 200);   // the program draws first
+  };
+  return button;
+}));
+
+// ---- a chat's menu
+
+$('a-more').onclick = () => {
+  const a = agents.get(open.id);
+  set($('chat-title'), a.title || a.agentName);
+  set($('chat-terminal'), open.terminal ? S.showTalk : S.showTerminal);
+  $('chat-terminal').hidden = !!open.unreadable;   // it shows already
+  for (const id of ['chat-rename', 'chat-unread', 'chat-close']) $(id).disabled = !online;
+  $('chat-menu').showModal();
+};
+$('chat-terminal').onclick = () => { $('chat-menu').close(); showTerminal(!open.terminal); };
+$('chat-unread').onclick = async () => {
+  const mine = open;
+  $('chat-menu').close();
+  // Back to the list first: a chat on screen is marked read.
+  location.hash = '';
+  await kelp.unread(mine.id).catch(() => {});
+};
+$('chat-rename').onclick = () => {
+  $('chat-menu').close();
+  $('rename-error').textContent = '';
+  $('rename-text').value = agents.get(open.id)?.title ?? '';
+  $('rename').showModal();
+  $('rename-text').select();
+};
+$('rename-no').onclick = () => $('rename').close();
+$('rename-form').onsubmit = async e => {
+  e.preventDefault();
+  $('rename-yes').disabled = true;
+  try {
+    await kelp.rename(open.id, $('rename-text').value.trim());
+    $('rename').close();
+  } catch (error) { $('rename-error').textContent = error.message || S.failed(mac); }
+  $('rename-yes').disabled = false;
+};
+$('chat-close').onclick = () => {
+  const mine = open, a = agents.get(mine.id);
+  $('chat-menu').close();
+  askFirst(S.closeAsk(a.title || a.agentName, a.status === 'working'), S.closeYes, async () => {
+    await kelp.close(mine.id);
+    if (open === mine) location.hash = '';
+  });
+};
 
 // ---- what the agent changed
 
@@ -1621,6 +1744,12 @@ function renderAgent() {
   const working = a?.status === 'working' && !ended;
   $('stop').hidden = !(stops && working);
   $('stop').disabled = stopping || !online;
+  $('a-more').hidden = !manages || !a || overview;
+  const terminal = inTerminal();
+  $('agent').classList.toggle('terminal', terminal);
+  $('a-screen').hidden = !terminal;
+  $('keys').hidden = !terminal || ended;
+  for (const key of $('keys').children) key.disabled = !online;
 
   const failure = open.gone ? null : open.readFailure;
   $('a-offline').hidden = online && !failure;
@@ -1859,7 +1988,7 @@ function tick() {
   const s = Math.max(0, (Date.now() - Date.parse(a.statusAt)) / 1000 | 0);
   set($('a-live-time'), s >= 3600 ? `${s / 3600 | 0}h ${(s / 60 | 0) % 60}m` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
 }
-setInterval(() => { tick(); loadOpen(); }, 1000);
+setInterval(() => { tick(); loadOpen(); readScreen(); }, 1000);
 
 function render() {
   renderList();
@@ -1995,6 +2124,8 @@ const needsHome = ios && !standalone;   // Web Push on iOS exists only for a pag
 const registration = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : null;
 
 let pushWork = Promise.resolve(), pushOn = false, pushProblem = '';
+// What this phone wants to hear of while pushes are on. The Mac is told at each reconnect.
+const wants = { asks: true, finishes: false, ...JSON.parse(localStorage.getItem('push-wants') ?? '{}') };
 
 // Reconnects and taps share one queue so an old registration cannot undo a newer choice.
 function changePush(wanted) {
@@ -2022,7 +2153,7 @@ function changePush(wanted) {
         renewing = !wanted;
       }
       sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
-      await kelp.subscribe(sub.toJSON());
+      await kelp.subscribe({ ...sub.toJSON(), ...wants });
       pushOn = true;
     } catch (error) { pushProblem = renewing ? S.pushRenew : error?.status === 0 ? S.failed(mac) : S.pushFailed; }
   });
@@ -2031,27 +2162,31 @@ function changePush(wanted) {
 
 async function renderPush() {
   await pushWork;
-  const toggle = $('push-toggle');
   let state = pushProblem || S.pushWhen, can = true;
   if (needsHome) [state, can] = [S.addToHome, false];
   else if (!pushable || !(await registration)) [state, can] = [S.pushUnavailable, false];
   else if (Notification.permission === 'denied') [state, can] = [S.pushBlocked, false];
   set($('push-state'), state);
-  toggle.hidden = !can;
-  toggle.dataset.on = pushOn && can ? '1' : '';
-  toggle.checked = !!toggle.dataset.on;
+  $('push-toggle').hidden = !can;
+  $('push-toggle').checked = can && pushOn && wants.asks;
+  $('finish').hidden = !can || !manages;
+  $('finish-toggle').checked = pushOn && wants.finishes;
 }
 
-$('push-toggle').onclick = async () => {
-  const toggle = $('push-toggle');
+for (const [id, kind] of [['push-toggle', 'asks'], ['finish-toggle', 'finishes']]) $(id).onclick = async () => {
+  const on = $(id).checked, before = { ...wants };
   // Asking for permission has to be the first thing the tap does, or Safari refuses it.
-  const asked = toggle.dataset.on ? null : Notification.requestPermission();
-  toggle.disabled = true;
+  const asked = on && !pushOn ? Notification.requestPermission() : 'granted';
+  if (!pushOn) wants.asks = wants.finishes = false;   // both show off: only the one tapped goes on
+  wants[kind] = on;
+  $('push-toggle').disabled = $('finish-toggle').disabled = true;
   try {
-    if (!asked) await changePush(false);
-    else if (await asked === 'granted') await changePush(true);
+    if (await asked === 'granted') await changePush(wants.asks || wants.finishes);
+    else Object.assign(wants, before);
   } catch { pushProblem = S.pushFailed; }
-  toggle.disabled = false;
+  if (pushProblem) Object.assign(wants, before);
+  localStorage.setItem('push-wants', JSON.stringify(wants));
+  $('push-toggle').disabled = $('finish-toggle').disabled = false;
   renderPush();
 };
 
@@ -2071,32 +2206,38 @@ $('home-hint-close').onclick = () => {
 const menu = $('menu'), confirm = $('confirm');
 $('menu-open').onclick = () => {
   set($('menu-mac'), mac || 'Kelp');
-  $('menu-link').classList.toggle('off', !online);
   set($('menu-link-text'), online ? S.connected : S.outOfReach);
   renderPush();
   menu.showModal();
 };
-$('menu-close').onclick = () => menu.close();
-for (const dialog of [menu, confirm, $('start'), $('act')]) {
+for (const dialog of [menu, confirm, $('start'), $('act'), $('chat-menu'), $('rename')]) {
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });   // a tap outside
 }
+/** Asks before `work`, which closes the sheet when it is done; what goes wrong is said there. */
+function askFirst(question, yes, work) {
+  set($('confirm-text'), question);
+  set($('confirm-yes'), yes);
+  $('confirm-error').textContent = '';
+  $('confirm-yes').onclick = async () => {
+    $('confirm-yes').disabled = true;
+    try {
+      await work();
+      confirm.close();
+    } catch (e) {
+      if (e.status !== 401) $('confirm-error').textContent = e.message || S.failed(mac);
+    }
+    $('confirm-yes').disabled = false;
+  };
+  confirm.showModal();
+}
+$('confirm-no').onclick = () => confirm.close();
 $('disconnect').onclick = () => {
   menu.close();
-  $('confirm-text').textContent = S.disconnectAsk(mac);
-  $('confirm-error').textContent = '';
-  confirm.showModal();
-};
-$('confirm-no').onclick = () => confirm.close();
-$('confirm-yes').onclick = async () => {
-  $('confirm-yes').disabled = true;
-  try {
+  askFirst(S.disconnectAsk(mac), S.disconnectYes, async () => {
     await changePush(false);
     await kelp.unpair();
     showPair(S.scanAgain);
-  } catch (e) {
-    if (e.status !== 401) $('confirm-error').textContent = e.message || S.failed(mac);
-  }
-  $('confirm-yes').disabled = false;
+  });
 };
 
 // ---- words that never change
@@ -2105,14 +2246,15 @@ for (const [id, words] of Object.entries({
   'a-allow': S.allow, 'a-deny': S.deny, 'a-session': S.session, 'a-ended': S.ended,
   'a-retry': S.retry, 'a-ask-copy': S.copy, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
-  'menu-title': S.thisPhone, 'push-title': S.notifications, 'disconnect': S.disconnect,
-  'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
+  'menu-title': S.thisPhone, 'push-title': S.pushAsks, 'finish-title': S.pushFinishes, 'finish-state': S.finishWhen,
+  'chat-rename': S.rename, 'chat-unread': S.markUnread, 'chat-close': S.closeChat, 'rename-title': S.renameChat, 'disconnect': S.disconnect,
+  'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'home-hint-text': S.addToHome,
   'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
   'pair-copy': S.copy, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
   'menu-open': S.menu, 'back': S.back, 'c-back': S.back, 'p-back': S.back, 'p-refresh': S.refresh, 'send': S.send, 'ask-send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
-  'menu-close': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
+  'a-more': S.menu, 'rename-no': S.cancel, 'rename-yes': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;
 $('pair-steps').replaceChildren(...S.steps.map(step => el('li', '', step)));

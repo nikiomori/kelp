@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/menu.html. -->
+<meta charset="utf-8">
+<title>Phone: a chat's menu and terminal, projects with no chats, what it is told of</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: window.projects, manages: window.manages });
+const did = (what, ...rest) => { window.did.push([what, ...rest].join()); if (window.fails) throw { status: 403, message: window.fails }; };
+export const read = async () => ({});
+export const get = async id => ({ ...window.rows.find(row => row.id === id), ...(id === 'cur' ? { unreadable: true } : { turns: [{ role: 'user', text: 'Go' }] }) });
+export const changes = async () => ({ count: 0, added: 0, removed: 0 });
+export const rename = async (...all) => did('rename', ...all);
+export const unread = async (...all) => did('unread', ...all);
+export const close = async (...all) => did('close', ...all);
+export const key = async (...all) => did('key', ...all);
+export const screen = async (id, seen) => (seen === window.shows ? { same: true } : { text: window.shows, seen: window.shows });
+export const screenText = text => text;
+export const pushKey = async () => ({ key: 'AAAA' });
+export const subscribe = async sent => { window.told.push(sent); };
+export const unsubscribe = async () => { window.told.push(null); };
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
+async function run() {
+  localStorage.clear();
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  const at = new Date().toISOString();
+  const agent = (id, fields) => ({ id, agent: 'claude', agentName: 'Claude Code', title: id, status: 'idle', statusAt: at, project: 'webshop', projectId: 'p1', ...fields });
+  const projects = ['webshop', 'docs', 'infra', 'landing'].map((name, i) => ({ id: 'p' + (i + 1), name }));
+  Object.assign(window, { did: [], told: [], fails: '', shows: 'one\ntwo', manages: true, projects, rows: [agent('talk', { status: 'done' }), agent('cur', { status: 'working' })] });
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  let sub = null;
+  const pushManager = {
+    getSubscription: async () => sub,
+    subscribe: async () => (sub = { endpoint: 'e', options: { applicationServerKey: Uint8Array.of(0, 0, 0) }, toJSON: () => ({ endpoint: 'e' }), unsubscribe: async () => { sub = null; } }),
+  };
+  Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => ({ pushManager }), addEventListener() {} } });
+  window.PushManager = class {};
+  let permission = 'granted';
+  window.Notification = { permission: 'default', requestPermission: async () => permission };
+  const $ = id => document.getElementById(id), event = agent => window.stream.agent({ data: JSON.stringify(agent) });
+  const go = async hash => { location.hash = hash; await settle(); };
+  history.replaceState(null, '', location.pathname);
+  await import(phone + 'app.js');
+  await settle();
+
+  // Projects with no chats: one line at the list's end, opened and closed by a tap.
+  const named = () => [...document.querySelectorAll('#rows > .group .project .label')].map(label => label.textContent).join();
+  const fold = () => $('rows').lastElementChild;
+  check(named() === 'webshop' && fold().textContent.includes('3'), `Empty projects fold: ${named()}`);
+  fold().firstChild.click();
+  check(named() === 'webshop,docs,infra,landing' && fold().firstChild.getAttribute('aria-expanded') === 'true', 'A tap shows them');
+  fold().firstChild.click();
+  event(agent('new', { projectId: 'p2', project: 'docs' }));
+  check(named() === 'webshop,docs' && fold().textContent.includes('2'), 'A project with a chat leaves the fold');
+
+  // What the phone is told of.
+  $('menu-open').click();
+  await settle();
+  const asks = $('push-toggle'), finish = $('finish-toggle');
+  check(!asks.checked && !finish.checked && !$('finish').hidden, 'Both are off before the phone takes pushes');
+  finish.click();
+  await settle();
+  check(finish.checked && !asks.checked && told.at(-1).finishes === true && told.at(-1).asks === false, 'Only the one tapped goes on');
+  asks.click();
+  await settle();
+  check(finish.checked && asks.checked && told.at(-1).asks === true, 'Then both');
+  finish.click();
+  await settle();
+  asks.click();
+  await settle();
+  check(told.at(-1) === null && !sub && !asks.checked && !finish.checked, 'With both off the phone takes none');
+  permission = 'denied';
+  asks.click();
+  await settle();
+  check(!asks.checked && !sub, 'Refused by the phone, the switch goes back');
+  $('menu').close();
+
+  // A chat's menu.
+  await go('talk');
+  const more = $('a-more'), pick = id => { more.click(); $(id).click(); };
+  check(!more.hidden && !$('agent').classList.contains('terminal'), 'A chat has its menu, and shows its conversation');
+  pick('chat-rename');
+  check($('rename').open && $('rename-text').value === 'talk', 'Rename starts from the name it has');
+  $('rename-text').value = ' Emails ';
+  window.fails = 'Busy';
+  $('rename-form').requestSubmit();
+  await settle();
+  check($('rename').open && $('rename-error').textContent === 'Busy', 'A failure keeps the sheet');
+  window.fails = '';
+  $('rename-form').requestSubmit();
+  await settle();
+  check(did.at(-1) === 'rename,talk,Emails' && !$('rename').open, 'The new name is sent');
+  pick('chat-terminal');
+  await settle();
+  check($('a-screen').textContent === 'one\ntwo' && !$('keys').hidden && getComputedStyle($('a-reply')).display === 'none', 'The terminal takes the place of the conversation');
+  pick('chat-terminal');
+  await settle();
+  check($('keys').hidden && getComputedStyle($('a-reply')).display !== 'none', 'And gives it back');
+  pick('chat-unread');
+  await settle();
+  check(did.at(-1) === 'unread,talk' && document.body.dataset.screen === 'list', 'Marked unread, the list is back: on screen it would be read at once');
+
+  // An agent whose conversation Kelp can't read shows its terminal by itself.
+  await go('cur');
+  await settle(100);
+  check($('a-screen').textContent === 'one\ntwo' && $('keys').children.length === 5, 'Its terminal shows');
+  more.click();
+  check($('chat-terminal').hidden, 'With nothing to switch to');
+  $('chat-menu').close();
+  window.shows = 'three';
+  $('keys').children[2].click();
+  await settle(400);
+  check(did.at(-1) === 'key,cur,up' && $('a-screen').textContent === 'three', 'A key is typed, and the screen read after it');
+
+  pick('chat-close');
+  check($('confirm').open && !did.some(one => one.startsWith('close')), 'Closing asks first');
+  const words = $('confirm-text').textContent;
+  $('confirm-yes').click();
+  await settle();
+  check(did.at(-1) === 'close,cur' && !$('confirm').open && document.body.dataset.screen === 'list', 'Closed, the list is back');
+  await go('talk');
+  pick('chat-close');
+  check($('confirm-text').textContent.length < words.length, 'A working agent is said to be at work');
+  $('confirm').close();
+
+  // An older Mac takes none of it.
+  window.manages = false;
+  dispatchEvent(new Event('online'));
+  await settle(100);
+  await go('cur');
+  await settle(100);
+  check(more.hidden && $('keys').hidden && $('a-reply').textContent, 'An older Mac: no menu, and the words that Kelp can\'t show it');
+  localStorage.clear();
+}
+run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });
+</script>

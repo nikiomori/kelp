@@ -96,6 +96,9 @@
     <button id="stop" class="icon" type="button" hidden>
       <svg aria-hidden="true"><use href="/icons/marks.svg#stop"/></svg>
     </button>
+    <button id="a-more" class="icon" type="button" hidden>
+      <svg aria-hidden="true"><use href="/icons/marks.svg#more"/></svg>
+    </button>
   </header>
   <p id="a-offline" class="strip warn" role="status" hidden>
     <svg aria-hidden="true"><use href="/icons/marks.svg#warn"/></svg>
@@ -107,6 +110,8 @@
       <div id="a-body">
         <p id="a-limit" class="dim" hidden></p>
         <article id="a-reply"></article>
+        <!-- Its terminal as text, in place of the conversation: where Kelp can't read one, or asked for in ⋯. -->
+        <pre id="a-screen" hidden></pre>
         <!-- What it asks you, as the last line of the terminal: answered in the prompt below. -->
         <p id="a-question" hidden><span aria-hidden="true">?</span><span id="a-question-text"></span></p>
         <div id="a-choices" hidden></div>
@@ -144,6 +149,8 @@
     </div>
   </div>
   <footer id="composer">
+    <!-- The keys a phone's keyboard lacks, for the terminal. -->
+    <div id="keys" hidden></div>
     <div id="quick" hidden>
       <button id="quick-continue" type="button"></button>
       <button id="quick-good" type="button"></button>
@@ -215,31 +222,60 @@
 <!-- On a wide screen, where the agent goes until one is chosen. -->
 <p id="pick" class="quiet" aria-hidden="true"></p>
 
-<!-- This phone, as an iOS sheet: a check to close it, the Mac it talks to, notifications, and leaving at the foot. -->
+<!-- What can be done with a chat. -->
+<dialog id="chat-menu" class="sheet" aria-labelledby="chat-title">
+  <h2 id="chat-title" tabindex="-1" autofocus></h2>
+  <div class="cells">
+    <button id="chat-rename" type="button" class="cell"></button>
+    <button id="chat-unread" type="button" class="cell"></button>
+    <button id="chat-terminal" type="button" class="cell"></button>
+  </div>
+  <button id="chat-close" type="button" class="cell danger"></button>
+</dialog>
+
+<dialog id="rename" class="sheet" aria-labelledby="rename-title">
+  <form id="rename-form">
+    <header class="sheet-head">
+      <button id="rename-no" class="icon" type="button">
+        <svg aria-hidden="true"><use href="/icons/marks.svg#close"/></svg>
+      </button>
+      <h2 id="rename-title"></h2>
+      <button id="rename-yes" class="icon primary" type="submit">
+        <svg aria-hidden="true"><use href="/icons/marks.svg#check"/></svg>
+      </button>
+    </header>
+    <input id="rename-text" class="cell" type="text" enterkeyhint="done" autocomplete="off" maxlength="200" aria-labelledby="rename-title">
+    <p id="rename-error" class="note" role="alert"></p>
+  </form>
+</dialog>
+
+<!-- This phone, as an iOS sheet: the Mac it talks to, what it tells you of, and leaving at the foot. A tap outside
+     closes it. -->
 <dialog id="menu" class="sheet" aria-labelledby="menu-title">
-  <header class="sheet-head">
-    <span class="spacer"></span>
-    <h2 id="menu-title"></h2>
-    <button id="menu-close" class="icon primary" type="button" autofocus>
-      <svg aria-hidden="true"><use href="/icons/marks.svg#check"/></svg>
-    </button>
-  </header>
+  <h2 id="menu-title" tabindex="-1" autofocus></h2>
   <section class="cell">
-    <span class="badge mac"><svg aria-hidden="true"><use href="/icons/marks.svg#mac"/></svg></span>
     <div>
       <h3 id="menu-mac"></h3>
-      <p id="menu-link" class="quiet"><span class="light"></span><span id="menu-link-text"></span></p>
+      <p id="menu-link-text" class="quiet"></p>
     </div>
   </section>
-  <section class="cell">
-    <span class="badge bell"><svg aria-hidden="true"><use href="/icons/marks.svg#bell"/></svg></span>
-    <div>
-      <h3 id="push-title"></h3>
-      <p id="push-state" class="quiet"></p>
-    </div>
-    <!-- Safari draws this as the iOS switch, haptics included. -->
-    <input id="push-toggle" type="checkbox" switch aria-labelledby="push-title" hidden>
-  </section>
+  <!-- Safari draws the checkboxes as iOS's switch, haptics included. -->
+  <div class="cells">
+    <section class="cell">
+      <div>
+        <h3 id="push-title"></h3>
+        <p id="push-state" class="quiet"></p>
+      </div>
+      <input id="push-toggle" type="checkbox" switch aria-labelledby="push-title" hidden>
+    </section>
+    <section id="finish" class="cell" hidden>
+      <div>
+        <h3 id="finish-title"></h3>
+        <p id="finish-state" class="quiet"></p>
+      </div>
+      <input id="finish-toggle" type="checkbox" switch aria-labelledby="finish-title">
+    </section>
+  </div>
   <button id="disconnect" type="button" class="cell danger"></button>
 </dialog>
 

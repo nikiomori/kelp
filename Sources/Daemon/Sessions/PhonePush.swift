@@ -39,12 +39,17 @@ enum PhonePush {
         session.limitHit != nil || session.status == .waiting || (session.status == .error && session.continueAt == nil)
     }
 
+    /// Whether the agent finished: told only to the phones that ask for it, and only if you're away as it finishes.
+    static func finished(_ session: Session) -> Bool { session.status == .done && !worthTelling(session) }
+
     /// The push's title and body. `name` is the agent's name. By default the body leaves out what the agent said,
     /// because it goes through someone else's server.
     static func message(_ session: Session, name: String, place: String, details: Bool) -> (title: String, body: String)
     {
         let what =
-            session.limitHit != nil ? "hit its limit" : session.status == .waiting ? "needs you" : "ran into an error"
+            session.limitHit != nil
+            ? "hit its limit"
+            : session.status == .waiting ? "needs you" : session.status == .done ? "finished" : "ran into an error"
         return ("\(name) \(what)", details && !session.summary.isEmpty ? "\(place): \(session.summary)" : place)
     }
 
@@ -78,6 +83,10 @@ extension ExtensionEvents {
 
     /// Called once per stop by `heard`.
     func phoneHeard(_ session: Session) {
+        if PhonePush.finished(session) {
+            if phone.takesPushes, phoneAway { phoneSend(session) }
+            return
+        }
         guard PhonePush.worthTelling(session),
             PhonePush.url(settings[SettingKeys.phoneURL]) != nil || phone.takesPushes
         else { return }
@@ -102,7 +111,9 @@ extension ExtensionEvents {
     }
 
     private func phoneSend(_ session: Session) {
-        let url = PhonePush.url(settings[SettingKeys.phoneURL])
+        let finished = PhonePush.finished(session)
+        // The ntfy channel hears only what needs you.
+        let url = finished ? nil : PhonePush.url(settings[SettingKeys.phoneURL])
         guard url != nil || phone.takesPushes else { return }
         let worktree = session.worktreeId.flatMap { id in
             Log.session.attempt("reading a workspace") { try store.worktree(id) } ?? nil
@@ -120,7 +131,7 @@ extension ExtensionEvents {
         let (title, body) = PhonePush.message(
             session, name: name, place: worktree?.displayName ?? session.displayTitle,
             details: settings[SettingKeys.phoneDetails])
-        phone.hear(.push(title: title, body: body, agent: session.id))
+        phone.hear(.push(title: title, body: body, agent: session.id, finished: finished))
         guard let url, let request = PhonePush.request(url, title: title, body: body) else { return }
         Task.detached {
             // Tries once more a little later, because right after a wake the network often isn't back yet, and the Mac

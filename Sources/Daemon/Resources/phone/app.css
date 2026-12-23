@@ -303,6 +303,7 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
   display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: var(--tap); padding: 0 1rem 0 1.8rem;
   border-radius: 0; background: none; box-shadow: none; color: var(--sec); font-size: 0.875rem; font-weight: 400; text-align: left;
 }
+.more.end button { padding-left: 1rem; }
 .more svg { width: 1rem; height: 0.875rem; transform: rotate(-90deg); transition: transform var(--base); }
 .more [aria-expanded="true"] svg { transform: rotate(90deg); }
 
@@ -557,6 +558,12 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
 #photos svg { position: absolute; top: -0.375rem; right: -0.375rem; width: 1.25rem; height: 1.25rem; padding: 0.3125rem; border-radius: 50%; background: var(--label); color: var(--ground); stroke-width: 2.4; }
 #send-error { padding: 0.375rem 1rem 0; }
 
+/* Its terminal, and the keys for it. */
+#a-screen { margin: 0 1rem; font: 0.68rem/1.05rem var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.terminal :is(#a-reply, #a-question, #a-new, #quick) { display: none; }
+#keys { display: flex; gap: 0.375rem; margin: 0 -0.75rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--sep); }
+#keys button { flex: 1; min-width: 0; min-height: 2.5rem; padding: 0; font-size: 0.82rem; }
+
 /* What it changed, a line at the foot of its conversation. */
 .add { color: light-dark(#1a7f37, #56d364); font-variant-numeric: tabular-nums; }
 .del { color: var(--red-text); font-variant-numeric: tabular-nums; }
@@ -626,6 +633,7 @@ button.item { border-radius: 0; background: none; box-shadow: none; font-weight:
 }
 .sheet[open] { display: grid; gap: 0; animation: rise var(--push-in); }
 .sheet::before { content: ""; justify-self: center; width: 2.25rem; height: 0.3125rem; margin-bottom: 0.375rem; border-radius: 1rem; background: var(--faint); }
+#menu::before, #chat-menu::before { display: none; }
 .sheet::backdrop { background: var(--scrim); animation: fade var(--push-in); }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
@@ -640,19 +648,16 @@ button.item { border-radius: 0; background: none; box-shadow: none; font-weight:
 .sheet-head button.icon.primary { background: var(--accent); color: #fff; }
 /* A cell: the Mac, notifications, leaving. */
 .cell { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0.625rem 1rem; border-radius: 0.75rem; background: var(--cell); }
-.cell + .cell { margin-top: 1rem; }
 .cell > div { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
 .cell p { font-size: 0.8125rem; }
-.badge { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; flex: none; border-radius: 0.5rem; color: #fff; }
-.badge svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.5; }
-.badge.mac { background: #8e9399; }
-.badge.bell { background: var(--red); }
-#menu-link { display: flex; align-items: center; gap: 0.375rem; }
-.light { width: 0.4375rem; height: 0.4375rem; flex: none; border-radius: 50%; background: var(--green); }
-#menu-link.off .light { background: var(--orange); }
+/* Several in one plate, a hairline between them. */
+.cells { overflow: hidden; border-radius: 0.75rem; }
+:is(.cell, .cells) + :is(.cell, .cells) { margin-top: 0.875rem; }
+.cells > .cell.cell { margin-top: 0; border-radius: 0; }
+.cells > .cell + .cell { border-top: 1px solid var(--sep); }
 button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; font-weight: 400; text-align: left; }
 /* The switch: Safari draws <input switch> as iOS's own; elsewhere it is a checkbox. */
-#push-toggle { flex: none; margin: 0; accent-color: var(--green); }
+#push-toggle, #finish-toggle { flex: none; margin: 0; accent-color: var(--green); }
 
 /* Start a chat: the agent as a row with the system's menu, the task in its own plate. */
 #start-form { display: grid; }
@@ -680,6 +685,13 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
 .task-state { color: var(--sec); font-size: 0.8125rem; }
 .task-state.asks { color: var(--orange-text); font-weight: 600; }
 .task button.icon { width: 2rem; height: 2rem; font-size: 0.75rem; }
+
+/* A sheet of cells is headed by its title in the middle. */
+:is(#menu, #chat-menu) > h2 { margin: 0.25rem 0 0.875rem; outline: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-menu .cell { min-height: 3.125rem; font-size: 1rem; }
+#menu h3 { font-size: 1rem; }
+#rename-text { width: 100%; border: 0; color: inherit; font: inherit; font-size: max(1.0625rem, 16px); }
+#rename-error { padding: 0.5rem 1rem 0; }
 
 /* A row's action: what it is, the command, Cancel and the action at the right. */
 #act-title { overflow-wrap: anywhere; }

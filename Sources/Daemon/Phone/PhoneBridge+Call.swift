@@ -115,25 +115,7 @@ extension PhoneBridge {
     func answer(_ ask: Ask, from device: String) async -> Reply {
         let method = ask.method ?? "GET", path = ask.path ?? "", sent = ask.body
         switch (method, path) {
-        case ("GET", "agents"):
-            refreshAgents()
-            let agents = shown.values.sorted {
-                ($0["statusAt"]?.string ?? "") > ($1["statusAt"]?.string ?? "")
-            }
-            var body: [String: JSONValue] = [
-                "mac": .string(Self.macName), "agents": .array(agents.map(JSONValue.object)),
-                "revision": .int(agentRevision),
-                "stops": .bool(true)   // This Mac answers `agents/<id>/stop`, so the page shows Stop.
-            ]
-            // The version of the page that Kelp serves now. A phone that runs an older page (because Kelp updated
-            // while the page stayed open) reloads.
-            if server != nil, let page = PhoneHTTP.pageVersion { body["page"] = .string(page) }
-            body["overview"] = .bool(settings[SettingKeys.overviewTalk] != "off")
-            body.merge(await projectsAndKinds()) { _, new in new }
-            body["limits"] = .array(await limits())
-            body["panels"] = .array(
-                await panels().map { .object(["id": .string($0.id), "title": .string($0.title)]) })
-            return Reply(status: 200, body: .object(body))
+        case ("GET", "agents"): return await agentList()
         case ("POST", "overview"):
             // What the user typed for Agents Overview. kelpd refuses it while Settings › Agents keeps that off.
             guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
@@ -206,6 +188,15 @@ extension PhoneBridge {
             case "next": return try await next(sent, of: session)
             case "changes": return try await changes(sent, of: session)
             case "pull": return try await pull(of: session)
+            case "screen": return try await screen(sent, of: session)
+            case "key": return try await key(sent, to: session)
+            case "rename": return try await rename(sent, session)
+            case "unread":
+                _ = try await call(SessionMarkUnread(id: id))
+                return Reply(status: 204)
+            case "close":
+                _ = try await call(SessionKill(id: id))
+                return Reply(status: 204)
             case "merge": return try await merge(sent, of: session)
             case "answer":
                 guard case .object(let given)? = sent?["answers"] else { return .failed(400, "Send {\"answers\"}.") }
@@ -238,9 +229,11 @@ extension PhoneBridge {
 
 extension PhoneBridge {
     /// What may be posted to `agents/<id>/`.
-    static let toAgent: Set = ["choose", "answer", "reply", "next", "read", "stop", "photo", "merge"]
+    static let toAgent: Set = [
+        "choose", "answer", "reply", "next", "read", "stop", "photo", "merge", "key", "rename", "unread", "close"
+    ]
     /// What may be read from `agents/<id>/`.
-    static let ofAgent: Set = ["changes", "pull"]
+    static let ofAgent: Set = ["changes", "pull", "screen"]
 
     /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
     /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
@@ -268,5 +261,28 @@ extension PhoneBridge {
             }
         }
         return Reply(status: 200, body: .object(["ok": .bool(true)]))
+    }
+
+    /// The phone's list: the agents, the projects, what this Mac can do, and the limits.
+    private func agentList() async -> Reply {
+        refreshAgents()
+        let agents = shown.values.sorted {
+            ($0["statusAt"]?.string ?? "") > ($1["statusAt"]?.string ?? "")
+        }
+        var body: [String: JSONValue] = [
+            "mac": .string(Self.macName), "agents": .array(agents.map(JSONValue.object)),
+            "revision": .int(agentRevision),
+            "stops": .bool(true),   // This Mac answers `agents/<id>/stop`, so the page shows Stop.
+            "manages": .bool(true)   // It takes what a chat's menu sends, shows its terminal, and tells of a finish.
+        ]
+        // The version of the page that Kelp serves now. A phone that runs an older page (because Kelp updated
+        // while the page stayed open) reloads.
+        if server != nil, let page = PhoneHTTP.pageVersion { body["page"] = .string(page) }
+        body["overview"] = .bool(settings[SettingKeys.overviewTalk] != "off")
+        body.merge(await projectsAndKinds()) { _, new in new }
+        body["limits"] = .array(await limits())
+        body["panels"] = .array(
+            await panels().map { .object(["id": .string($0.id), "title": .string($0.title)]) })
+        return Reply(status: 200, body: .object(body))
     }
 }

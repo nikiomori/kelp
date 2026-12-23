@@ -20,6 +20,37 @@ import Testing
     #expect(!PhonePush.worthTelling(Session(cwd: "/", command: "x", status: .working)))
 }
 
+/// What the page sends with its subscription is kept.
+@Test func aSubscriptionKeepsWhatThePhoneWantsToHear() {
+    let point = Data(repeating: 4, count: 65).base64URL
+    let sent = PushSubscription(
+        .object([
+            "endpoint": .string("https://web.push.apple.com/a"), "asks": .bool(false), "finishes": .bool(true),
+            "keys": .object(["p256dh": .string(point), "auth": .string(Data(count: 16).base64URL)])
+        ]))
+    #expect(sent?.asks == false && sent?.finishes == true)
+}
+
+/// A finish is told apart from what needs you: a phone hears of it only if it asks to. One from before the choice, or
+/// an older page's, hears what it always did.
+@Test func aPhoneHearsOfAFinishOnlyIfItAsks() throws {
+    let done = Session(cwd: "/", command: "x", status: .done)
+    #expect(PhonePush.finished(done) && !PhonePush.worthTelling(done))
+    for status in [AgentStatus.waiting, .error, .working, .idle] {
+        #expect(!PhonePush.finished(Session(cwd: "/", command: "x", status: status)))
+    }
+    #expect(PhonePush.message(done, name: "Codex", place: "api", details: false).title == "Codex finished")
+    let keys = #""keys":{"p256dh":"","auth":""}"#
+    for (choice, asks, finishes) in [
+        ("", true, false), (#","asks":true,"finishes":true"#, true, true),
+        (#","asks":false,"finishes":true"#, false, true)
+    ] {
+        let kept = try JSONDecoder().decode(
+            PushSubscription.self, from: Data(#"{"endpoint":"https://push.apple.com/a",\#(keys)\#(choice)}"#.utf8))
+        #expect(kept.takes(finished: false) == asks && kept.takes(finished: true) == finishes, "\(choice)")
+    }
+}
+
 @Test(arguments: [
     (waited: 0.0, away: false, next: PhonePush.Next.wait(600)),
     (waited: 0.0, away: true, next: .wait(600)),
