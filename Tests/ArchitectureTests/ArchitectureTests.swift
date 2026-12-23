@@ -121,7 +121,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
     // +8: the comments that wait in a chat's field, which the diff (Git) and the chat (Agents) share (`ReviewComments`),
     // and a group's only chat, whose name stands for it.
-    #expect(declared == 595, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
+    #expect(declared == 601, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

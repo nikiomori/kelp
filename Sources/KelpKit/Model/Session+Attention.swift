@@ -49,17 +49,7 @@ extension Session {
     /// title.
     package var stepWords: String? {
         guard let step, status == .working, !waitsForCommand, !answeredAtWork else { return nil }
-        let files = (step.files ?? 1) > 1 ? step.files : nil
-        let words =
-            switch step.doing {
-            case .running: String(localized: "Running \(step.what)")
-            case .editing:
-                files.map { String(localized: "Editing \($0) files") } ?? String(localized: "Editing \(step.what)")
-            case .writing: String(localized: "Writing \(step.what)")
-            case .reading:
-                files.map { String(localized: "Reading \($0) files") } ?? String(localized: "Reading \(step.what)")
-            case .searching: String(localized: "Searching for \(step.what)")
-            }
+        let words = step.words
         let title = displayTitle.lowercased()
         return [words, step.what].contains { $0.lowercased() == title } ? nil : words
     }
@@ -180,5 +170,18 @@ extension Session {
     /// bold, like unread mail).
     package var isNews: Bool {
         unread && ([.done, .waiting, .error].contains(shownStatus) || answeredAtWork) || showsInterrupted
+    }
+}
+
+extension SessionStep {
+    package var words: String {
+        let files = (files ?? 1) > 1 ? files : nil
+        return switch doing {
+        case .running: String(localized: "Running \(what)")
+        case .editing: files.map { String(localized: "Editing \($0) files") } ?? String(localized: "Editing \(what)")
+        case .writing: String(localized: "Writing \(what)")
+        case .reading: files.map { String(localized: "Reading \($0) files") } ?? String(localized: "Reading \(what)")
+        case .searching: String(localized: "Searching for \(what)")
+        }
     }
 }

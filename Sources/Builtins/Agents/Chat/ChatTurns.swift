@@ -159,13 +159,15 @@ private struct FileRow: View {
 /// Limit: text is selected one block at a time; Copy Answer takes all of it.
 struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
+    /// Each block fades in as it comes.
+    var fades = false
     /// The files the words name, looked up after they are shown.
     @State private var files: [String: URL] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block).id(ChatSpot(turn: turn, block: index))
+                view(block).modifier(FadesIn(on: fades)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)

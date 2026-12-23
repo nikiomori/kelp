@@ -112,6 +112,9 @@ final class ChatModel {
             ? nil : text
     }
 
+    /// The command the agent runs now, and what it prints.
+    var running: ConversationEvent.Running? { working ? app.latest(ConversationEvent.self, id)?.running : nil }
+
     // MARK: Reading
 
     @ObservationIgnored private var changed = false

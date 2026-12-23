@@ -2090,6 +2090,10 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "running" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Running",
+            "description" : "The command the agent itself runs now, not one of its subagents'."
+          },
           "saying" : {
             "description" : "The agent's last message as far as it has shown it, which the file may not hold yet.",
             "type" : "string"
@@ -2104,6 +2108,25 @@
         "required" : [
           "session",
           "version"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Running" : {
+        "properties" : {
+          "lines" : {
+            "description" : "The last lines it printed so far, when its agent writes them down as they come.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "since"
         ],
         "type" : "object"
       },
@@ -6915,6 +6938,10 @@
         "properties" : {
           "step" : {
             "$ref" : "#/components/schemas/SubagentStep"
+          },
+          "task" : {
+            "description" : "What it was started for, in its agent's words.",
+            "type" : "string"
           },
           "touched" : {
             "description" : "When the subagent's transcript last changed. A long quiet means a long command, or a subagent that hangs.",

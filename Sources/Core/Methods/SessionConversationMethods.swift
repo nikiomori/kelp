@@ -110,9 +110,21 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var session: String, version: String
     /// The agent's last message as far as it has shown it, which the file may not hold yet.
     public var saying: String?
-    public init(session: String, version: String, saying: String? = nil) {
+    /// The command the agent itself runs now, not one of its subagents'.
+    public var running: Running?
+    public struct Running: Codable, Sendable, Equatable {
+        public var since: Date
+        /// The last lines it printed so far, when its agent writes them down as they come.
+        public var lines: [String]?
+        public init(since: Date, lines: [String]? = nil) {
+            self.since = since
+            self.lines = lines
+        }
+    }
+    public init(session: String, version: String, saying: String? = nil, running: Running? = nil) {
         self.session = session
         self.version = version
         self.saying = saying
+        self.running = running
     }
 }

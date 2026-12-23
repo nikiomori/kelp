@@ -178,3 +178,31 @@ extension OneAtATime {
         }
     }
 }
+
+/// A subagent's row names what it was started for as soon as its transcript says so, and its last step in words.
+@Test(arguments: [
+    ("Read", "/p/Retry.swift", "Reading Retry.swift"), ("Grep", "release()", "Searching for release()"),
+    ("Bash", "cd /p && swift test", "Running swift test"), ("mcp__docs__search", "retry", nil)
+])
+@MainActor func aSubagentAtWorkSaysWhatItDoes(tool: String, detail: String, words: String?) {
+    let app = BareApp().app, run = Subagent(id: "s", kind: "Explore", task: nil)
+    let work = SubagentWork(run, of: "a", in: app)
+    #expect(work.task == "Explore")
+    let step = SubagentStep(tool: tool, detail: detail, at: Date())
+    app.land(SubagentsEvent(session: "a", steps: ["s": .init(step: step, touched: Date(), task: "Check the code")]))
+    #expect(work.task == "Check the code")
+    let said = work.step { SessionStep(tool: $0.tool, detail: $0.detail)?.words ?? "none" }
+    #expect(said == words ?? "none")
+}
+
+/// A command's time and output go with the turn: once the agent rests, what was heard last isn't shown.
+@Test @MainActor func aCommandShowsOnlyWhileTheAgentWorks() {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var session = Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .working)
+    app.sessions = [session]
+    app.land(ConversationEvent(session: "a", version: "1", running: .init(since: at(1), lines: ["ok"])))
+    #expect(model.running?.lines == ["ok"])
+    session.status = .done
+    app.sessions = [session]
+    #expect(model.running == nil)
+}

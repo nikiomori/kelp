@@ -12,9 +12,6 @@ struct AgentWork: View {
     @State private var everyone = false
     @State private var finishedShown = false
     private static let atOnce = 5
-    /// How long a transcript stands still before its row says so, which catches a long command or a subagent that
-    /// hangs.
-    private static let quietAfter: TimeInterval = 300
 
     var body: some View {
         if let session = model.app.session(id) {
@@ -67,7 +64,7 @@ struct AgentWork: View {
                 AgentWorkRow(
                     row: .init(
                         id: run.id, mark: .none, title: run.title, kind: run.shownKind,
-                        time: shortSpan(took, smallest: .second), open: opener(run, in: session)))
+                        time: shortSpan(took, smallest: .second), open: SubagentWork(run, of: id, in: model.app).open))
             }
         }
     }
@@ -75,7 +72,7 @@ struct AgentWork: View {
     private func rows(_ session: Session) -> [AgentWorkRow.Row] {
         let all =
             model.app.children(of: session.id).map(kid)
-            + session.runningSubagents.map { subagent($0, in: session) }
+            + session.runningSubagents.map { subagent($0) }
         return all.filter { $0.mark == .status(.waiting) } + all.filter { $0.mark == .status(.working) }
             + commands(session)
             + all.filter { $0.mark != .status(.waiting) && $0.mark != .status(.working) }
@@ -91,23 +88,13 @@ struct AgentWork: View {
             open: { app.workbench.focus(session: id) }, session: child)
     }
 
-    private func subagent(_ run: Subagent, in session: Session) -> AgentWorkRow.Row {
-        .init(
-            id: run.id, mark: .status(run.asks == true ? .waiting : .working), title: run.title, kind: run.shownKind,
+    private func subagent(_ run: Subagent) -> AgentWorkRow.Row {
+        let work = SubagentWork(run, of: id, in: model.app), asks = run.asks == true
+        return .init(
+            id: run.id, mark: .status(asks ? .waiting : .working), title: work.task, kind: run.shownKind,
             since: run.started,
-            detail: run.asks == true ? String(localized: "Asks for permission") : step(of: run),
-            warns: run.asks == true, code: run.asks != true,
-            open: opener(run, in: session))
-    }
-
-    private func step(of run: Subagent) -> String? {
-        guard let last = model.app.latest(SubagentsEvent.self, id)?.steps[run.id] else { return nil }
-        // Show what a built-in says the subagent did, in words, not the command that did it (for a page, its last
-        // step there).
-        let steps = model.app.extensions.all.subagentSteps
-        if let said = steps.lazy.compactMap({ $0(id, run.id, last.step.detail) }).first { return said }
-        let text = last.step.tool + "  " + last.step.detail, quiet = Date().timeIntervalSince(last.touched)
-        return quiet < Self.quietAfter ? text : String(localized: "\(text) · quiet for \(shortSpan(quiet))")
+            detail: asks ? String(localized: "Asks for permission") : work.step { $0.tool + "  " + $0.detail },
+            warns: asks, code: !asks, open: work.open)
     }
 
     private func commands(_ session: Session) -> [AgentWorkRow.Row] {
@@ -116,13 +103,6 @@ struct AgentWork: View {
         return ((now.map { [AgentCommand.short($0)] } ?? []) + background).enumerated().map {
             .init(id: "command \($0.offset)", mark: .command, title: $0.element, code: true)
         }
-    }
-
-    /// Returns what opens a subagent's journal, when its agent keeps one.
-    private func opener(_ run: Subagent, in session: Session) -> (@MainActor () -> Void)? {
-        guard model.app.catalog.manifest(session.agent)?.transcript == .claude else { return nil }
-        let app = model.app, uri = TabURI.subagent(session: session.id, id: run.id), workspace = session.worktreeId
-        return { app.workbench.open(uri, workspace: workspace) }
     }
 }
 
