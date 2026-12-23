@@ -136,13 +136,11 @@ extension Sessions {
     /// Saves and announces a pause or an end now, after every status change queued before it. A change that read the
     /// record just before would otherwise write "working" over it, and a paused agent would never wake.
     func publishLast(_ ls: LiveSession) {
-        let done = DispatchSemaphore(value: 0)
         ls.inOrder { [self] in
             save(ls)
             ls.finish()
-            done.signal()
         }
-        done.wait()
+        ls.waitInOrder()
     }
 
     /// Changes a session's record wherever it lives: a running session's in its LiveSession, published from there, and

@@ -3,6 +3,13 @@ import Foundation
 import GitKit
 
 extension LiveSession {
+    /// Waits until every change queued so far (`inOrder`) is saved and announced.
+    func waitInOrder() {
+        let done = DispatchSemaphore(value: 0)
+        inOrder { done.signal() }
+        done.wait()
+    }
+
     /// Whether pausing it now loses nothing: an agent a pause brings back, done or idle, with nobody watching, nothing
     /// it left in the background (a pause stops that too, and a server someone uses isn't idle; `askedAtWork` is for
     /// subagents and monitors, which `background` doesn't list), and no live child

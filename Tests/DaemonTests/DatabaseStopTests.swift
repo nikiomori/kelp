@@ -19,11 +19,11 @@ import os
     let running = Task {
         try await w.c.call(DatabaseQuery(worktreeId: wt.id, database: "slow", sql: endless, cancelId: "s1"))
     }
-    let started = Date()
     #expect(try await waitFor { w.d.workspaces.databases.stops.withLock { $0["s1"] != nil } })
+    let stopped = Date()
     _ = try await w.c.call(DatabaseCancel(id: "s1"))
     await #expect { try await running.value } throws: { ($0 as? RPCError)?.message == DatabaseCancel.stopped }
-    #expect(Date().timeIntervalSince(started) < 10)
+    #expect(Date().timeIntervalSince(stopped) < 10 * testSlowness)
     let runs = try await w.c.call(DatabaseActivity(worktreeId: wt.id)).runs
     #expect(runs.first?.state == .failed && runs.first?.error == DatabaseCancel.stopped)
 }
@@ -132,12 +132,14 @@ private func slowDB(in root: String) throws {
     let dbs = w.d.workspaces.databases
     let running = Task {
         try await dbs.stoppable("m1") {
-            let out = try MySQLRun.program(["/bin/sleep", "32"], env: [:], script: "", timeout: 60)
+            // Longer than a busy runner takes to look for it: at 32 s it could end by itself before the Stop.
+            let out = try MySQLRun.program(["/bin/sleep", "632"], env: [:], script: "", timeout: 700)
             if out.status != 0 { throw DatabaseFailure.failed("mysql ended") }
         }
     }
     let mine = getpid()
-    #expect(try await waitFor { Subprocess.tree(mine).contains { Subprocess.arguments($0) == ["/bin/sleep", "32"] } })
+    #expect(
+        try await waitFor(30) { Subprocess.tree(mine).contains { Subprocess.arguments($0) == ["/bin/sleep", "632"] } })
     dbs.cancel("m1")
     await #expect { try await running.value } throws: { ($0 as? RPCError)?.message == MySQLRun.leftRunning }
 }

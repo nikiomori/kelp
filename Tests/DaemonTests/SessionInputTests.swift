@@ -403,7 +403,9 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         paused.withLock { $0 = true }
     }
     #expect(try await waitFor(5) { w.d.sessions.live[s.id] == nil })   // the pause took it out; its own save is queued next
-    old.inOrder { second.wait() }   // whatever the status change queues again lands behind this
+    // Whatever the status change queues again lands behind this. On a stalled Mac this can get ahead of the pause's save,
+    // which would then wait behind it for good: it holds the queue only after that save.
+    old.inOrder { if old.isFinal { second.wait() } }
     first.signal()
     #expect(try await waitFor(10) { paused.withLock { $0 } })
     let woken = try w.d.sessions.liveSession(s.id)

@@ -345,9 +345,17 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
     pty?.start()
     #expect(try await waitFor(5) { out.withLock { $0 }.contains("up") })
     pty = nil   // dropped: its end of the terminal closes, as when the daemon's process ends
-    let gone = try await waitFor(5) { kill(pid, 0) != 0 }
-    if !gone { kill(pid, SIGKILL) }
-    #expect(gone)
+    // Ended is enough: reaping it is a background queue's work, which a busy runner can put off for long.
+    let gone = try await waitFor(5) {
+        var info = siginfo_t()
+        return waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) != 0 || info.si_pid == pid
+    }
+    if !gone {
+        let ps = ["/bin/ps", "-o", "stat,tty,pgid,tpgid,command", "-p", "\(pid)"]
+        let row = try await Subprocess.run(ps, cwd: "/", env: [:], timeLimit: 10)
+        Issue.record("still runs: \(String(decoding: row.stdout, as: UTF8.self))")
+        kill(pid, SIGKILL)
+    }
 }
 
 /// A terminal's fd is closed once, and never while a read source still has it: whether the source ended first (its

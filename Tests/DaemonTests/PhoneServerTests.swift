@@ -187,12 +187,8 @@ private func phoneBridge(_ daemon: Daemon, program: URL) -> PhoneBridge {
 /// Tailscale gone, so are its routes, and the record goes too instead of failing again every minute.
 @Test func aRouteAnotherKelpServesStaysAndNoTailscaleEndsTheRecord() async throws {
     let daemon = try Daemon(root: tmp()), folder = tmp(), program = try tailscaleFixture(folder)
-    let (fd, held) = try boundPort(), port = try #require(UInt16(exactly: held))
-    close(fd)
-    let other = try PhoneServer(
-        port: port, page: PhoneHTTP.page, call: { _, _, _, _, _ in .refused(503) }, left: { _ in })
+    let (other, port) = try await otherKelp()
     defer { other.stop() }
-    other.start { _ in }
     try #require(try await waitFor { try PhoneTailscale.kelpServes(port) })
     let tailscale = PhoneTailscale(store: daemon.store, executable: { program.path })
     _ = try tailscale.serve(port).get()
@@ -204,6 +200,22 @@ private func phoneBridge(_ daemon: Daemon, program: URL) -> PhoneBridge {
     try daemon.store.setDaemonState(PhoneTailscale.ownersKey, [testAddress: port])
     #expect(try !PhoneTailscale(store: daemon.store, executable: { nil }).withdraw())
     #expect(try daemon.store.daemonState(PhoneTailscale.ownersKey, as: [String: UInt16].self) == nil)
+}
+
+/// Another Kelp's page server, on a port it owns. A free port can go to a test beside this one before the server has it,
+/// so it's asked for again then.
+private func otherKelp() async throws -> (PhoneServer, UInt16) {
+    for _ in 0..<5 {
+        let (fd, held) = try boundPort(), port = try #require(UInt16(exactly: held))
+        close(fd)
+        let server = try PhoneServer(
+            port: port, page: PhoneHTTP.page, call: { _, _, _, _, _ in .refused(503) }, left: { _ in })
+        let (states, state) = AsyncStream<String?>.makeStream()
+        server.start { state.yield($0) }
+        if let first = await states.first(where: { _ in true }), first == nil { return (server, port) }
+        server.stop()
+    }
+    throw POSIXError(.EADDRINUSE)
 }
 
 /// A free port of localhost, for the server to take.

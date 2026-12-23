@@ -22,8 +22,9 @@ extension SessionMove: Handled {
             }
             try sessions.edit(id, held: true) { $0.worktreeId = worktreeId }
             // Sent before the reply, as a record written in the store is, so the app finds the session on its new
-            // screen.
-            if let ls = sessions.existing(id) { sessions.notify(ls.snapshot) }
+            // screen. Sent in its turn, not from here: a save that read the record just before the move would
+            // otherwise be heard after it, and put the session back on its old screen until the next one.
+            if let ls = sessions.existing(id) { ls.waitInOrder() }
         }
         return Done()
     }
