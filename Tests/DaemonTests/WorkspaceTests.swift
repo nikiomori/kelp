@@ -70,11 +70,11 @@ import os
     FileManager.default.createFile(atPath: flag, contents: nil)
     defer { try? FileManager.default.removeItem(atPath: flag) }
     let workspaces = d.workspaces
-    let creating = Task.detached { try workspaces.createWorkspace(in: repo) }
+    let creating = Task { try await onOwnThread { try workspaces.createWorkspace(in: repo) } }
     #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: asked) })   // its branch is being read on the host
     let synced = OSAllocatedUnfairLock(initialState: false)
-    let syncing = Task.detached {
-        try workspaces.syncMainWorkspaces()
+    let syncing = Task {
+        try await onOwnThread { try workspaces.syncMainWorkspaces() }
         synced.withLock { $0 = true }
     }
     #expect(try await waitFor { synced.withLock { $0 } })   // not behind that read, which the host still holds

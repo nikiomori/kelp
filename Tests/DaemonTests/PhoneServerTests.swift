@@ -124,7 +124,7 @@ private func phoneBridge(_ daemon: Daemon, program: URL) -> PhoneBridge {
     phone.stop()
     #expect(FileManager.default.fileExists(atPath: block.path), "stop returned with the route still being made")
     try FileManager.default.removeItem(at: block)
-    await Task.detached { phone.waitStopped() }.value
+    try await onOwnThread { phone.waitStopped() }
     let route = try String(contentsOf: folder.appendingPathComponent("route"), encoding: .utf8)
     #expect(route.trimmingCharacters(in: .whitespacesAndNewlines) == "{}", "waitStopped returned once the route went")
 }

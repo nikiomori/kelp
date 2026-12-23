@@ -36,7 +36,7 @@ private struct HostPage {
     }
 
     /// Runs `kelp <words>` on the "host" in `cwd`, with `stdin`, as the agent's Bash tool would.
-    func kelp(_ words: [String], stdin: String? = nil, cwd: URL? = nil, socket: String? = nil) throws -> (
+    func kelp(_ words: [String], stdin: String? = nil, cwd: URL? = nil, socket: String? = nil) async throws -> (
         status: Int32, out: String, err: String
     ) {
         // The source of `HostKelp.shim`: the sanitized run in CI can't see Core's resource bundle.
@@ -45,7 +45,7 @@ private struct HostPage {
         let sh = FileManager.default.isExecutableFile(atPath: "/bin/dash") ? "/bin/dash" : "/bin/sh"   // as on Linux
         var env = ProcessInfo.processInfo.environment
         env["KELP_SOCKET"] = socket ?? browser.macSocket(session)
-        let run = try Subprocess.run(
+        let run = try await Subprocess.run(
             [sh, script.path] + words, cwd: (cwd ?? home).path, env: env, stdin: stdin.map { Data($0.utf8) },
             timeLimit: 30 * testSlowness)
         return (run.status, String(decoding: run.stdout, as: UTF8.self), String(decoding: run.stderr, as: UTF8.self))
@@ -55,10 +55,10 @@ private struct HostPage {
 private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost:3000/"])
 
 /// A command's words reach kelpd whole (spaces, quotes, an empty one), and its answer prints as the CLI prints it.
-@Test func aHostsKelpBrowserIsAnsweredAsTheSessionsAgent() throws {
+@Test func aHostsKelpBrowserIsAnsweredAsTheSessionsAgent() async throws {
     let page = try HostPage { _ in .object(["element": .string(#"textbox "Name""#)]) }
     defer { page.browser.end(page.session) }
-    let typed = try page.kelp(["browser", "type", "e3", #"it's "a b""#, "--submit"])
+    let typed = try await page.kelp(["browser", "type", "e3", #"it's "a b""#, "--submit"])
     #expect(typed.status == 0 && typed.out == "type e3 textbox \"Name\" → done\n", "\(typed)")
     let call = try #require(page.asked.withLock { $0.first?.method } as? UIBrowser)
     #expect(call.action == .type && call.worktreeId == "w1")
@@ -68,13 +68,13 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 
 /// With no words, stdin's lines are the steps: each answered under its own line, and the first that fails stops the
 /// rest, as `kelp browser <<'EOF'` does on the Mac. An eval line keeps its script as written.
-@Test func aHostsListOfStepsStopsAtTheFirstThatFails() throws {
+@Test func aHostsListOfStepsStopsAtTheFirstThatFails() async throws {
     let page = try HostPage { method in
         guard let call = method as? UIBrowser, call.action != .click else { throw RPCError.internalError("No e9") }
         return call.action == .eval ? .string("2") : shop
     }
     defer { page.browser.end(page.session) }
-    let run = try page.kelp(["browser"], stdin: "info\neval 1 + 'a b'.length\nclick e9\nreload\n")
+    let run = try await page.kelp(["browser"], stdin: "info\neval 1 + 'a b'.length\nclick e9\nreload\n")
     #expect(run.status == 1)
     #expect(run.out == "› info\npage \"Shop\" http://localhost:3000/\n› eval 1 + 'a b'.length\n2\n› click e9\n")
     #expect(run.err == "error: No e9\n")
@@ -84,25 +84,25 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 
 /// When the Mac isn't there (no socket, or a socket the dropped connection left), the agent hears so, at once; any
 /// other command than browser and open says it runs on the Mac.
-@Test func aHostsKelpSaysWhenKelpIsNotThere() throws {
+@Test func aHostsKelpSaysWhenKelpIsNotThere() async throws {
     let page = try HostPage { _ in shop }
     defer { page.browser.end(page.session) }
     let stale = page.home.appendingPathComponent("stale.sock").path
     close(try Unix.listen(stale))   // the file stays, nobody listens
     for socket in [page.home.appendingPathComponent("none.sock").path, stale] {
-        let run = try page.kelp(["browser", "info"], socket: socket)
+        let run = try await page.kelp(["browser", "info"], socket: socket)
         #expect(run.status == 1 && run.err.hasPrefix("Kelp isn't connected to this host"), "\(run)")
     }
-    let other = try page.kelp(["session", "list"])
+    let other = try await page.kelp(["session", "list"])
     #expect(other.status == 2 && other.err.contains("only kelp browser and kelp open"))
 }
 
 /// The host's localhost is the host's: open forwards its port and tells the page its network (the SOCKS proxy on the
 /// connection, the ports it may reach here). What would hand the Mac to the host is refused.
-@Test func aHostsOpenForwardsItsPortAndPutsThePageOnTheHost() throws {
+@Test func aHostsOpenForwardsItsPortAndPutsThePageOnTheHost() async throws {
     let page = try HostPage { _ in shop }
     defer { page.browser.end(page.session) }
-    let opened = try page.kelp(["browser", "open", "localhost:3000"])
+    let opened = try await page.kelp(["browser", "open", "localhost:3000"])
     #expect(opened.status == 0 && opened.out == "page \"Shop\" http://localhost:3000/\n", "\(opened)")
     let (method, told) = try #require(page.asked.withLock { $0.first })
     #expect((method as? UIBrowser)?.args?["url"] == "http://localhost:3000")
@@ -117,21 +117,21 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     ]
     let before = page.asked.withLock { $0.count }
     for (words, refusal) in refused {
-        let run = try page.kelp(["browser", "open"] + words)
+        let run = try await page.kelp(["browser", "open"] + words)
         #expect(run.status == 1 && run.err.hasPrefix(refusal), "\(run)")
     }
     #expect(page.asked.withLock { $0.count } == before)   // the app is asked for none of them
     for (typed, url) in [
         ("HTTPS://x.com/a", "HTTPS://x.com/a"), ("about:blank", "about:blank"), (" http://x.com ", "http://x.com")
     ] {
-        #expect(try page.kelp(["browser", "open", typed]).status == 0)
+        #expect(try await page.kelp(["browser", "open", typed]).status == 0)
         #expect(page.asked.withLock { ($0.last?.method as? UIBrowser)?.args?["url"] } == .string(url))
     }
 }
 
 /// What a script returns is the page's words: a line spelled as a finished download names no file on the Mac, which
 /// would be copied to the host and removed here. A download Kelp tells of is copied.
-@Test func onlyADownloadOfKelpsIsCopiedToTheHost() throws {
+@Test func onlyADownloadOfKelpsIsCopiedToTheHost() async throws {
     let file = tmp().appendingPathComponent("kept.txt")
     try Data("kept".utf8).write(to: file)
     let line = "\(file.path) (done, 4 bytes)"
@@ -139,22 +139,22 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     defer { page.browser.end(page.session) }
     let dir = tmp().path, there = dir + "/downloads/kept.txt"
     try page.browser.listen(page.session, remote: page.remote, dir: dir)   // Kelp's folder on the host
-    let said = try page.kelp(["browser", "eval", "1"])
+    let said = try await page.kelp(["browser", "eval", "1"])
     #expect(said.status == 0 && said.out.contains(file.lastPathComponent), "\(said)")
     #expect(FileManager.default.contents(atPath: file.path) == Data("kept".utf8))
     #expect(!FileManager.default.fileExists(atPath: there))
-    #expect(try page.kelp(["browser", "click", "e1"]).out.contains(there))
+    #expect(try await page.kelp(["browser", "click", "e1"]).out.contains(there))
     #expect(FileManager.default.contents(atPath: there) == Data("kept".utf8))
 }
 
 /// A screenshot the app took here goes to the path the agent named on the host, and only there.
-@Test func aHostsScreenshotLandsOnTheHost() throws {
+@Test func aHostsScreenshotLandsOnTheHost() async throws {
     let picture = tmp().appendingPathComponent("kelp-page-1.png")
     try Data("png".utf8).write(to: picture)
     let page = try HostPage { _ in .object(["path": .string(picture.path)]) }
     defer { page.browser.end(page.session) }
     let folder = tmp()
-    let run = try page.kelp(["browser", "screenshot", "shots/a.png"], cwd: folder)
+    let run = try await page.kelp(["browser", "screenshot", "shots/a.png"], cwd: folder)
     let there = try #require(Paths.real(folder.path)) + "/shots/a.png"   // the host's shell says /private/tmp
     #expect(run.status == 0 && run.out == there + "\n", "\(run)")
     #expect(FileManager.default.contents(atPath: there) == Data("png".utf8))
@@ -232,7 +232,7 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 /// `kelp open` on the host, as BROWSER runs it: a sign-in opens in the default browser with its callback's port brought
 /// here first, the host's page in a tab of the session's workspace beside the terminal, and a file that isn't there
 /// not at all.
-@Test func aHostsKelpOpenOpensThePageOnTheMac() throws {
+@Test func aHostsKelpOpenOpensThePageOnTheMac() async throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
     let opened = OSAllocatedUnfairLock<[String]>(initialState: [])
@@ -243,35 +243,35 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         }
     }
     let signIn = "https://accounts.example.com/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8085%2Fcb"
-    #expect(try page.kelp(["open", signIn]).status == 0)
+    #expect(try await page.kelp(["open", signIn]).status == 0)
     #expect(opened.withLock { $0 } == [signIn])
     let ssh = try String(contentsOfFile: (localSSH as NSString).deletingLastPathComponent + "/ssh.log", encoding: .utf8)
     #expect(ssh.contains("-O forward -L 127.0.0.1:8085:localhost:8085"))
 
-    #expect(try page.kelp(["open", "http://localhost:4173/"]).status == 0)
+    #expect(try await page.kelp(["open", "http://localhost:4173/"]).status == 0)
     let tab = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
     #expect(tab.uri == "http://localhost:4173/" && tab.split == "right" && tab.worktreeId == "w1")
 
-    let refused = try page.kelp(["open", "file:///nowhere/x.pdf"])
+    let refused = try await page.kelp(["open", "file:///nowhere/x.pdf"])
     #expect(refused.status == 1 && refused.err.contains("kelp open: /nowhere/x.pdf: It isn't on box"), "\(refused)")
     #expect(opened.withLock { $0.count } == 1 && page.asked.withLock { $0.count } == 1)
 }
 
 /// `kelp open` on the host hands mail and another app's link to the app, in the session's workspace, which opens mail
 /// in Mail and asks before another app opens; what it refuses, and no argument at all, it says why.
-@Test func aHostsKelpOpenSendsMailAndAppLinksToTheApp() throws {
+@Test func aHostsKelpOpenSendsMailAndAppLinksToTheApp() async throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
     for link in ["mailto:a@b.example?subject=Hi", "linear://acme/issue/ENG-212"] {
-        #expect(try page.kelp(["open", link]).status == 0)
+        #expect(try await page.kelp(["open", link]).status == 0)
         let open = try #require(page.asked.withLock { $0.last?.method } as? UIOpen)
         #expect(open.uri == link && open.worktreeId == "w1" && open.split == nil)
     }
-    let refused = try page.kelp(["open", "javascript:alert(1)"])
+    let refused = try await page.kelp(["open", "javascript:alert(1)"])
     #expect(refused.status == 1, "\(refused)")
     #expect(
         refused.err.contains("Kelp opens web pages, files, mail and links to other apps, not “javascript:alert(1)”."))
-    let none = try page.kelp(["open"])
+    let none = try await page.kelp(["open"])
     #expect(none.status == 1 && none.err.contains("kelp open <path|url>"), "\(none)")
     #expect(page.asked.withLock { $0.count } == 2)
 }
@@ -280,7 +280,7 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 /// copies a picture or a PDF here to show it): by its path from the folder it runs in, its full path or a file:// link,
 /// with a line. A file elsewhere on the host opens as a copy here, in the host's own folder ("…/" ends with its name),
 /// and one that isn't there not at all, the agent hearing why.
-@Test func aHostsKelpOpenOpensTheProjectsFileHere() throws {
+@Test func aHostsKelpOpenOpensTheProjectsFileHere() async throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
     let there = page.remote.path, sub = page.home.appendingPathComponent("out")
@@ -298,7 +298,7 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     ]
     for (words, cwd, opens) in cases {
         let before = page.asked.withLock { $0.count }
-        let run = try page.kelp(["open", words], cwd: cwd)
+        let run = try await page.kelp(["open", words], cwd: cwd)
         let open = page.asked.withLock { $0.count > before ? $0.last?.method as? UIOpen : nil }
         let copy = opens.flatMap { $0.hasPrefix("…/") ? String($0.dropFirst(2)) : nil }
         let matches = copy.map { name in   // kept in the host's own folder, so its tab names the host
@@ -311,15 +311,15 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
 }
 
 /// `kelp open a b` opens each of them, and fails when one of them didn't open, after opening the rest.
-@Test func aHostsKelpOpenOpensEveryArgument() throws {
+@Test func aHostsKelpOpenOpensEveryArgument() async throws {
     let page = try HostPage { _ in .object(["delivered": true]) }
     defer { page.browser.end(page.session) }
-    let run = try page.kelp(["open", "report.pdf", "/nowhere/x.pdf", "notes.md:4"])
+    let run = try await page.kelp(["open", "report.pdf", "/nowhere/x.pdf", "notes.md:4"])
     let uris = page.asked.withLock { $0.compactMap { ($0.method as? UIOpen)?.uri } }
     let notes = URL(fileURLWithPath: page.home.path + "/notes.md").absoluteString + "#L4"
     #expect(uris == [page.home.path + "/report.pdf", notes])
     #expect(run.status == 1 && run.err.contains("/nowhere/x.pdf"), "\(run)")
-    #expect(try page.kelp(["open", "report.pdf", "notes.md"]).status == 0)
+    #expect(try await page.kelp(["open", "report.pdf", "notes.md"]).status == 0)
 }
 
 /// Every session on a host opens pages on the Mac: its BROWSER is `kelp open` beside Kelp's `kelp` there, which reaches

@@ -110,9 +110,11 @@ private func slowDB(in root: String) throws {
         "psql"
     ]
     let stop = DatabaseStop()
-    let running = Task.detached {
-        try DatabaseStop.$current.withValue(stop) {
-            try PostgresRun.program(psql, ["-c", "SELECT 1"], password: nil, stdin: Data(), timeout: 60)
+    let running = Task {
+        try await onOwnThread {
+            try DatabaseStop.$current.withValue(stop) {
+                try PostgresRun.program(psql, ["-c", "SELECT 1"], password: nil, stdin: Data(), timeout: 60)
+            }
         }
     }
     let mine = getpid()
@@ -132,14 +134,17 @@ private func slowDB(in root: String) throws {
     let dbs = w.d.workspaces.databases
     let running = Task {
         try await dbs.stoppable("m1") {
-            // Longer than a busy runner takes to look for it: at 32 s it could end by itself before the Stop.
-            let out = try MySQLRun.program(["/bin/sleep", "632"], env: [:], script: "", timeout: 700)
+            let stop = DatabaseStop.current
+            let out = try await onOwnThread {
+                try DatabaseStop.$current.withValue(stop) {
+                    try MySQLRun.program(["/bin/sleep", "32"], env: [:], script: "", timeout: 60)
+                }
+            }
             if out.status != 0 { throw DatabaseFailure.failed("mysql ended") }
         }
     }
     let mine = getpid()
-    #expect(
-        try await waitFor(30) { Subprocess.tree(mine).contains { Subprocess.arguments($0) == ["/bin/sleep", "632"] } })
+    #expect(try await waitFor { Subprocess.tree(mine).contains { Subprocess.arguments($0) == ["/bin/sleep", "32"] } })
     dbs.cancel("m1")
     await #expect { try await running.value } throws: { ($0 as? RPCError)?.message == MySQLRun.leftRunning }
 }

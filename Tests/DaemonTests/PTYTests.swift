@@ -344,18 +344,17 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
     pty?.onOutput = { d in out.withLock { $0 += String(decoding: d, as: UTF8.self) } }
     pty?.start()
     #expect(try await waitFor(5) { out.withLock { $0 }.contains("up") })
+    // Not just as the shell becomes `yes`: macOS loses a hangup that comes within some 0.1 ms of an exec.
+    var seen = 0
+    #expect(
+        try await waitFor(5) {
+            seen += PTY.name(of: pid) == "yes" ? 1 : 0
+            return seen > 3
+        })
     pty = nil   // dropped: its end of the terminal closes, as when the daemon's process ends
-    // Ended is enough: reaping it is a background queue's work, which a busy runner can put off for long.
-    let gone = try await waitFor(5) {
-        var info = siginfo_t()
-        return waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) != 0 || info.si_pid == pid
-    }
-    if !gone {
-        let ps = ["/bin/ps", "-o", "stat,tty,pgid,tpgid,command", "-p", "\(pid)"]
-        let row = try await Subprocess.run(ps, cwd: "/", env: [:], timeLimit: 10)
-        Issue.record("still runs: \(String(decoding: row.stdout, as: UTF8.self))")
-        kill(pid, SIGKILL)
-    }
+    let gone = try await waitFor(5) { kill(pid, 0) != 0 }
+    if !gone { kill(pid, SIGKILL) }
+    #expect(gone)
 }
 
 /// A terminal's fd is closed once, and never while a read source still has it: whether the source ended first (its

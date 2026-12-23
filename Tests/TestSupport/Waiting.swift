@@ -44,6 +44,16 @@ public func waitFor(
     return false
 }
 
+/// Runs `body`, which blocks (a socket's read, a semaphore), on a thread of its own. Blocking in the test itself holds a
+/// thread of the pool that every task runs on, one to a core: on CI's three, three such tests at once left none for the
+/// answers they waited for, and the whole run stood still until a time limit ran out.
+/// `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` (a pool of one thread) shows such a test on any Mac.
+public func onOwnThread<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { done in
+        Thread.detachNewThread { done.resume(with: Result(catching: body)) }
+    }
+}
+
 /// `waitFor` for a test that mustn't await (the pool it would resume on is what it holds, or a blocking read is what it
 /// waits on): asks `cond` on this thread as often, and records an issue at the caller's line when it runs out.
 @discardableResult

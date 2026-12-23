@@ -190,7 +190,7 @@ func aChangeAllowedForSomeRowsDoesntChangeMore(sql: String, question: String) as
         _ = try await MySQLWire.open(DatabaseConnection(database: db), handshake: 0.5)
         Issue.record("a server that never greeted was connected")
     } catch { #expect((error as? DatabaseFailure)?.message.contains("didn't finish logging in") == true, "\(error)") }
-    #expect(Date().timeIntervalSince(started) < 5)
+    #expect(Date().timeIntervalSince(started) < 5 * testSlowness)
 }
 
 /// See Structure: an agent reads the tables, columns and row counts, and runs no statement, not even a read. A

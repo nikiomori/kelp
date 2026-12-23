@@ -248,8 +248,9 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     let f = try await family()
     defer { f.w.d.stop() }
     let typed = f.held(f.parent.id)?.typed
-    _ = try await f.w.c.call(SessionReport(id: f.child.id, state: "done"))
-    _ = try await f.w.c.call(SessionReport(id: f.child.id, state: "working"))
+    // Both at once, with no await between: on a busy runner that took longer than a stop has to last to be reported.
+    _ = try SessionReport(id: f.child.id, state: "done").handle(f.w.d.sessions)
+    _ = try SessionReport(id: f.child.id, state: "working").handle(f.w.d.sessions)
     await f.heard(f.child.id)   // the report the stop began, which looks for its reply for seconds, is made
     #expect(f.held(f.parent.id)?.reports == 0 && f.held(f.parent.id)?.typed == typed)
     #expect(try await !f.read(f.parent.id).contains("<kelp from"))
