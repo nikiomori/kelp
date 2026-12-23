@@ -61,6 +61,28 @@ async function run() {
   const mergeRow = document.querySelector('.row a[href="#ov"]').closest('.row');
   check(mergeRow.querySelector('.command').textContent === '#128 Order emails → main\nsquash · webshop', 'A merge shows the pull request and its branch');
   check(mergeRow.querySelector('.answer .primary').textContent === (ru ? 'Влить' : 'Merge'), 'A merge is answered with Merge');
+  // What else it asks for, each answered with what it does.
+  const asks = [
+    ['Allow re-running the failed checks of webshop #128 Order emails · unit tests?', '#128 Order emails · unit tests\nwebshop',
+      'Run the failed checks again?', 'Run Again', 'Запустить снова'],
+    ['Allow stopping a chat in docs in the middle of its turn: API pages · 25 min · +210 −4?', `API pages · ${ru ? '25 мин' : '25m'} · +210 −4\ndocs`,
+      'Stop this chat? It is in the middle of a turn.', 'Stop', 'Остановить'],
+    ['Allow stopping a chat in docs in the middle of its turn: API pages · 0 min?', 'API pages\ndocs',
+      'Stop this chat? It is in the middle of a turn.', 'Stop', 'Остановить'],
+    ['Allow stopping a chat in docs: API pages?', 'API pages\ndocs', 'Stop this chat?', 'Stop', 'Остановить'],
+    ['Allow archiving a workspace in webshop: emails · 2 chats?', `emails · ${ru ? '2 чата' : '2 chats'}\nwebshop`,
+      'Archive this workspace? Its branch is merged and nothing is uncommitted.', 'Archive', 'В архив'],
+  ];
+  for (const [text, what, title, button, buttonRu] of asks) {
+    await event({ ...overview, status: 'waiting', ask: { kind: 'permission', id: text, text } });
+    const row = document.querySelector('.row a[href="#ov"]').closest('.row');
+    check(row.querySelector('.command').textContent === what, `Under the question: ${what} not ${row.querySelector('.command').textContent}`);
+    check(ru || row.textContent.includes(title), `Asks: ${title}`);
+    check(row.querySelector('.answer .primary').textContent === (ru ? buttonRu : button), `Answered with ${button}`);
+    row.style.width = '20rem';
+    const says = row.querySelector('.says');
+    check(says.scrollWidth <= says.clientWidth && says.scrollHeight <= says.clientHeight, `Whole on a small phone: ${title}`);
+  }
   await event(overview);
   // A followed pull request asks the same on its own chat, and its No is Not Now: the pull request stays open.
   const mail = { ...agent('c3', { title: 'Footer links', origin: 'ov' }), status: 'waiting', ask: { kind: 'permission', id: 'f', later: true, text: 'Allow merging webshop #128 Order emails → main (squash, 6 of 6 checks passed)?' } };

@@ -290,7 +290,7 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     _ = try await f.w.c.call(SessionReport(id: f.child.id, state: "working"))
     let typed = f.held(f.parent.id)?.typed
     try Sessions.$asker.withValue(byParent ? f.parent.id : nil) {
-        _ = try SessionKill(id: f.child.id).handle(f.w.d.sessions)
+        _ = try SessionKill(id: f.child.id).end(f.w.d.sessions)
     }
     #expect(try await waitFor(10) { try await f.status(f.child.id) == .exited })
     await f.heard(f.child.id)

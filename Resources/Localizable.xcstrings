@@ -8324,6 +8324,40 @@
         }
       }
     },
+    "Stop this chat?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить этот чат?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Chat stoppen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Detener este chat?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このチャットを停止しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止此聊天？"
+          }
+        }
+      }
+    },
     "Stop “%@” and close it?": {
       "localizations": {
         "ru": {
@@ -34007,6 +34041,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "归档组"
+          }
+        }
+      }
+    },
+    "Archive this workspace?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать эту рабочую область в архив?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Arbeitsbereich archivieren?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Archivar este espacio de trabajo?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このワークスペースをアーカイブしますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档此工作区？"
           }
         }
       }
@@ -125054,6 +125122,40 @@
         }
       }
     },
+    "Its branch is merged and nothing is uncommitted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Её ветка влита, незакоммиченного нет."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sein Branch ist gemergt, und nichts ist uncommittet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su rama está fusionada y no queda nada sin commit."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブランチはマージ済みで、コミットされていない変更はありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其分支已合并，且没有未提交的内容。"
+          }
+        }
+      }
+    },
     "Its changes against %@, in its own folder": {
       "localizations": {
         "ru": {
@@ -129334,6 +129436,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅 %@ 可读取"
+          }
+        }
+      }
+    },
+    "It is in the middle of a turn.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент посреди хода."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ist mitten in einer Runde."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está en mitad de un turno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンの途中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它正处于一轮之中。"
           }
         }
       }
@@ -141335,6 +141471,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新运行其数据源，或让其智能体去做"
+          }
+        }
+      }
+    },
+    "Run the failed checks again?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить упавшие проверки снова?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlgeschlagene Prüfungen erneut ausführen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Volver a ejecutar las comprobaciones fallidas?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗したチェックをもう一度実行しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次运行失败的检查？"
           }
         }
       }

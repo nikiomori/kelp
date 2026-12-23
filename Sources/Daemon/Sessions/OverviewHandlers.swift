@@ -50,9 +50,15 @@ struct OverviewChat {
           collide with another agent's.
         - `kelp terminal send <id> "…"` writes to a chat that is there already.
         - `kelp github prs --repo <project>`: its open pull requests.
-        - `kelp github pr-merge <number> --worktree <workspace id>` merges one, when the user asked for that. Kelp asks
-          them first, on your row, so don't ask as well. It squashes unless `--method` says merge or rebase. It waits
-          up to ten minutes for the answer: give the command that long.
+        - `kelp github pr-merge <number> --worktree <workspace id>` merges one. It squashes unless
+          `--method` says merge or rebase.
+        - `kelp github pr-rerun <number> --worktree <workspace id>` runs its failed checks again, for one that failed by
+          chance.
+        - `kelp session stop <id>` stops a chat you started, or one the user did.
+        - `kelp worktree archive <workspace id>` puts a workspace away with its chats, once its branch is merged and
+          nothing is uncommitted. The user can bring it back.
+        - Those four only when the user asked for it. Kelp asks them first, on your row, about whatever is theirs, so
+          don't ask as well. Each waits up to ten minutes for the answer: give the command that long.
         - `kelp github follow <id>` sees the pull request of that chat's branch through, when the user asks for it: Kelp
           gives the chat each failed check's log and any conflict, up to three times, and asks the user to merge once
           it's green. You needn't watch it. `--stop` ends that.

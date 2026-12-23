@@ -163,12 +163,12 @@ extension OneAtATime {
         let beside = try #require(t.tab?.pane), pane = beside.session.pane
         let control = try #require(beside.session.control)
         #expect(control.wide.isDescendant(of: beside) && control.narrow.isDescendant(of: beside))
-        #expect(pane.chat == nil && pane.mergeCard?.isHidden == false)
+        #expect(pane.chat == nil && pane.overviewCard?.isHidden == false)
         pane.chooseChat(true)
-        #expect(pane.chat?.model.asks == .permission && pane.mergeCard?.isHidden == true)
+        #expect(pane.chat?.model.asks == .permission && pane.overviewCard?.isHidden == true)
         #expect(pane.chat?.model.canGoBack == false)   // no Fork and no Undo Turn under its answers
         pane.chooseChat(false)
-        #expect(pane.chat == nil && pane.mergeCard?.isHidden == false)
+        #expect(pane.chat == nil && pane.overviewCard?.isHidden == false)
         for (width, small) in [(400.0, false), (280, true), (400, false)] {
             beside.frame.size.width = width
             beside.needsLayout = true
@@ -181,7 +181,7 @@ extension OneAtATime {
         #expect(try await waitFor(3) { t.tab?.pane == nil })
         t.wb.chatBeside = "ov"
         #expect(try await waitFor(3) { t.tab?.pane?.session.pane.chat != nil })
-        #expect(t.tab?.pane?.session.pane.mergeCard?.isHidden == true)
+        #expect(t.tab?.pane?.session.pane.overviewCard?.isHidden == true)
     }
 
     /// An agent whose conversations Kelp doesn't draw has its terminal alone, and no switch.

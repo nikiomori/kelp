@@ -274,6 +274,31 @@ extension StripPlaceTests {
     #expect(StripModel.allow(question) == "Merge" && StripModel.allow("Allow npm test?") == "Allow")
 }
 
+/// What else Agents Overview asks for says what a yes means, and is answered with what it does.
+@MainActor
+@Test(arguments: [
+    (
+        OverviewAsk.rerun(project: "webshop", what: "#128 Order emails · unit tests"),
+        "Run the failed checks again?", "#128 Order emails · unit tests", "Run Again"
+    ),
+    (
+        .stop(project: "docs", chat: "API pages", turn: .init(minutes: 25, added: 210, removed: 4)),
+        "Stop this chat? It is in the middle of a turn.", "API pages · 25m · +210 −4", "Stop"
+    ),
+    (
+        .stop(project: "docs", chat: "API pages", turn: .init(minutes: 0, added: 0, removed: 0)),
+        "Stop this chat? It is in the middle of a turn.", "API pages", "Stop"
+    ),
+    (.stop(project: "docs", chat: "API pages", turn: nil), "Stop this chat?", "API pages", "Stop"),
+    (
+        .archive(project: "webshop", branch: "emails", chats: 2),
+        "Archive this workspace? Its branch is merged and nothing is uncommitted.", "emails · 2 chats", "Archive"
+    )
+]) func whatOverviewAsksIsWorded(ask: OverviewAsk, title: String, what: String, button: String) {
+    #expect(StripModel.permission(ask.question) == (title, "\(what)\n\(ask.project)"))
+    #expect(ask.what == what && StripModel.allow(ask.question) == button)
+}
+
 extension StripPlaceTests {
     /// A tile's menu starts with its own agent: what it says, then what can be done to it from here; the strip's own below.
     @Test func aTilesMenuIsAboutItsAgentFirst() throws {

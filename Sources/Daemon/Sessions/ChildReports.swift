@@ -257,7 +257,7 @@ extension Sessions {
     private func endChildren(of ids: Set<String>) {
         Log.session.attempt("ending the children of \(ids.sorted().joined(separator: ", "))") {
             for child in try store.children(of: ids) where child.status != .exited {
-                _ = try SessionKill(id: child.id).handle(self)
+                _ = try SessionKill(id: child.id).end(self)
             }
         }
     }

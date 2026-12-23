@@ -16,7 +16,8 @@ extension Main {
             guard !args.isEmpty else { misuse(cmd, nil) }
             var ids: [String] = []
             for target in args { ids.append(try await session(c, target)) }
-            for id in ids { _ = try await c.call(SessionKill(id: id)) }
+            // As long as the user may take to answer Agents Overview's question.
+            for id in ids { _ = try await c.call(SessionKill(id: id), timeout: GitHubPRMerge.timeout) }
         case ("wait", let target?):
             try await wait(c, target)
         case ("wait", nil):

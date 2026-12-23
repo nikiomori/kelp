@@ -97,7 +97,8 @@ private func rig() async throws -> Rig {
         SessionCreate(worktreeId: r.workspace.id, agent: "fake", prompt: "fix it"),
         SessionSend(id: r.other.id, text: "how far are you?"),
         WorktreeCreate(repoId: r.w.repo.id, branch: "login", setup: false),
-        GitHubPRMerge(worktreeId: r.workspace.id, pr: 8)
+        GitHubPRMerge(worktreeId: r.workspace.id, pr: 8), GitHubPRRerun(worktreeId: r.workspace.id, pr: 8),
+        SessionKill(id: r.other.id), WorktreeArchive(id: r.workspace.id)
     ]
     let reads: [any Answered] = [SessionList(), SessionRead(id: r.other.id), RepoList()]
     try r.rights { $0.userSent() }
@@ -108,6 +109,14 @@ private func rig() async throws -> Rig {
 
     // What it never does, though the turn is the user's.
     let shell = try await r.w.c.call(SessionCreate(worktreeId: r.workspace.id, command: "cat"))
+    let helper = try Sessions.$asker.withValue(r.other.id) {
+        try SessionCreate(worktreeId: r.workspace.id, agent: "fake", parent: r.other.id).handle(r.w.d.sessions)
+    }
+    // The user's own, though only an agent Overview started works there.
+    let lent = try await r.w.c.call(WorktreeCreate(repoId: r.w.repo.id, branch: "lent", setup: false)).worktree
+    _ = try Sessions.$asker.withValue(r.chat.id) {
+        try SessionCreate(worktreeId: lent.id, agent: "fake").handle(r.w.d.sessions)
+    }
     try r.rights { $0.userSent() }
     var flagged = SessionCreate(worktreeId: r.workspace.id, agent: "fake")
     flagged.args = ["--dangerously-skip-permissions"]
@@ -115,7 +124,8 @@ private func rig() async throws -> Rig {
         flagged, SessionCreate(worktreeId: r.workspace.id, command: "rm -rf build"),
         SessionCreate(worktreeId: r.workspace.id, agent: Session.shellAgent),
         SessionSend(id: r.chat.id, text: "go on"),   // its own words, which would count as the user's
-        SessionWrite(id: r.chat.id, text: "go on\r"), SessionKill(id: r.other.id),
+        SessionWrite(id: r.chat.id, text: "go on\r"), SessionKill(id: r.chat.id),
+        SessionKill(id: shell.id), SessionKill(id: helper.id), WorktreeRemove(id: lent.id),
         SessionSend(id: shell.id, text: "make"), SessionRead(id: shell.id), SessionWrite(id: r.other.id, text: "y"),
         SessionSend(id: r.other.id, text: " !git push"), SessionSend(id: r.other.id, text: "/clear"),
         SessionChoose(id: r.other.id, answer: "allow"), OverviewSend(text: "hi"),
@@ -130,8 +140,14 @@ private func rig() async throws -> Rig {
     #expect(throws: RPCError.self) {
         try r.w.d.allow(OverviewSend(text: "hi"), conn: -1, caller: .session(r.other.id))
     }
-    #expect(throws: RPCError.self) {   // not even in its own workspace
-        try r.w.d.allow(GitHubPRMerge(worktreeId: r.workspace.id, pr: 8), conn: -1, caller: .session(r.other.id))
+    let asked: [any Answered] = [   // not even in its own workspace
+        GitHubPRMerge(worktreeId: r.workspace.id, pr: 8), GitHubPRRerun(worktreeId: r.workspace.id, pr: 8),
+        SessionKill(id: r.chat.id), SessionKill(id: shell.id), WorktreeArchive(id: r.workspace.id)
+    ]
+    for method in asked {
+        #expect(throws: RPCError.self, "\(method)") {
+            try r.w.d.allow(method, conn: -1, caller: .session(r.other.id))
+        }
     }
     #expect(try store.session(r.other.id)?.role == nil)
 
@@ -167,6 +183,122 @@ private func rig() async throws -> Rig {
     _ = try await r.w.c.call(SessionKill(id: r.chat.id))
     #expect(try await waitFor(10) { try r.w.d.store.overviewSession() == nil })
     #expect(try r.w.d.store.session(login.id)?.status != .exited)
+}
+
+private extension Rig {
+    var asks: String? {
+        get throws { try w.d.store.session(chat.id).flatMap { $0.asksPermission ? $0.summary : nil } }
+    }
+    /// Makes a call as Overview's own, on a task that waits for the user.
+    func calls(_ call: @escaping @Sendable () async throws -> Done) -> Task<Done, any Error> {
+        Task { try await Sessions.$asker.withValue(chat.id) { try await call() } }
+    }
+    func answer(_ answer: String, to question: String) async throws {
+        let shown = try await waitFor(10) { try asks == question }, now = try asks
+        #expect(shown, "\(now ?? "nothing") asked")
+        try #require(try await w.c.call(SessionChoose(id: chat.id, answer: answer, question: question)))
+        try #require(try await waitFor(10) { try asks == nil })
+    }
+}
+
+/// A chat the user started stops only once they allow it, told what its turn has done; a Deny holds until Overview's
+/// turn ends. One that began a turn unknown to them goes on, and one Overview started stops unasked.
+@Test func overviewStopsAUsersChatOnlyWhenTheyAllowIt() async throws {
+    let r = try await rig(), sessions = r.w.d.sessions, id = r.other.id
+    defer { r.w.d.stop() }
+    func status(_ id: String) throws -> AgentStatus? { try r.w.d.store.session(id)?.status }
+    func stop(_ id: String) -> Task<Done, any Error> {
+        r.calls { try await SessionKill(id: id).handle(sessions, conn: -1) }
+    }
+    _ = try await r.w.c.call(SessionRename(id: id, title: "API pages"))
+    let idle = "Allow stopping a chat in \(r.w.repo.name): API pages?"
+
+    let denied = stop(id)
+    try await r.answer("deny", to: idle)
+    await #expect(throws: RPCError.self) { try await denied.value }
+    await #expect(throws: RPCError.self) { try await stop(id).value }   // not asked again
+    #expect(try status(id) != .exited)
+
+    sessions.permissions.endKelpQuestions(r.chat.id)   // Overview's turn is over
+    let late = stop(id)
+    try #require(try await waitFor(10) { try r.asks != nil })
+    _ = try await r.w.c.call(SessionHook(id: id, event: "working"))
+    try #require(try await waitFor(10) { sessions.existing(id)?.turnBase != nil })   // what the turn is counted from
+    try await r.answer("allow", to: idle)
+    await #expect { _ = try await late.value } throws: { "\($0)".contains("began a turn") }
+    #expect(try status(id) != .exited)
+
+    try "one\ntwo\n".write(toFile: r.workspace.path + "/pages.txt", atomically: true, encoding: .utf8)
+    let allowed = stop(id)
+    try await r.answer(
+        "allow",
+        to: "Allow stopping a chat in \(r.w.repo.name) in the middle of its turn: API pages · 0 min · +2 −0?")
+    _ = try await allowed.value
+    #expect(try await waitFor(10) { try status(id) == .exited })
+    await #expect { _ = try await stop(id).value } throws: {
+        "\($0)".contains("ended already")
+    }
+
+    let own = try Sessions.$asker.withValue(r.chat.id) {
+        try SessionCreate(worktreeId: r.workspace.id, agent: "fake", parent: r.chat.id).handle(sessions)
+    }
+    _ = try await stop(own.id).value
+    #expect(try await waitFor(10) { try status(own.id) == .exited })
+}
+
+/// A workspace is offered to the archive only when nothing would be lost, which is looked at again once the user
+/// answers; one Overview made and works in alone goes unasked.
+@Test func overviewArchivesOnlyWhatIsMergedAndClean() async throws {
+    let r = try await rig(), store = r.w.d.store
+    defer { r.w.d.stop() }
+    let asking = ArchiveAsking(
+        ForgeWork(forges: r.w.d.forges, workspaces: r.w.d.workspaces, offloads: r.w.d.offloads), r.w.d.sessions.asks)
+    func archive(_ id: String) -> Task<Done, any Error> {
+        r.calls { try await WorktreeArchive(id: id).handle(asking, conn: -1) }
+    }
+    func archived(_ id: String) throws -> Bool? { try store.worktree(id)?.archived }
+    func stays(_ id: String, _ why: String) async {
+        await #expect { _ = try await archive(id).value } throws: { "\($0)".contains(why) }
+    }
+    await stays(r.workspace.id, "own folder, not a branch")
+
+    let emails = try await r.w.c.call(WorktreeCreate(repoId: r.w.repo.id, branch: "emails", setup: false)).worktree
+    let chat = try await r.w.c.call(SessionCreate(worktreeId: emails.id, agent: "fake", title: "Order emails"))
+    let file = emails.path + "/new.txt"
+    try "new\n".write(toFile: file, atomically: true, encoding: .utf8)
+    await stays(emails.id, "uncommitted changes")
+    try FileManager.default.removeItem(atPath: file)
+    let draft = try await r.w.c.call(WorktreeCreate(repoId: r.w.repo.id, branch: "draft", setup: false)).worktree
+    try "draft\n".write(toFile: draft.path + "/new.txt", atomically: true, encoding: .utf8)
+    _ = try await r.w.c.call(GitCommit(id: draft.id, message: "Draft", all: true))
+    await stays(draft.id, "merged into main")
+    _ = try await r.w.c.call(SessionHook(id: chat.id, event: "working"))
+    await stays(emails.id, "“Order emails” is in the middle of a turn")
+    _ = try await r.w.c.call(SessionHook(id: chat.id, event: "done"))
+    #expect(try r.asks == nil)
+
+    let question = "Allow archiving a workspace in \(r.w.repo.name): emails · 1 chat?"
+    let changed = archive(emails.id)
+    try #require(try await waitFor(10) { try r.asks != nil })
+    try "new\n".write(toFile: file, atomically: true, encoding: .utf8)   // while the user thinks
+    try await r.answer("allow", to: question)
+    await #expect { _ = try await changed.value } throws: { "\($0)".contains("uncommitted changes") }
+    #expect(try archived(emails.id) == false)
+
+    try FileManager.default.removeItem(atPath: file)
+    let allowed = archive(emails.id)
+    try await r.answer("allow", to: question)
+    _ = try await allowed.value
+    #expect(try archived(emails.id) == true)
+    await stays(emails.id, "archived already")
+
+    let own = try await Sessions.$asker.withValue(r.chat.id) {
+        try await r.w.d.offload { [repo = r.w.repo.id, w = r.w.d.workspaces] in
+            try WorktreeCreate(repoId: repo, branch: "own", setup: false).handle(w).worktree
+        }
+    }
+    _ = try await archive(own.id).value
+    #expect(try archived(own.id) == true)
 }
 
 /// The user's Return in its terminal gives a turn; keys without Return don't.

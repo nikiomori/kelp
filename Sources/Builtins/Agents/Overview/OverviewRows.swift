@@ -72,12 +72,12 @@ struct AskRow: View {
     private var kind: StripCardKind { StripCardKind.of(session) }
 
     var body: some View {
-        let merge = MergeAsk(session.summary)
+        let ask = OverviewAsk(session.summary)
         NowRow(session: session, app: app) {
             NowTitle(
                 name: session.role == .overview ? String(localized: "Agents Overview") : session.displayTitle,
                 weight: .semibold, ink: session.shownStatus == .error ? .textRed : .textOrange,
-                place: merge?.project ?? project
+                place: ask?.project ?? project
             ) {
                 Text(shortAgo(session.since)).fixedSize()
             }
@@ -85,7 +85,7 @@ struct AskRow: View {
                 kind == .permission
                 ? StripModel.permission(session.summary)
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
-            let detail = merge?.what ?? asked   // a merge names its project beside the title
+            let detail = ask?.what ?? asked   // its project is beside the title
             Text(verbatim: says).font(.ui(TextSize.body)).fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(verbatim: detail).font(.uiMono(TextSize.row)).fixedSize(horizontal: false, vertical: true)

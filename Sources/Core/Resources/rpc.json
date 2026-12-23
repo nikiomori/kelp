@@ -13747,6 +13747,33 @@
       }
     },
     {
+      "description" : "Runs a pull request's failed checks again (GitHub Actions), those that failed only. `pr` defaults to the workspace's linked PR. Agents Overview's agent may ask for this too, on its row (`OverviewAsk.rerun`).",
+      "name" : "github.pr-rerun",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "pr",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      }
+    },
+    {
       "description" : "Returns pull request `pr` with its description, changed files and conversation (GitHub).",
       "name" : "github.prView",
       "paramStructure" : "by-name",

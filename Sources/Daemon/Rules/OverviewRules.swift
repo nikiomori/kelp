@@ -9,8 +9,11 @@ import Foundation
 struct OverviewRules {
     /// The most agents it starts for one message.
     static let most = 3
-    /// The user's own calls that this agent, and no other, may ask for: each asks the user on its row first.
-    static let asks: Set<String> = [GitHubPRMerge.name]
+    /// The user's own calls that this agent, and no other, may ask for: each asks the user on its row first
+    /// (`OverviewAsk`), unless the chat or workspace it names is one it started or made itself.
+    static let asks: Set<String> = [
+        GitHubPRMerge.name, GitHubPRRerun.name, SessionKill.name, WorktreeArchive.name
+    ]
     /// The user's own call it may make unasked: kelpd does the following, and asks them before anything lands.
     static let follows = SessionFollow.name
     /// nil when its program isn't running, so nobody can tell whose turn it is.
@@ -52,10 +55,12 @@ struct OverviewRules {
     }
 
     /// Whether `method` may name `session`, one this agent didn't start: it reads and writes to an agent's chat, never
-    /// a terminal of the user's (whose screen may hold a secret, and whose shell runs what is sent), and shows any.
+    /// a terminal of the user's (whose screen may hold a secret, and whose shell runs what is sent), and shows any. It
+    /// may ask to stop a chat the user started, not another agent's helper, which that agent waits for.
     func reaches(_ session: Session, with method: any Answered) -> Bool {
         if method.fence.shows == session.id { return true }
         guard Session.isAgent(session.agent), session.typed == nil else { return false }
+        if method is SessionKill { return session.parent == nil }
         return method is SessionSend || method is SessionFollow || AgentRules.reads.contains(type(of: method).name)
     }
 
