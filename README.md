@@ -14,7 +14,7 @@ See who needs you at a glance, and read every change right beside the agent that
 [![CI](https://github.com/nikiomori/kelp/actions/workflows/ci.yml/badge.svg)](https://github.com/nikiomori/kelp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1F8A96.svg)](LICENSE)
 
-<img src="docs/screenshots/demo.webp" alt="Three Claude Code agents get their prompts at once beside the file they read. Their rows in the sidebar turn from working to done, and the one that stops to ask turns orange with its question on its row" />
+<img src="docs/screenshots/demo.webp" alt="Three Claude Code agents get their prompts at once. Two finish side by side, one as a terminal and one as a chat; the third turns orange in the sidebar, and opening it shows its question" />
 
 <sub>Three Claude Code agents at work, sped up about two and a half times.</sub>
 
@@ -75,7 +75,7 @@ Prefer a chat? The switch at the right end of the tab bar shows a Claude Code or
 running underneath. **Fork After** in a chat's menu starts a new chat from an earlier turn, and **Copy Link** lets
 another chat's agent read this one.
 
-<img src="docs/screenshots/agents-and-editor.png" alt="Two agents at work in split panes of one workspace, beside the file they're reading open in the editor; every workspace's agents in the sidebar" />
+<img src="docs/screenshots/two-agents.png" alt="Two agents side by side in one workspace, one shown as its terminal and one as a chat; every workspace's agents in the sidebar" />
 
 ### 2. Get on with your day
 
@@ -85,7 +85,7 @@ Nothing to set up: Kelp knows it from the agent itself, and says so when it's on
 the same permission share one card with **Allow All**. Where the agent offers it, **This Session** allows the same thing
 until its chat ends. You can allow a command or send a reply straight from the notification, too.
 
-<img src="docs/screenshots/agent-asks.png" alt="An agent waiting on a question, its choices in the terminal; its row in the sidebar shows the question" />
+<img src="docs/screenshots/agent-asks.png" alt="An agent waiting on a question, its choices in the chat; its row in the sidebar is orange and shows the question" />
 
 ### 3. Read what they did
 
@@ -98,7 +98,7 @@ If an agent saves a file you have unsaved edits in, Kelp puts the two together a
 **Review with** hands the change to a second agent, say Codex reviewing what Claude wrote. Its findings land as comments
 on the lines; the ones you tick go back to the first agent in one message.
 
-<img src="docs/screenshots/agent-and-diff.png" alt="An agent's finished change next to its diff, Source Control on the right" />
+<img src="docs/screenshots/agent-and-diff.png" alt="An agent's finished change next to its diff" />
 
 ### 4. Ship it
 
