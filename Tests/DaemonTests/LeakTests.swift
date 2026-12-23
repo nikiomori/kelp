@@ -29,7 +29,7 @@ import os
             _ = AgentUsage.probe(probe, argv: ["/bin/bash", "-c", script], cwd: tmp().path)
             ended.withLock { $0 = true }
         }
-        #expect(try await waitFor(5) { FileManager.default.fileExists(atPath: file("child")) }, "\(why)")
+        _ = try await waitForLine(in: file("child"), 5)
         let tty = try text(file("tty")), pid = try pidIn(file("pid")), child = try pidIn(file("child"))
         let open = terminals(named: tty)
         #expect(!open.isEmpty, "\(why): the probe's terminal is open in kelpd while it runs")

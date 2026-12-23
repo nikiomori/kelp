@@ -207,9 +207,8 @@ private let stubbornScript = "trap '' HUP TERM; echo up; while :; do sleep 0.1; 
     _ = try await w.c.call(
         "session.create",
         .obj(["worktreeId": .string(wt.id), "command": .string("/bin/bash -c " + ShellQuote.word(script))]))
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: pidFile) })
     let job = try #require(
-        pid_t((try String(contentsOfFile: pidFile, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
+        pid_t(try await waitForLine(in: pidFile, 10).trimmingCharacters(in: .whitespacesAndNewlines)))
     defer { kill(job, SIGKILL) }   // whatever happens, not left behind
     #expect(getpgid(job) == job)   // its own group: a hangup to the shell's group misses it
     _ = try await w.c.call("worktree.archive", .obj(["id": .string(wt.id)]))

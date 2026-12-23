@@ -273,8 +273,12 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
     try p.run()
     defer { if p.isRunning { p.terminate() } }   // only the daemon this test started
     let sock = home.appendingPathComponent("kelp.sock").path
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: sock) })
-    let c = try RPCClient(socket: sock)
+    var answering: RPCClient?   // its file is there a moment before it listens
+    _ = try await waitFor(10) {
+        answering = try? RPCClient(socket: sock)
+        return answering != nil
+    }
+    let c = try #require(answering)
     #expect(try await c.call("ping").string == "pong")
     _ = try await c.call("daemon.shutdown")
     #expect(try await waitFor(10) { !p.isRunning })
