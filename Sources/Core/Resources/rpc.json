@@ -2090,6 +2090,10 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "saying" : {
+            "description" : "The agent's last message as far as it has shown it, which the file may not hold yet.",
+            "type" : "string"
+          },
           "session" : {
             "type" : "string"
           },
@@ -6610,6 +6614,26 @@
         },
         "required" : [
           "doing"
+        ],
+        "type" : "object"
+      },
+      "SessionHook.Words" : {
+        "properties" : {
+          "index" : {
+            "type" : "integer"
+          },
+          "message" : {
+            "description" : "The message, and which of its pieces this is, from 0.",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "index",
+          "message",
+          "text"
         ],
         "type" : "object"
       },
@@ -17405,6 +17429,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "The words a message has just been shown to go on with (Claude Code's MessageDisplay).",
+          "name" : "words",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionHook.Words"
           }
         }
       ],

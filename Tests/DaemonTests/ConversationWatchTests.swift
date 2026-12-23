@@ -17,6 +17,7 @@ private final class Heard: Sendable {
         }
     }
     var version: String? { all.withLock { $0.last?.version } }
+    var saying: String? { all.withLock { $0.last?.saying } }
 }
 
 /// Whoever shows a chat hears of each line its agent writes, and reads the conversation with it.
@@ -46,6 +47,44 @@ private final class Heard: Sendable {
     try handle.close()
     #expect(try await waitFor(10) { heard.version != first })
     #expect(try await w.c.call(SessionConversation(id: s.id))?.turns.map(\.text) == ["Hi", "Hello."])
+}
+
+/// The words of a message are pushed as the agent shows them, before its file has them: in order however their hooks
+/// arrive, only the message being shown, and none after the next prompt.
+@Test func aChatHearsWhatItsAgentIsSaying() async throws {
+    let w = try await world(agents: [
+        .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "claude"))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    func say(_ message: String, _ index: Int, _ text: String) async throws {
+        var hook = SessionHook(id: s.id, event: "saying", hookName: "MessageDisplay")
+        hook.words = .init(message: message, index: index, text: text)
+        _ = try await w.c.call(hook)
+    }
+    try await say("a", 0, "One.\n")
+    #expect(try await waitFor(5) { heard.saying == "One.\n" })
+    try await say("a", 2, "Three.")
+    try await say("a", 1, "Two.\n")
+    #expect(try await waitFor(5) { heard.saying == "One.\nTwo.\nThree." })
+    try await say("b", 0, "Next.")
+    #expect(try await waitFor(5) { heard.saying == "Next." })
+    #expect(w.d.sessions.existing(s.id)?.snapshot.status != .working)   // the words say nothing of the turn
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working", hookName: "UserPromptSubmit"))
+    #expect(try await waitFor(5) { heard.saying == nil })
+}
+
+@Test(arguments: [
+    (#"{"hook_event_name":"MessageDisplay","message_id":"m","index":3,"final":false,"delta":"Hi\n"}"#, true),
+    (#"{"hook_event_name":"MessageDisplay","message_id":"m","index":3,"delta":"Hi\n","agent_id":"sub"}"#, false),
+    (#"{"hook_event_name":"Stop","message_id":"m","index":3,"delta":"Hi\n"}"#, false)
+])
+func onlyTheMainAgentsWordsAreTheChats(payload: String, heard: Bool) throws {
+    let words = SessionHook.Words(hook: try JSONDecoder().decode(JSONValue.self, from: Data(payload.utf8)))
+    #expect(words == (heard ? .init(message: "m", index: 3, text: "Hi\n") : nil))
 }
 
 /// An agent that asks something before it starts has no conversation yet, and whoever shows its chat hears that it asks.

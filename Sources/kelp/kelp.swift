@@ -205,6 +205,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                     hook.endedExits = SessionHook.endedExits(of: payload)
                     hook.edited = SessionHook.edited(of: payload)
                     hook.page = SessionHook.page(of: payload)
+                    hook.words = SessionHook.Words(hook: payload)
                     if hook.hookName == "Stop" { hook.reply = payload["last_assistant_message"]?.string }
                 }
                 try await hook.send(socket: ProcessInfo.processInfo.environment["KELP_SOCKET"] ?? Paths.socket.path)
